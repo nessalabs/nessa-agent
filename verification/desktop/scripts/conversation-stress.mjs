@@ -503,6 +503,7 @@ import {
   names,
   offeredLabel,
   overviewFilterKeys,
+  harmlessConsole,
   selectorFor,
   storage,
 } from "./lib/selectors.mjs"
@@ -513,6 +514,16 @@ import {
   startFakeGithub,
   disposableGithubEnvironment,
 } from "./lib/fake-github.mjs"
+import {
+  boxCredential,
+  boxEvents,
+  boxGatewayRunning,
+  boxVms,
+  endBoxes,
+  loseNextCreate,
+  prepareCloudBoxHost,
+  seedBoxConfig,
+} from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
 import { startFakeRealtime } from "./lib/fake-realtime.mjs"
 import { otelIds, startFakeOtlp } from "./lib/fake-otlp.mjs"
@@ -694,6 +705,57 @@ async function composerSaysNothing(page, when, failures) {
     failures.push(
       `the composer said something of its own ${when}: ${JSON.stringify(said)}`,
     )
+}
+
+/**
+ * A channel's Where it runs page: the channel's own machine is ticked; ticking
+ * Cloud box opens the cloud's rows under it (Provider, then Boat's account or
+ * Agent37's key, swapped by the provider), and ticking back closes them.
+ * Nothing here is saved: the tick only opens what a cloud needs. `shot`
+ * keeps a picture of the sheet at each stop, for evidence.
+ */
+async function where(dialog, failures, shot = async () => {}) {
+  await dialog.locator('[data-channel-settings-tab="where"]').click({ timeout: 10_000 })
+  const here = dialog.locator('[data-channel-place="here"]')
+  const cloud = dialog.locator('[data-channel-place="cloud"]')
+  const rows = dialog.locator(".channel-settings-cloud")
+  await here.waitFor({ timeout: 10_000 })
+  if ((await here.getAttribute("aria-checked")) !== "true")
+    failures.push("Where it runs did not tick the channel's own machine")
+  if ((await rows.getAttribute("data-open")) !== null)
+    failures.push("the cloud's rows were open before Cloud box was ticked")
+  await shot("where")
+  await cloud.click({ timeout: 10_000 })
+  const opened = await waitFor(
+    async () =>
+      (await cloud.getAttribute("aria-checked")) === "true" &&
+      (await rows.getAttribute("data-open")) !== null,
+    5_000,
+  )
+  if (!opened) failures.push("ticking Cloud box never opened its rows")
+  await dialog.locator("[data-channel-boat]").waitFor({ timeout: 10_000 })
+  await shot("where-boat")
+  await pickChoice(
+    dialog.page(),
+    dialog.locator(".channel-settings-cloud .settings-row").first(),
+    "agent37",
+  )
+  await dialog.locator("[data-channel-agent37]").waitFor({ timeout: 10_000 })
+  await shot("where-agent37")
+  if ((await dialog.locator("[data-channel-boat]").count()) > 0)
+    failures.push("Agent37 chosen, Boat's account row stayed")
+  await pickChoice(
+    dialog.page(),
+    dialog.locator(".channel-settings-cloud .settings-row").first(),
+    "boat",
+  )
+  await dialog.locator("[data-channel-boat]").waitFor({ timeout: 10_000 })
+  await here.click({ timeout: 10_000 })
+  const closed = await waitFor(
+    async () => (await rows.getAttribute("data-open")) === null,
+    5_000,
+  )
+  if (!closed) failures.push("ticking the machine back never closed the cloud's rows")
 }
 
 async function pageText(page) {
@@ -5975,11 +6037,199 @@ const steps = {
   },
 
   /**
+   * A Cloud Box made, slept, woken and deleted from Settings › Gateways
+   * (#1427), on the stand-in cloud this machine runs (`cloud-box-host.mjs`).
+   * The stand-in loses the first create's answer after making the VM: the
+   * window asks for the same box again, and the one VM is enrolled. The box's
+   * own gateway, started by the real bootstrap helper, is then connected over
+   * its app tunnel with the desktop credential the box made. Sleep is refused
+   * while a terminal runs on the box, whoever opened it, and taken once it
+   * has ended; Wake starts the box's gateway again at the tunnel's new
+   * address; Delete VM removes the VM and its row.
+   */
+  async cloudbox(run, step, failures) {
+    const root = run.stack.cloudBoxHost
+    if (!root) {
+      failures.push("the stack was started without the stand-in cloud")
+      return
+    }
+    // The box keeps conversations and serves terminals as the check's own
+    // gateway does.
+    const config = JSON.parse(readFileSync(stackConfigPath(run), "utf8"))
+    seedBoxConfig(root, config.agents)
+    const page = run.page
+    const box = () => page.locator("[data-cloud-box]")
+    const status = () =>
+      box()
+        .getAttribute("data-gateway-status")
+        .catch(() => null)
+    const detail = async () =>
+      (await box()
+        .textContent()
+        .catch(() => "")) ?? ""
+    const settingsText = async () =>
+      fold(
+        await page
+          .locator(css.settings)
+          .innerText()
+          .catch(() => ""),
+      )
+    const address = async () =>
+      /ws:\/\/127\.0\.0\.1:\d+/.exec(await detail())?.[0] ?? null
+    const action = (name) => box().getByRole("button", { name, exact: true })
+    const shot = (name) =>
+      run.evidence
+        ? page
+            .screenshot({ path: join(run.evidence, `cloudbox-${name}.png`) })
+            .catch(() => {})
+        : undefined
+    let client = null
+    let terminal = null
+    // While the box is put to sleep or deleted, the window's own socket to
+    // it drops and is tried again until the row stops asking: refusals at
+    // that one address, during that one action, are what stopping a gateway
+    // looks like. Taken back once the step ends, so a window still dialing a
+    // deleted box afterwards fails the console check.
+    const expectedRefusals = []
+    const expectRefusals = (url) => {
+      const entry = {
+        text: new RegExp(
+          `^WebSocket connection to '${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/session' failed: .*net::ERR_CONNECTION_REFUSED$`,
+        ),
+        url: /.*/,
+      }
+      harmlessConsole.push(entry)
+      expectedRefusals.push(entry)
+    }
+    try {
+      await run.exclusive(async () => {
+        await openGateways(page)
+        if ((await box().count()) !== 0) {
+          failures.push("a Cloud Box row was there before one was made")
+          return
+        }
+        loseNextCreate(root)
+        await page.getByLabel("Cloud Box name").fill("Stress box")
+        await page.getByLabel("Cloud provider").selectOption("boat")
+        await page.getByRole("button", { name: "Create Cloud Box", exact: true }).click()
+        if (!(await waitFor(async () => (await status()) === "connected", 120_000))) {
+          failures.push(
+            `the new Cloud Box is ${await status()}: ${await detail()} (${boxEvents(root).join("; ")})`,
+          )
+          return
+        }
+        await shot("connected")
+      })
+      if (failures.length) return
+      const vms = boxVms(root)
+      const vm = vms[0]
+      const events = boxEvents(root)
+      if (vms.length !== 1)
+        failures.push(`the stand-in cloud holds ${vms.length} VMs: ${vms.join(", ")}`)
+      if (
+        events[0] !== `create ${vm} lost` ||
+        !events.includes(`create ${vm}`) ||
+        events.filter((line) => line.startsWith("create ")).length !== 2
+      )
+        failures.push(
+          `a lost create was not asked for again as the same box: ${events.join("; ")}`,
+        )
+      const first = await address()
+      if (!first) {
+        failures.push(`the row names no box address: ${await detail()}`)
+        return
+      }
+      // The box's own gateway, reached the way the window reaches it.
+      client = await connectBox(first, boxCredential(root, vm))
+      terminal = await client.terminals.open({
+        requestId: `cloudbox-${randomUUID()}`,
+        cols: 80,
+        rows: 24,
+      })
+      await run.exclusive(async () => {
+        await openGateways(page)
+        // Busy: a terminal runs on the box, opened by another session.
+        await action("Sleep").click()
+        const refused = await waitFor(
+          async () => (await settingsText()).includes("This Cloud Box is still at work"),
+          15_000,
+        )
+        await sleep(1_000)
+        if (boxEvents(root).some((line) => line === `stop ${vm}`))
+          failures.push("Sleep stopped the box while a terminal ran there")
+        if ((await status()) !== "connected" || !boxGatewayRunning(root, vm))
+          failures.push(`a refused Sleep left the box ${await status()}`)
+        if (!refused)
+          failures.push(
+            `the refused Sleep did not say why: ${(await settingsText()).slice(0, 600)}`,
+          )
+        await shot("busy")
+      })
+      if (failures.length) return
+      await client.terminals.close(terminal.terminalId)
+      terminal = null
+      await Promise.resolve(client.close()).catch(() => {})
+      client = null
+      await run.exclusive(async () => {
+        await openGateways(page)
+        expectRefusals(first)
+        await action("Sleep").click()
+        const slept = await waitFor(
+          async () =>
+            (await status()) === "disconnected" &&
+            boxEvents(root).includes(`stop ${vm}`) &&
+            !boxGatewayRunning(root, vm),
+          60_000,
+        )
+        if (!slept)
+          failures.push(
+            `an idle box did not sleep: ${await status()}, ${boxEvents(root).join("; ")}`,
+          )
+        await shot("sleeping")
+        if (!slept) return
+        await action("Wake").click()
+        const woke = await waitFor(
+          async () => (await status()) === "connected" && boxGatewayRunning(root, vm),
+          120_000,
+        )
+        const second = await address()
+        if (!woke)
+          failures.push(`the box did not wake: ${await status()}: ${await detail()}`)
+        else if (!second || second === first)
+          failures.push(`the woken box kept its old address ${first} (now ${second})`)
+        await shot("woken")
+        if (second) expectRefusals(second)
+        await action("Delete VM").click()
+        const deleted = await waitFor(
+          async () =>
+            (await box().count()) === 0 &&
+            boxVms(root).length === 0 &&
+            boxEvents(root).includes(`remove ${vm}`),
+          60_000,
+        )
+        if (!deleted)
+          failures.push(
+            `Delete VM left ${await box().count()} rows and VMs ${boxVms(root).join(", ")}: ${(await settingsText()).slice(0, 600)} (${boxEvents(root).join("; ")})`,
+          )
+        if (boxGatewayRunning(root, vm))
+          failures.push("the deleted box's gateway still runs")
+        await closeSettings(page)
+      })
+    } finally {
+      if (terminal) await client?.terminals.close(terminal.terminalId).catch(() => {})
+      await Promise.resolve(client?.close()).catch(() => {})
+      for (const entry of expectedRefusals)
+        harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
+    }
+  },
+
+  /**
    * Sign in with Boat, the one way Boat is connected (no token field):
    * Settings › Accounts › Boat opens Boat in the browser (a popup here); a
    * Cancel on Boat's page is said on the row; a sign-in comes back to the
    * gateway's loopback callback, which exchanges the code with PKCE and
-   * saves the connection. The row then names the account; the access token
+   * saves the connection. The row then names the account, and a channel's
+   * Where it runs offers Create a box…, which opens Settings › Gateways; the access token
    * renews through Boat on later reads; no token reaches the page or the
    * log; Disconnect revokes the sign-in in Boat.
    */
@@ -6086,6 +6336,53 @@ const steps = {
         return
       }
       await shot("connected")
+      await closeSettings(run.page)
+      // Signed in, a channel's Where it runs offers a box: Create a box…
+      // leaves the sheet for Settings › Gateways, where one is made.
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText(MAIN_CHANNEL, { exact: true })
+        .first()
+        .hover({ timeout: 15_000 })
+      await run.page
+        .locator(
+          `${css.channelSettingsOpen}[data-channel-settings-open="gateway-conversations"]`,
+        )
+        .click({ timeout: 10_000 })
+      const sheet = run.page.locator(css.channelSettingsDialog)
+      await sheet
+        .locator('[data-channel-settings-tab="where"]')
+        .click({ timeout: 10_000 })
+      await sheet.locator('[data-channel-place="cloud"]').click({ timeout: 10_000 })
+      await sheet.locator('[data-channel-boat="connected"]').waitFor({ timeout: 10_000 })
+      // The cloud rows grow open: shoot once they stand at full height.
+      await run.page
+        .waitForFunction(
+          () => {
+            const cloud = document.querySelector(".channel-settings-cloud[data-open]")
+            const rows = cloud?.firstElementChild
+            return !!rows && rows.clientHeight >= rows.scrollHeight
+          },
+          null,
+          { timeout: 5_000 },
+        )
+        .catch(() => {})
+      await shot("where-it-runs")
+      await sheet
+        .locator('[data-channel-box-action="create"]')
+        .click({ timeout: 10_000 })
+        .catch(() => failures.push("signed in to Boat, Where it runs offered no box"))
+      await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {
+        failures.push("Create a box… left the channel's sheet open")
+      })
+      const gateways = run.page.locator(css.settingsTab, { hasText: "Gateways" })
+      const landed = await waitFor(
+        async () =>
+          (await gateways.getAttribute("aria-selected").catch(() => null)) === "true",
+        10_000,
+      )
+      if (!landed) failures.push("Create a box… did not open Settings › Gateways")
+      await shot("create-a-box")
       await closeSettings(run.page)
     })
     if (failures.length) return
@@ -9367,18 +9664,65 @@ const steps = {
           `${css.channelSettingsOpen}[data-channel-settings-open="gateway-conversations"]`,
         )
         .click({ timeout: 10_000 })
-      const control = run.page
-        .locator(css.channelSettingsDialog)
-        .locator('[data-reply-style="nessa"]')
+      const dialog = run.page.locator(css.channelSettingsDialog)
+      // One sheet of one size on every page: moving between pages never
+      // moves its edges.
+      const box = async () => JSON.stringify(await dialog.boundingBox())
+      // Pictures of the sheet for evidence, once its motion has settled.
+      const shot = async (name, target = dialog) => {
+        if (!run.evidence) return
+        await sleep(300)
+        await target
+          .screenshot({ path: join(run.evidence, `style-${run.engine}-${name}.png`) })
+          .catch((error) => log(`${name} screenshot: ${error.message.split("\n")[0]}`))
+      }
+      await where(dialog, failures, shot)
+      const whereBox = await box()
+      await dialog
+        .locator('[data-channel-settings-tab="talk"]')
+        .click({ timeout: 10_000 })
+      const control = dialog.locator('[data-reply-style="nessa"]')
       const threads = control.locator('[data-reply-style-role="thread"]')
       await threads.locator("[data-choice-trigger]:enabled").waitFor({ timeout: 10_000 })
+      if ((await box()) !== whereBox)
+        failures.push(
+          `the settings sheet changed size between pages: ${whereBox} -> ${await box()}`,
+        )
+      // A role not on your own words has nothing to view.
+      if ((await control.locator('[data-reply-style-view="thread"]').count()) > 0)
+        failures.push("Threads offered View before it had words of its own")
+      // Your own opens the writer, apart from the row, with the caret in its
+      // field; Escape closes it, keeps nothing, and hands focus back to the
+      // row's menu (the menu item that opened it is gone by then).
+      const writer = run.page.locator('[data-reply-style-writer="thread"]')
+      const field = writer.locator('[data-reply-style-text="thread"]')
+      const focused = (target) =>
+        target.evaluate((element) => element === element.ownerDocument.activeElement)
+      const holdsFocus = (target, what) =>
+        waitFor(() => focused(target).catch(() => false), 5_000).then((held) => {
+          if (!held) failures.push(what)
+        })
       await pickChoice(run.page, threads, "custom")
-      await control.locator('[data-reply-style-text="thread"]').fill(`  ${marker}  `)
+      await writer.waitFor({ timeout: 10_000 })
+      await holdsFocus(field, "the writer opened without the caret in its field")
+      await run.page.keyboard.type("Never saved.")
+      await run.page.keyboard.press(keys.escape)
+      await writer.waitFor({ state: "detached", timeout: 5_000 })
+      await holdsFocus(
+        threads.locator("[data-choice-trigger]"),
+        "closing the writer left focus off the Threads menu",
+      )
+      if ((await run.client.replyStyle.read()).nessa.thread !== undefined)
+        failures.push("closing the writer with Escape saved a style")
+      await pickChoice(run.page, threads, "custom")
+      await writer.locator('[data-reply-style-text="thread"]').fill(`  ${marker}  `)
+      await shot("writer", writer)
       // Choosing "Your own" saves nothing until Save.
       const before = await run.client.replyStyle.read()
       if (before.nessa.thread?.mode === "custom")
         failures.push("choosing Your own saved before Save was pressed")
-      await control.locator('[data-reply-style-save="thread"]').click({ timeout: 10_000 })
+      await writer.locator('[data-reply-style-save="thread"]').click({ timeout: 10_000 })
+      await writer.waitFor({ state: "detached", timeout: 10_000 })
       const saved = await waitFor(async () => {
         const read = await run.client.replyStyle.read()
         return (
@@ -9387,10 +9731,29 @@ const steps = {
       }, 10_000)
       if (!saved)
         failures.push("the gateway never read back the Threads style as saved, trimmed")
-      if (run.evidence)
-        await run.page.screenshot({
-          path: join(run.evidence, `style-${run.engine}-threads-own.png`),
-        })
+      // Saved, the row is "Your own" with View, which opens the words saved.
+      const shown = await waitFor(
+        async () =>
+          (await threads.locator("[data-choice-trigger]").getAttribute("data-choice")) ===
+          "custom",
+        10_000,
+      )
+      if (!shown) failures.push("the Threads row never showed Your own after Save")
+      // View, from the keyboard: the writer opens on the words saved, and
+      // Escape hands focus back to View.
+      const view = control.locator('[data-reply-style-view="thread"]')
+      await view.focus({ timeout: 10_000 })
+      await run.page.keyboard.press("Enter")
+      await holdsFocus(field, "View opened the writer without the caret in its field")
+      const viewed = await field.inputValue({ timeout: 10_000 })
+      if (viewed !== marker)
+        failures.push(
+          `View opened the writer on ${JSON.stringify(viewed)}, not the words saved`,
+        )
+      await run.page.keyboard.press(keys.escape)
+      await writer.waitFor({ state: "detached", timeout: 5_000 })
+      await holdsFocus(view, "closing the writer from View left focus off View")
+      await shot("talk")
     } finally {
       await close()
     }
@@ -14764,6 +15127,39 @@ async function githubReadAgent(run, step, failures) {
 }
 
 /** Leaves Settings: Esc does not close it; its back control returns to the app. */
+/** Settings › Connections › Gateways. */
+async function openGateways(page) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.connections }).click()
+  const tab = page.locator(css.settingsTab, { hasText: "Gateways" })
+  await tab.waitFor()
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click()
+}
+
+/** The check's own gateway's `config.json`. */
+function stackConfigPath(run) {
+  return join(run.stack.gateway.directory, "ci", "instances", INSTANCE, "config.json")
+}
+
+/**
+ * A client on a Cloud Box's gateway at `url`, signed in with the desktop
+ * credential the box made, as the window's registry connects to it.
+ */
+async function connectBox(url, credential) {
+  const { register } = await import("tsx/esm/api")
+  register()
+  const { NessaClient } = await import("@nessa/client")
+  return NessaClient.connect({
+    stage: "ci",
+    url,
+    role: "surface",
+    surface: { kind: "panel", instance: `cloudbox-${randomUUID()}` },
+    client: { id: "nessa-stress-cloudbox", version: "0.1.0", platform: "node" },
+    profile: "product",
+    auth: { credential },
+  })
+}
+
 async function closeSettings(page) {
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.waitForSelector(css.settings, { state: "detached", timeout: 10_000 })
@@ -16004,6 +16400,12 @@ async function startStack(options) {
   // the gateway's five-minute renewal margin, so every read of the
   // connection after sign-in renews it through the fake.
   const boat = knobs.boatSignIns > 0 ? await startFakeBoat({ expiresIn: 60 }) : null
+  // The `cloudbox` step's cloud: each box a directory here, running the
+  // real bootstrap helper, this checkout's gateway and the tunnel stand-in.
+  const cloudBoxHost =
+    knobs.cloudBoxes > 0
+      ? prepareCloudBoxHost(directory, { cloudflared: fakeCloudflared(directory) })
+      : null
   // The `voice` step's realtime provider, on this machine.
   const realtime = knobs.voices > 0 ? await startFakeRealtime() : null
   // The `telemetry` step's collector. With it the gateway exports for the
@@ -16025,6 +16427,8 @@ async function startStack(options) {
     ...(boat ? { NESSA_BOAT_APP: boat.app(join(directory, "boat-app.json")) } : {}),
     // The `tunnel` step's cloudflared (debug builds only).
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
+    // The `cloudbox` step's cloud, on this machine (debug builds only).
+    ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
   let stack
   try {
@@ -16119,6 +16523,7 @@ async function startStack(options) {
     await boat?.close()
     await realtime?.close()
     await collector?.close()
+    if (cloudBoxHost) endBoxes(cloudBoxHost)
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
@@ -16131,6 +16536,8 @@ async function startStack(options) {
       await boat?.close()
       await realtime?.close()
       await collector?.close()
+      // A box a failed step left running ends with the stack.
+      if (cloudBoxHost) endBoxes(cloudBoxHost)
       rmSync(directory, { recursive: true, force: true })
     }
   }
@@ -16143,6 +16550,7 @@ async function startStack(options) {
     nativeListen,
     github,
     boat,
+    cloudBoxHost,
     realtime,
     collector,
     scenario,
@@ -16179,11 +16587,14 @@ await main(
       // The packaged window's connect-src, plus the ports only this check
       // has: its own gateway's, and the fake voice provider the window's
       // scripted transport calls in place of WebRTC. A read the app's policy
-      // blocks fails here too (`paste`, `attach`).
+      // blocks fails here too (`paste`, `attach`). A Cloud Box's tunnel
+      // stand-in answers on a loopback port of its own over plain ws, where
+      // the app reaches a real box at a wss:// address its `https:` allows.
       const contentPolicy = appConnectPolicy([
         gateway.origin,
         `ws://${gateway.host}`,
         ...(stack.realtime ? [stack.realtime.socketOrigin] : []),
+        ...(stack.cloudBoxHost ? ["ws://127.0.0.1:*"] : []),
       ])
       const opened = await openPage(browser, {
         contentPolicy,

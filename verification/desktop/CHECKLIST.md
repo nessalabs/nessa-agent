@@ -457,6 +457,11 @@ _ADR 238 › Focus follows the focused pane_; keys in
   flight. _Check:_ `focus.mjs` (`focus-fast-frames`).
 - [ ] **Closing ⌘K without a pick, or Settings, gives focus back** to what
   opened it. _Check:_ `focus.mjs` (`focus-panes`).
+- [ ] **A channel's "Your own" writer takes the caret and gives focus back.**
+  Choosing Your own, or View, opens the writer with the caret in its field.
+  Escape closes it and saves nothing. Focus returns to the row's menu when the
+  writer came from the menu (its item is gone by then), and to View when it
+  came from View. _Check:_ `conversation-stress.mjs --only style`.
 - [ ] **Replacing a workspace layout retires queued focus settlement**: deliver
   all held callbacks after the old workspace unmounts (at least one must have
   been queued); they enqueue zero new frame
@@ -1887,6 +1892,13 @@ says why where the conversations would be.
   the same checks measure its height and bottom against the viewport (within
   1 px), keeping the tray at its foot without scanning test utilities into the
   production CSS (#929).
+- [ ] **A channel's Where it runs offers Create a box… once Boat is signed
+  in, and it leads to Settings › Gateways.** _Check:_
+  `conversation-stress.mjs` (`boatSignIn`) signs in to Boat, opens the main
+  channel's sheet, picks Cloud box and waits for the Box row; pressing Create
+  a box… must close the sheet and leave Settings open with its Gateways tab
+  selected, where Create Cloud Box lives. Before sign-in, or with Agent37
+  chosen, there is no Box row.
 
 ## Restored local tab lifetimes
 
