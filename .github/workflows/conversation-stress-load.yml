@@ -133,11 +133,10 @@ jobs:
           cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
           # Later steps build gateways too (the stress check's VM fixture).
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
-      # The peer step enrolls through read_only_sync; the dynamicApps step
-      # runs its app's server through app_server.
-      - run: |
-          cargo build -p nessa-client-core --example read_only_sync
-          cargo build -p nessa-app-package --example app_server
+      # The peer step enrolls through this example.
+      - run: cargo build -p nessa-client-core --example read_only_sync
+      # The dynamicApps step runs its app's server through this example.
+      - run: cargo build -p nessa-app-package --example app_server
       - name: Pick the seed
         env:
           SEED: ${{ inputs.seed }}
