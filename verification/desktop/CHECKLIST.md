@@ -1892,6 +1892,13 @@ says why where the conversations would be.
   the same checks measure its height and bottom against the viewport (within
   1 px), keeping the tray at its foot without scanning test utilities into the
   production CSS (#929).
+- [ ] **A channel's Where it runs offers Create a box… once Boat is signed
+  in, and it leads to Settings › Gateways.** _Check:_
+  `conversation-stress.mjs` (`boatSignIn`) signs in to Boat, opens the main
+  channel's sheet, picks Cloud box and waits for the Box row; pressing Create
+  a box… must close the sheet and leave Settings open with its Gateways tab
+  selected, where Create Cloud Box lives. Before sign-in, or with Agent37
+  chosen, there is no Box row.
 
 ## Restored local tab lifetimes
 
