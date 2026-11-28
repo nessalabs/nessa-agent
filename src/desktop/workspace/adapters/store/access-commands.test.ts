@@ -4,7 +4,14 @@
  * is the newer word; one for a session not begun goes with its first message.
  */
 import { describe, expect, it } from "vitest"
-import { fakeSource, settle, summary, testStore, type FakeSource } from "../../testing"
+import {
+  fakeSource,
+  settle,
+  summary,
+  testIndex,
+  testStore,
+  type FakeSource,
+} from "../../testing"
 import { WorkspaceSourceError } from "../../application/ports"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
 import {
@@ -167,6 +174,33 @@ describe("choosing access", () => {
       start?: { access?: string }
     }
     expect(sent.start?.access).toBe("auto")
+  })
+
+  it("raises a channel that starts at Ask to the window's start, and keeps one that starts above it", async () => {
+    for (const [own, shown, sent] of [
+      ["ask", "auto", "auto"],
+      ["full", "full", undefined],
+    ] as const) {
+      const index = testIndex()
+      const source = fakeSource({
+        ...index,
+        channels: index.channels.map((channel) =>
+          channel.id === "desktop" ? { ...channel, access: own } : channel,
+        ),
+      })
+      const { store } = await ready(source)
+      store.dispatch(workspaceActions.startingAccessSet({ mode: "auto" }))
+      const draftId = store.dispatch(newSession({ channelId: "desktop" }))
+      if (!draftId) throw new Error("no draft")
+      expect(selectAccess(store.getState(), draftId)).toBe(shown)
+      await store.dispatch(
+        sendMessage({ initiator: "person", sessionId: draftId, text: "Fix the rain" }),
+      )
+      const call = source.calls.find((each) => each[0] === "send")?.[1] as {
+        start?: { access?: string }
+      }
+      expect(call.start?.access).toBe(sent)
+    }
   })
 
   it("lets a pick for a new session stand over the window's starting access", async () => {

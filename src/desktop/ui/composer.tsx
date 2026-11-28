@@ -534,12 +534,6 @@ function AttachButton({
   )
 }
 
-/**
- * Simple's +: what the row leaves out, in a menu — attach files, and the
- * model, which opens the same picker the model's chip opens. Each item says
- * its own note, and + says them all (its tooltip, and the dot of a warning),
- * since the controls they belong to are not in the row.
- */
 /** Access as + offers it, in the shield's order. */
 const accessModes = [
   "ask-approval",
@@ -547,6 +541,12 @@ const accessModes = [
   "full-access",
 ] as const satisfies readonly ComposerAccessModeValue[]
 
+/**
+ * Simple's +: what the row leaves out, in a menu — attach files, the
+ * model, which opens the same picker the model's chip opens, and access. Each item says
+ * its own note, and + says them all (its tooltip, and the dot of a warning),
+ * since the controls they belong to are not in the row.
+ */
 function MoreMenu({
   attach,
   model,

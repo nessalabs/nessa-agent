@@ -120,7 +120,7 @@ function catalogueModel(agent: string, modelId: string): ModelRef | undefined {
  */
 export function channelFrom(wire: WireChannel): Channel {
   if (wire.channelId === defaultChannelId)
-    return { ...gatewayChannel, folder: wire.folder }
+    return { ...gatewayChannel, folder: wire.folder, access: wire.approvalMode }
   const model =
     wire.agent && wire.model ? catalogueModel(wire.agent, wire.model) : undefined
   return {
@@ -134,6 +134,7 @@ export function channelFrom(wire: WireChannel): Channel {
       ? { coordinatorConversationId: wire.coordinatorConversationId }
       : {}),
     coordinatorOn: wire.coordinatorOn,
+    access: wire.approvalMode,
     ...(model ? { defaults: { model, access: wire.approvalMode } } : {}),
   }
 }

@@ -52,9 +52,11 @@ export function accessOf(
 }
 
 /**
- * What a session the source has not begun starts at with nothing chosen:
- * its channel's default, which the source applies itself, else the
- * window's (`WorkspaceState.startingAccess`), which the first message carries.
+ * What a session the source has not begun starts at with nothing chosen.
+ * The window's starting access (`WorkspaceState.startingAccess`) is a floor
+ * the first message carries: a channel that starts above Ask keeps its own,
+ * which the source applies itself, and one at Ask — the source's default,
+ * which nothing tells apart from a choice — is raised to the window's.
  */
 function startingAccessOf(
   state: WorkspaceState,
@@ -62,14 +64,15 @@ function startingAccessOf(
 ): { readonly mode: AccessMode; readonly by: "channel" | "window" } {
   const channelId = (draftOf(state, sessionId) ?? sessionOf(state, sessionId))?.channelId
   const channel = channelId === undefined ? undefined : channelOf(state, channelId)
-  return channel?.defaults
-    ? { mode: channel.defaults.access, by: "channel" }
+  const own = channel?.defaults?.access ?? channel?.access
+  return own !== undefined && own !== defaultAccess
+    ? { mode: own, by: "channel" }
     : { mode: state.startingAccess, by: "window" }
 }
 
 /**
  * The access a session's first message begins it at: one chosen before it
- * began, else the window's starting access where its channel names none.
+ * began, else the window's starting access where its channel starts at Ask.
  * Ask, the source's own default, is left unsaid.
  */
 export function accessToStart(

@@ -199,9 +199,10 @@ export interface WorkspaceState {
    */
   readonly accessChoices: Readonly<Record<string, AccessChoice>>
   /**
-   * The access a new session starts at when nobody chose one and its channel
-   * names none: the window's own, set from outside (`startingAccessSet`) —
-   * Auto approval while the composer is simplified, which shows no shield.
+   * The least access a new session starts at when nobody chose one: the
+   * window's own, set from outside (`startingAccessSet`) — Auto approval
+   * while the composer is simplified, which shows no shield. A channel that
+   * starts above it keeps its own (`usecases/access.ts`).
    */
   readonly startingAccess: AccessMode
   /**
