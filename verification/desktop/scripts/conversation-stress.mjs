@@ -6228,7 +6228,8 @@ const steps = {
    * Settings › Accounts › Boat opens Boat in the browser (a popup here); a
    * Cancel on Boat's page is said on the row; a sign-in comes back to the
    * gateway's loopback callback, which exchanges the code with PKCE and
-   * saves the connection. The row then names the account; the access token
+   * saves the connection. The row then names the account, and a channel's
+   * Where it runs offers Create a box…, which opens Settings › Gateways; the access token
    * renews through Boat on later reads; no token reaches the page or the
    * log; Disconnect revokes the sign-in in Boat.
    */
@@ -6335,6 +6336,53 @@ const steps = {
         return
       }
       await shot("connected")
+      await closeSettings(run.page)
+      // Signed in, a channel's Where it runs offers a box: Create a box…
+      // leaves the sheet for Settings › Gateways, where one is made.
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText(MAIN_CHANNEL, { exact: true })
+        .first()
+        .hover({ timeout: 15_000 })
+      await run.page
+        .locator(
+          `${css.channelSettingsOpen}[data-channel-settings-open="gateway-conversations"]`,
+        )
+        .click({ timeout: 10_000 })
+      const sheet = run.page.locator(css.channelSettingsDialog)
+      await sheet
+        .locator('[data-channel-settings-tab="where"]')
+        .click({ timeout: 10_000 })
+      await sheet.locator('[data-channel-place="cloud"]').click({ timeout: 10_000 })
+      await sheet.locator('[data-channel-boat="connected"]').waitFor({ timeout: 10_000 })
+      // The cloud rows grow open: shoot once they stand at full height.
+      await run.page
+        .waitForFunction(
+          () => {
+            const cloud = document.querySelector(".channel-settings-cloud[data-open]")
+            const rows = cloud?.firstElementChild
+            return !!rows && rows.clientHeight >= rows.scrollHeight
+          },
+          null,
+          { timeout: 5_000 },
+        )
+        .catch(() => {})
+      await shot("where-it-runs")
+      await sheet
+        .locator('[data-channel-box-action="create"]')
+        .click({ timeout: 10_000 })
+        .catch(() => failures.push("signed in to Boat, Where it runs offered no box"))
+      await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {
+        failures.push("Create a box… left the channel's sheet open")
+      })
+      const gateways = run.page.locator(css.settingsTab, { hasText: "Gateways" })
+      const landed = await waitFor(
+        async () =>
+          (await gateways.getAttribute("aria-selected").catch(() => null)) === "true",
+        10_000,
+      )
+      if (!landed) failures.push("Create a box… did not open Settings › Gateways")
+      await shot("create-a-box")
       await closeSettings(run.page)
     })
     if (failures.length) return
