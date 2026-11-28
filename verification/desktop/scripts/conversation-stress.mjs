@@ -426,9 +426,11 @@ import {
  * must be at rest, every turn ended as
  * planned, and nothing denied automatically or hidden behind a display limit.
  *
- * Build the gateway first (`cargo build -p nessa-server`) and the peer
+ * Build the gateway first (`cargo build -p nessa-server`), the peer
  * example the `peer` step enrolls
- * (`cargo build -p nessa-client-core --example read_only_sync`). How to add
+ * (`cargo build -p nessa-client-core --example read_only_sync`) and the app
+ * server runner the `dynamicApps` step starts
+ * (`cargo build -p nessa-app-package --example app_server`). How to add
  * a step is in CODING_STANDARDS.md, "Conversation stress".
  *
  *   pnpm test:e2e:stress                        # the pull request's run
@@ -613,7 +615,8 @@ const meta = {
 Usage: node verification/desktop/scripts/conversation-stress.mjs [options]
 
 Needs: the gateway built (cargo build -p nessa-server; or MCP_LIVE_NESSA)
-and the peer example (cargo build -p nessa-client-core --example read_only_sync). No
+the peer example (cargo build -p nessa-client-core --example read_only_sync)
+and the app server example (cargo build -p nessa-app-package --example app_server). No
 harness and no sign-in: the gateway runs scripted-agent.mjs with the stress
 scenario (scripts/mcp-test-server/scenarios/stress.mjs). It starts its own
 gateway; --url is not used.
@@ -4288,6 +4291,20 @@ function peerExampleBin() {
   if (!existsSync(bin))
     throw new Error(
       "the peer example is not built (cargo build -p nessa-client-core --example read_only_sync)",
+    )
+  return bin
+}
+
+/**
+ * The app server runner (`app_server`), built beside the gateway. Building
+ * it inside the run would block this process for minutes, and the followers
+ * sharing it would fall behind every stream they hold.
+ */
+function appServerExampleBin() {
+  const bin = join(repoRoot, "target/debug/examples/app_server")
+  if (!existsSync(bin))
+    throw new Error(
+      "the app server example is not built (cargo build -p nessa-app-package --example app_server)",
     )
   return bin
 }
@@ -11441,14 +11458,8 @@ const steps = {
     const { bundleAppClient } =
       await import("../../../scripts/desktop/app-client-bundle.mjs")
     await bundleAppClient(join(work, "app-client.mjs"))
-    const built = spawnSync(
-      "cargo",
-      ["build", "--quiet", "-p", "nessa-app-package", "--example", "app_server"],
-      { cwd: repoRoot, stdio: "inherit" },
-    )
-    if (built.status !== 0) throw new Error("could not build the app server runner")
     const server = spawn(
-      join(repoRoot, "target", "debug", "examples", "app_server"),
+      appServerExampleBin(),
       [
         "--package",
         join(work, "package.json"),
