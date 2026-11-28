@@ -203,6 +203,57 @@ describe("choosing access", () => {
     }
   })
 
+  it("starts at the source's own default when the model does not offer the window's start", async () => {
+    const source = fakeSource()
+    const send = source.send.bind(source)
+    const sent: (string | undefined)[] = []
+    source.send = (message) => {
+      sent.push(message.start?.access)
+      return message.start?.access === "auto"
+        ? Promise.reject(
+            new WorkspaceSourceError("not-supported", undefined, {
+              message: "This model does not offer that access.",
+              code: "approval_mode_unavailable",
+            }),
+          )
+        : send(message)
+    }
+    const { store } = await ready(source)
+    store.dispatch(workspaceActions.startingAccessSet({ mode: "auto" }))
+    const draftId = store.dispatch(newSession())
+    if (!draftId) throw new Error("no draft")
+    const outcome = await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Fix the rain" }),
+    )
+    expect(outcome).toBe("sent")
+    expect(sent).toEqual(["auto", undefined])
+  })
+
+  it("does not quietly drop access the person picked when the model does not offer it", async () => {
+    const source = fakeSource()
+    const sent: (string | undefined)[] = []
+    source.send = (message) => {
+      sent.push(message.start?.access)
+      return Promise.reject(
+        new WorkspaceSourceError("not-supported", undefined, {
+          message: "This model does not offer that access.",
+          code: "approval_mode_unavailable",
+        }),
+      )
+    }
+    const { store } = await ready(source)
+    const draftId = store.dispatch(newSession())
+    if (!draftId) throw new Error("no draft")
+    await store.dispatch(
+      chooseAccess({ sessionId: draftId, mode: "full", initiator: "person" }),
+    )
+    const outcome = await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Fix the rain" }),
+    )
+    expect(outcome).not.toBe("sent")
+    expect(sent).toEqual(["full"])
+  })
+
   it("lets a pick for a new session stand over the window's starting access", async () => {
     const { store, source } = await ready()
     store.dispatch(workspaceActions.startingAccessSet({ mode: "auto" }))

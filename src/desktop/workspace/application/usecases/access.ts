@@ -71,19 +71,22 @@ function startingAccessOf(
 }
 
 /**
- * The access a session's first message begins it at: one chosen before it
- * began, else the window's starting access where its channel starts at Ask.
- * Ask, the source's own default, is left unsaid.
+ * The access a session's first message begins it at, and whose word it is:
+ * one the person chose before it began, else the window's starting access
+ * where its channel starts at Ask. Ask, the source's own default, is left
+ * unsaid. The window's is only a floor: nobody picked it, so a model that
+ * does not offer it must not keep the session from starting
+ * (`session-commands.ts` asks again without it).
  */
 export function accessToStart(
   state: WorkspaceState,
   sessionId: string,
-): AccessMode | undefined {
+): { readonly mode: AccessMode; readonly by: "person" | "window" } | undefined {
   const choice = entry(state.accessChoices, sessionId)
-  if (choice?.state === "chosen") return choice.mode
+  if (choice?.state === "chosen") return { mode: choice.mode, by: "person" }
   const starting = startingAccessOf(state, sessionId)
   return starting.by === "window" && starting.mode !== defaultAccess
-    ? starting.mode
+    ? { mode: starting.mode, by: "window" }
     : undefined
 }
 
