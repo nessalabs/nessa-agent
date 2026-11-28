@@ -20,38 +20,38 @@ describe("app modes", () => {
   })
 
   it("shows Advanced's default until the person picks otherwise", () => {
-    expect(featureOn(advanced, "composer-model-picker")).toBe(true)
+    expect(featureOn(advanced, "terminal-settings")).toBe(true)
     const off = applyFeatureChange(advanced, {
       kind: "feature",
-      id: "composer-model-picker",
+      id: "terminal-settings",
       on: false,
     })
-    expect(featureOn(off, "composer-model-picker")).toBe(false)
+    expect(featureOn(off, "terminal-settings")).toBe(false)
     expect(advanced.picks).toEqual({})
   })
 
   it("keeps the picks while Simple is in force and brings them back with Advanced", () => {
     const picked = applyFeatureChange(advanced, {
       kind: "feature",
-      id: "composer-model-picker",
+      id: "terminal-settings",
       on: false,
     })
     const simple = applyFeatureChange(picked, { kind: "mode", mode: "simple" })
-    expect(featureOn(simple, "composer-model-picker")).toBe(false)
-    expect(simple.picks).toEqual({ "composer-model-picker": false })
+    expect(featureOn(simple, "terminal-settings")).toBe(false)
+    expect(simple.picks).toEqual({ "terminal-settings": false })
     const back = applyFeatureChange(simple, { kind: "mode", mode: "advanced" })
-    expect(featureOn(back, "composer-model-picker")).toBe(false)
+    expect(featureOn(back, "terminal-settings")).toBe(false)
   })
 
   it("drops a pick that matches Advanced's default", () => {
     const off = applyFeatureChange(advanced, {
       kind: "feature",
-      id: "composer-model-picker",
+      id: "terminal-settings",
       on: false,
     })
     const on = applyFeatureChange(off, {
       kind: "feature",
-      id: "composer-model-picker",
+      id: "terminal-settings",
       on: true,
     })
     expect(on.picks).toEqual({})
@@ -60,7 +60,7 @@ describe("app modes", () => {
   it("reads back what it stored", () => {
     const settings: FeatureSettings = {
       mode: "advanced",
-      picks: { "composer-model-picker": false },
+      picks: { "terminal-settings": false },
     }
     expect(parseFeatureSettings(serializeFeatureSettings(settings))).toEqual(settings)
   })
@@ -73,19 +73,31 @@ describe("app modes", () => {
       parseFeatureSettings(
         JSON.stringify({
           mode: "expert",
-          picks: { gone: true, "composer-model-picker": "no", toString: false },
+          picks: { gone: true, "terminal-settings": "no", toString: false },
         }),
       ),
     ).toEqual(defaultFeatureSettings)
     expect(
       parseFeatureSettings(
-        JSON.stringify({ mode: "advanced", picks: { "composer-model-picker": false } }),
+        JSON.stringify({ mode: "advanced", picks: { "terminal-settings": false } }),
       ),
-    ).toEqual({ mode: "advanced", picks: { "composer-model-picker": false } })
+    ).toEqual({ mode: "advanced", picks: { "terminal-settings": false } })
+  })
+
+  it("simplifies the composer in Simple, and shows it whole in Advanced until picked", () => {
+    expect(featureOn(defaultFeatureSettings, "simplified-composer")).toBe(true)
+    expect(featureOn(advanced, "simplified-composer")).toBe(false)
+    const picked = applyFeatureChange(advanced, {
+      kind: "feature",
+      id: "simplified-composer",
+      on: true,
+    })
+    expect(picked.picks).toEqual({ "simplified-composer": true })
+    expect(featureOn(picked, "simplified-composer")).toBe(true)
   })
 
   it("names only the features in its table", () => {
-    expect(isAppFeature("composer-model-picker")).toBe(true)
+    expect(isAppFeature("terminal-settings")).toBe(true)
     expect(isAppFeature("toString")).toBe(false)
     expect(isAppFeature(1)).toBe(false)
   })

@@ -38,7 +38,12 @@ import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
-import { settledBy, type AccessChoice, type AccessMode } from "../model/access"
+import {
+  defaultAccess,
+  settledBy,
+  type AccessChoice,
+  type AccessMode,
+} from "../model/access"
 import type {
   ShareDraft,
   ShareGrant,
@@ -193,6 +198,12 @@ export interface WorkspaceState {
    * source's own word is the transcript's `access`.
    */
   readonly accessChoices: Readonly<Record<string, AccessChoice>>
+  /**
+   * The access a new session starts at when nobody chose one and its channel
+   * names none: the window's own, set from outside (`startingAccessSet`) —
+   * Auto approval while the composer is simplified, which shows no shield.
+   */
+  readonly startingAccess: AccessMode
   /**
    * What the person has typed in a session's composer and not sent, by
    * session or new session: the window's own, kept here so it survives a
@@ -473,6 +484,7 @@ export const initialWorkspace: WorkspaceState = {
   steppedAccess: {},
   modelChoices: {},
   accessChoices: {},
+  startingAccess: defaultAccess,
   composerText: {},
   composerImages: {},
   panes: null,

@@ -124,6 +124,10 @@ describe("the settings catalogue", () => {
       trail: "Chat settings",
     })
     expect(searchSettings("pick after")[0]).toMatchObject({ setting: "auto-pick-after" })
+    // A category the app's mode hides is no result, nor is anything on it.
+    expect(searchSettings("terminal")[0]).toMatchObject({ category: "terminal" })
+    const hidden = searchSettings("terminal resume", (id) => id !== "terminal")
+    expect(hidden.some((match) => match.category === "terminal")).toBe(false)
   })
 
   it("knows a setting named like its tab, whose group needs no title on screen", () => {

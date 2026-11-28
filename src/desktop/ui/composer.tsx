@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import {
   ComposerAccessMode,
+  ComposerAccessModeIcon,
+  composerAccessModeLabels,
   type ComposerAccessModeValue,
 } from "@nessa-ui/react/composer-access-mode"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
@@ -25,7 +27,12 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
 } from "./menu"
 
 const noImages: readonly DraftImage[] = []
@@ -190,9 +197,9 @@ export function Composer({
   const [thinking, setThinking] = useState(defaultThinkingLevel)
 
   const [fast, setFast] = useState(false)
-  // Simple keeps the model under +; Advanced shows it in the row unless the
-  // person turned that off (`app-mode`).
-  const modelInRow = useFeature("composer-model-picker")
+  // Simplified (Simple's, and Advanced's where the person picks it), the row
+  // holds only + and what sends: the model and access are under + (`app-mode`).
+  const simplified = useFeature("simplified-composer")
   const [pickerOpen, setPickerOpen] = useState(false)
   const warning = [modelNote, access?.note, attached?.note].find(
     (note) => note?.tone === "warning",
@@ -299,7 +306,7 @@ export function Composer({
         </div>
         <div className="desktop-composer-row">
           <div className="desktop-composer-controls">
-            {modelInRow ? (
+            {!simplified ? (
               <>
                 {attached ? (
                   <AttachButton onFiles={attached.onPaste} note={attached.note} />
@@ -349,6 +356,7 @@ export function Composer({
                         })
                   }
                   onModel={() => setPickerOpen(true)}
+                  access={access}
                 />
                 {/* Opened from +; its chip is not shown, and focus goes back to +. */}
                 <span hidden>{picker}</span>
@@ -356,26 +364,30 @@ export function Composer({
             )}
           </div>
           <div className="desktop-composer-controls">
-            <ComposerAccessMode
-              value={access?.value ?? "ask-approval"}
-              onValueChange={access?.onChange}
-              // Its menu ends where the composer ends, not past it.
-              alignTo={formRef}
-              disabled={!access}
-              className="desktop-chip"
-              contentClassName="desktop-popover"
-              // The window's own tooltip names it; no second, system one.
-              title=""
-              {...said(access?.note)}
-              {...tooltip(
-                access?.note?.text ?? (access ? "Access" : "Chat isn’t connected yet"),
-                {
-                  side: "above",
-                },
-              )}
-            />
-            {/* Settings to its left, what acts to its right. */}
-            <span className="desktop-composer-divider" aria-hidden="true" />
+            {simplified ? null : (
+              <ComposerAccessMode
+                value={access?.value ?? "ask-approval"}
+                onValueChange={access?.onChange}
+                // Its menu ends where the composer ends, not past it.
+                alignTo={formRef}
+                disabled={!access}
+                className="desktop-chip"
+                contentClassName="desktop-popover"
+                // The window's own tooltip names it; no second, system one.
+                title=""
+                {...said(access?.note)}
+                {...tooltip(
+                  access?.note?.text ?? (access ? "Access" : "Chat isn’t connected yet"),
+                  {
+                    side: "above",
+                  },
+                )}
+              />
+            )}
+            {/* Settings to its left, what acts to its right; simplified, none are here. */}
+            {simplified ? null : (
+              <span className="desktop-composer-divider" aria-hidden="true" />
+            )}
             {voice ? <VoiceControls voice={voice} /> : null}
             {onStop ? (
               <button
@@ -528,12 +540,20 @@ function AttachButton({
  * its own note, and + says them all (its tooltip, and the dot of a warning),
  * since the controls they belong to are not in the row.
  */
+/** Access as + offers it, in the shield's order. */
+const accessModes = [
+  "ask-approval",
+  "auto-approval",
+  "full-access",
+] as const satisfies readonly ComposerAccessModeValue[]
+
 function MoreMenu({
   attach,
   model,
   modelDisabled,
   modelNote,
   onModel,
+  access,
 }: {
   attach: ComposerImages | undefined
   /** The model's short name, where the catalogue lists it. */
@@ -541,15 +561,20 @@ function MoreMenu({
   modelDisabled: boolean
   modelNote: ComposerNote | undefined
   onModel: () => void
+  /** The session's access; without it, Access is shown and can't be chosen yet. */
+  access: ComposerAccess | undefined
 }) {
   const files = useFilePicker(attach?.onPaste)
-  const notes = [attach?.note, modelNote].filter((each) => each !== undefined)
+  const notes = [attach?.note, modelNote, access?.note].filter(
+    (each) => each !== undefined,
+  )
   const note: ComposerNote | undefined = notes.length
     ? {
         tone: notes.some((each) => each.tone === "warning") ? "warning" : "neutral",
         text: notes.map((each) => each.text).join("\n"),
       }
     : undefined
+  const accessShown = access?.value ?? "ask-approval"
   return (
     <>
       {files.element}
@@ -560,9 +585,13 @@ function MoreMenu({
             className="desktop-chip desktop-composer-more"
             aria-label="More"
             {...said(note)}
-            {...tooltip(note?.text ?? (attach ? "Attach files and model" : "Model"), {
-              side: "above",
-            })}
+            {...tooltip(
+              note?.text ??
+                (attach ? "Attach files, model and access" : "Model and access"),
+              {
+                side: "above",
+              },
+            )}
           >
             <DesktopIcon name="add" />
           </button>
@@ -579,6 +608,29 @@ function MoreMenu({
             Model
             {model ? <MenuShortcut>{model}</MenuShortcut> : null}
           </MenuItem>
+          <MenuSub>
+            <MenuSubTrigger disabled={!access} {...said(access?.note)}>
+              <ComposerAccessModeIcon value={accessShown} />
+              Access
+              <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
+            </MenuSubTrigger>
+            <MenuSubContent sideOffset={4}>
+              <MenuRadioGroup
+                value={accessShown}
+                onValueChange={(next) => {
+                  const mode = accessModes.find((each) => each === next)
+                  if (mode && mode !== accessShown) access?.onChange(mode)
+                }}
+              >
+                {accessModes.map((mode) => (
+                  <MenuRadioItem key={mode} value={mode} data-access={mode}>
+                    <ComposerAccessModeIcon value={mode} />
+                    {composerAccessModeLabels[mode]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
         </DropdownMenuContent>
       </DropdownMenu>
     </>

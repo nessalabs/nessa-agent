@@ -204,34 +204,58 @@ describe("Advanced", () => {
       const switches = () => [
         ...(panel()?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
       ]
-      // Simple: one switch, and no features to choose.
+      // Simple: one switch, no features to choose, and no Terminal anywhere.
       expect(panel()?.textContent).toContain("Advanced mode")
       expect(switches().map((each) => each.getAttribute("aria-checked"))).toEqual([
         "false",
       ])
       expect(panel()?.querySelector("[data-feature]")).toBeNull()
+      expect(navItem("Terminal")).toBeUndefined()
       await act(async () => switches()[0]?.click())
-      // Advanced: every feature, with Advanced's default.
-      const feature = panel()?.querySelector('[data-feature="composer-model-picker"]')
-      expect(feature?.textContent).toContain("Model in the composer")
-      const pick = feature?.querySelector<HTMLButtonElement>('[role="switch"]')
-      expect(pick?.getAttribute("aria-checked")).toBe("true")
+      // Advanced: every feature, with Advanced's default, and Terminal back.
+      const features = () =>
+        [...(panel()?.querySelectorAll<HTMLElement>("[data-feature]") ?? [])].map(
+          (each) => [
+            each.dataset.feature,
+            each.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
+          ],
+        )
+      expect(features()).toEqual([
+        ["simplified-composer", "false"],
+        ["terminal-settings", "true"],
+      ])
+      expect(navItem("Terminal")).toBeDefined()
+      const pick = panel()?.querySelector<HTMLButtonElement>(
+        '[data-feature="simplified-composer"] [role="switch"]',
+      )
+      expect(pick?.closest("[data-feature]")?.textContent).toContain(
+        "Simplified composer",
+      )
       await act(async () => pick?.click())
-      expect(pick?.getAttribute("aria-checked")).toBe("false")
+      expect(pick?.getAttribute("aria-checked")).toBe("true")
       expect(
         JSON.parse(localStorage.getItem("nessa.desktop.app-mode") ?? "null"),
       ).toEqual({
         mode: "advanced",
-        picks: { "composer-model-picker": false },
+        picks: { "simplified-composer": true },
       })
-      // Simple again: the list goes, and the pick is kept for next time.
+      // Terminal settings off: the category goes from the sidebar too.
+      await act(async () =>
+        panel()
+          ?.querySelector<HTMLButtonElement>(
+            '[data-feature="terminal-settings"] [role="switch"]',
+          )
+          ?.click(),
+      )
+      expect(navItem("Terminal")).toBeUndefined()
+      // Simple again: the list goes, and the picks are kept for next time.
       await act(async () => switches()[0]?.click())
       expect(panel()?.querySelector("[data-feature]")).toBeNull()
       expect(
         JSON.parse(localStorage.getItem("nessa.desktop.app-mode") ?? "null"),
       ).toEqual({
         mode: "simple",
-        picks: { "composer-model-picker": false },
+        picks: { "simplified-composer": true, "terminal-settings": false },
       })
     } finally {
       localStorage.removeItem("nessa.desktop.app-mode")

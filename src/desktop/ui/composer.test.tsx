@@ -592,7 +592,7 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
   await act(async () => root.unmount())
 })
 
-it("keeps the model under + in Simple, where + opens the same picker", async () => {
+it("keeps the model and access under + in Simple, where + opens the same picker", async () => {
   localStorage.removeItem(appModeKey)
   Object.assign(globalThis, {
     ResizeObserver: class {
@@ -612,15 +612,18 @@ it("keeps the model under + in Simple, where + opens the same picker", async () 
         onTextChange={() => {}}
         model={{ provider: "anthropic", modelId: "claude-opus-5" }}
         onModelChange={(model) => picked.push(model.modelId)}
+        access={{ value: "auto-approval", onChange: () => {} }}
         images={{ images: [], onPaste: () => {}, onRemove: () => {} }}
       />,
     ),
   )
   try {
     const row = host.querySelector(".desktop-composer-row")
-    // Simple: + alone at the row's start, the model and Fast not shown there.
+    // Simple: + alone at the row's start, the model, Fast and the shield not shown there.
     expect(row?.querySelector(".desktop-composer-attach")).toBeNull()
     expect(row?.querySelector(".desktop-composer-fast")).toBeNull()
+    expect(row?.querySelector('[data-slot="composer-access-mode"]')).toBeNull()
+    expect(row?.querySelector(".desktop-composer-divider")).toBeNull()
     const chip = row?.querySelector<HTMLElement>(".desktop-chip-model")
     expect(chip?.closest("[hidden]")).not.toBeNull()
     const more = row?.querySelector<HTMLButtonElement>(".desktop-composer-more")
@@ -633,6 +636,7 @@ it("keeps the model under + in Simple, where + opens the same picker", async () 
     expect(items.map((item) => item.textContent)).toEqual([
       "Attach files",
       expect.stringMatching(/^Model.+/),
+      "AccessAuto approval",
     ])
     await act(async () => items[1]?.click())
     expect(document.querySelector('[data-slot="model-level-picker"]')).not.toBeNull()
@@ -645,6 +649,56 @@ it("keeps the model under + in Simple, where + opens the same picker", async () 
     expect(host.querySelector(".desktop-composer-more")).toBeNull()
     expect(host.querySelector(".desktop-composer-attach")).not.toBeNull()
     expect(host.querySelector(".desktop-chip-model")?.closest("[hidden]")).toBeNull()
+    expect(host.querySelector(".desktop-composer-divider")).not.toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("chooses access from + in Simple, through its submenu", async () => {
+  localStorage.removeItem(appModeKey)
+  const chosen: string[] = []
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Composer
+        page={false}
+        onPageChange={() => {}}
+        text=""
+        onTextChange={() => {}}
+        model={{ provider: "anthropic", modelId: "claude-opus-5" }}
+        onModelChange={() => {}}
+        access={{ value: "auto-approval", onChange: (value) => chosen.push(value) }}
+      />,
+    ),
+  )
+  try {
+    const more = host.querySelector<HTMLButtonElement>(".desktop-composer-more")
+    await act(async () => {
+      more?.focus()
+      more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const access = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.startsWith("Access"),
+    )
+    expect(access?.getAttribute("aria-haspopup")).toBe("menu")
+    await act(async () => {
+      access?.focus()
+      access?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      )
+    })
+    const options = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+    expect(options.map((each) => each.textContent)).toEqual([
+      "Ask for approval",
+      "Auto approval",
+      "Full access",
+    ])
+    expect(
+      options.find((each) => each.getAttribute("aria-checked") === "true")?.textContent,
+    ).toBe("Auto approval")
+    await act(async () => options[0]?.click())
+    expect(chosen).toEqual(["ask-approval"])
   } finally {
     await act(async () => root.unmount())
   }
@@ -727,7 +781,9 @@ it("never opens the picker on its own when the mode changes while it is open", a
       more?.focus()
       more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
     })
-    const model = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)
+    const model = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.startsWith("Model"),
+    )
     await act(async () => model?.click())
     expect(picker()).not.toBeNull()
     // Advanced while it is open: the same picker, still open, now on the chip.

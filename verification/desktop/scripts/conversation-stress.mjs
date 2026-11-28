@@ -3020,9 +3020,14 @@ async function appModeStep(run, step, failures) {
   const modeSwitch = page.locator(
     `${selectorFor.settingRow("advanced-mode")} [role="switch"]`,
   )
-  const modelFeature = page.locator(
-    `${selectorFor.appFeature("composer-model-picker")} [role="switch"]`,
+  const simplifiedFeature = page.locator(
+    `${selectorFor.appFeature("simplified-composer")} [role="switch"]`,
   )
+  const terminalFeature = page.locator(
+    `${selectorFor.appFeature("terminal-settings")} [role="switch"]`,
+  )
+  const terminalListed = () =>
+    page.locator(css.settingsCategory, { hasText: /^Terminal$/ }).count()
   const stored = () =>
     page.evaluate(
       (key) => JSON.parse(localStorage.getItem(key) ?? "null"),
@@ -3040,19 +3045,22 @@ async function appModeStep(run, step, failures) {
   }
   const chipShown = () => dock(page).locator(`${css.modelChip}:visible`).count()
   const more = () => dock(page).locator(css.composerMore)
-  // The model is in the row (`true`) or folded under + (`false`).
+  const shieldShown = () =>
+    dock(page).locator(`${composerControls.access}:visible`).count()
+  // The model and access are in the row (`true`) or folded under + (`false`).
   const rowShows = async (inRow, when) => {
     const settled = await waitFor(
       async () =>
         (await chipShown()) === (inRow ? 1 : 0) &&
         (await more().count()) === (inRow ? 0 : 1) &&
+        (await shieldShown()) === (inRow ? 1 : 0) &&
         (await dock(page).locator(`${css.composerFast}:visible`).count()) ===
           (inRow ? 1 : 0),
       5_000,
     )
     if (!settled)
       failures.push(
-        `${when}, the composer shows ${await chipShown()} model chip(s) and ${await more().count()} +, not the model ${inRow ? "in its row" : "under +"}`,
+        `${when}, the composer shows ${await chipShown()} model chip(s), ${await shieldShown()} shield(s) and ${await more().count()} +, not the model and access ${inRow ? "in its row" : "under +"}`,
       )
   }
   const shoot = (label) =>
@@ -3066,9 +3074,13 @@ async function appModeStep(run, step, failures) {
   await openModeSettings(page)
   if ((await modeSwitch.getAttribute("aria-checked")) !== "true")
     failures.push("Advanced › Mode does not show the run's window in Advanced mode")
+  if ((await terminalListed()) !== 1)
+    failures.push("Advanced does not list Terminal in Settings")
   await modeSwitch.click()
-  if (!(await waitFor(async () => (await modelFeature.count()) === 0, 5_000)))
+  if (!(await waitFor(async () => (await simplifiedFeature.count()) === 0, 5_000)))
     failures.push("Simple still lists the features to choose")
+  if (!(await waitFor(async () => (await terminalListed()) === 0, 5_000)))
+    failures.push("Simple still lists Terminal in Settings")
   await storedIs({ mode: "simple", picks: {} }, "turned to Simple")
   await shoot("settings-simple")
   await leaveTerminalSettings(page)
@@ -3099,11 +3111,32 @@ async function appModeStep(run, step, failures) {
     return
   }
   const items = await page.getByRole("menuitem").allTextContents()
-  if (!items[0]?.startsWith("Attach files") || !items[1]?.startsWith("Model"))
+  if (
+    !items[0]?.startsWith("Attach files") ||
+    !items[1]?.startsWith("Model") ||
+    !items[2]?.startsWith("Access")
+  )
     failures.push(
-      `Simple's + offers ${JSON.stringify(items)}, not Attach files and Model`,
+      `Simple's + offers ${JSON.stringify(items)}, not Attach files, Model and Access`,
     )
   await shoot("more-menu")
+  // Access, a submenu of +, checks what the conversation runs at: this step
+  // runs from Ask (`stress-plan.mjs`).
+  const accessItem = page.getByRole("menuitem", { name: /^Access/ })
+  await accessItem.hover()
+  await accessItem.press("ArrowRight").catch(() => {})
+  const askItem = page.getByRole(...composerControls.accessItem.ask)
+  const checked = await askItem.waitFor({ timeout: 5_000 }).then(
+    () => askItem.getAttribute("aria-checked"),
+    () => null,
+  )
+  if (checked !== "true")
+    failures.push(
+      `Access under + does not check Ask for approval (aria-checked ${checked}), the conversation's access`,
+    )
+  await shoot("more-access")
+  // Back to +'s own items, with the submenu closed.
+  await page.keyboard.press("ArrowLeft").catch(() => {})
   const enabled = await waitFor(
     async () => (await modelItem.getAttribute("aria-disabled")) !== "true",
     10_000,
@@ -3168,31 +3201,35 @@ async function appModeStep(run, step, failures) {
   await expectShown(page, `${SAYS.model}${target.modelId}`, failures)
   await composerSaysNothing(page, "in Simple", failures)
 
-  // Advanced again: the features are listed, and the model's own switch folds it.
+  // Advanced again: the features are listed, and Simplified composer folds the row.
   await openModeSettings(page)
   await modeSwitch.click()
   if (
-    !(await modelFeature.waitFor({ timeout: 5_000 }).then(
+    !(await simplifiedFeature.waitFor({ timeout: 5_000 }).then(
       () => true,
       () => false,
     ))
   ) {
-    failures.push("Advanced mode lists no Model in the composer")
+    failures.push("Advanced mode lists no Simplified composer")
     return
   }
-  if ((await modelFeature.getAttribute("aria-checked")) !== "true")
-    failures.push("Advanced does not show the model in the composer until turned off")
-  await modelFeature.click()
+  if ((await simplifiedFeature.getAttribute("aria-checked")) !== "false")
+    failures.push("Advanced simplifies the composer before anyone turned it on")
+  if ((await terminalFeature.getAttribute("aria-checked")) !== "true")
+    failures.push("Advanced does not show Terminal settings until turned off")
+  if (!(await waitFor(async () => (await terminalListed()) === 1, 5_000)))
+    failures.push("Advanced again does not list Terminal in Settings")
+  await simplifiedFeature.click()
   await storedIs(
-    { mode: "advanced", picks: { "composer-model-picker": false } },
-    "with the model turned out of the composer",
+    { mode: "advanced", picks: { "simplified-composer": true } },
+    "with the composer simplified",
   )
   await shoot("settings-advanced-picked")
   await leaveTerminalSettings(page)
-  await rowShows(false, "in Advanced with the model turned out of the row")
+  await rowShows(false, "in Advanced with the composer simplified")
   await openModeSettings(page)
-  await modelFeature.click()
-  await storedIs({ mode: "advanced", picks: {} }, "with the model turned back on")
+  await simplifiedFeature.click()
+  await storedIs({ mode: "advanced", picks: {} }, "with the composer whole again")
   await leaveTerminalSettings(page)
   await rowShows(true, "back in Advanced")
   if (run.evidence)
@@ -5096,12 +5133,14 @@ const steps = {
   },
   /**
    * App modes, switched where a person does: Settings › Advanced › Mode.
-   * Simple folds the composer's model and Fast under +, whose Model opens
-   * the same picker; the model picked there runs the next message, and
-   * focus is back on + once it closes. Advanced again lists the features,
-   * and turning "Model in the composer" off folds the model under + there
-   * too, until it is turned back on. The window ends in Advanced with no
-   * picks, as it started, and what is stored says so at each step.
+   * Simple hides Terminal from Settings and simplifies the composer: the
+   * model, Fast and access are under +, whose Model opens the same picker
+   * and whose Access checks the conversation's access; the model picked
+   * there runs the next message, and focus is back on + once it closes.
+   * Advanced again lists Terminal and the features, and turning "Simplified
+   * composer" on folds the row there too, until it is turned off. The window
+   * ends in Advanced with no picks, as it started, and what is stored says
+   * so at each step.
    */
   async appMode(run, step, failures) {
     try {

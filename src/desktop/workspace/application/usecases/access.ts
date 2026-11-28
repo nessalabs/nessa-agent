@@ -9,6 +9,7 @@ import { knownToSource } from "../../model/revision"
 import { atWork } from "../../model/transcript"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import {
+  defaultAccess,
   settledBy,
   shownAccess,
   type AccessChoice,
@@ -16,6 +17,7 @@ import {
   type SessionAccess,
 } from "../../model/access"
 import {
+  channelOf,
   draftOf,
   entry,
   sessionOf,
@@ -43,16 +45,51 @@ export function accessOf(
 } {
   const source = entry(state.transcripts, sessionId)?.access
   const choice = entry(state.accessChoices, sessionId)
-  return { mode: shownAccess(source, choice), source, choice }
+  const starting = accessAskedOfSource(state, sessionId)
+    ? undefined
+    : startingAccessOf(state, sessionId)
+  return { mode: shownAccess(source, choice, starting?.mode), source, choice }
 }
 
-/** The access a session's first message begins it at: one chosen before it began. */
+/**
+ * What a session the source has not begun starts at with nothing chosen:
+ * its channel's default, which the source applies itself, else the
+ * window's (`WorkspaceState.startingAccess`), which the first message carries.
+ */
+function startingAccessOf(
+  state: WorkspaceState,
+  sessionId: string,
+): { readonly mode: AccessMode; readonly by: "channel" | "window" } {
+  const channelId = (draftOf(state, sessionId) ?? sessionOf(state, sessionId))?.channelId
+  const channel = channelId === undefined ? undefined : channelOf(state, channelId)
+  return channel?.defaults
+    ? { mode: channel.defaults.access, by: "channel" }
+    : { mode: state.startingAccess, by: "window" }
+}
+
+/**
+ * The access a session's first message begins it at: one chosen before it
+ * began, else the window's starting access where its channel names none.
+ * Ask, the source's own default, is left unsaid.
+ */
 export function accessToStart(
   state: WorkspaceState,
   sessionId: string,
 ): AccessMode | undefined {
   const choice = entry(state.accessChoices, sessionId)
-  return choice?.state === "chosen" ? choice.mode : undefined
+  if (choice?.state === "chosen") return choice.mode
+  const starting = startingAccessOf(state, sessionId)
+  return starting.by === "window" && starting.mode !== defaultAccess
+    ? starting.mode
+    : undefined
+}
+
+/** The access a new session starts at with nothing chosen and no channel default. */
+export function startingAccessSet(
+  state: WorkspaceState,
+  { mode }: { mode: AccessMode },
+): WorkspaceState {
+  return state.startingAccess === mode ? state : { ...state, startingAccess: mode }
 }
 
 function withChoice(

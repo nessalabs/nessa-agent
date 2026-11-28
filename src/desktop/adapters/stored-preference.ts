@@ -28,6 +28,11 @@ export interface StoredPreference<T> {
   current(): T
   /** Chooses another value, as the hook's chooser does. */
   choose(next: T): void
+  /**
+   * Calls `listener` with each value chosen from now on, in this window or
+   * the windows beside it, for a reader outside React. Returns the way to stop.
+   */
+  follow(listener: (value: T) => void): () => void
 }
 
 export function storedPreference<T>({
@@ -75,27 +80,27 @@ export function storedPreference<T>({
     window.dispatchEvent(new CustomEvent(event, { detail: stored }))
   }
 
+  const follow = (listener: (value: T) => void) => {
+    const heard = (change: Event) => {
+      if (change instanceof StorageEvent && change.key !== null && change.key !== key)
+        return
+      // This window's own change carries its value, so it applies even
+      // where storage refused to keep it.
+      listener(change instanceof CustomEvent ? parse(change.detail) : read())
+    }
+    window.addEventListener(event, heard)
+    window.addEventListener("storage", heard)
+    return () => {
+      window.removeEventListener(event, heard)
+      window.removeEventListener("storage", heard)
+    }
+  }
+
   function usePreference() {
     const [value, setValue] = useState<T>(current)
-
-    useEffect(() => {
-      const follow = (change: Event) => {
-        if (change instanceof StorageEvent && change.key !== null && change.key !== key)
-          return
-        // This window's own change carries its value, so it applies even
-        // where storage refused to keep it.
-        setValue(change instanceof CustomEvent ? parse(change.detail) : read())
-      }
-      window.addEventListener(event, follow)
-      window.addEventListener("storage", follow)
-      return () => {
-        window.removeEventListener(event, follow)
-        window.removeEventListener("storage", follow)
-      }
-    }, [])
-
+    useEffect(() => follow(setValue), [])
     return [value, choose] as const
   }
 
-  return { usePreference, current, choose }
+  return { usePreference, current, choose, follow }
 }

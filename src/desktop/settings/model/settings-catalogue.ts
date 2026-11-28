@@ -17,6 +17,7 @@
  * category it belongs to (`settings-catalogue.test.ts` holds them to that).
  */
 import type { WorkspaceLayoutId } from "../../model/workspace-layout"
+import type { AppFeatureId } from "../../app-mode/model/app-mode"
 
 export const settingsCategories = [
   {
@@ -56,6 +57,7 @@ export const settingsCategories = [
   {
     id: "terminal",
     label: "Terminal",
+    feature: "terminal-settings",
     tabs: [
       {
         id: "terminal-resume",
@@ -136,6 +138,11 @@ export const settingsCategories = [
 ] as const satisfies readonly {
   id: string
   label: string
+  /**
+   * The app feature that shows the category (`app-mode`): off, Settings
+   * lists it nowhere, not in the sidebar and not in search.
+   */
+  feature?: AppFeatureId
   tabs: readonly [SettingsTabShape, ...SettingsTabShape[]]
 }[]
 
@@ -517,6 +524,12 @@ export function namesItsTab(id: SettingId): boolean {
   return entry.label === settingsTab(entry.tab).label
 }
 
+/** The app feature a category is shown by, if any; without one it always shows. */
+export function categoryFeature(id: SettingsCategoryId): AppFeatureId | undefined {
+  const category = settingsCategory(id)
+  return "feature" in category ? category.feature : undefined
+}
+
 /** Where a category's page opens before a tab has been chosen. */
 export function firstTabOf(category: SettingsCategoryId): SettingsTabId {
   return settingsCategory(category).tabs[0].id
@@ -579,7 +592,11 @@ function escape(term: string): string {
  * to the name of the category it sits in, which would make every setting
  * there a result.
  */
-export function searchSettings(query: string): SettingsMatch[] {
+export function searchSettings(
+  query: string,
+  /** Whether a category shows (`categoryFeature`); a hidden one is never a result. */
+  shows: (category: SettingsCategoryId) => boolean = () => true,
+): SettingsMatch[] {
   const terms = words(query)
   if (terms.length === 0) return []
   const found: { match: SettingsMatch; rank: number; order: number }[] = []
@@ -587,6 +604,7 @@ export function searchSettings(query: string): SettingsMatch[] {
     if (score !== undefined) found.push({ match, rank: score, order: found.length })
   }
   for (const category of settingsCategories) {
+    if (!shows(category.id)) continue
     const first = category.tabs[0]
     add(
       { category: category.id, tab: first.id, label: category.label, trail: "" },
@@ -604,6 +622,7 @@ export function searchSettings(query: string): SettingsMatch[] {
   for (const [id, entry] of settings) {
     const tab = settingsTab(entry.tab)
     const category = settingsCategory(tab.category)
+    if (!shows(category.id)) continue
     add(
       {
         category: category.id,

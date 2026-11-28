@@ -30,6 +30,7 @@ export {
 } from "./model/app-mode"
 export {
   changeFeatures,
+  followFeature,
   useFeature,
   useFeatureSettings,
 } from "./adapters/app-mode-preference"

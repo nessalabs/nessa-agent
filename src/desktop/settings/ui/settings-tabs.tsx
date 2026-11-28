@@ -73,6 +73,7 @@ import {
   changeFeatures,
   featureOn,
   useFeatureSettings,
+  type AppFeature,
 } from "../../app-mode"
 
 /**
@@ -406,7 +407,7 @@ function ModeTab() {
       </Group>
       {advanced ? (
         <Group title="Features">
-          {appFeatures.map((feature) => (
+          {appFeatures.map((feature: AppFeature) => (
             <ItemRow
               key={feature.id}
               label={feature.label}

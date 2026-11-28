@@ -38,15 +38,23 @@ interface AppFeatureShape {
 /** Every feature a mode can hide, in the order Settings lists them. */
 export const appFeatures = [
   {
-    id: "composer-model-picker",
-    label: "Model in the composer",
-    detail: "The model and Fast in the composer’s row. Off, they are under +.",
+    // In the composer's row, only + and what sends: the model and access are
+    // under +, and a new chat starts at Auto approval.
+    id: "simplified-composer",
+    label: "Simplified composer",
+    simple: true,
+    advanced: false,
+  },
+  {
+    id: "terminal-settings",
+    label: "Terminal settings",
     simple: false,
     advanced: true,
   },
 ] as const satisfies readonly AppFeatureShape[]
 
-export type AppFeature = (typeof appFeatures)[number]
+/** A row of the table; `detail` only where a row has one. */
+export type AppFeature = (typeof appFeatures)[number] & Pick<AppFeatureShape, "detail">
 export type AppFeatureId = AppFeature["id"]
 
 /** The mode in force, and the features the person turned the other way from Advanced's default. */

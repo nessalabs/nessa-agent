@@ -17,6 +17,7 @@ import {
   sendMessage,
 } from "./commands"
 import { selectAccess, selectAccessNotice } from "./selectors"
+import { workspaceActions } from "./slice"
 import { accessRefusalCopy, steppedAccessCopy } from "../../ui/panes/composer-access"
 
 async function ready(source = fakeSource()) {
@@ -149,6 +150,41 @@ describe("choosing access", () => {
       start?: object
     }
     expect(sent.start).not.toHaveProperty("access")
+  })
+
+  it("starts a new session at the window's starting access, and leaves a begun one as it is", async () => {
+    const { store, source } = await ready()
+    store.dispatch(workspaceActions.startingAccessSet({ mode: "auto" }))
+    // A begun session shows what its source says, not the window's start.
+    expect(selectAccess(store.getState(), "a")).toBe("ask")
+    const draftId = store.dispatch(newSession())
+    if (!draftId) throw new Error("no draft")
+    expect(selectAccess(store.getState(), draftId)).toBe("auto")
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Fix the rain" }),
+    )
+    const sent = source.calls.find((call) => call[0] === "send")?.[1] as {
+      start?: { access?: string }
+    }
+    expect(sent.start?.access).toBe("auto")
+  })
+
+  it("lets a pick for a new session stand over the window's starting access", async () => {
+    const { store, source } = await ready()
+    store.dispatch(workspaceActions.startingAccessSet({ mode: "auto" }))
+    const draftId = store.dispatch(newSession())
+    if (!draftId) throw new Error("no draft")
+    await store.dispatch(
+      chooseAccess({ sessionId: draftId, mode: "ask", initiator: "person" }),
+    )
+    expect(selectAccess(store.getState(), draftId)).toBe("ask")
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Fix the rain" }),
+    )
+    const sent = source.calls.find((call) => call[0] === "send")?.[1] as {
+      start?: { access?: string }
+    }
+    expect(sent.start?.access).toBe("ask")
   })
 })
 

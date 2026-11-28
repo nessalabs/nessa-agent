@@ -29,6 +29,24 @@ export function changeFeatures(change: FeatureChange): void {
   appModePreference.choose(applyFeatureChange(appModePreference.current(), change))
 }
 
+/**
+ * Calls `listener` with whether `id` shows now, and again each time that
+ * changes, for a reader outside React (the store). Returns the way to stop.
+ */
+export function followFeature(
+  id: AppFeatureId,
+  listener: (on: boolean) => void,
+): () => void {
+  let on = featureOn(appModePreference.current(), id)
+  listener(on)
+  return appModePreference.follow((settings) => {
+    const next = featureOn(settings, id)
+    if (next === on) return
+    on = next
+    listener(on)
+  })
+}
+
 /** The mode and the person's picks, for Settings; a surface asks `useFeature`. */
 export function useFeatureSettings(): FeatureSettings {
   return appModePreference.usePreference()[0]

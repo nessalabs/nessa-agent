@@ -129,6 +129,18 @@ describe("a stored preference", () => {
     expect(seen[1].at(-1)).toBe("blue")
   })
 
+  it("is followed outside React, until the reader stops", () => {
+    const heard: string[] = []
+    const stop = colour.follow((value) => heard.push(value))
+    colour.choose("blue")
+    stored.set("test.colour", "red")
+    window.dispatchEvent(new StorageEvent("storage", { key: "test.colour" }))
+    window.dispatchEvent(new StorageEvent("storage", { key: "test.other" }))
+    stop()
+    colour.choose("grey")
+    expect(heard).toEqual(["blue", "red"])
+  })
+
   it("works the next change out from a choice storage refused to keep", () => {
     mount()
     refuse.write = true
