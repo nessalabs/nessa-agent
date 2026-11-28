@@ -8,6 +8,7 @@ import {
   useReplyStyleGateway,
 } from "../../../settings/ui/reply-style-control"
 import { Choice, ItemRow, RowAction } from "../../../settings/ui/settings-controls"
+import { openSettings } from "../../../settings"
 import { channelFailure } from "../../application/ports"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
 import { setChannelCoordinator } from "../../adapters/store/commands"
@@ -224,7 +225,14 @@ function ChannelSettingsSheet({
             <ChannelCoordinatorControl channelId={channelId} />
           </div>
         ) : page === "where" ? (
-          <WhereItRuns channelId={channelId} />
+          <WhereItRuns
+            channelId={channelId}
+            onCreateBox={() => {
+              // Settings opens over the window, so the sheet steps aside first.
+              onClose()
+              openSettings("gateways")
+            }}
+          />
         ) : replyStyle ? (
           <div className="channel-settings-rows" data-channel-settings-reply-style="">
             <ReplyStyleControl channelId={scope} gateway={replyStyle} />
@@ -260,7 +268,14 @@ type Provider = "boat" | "agent37"
  * A channel lives on the gateway it was made on (ADR 1417): the tick shows
  * that gateway, and moving a channel with chats is not offered.
  */
-function WhereItRuns({ channelId }: { channelId: string }) {
+function WhereItRuns({
+  channelId,
+  onCreateBox,
+}: {
+  channelId: string
+  /** Leaves for Settings › Gateways, where a box is created. */
+  onCreateBox: () => void
+}) {
   const channel = useWorkspaceSelector((state) => selectChannel(state, channelId))
   const gateway = useWorkspaceSelector((state) =>
     selectGateway(state, channel?.gatewayId ?? LOCAL_GATEWAY_ID),
@@ -350,7 +365,11 @@ function WhereItRuns({ channelId }: { channelId: string }) {
               }
             />
             <div key={provider} className="channel-settings-swap">
-              {provider === "boat" ? <BoatAccountRow /> : <Agent37KeyRow />}
+              {provider === "boat" ? (
+                <BoatAccountRow onCreateBox={onCreateBox} />
+              ) : (
+                <Agent37KeyRow />
+              )}
             </div>
           </div>
         </div>
@@ -360,62 +379,76 @@ function WhereItRuns({ channelId }: { channelId: string }) {
 }
 
 /** Boat's account, in one row: Sign in with Boat, or Sign out. */
-function BoatAccountRow() {
+function BoatAccountRow({ onCreateBox }: { onCreateBox: () => void }) {
   const connection = useBoatConnection()
   const { status, busy } = connection
   const state = status?.state
   const waiting = status?.signIn?.state === "waiting"
   return (
-    <ItemRow
-      label="Account"
-      detail={
-        connection.error ||
-        (waiting ? "Finish signing in in your browser" : undefined) ||
-        (state === undefined && !connection.unread ? "Loading…" : undefined)
-      }
-      unavailable={!connection.gateway}
-      data-channel-boat={state ?? "reading"}
-      control={
-        state === "connected" ? (
-          <RowAction
-            disabled={busy}
-            onClick={() => void connection.disconnect()}
-            data-boat-action="disconnect"
-          >
-            Sign out
-          </RowAction>
-        ) : state === "locked" ? (
-          <RowAction
-            disabled={busy}
-            onClick={() => void connection.unlock()}
-            data-boat-action="unlock"
-          >
-            Unlock
-          </RowAction>
-        ) : waiting ? (
-          <span className="channel-settings-actions">
-            <RowAction onClick={connection.reopen} data-boat-action="reopen">
-              Open Boat
-            </RowAction>
+    <>
+      <ItemRow
+        label="Account"
+        detail={
+          connection.error ||
+          (waiting ? "Finish signing in in your browser" : undefined) ||
+          (state === undefined && !connection.unread ? "Loading…" : undefined)
+        }
+        unavailable={!connection.gateway}
+        data-channel-boat={state ?? "reading"}
+        control={
+          state === "connected" ? (
             <RowAction
               disabled={busy}
-              onClick={() => void connection.cancelSignIn()}
-              data-boat-action="cancel-sign-in"
+              onClick={() => void connection.disconnect()}
+              data-boat-action="disconnect"
             >
-              Cancel
+              Sign out
             </RowAction>
-          </span>
-        ) : status?.signInAvailable === false ? null : (
-          <RowAction
-            disabled={busy || state === undefined}
-            onClick={() => void connection.signIn()}
-            data-boat-action="sign-in"
-          >
-            {busy ? "Opening Boat…" : "Sign in with Boat…"}
-          </RowAction>
-        )
-      }
-    />
+          ) : state === "locked" ? (
+            <RowAction
+              disabled={busy}
+              onClick={() => void connection.unlock()}
+              data-boat-action="unlock"
+            >
+              Unlock
+            </RowAction>
+          ) : waiting ? (
+            <span className="channel-settings-actions">
+              <RowAction onClick={connection.reopen} data-boat-action="reopen">
+                Open Boat
+              </RowAction>
+              <RowAction
+                disabled={busy}
+                onClick={() => void connection.cancelSignIn()}
+                data-boat-action="cancel-sign-in"
+              >
+                Cancel
+              </RowAction>
+            </span>
+          ) : status?.signInAvailable === false ? null : (
+            <RowAction
+              disabled={busy || state === undefined}
+              onClick={() => void connection.signIn()}
+              data-boat-action="sign-in"
+            >
+              {busy ? "Opening Boat…" : "Sign in with Boat…"}
+            </RowAction>
+          )
+        }
+      />
+      {state === "connected" ? (
+        // Signed in, a box is one step away: Settings › Gateways makes it.
+        <ItemRow
+          label="Box"
+          data-channel-box=""
+          control={
+            <RowAction onClick={onCreateBox} data-channel-box-action="create">
+              Create a box…
+            </RowAction>
+          }
+        />
+      ) : null}
+    </>
   )
 }
 
