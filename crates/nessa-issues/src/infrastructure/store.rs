@@ -176,7 +176,9 @@ fn external_from(value: &Value) -> Option<Vec<ExternalIssue>> {
     value
         .as_array()?
         .iter()
-        .map(|link| ExternalIssue::parse(link["source"].as_str()?, link["reference"].as_str()?).ok())
+        .map(|link| {
+            ExternalIssue::parse(link["source"].as_str()?, link["reference"].as_str()?).ok()
+        })
         .collect()
 }
 
@@ -368,7 +370,10 @@ fn rows(
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    found.into_iter().map(|row| issue(connection, row)).collect()
+    found
+        .into_iter()
+        .map(|row| issue(connection, row))
+        .collect()
 }
 
 /// The store's incarnation, minted with the file.
@@ -903,8 +908,7 @@ pub(crate) fn insert_issue(
         return Ok(Err(refusal));
     }
     if let Some(parent) = &new.issue.parent {
-        if let Some(refusal) =
-            parent_refused(transaction, owner, &new.issue.project, parent, None)?
+        if let Some(refusal) = parent_refused(transaction, owner, &new.issue.project, parent, None)?
         {
             return Ok(Err(refusal));
         }
@@ -986,7 +990,12 @@ fn end_assignments(
             .query_row(
                 "UPDATE assignments SET ended_at = ?3, end_reason = ?4 \
                  WHERE issue = ?1 AND thread = ?2 AND ended_at IS NULL RETURNING assignment_id",
-                params![issue.as_str(), assignment.thread.as_str(), now, reason.as_str()],
+                params![
+                    issue.as_str(),
+                    assignment.thread.as_str(),
+                    now,
+                    reason.as_str()
+                ],
                 |row| row.get(0),
             )
             .optional()
@@ -1510,7 +1519,6 @@ impl IssueStore for LocalIssueStore {
                 .collect()
         })
     }
-
 
     fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
         self.run(move |connection| {

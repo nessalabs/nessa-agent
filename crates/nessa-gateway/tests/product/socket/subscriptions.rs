@@ -38,6 +38,9 @@ mod events;
 #[path = "subscriptions/paired_lists.rs"]
 mod paired_lists;
 
+#[path = "subscriptions/issues.rs"]
+mod issues;
+
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.
 #[derive(Default)]
