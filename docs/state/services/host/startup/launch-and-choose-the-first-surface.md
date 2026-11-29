@@ -5,7 +5,9 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host first assembles the dependencies required to start Nessa."
 parent: "host-startup"
+sourceRevision: "c7cdd3531ff43e02e86ea06c1b26d5641cad3dd2"
 sources:
+  - "src-tauri/src/launch.rs"
   - "src-tauri/src/startup.rs"
   - "src-tauri/src/main.rs"
   - "src/main.tsx"
@@ -30,13 +32,18 @@ modelCheck:
 ---
 # launch and choose the first surface
 
-The native host first assembles the dependencies required to start Nessa. If that fails, it opens a refusal screen with retry or quit instead of continuing with a partly assembled app.
+When someone opens the packaged Mac app directly from the disk image, or macOS translocates it, Nessa tells them to quit, drag the app into Applications, and open it from there. The host publishes a typed install refusal before composing product dependencies or reconciling the gateway. The panel offers Quit because restarting the same copy cannot help.
+
+Otherwise, the native host assembles the dependencies required to start Nessa. If that fails, it opens a refusal screen with retry or quit instead of continuing with a partly assembled app.
 
 A ready host can still have a starting or failed gateway. Tray, sizing and shortcut failures can degrade the surface independently. The frontend asks for host status before mounting product state; a failed status query currently falls back to ready, which can hide that distinction.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Composing: Launch native app
+    [*] --> CheckingLaunch: Launch native app
+    CheckingLaunch --> InstallRequired: Packaged Mac app opened from a disk image or translocated
+    InstallRequired --> Exited: Quit
+    CheckingLaunch --> Composing: Normal launch
     Composing --> Refused: Required dependency refused
     Refused --> Composing: Try again / restart app
     Refused --> Exited: Quit
@@ -59,4 +66,4 @@ stateDiagram-v2
 
 ## Bounded rule model
 
-Owns required host composition refusal before starting dependent services and choosing refusal versus product surface. Platform show/focus outcomes, tray degradation, frontend failed-status fallback and process restart are excluded. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `src-tauri/src/startup.rs`, `src-tauri/src/main.rs`.
+Owns required host composition refusal before starting dependent services and choosing refusal versus product surface. The install-specific location guard, platform show/focus outcomes, tray degradation, frontend failed-status fallback and process restart are excluded from the model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. The historical model receipt retains its earlier scope. The source checkpoint covers the native install check and the typed panel projection; it does not establish signed installed acceptance.
