@@ -677,6 +677,31 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       registry.dispose()
     })
 
+    it("keeps a refused sign-in refused when an older answer arrives", async () => {
+      const { registry, cloudBoxes, clients, row, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      let answer!: (state: CloudBoxRecordedState) => void
+      cloudBoxes.state.mockImplementationOnce(
+        () =>
+          new Promise<CloudBoxRecordedState>((resolve) => {
+            answer = resolve
+          }),
+      )
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
+      // The credential is then refused on the same entry.
+      clients[0]!.emitState({
+        status: "closed",
+        error: new NessaConnectionClosedError(4003, ""),
+      })
+      await vi.waitFor(() => expect(row()?.status).toBe("auth-refused"))
+      answer("sleeping")
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(row()?.status).toBe("auth-refused")
+      expect(cloudBoxes.wake).not.toHaveBeenCalled()
+      registry.dispose()
+    })
+
     it(`wakes a box at most ${CLOUD_BOX_AUTO_WAKES} times by itself, then asks for Wake`, async () => {
       const { registry, cloudBoxes, box, clock, row, drop } = movingBox()
       await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })

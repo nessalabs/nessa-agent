@@ -378,9 +378,22 @@ export function createGatewayRegistry(
     // The entry that asked. A Wake, reconnect or new address mounts a new
     // entry, and an answer meant for this one must not touch that one.
     const asker = entry
+    /**
+     * Whether an answer may still change the row: the entry that asked is
+     * mounted, not connected, and not refused. A refused sign-in or identity
+     * is final until re-paired; no answer may turn it back into a retry.
+     */
+    const answerApplies = (
+      current: ManagedRemoteEntry | undefined,
+    ): current is ManagedRemoteEntry =>
+      current === asker &&
+      !current.disposed &&
+      current.status !== "connected" &&
+      current.status !== "auth-refused" &&
+      current.status !== "refused"
     const say = (detail: string) => {
       const current = remotes.get(gatewayId)
-      if (current !== asker || current.disposed || current.status === "connected") return
+      if (!answerApplies(current)) return
       current.status = "disconnected"
       current.detail = detail
       current.updatedAtMs = options.now()
@@ -389,7 +402,7 @@ export function createGatewayRegistry(
     /** The box will not answer by itself: stop retrying and say why. */
     const park = (detail: string) => {
       const current = remotes.get(gatewayId)
-      if (current !== asker || current.disposed || current.status === "connected") return
+      if (!answerApplies(current)) return
       parkEntry(current, detail)
     }
     void (async () => {
@@ -405,7 +418,7 @@ export function createGatewayRegistry(
         return
       }
       const current = remotes.get(gatewayId)
-      if (current !== asker || current.disposed || current.status === "connected") return
+      if (!answerApplies(current)) return
       // A sleep or delete started while the cloud was asked: it decides.
       if (stopping.has(gatewayId) || (stops.get(gatewayId) ?? 0) !== stopsBefore) return
       switch (state) {
