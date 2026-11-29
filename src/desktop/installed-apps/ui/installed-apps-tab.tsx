@@ -229,11 +229,12 @@ export function InstalledAppsTab() {
     })
 
   // Stop ends the app and what it is doing: its window, and every chat it
-  // started that is still running.
+  // started that is still running. The gateway is always asked: the count
+  // shown may be older than a chat the app started since, or missing.
   const stop = (app: InstalledApp) =>
     run(`stop:${app.appId}`, async () => {
       await stopInstalledApp(app.appId)
-      if (!gateway || !app.running) return
+      if (!gateway) return
       try {
         await gateway.stop(app.appId, requestId())
       } finally {

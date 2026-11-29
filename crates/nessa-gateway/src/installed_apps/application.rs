@@ -433,11 +433,40 @@ impl InstalledApps {
     ) -> Result<usize, AppsError> {
         let _change = self.changes.lock().await;
         let revoked = self
-            .revoke_held(&caller, request_id.clone(), app.clone())
+            .revoke_or_stop(conversations, &caller, &request_id, &app)
             .await?;
         self.stop_held(conversations, &caller, &request_id, &app)
             .await?;
         Ok(revoked)
+    }
+
+    /// Revoke every credential `app` holds. A lost audit record leaves the
+    /// revocation standing, so what the app left running is stopped before
+    /// the lost record is answered: audit never keeps its turns going. A
+    /// retry under the same request id writes the record.
+    async fn revoke_or_stop(
+        &self,
+        conversations: Option<&dyn AppConversations>,
+        caller: &AppsCaller,
+        request_id: &str,
+        app: &ExtensionAppId,
+    ) -> Result<usize, AppsError> {
+        match self
+            .revoke_held(caller, request_id.to_owned(), app.clone())
+            .await
+        {
+            Err(AppsError::AuditUnavailable) => {
+                if let Err(error) = self.stop_held(conversations, caller, request_id, app).await {
+                    tracing::warn!(
+                        app = app.as_str(),
+                        ?error,
+                        "a revoked app's running conversations could not all be stopped"
+                    );
+                }
+                Err(AppsError::AuditUnavailable)
+            }
+            revoked => revoked,
+        }
     }
 
     /// The app as its own conversations know it, acted for by `owner`;
@@ -779,7 +808,7 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         };
-        self.revoke_held(&caller, request_id.clone(), app.clone())
+        self.revoke_or_stop(conversations, &caller, &request_id, &app)
             .await?;
         // What it started goes with it: an app installed again under the
         // same name starts with nothing, and nothing of it runs on.

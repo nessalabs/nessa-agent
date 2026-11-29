@@ -392,7 +392,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   expect(container.querySelector('[data-installed-app-open="notes"]')).not.toBeNull()
 })
 
-it("stops only the window of an app whose chats are all at rest", async () => {
+it("asks the gateway to stop an app's chats even when none showed running", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
     appId: "notes",
@@ -406,7 +406,8 @@ it("stops only the window of an app whose chats are all at rest", async () => {
   expect(container.querySelector('[data-installed-app="notes"]')?.textContent).toContain(
     "1 chat",
   )
+  // The count may predate a chat the app started since: Stop still asks.
   await press('[data-installed-app-stop="notes"]')
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
-  expect(gateway.stop).not.toHaveBeenCalled()
+  expect(gateway.stop).toHaveBeenCalledWith("notes", "req")
 })

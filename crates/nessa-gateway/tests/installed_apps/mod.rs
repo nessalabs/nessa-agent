@@ -694,6 +694,29 @@ async fn revoking_an_app_stops_what_it_left_running() {
 }
 
 #[tokio::test]
+async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_running() {
+    for uninstall in [false, true] {
+        let (_folder, apps, audit) = apps_with_credentials();
+        install(&apps, "notes").await;
+        let chats = Chats::default();
+        chats.hold("app:owner:notes", "n1", true);
+        *audit.refuse_from.lock().unwrap() = Some(events(&audit).len());
+        let answered = if uninstall {
+            apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+                .await
+                .map(|_| ())
+        } else {
+            apps.revoke_credentials(owner(), Some(&chats), "r1".into(), id("notes"))
+                .await
+                .map(|_| ())
+        };
+        // The lost record is the answer, and the revoked app runs nothing.
+        assert_eq!(answered, Err(AppsError::AuditUnavailable));
+        assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
+    }
+}
+
+#[tokio::test]
 async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;

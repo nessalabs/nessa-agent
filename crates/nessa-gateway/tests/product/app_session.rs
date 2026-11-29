@@ -103,3 +103,41 @@ fn a_message_that_links_files_says_so() {
         Ok(vec![AppCallAsk::LinkedFiles])
     );
 }
+
+#[test]
+fn a_run_admitted_counts_until_the_count_shows_it() {
+    let mut started = Started::default();
+    started.0.insert("a".to_owned(), 100);
+    let kept = HashSet::from(["a", "b"]);
+    // Accepted, not yet in progress: still counted.
+    let running = started.with(&kept, &HashSet::from(["b"]), 110);
+    assert_eq!(running, HashSet::from(["a".to_owned(), "b".to_owned()]));
+    // The count shows it: counted once, and the ledger lets it go.
+    let running = started.with(&kept, &HashSet::from(["a", "b"]), 111);
+    assert_eq!(running.len(), 2);
+    assert!(started.0.is_empty());
+}
+
+#[test]
+fn a_run_admitted_leaves_when_its_chat_goes_or_the_grace_ends() {
+    let mut started = Started::default();
+    started.0.insert("gone".to_owned(), 100);
+    started.0.insert("old".to_owned(), 100);
+    started.0.insert("new".to_owned(), 125);
+    let kept = HashSet::from(["old", "new"]);
+    let running = started.with(&kept, &HashSet::new(), 100 + STARTED_GRACE_SECONDS);
+    assert_eq!(running, HashSet::from(["new".to_owned()]));
+}
+
+#[tokio::test]
+async fn one_app_is_admitted_one_call_at_a_time() {
+    let admissions = AppAdmissions::default();
+    let held = admissions.hold("app:one").await;
+    // Another app is not held back.
+    drop(admissions.hold("app:two").await);
+    // The same app waits until the first call is answered.
+    let waiting = tokio::time::timeout(Duration::from_millis(20), admissions.hold("app:one"));
+    assert!(waiting.await.is_err());
+    drop(held);
+    drop(admissions.hold("app:one").await);
+}
