@@ -1,0 +1,46 @@
+/**
+ * The Issues layout's gateway port on a real `@nessa/client`: the issue
+ * methods and the issue feed of the client the project's gateway holds now.
+ * Each call asks for the connected client, so a reconnect is followed; a feed
+ * opened on a connection ends `disconnected` with it, and the follower opens
+ * it again.
+ */
+import type { IssueApi, SubscriptionApi } from "@nessa/client"
+import type { IssuesGateway } from "../../application/ports"
+
+/** What the port needs of a connected client. */
+export interface IssueClient {
+  readonly issues: IssueApi
+  readonly subscriptions: Pick<SubscriptionApi, "issues">
+}
+
+export function issueGateway(connected: () => Promise<IssueClient>): IssuesGateway {
+  const issues = async () => (await connected()).issues
+  return {
+    follow: async (projectId, events, options) =>
+      (await connected()).subscriptions.issues(projectId, events, options),
+    page: async (subscriptionId, options) =>
+      (await issues()).page(subscriptionId, options),
+    read: async (issueId, options) => (await issues()).read(issueId, options),
+    readText: async (params) => (await issues()).readText(params),
+    create: async (params) => (await issues()).create(params),
+    setStatus: async (params) => (await issues()).setStatus(params),
+    handOff: async (params) => (await issues()).handOff(params),
+    comment: async (params) => (await issues()).comment(params),
+    readSource: async (projectId) => (await issues()).readSource(projectId),
+    setSource: async (params) => (await issues()).setSource(params),
+    sync: async (projectId) => (await issues()).sync(projectId),
+  }
+}
+
+/**
+ * The issue side of a gateway client the window already holds. A client
+ * built without it (an older test double) has no issues to give, and every
+ * call says so.
+ */
+export function asIssueClient(client: object): IssueClient {
+  const candidate = client as Partial<IssueClient>
+  if (candidate.issues === undefined || candidate.subscriptions?.issues === undefined)
+    throw new Error("This gateway client has no issues")
+  return candidate as IssueClient
+}

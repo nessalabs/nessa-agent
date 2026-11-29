@@ -207,6 +207,7 @@ const dependencies = createDesktopDependencies({
   reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
   workspace: seeded?.workspace,
   now: seeded?.now,
+  issues: seeded?.issues,
   apps: {
     sandbox: sandboxFor(host.kind, document, sandboxSchemeRegistered()),
     platform: platformFor(host.kind),
