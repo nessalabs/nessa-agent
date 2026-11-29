@@ -8,14 +8,7 @@ use std::ffi::{OsStr, OsString};
 
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn requires_macos_install(path: &std::path::Path) -> bool {
-    path.starts_with("/Volumes") || is_app_translocated(path)
-}
-
-pub(crate) fn is_app_translocated(path: &std::path::Path) -> bool {
-    (path.starts_with("/private/var/folders") || path.starts_with("/var/folders"))
-        && path
-            .components()
-            .any(|part| part.as_os_str() == "AppTranslocation")
+    path.starts_with("/Volumes") || crate::launch_location::is_app_translocated(path)
 }
 
 #[cfg(any(target_os = "macos", test))]
