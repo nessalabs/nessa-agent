@@ -166,7 +166,8 @@ export function InstallRequired({
         {text}
       </h1>
       <span role="status" className="sr-only">
-        {status === "idle" || status === "checking" ? "" : text}
+        {status !== "checking" &&
+          (status === "idle" ? "Move to Applications is available." : text)}
       </span>
       <div data-nessa-install-actions="">
         <button type="button" disabled={!canCancel} onClick={onQuit}>

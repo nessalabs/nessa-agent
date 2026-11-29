@@ -536,6 +536,17 @@ await main(
                         window.finishFirstInstallRead({ state: "idle", revision: 0 }),
                       )
                       await move.waitFor({ timeout: 5000 })
+                      if (
+                        (await page.getByRole("status").textContent()) !==
+                        "Move to Applications is available."
+                      )
+                        failures.push("the status region did not announce Move readiness")
+                      if (
+                        await move.evaluate((button) => button === document.activeElement)
+                      )
+                        failures.push(
+                          "Move took focus without a separate keyboard action",
+                        )
                       await page.keyboard.press("Tab")
                     }
                   }
