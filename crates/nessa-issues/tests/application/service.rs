@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{PolicyUnavailable, ThreadFacts};
-use crate::domain::{PersonMove, Role};
+use crate::domain::{Label, PersonMove, Role};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -78,7 +78,7 @@ async fn opening_with_a_lead_starts_the_work_and_records_each_step() {
     assert_eq!(issue.status, Status::Working);
     assert_eq!(issue.role_of(&thread("t1")), Some(Role::Lead));
     let read = service
-        .read(owner(), IssueRef::Number(issue.number))
+        .read(owner(), IssueRef::Number(issue.number), None)
         .await
         .unwrap();
     let kinds: Vec<_> = read
@@ -292,7 +292,7 @@ async fn another_owner_cannot_read_or_change_the_issue() {
     );
     assert!(matches!(
         service
-            .read(stranger.clone(), IssueRef::Id(issue.id.clone()))
+            .read(stranger.clone(), IssueRef::Id(issue.id.clone()), None)
             .await,
         Err(IssueError::NotFound)
     ));
@@ -348,7 +348,10 @@ async fn a_comment_by_the_person_is_appended() {
         )
         .await
         .unwrap();
-    let read = service.read(owner(), IssueRef::Id(issue.id)).await.unwrap();
+    let read = service
+        .read(owner(), IssueRef::Id(issue.id), None)
+        .await
+        .unwrap();
     assert!(matches!(
         read.entries.last().unwrap().kind,
         EntryKind::Comment {
@@ -377,10 +380,17 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
         )
         .await
         .unwrap();
+    let base = service
+        .read(owner(), IssueRef::Id(parent.id.clone()), None)
+        .await
+        .unwrap()
+        .issue
+        .version;
     let split = |by: &str| {
         service.thread_split(
             thread(by),
             IssueRef::Id(parent.id.clone()),
+            base,
             Title::new("Safari only").unwrap(),
             Description::default(),
             Priority::Low,
@@ -398,7 +408,10 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
     assert!(child.lead.is_none());
     assert_eq!(child.created_by, Actor::Thread(thread("lead")));
     // The owner sees it among their own issues.
-    let read = service.read(owner(), IssueRef::Id(child.id)).await.unwrap();
+    let read = service
+        .read(owner(), IssueRef::Id(child.id), None)
+        .await
+        .unwrap();
     assert_eq!(read.issue.title.as_str(), "Safari only");
 }
 
@@ -593,4 +606,298 @@ async fn a_tracker_that_cannot_be_read_changes_nothing() {
         .create(owner(), person(), create(None))
         .await
         .is_ok());
+}
+
+#[tokio::test]
+async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
+    let (_directory, service) = service();
+    let parent = service
+        .create(owner(), person(), create(Some("lead")))
+        .await
+        .unwrap();
+    let split = |base: u64| {
+        service.thread_split(
+            thread("lead"),
+            IssueRef::Id(parent.id.clone()),
+            base,
+            Title::new("Safari only").unwrap(),
+            Description::default(),
+            Priority::Low,
+        )
+    };
+    // A split from an older read than the current version is refused.
+    assert!(matches!(
+        split(parent.version - 1).await,
+        Err(IssueError::Stale)
+    ));
+    // The store itself refuses a split whose facts moved on after the
+    // service checked them: the thread no longer leads, or the parent is
+    // closed, or its version moved.
+    let store = service.store.clone();
+    let draft = |guard: Opening| NewIssue {
+        issue: Issue {
+            parent: Some(parent.id.clone()),
+            ..parent.clone()
+        },
+        opened: Entry {
+            id: EntryId::mint(),
+            issue: parent.id.clone(),
+            at: 1,
+            author: Actor::Thread(thread("lead")),
+            kind: EntryKind::Event(IssueEvent::Opened),
+        },
+        only_if: guard,
+    };
+    let fresh = |draft: NewIssue| {
+        let id = IssueId::mint();
+        NewIssue {
+            issue: Issue {
+                id: id.clone(),
+                ..draft.issue
+            },
+            opened: Entry {
+                issue: id,
+                ..draft.opened
+            },
+            only_if: draft.only_if,
+        }
+    };
+    for guard in [
+        Opening::Split {
+            parent: parent.id.clone(),
+            version: parent.version + 1,
+            lead: thread("lead"),
+        },
+        Opening::Split {
+            parent: parent.id.clone(),
+            version: parent.version,
+            lead: thread("someone-else"),
+        },
+    ] {
+        assert_eq!(
+            store
+                .create(owner(), fresh(draft(guard)))
+                .await
+                .unwrap()
+                .map(|_| ()),
+            Err(CommitRefusal::Stale)
+        );
+    }
+    let handed = service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(parent.id.clone()),
+            parent.version,
+            PersonChange::HandTo(thread("next")),
+        )
+        .await
+        .unwrap();
+    // The old lead's split, checked at the old version, lands nowhere.
+    assert_eq!(
+        store
+            .create(
+                owner(),
+                fresh(draft(Opening::Split {
+                    parent: parent.id.clone(),
+                    version: parent.version,
+                    lead: thread("lead"),
+                }))
+            )
+            .await
+            .unwrap()
+            .map(|_| ()),
+        Err(CommitRefusal::Stale)
+    );
+    let closed = service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(parent.id.clone()),
+            handed.version,
+            PersonChange::Move(PersonMove::Cancel),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .create(
+                owner(),
+                fresh(draft(Opening::Split {
+                    parent: parent.id.clone(),
+                    version: closed.version,
+                    lead: thread("next"),
+                }))
+            )
+            .await
+            .unwrap()
+            .map(|_| ()),
+        Err(CommitRefusal::Stale)
+    );
+    let listed = service
+        .list(
+            owner(),
+            IssueFilter {
+                include_closed: true,
+                ..IssueFilter::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(listed.len(), 1, "no sub-issue opened");
+}
+
+#[tokio::test]
+async fn the_lead_splits_under_a_mirror_in_a_github_project() {
+    let (_directory, service, tracker) = tracked();
+    service
+        .set_source(owner(), project(), Some(github()))
+        .await
+        .unwrap()
+        .unwrap();
+    tracker.set(Ok(Tracker::open(&[(1, "Fix export")], true)));
+    service.sync(owner(), project()).await.unwrap();
+    let mirror = service
+        .list(owner(), IssueFilter::default())
+        .await
+        .unwrap()
+        .remove(0);
+    let led = service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(mirror.id.clone()),
+            mirror.version,
+            PersonChange::HandTo(thread("lead")),
+        )
+        .await
+        .unwrap();
+    let child = service
+        .thread_split(
+            thread("lead"),
+            IssueRef::Id(mirror.id.clone()),
+            led.version,
+            Title::new("Only on Safari").unwrap(),
+            Description::default(),
+            Priority::None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(child.parent, Some(mirror.id));
+    assert!(child.external.is_empty());
+}
+
+#[tokio::test]
+async fn an_edit_keeps_what_the_description_and_labels_were_and_became() {
+    let (_directory, service) = service();
+    let issue = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(issue.id.clone()),
+            issue.version,
+            PersonChange::Edit(IssueEdit {
+                description: Some(Description::new("One address, pinned.").unwrap()),
+                labels: Some(Labels::new(vec![Label::new("boat").unwrap()]).unwrap()),
+                ..IssueEdit::default()
+            }),
+        )
+        .await
+        .unwrap();
+    let read = service
+        .read(owner(), IssueRef::Id(issue.id), None)
+        .await
+        .unwrap();
+    let events: Vec<_> = read
+        .entries
+        .iter()
+        .filter_map(|entry| match &entry.kind {
+            EntryKind::Event(event) => Some(event.clone()),
+            EntryKind::Comment { .. } => None,
+        })
+        .collect();
+    assert!(events.contains(&IssueEvent::DescriptionChanged {
+        from: Description::new("It keeps one address across restarts.").unwrap(),
+        to: Description::new("One address, pinned.").unwrap(),
+    }));
+    assert!(events.contains(&IssueEvent::LabelsChanged {
+        from: Labels::default(),
+        to: Labels::new(vec![Label::new("boat").unwrap()]).unwrap(),
+    }));
+}
+
+#[tokio::test]
+async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
+    let (_directory, service) = service();
+    let issue = service
+        .create(owner(), person(), create(Some("lead")))
+        .await
+        .unwrap();
+    // More comments than one page holds, some of them as large as allowed.
+    let large = "x".repeat(CommentBody::MAX_BYTES);
+    for n in 0..(MAX_ENTRIES + 30) {
+        let text = if n % 40 == 0 {
+            large.clone()
+        } else {
+            format!("comment {n}")
+        };
+        service
+            .comment(
+                owner(),
+                person(),
+                IssueRef::Id(issue.id.clone()),
+                body(&text),
+                Intent::Note,
+            )
+            .await
+            .unwrap();
+    }
+    let newest = "comment 129";
+    let said = |entry: &Entry| match &entry.kind {
+        EntryKind::Comment { body, .. } => Some(body.as_str().to_owned()),
+        EntryKind::Event(_) => None,
+    };
+    let first = service
+        .read(owner(), IssueRef::Id(issue.id.clone()), None)
+        .await
+        .unwrap();
+    assert_eq!(said(first.entries.last().unwrap()).as_deref(), Some(newest));
+    assert!(first.more);
+    // Paging back by the oldest entry returned reaches every entry once.
+    let mut seen: Vec<EntryId> = first.entries.iter().map(|e| e.id.clone()).collect();
+    let mut page = first;
+    while page.more {
+        page = service
+            .read(
+                owner(),
+                IssueRef::Id(issue.id.clone()),
+                Some(page.entries[0].id.clone()),
+            )
+            .await
+            .unwrap();
+        assert!(!page.entries.is_empty());
+        let mut ids: Vec<EntryId> = page.entries.iter().map(|e| e.id.clone()).collect();
+        ids.extend(seen);
+        seen = ids;
+    }
+    // Opening with a lead records opened, handed-to and the move to Working first.
+    let all = MAX_ENTRIES + 30 + 3;
+    assert_eq!(seen.len(), all);
+    let mut unique = seen.clone();
+    unique.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    unique.dedup();
+    assert_eq!(unique.len(), all);
+
+    // A thread's read is the newest window too, however long the timeline.
+    let read = service
+        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), 20)
+        .await
+        .unwrap();
+    assert_eq!(read.entries.len(), 20);
+    assert!(read.more);
+    assert_eq!(said(read.entries.last().unwrap()).as_deref(), Some(newest));
 }

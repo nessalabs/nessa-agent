@@ -4646,10 +4646,18 @@ export interface IssueEvent {
     | "helperRemoved"
     | "linked"
     | "unlinked"
-  /** The value before: a status, a priority or a title; for handedTo the thread that led before. */
+  /** The value before: a status, a priority, a title or a parent issue id; for handedTo the thread that led before. */
   from?: string
   /** The value after: a status, a priority, a title, or a parent issue id. */
   to?: string
+  /** For descriptionChanged: the description before; empty when there was none. */
+  fromText?: string
+  /** For descriptionChanged: the description after; empty when it was cleared. */
+  toText?: string
+  /** For labelsChanged: the labels before. */
+  fromLabels?: string[]
+  /** For labelsChanged: the labels after. */
+  toLabels?: string[]
   /** A conversation working on the issue, by its conversation id. */
   threadId?: string
   /** For linked and unlinked: the tracker. */
@@ -4744,17 +4752,21 @@ export interface IssueListResult {
   /** Up to 500 issues, most recently changed first. */
   issues: Issue[]
 }
-/** Read one issue and its timeline (issue.read). */
+/** Read one issue and a page of its timeline (issue.read). */
 export interface IssueReadParams {
   /** The issue: its identity, or its number as digits (12 for #12). */
   issue: string
+  /** Read the entries older than this one: the oldest entry of the page before. */
+  before?: string
 }
 /** One issue and its timeline. */
 export interface IssueReadResult {
   /** The issue as it now stands. */
   issue: Issue
-  /** Its timeline, oldest first, up to the first 1000 entries. */
+  /** The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first. */
   entries: IssueEntry[]
+  /** Older entries exist: read them with `before` set to the first entry here. */
+  moreEntries: boolean
 }
 /** Edit an issue's fields (issue.update). Fields left out stay as they are. */
 export interface IssueUpdateParams {

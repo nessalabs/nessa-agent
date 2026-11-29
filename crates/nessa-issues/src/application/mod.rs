@@ -4,7 +4,7 @@ mod service;
 
 pub use ports::{
     CommitRefusal, ExternalIssues, IssueFilter, IssueFuture, IssuePolicyEvaluator, IssueStore,
-    NewIssue, OpenIssues, OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource,
+    NewIssue, OpenIssues, Opening, OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource,
     SourceError, SourceFuture, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{

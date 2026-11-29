@@ -5262,6 +5262,14 @@ pub struct IssueEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
@@ -5398,12 +5406,15 @@ pub struct IssueListResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadParams {
     pub issue: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadResult {
     pub issue: Issue,
     pub entries: Vec<IssueEntry>,
+    pub more_entries: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

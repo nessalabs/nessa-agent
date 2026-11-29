@@ -15,9 +15,9 @@ use nessa_issues::application::{
     SourceError,
 };
 use nessa_issues::domain::{
-    Actor, Assignment, CommentBody, Description, Entry, EntryKind, ExternalIssue, ExternalProject,
-    Intent, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, Owner,
-    PersonMove, Priority, ProjectId, Status, ThreadId, Title,
+    Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue,
+    ExternalProject, Intent, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal,
+    Label, Labels, Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -214,13 +214,18 @@ impl Call<'_> {
 
     async fn read(&self) -> Answer {
         let params: wire::IssueReadParams = self.params()?;
+        let before = match params.before.as_deref() {
+            None => None,
+            Some(entry) => Some(EntryId::new(entry).map_err(|_| Refused::Invalid)?),
+        };
         let read = self
             .service
-            .read(self.owner.clone(), issue_ref(&params.issue)?)
+            .read(self.owner.clone(), issue_ref(&params.issue)?, before)
             .await?;
         json(&wire::IssueReadResult {
             issue: wire_issue(&read.issue),
             entries: read.entries.iter().map(wire_entry).collect(),
+            more_entries: read.more,
         })
     }
 
@@ -266,7 +271,7 @@ impl Call<'_> {
             IssueRef::Id(id) => Ok(id),
             number => Ok(self
                 .service
-                .read(self.owner.clone(), number)
+                .read(self.owner.clone(), number, None)
                 .await?
                 .issue
                 .id),
@@ -339,7 +344,7 @@ impl Call<'_> {
         let Some(conversations) = self.state.conversation.service.as_ref() else {
             return;
         };
-        let Ok(read) = self.service.read(self.owner.clone(), issue).await else {
+        let Ok(read) = self.service.read(self.owner.clone(), issue, None).await else {
             return;
         };
         let Some(lead) = read.issue.lead.as_ref() else {
@@ -646,6 +651,10 @@ fn wire_event(event: &IssueEvent) -> wire::IssueEvent {
         change: String::new(),
         from: None,
         to: None,
+        from_text: None,
+        to_text: None,
+        from_labels: None,
+        to_labels: None,
         thread_id: None,
         source: None,
         reference: None,
@@ -667,9 +676,25 @@ fn wire_event(event: &IssueEvent) -> wire::IssueEvent {
             out.to = Some(to.as_str().to_owned());
             "titleChanged"
         }
-        IssueEvent::DescriptionChanged => "descriptionChanged",
-        IssueEvent::LabelsChanged => "labelsChanged",
-        IssueEvent::ParentChanged { to } => {
+        IssueEvent::DescriptionChanged { from, to } => {
+            out.from_text = Some(from.as_str().to_owned());
+            out.to_text = Some(to.as_str().to_owned());
+            "descriptionChanged"
+        }
+        IssueEvent::LabelsChanged { from, to } => {
+            let names = |labels: &Labels| {
+                labels
+                    .as_slice()
+                    .iter()
+                    .map(|label| label.as_str().to_owned())
+                    .collect()
+            };
+            out.from_labels = Some(names(from));
+            out.to_labels = Some(names(to));
+            "labelsChanged"
+        }
+        IssueEvent::ParentChanged { from, to } => {
+            out.from = from.as_ref().map(|id| id.as_str().to_owned());
             out.to = to.as_ref().map(|id| id.as_str().to_owned());
             "parentChanged"
         }

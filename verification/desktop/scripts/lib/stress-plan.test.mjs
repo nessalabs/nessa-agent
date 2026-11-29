@@ -269,6 +269,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         deletes: "0",
         usageLimits: "0",
         signIns: "0",
+        issues: "0",
       },
       {},
     ),
@@ -307,6 +308,31 @@ test("the legacy seed preserves the existing non-model work's relative order", (
       "aside",
       "restore",
     ],
+  )
+})
+
+test("issue work runs once by default, more at the raised count, without reshuffling a seed", () => {
+  const issues = (options) =>
+    plan(knobsFrom(options, {})).filter((step) => step.kind === "issue")
+  assert.deepEqual(
+    issues({}).map((step) => step.comments),
+    [3],
+  )
+  assert.deepEqual(
+    issues({ issues: "3", issueComments: "8" }).map((step) => step.comments),
+    [8, 8, 8],
+  )
+  assert.equal(issues({ issues: "0" }).length, 0)
+  assert.equal(knobsFrom({}, { NESSA_STRESS_ISSUECOMMENTS: "5" }).issueComments, 5)
+  const kinds = (options) =>
+    plan(knobsFrom({ seed: "4", ...options }, {}))
+      .map((step) => step.kind)
+      .filter((kind) => kind !== "issue")
+  assert.deepEqual(kinds({}), kinds({ issues: "0" }))
+  assert.deepEqual(kinds({ issues: "4" }), kinds({ issues: "0" }))
+  assert.deepEqual(
+    selectedPlan(knobsFrom({}, {}), "issue").map((step) => step.kind),
+    ["issue"],
   )
 })
 

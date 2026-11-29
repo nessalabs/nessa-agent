@@ -413,6 +413,14 @@ import {
  *               than the asking turn ran at (each turn says its own); the card stays to
  *               list the three lines of what was allowed, and the row's ask
  *               goes. The chat is set back to Ask after
+ *   issue       an issue opened with a thread as its lead; a turn sent from the
+ *               window works it through the `nessa-issues` tools (find, read,
+ *               plan, a 16 KiB update, Review and a split at the version it
+ *               read), and the gateway's issue.read holds each write. It is
+ *               handed to another thread in the same tick as `--issueComments`
+ *               person comments, which all land; the new lead's turn finds it,
+ *               and the old lead's late post and move are refused and change
+ *               nothing
  *
  * Meanwhile `--parallel` background conversations take turns through the
  * gateway (every third one a watch), and `--followers` other clients follow
@@ -487,6 +495,11 @@ import {
   PROVIDER_TOOL,
   streamWord,
   stressScenario,
+  ISSUE_PLAN,
+  ISSUE_SPLIT_TITLE,
+  ISSUE_UPDATE,
+  ISSUE_UPDATE_BYTES,
+  issueSaid,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
 import { appFrame } from "./lib/apps.mjs"
@@ -2860,6 +2873,37 @@ const sendShown = (page, ms = 15_000) =>
 /** A text no other turn of the run has: the kind's phrase, the step and the seed. */
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
+
+/**
+ * One `issue.*` call on the check's connection. `@nessa/client` has no issue
+ * API yet, so it goes on the connection's own requester: the person's side of
+ * an `issue` step, which no window surface calls yet.
+ */
+const issueCall = (run, method, params) => run.client.wire.request(method, params)
+
+/** The `issue` step's description: past what `read_issue` shows of it. */
+const ISSUE_DESCRIPTION_BYTES = 4096
+/** How much of a description, and of an entry's body, `read_issue` shows. */
+const CUT_DESCRIPTION_BYTES = 2048
+const CUT_BODY_BYTES = 1024
+/** The mark a cut text may end with. */
+const ELLIPSIS_BYTES = Buffer.byteLength("…")
+/** How the issue tools refuse a thread no longer on the issue. */
+const LATE_REFUSALS = ["issue_stale", "issue_not_found", "issue_not_permitted"]
+
+/** A turn's text parts, joined. */
+const turnText = (turn) =>
+  (turn?.parts ?? [])
+    .filter((part) => part.kind === "text")
+    .map((part) => part.text)
+    .join("")
+
+/** Whether `value`, or anything inside it, is `wanted`. */
+const holds = (value, wanted) =>
+  value === wanted ||
+  (value !== null &&
+    typeof value === "object" &&
+    Object.values(value).some((each) => holds(each, wanted)))
 
 /**
  * One of the `fresh` step's other conversations: created and sent to on
@@ -10205,6 +10249,286 @@ const steps = {
     )
       failures.push("the list row still carries the ask the person answered")
     await noticeTakenBack(run, notice, "answered with a choice", failures)
+    await openStressConversation(run.page, run.main.id, run.main.title)
+  },
+
+  /**
+   * An issue a lead thread works through the built-in `nessa-issues` tools,
+   * in turns the person sends from the window: the tool path a live turn
+   * takes (relay, admission, issues service), not the tools called directly.
+   * The person's side (open, hand off, comment, read) is `issue.*` on the
+   * gateway, which no window surface calls yet.
+   */
+  async issue(run, step, failures) {
+    const lead = randomUUID()
+    const next = randomUUID()
+    run.checked.push(lead, next)
+    const named = {}
+    for (const [conversationId, who] of [
+      [lead, "lead"],
+      [next, "next lead"],
+    ]) {
+      run.failureConversationId = conversationId
+      const naming = prompt(run, STRESS.reply, step, ` issue ${who}`)
+      await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+      await run.client.conversation.submit(
+        run.client.conversation.prepare(conversationId, naming),
+      )
+      const { view } = await settled(
+        run,
+        conversationId,
+        new Set(),
+        naming,
+        "completed",
+        failures,
+      )
+      if (failures.length) return
+      named[conversationId] = new Set(view.messages.map((each) => each.executionId))
+    }
+    const head = `Done when the issue tools hold r${step.index} s${run.knobs.seed}. `
+    const description = head + "d".repeat(ISSUE_DESCRIPTION_BYTES - head.length)
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Issue tools r${step.index} s${run.knobs.seed}`,
+        description,
+        leadThreadId: lead,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const issueId = created.issue.issueId
+    if (created.issue.lead?.threadId !== lead || created.issue.status !== "working")
+      failures.push(
+        `the issue opened ${created.issue.status} led by ${created.issue.lead?.threadId}, not working led by the thread`,
+      )
+
+    // The lead works it in one turn, sent from the window.
+    run.failureConversationId = lead
+    await openStressConversation(run.page, lead, await titleOf(run, lead))
+    const working = prompt(run, STRESS.issueWork, step)
+    const workSeen = await send(run, lead, working, failures, named[lead])
+    const { view: worked, turn: work } = await settled(
+      run,
+      lead,
+      workSeen,
+      working,
+      "completed",
+      failures,
+    )
+    if (!work) return
+    await expectShown(run.page, SAYS.issueWorked, failures)
+    const said = issueSaid(turnText(work), SAYS.issueWorked) ?? {}
+    const refused = Object.entries(said).filter(([, value]) => value?.error)
+    if (refused.length)
+      failures.push(`the issue tools refused the lead: ${JSON.stringify(refused)}`)
+    if (
+      !said.mine?.issues?.some?.(
+        (each) => each.issueId === issueId && each.yourRole === "lead",
+      )
+    )
+      failures.push(
+        `my_issues did not list the issue as led: ${JSON.stringify(said.mine)}`,
+      )
+    const read = said.read?.issue
+    if (read?.issueId !== issueId || read?.yourRole !== "lead")
+      failures.push(
+        `read_issue read ${JSON.stringify(read?.issueId)} as ${read?.yourRole}`,
+      )
+    if (
+      read?.descriptionBytes !== ISSUE_DESCRIPTION_BYTES ||
+      typeof read?.description !== "string" ||
+      Buffer.byteLength(read.description) > CUT_DESCRIPTION_BYTES + ELLIPSIS_BYTES ||
+      !description.startsWith(read.description.replace(/…$/, ""))
+    )
+      failures.push(
+        `read_issue's description is ${Buffer.byteLength(read?.description ?? "")} bytes of ${read?.descriptionBytes}, not the first ${CUT_DESCRIPTION_BYTES} of ${ISSUE_DESCRIPTION_BYTES}`,
+      )
+    for (const name of ["plan", "big"])
+      if (
+        !/^ent_[0-9a-f]{32}$/.test(said[name]?.entryId ?? "") ||
+        said[name].issueId !== issueId
+      )
+        failures.push(`post_to_issue's ${name} answered ${JSON.stringify(said[name])}`)
+    const again = said.again
+    if (again?.issue?.status !== "review")
+      failures.push(`the issue read ${again?.issue?.status} after move_issue, not review`)
+    const bigShown = again?.entries?.find?.((each) => each.entryId === said.big?.entryId)
+    if (
+      bigShown?.bodyBytes !== ISSUE_UPDATE_BYTES ||
+      Buffer.byteLength(bigShown?.body ?? "") > CUT_BODY_BYTES + ELLIPSIS_BYTES
+    )
+      failures.push(
+        `read_issue shows the 16 KiB update as ${Buffer.byteLength(bigShown?.body ?? "")} bytes of ${bigShown?.bodyBytes}`,
+      )
+    if (!holds(said.text, description))
+      failures.push("read_text did not answer the whole description")
+
+    // The gateway's own view of what the lead wrote.
+    const afterWork = await issueCall(run, "issue.read", { issue: issueId })
+    const byLead = (each) => each.author?.kind === "thread" && each.author.id === lead
+    const planned = afterWork.entries.find((each) => each.entryId === said.plan?.entryId)
+    if (
+      !planned ||
+      !byLead(planned) ||
+      planned.intent !== "plan" ||
+      planned.body !== ISSUE_PLAN
+    )
+      failures.push(`the plan reads back as ${JSON.stringify(planned)}`)
+    const updated = afterWork.entries.find((each) => each.entryId === said.big?.entryId)
+    if (
+      !updated ||
+      !byLead(updated) ||
+      updated.intent !== "update" ||
+      updated.body !== ISSUE_UPDATE
+    )
+      failures.push(
+        `the 16 KiB update reads back as ${updated ? `${Buffer.byteLength(updated.body ?? "")} bytes, ${updated.intent}` : "missing"}`,
+      )
+    if (afterWork.issue.status !== "review")
+      failures.push(`the gateway reads the issue ${afterWork.issue.status}, not review`)
+    const { issues: listed } = await issueCall(run, "issue.list", {
+      projectId: "default",
+    })
+    const children = listed.filter((each) => each.parentId === issueId)
+    if (children.length !== 1 || children[0].title !== ISSUE_SPLIT_TITLE)
+      failures.push(
+        `split_issue left ${children.length} parts under the issue: ${JSON.stringify(children.map((each) => [each.title, each.status]))}`,
+      )
+
+    // Handed to the other thread in the same tick as the person's comments:
+    // a comment does not move the version, so the hand-off is not stale.
+    const markers = Array.from(
+      { length: step.comments },
+      (_, n) => `ic-r${step.index}-s${run.knobs.seed}-${n}`,
+    )
+    const bodies = markers.map((marker, n) =>
+      n === 0
+        ? `${marker} ${"c".repeat(ISSUE_UPDATE_BYTES - marker.length - 1)}`
+        : `${marker} from the person`,
+    )
+    const [handed, ...commented] = await Promise.allSettled([
+      issueCall(run, "issue.handOff", {
+        issue: issueId,
+        version: afterWork.issue.version,
+        threadId: next,
+      }),
+      ...bodies.map((body) => issueCall(run, "issue.comment", { issue: issueId, body })),
+    ])
+    if (handed.status === "rejected")
+      failures.push(
+        `the hand-off beside the comments was refused: ${explain(handed.reason)}`,
+      )
+    commented.forEach((each, n) => {
+      if (each.status === "rejected")
+        failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
+    })
+    const afterHand = await issueCall(run, "issue.read", { issue: issueId })
+    if (afterHand.issue.lead?.threadId !== next)
+      failures.push(
+        `the issue is led by ${afterHand.issue.lead?.threadId} after the hand-off`,
+      )
+    const handedAt = afterHand.entries.findIndex(
+      (each) => each.event?.change === "handedTo" && each.event.threadId === next,
+    )
+    if (handedAt < 0) failures.push("the timeline has no handedTo event for the hand-off")
+    bodies.forEach((body, n) => {
+      const landed = afterHand.entries.filter(
+        (each) =>
+          each.kind === "comment" && each.author?.kind === "person" && each.body === body,
+      )
+      if (landed.length !== 1)
+        failures.push(`comment ${markers[n]} is in issue.read ${landed.length} times`)
+    })
+    if (failures.length) return
+
+    // The new lead finds it with its own tools.
+    run.failureConversationId = next
+    await openStressConversation(run.page, next, await titleOf(run, next))
+    const finding = prompt(run, STRESS.issueMine, step)
+    const findSeen = await send(run, next, finding, failures, named[next])
+    const { turn: found } = await settled(
+      run,
+      next,
+      findSeen,
+      finding,
+      "completed",
+      failures,
+    )
+    if (!found) return
+    await expectShown(run.page, SAYS.issueMine, failures)
+    const mine = issueSaid(turnText(found), SAYS.issueMine)?.mine
+    if (
+      !mine?.issues?.some?.(
+        (each) => each.issueId === issueId && each.yourRole === "lead",
+      )
+    )
+      failures.push(
+        `the new lead's my_issues does not list the issue: ${JSON.stringify(mine)}`,
+      )
+
+    // The old lead, at the version it last read, is refused both writes.
+    run.failureConversationId = lead
+    await openStressConversation(run.page, lead, await titleOf(run, lead))
+    const version = again?.issue?.version ?? afterWork.issue.version
+    const late = prompt(
+      run,
+      STRESS.issueLate,
+      step,
+      ` args:${JSON.stringify({ issueId, version })} :args`,
+    )
+    const lateSeen = await send(
+      run,
+      lead,
+      late,
+      failures,
+      new Set(worked.messages.map((each) => each.executionId)),
+    )
+    const { turn: lateTurn } = await settled(
+      run,
+      lead,
+      lateSeen,
+      late,
+      "completed",
+      failures,
+    )
+    if (!lateTurn) return
+    await expectShown(run.page, SAYS.issueLate, failures)
+    const lateSaid = issueSaid(turnText(lateTurn), SAYS.issueLate) ?? {}
+    for (const name of ["post", "move"])
+      if (!LATE_REFUSALS.includes(lateSaid[name]?.error))
+        failures.push(
+          `the old lead's late ${name} answered ${JSON.stringify(lateSaid[name])}, not one of ${LATE_REFUSALS.join(", ")}`,
+        )
+    const afterLate = await issueCall(run, "issue.read", { issue: issueId })
+    const lateEntries = afterLate.entries.slice(handedAt + 1).filter(byLead)
+    if (lateEntries.length)
+      failures.push(`the old lead wrote ${lateEntries.length} entries after the hand-off`)
+    if (
+      afterLate.issue.version !== afterHand.issue.version ||
+      afterLate.issue.status !== afterHand.issue.status ||
+      afterLate.issue.lead?.threadId !== next
+    )
+      failures.push(
+        `the late move changed the issue: ${afterHand.issue.status} v${afterHand.issue.version} to ${afterLate.issue.status} v${afterLate.issue.version}`,
+      )
+    log(
+      `issue step ${JSON.stringify({
+        issueId,
+        lead,
+        next,
+        versions: {
+          read: read?.version,
+          moved: again?.issue?.version,
+          handed: afterHand.issue.version,
+        },
+        child: children[0]?.issueId,
+        comments: markers,
+        late: lateSaid,
+      })}`,
+    )
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 

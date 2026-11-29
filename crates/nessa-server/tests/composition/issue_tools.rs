@@ -67,16 +67,31 @@ fn each_tool_reads_only_its_own_arguments() {
     assert!(matches!(
         request(
             "split_issue",
-            json!({"issueId": ISSUE, "title": "Safari", "priority": "low"})
+            json!({"issueId": ISSUE, "version": 3, "title": "Safari", "priority": "low"})
         ),
         Ok(Request::Split {
+            version: 3,
             priority: Priority::Low,
             ..
         })
     ));
+    // A split names the parent version it was decided on.
+    assert!(request("split_issue", json!({"issueId": ISSUE, "title": "Safari"})).is_err());
+    assert!(matches!(
+        request("read_text", json!({"issueId": ISSUE})),
+        Ok(Request::Text { entry: None, .. })
+    ));
+    assert!(matches!(
+        request(
+            "read_text",
+            json!({"issueId": ISSUE, "entryId": "ent_0123456789abcdef0123456789abcdef"})
+        ),
+        Ok(Request::Text { entry: Some(_), .. })
+    ));
+    assert!(request("read_text", json!({"issueId": ISSUE, "entryId": ISSUE})).is_err());
     assert!(request(
         "split_issue",
-        json!({"issueId": ISSUE, "title": "x", "priority": "p0"})
+        json!({"issueId": ISSUE, "version": 0, "title": "x", "priority": "p0"})
     )
     .is_err());
     assert!(request("close_issue", json!({"issueId": ISSUE})).is_err());
@@ -126,7 +141,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
             CreateIssue {
                 project: ProjectId::new("default").unwrap(),
                 title: Title::new("Fix export").unwrap(),
-                description: Description::new(&"x".repeat(2000)).unwrap(),
+                description: Description::new(&"x".repeat(Description::MAX_BYTES)).unwrap(),
                 priority: Priority::High,
                 labels: Labels::default(),
                 parent: None,
@@ -168,7 +183,74 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         },
     )
     .await;
-    assert_eq!(structured(&posted)["entry"]["intent"], "plan");
+    // The answer names the entry and never repeats what was posted.
+    assert!(structured(&posted)["entryId"]
+        .as_str()
+        .unwrap()
+        .starts_with("ent_"));
+    assert!(structured(&posted).get("body").is_none());
+
+    // The largest post is answered as written, not as too large, and a
+    // read of many of them still fits one answer.
+    let largest = "\"".repeat(CommentBody::MAX_BYTES);
+    let mut written = Vec::new();
+    for _ in 0..25 {
+        let posted = run(
+            &service,
+            thread("lead"),
+            Request::Post {
+                issue: id.clone(),
+                body: CommentBody::new(&largest).unwrap(),
+                intent: Intent::Update,
+                decision: None,
+            },
+        )
+        .await;
+        assert_eq!(posted["isError"], false, "{posted}");
+        written.push(structured(&posted)["entryId"].as_str().unwrap().to_owned());
+    }
+    let read = run(
+        &service,
+        thread("lead"),
+        Request::Read { issue: id.clone() },
+    )
+    .await;
+    assert_eq!(read["isError"], false, "{}", read["structuredContent"]);
+    let shown = structured(&read);
+    assert_eq!(shown["olderEntries"], true);
+    assert_eq!(shown["issue"]["descriptionBytes"], Description::MAX_BYTES);
+    let newest = shown["entries"].as_array().unwrap().last().unwrap();
+    assert_eq!(newest["entryId"], written.last().unwrap().as_str());
+    assert_eq!(newest["bodyBytes"], CommentBody::MAX_BYTES);
+    // The whole of a cut text is one read away.
+    let whole = run(
+        &service,
+        thread("lead"),
+        Request::Text {
+            issue: id.clone(),
+            entry: Some(EntryId::new(written.last().unwrap()).unwrap()),
+        },
+    )
+    .await;
+    assert_eq!(
+        structured(&whole)["text"].as_str().map(str::len),
+        Some(largest.len()),
+        "{}",
+        structured(&whole)
+    );
+    let description = run(
+        &service,
+        thread("lead"),
+        Request::Text {
+            issue: id.clone(),
+            entry: None,
+        },
+    )
+    .await;
+    assert_eq!(
+        structured(&description)["text"].as_str().unwrap().len(),
+        Description::MAX_BYTES
+    );
 
     let stale = run(
         &service,
@@ -193,11 +275,26 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     .await;
     assert_eq!(structured(&moved)["issue"]["status"], "review");
 
+    let parent_version = structured(&moved)["issue"]["version"].as_u64().unwrap();
+    let stale_split = run(
+        &service,
+        thread("lead"),
+        Request::Split {
+            issue: id.clone(),
+            version: issue.version,
+            title: Title::new("Safari only").unwrap(),
+            description: Description::default(),
+            priority: Priority::Low,
+        },
+    )
+    .await;
+    assert_eq!(structured(&stale_split)["error"], "issue_stale");
     let split = run(
         &service,
         thread("lead"),
         Request::Split {
             issue: id.clone(),
+            version: parent_version,
             title: Title::new("Safari only").unwrap(),
             description: Description::default(),
             priority: Priority::Low,
@@ -215,12 +312,12 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     let entries = structured(&read)["entries"].as_array().unwrap();
     assert!(entries
         .iter()
-        .any(|entry| entry["body"] == "Plan: pin the host"));
-    assert_eq!(structured(&read)["yourRole"], "lead");
+        .any(|entry| entry["event"]["change"] == "statusChanged"));
+    assert_eq!(structured(&read)["issue"]["yourRole"], "lead");
 
     // Once the person closes it, the thread is no longer on it.
     let current = service
-        .read(owner(), IssueRef::Id(id.clone()))
+        .read(owner(), IssueRef::Id(id.clone()), None)
         .await
         .unwrap()
         .issue;
@@ -235,7 +332,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         .await
         .unwrap();
     let closed = service
-        .read(owner(), IssueRef::Id(id.clone()))
+        .read(owner(), IssueRef::Id(id.clone()), None)
         .await
         .unwrap()
         .issue;
@@ -267,6 +364,7 @@ fn the_tools_list_names_each_tool_once_with_a_closed_schema() {
         [
             "my_issues",
             "read_issue",
+            "read_text",
             "post_to_issue",
             "move_issue",
             "split_issue"

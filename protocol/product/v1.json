@@ -11275,8 +11275,8 @@
         "description": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 65536,
-          "x-utf8MaxBytes": 65536,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
           "description": "What should be true when it is done, in Markdown."
         },
         "status": { "$ref": "#/$defs/IssueStatus", "description": "Where it stands." },
@@ -11370,7 +11370,7 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The value before: a status, a priority or a title; for handedTo the thread that led before."
+          "description": "The value before: a status, a priority, a title or a parent issue id; for handedTo the thread that led before."
         },
         "to": {
           "type": "string",
@@ -11378,6 +11378,40 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The value after: a status, a priority, a title, or a parent issue id."
+        },
+        "fromText": {
+          "type": "string",
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "For descriptionChanged: the description before; empty when there was none."
+        },
+        "toText": {
+          "type": "string",
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "For descriptionChanged: the description after; empty when it was cleared."
+        },
+        "fromLabels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64
+          },
+          "description": "For labelsChanged: the labels before."
+        },
+        "toLabels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64
+          },
+          "description": "For labelsChanged: the labels after."
         },
         "threadId": {
           "type": "string",
@@ -11450,8 +11484,8 @@
         "body": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 32768,
-          "x-utf8MaxBytes": 32768,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
           "description": "For a comment: what it says, in Markdown."
         },
         "intent": {
@@ -11516,8 +11550,8 @@
         "description": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 65536,
-          "x-utf8MaxBytes": 65536,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
           "description": "What should be true when it is done, in Markdown."
         },
         "priority": {
@@ -11616,14 +11650,21 @@
           "maxLength": 36,
           "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
           "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^ent_[0-9a-f]{32}$",
+          "description": "Read the entries older than this one: the oldest entry of the page before."
         }
       },
-      "description": "Read one issue and its timeline (issue.read)."
+      "description": "Read one issue and a page of its timeline (issue.read)."
     },
     "IssueReadResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["issue", "entries"],
+      "required": ["issue", "entries", "moreEntries"],
       "properties": {
         "issue": {
           "$ref": "#/$defs/Issue",
@@ -11631,9 +11672,13 @@
         },
         "entries": {
           "type": "array",
-          "maxItems": 1000,
+          "maxItems": 100,
           "items": { "$ref": "#/$defs/IssueEntry" },
-          "description": "Its timeline, oldest first, up to the first 1000 entries."
+          "description": "The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first."
+        },
+        "moreEntries": {
+          "type": "boolean",
+          "description": "Older entries exist: read them with `before` set to the first entry here."
         }
       },
       "description": "One issue and its timeline."
@@ -11666,8 +11711,8 @@
         "description": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 65536,
-          "x-utf8MaxBytes": 65536,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
           "description": "A new description."
         },
         "priority": { "$ref": "#/$defs/IssuePriority", "description": "A new priority." },
@@ -11830,8 +11875,8 @@
         "body": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 32768,
-          "x-utf8MaxBytes": 32768,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
           "description": "What the comment says, in Markdown."
         },
         "intent": {

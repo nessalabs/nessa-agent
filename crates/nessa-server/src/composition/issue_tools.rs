@@ -5,10 +5,11 @@
 //! Cedar policies and version check decide the write.
 use crate::conversation::application::{AgentToolRequest, ConversationService};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use crate::product::{issue_entry_wire, issue_error_code, issue_wire};
+use crate::product::{issue_entry_wire, issue_error_code};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
-    AgentMove, CommentBody, Description, Intent, Issue, IssueId, Priority, Role, ThreadId, Title,
+    AgentMove, CommentBody, Description, Entry, EntryId, EntryKind, Intent, Issue, IssueId,
+    Priority, Role, ThreadId, Title,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
@@ -18,9 +19,25 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-issues";
-const MAX_RESULT_BYTES: usize = 32 * 1024;
+/// No answer is larger: the structured result a tool may hand back
+/// (`MAX_STRUCTURED_RESULT_BYTES`), measured as encoded. Every answer is
+/// built to fit: acknowledgements carry no posted text, reads cut long
+/// texts and say so, and `read_text` returns one text, which an issue
+/// never accepts longer than 16 KiB, so even escaped it stays well inside.
+const MAX_RESULT_BYTES: usize =
+    nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
 /// How many of an issue's newest entries `read_issue` hands back.
 const READ_ENTRIES: usize = 20;
+/// How much of the description `read_issue` and `my_issues` show.
+const DESCRIPTION_PREVIEW_BYTES: usize = 2 * 1024;
+/// How much of each entry's text `read_issue` shows.
+const ENTRY_PREVIEW_BYTES: usize = 1024;
+/// What the entries of one `read_issue` answer may take, encoded.
+const READ_ENTRY_BUDGET_BYTES: usize = 20 * 1024;
+/// How many issues `my_issues` lists, newest change first, and how much of
+/// each description it shows.
+const LIST_ISSUES: usize = 20;
+const LIST_DESCRIPTION_BYTES: usize = 280;
 const MAX_DECISION_ID_BYTES: usize = 128;
 
 pub(super) struct IssueTools {
@@ -48,6 +65,10 @@ enum Request {
     Read {
         issue: IssueId,
     },
+    Text {
+        issue: IssueId,
+        entry: Option<EntryId>,
+    },
     Post {
         issue: IssueId,
         body: CommentBody,
@@ -61,6 +82,7 @@ enum Request {
     },
     Split {
         issue: IssueId,
+        version: u64,
         title: Title,
         description: Description,
         priority: Priority,
@@ -73,6 +95,7 @@ impl Request {
         match self {
             Self::Mine => None,
             Self::Read { issue }
+            | Self::Text { issue, .. }
             | Self::Post { issue, .. }
             | Self::Move { issue, .. }
             | Self::Split { issue, .. } => Some(issue),
@@ -88,6 +111,13 @@ struct NoArguments {}
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct ReadArguments {
     issue_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TextArguments {
+    issue_id: String,
+    entry_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -111,6 +141,7 @@ struct MoveArguments {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct SplitArguments {
     issue_id: String,
+    version: u64,
     title: String,
     description: Option<String>,
     priority: Option<String>,
@@ -157,6 +188,19 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
                 issue: issue_id(&read.issue_id)?,
             }
         }
+        "read_text" => {
+            let text: TextArguments = arguments(value)?;
+            Request::Text {
+                issue: issue_id(&text.issue_id)?,
+                entry: match text.entry_id {
+                    None => None,
+                    Some(entry) if entry.starts_with("ent_") => {
+                        Some(EntryId::new(&entry).map_err(|_| INVALID)?)
+                    }
+                    Some(_) => return Err(INVALID),
+                },
+            }
+        }
         "post_to_issue" => {
             let post: PostArguments = arguments(value)?;
             let intent = match post.intent.as_deref() {
@@ -193,6 +237,7 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
             let split: SplitArguments = arguments(value)?;
             Request::Split {
                 issue: issue_id(&split.issue_id)?,
+                version: split.version,
                 title: Title::new(&split.title).map_err(|_| INVALID)?,
                 description: Description::new(split.description.as_deref().unwrap_or(""))
                     .map_err(|_| INVALID)?,
@@ -223,24 +268,33 @@ fn answer(value: Value) -> Value {
     json!({"content":[{"type":"text","text":text}],"structuredContent":value,"isError":false})
 }
 
+/// `text` cut to at most `max` bytes on a character boundary, and whether
+/// it was cut.
+fn preview(text: &str, max: usize) -> (String, bool) {
+    if text.len() <= max {
+        return (text.to_owned(), false);
+    }
+    let mut cut = max;
+    while !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    (format!("{}…", &text[..cut]), true)
+}
+
 /// An issue as the thread on it sees it: what it needs to act, and its own
-/// place. The description is cut so a list of them stays one answer.
+/// place. A long description is cut; `read_text` returns the whole of it.
 fn summary(issue: &Issue, thread: &ThreadId) -> Value {
+    summary_within(issue, thread, DESCRIPTION_PREVIEW_BYTES)
+}
+
+fn summary_within(issue: &Issue, thread: &ThreadId, description_bytes: usize) -> Value {
     let role = match issue.role_of(thread) {
         Some(Role::Lead) => "lead",
         Some(Role::Helper) => "helper",
         None => "none",
     };
-    let mut description = issue.description.as_str().to_owned();
-    if description.len() > 600 {
-        let mut cut = 600;
-        while !description.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        description.truncate(cut);
-        description.push('…');
-    }
-    json!({
+    let (description, cut) = preview(issue.description.as_str(), description_bytes);
+    let mut value = json!({
         "issueId": issue.id.as_str(),
         "number": issue.number.get(),
         "title": issue.title.as_str(),
@@ -249,24 +303,74 @@ fn summary(issue: &Issue, thread: &ThreadId) -> Value {
         "version": issue.version,
         "yourRole": role,
         "description": description,
-    })
+    });
+    if cut {
+        value["descriptionBytes"] = json!(issue.description.as_str().len());
+    }
+    value
+}
+
+/// One timeline entry for a thread's read. A long comment is cut, and
+/// `read_text` with its `entryId` returns the whole of it. An edit's
+/// before and after descriptions are left out; the issue shows the current
+/// one.
+fn entry_preview(entry: &Entry) -> Value {
+    let mut value = serde_json::to_value(issue_entry_wire(entry)).unwrap_or(Value::Null);
+    if let EntryKind::Comment { body, .. } = &entry.kind {
+        let (text, cut) = preview(body.as_str(), ENTRY_PREVIEW_BYTES);
+        value["body"] = json!(text);
+        if cut {
+            value["bodyBytes"] = json!(body.as_str().len());
+        }
+    }
+    if let Some(event) = value.get_mut("event").and_then(Value::as_object_mut) {
+        event.remove("fromText");
+        event.remove("toText");
+    }
+    value
 }
 
 async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Value {
     let result = match request {
         Request::Mine => issues.thread_issues(thread.clone()).await.map(|list| {
-            json!({"issues": list.iter().map(|issue| summary(issue, &thread)).collect::<Vec<_>>()})
+            let shown: Vec<_> = list
+                .iter()
+                .take(LIST_ISSUES)
+                .map(|issue| summary_within(issue, &thread, LIST_DESCRIPTION_BYTES))
+                .collect();
+            json!({"issues": shown, "moreIssues": list.len() > LIST_ISSUES})
         }),
         Request::Read { issue } => issues
             .thread_read(thread.clone(), IssueRef::Id(issue), READ_ENTRIES)
             .await
             .map(|read| {
+                // Newest first until the answer's budget is spent, so the
+                // answer fits however the texts escape.
+                let mut budget = READ_ENTRY_BUDGET_BYTES;
+                let mut shown = Vec::new();
+                for entry in read.entries.iter().rev() {
+                    let value = entry_preview(entry);
+                    let bytes = value.to_string().len();
+                    if bytes > budget {
+                        break;
+                    }
+                    budget -= bytes;
+                    shown.push(value);
+                }
+                let older = read.more || shown.len() < read.entries.len();
+                shown.reverse();
                 json!({
-                    "issue": issue_wire(&read.issue),
-                    "yourRole": summary(&read.issue, &thread)["yourRole"],
-                    "entries": read.entries.iter().map(issue_entry_wire).collect::<Vec<_>>(),
+                    "issue": summary(&read.issue, &thread),
+                    "entries": shown,
+                    "olderEntries": older,
                 })
             }),
+        Request::Text { issue, entry } => issues
+            .thread_text(thread, IssueRef::Id(issue), entry)
+            .await
+            .map(|text| json!({"text": text})),
+        // A post's answer names what was written and never repeats it, so
+        // a written post is always answered as written.
         Request::Post {
             issue,
             body,
@@ -275,13 +379,20 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
         } => issues
             .thread_post(thread, IssueRef::Id(issue), body, intent, decision)
             .await
-            .map(|entry| json!({"entry": issue_entry_wire(&entry)})),
+            .map(|entry| {
+                json!({
+                    "entryId": entry.id.as_str(),
+                    "issueId": entry.issue.as_str(),
+                    "at": entry.at,
+                })
+            }),
         Request::Move { issue, version, to } => issues
             .thread_move(thread.clone(), IssueRef::Id(issue), version, to)
             .await
             .map(|issue| json!({"issue": summary(&issue, &thread)})),
         Request::Split {
             issue,
+            version,
             title,
             description,
             priority,
@@ -289,6 +400,7 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
             .thread_split(
                 thread.clone(),
                 IssueRef::Id(issue),
+                version,
                 title,
                 description,
                 priority,
@@ -309,11 +421,12 @@ description: Work the Nessa issues this thread is on - read them, post plans, up
 # Working an issue\n\n\
 An issue is a piece of work your person tracks in Nessa. One thread leads it; others may help.\n\n\
 - Start with `my_issues`. It lists the open issues you are on, your role, and each issue's `version`.\n\
-- `read_issue` shows one issue and its newest timeline entries, including what your person wrote.\n\
+- `read_issue` shows one issue and its newest timeline entries, including what your person wrote. Long texts are cut and show their full size; `read_text` returns the whole description, or one comment by its `entryId`.\n\
 - Post with `post_to_issue`: `intent` is `plan`, `update`, `question`, `review`, `done` or `note`. Post a plan before you start and an update when something real changed. Keep each post short.\n\
 - To ask your person something, ask it as a Decision first, then post it with intent `question` and its `decisionId`, so the issue shows it.\n\
 - Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `issue_stale` means read it again first.\n\
-- As the lead you may split work off with `split_issue`. The sub-issue opens with nobody on it; your person decides who works it.\n\
+- As the lead you may split work off with `split_issue`, passing the parent's `version`. The sub-issue opens with nobody on it; your person decides who works it.\n\
+- A post's answer is its `entryId`. If an answer never came, read the issue before posting again: the post may already be there.\n\
 - `issue_not_found` means you are no longer on that issue: your person handed it off or closed it. Stop writing to it.\n";
 
 impl BuiltInServer for IssueTools {
@@ -372,11 +485,21 @@ impl BuiltInServer for IssueTools {
                 true,
             ),
             tool(
+                "read_text",
+                "Read one whole text of an issue this thread is on: its description, or one comment by its entryId. Use it when read_issue shows a text was cut.",
+                json!({
+                    "issueId": issue,
+                    "entryId": {"type":"string","pattern":"^ent_[0-9a-f]{32}$","description":"The comment's entryId; leave out for the description."},
+                }),
+                &["issueId"],
+                true,
+            ),
+            tool(
                 "post_to_issue",
                 "Post a plan, update, question, review or done note to an issue this thread is on.",
                 json!({
                     "issueId": issue,
-                    "body": {"type":"string","minLength":1,"maxLength":32768,"description":"What to say, in Markdown."},
+                    "body": {"type":"string","minLength":1,"maxLength":CommentBody::MAX_BYTES,"description":"What to say, in Markdown."},
                     "intent": {"type":"string","enum":["note","plan","update","question","review","done"],"description":"What the post is for; update when left out."},
                     "decisionId": {"type":"string","maxLength":MAX_DECISION_ID_BYTES,"description":"For a question: the Decision you asked it as."},
                 }),
@@ -399,11 +522,12 @@ impl BuiltInServer for IssueTools {
                 "As the lead, open a sub-issue under an issue. It opens with nobody on it.",
                 json!({
                     "issueId": issue,
-                    "title": {"type":"string","minLength":1,"maxLength":256},
-                    "description": {"type":"string","maxLength":65536},
+                    "version": {"type":"integer","minimum":0,"description":"The parent's version you last read."},
+                    "title": {"type":"string","minLength":1,"maxLength":Title::MAX_BYTES},
+                    "description": {"type":"string","maxLength":Description::MAX_BYTES},
                     "priority": {"type":"string","enum":["none","urgent","high","medium","low"]},
                 }),
-                &["issueId", "title"],
+                &["issueId", "version", "title"],
                 false,
             ),
         ]

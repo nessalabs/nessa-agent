@@ -94,9 +94,16 @@ pub enum IssueEvent {
         from: Title,
         to: Title,
     },
-    DescriptionChanged,
-    LabelsChanged,
+    DescriptionChanged {
+        from: Description,
+        to: Description,
+    },
+    LabelsChanged {
+        from: Labels,
+        to: Labels,
+    },
     ParentChanged {
+        from: Option<IssueId>,
         to: Option<IssueId>,
     },
     HandedTo {
@@ -250,7 +257,10 @@ impl Issue {
             issue.title = title;
         }
         if let Some(description) = edit.description.filter(|d| d != &self.description) {
-            events.push(IssueEvent::DescriptionChanged);
+            events.push(IssueEvent::DescriptionChanged {
+                from: self.description.clone(),
+                to: description.clone(),
+            });
             issue.description = description;
         }
         if let Some(priority) = edit.priority.filter(|p| p != &self.priority) {
@@ -261,14 +271,20 @@ impl Issue {
             issue.priority = priority;
         }
         if let Some(labels) = edit.labels.filter(|l| l != &self.labels) {
-            events.push(IssueEvent::LabelsChanged);
+            events.push(IssueEvent::LabelsChanged {
+                from: self.labels.clone(),
+                to: labels.clone(),
+            });
             issue.labels = labels;
         }
         if let Some(parent) = edit.parent.filter(|p| p != &self.parent) {
             if parent.as_ref() == Some(&self.id) {
                 return Err(IssueRefusal::OwnParent);
             }
-            events.push(IssueEvent::ParentChanged { to: parent.clone() });
+            events.push(IssueEvent::ParentChanged {
+                from: self.parent.clone(),
+                to: parent.clone(),
+            });
             issue.parent = parent;
         }
         if events.is_empty() {

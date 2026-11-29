@@ -329,6 +329,14 @@ export const KNOBS = {
     default: 1,
     what: "restored conversations opened in the window: one shows its saved history, and one whose source is gone refuses a send and keeps the draft",
   },
+  issues: {
+    default: 1,
+    what: "issues a lead thread works through the nessa-issues tools in a live turn (my_issues, read_issue, a plan, a 16 KiB update, a move to Review and a split, each at the version it read), then handed to another thread while person comments land, the new lead finding it and the old lead's late post and move refused",
+  },
+  issueComments: {
+    default: 3,
+    what: "person comments sent in the same tick as each issue step's hand-off (the first one 16 KiB)",
+  },
   long: {
     default: 30,
     what: "turns of long streamed answers one conversation takes before it is talked to in the window",
@@ -482,6 +490,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.issues, () => ({ kind: "issue", comments: knobs.issueComments }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

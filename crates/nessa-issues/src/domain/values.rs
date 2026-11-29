@@ -56,14 +56,14 @@ macro_rules! text_value {
 
 text_value!(Title, 256, "What the issue is called: one line, trimmed.");
 text_value!(Label, 64, "One label on an issue.");
-text_value!(CommentBody, 32 * 1024, "What a comment says, in Markdown.");
+text_value!(CommentBody, 16 * 1024, "What a comment says, in Markdown.");
 
 /// What should be true when the issue is done, in Markdown. May be empty.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Description(String);
 
 impl Description {
-    pub const MAX_BYTES: usize = 64 * 1024;
+    pub const MAX_BYTES: usize = 16 * 1024;
 
     pub fn new(value: &str) -> Result<Self, ValueError> {
         let value = value.trim();

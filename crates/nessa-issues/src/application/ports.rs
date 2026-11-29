@@ -20,6 +20,8 @@ pub enum StoreError {
 pub enum CommitRefusal {
     Stale,
     Missing,
+    /// The project takes its issues from an outside tracker.
+    SourcedElsewhere,
 }
 
 /// Which issues to list. Closed issues are left out unless asked for.
@@ -35,14 +37,35 @@ pub struct IssueFilter {
 pub struct NewIssue {
     pub issue: Issue,
     pub opened: Entry,
+    /// What must still hold in the same transaction for the issue to open.
+    pub only_if: Opening,
+}
+
+/// The facts a new issue was decided on, checked again by the store in the
+/// transaction that inserts it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Opening {
+    /// A person opens a top-level issue: only in a project that takes its
+    /// issues from Nessa.
+    InNessaProject,
+    /// The sync opens a mirror of an outside issue in a tracked project.
+    Mirror,
+    /// A thread splits a sub-issue off `parent`: only while the parent is
+    /// still at `version`, still open, and `lead` still leads it.
+    Split {
+        parent: IssueId,
+        version: u64,
+        lead: ThreadId,
+    },
 }
 
 /// The one place issues, their assignments and their timeline are kept.
 /// Each write is one transaction.
 pub trait IssueStore: Send + Sync {
     /// Keep a new issue under the next number of its owner's, with its
-    /// opening entry. The issue's own number is replaced.
-    fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Issue>;
+    /// opening entry, while `new.only_if` still holds. The issue's own
+    /// number is replaced. Refused, and nothing written, otherwise.
+    fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
 
     fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>>;
 
@@ -51,14 +74,18 @@ pub trait IssueStore: Send + Sync {
     /// Issues, most recently changed first.
     fn list(&self, owner: Owner, filter: IssueFilter, limit: usize) -> IssueFuture<'_, Vec<Issue>>;
 
-    /// Entries oldest first, after `after` when given.
+    /// The newest `limit` entries older than `before` (the newest of all
+    /// when `None`), oldest first.
     fn entries(
         &self,
         owner: Owner,
         id: IssueId,
-        after: Option<EntryId>,
+        before: Option<EntryId>,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Entry>>;
+
+    /// One entry of the issue.
+    fn entry(&self, owner: Owner, id: IssueId, entry: EntryId) -> IssueFuture<'_, Option<Entry>>;
 
     /// Store a change made from version `base`, with its entries, and end
     /// the assignments it ends. Refused, and nothing written, when the

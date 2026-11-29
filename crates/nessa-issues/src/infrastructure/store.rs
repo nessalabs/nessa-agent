@@ -2,7 +2,8 @@
 //! `issues.sql`). Every write is one transaction, and a commit lands only
 //! while the issue's stored version is the one the change was made from.
 use crate::application::{
-    CommitRefusal, IssueFilter, IssueFuture, IssueStore, NewIssue, ProjectSource, StoreError,
+    CommitRefusal, IssueFilter, IssueFuture, IssueStore, NewIssue, Opening, ProjectSource,
+    StoreError,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentRecord, Change, CommentBody, DecisionRef, Description, EndReason,
@@ -99,14 +100,7 @@ fn external_json(external: &[ExternalIssue]) -> String {
 }
 
 fn labels_json(labels: &Labels) -> String {
-    Value::Array(
-        labels
-            .as_slice()
-            .iter()
-            .map(|label| Value::String(label.as_str().to_owned()))
-            .collect(),
-    )
-    .to_string()
+    label_values(labels).to_string()
 }
 
 /// A row as it is stored, before it is read back into an issue.
@@ -264,11 +258,17 @@ fn event_json(event: &IssueEvent) -> Value {
         IssueEvent::TitleChanged { from, to } => {
             json!({"type": "titleChanged", "from": from.as_str(), "to": to.as_str()})
         }
-        IssueEvent::DescriptionChanged => json!({"type": "descriptionChanged"}),
-        IssueEvent::LabelsChanged => json!({"type": "labelsChanged"}),
-        IssueEvent::ParentChanged { to } => {
-            json!({"type": "parentChanged", "to": to.as_ref().map(IssueId::as_str)})
+        IssueEvent::DescriptionChanged { from, to } => {
+            json!({"type": "descriptionChanged", "from": from.as_str(), "to": to.as_str()})
         }
+        IssueEvent::LabelsChanged { from, to } => {
+            json!({"type": "labelsChanged", "from": label_values(from), "to": label_values(to)})
+        }
+        IssueEvent::ParentChanged { from, to } => json!({
+            "type": "parentChanged",
+            "from": from.as_ref().map(IssueId::as_str),
+            "to": to.as_ref().map(IssueId::as_str),
+        }),
         IssueEvent::HandedTo { thread, from } => {
             json!({"type": "handedTo", "thread": thread.as_str(), "from": from.as_ref().map(ThreadId::as_str)})
         }
@@ -290,6 +290,37 @@ fn event_json(event: &IssueEvent) -> Value {
     }
 }
 
+fn label_values(labels: &Labels) -> Value {
+    Value::Array(
+        labels
+            .as_slice()
+            .iter()
+            .map(|label| Value::String(label.as_str().to_owned()))
+            .collect(),
+    )
+}
+
+fn labels_from(value: &Value) -> Option<Labels> {
+    Labels::new(
+        value
+            .as_array()?
+            .iter()
+            .map(|label| Label::new(label.as_str()?).ok())
+            .collect::<Option<_>>()?,
+    )
+    .ok()
+}
+
+/// A parent as an event keeps it: absent (`null`) or an issue id. A key
+/// left out entirely is unreadable, not "no parent".
+fn parent_from(value: &Value) -> Option<Option<IssueId>> {
+    match value {
+        Value::Null => Some(None),
+        Value::String(id) => Some(Some(IssueId::new(id).ok()?)),
+        _ => None,
+    }
+}
+
 fn event(body: &Value) -> Option<IssueEvent> {
     let text = |key: &str| body[key].as_str();
     let thread = |key: &str| text(key).and_then(|value| ThreadId::new(value).ok());
@@ -308,14 +339,17 @@ fn event(body: &Value) -> Option<IssueEvent> {
             from: Title::new(text("from")?).ok()?,
             to: Title::new(text("to")?).ok()?,
         },
-        "descriptionChanged" => IssueEvent::DescriptionChanged,
-        "labelsChanged" => IssueEvent::LabelsChanged,
+        "descriptionChanged" => IssueEvent::DescriptionChanged {
+            from: Description::new(text("from")?).ok()?,
+            to: Description::new(text("to")?).ok()?,
+        },
+        "labelsChanged" => IssueEvent::LabelsChanged {
+            from: labels_from(&body["from"])?,
+            to: labels_from(&body["to"])?,
+        },
         "parentChanged" => IssueEvent::ParentChanged {
-            to: match &body["to"] {
-                Value::Null => None,
-                Value::String(id) => Some(IssueId::new(id).ok()?),
-                _ => return None,
-            },
+            from: parent_from(body.get("from")?)?,
+            to: parent_from(body.get("to")?)?,
         },
         "handedTo" => IssueEvent::HandedTo {
             thread: thread("thread")?,
@@ -458,10 +492,75 @@ fn write_issue(transaction: &Transaction<'_>, issue: &Issue) -> Result<usize, St
         .map_err(failed)
 }
 
+/// Why a new issue may no longer open, read in the transaction that would
+/// insert it.
+fn opening_refused(
+    transaction: &Transaction<'_>,
+    owner: &Owner,
+    new: &NewIssue,
+) -> Result<Option<CommitRefusal>, StoreError> {
+    match &new.only_if {
+        Opening::Mirror => Ok(None),
+        Opening::InNessaProject => {
+            let sourced: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM project_sources \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3)",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        new.issue.project.as_str()
+                    ],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?;
+            Ok(sourced.then_some(CommitRefusal::SourcedElsewhere))
+        }
+        Opening::Split {
+            parent,
+            version,
+            lead,
+        } => {
+            let stored: Option<(i64, String)> = transaction
+                .query_row(
+                    "SELECT version, status FROM issues \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND id = ?3",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        parent.as_str()
+                    ],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(failed)?;
+            let Some((stored, status)) = stored else {
+                return Ok(Some(CommitRefusal::Missing));
+            };
+            let open = Status::parse(&status).is_some_and(|status| !status.is_closed());
+            if u64::try_from(stored).ok() != Some(*version) || !open {
+                return Ok(Some(CommitRefusal::Stale));
+            }
+            let leads: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM assignments WHERE issue = ?1 \
+                     AND thread = ?2 AND role = 'lead' AND ended_at IS NULL)",
+                    params![parent.as_str(), lead.as_str()],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?;
+            Ok((!leads).then_some(CommitRefusal::Stale))
+        }
+    }
+}
+
 impl IssueStore for LocalIssueStore {
-    fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Issue> {
+    fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
+            if let Some(refusal) = opening_refused(&transaction, &owner, &new)? {
+                return Ok(Err(refusal));
+            }
             let number: i64 = transaction
                 .query_row(
                     "SELECT COALESCE(MAX(number), 0) + 1 FROM issues \
@@ -470,7 +569,9 @@ impl IssueStore for LocalIssueStore {
                     |row| row.get(0),
                 )
                 .map_err(failed)?;
-            let NewIssue { mut issue, opened } = new;
+            let NewIssue {
+                mut issue, opened, ..
+            } = new;
             issue.number = IssueNumber::new(u32::try_from(number).map_err(|_| StoreError::Unavailable)?)
                 .map_err(|_| StoreError::Unavailable)?;
             let (created_by_kind, created_by) = actor_parts(&issue.created_by);
@@ -503,7 +604,7 @@ impl IssueStore for LocalIssueStore {
                 .map_err(failed)?;
             insert_entry(&transaction, &opened)?;
             transaction.commit().map_err(failed)?;
-            Ok(issue)
+            Ok(Ok(issue))
         })
     }
 
@@ -550,7 +651,7 @@ impl IssueStore for LocalIssueStore {
         &self,
         owner: Owner,
         id: IssueId,
-        after: Option<EntryId>,
+        before: Option<EntryId>,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Entry>> {
         self.run(move |connection| {
@@ -559,17 +660,17 @@ impl IssueStore for LocalIssueStore {
                     "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body \
                      FROM entries e JOIN issues i ON i.id = e.issue \
                      WHERE i.organization_id = ?1 AND i.owner_id = ?2 AND e.issue = ?3 \
-                     AND e.seq > COALESCE((SELECT seq FROM entries WHERE id = ?4), 0) \
-                     ORDER BY e.seq LIMIT ?5",
+                     AND (?4 IS NULL OR e.seq < (SELECT seq FROM entries WHERE id = ?4 AND issue = ?3)) \
+                     ORDER BY e.seq DESC LIMIT ?5",
                 )
                 .map_err(failed)?;
-            let rows = statement
+            let mut rows = statement
                 .query_map(
                     params![
                         owner.organization().as_str(),
                         owner.principal().as_str(),
                         id.as_str(),
-                        after.as_ref().map(EntryId::as_str),
+                        before.as_ref().map(EntryId::as_str),
                         i64::try_from(limit).unwrap_or(i64::MAX),
                     ],
                     entry,
@@ -577,7 +678,35 @@ impl IssueStore for LocalIssueStore {
                 .map_err(failed)?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
+            rows.reverse();
             rows.into_iter().map(read_entry).collect()
+        })
+    }
+
+    fn entry(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        entry_id: EntryId,
+    ) -> IssueFuture<'_, Option<Entry>> {
+        self.run(move |connection| {
+            connection
+                .query_row(
+                    "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body \
+                     FROM entries e JOIN issues i ON i.id = e.issue \
+                     WHERE i.organization_id = ?1 AND i.owner_id = ?2 AND e.issue = ?3 AND e.id = ?4",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        id.as_str(),
+                        entry_id.as_str(),
+                    ],
+                    entry,
+                )
+                .optional()
+                .map_err(failed)?
+                .map(read_entry)
+                .transpose()
         })
     }
 

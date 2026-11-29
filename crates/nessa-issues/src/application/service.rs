@@ -10,8 +10,8 @@
 //! Arrows are calls.
 use super::ports::{
     CommitRefusal, ExternalIssues, IssueFilter, IssuePolicyEvaluator, IssueStore, NewIssue,
-    OutsideIssue, PolicyAnswer, ProjectSource, SourceError, StoreError, ThreadAction, ThreadFacts,
-    WallClock,
+    Opening, OutsideIssue, PolicyAnswer, ProjectSource, SourceError, StoreError, ThreadAction,
+    ThreadFacts, WallClock,
 };
 use crate::domain::{
     Actor, AgentMove, AssignmentRecord, Change, CommentBody, DecisionRef, Description, Entry,
@@ -65,6 +65,7 @@ impl From<CommitRefusal> for IssueError {
         match refusal {
             CommitRefusal::Stale => Self::Stale,
             CommitRefusal::Missing => Self::NotFound,
+            CommitRefusal::SourcedElsewhere => Self::SourcedElsewhere,
         }
     }
 }
@@ -103,16 +104,38 @@ pub enum PersonChange {
     Unlink(ExternalIssue),
 }
 
-/// An issue with its whole timeline, as one read.
+/// An issue with its newest timeline entries, oldest first. `more` says
+/// older entries exist; read them by passing the oldest entry here as
+/// `before`.
 #[derive(Debug, Clone)]
 pub struct IssueRead {
     pub issue: Issue,
     pub entries: Vec<Entry>,
+    pub more: bool,
 }
 
 /// Bounds on what one read returns.
 pub const MAX_LIST: usize = 500;
-pub const MAX_ENTRIES: usize = 1000;
+/// At most this many entries in one page of a person's read.
+pub const MAX_ENTRIES: usize = 100;
+/// The text one page of a person's read may carry, description included.
+/// With the largest description and the largest entry (an edit of the
+/// largest description, before and after) one page still fits a frame,
+/// and always holds at least one entry.
+pub const PAGE_TEXT_BYTES: usize = 40 * 1024;
+
+/// About how much text an entry carries.
+fn text_bytes(entry: &Entry) -> usize {
+    const OVERHEAD: usize = 256;
+    OVERHEAD
+        + match &entry.kind {
+            EntryKind::Comment { body, .. } => body.as_str().len(),
+            EntryKind::Event(IssueEvent::DescriptionChanged { from, to }) => {
+                from.as_str().len() + to.as_str().len()
+            }
+            EntryKind::Event(_) => 0,
+        }
+}
 
 /// What one read of a project's outside tracker changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -195,22 +218,19 @@ impl IssuesService {
 
     /// Open an issue. With a lead, it starts in Working under that thread.
     /// A project that takes its issues from an outside tracker opens them
-    /// there, not here.
+    /// there, not here; the store checks that in the inserting transaction.
     pub async fn create(
         &self,
         owner: Owner,
         author: Actor,
         create: CreateIssue,
     ) -> Result<Issue, IssueError> {
-        if self
-            .store
-            .source(owner.clone(), create.project.clone())
-            .await?
-            .is_some()
-        {
-            return Err(IssueError::SourcedElsewhere);
-        }
-        self.open(owner, author, create).await
+        let parent = match &create.parent {
+            Some(parent) => Some(self.resolve(&owner, parent.clone()).await?.id),
+            None => None,
+        };
+        self.open(owner, author, create, parent, Opening::InNessaProject)
+            .await
     }
 
     async fn open(
@@ -218,11 +238,9 @@ impl IssuesService {
         owner: Owner,
         author: Actor,
         create: CreateIssue,
+        parent: Option<IssueId>,
+        only_if: Opening,
     ) -> Result<Issue, IssueError> {
-        let parent = match create.parent {
-            Some(parent) => Some(self.resolve(&owner, parent).await?.id),
-            None => None,
-        };
         let now = self.clock.now_millis();
         let id = IssueId::mint();
         let mut external: Vec<ExternalIssue> = Vec::new();
@@ -255,8 +273,15 @@ impl IssuesService {
         let opened = self.entry(&id, &author, now, EntryKind::Event(IssueEvent::Opened));
         let created = self
             .store
-            .create(owner.clone(), NewIssue { issue, opened })
-            .await?;
+            .create(
+                owner.clone(),
+                NewIssue {
+                    issue,
+                    opened,
+                    only_if,
+                },
+            )
+            .await??;
         match create.lead {
             None => Ok(created),
             Some(lead) => {
@@ -272,13 +297,36 @@ impl IssuesService {
         }
     }
 
-    pub async fn read(&self, owner: Owner, issue: IssueRef) -> Result<IssueRead, IssueError> {
+    /// An issue and the newest of its entries older than `before` that fit
+    /// one page.
+    pub async fn read(
+        &self,
+        owner: Owner,
+        issue: IssueRef,
+        before: Option<EntryId>,
+    ) -> Result<IssueRead, IssueError> {
         let issue = self.resolve(&owner, issue).await?;
-        let entries = self
+        let mut entries = self
             .store
-            .entries(owner, issue.id.clone(), None, MAX_ENTRIES)
+            .entries(owner, issue.id.clone(), before, MAX_ENTRIES + 1)
             .await?;
-        Ok(IssueRead { issue, entries })
+        let mut budget = PAGE_TEXT_BYTES.saturating_sub(issue.description.as_str().len());
+        let mut keep = 0;
+        for entry in entries.iter().rev() {
+            let bytes = text_bytes(entry);
+            if keep == MAX_ENTRIES || (keep > 0 && bytes > budget) {
+                break;
+            }
+            budget = budget.saturating_sub(bytes);
+            keep += 1;
+        }
+        let more = entries.len() > keep;
+        entries.drain(..entries.len() - keep);
+        Ok(IssueRead {
+            issue,
+            entries,
+            more,
+        })
     }
 
     pub async fn list(&self, owner: Owner, filter: IssueFilter) -> Result<Vec<Issue>, IssueError> {
@@ -418,30 +466,71 @@ impl IssuesService {
         let (owner, issue) = self.thread_issue(&thread, &issue).await?;
         let mut entries = self
             .store
-            .entries(owner, issue.id.clone(), None, MAX_ENTRIES)
+            .entries(owner, issue.id.clone(), None, limit + 1)
             .await?;
-        let skip = entries.len().saturating_sub(limit);
-        entries.drain(..skip);
-        Ok(IssueRead { issue, entries })
+        let more = entries.len() > limit;
+        if more {
+            entries.remove(0);
+        }
+        Ok(IssueRead {
+            issue,
+            entries,
+            more,
+        })
     }
 
-    /// The lead opens a sub-issue under an issue it leads. It opens in Todo
-    /// with nobody on it, in the parent's project, for the owner to hand out.
+    /// One whole text of an issue a thread is on: its description, or one
+    /// comment.
+    pub async fn thread_text(
+        &self,
+        thread: ThreadId,
+        issue: IssueRef,
+        entry: Option<EntryId>,
+    ) -> Result<String, IssueError> {
+        let (owner, issue) = self.thread_issue(&thread, &issue).await?;
+        let Some(entry) = entry else {
+            return Ok(issue.description.as_str().to_owned());
+        };
+        match self.store.entry(owner, issue.id, entry).await? {
+            Some(Entry {
+                kind: EntryKind::Comment { body, .. },
+                ..
+            }) => Ok(body.as_str().to_owned()),
+            _ => Err(IssueError::NotFound),
+        }
+    }
+
+    /// The lead opens a sub-issue under an issue it leads, decided on the
+    /// parent at version `base`. It opens in Todo with nobody on it, in the
+    /// parent's project, for the owner to hand out. The store opens it only
+    /// while the parent is still at `base`, open, and led by this thread, so
+    /// a hand-off or close between the check and the insert refuses it. In a
+    /// project that takes its issues from an outside tracker the sub-issue
+    /// is Nessa's own, under the parent mirror.
     pub async fn thread_split(
         &self,
         thread: ThreadId,
         parent: IssueRef,
+        base: u64,
         title: Title,
         description: Description,
         priority: Priority,
     ) -> Result<Issue, IssueError> {
         let (owner, parent) = self.thread_issue(&thread, &parent).await?;
+        if parent.version != base {
+            return Err(IssueError::Stale);
+        }
         self.permitted(ThreadFacts {
             action: ThreadAction::Split,
             role: parent.role_of(&thread),
             closed: parent.status.is_closed(),
         })?;
-        self.create(
+        let guard = Opening::Split {
+            parent: parent.id.clone(),
+            version: base,
+            lead: thread.clone(),
+        };
+        self.open(
             owner,
             Actor::Thread(thread),
             CreateIssue {
@@ -450,10 +539,12 @@ impl IssuesService {
                 description,
                 priority,
                 labels: Labels::default(),
-                parent: Some(IssueRef::Id(parent.id)),
+                parent: Some(IssueRef::Id(parent.id.clone())),
                 external: Vec::new(),
                 lead: None,
             },
+            Some(parent.id),
+            guard,
         )
         .await
     }
@@ -562,7 +653,8 @@ impl IssuesService {
                         external: vec![outside.issue.clone()],
                         lead: None,
                     };
-                    self.open(owner.clone(), author.clone(), create).await?;
+                    self.open(owner.clone(), author.clone(), create, None, Opening::Mirror)
+                        .await?;
                     report.created += 1;
                 }
                 Some(issue) => {
