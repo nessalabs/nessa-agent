@@ -42,7 +42,7 @@ export const probes = [
   },
   {
     document: "gateway-app-principal-gate",
-    name: "A running background command looks settled",
+    name: "Deferred work (a command, or an ask auto-pick will answer) looks settled",
     expectedRules: ["BusyWithinLimit"],
     mutate: (spec) =>
       spec.replace(
@@ -96,14 +96,14 @@ export const probes = [
   },
   {
     document: "gateway-app-principal-teardown",
-    name: "Stop leaves detached commands running",
+    name: "Stop leaves deferred work: commands running, asks still to be auto-picked",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
       spec.replace("       /\\ cmds' = cmds \\ ending\n", "       /\\ UNCHANGED cmds\n"),
   },
   {
     document: "gateway-app-principal-teardown",
-    name: "Stop does not select a chat whose only work is a command",
+    name: "Stop does not select a chat whose only work is deferred",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
       spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup owed"),

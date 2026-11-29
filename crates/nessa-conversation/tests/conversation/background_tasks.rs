@@ -1057,3 +1057,45 @@ async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
         0
     );
 }
+
+#[tokio::test]
+async fn a_principals_stop_ends_commands_without_waiting_for_a_held_up_close() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, _metadata, _tasks, runner) = setup(&root, provider.clone()).await;
+    service.bind_principal_admission(Arc::new(GovernAll));
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let release = turn(
+        &service,
+        &provider,
+        &target,
+        "first",
+        vec![update("original", "build", "make")],
+    )
+    .await;
+    start(&service, &target, "build", "make").await.unwrap();
+    runner.started.notified().await;
+    // The turn is still running, and its agent does not stop it when asked:
+    // the close is held up until the turn ends.
+    *provider.cancel_failure.lock().unwrap() = Some(AgentError::Deadline);
+    let stopping = {
+        let service = service.clone();
+        tokio::spawn(async move { service.stop_principal(&caller("stop")).await })
+    };
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while runner.stopped.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the command is stopped whatever the agent's close answered");
+    drop(release);
+    // Whatever the close answers once the turn ends, the stop answers.
+    tokio::time::timeout(Duration::from_secs(20), stopping)
+        .await
+        .expect("the stop answers")
+        .unwrap()
+        .ok();
+}

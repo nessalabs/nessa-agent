@@ -43,8 +43,8 @@ limits of 10,000 kept and 32 at work. It sends a message to its chat:
    activity, stop, revoke and uninstall). Calls by other apps do not.
 3. Under the gate the service settles what it holds as busy. A chat leaves
    the busy set only once it has no work left: its agent shows nothing
-   unsettled, it carries no unfinished mark, and no detached background
-   command of its is running. For a create it also counts what the app
+   unsettled, it carries no unfinished mark, no detached background command
+   of its is running, and it has no ask waiting that auto-pick will answer. For a create it also counts what the app
    keeps: every record of the app's without a tombstone, whether or not the
    catalogue lists it yet. The catalogue lists a chat only once its summary
    is written, and a chat nobody wrote in may never be listed.
@@ -83,7 +83,7 @@ its chat then simply stays busy until that work settles.
 
 ## Work that starts outside the gate
 
-Three kinds of work run for the app without a new call through the gate.
+Four kinds of work run for the app without a new call through the gate.
 Each is counted by the chat it belongs to, which the gate already holds.
 
 - **A retry after a failure.** A turn that failed in a way a retry can fix
@@ -93,6 +93,10 @@ Each is counted by the chat it belongs to, which the gate already holds.
 - **A detached background command.** It keeps running after its turn has
   settled, and its result comes back as a message from the service. The
   running command keeps the chat busy.
+- **An ask auto-pick will answer.** The agent asked the owner and its turn
+  settled. When nobody answers in time, auto-pick answers with the
+  recommended choice, as a message from the service. The waiting ask keeps
+  the chat busy, so that answer spends nothing.
 - **Resumption after a restart.** A turn the restart cut off is owed under
   its mark, written before the agent was asked, and resumes at start without
   asking the gate.
@@ -106,7 +110,9 @@ call. Without that, a chat whose turn the restart cut off would look settled
 until resumption opened it, and the app could start more on top of it.
 
 Detached commands do not survive a restart: each is settled as interrupted,
-and its result is delivered through the gate like any message. The fence is
+and its result is delivered through the gate as new work, counted and asked
+then. An ask auto-pick will answer survives in the chat's summary. The model
+keeps all deferred work across the restart, which is the stricter case. The fence is
 gone after a restart too. A revoked app is still refused, by its credential,
 whenever it would spend.
 
@@ -115,7 +121,7 @@ whenever it would spend.
 The model follows one app with three chat ids and two call slots, each
 reused once its call ends, at most two kept and one at work. It separates the
 records from the gate's busy set, the agents' own work, owed turns and
-running commands, and has one restart that cuts off what runs and empties
+deferred work (commands and asks auto-pick will answer), and has one restart that cuts off what runs and empties
 the gate and the marks in memory. It checks that the app never keeps or runs
 more than it may. The catalogue is left out, as if it listed nothing yet:
 the gate no longer asks it, and a control that counts from it is caught. The

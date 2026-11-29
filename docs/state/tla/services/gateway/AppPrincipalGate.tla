@@ -22,7 +22,9 @@ Sym == Permutations(Convs)
 
 \* Work not yet settled: a live agent's turn, a turn its conversation still
 \* owes (its durable unfinished mark: a retry after a failure, or a turn a
-\* restart cut off), or a detached background command still running.
+\* restart cut off), or deferred work that comes back as a message from the
+\* service with no credential: a detached background command still running,
+\* or an ask auto-pick will answer (cmds).
 Unsettled == work \cup owed \cup cmds
 
 \* What the gate counts kept under its lock: every record of the app's that
@@ -44,7 +46,7 @@ Init ==
 Begin(k, how, c) ==
     LET \* The marks, loaded first when seeding.
         loaded == marksLoaded \/ ~seeded
-        \* has_work: a live turn, a running command, or a mark in memory.
+        \* has_work: a live turn, deferred work, or a mark in memory.
         has == work \cup cmds \cup (IF loaded THEN owed ELSE {})
         held == IF seeded THEN gateBusy ELSE records
         \* settle_busy: what the gate holds, less what shows no work.
@@ -91,14 +93,16 @@ Settle(c) ==
     /\ work' = work \ {c}
     /\ UNCHANGED <<records, owed, cmds, gateBusy, seeded, marksLoaded, restarted, holder, pc, target>>
 
-\* A turn starts a detached background command, which outlives the turn.
+\* A turn leaves deferred work that outlives it: a detached command, or an
+\* ask auto-pick will answer.
 Detach(c) ==
     /\ c \in work /\ c \notin cmds
     /\ cmds' = cmds \cup {c}
     /\ UNCHANGED <<records, work, owed, gateBusy, seeded, marksLoaded, restarted, holder, pc, target>>
 
-\* The command ends and its result is delivered (an internal message
-\* through the gate to a conversation still at work, so it starts nothing).
+\* The deferred work comes back: a command's result, or auto-pick's answer,
+\* an internal message through the gate to a chat still at work, so it
+\* spends nothing.
 CommandEnd(c) ==
     /\ c \in cmds
     /\ cmds' = cmds \ {c}
@@ -124,15 +128,16 @@ LoadMarks ==
     /\ UNCHANGED <<records, work, owed, cmds, gateBusy, seeded, restarted, holder, pc, target>>
 
 \* The gateway restarts once, between calls. A turn at work is cut off and
-\* stays owed (its mark was written before the agent was asked); a running
-\* command is settled as interrupted. The gate and the marks in memory are
+\* stays owed (its mark was written before the agent was asked). Deferred
+\* work stays: an ask is in the durable summary, and a command settled as
+\* interrupted still owes its result. The gate and the marks in memory are
 \* gone.
 Restart ==
     /\ ~restarted /\ holder = 0
     /\ restarted' = TRUE
-    /\ owed' = owed \cup work /\ work' = {} /\ cmds' = {}
+    /\ owed' = owed \cup work /\ work' = {}
     /\ gateBusy' = {} /\ seeded' = FALSE /\ marksLoaded' = FALSE
-    /\ UNCHANGED <<records, holder, pc, target>>
+    /\ UNCHANGED <<records, cmds, holder, pc, target>>
 
 Next ==
     \/ \E k \in Calls, how \in {"create", "send"}, c \in Convs : Begin(k, how, c)
@@ -153,6 +158,6 @@ Spec == Init /\ [][Next]_vars
 KeptWithinLimit == Cardinality(records) <= MaxKept
 
 \* An app never has more at work than it may, counting work owed a retry
-\* and detached commands, across a restart.
+\* and deferred work, across a restart.
 BusyWithinLimit == Cardinality(Unsettled) <= MaxBusy
 ====

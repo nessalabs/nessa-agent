@@ -49,11 +49,17 @@ stateDiagram-v2
   the app is admitted, not even a message to a chat already at work, which
   the credential would not have been asked about.
 - **What a stop ends.** Every chat the gate finds with work: a turn running
-  or queued, a turn owed a retry, or a detached background command. A chat
+  or queued, a turn owed a retry, a detached background command, or an ask
+  auto-pick will answer. A chat
   owed a retry has no agent open, so it is opened first, and closing it
   declines what it owed. Its unfinished mark goes with it, so no retry
   resumes it later. Each detached command of the chat is stopped and its
-  result withdrawn, and its record is kept with the stop's cause.
+  result withdrawn, and its record is kept with the stop's cause. An ask
+  auto-pick would answer is paused and left for a person. These steps are
+  independent: closing the agent and stopping its commands run side by side,
+  and every step is tried for every chat even when one fails, so a close
+  held up to its stop budget never keeps a command running. The first
+  failure is then answered.
 - **What a delete ends.** Every record of the app's without a tombstone,
   read under the gate, whether the catalogue lists it or not. A delete
   counts as done once the chat's tombstone is written. Writing it closes the
@@ -79,7 +85,8 @@ nothing: the app may start work again within its limits.
 The model follows one app with two chat ids and two call slots, each reused
 once its call ends, at most two kept and one at work. It has the app's calls,
 turns that settle, back off to a retry and resume outside the gate, detached
-commands that outlive their turn, and the owner's revoke, fence, and end
+work that outlives its turn (commands and asks auto-pick will answer), and
+the owner's revoke, fence, and end
 steps, each interleaving with the rest. The catalogue is left out, as if it
 listed nothing yet. It
 checks that a finished revoke leaves nothing running or owed, and that a

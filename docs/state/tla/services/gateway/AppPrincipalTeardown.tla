@@ -19,7 +19,8 @@ Sym == Permutations(Convs)
 
 \* Work not yet settled: a live agent's turn, a turn its conversation still
 \* owes while its agent is let go for an automatic retry (the
-\* conversation's unfinished mark), or a detached background command.
+\* conversation's unfinished mark), or deferred work: a detached background
+\* command, or an ask auto-pick will answer (cmds).
 Unsettled == work \cup owed \cup cmds
 
 \* What the gate finds under its lock. has_work reads all three; kept is
@@ -98,13 +99,14 @@ Resume(c) ==
     /\ owed' = owed \ {c} /\ work' = work \cup {c}
     /\ UNCHANGED <<records, deleted, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode>>
 
-\* A turn starts a detached background command, which outlives the turn.
+\* A turn leaves deferred work that outlives it: a detached command, or an
+\* ask auto-pick will answer.
 Detach(c) ==
     /\ c \in work /\ c \notin cmds
     /\ cmds' = cmds \cup {c}
     /\ UNCHANGED <<records, deleted, work, owed, gateBusy, holder, pc, target, fenced, cred, tear, mode>>
 
-\* The command ends on its own.
+\* The deferred work ends on its own: the command exits, the ask is answered.
 CommandEnd(c) ==
     /\ c \in cmds
     /\ cmds' = cmds \ {c}
@@ -125,7 +127,8 @@ Fence ==
 \* stop_principal or delete_principal reads what to end under the gate,
 \* then ends each. A stop closes its agent, opening it first when it is let
 \* go for a retry, and the close declines what it owed; it stops each
-\* detached command too. A delete writes its tombstone, which closes its
+\* detached command and pauses an ask auto-pick would answer, each step
+\* tried whether or not another failed. A delete writes its tombstone, which closes its
 \* agent, drops what it owed and stops its commands. Once fenced
 \* nothing new is admitted, so the read and the ends are taken as one step.
 End ==

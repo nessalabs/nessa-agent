@@ -185,7 +185,7 @@ impl ConversationService {
         }
         let mut busy = HashSet::new();
         for id in std::mem::take(&mut gate.busy) {
-            if self.has_work(&id).await {
+            if self.has_work(caller, &id).await {
                 busy.insert(id);
             }
         }
@@ -196,15 +196,51 @@ impl ConversationService {
     /// Whether `id` has work not yet settled: its agent, open here now,
     /// shows a turn running or waiting; it owes a turn its unfinished mark
     /// keeps (an automatic retry, or resumption after a start) while its
-    /// agent is not open; or a detached command of its is running.
-    async fn has_work(&self, id: &ConversationId) -> bool {
+    /// agent is not open; or deferred work of its will come back as a
+    /// message from the service: a detached command running, or an ask
+    /// auto-pick will answer. Not known settled counts as work.
+    async fn has_work(&self, caller: &ConversationCaller, id: &ConversationId) -> bool {
         if self.marked(id).is_some() || self.background_running_for(id) {
             return true;
         }
-        let Some(live) = self.live(id).await else {
-            return false;
+        if let Some(live) = self.live(id).await {
+            if unsettled(live.agent.session_manager().snapshot().await) {
+                return true;
+            }
+        }
+        !matches!(self.auto_pick_waiting(caller, id).await, Ok(None))
+    }
+
+    /// The ask in `id` that auto-pick will answer, if one waits: the
+    /// agent's last ask, allowed an automatic answer, not paused, with
+    /// auto-pick on for `caller`'s principal. Its answer arrives from the
+    /// service, without a credential, as a message to a chat at work.
+    async fn auto_pick_waiting(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+    ) -> Result<Option<String>, ConversationError> {
+        let summaries = &self.inner.summaries;
+        let Some(ask) = summaries
+            .load(id)
+            .await?
+            .and_then(|summary| summary.ask().cloned())
+            .filter(|ask| ask.auto_pick_allowed())
+        else {
+            return Ok(None);
         };
-        unsettled(live.agent.session_manager().snapshot().await)
+        let settings = summaries
+            .decision_settings(&caller.organization_id, &caller.principal_id)
+            .await?;
+        if !settings.auto_pick {
+            return Ok(None);
+        }
+        let paused = summaries
+            .decisions(id)
+            .await?
+            .into_iter()
+            .any(|decision| decision.ask.ask_id == ask.ask_id && decision.auto_pick_paused);
+        Ok((!paused).then_some(ask.ask_id))
     }
 
     /// Every conversation `caller`'s principal keeps: each record of its
@@ -263,8 +299,11 @@ impl ConversationService {
     /// `caller`: its agent is closed under the submission lock, so a message
     /// on its way finishes landing first and settles on the stopped agent,
     /// and what was queued goes with it; then each detached command of its
-    /// is stopped, its result withdrawn. Answers once each is settled; how
-    /// many it stopped.
+    /// is stopped, its result withdrawn, and an ask auto-pick would answer
+    /// is paused, left for a person. Each step is tried for every
+    /// conversation even when another fails, since each ends work on its
+    /// own; then the first failure is answered. Answers once each is
+    /// settled; how many it stopped.
     pub async fn stop_principal(
         &self,
         caller: &ConversationCaller,
@@ -279,23 +318,80 @@ impl ConversationService {
             self.settle_busy(&mut gate, caller).await?
         };
         let mut stopped = 0;
+        let mut failed = None;
         for id in busy {
-            // Work owed an automatic retry has no agent open to close: it is
-            // opened first, so its close declines what it owed rather than
-            // leaving it to resume after this answers.
-            if self.live(&id).await.is_none() && self.marked(&id).is_some() {
-                self.resolve(&id, caller).await?;
+            match self.stop_conversation_work(caller, &actor, &id).await {
+                Ok(()) => stopped += 1,
+                Err(error) => {
+                    tracing::warn!(conversation = %id, ?error, "an app's conversation is not confirmed stopped");
+                    failed.get_or_insert(ConversationError::Unavailable);
+                }
             }
-            if self.stop_after_submissions(&id, &actor).await.is_err() {
-                return Err(ConversationError::Unavailable);
-            }
-            if let Err(error) = self.stop_conversation_commands(&id, &actor).await {
-                tracing::warn!(conversation = %id, ?error, "a stopped conversation's commands are not confirmed stopped");
-                return Err(ConversationError::Unavailable);
-            }
-            stopped += 1;
+        }
+        if let Some(error) = failed {
+            return Err(error);
         }
         Ok(stopped)
+    }
+
+    /// End every kind of work `id` has, each step tried whether or not an
+    /// earlier one failed; the first failure is answered.
+    async fn stop_conversation_work(
+        &self,
+        caller: &ConversationCaller,
+        actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
+        id: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        // Work owed an automatic retry has no agent open to close: it is
+        // opened first, so its close declines what it owed rather than
+        // leaving it to resume after this answers.
+        let opened = if self.live(id).await.is_none() && self.marked(id).is_some() {
+            self.resolve(id, caller).await.map(|_| ())
+        } else {
+            Ok(())
+        };
+        // Its agent and its commands end on their own: neither waits on
+        // the other, so a close held up to its stop budget does not hold a
+        // command running.
+        let close = async {
+            match opened {
+                Ok(()) => self
+                    .stop_after_submissions(id, actor)
+                    .await
+                    .map_err(|_| ConversationError::Unavailable),
+                Err(error) => Err(error),
+            }
+        };
+        let commands = async {
+            self.stop_conversation_commands(id, actor)
+                .await
+                .map_err(|_| ConversationError::Unavailable)
+        };
+        let (closed, commands) = tokio::join!(close, commands);
+        let asks = match self.auto_pick_waiting(caller, id).await {
+            Ok(Some(ask)) => {
+                let at = self.inner.clock.unix_milliseconds();
+                let paused = self
+                    .inner
+                    .summaries
+                    .pause_auto_pick(id, &ask, Some(at))
+                    .await;
+                if matches!(paused, Ok(true)) {
+                    self.inner.live_changes.publish(id);
+                    self.inner.auto_pick_wakeup.notify_one();
+                    self.inner.decision_traces.event(
+                        &self.telemetry(),
+                        &ask,
+                        "auto_pick_paused",
+                        at,
+                    );
+                }
+                paused.map(|_| ())
+            }
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
+        };
+        closed.and(commands).and(asks)
     }
 
     /// Delete every conversation of `caller`'s principal, as `caller`. One
