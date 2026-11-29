@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "eb3810eff2f22d9afad9b99990e9c80df3b20702"
+sourceRevision: "281d1e8ccb7fbbe83c69bad36f577a4d2a34e8db"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -49,7 +49,7 @@ stateDiagram-v2
     InstallRequired --> Exited: Cancel
     InstallRequired --> InstallRequired: Reopen or app link
     InstallRequired --> CopyingApp: Move to Applications
-    CopyingApp --> CopyingApp: Renderer rejoins; quit and restart refused
+    CopyingApp --> CopyingApp: Renderer rejoins; Nessa-controlled quit and restart refused
     CopyingApp --> InstallResult: Copy or receipt settles
     InstallResult --> Exited: Quit the image copy
     InstallResult --> CopyingApp: Explicit retry after a confirmed failure
@@ -77,12 +77,15 @@ The panel asks for the copy only after a click and does not pass a source or des
 | Before and event | What the host can say afterward |
 | --- | --- |
 | Install prompt shown; no click, or Cancel | Nothing was installed. Cancel closes the copy on the disk image. |
-| A copy is in flight; a second request, renderer reload, ordinary quit, or restart arrives | The copy continues. The renderer can rejoin without copying again, and the host refuses ordinary quit or restart until the copy settles. Force Quit remains outside this gate. |
-| Intent receipt could not be saved, copy failed before publish, or destination was occupied | This attempt did not install the app. An existing destination is left alone. |
+| Move wins admission before the worker starts | The host publishes an active attempt before it dispatches the worker. A second Move cannot start a copy. |
+| Cancel, Restart, or a Tauri exit request wins before Move | The host enters Closing; a later request cannot start a copy or write intent. |
+| A copy is admitted, including while queued or writing its receipt | A renderer can rejoin and follow the host's current state. The host refuses Nessa-controlled Cancel, Restart and Tauri exit requests until settlement. |
+| Intent receipt was not acknowledged, copy and cleanup confirmed failure before publish, or the destination was occupied | This attempt did not install the app. An existing destination is left alone. |
 | Copy published and the outcome receipt was saved | Nessa is in Applications. Open that copy separately. |
 | The destination, temporary cleanup, or final receipt was not confirmed | The app does not claim success. It retains the unconfirmed result for this process even if the window reloads; check Applications. |
+| AppKit terminates the process through the macOS menu, Dock, or logout, or the process is forcibly stopped | No settlement is guaranteed. An intent may be the only record; a complete bundle may already be in Applications. Nessa does not replay the attempt on launch. |
 
-The host captures the read-only bundle identity before showing the prompt. Copying rechecks that identity and stages into the account’s private macOS temporary directory on the same filesystem as Applications. It publishes with a no-replace rename. If copying fails, the prompt tells the person to drag Nessa into Applications in Finder. A force-quit or crash can leave an unpublished private temporary directory; an intent without an outcome does not prove that the copy landed. No abandoned attempt is automatically replayed. The stage’s private receipt pair records the verified source identity, fixed destination, originating main webview command, and separate publication and cleanup facts when they are known. If the outcome receipt fails, the host log preserves both physical facts and the receipt error, keyed by the intent’s attempt ID and without local filesystem error messages. A publication check is not signature or installed-launch verification.
+The host captures the read-only bundle identity before showing the prompt. Copying rechecks that identity and stages into the account’s private macOS temporary directory on the same filesystem as Applications. It publishes with a no-replace rename. If copying fails, the prompt tells the person to drag Nessa into Applications in Finder. Interruption can leave an unpublished private temporary directory; an intent without an outcome does not prove that the copy landed. The stage’s private receipt pair records the verified source identity, fixed destination, originating main webview command, and separate publication and cleanup facts when they are known. If a receipt fails, the host log records its checkpoint, whether its rename happened, and any receipt cleanup failure. An outcome failure also preserves both physical bundle facts. The log uses the attempt ID and excludes local filesystem error messages; it does not replace a missing receipt. A publication check is not signature or installed-launch verification.
 
 ## Further reading
 
