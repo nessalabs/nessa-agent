@@ -364,6 +364,10 @@ jobs:
       # build chaos waits on.
       - name: Build the peer example
         run: cargo build -p nessa-client-core --example read_only_sync
+      # The dynamicApps step runs its app's server through this example.
+      # Built inside the run, it blocks the stress process for minutes.
+      - name: Build the app server example
+        run: cargo build -p nessa-app-package --example app_server
       # The private Swift phone product is exercised by nessa-ios's macOS
       # phone-files-stress workflow against this exact gateway source.
       # This Ubuntu job cannot build that product; it retains core window load.
@@ -448,6 +452,10 @@ jobs:
       # build chaos waits on.
       - name: Build the peer example
         run: cargo build -p nessa-client-core --example read_only_sync
+      # The dynamicApps step runs its app's server through this example.
+      # Built inside the run, it blocks the stress process for minutes.
+      - name: Build the app server example
+        run: cargo build -p nessa-app-package --example app_server
       # The reset-boundary regression needs both engines, including WebKit's
       # ticking-clock path.
       - name: Run the scripted gateway checks in both browsers
