@@ -9,7 +9,7 @@ use crate::{
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, MemoryListing, MemoryRepository,
         MemorySummaries, ObservedPolicy, Provider, ProviderFactory, RecordingFileLinkAudit,
-        TestClock, DELETION_BUDGETS,
+        RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
     },
     {
         application::{
@@ -96,6 +96,7 @@ fn listing(limits: ConversationLimits) -> Listing {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: summaries.clone(),
             listing: Arc::new(MemoryListing {
@@ -110,7 +111,6 @@ fn listing(limits: ConversationLimits) -> Listing {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         limits,
         None,
@@ -157,6 +157,7 @@ fn stored(limits: ConversationLimits) -> Stored {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: store.clone(),
             listing: store.clone(),
@@ -168,7 +169,6 @@ fn stored(limits: ConversationLimits) -> Stored {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         limits,
         None,
@@ -209,13 +209,16 @@ fn stored_many(
             ).unwrap();
             transaction
                 .execute(
-                    "INSERT INTO conversations VALUES (?1, ?2, ?3, 'panel', 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5)",
+                    "INSERT INTO conversations (id, organization, owner, creator_surface, creation_action,
+                        creation_requested_at_ms, agent, model, approval_mode, creation_revision,
+                        change_revision, app_namespace)
+                     VALUES (?1, ?2, ?3, 'panel', 'create', ?4, 'claude', 'test-model', 'ask', ?5, ?5, 'nessa')",
                     params![conversation.to_string(), organization, principal, at(n) as i64, revision],
                 )
                 .unwrap();
             transaction
                 .execute(
-                    "INSERT INTO summaries VALUES (?1, 'Said', 'said', ?2, ?3)",
+                    "INSERT INTO summaries VALUES (?1, 'Said', 'said', ?2, ?3, NULL)",
                     params![conversation.to_string(), at(n) as i64, archived],
                 )
                 .unwrap();
@@ -371,6 +374,7 @@ async fn listing_shows_only_the_callers_conversations_and_opens_nothing() {
             running: false,
             archived: false,
             channel_id: None,
+            ask: None,
         }]
     );
     for ((organization, principal), expected) in [
@@ -793,6 +797,7 @@ async fn a_message_of_files_alone_is_titled_by_its_first_file() {
             owner(),
             "files".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: " ".into(),
                 images: Vec::new(),
@@ -1395,6 +1400,7 @@ async fn a_list_asks_for_one_row_past_its_bound_and_no_more() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: asked.clone(),
@@ -1406,7 +1412,6 @@ async fn a_list_asks_for_one_row_past_its_bound_and_no_more() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1526,6 +1531,7 @@ fn answering(
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Answering(answered)),
@@ -1537,7 +1543,6 @@ fn answering(
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,

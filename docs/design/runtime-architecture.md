@@ -17,6 +17,22 @@ delivery), [0010](../adr/done/0010-local-authentication.md) (identity),
 redefines none of their protocols. Nothing here authorizes a runtime rewrite;
 each slice is an issue of its own.
 
+> **Retired in part (ADR 1417, #1421).** Every gateway now runs only its own
+> agents: a conversation runs where its gateway is, and a machine of your own
+> or a Cloud Box runs a gateway of its own that the desktop and phone reach
+> directly. The SSH environment role (`nessa env serve`, `env dial`, the lease
+> protocol and its fingerprint), first-use install and release host builds,
+> paired-worker pools, SFTP artifact channels, the agent's
+> `environments_list` / `run` tools and remote terminals are gone from the
+> code. The sections below that describe them ([Slice B](#slice-b-a-conversation-on-an-ssh-host-699),
+> [Slice C](#slice-c-environments_list-and-run-for-the-agent-700),
+> [Slice F](#slice-f-first-use-install-over-ssh-703),
+> [Three transports](#three-transports-one-contract) and
+> [Artifacts across devices](#artifacts-across-devices)) are kept as the
+> record of that design, not as a description of this build. A conversation
+> an older build placed elsewhere is refused `environment_not_configured`
+> and its history stays readable.
+
 ## How to read this
 
 Start with [the words](#the-words), then [the picture](#the-picture), then
@@ -1133,8 +1149,9 @@ roles before it do: Read lists, reads and watches; Comment also leaves notes
 answers or cancels their permission requests and questions, and looks up
 those commands' receipts, with text only and every tool call checked against
 the grant's policy at the revision the turn was admitted under. A paired peer
-gateway neither comments nor drives, and every other command that changes a
-conversation is still refused to a paired party.
+gateway comments and drives when its grant names that capability, text only,
+and every other command that changes a conversation is still refused to a
+paired party.
 
 - **Role** is Read, Comment or Drive, as in situation 7. Drive never
   includes delete, export, re-share or changing the model; those stay the
@@ -1823,7 +1840,7 @@ locally.
 | Agent tools for the mesh | `nessa-mcp` serves shell and other Nessa tools locally; no environment argument | `environments.list`, `thread.create` with an environment, `run` on an environment, `artifacts.publish`/`fetch`, all thin over product methods and validated by the gateway | `nessa-mcp`; gateway `environment.*` methods | 0012; C [#700](https://github.com/nessalabs/nessa-agent/issues/700), I [#706](https://github.com/nessalabs/nessa-agent/issues/706) |
 | Reaching the gateway from outside | Loopback `/session`; native listener with pairing to Approved when configured | Overlay or tunnel are the person's choice and need nothing new; the relay is #266; the native listener admits only minted credentials on both paths | Gateway `device_pairing`, composition | #263, #265, #266 |
 | Directional sync | A linked device replicates every conversation it is granted. A peer gateway replicates only the intersection of that peer's grants and the follower's `peer.follow` rule (which conversations, and how many bytes to keep); the default follows nothing, and the grantor is not sent the rule | Follow rules per peer (which granted conversations, how much to keep) beside grants per peer (which conversations, which role); two gateways never merge stores; environment policy per peer and per work kind | `nessa-client-core` follow table; gateway grants; sync engine scope | #257, #262; G [#704](https://github.com/nessalabs/nessa-agent/issues/704) |
-| Sharing | Grants per conversation id, each with a role (Read, Comment or Drive) and, for Drive, a tool policy revision. A paired device that signs in as the grantor can comment and drive that one conversation; a peer gateway reads what it is granted, and Cedar forbids it from commenting or driving ([Sharing a conversation](#sharing-a-conversation)) | The environment enforces a Drive grant's pre-tool verdicts from the snapshot the lease carries, and the share dialog names which tools that policy can gate | Gateway `auth`, `conversation`; 0014 policy owner | 0011 phase B; #130 slices; G [#704](https://github.com/nessalabs/nessa-agent/issues/704), J [#707](https://github.com/nessalabs/nessa-agent/issues/707) |
+| Sharing | Grants per conversation id, each with a capability set and, for drive, a tool policy revision. A paired device and a peer gateway comment and drive the one conversation whose grant names that capability ([Sharing a conversation](#sharing-a-conversation)) | The environment enforces a Drive grant's pre-tool verdicts from the snapshot the lease carries, and the share dialog names which tools that policy can gate | Gateway `auth`, `conversation`; 0014 policy owner | 0011 phase B; #130 slices; G [#704](https://github.com/nessalabs/nessa-agent/issues/704), J [#707](https://github.com/nessalabs/nessa-agent/issues/707), [#891](https://github.com/nessalabs/nessa-agent/issues/891) |
 | Previews | None | Lease-scoped loopback forwards over the SSH session or a paired stream, only for the lease's own ports, recorded and shown | Gateway environment adapters; `nessa-mcp` | B [#699](https://github.com/nessalabs/nessa-agent/issues/699), I [#706](https://github.com/nessalabs/nessa-agent/issues/706) |
 | Environment health and limits | None | Idle sleep with native resume, low-disk pause, health in `environments.list` | `nessa env serve`; environment adapters | B [#699](https://github.com/nessalabs/nessa-agent/issues/699) |
 | Backup and restore | None | Export cut with deletion inventory; quarantined restore | New gateway module | #270 |
@@ -2079,8 +2096,9 @@ Named so they are not mistaken for settled:
   as the profile both the binding and the environment hold.
 - **Peer policy vocabulary.** What an environment may narrow in a lease and
   how that is written in Cedar.
-- **Local discovery.** Whether to announce at all by default, and what the
-  announcement reveals.
+- **Local discovery.** A paired gateway announces a dial address, a port, and
+  one rotating token per paired peer. The announcement does not carry a key
+  or a stable id. See [local discovery](auth/peer-gateways.md#local-discovery).
 - **Which tools a policy can gate, per binding.** The share dialog must
   say it; the answer comes from the #142 declaration and the 0014 survey.
 - **Listener hardening for a tunnel.** Answered in

@@ -248,6 +248,36 @@ it("rises clear of the whole composer, attachments included, when it has a box",
   expect(style.bottom).toBe(`${596 - 480 + 10}px`)
   expect(style.left).toBe("-6px")
   expect(style.width).toBe("336px")
+  // It grows out of +: the origin is the button's centre, 24 px in from the
+  // tray's left and 108 px below its bottom (10 px gap, 80 px of attachments
+  // and the row, 18 px down the button).
+  expect(style.transformOrigin).toBe("24px calc(100% + 108px)")
+})
+
+it("shrinks back into + when it closes: drawn briefly, unnamed and inert", () => {
+  vi.useFakeTimers()
+  try {
+    render()
+    click(plus())
+    const opened = tray()
+    click(plus())
+    expect(tray()).toBeNull()
+    const leaving = container.querySelector<HTMLElement>(".nessa-composer-tray")
+    // The same element, never unmounted and drawn again, so the page it
+    // shows keeps its state through the exit.
+    expect(leaving).toBe(opened)
+    expect(leaving?.hasAttribute("data-leaving")).toBe(true)
+    expect(leaving?.hasAttribute("inert")).toBe(true)
+    expect(leaving?.getAttribute("aria-hidden")).toBe("true")
+    // Reopened mid-exit: a live tray again, not the leaving one.
+    click(plus())
+    expect(tray()?.hasAttribute("data-leaving")).toBe(false)
+    click(plus())
+    act(() => vi.advanceTimersByTime(120))
+    expect(container.querySelector(".nessa-composer-tray")).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("measures the row when the composer is unwrapped on a layout compositor", () => {
@@ -460,54 +490,8 @@ it("names and exposes agent downloads without approval or sign-out controls", as
   click(plus())
   await act(async () => row("Agent downloads").click())
   expect(container.querySelector('[aria-label="Download Claude · 87 MB"]')).not.toBeNull()
+  // The page is the rows: no paragraph above them, no Check downloads under.
+  expect(tray()?.textContent).toBe("Agent downloadsClaudeDownload")
   key("Escape")
   expect(row("Agent downloads")).toBe(document.activeElement)
-})
-
-it("offers where a new conversation runs only when the gateway names a host", () => {
-  render({ environment: { hosts: [], onChange: vi.fn() } })
-  click(plus())
-  expect(() => row("Run on")).toThrow()
-  click(plus())
-  const onChange = vi.fn()
-  render({ environment: { hosts: ["devbox", "me@build"], onChange } })
-  click(plus())
-  expect(row("Run on").textContent).toContain("This computer")
-  click(row("Run on"))
-  const radios = [...container.querySelectorAll<HTMLButtonElement>("[role=radio]")]
-  expect(radios.map((radio) => radio.textContent)).toEqual([
-    "This computer",
-    "devboxSSH",
-    "me@buildSSH",
-  ])
-  expect(radios[0].getAttribute("aria-checked")).toBe("true")
-  expect(document.activeElement).toBe(radios[0])
-  click(radios[1])
-  expect(onChange).toHaveBeenCalledWith("devbox")
-  // Back on the first page, focus on the row it came from.
-  expect(document.activeElement).toBe(row("Run on"))
-})
-
-it("shows the chosen host, and choosing this computer again names no host", () => {
-  const onChange = vi.fn()
-  render({ environment: { host: "devbox", hosts: ["devbox"], onChange } })
-  click(plus())
-  expect(row("Run on").textContent).toContain("devbox")
-  click(row("Run on"))
-  const radios = [...container.querySelectorAll<HTMLButtonElement>("[role=radio]")]
-  expect(radios[1].getAttribute("aria-checked")).toBe("true")
-  expect(document.activeElement).toBe(radios[1])
-  key("Escape")
-  expect(document.activeElement).toBe(row("Run on"))
-  click(row("Run on"))
-  click(container.querySelectorAll<HTMLButtonElement>("[role=radio]")[0])
-  expect(onChange).toHaveBeenCalledWith(undefined)
-})
-
-it("offers images alone for a conversation that cannot take a file linked by path", () => {
-  const { onChoose } = render({ linksFiles: false })
-  click(plus())
-  expect(tray()?.textContent).not.toContain("Add files")
-  click(row("Add images"))
-  expect(onChoose).toHaveBeenCalledOnce()
 })

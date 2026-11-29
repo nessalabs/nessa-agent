@@ -3,9 +3,7 @@
 //! The socket each connection runs on, its phase deadlines and its wake, are
 //! `nessa_protocol::pairing::socket`, shared with the device's enrollment client.
 use super::{
-    environment_peers::EnvironmentPeers,
     protected::{ProtectedConnection, ProtectedSessions},
-    tls_stream::TlsStream,
     BeginPairing, GatewayPairing, PairingRuntimeError,
 };
 use nessa_auth::{
@@ -13,17 +11,20 @@ use nessa_auth::{
     application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
     domain::pairing::{AttemptFailure, PublicIntent},
 };
+use nessa_peer_gateways::application::{
+    encode_discovery_refusal, DiscoveryPipe, DiscoveryRefusal, GrantorDiscovery,
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::socket::{
     begin_enrollment_phase, check_deadline, worker_fault, DeadlineError, DeadlineStream,
     NativeDeadline, NativeWakeReport, WakeEndpoint, WakeEndpoints, NATIVE_CONNECTION_CAPACITY,
 };
 use nessa_protocol::pairing::{
-    wire::{self, NativePairingRequest, NativeWireError},
+    wire::{self, NativePairingRequest, NativeWireError, RecordCarrierOpen},
     DevicePairingStatus, EnrollmentChannel, NativeFrameError,
 };
 use std::{
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read, Result as IoResult, Write},
     net::TcpStream,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -37,14 +38,11 @@ use tokio::{
 /// take the permits enrollment and pinned status need (design row PR10).
 /// Equal to the connection bound, which also sizes the wake report.
 const PRODUCT_SESSION_CAPACITY: usize = NATIVE_CONNECTION_CAPACITY;
-/// Bound on paired environments' connections, a pool of their own for the
-/// same reason; also the connection bound, which sizes the wake report.
-const ENVIRONMENT_CAPACITY: usize = NATIVE_CONNECTION_CAPACITY;
 /// Bound on connections a relay joined, and on readers being accepted
 /// through it: a pool of their own, so readers a relay sends, however many,
 /// never take the connection permits direct readers need
 /// (`docs/design/auth/relay.md`). A relayed connection that opens a product
-/// session or an environment moves to that shared pool like a direct one;
+/// session moves to that shared pool like a direct one;
 /// only a paired key gets that far.
 pub const RELAY_CAPACITY: usize = 4;
 /// Bound on connections that came through the web tunnel, from before their
@@ -82,15 +80,6 @@ pub enum NativeConnectionFailure {
     ProductUnregistered,
     /// Whether the key holds a device credential could not be read.
     ProductUnverifiable,
-    /// `openEnvironment` arrived but no paired environments are composed.
-    EnvironmentUnavailable,
-    /// `openEnvironment` arrived while every environment permit is held, or
-    /// after shutdown closed environment admission.
-    EnvironmentCapacity,
-    /// `openEnvironment` from a key that holds no credential to serve.
-    EnvironmentUnregistered,
-    /// Whether the key holds a credential to serve could not be read.
-    EnvironmentUnverifiable,
     /// A connection through the tunnel whose key holds no active credential:
     /// closed after its handshake, before its first request is read.
     TunnelUnregistered,
@@ -135,9 +124,8 @@ impl From<DeadlineError> for NativeConnectionError {
 /// A connection whose first envelope is `openProduct` moves to a pool of its
 /// own, also eight, and returns its connection permit, so product sessions
 /// never take the permits enrollment and pinned status need (design row PR10).
-/// One whose first envelope is `openEnvironment` moves to a third pool, also
-/// eight, the same way.
 pub struct NativeEnrollmentConnections {
+    record_carrier: Option<Arc<dyn RecordCarrier>>,
     gateway: Arc<GatewayPairing>,
     clock: Arc<dyn Clock>,
     capacity: Arc<Semaphore>,
@@ -145,10 +133,11 @@ pub struct NativeEnrollmentConnections {
     wake: Arc<Mutex<WakeEndpoints>>,
     product: Pool,
     sessions: Option<Arc<dyn ProtectedSessions>>,
-    environment: Pool,
-    peers: Option<Arc<dyn EnvironmentPeers>>,
     relay: Pool,
     tunnel: Pool,
+    /// Discovery on `openDiscovery`. Without it the envelope is refused and
+    /// nothing is enrolled.
+    discovery: Option<Arc<dyn GrantorDiscovery>>,
 }
 
 /// Where an admitted connection came from, and the permit it holds when that
@@ -206,23 +195,29 @@ impl NativeEnrollmentConnections {
             wake: Arc::new(Mutex::new(WakeEndpoints::new())),
             product: Pool::new(PRODUCT_SESSION_CAPACITY),
             sessions: None,
-            environment: Pool::new(ENVIRONMENT_CAPACITY),
-            peers: None,
             relay: Pool::new(RELAY_CAPACITY),
             tunnel: Pool::new(TUNNEL_CAPACITY),
+            discovery: None,
+            record_carrier: None,
         }
+    }
+    /// Mount the explicit record carrier for direct and joined relay ingress.
+    /// The default is unmounted.
+    pub fn with_record_carrier(mut self, carrier: Arc<dyn RecordCarrier>) -> Self {
+        self.record_carrier = Some(carrier);
+        self
+    }
+
+    /// Serve `openDiscovery` with `discovery`. Without it the envelope is
+    /// refused. Discovery does not enroll and does not take a session permit.
+    pub fn with_discovery(mut self, discovery: Arc<dyn GrantorDiscovery>) -> Self {
+        self.discovery = Some(discovery);
+        self
     }
     /// Serve a connection whose first envelope is `openProduct` with
     /// `sessions`, on a product session permit (design rows PR1, PR10, PR13).
     pub fn with_protected_sessions(mut self, sessions: Arc<dyn ProtectedSessions>) -> Self {
         self.sessions = Some(sessions);
-        self
-    }
-    /// Serve a connection whose first envelope is `openEnvironment` with
-    /// `peers`, on an environment permit. Without it, `openEnvironment` is
-    /// refused.
-    pub fn with_environment_peers(mut self, peers: Arc<dyn EnvironmentPeers>) -> Self {
-        self.peers = Some(peers);
         self
     }
     /// Admit one accepted native TCP socket; the blocking worker owns all inputs.
@@ -327,7 +322,7 @@ impl NativeEnrollmentConnections {
         ))?;
         wake.register(&endpoint);
         let lease = Arc::new(ConnectionPermit {
-            permit: Some(permit),
+            permit: Mutex::new(Some(permit)),
             drained: self.drained.clone(),
             endpoint: Some(endpoint),
         });
@@ -346,17 +341,21 @@ impl NativeEnrollmentConnections {
                 sessions: sessions.clone(),
                 pool: admission(&self.product),
             }),
-            environment: self.peers.as_ref().map(|peers| EnvironmentAdmission {
-                peers: peers.clone(),
-                pool: admission(&self.environment),
-            }),
+            discovery: self.discovery.clone(),
+            record_carrier: self.record_carrier.clone(),
         };
         let worker = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             // Locals unwind physical IO and its runtime before the original permit.
             let runtime = gateway;
             serve_exchange(
-                &runtime, &handle, stream, deadline, entropy, admissions, tunneled,
+                &runtime,
+                &handle,
+                stream,
+                deadline,
+                entropy,
+                admissions,
+                (tunneled, &_permit),
             )
         });
         drop(wake);
@@ -364,7 +363,6 @@ impl NativeEnrollmentConnections {
             worker,
             lease,
             sessions: self.sessions.clone(),
-            peers: self.peers.clone(),
         })
     }
     pub(crate) fn close(&self) {
@@ -373,7 +371,6 @@ impl NativeEnrollmentConnections {
         wake.close();
         drop(wake);
         self.product.close();
-        self.environment.close();
         self.relay.close();
         self.tunnel.close();
     }
@@ -390,11 +387,6 @@ impl NativeEnrollmentConnections {
     pub fn product_wake_report(&self) -> Option<NativeWakeReport> {
         self.product.report()
     }
-    /// The paired environments' wake sweep from the first shutdown, if it
-    /// has happened; likewise not evidence of a drain.
-    pub fn environment_wake_report(&self) -> Option<NativeWakeReport> {
-        self.environment.report()
-    }
     /// The relayed connections' wake sweep from the first shutdown, if it
     /// has happened; likewise not evidence of a drain.
     pub fn relay_wake_report(&self) -> Option<NativeWakeReport> {
@@ -406,8 +398,7 @@ impl NativeEnrollmentConnections {
         self.tunnel.report()
     }
     /// Exclude new sockets and await actual blocked/unwinding closure drain,
-    /// of connections, relayed connections, product sessions and
-    /// environments alike. A relay permit a gateway took for a reader it is
+    /// of connections, relayed connections and product sessions alike. A relay permit a gateway took for a reader it is
     /// still accepting counts until that accept ends.
     pub async fn shutdown(&self) {
         self.close();
@@ -417,7 +408,6 @@ impl NativeEnrollmentConnections {
             notified.as_mut().enable();
             if self.capacity.available_permits() == NATIVE_CONNECTION_CAPACITY
                 && self.product.drained()
-                && self.environment.drained()
                 && self.relay.drained()
                 && self.tunnel.drained()
             {
@@ -431,14 +421,11 @@ pub(super) struct NativeConnectionTask {
     worker: JoinHandle<Result<Served, NativeConnectionError>>,
     lease: Arc<ConnectionPermit>,
     sessions: Option<Arc<dyn ProtectedSessions>>,
-    peers: Option<Arc<dyn EnvironmentPeers>>,
 }
 impl NativeConnectionTask {
     /// The blocking worker's outcome. A connection it handed to the product
     /// returns its connection permit and is served here on its product
-    /// session permit until the session ends (design rows PR1, PR10, PR11);
-    /// one it handed to the paired environments, likewise on its environment
-    /// permit.
+    /// session permit until the session ends (design rows PR1, PR10, PR11).
     pub(super) async fn complete(self) -> NativeConnectionCompletion {
         let mut lease = Some(self.lease);
         let outcome = self
@@ -467,21 +454,6 @@ impl NativeConnectionTask {
                 }
                 None => Err(NativeConnectionFailure::ProductUnavailable.into()),
             },
-            Ok(Served::Environment(channel, environment)) => match self.peers {
-                Some(peers) => {
-                    drop(lease.take());
-                    let served = match TlsStream::open(channel.into_transport()) {
-                        Ok(stream) => {
-                            peers.serve(stream).await;
-                            Ok(())
-                        }
-                        Err(error) => Err(NativeConnectionFailure::Io(error.kind()).into()),
-                    };
-                    drop(environment);
-                    served
-                }
-                None => Err(NativeConnectionFailure::EnvironmentUnavailable.into()),
-            },
             Err(error) => Err(error),
         };
         NativeConnectionCompletion { outcome, lease }
@@ -502,14 +474,27 @@ impl NativeConnectionCompletion {
 }
 struct ConnectionPermit {
     endpoint: Option<Arc<WakeEndpoint>>,
-    permit: Option<OwnedSemaphorePermit>,
+    permit: Mutex<Option<OwnedSemaphorePermit>>,
     drained: Arc<Notify>,
+}
+impl ConnectionPermit {
+    /// Return ingress once. Worker and listener still share the inert handle.
+    fn release_capacity(&self) {
+        let permit = self
+            .permit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(permit) = permit {
+            drop(permit);
+            self.drained.notify_waiters();
+        }
+    }
 }
 impl Drop for ConnectionPermit {
     fn drop(&mut self) {
         drop(self.endpoint.take());
-        drop(self.permit.take());
-        self.drained.notify_waiters();
+        self.release_capacity();
     }
 }
 fn endpoint_of(lease: &ConnectionPermit) -> Arc<WakeEndpoint> {
@@ -547,29 +532,19 @@ impl std::fmt::Debug for TunnelPermit {
 }
 /// What the blocking worker may move a connection to, by its first envelope.
 struct Admissions {
+    record_carrier: Option<Arc<dyn RecordCarrier>>,
     product: Option<ProductAdmission>,
-    environment: Option<EnvironmentAdmission>,
+    discovery: Option<Arc<dyn GrantorDiscovery>>,
 }
 impl Admissions {
     /// The tunnel's edge: whether the key a connection proved holds an
-    /// active credential, as a paired device or as an environment that may
-    /// serve. The same reads `openProduct` and `openEnvironment` make before
-    /// they take a permit, asked before anything the connection sends.
-    fn admit_tunneled(
-        &self,
-        handle: &Handle,
-        proof: &DeviceConnectionProof,
-    ) -> Result<(), NativeConnectionError> {
+    /// active credential as a paired device. The same read `openProduct`
+    /// makes before it takes a permit, asked before anything the connection
+    /// sends.
+    fn admit_tunneled(&self, proof: &DeviceConnectionProof) -> Result<(), NativeConnectionError> {
         let mut unverifiable = false;
         if let Some(product) = &self.product {
             match product.sessions.admits(proof) {
-                Ok(true) => return Ok(()),
-                Ok(false) => {}
-                Err(_) => unverifiable = true,
-            }
-        }
-        if let Some(environment) = &self.environment {
-            match handle.block_on(environment.peers.admits(proof)) {
                 Ok(true) => return Ok(()),
                 Ok(false) => {}
                 Err(_) => unverifiable = true,
@@ -587,12 +562,6 @@ impl Admissions {
 /// the first envelope is `openProduct`.
 struct ProductAdmission {
     sessions: Arc<dyn ProtectedSessions>,
-    pool: Admission,
-}
-/// Admission to the environment pool, taken by the blocking worker when the
-/// first envelope is `openEnvironment`.
-struct EnvironmentAdmission {
-    peers: Arc<dyn EnvironmentPeers>,
     pool: Admission,
 }
 /// One connection's way into a pool of its own.
@@ -622,22 +591,29 @@ impl Admission {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&self.endpoint);
         Ok(PoolPermit {
-            endpoint: Some(self.endpoint.clone()),
+            endpoint: self.endpoint.clone(),
+            wake: self.wake.clone(),
             permit: Some(permit),
             drained: self.drained.clone(),
         })
     }
 }
-/// One product session's or environment's permit, held until it ends.
+/// One product session's permit, held until it ends.
 pub(super) struct PoolPermit {
-    endpoint: Option<Arc<WakeEndpoint>>,
+    endpoint: Arc<WakeEndpoint>,
+    wake: Arc<Mutex<WakeEndpoints>>,
     permit: Option<OwnedSemaphorePermit>,
     drained: Arc<Notify>,
 }
 impl Drop for PoolPermit {
     fn drop(&mut self) {
-        drop(self.endpoint.take());
+        // The ingress completion may still hold this endpoint after the
+        // stream closes. Retire the exact membership before returning the
+        // slot, under the admission/shutdown lock.
+        let mut wake = self.wake.lock().unwrap_or_else(PoisonError::into_inner);
+        wake.remove(&self.endpoint);
         drop(self.permit.take());
+        drop(wake);
         self.drained.notify_waiters();
     }
 }
@@ -649,10 +625,90 @@ pub(super) enum Served {
     /// The first envelope was `openProduct`: the TLS connection, for the
     /// product session, and its product session permit.
     Product(Box<EnrollmentChannel<DeadlineStream>>, PoolPermit),
-    /// The first envelope was `openEnvironment`, answered `serving`: the TLS
-    /// connection, for the paired environment, and its environment permit.
-    Environment(Box<EnrollmentChannel<DeadlineStream>>, PoolPermit),
 }
+/// The mounted carrier, entered on the original finite native worker.
+pub trait RecordCarrier: Send + Sync {
+    /// Authenticate and admit the requested operation before consuming
+    /// `selection` to refuse or accept; acceptance moves the session owner.
+    fn serve(
+        &self,
+        runtime: &Handle,
+        selection: PendingRecordCarrier<'_>,
+        opening: RecordCarrierOpen,
+    ) -> Result<(), NativeConnectionError>;
+}
+
+/// A proved first envelope before it owns a Product session place.
+/// Neither raw record I/O nor writing Accepted is available in this state.
+pub struct PendingRecordCarrier<'a> {
+    channel: EnrollmentChannel<DeadlineStream>,
+    ingress: &'a ConnectionPermit,
+    product: &'a Admission,
+}
+
+impl PendingRecordCarrier<'_> {
+    /// Device possession evidence from the original TLS handshake.
+    pub fn device_proof(&self) -> &DeviceConnectionProof {
+        self.channel.transport().device_proof()
+    }
+
+    /// Send the existing redacted refusal and end this connection.
+    pub fn refuse(mut self) -> Result<(), NativeConnectionError> {
+        write_reply(&mut self.channel, wire::encode_refused())
+    }
+
+    /// Move this proved, application-admitted channel to existing Product
+    /// capacity. Publish Accepted only after ingress has been returned.
+    pub fn accept(mut self) -> Result<SelectedRecordCarrier, NativeConnectionError> {
+        let permit = match self.product.admit(NativeConnectionFailure::ProductCapacity) {
+            Ok(permit) => permit,
+            Err(error) => {
+                // Capacity refusal never advances the carrier. Keep the
+                // original cause if even the redacted refusal cannot be sent.
+                write_reply(&mut self.channel, wire::encode_refused()).ok();
+                return Err(error);
+            }
+        };
+        let mut owned = PoolOwned {
+            io: self.channel,
+            permit,
+        };
+        self.ingress.release_capacity();
+        write_reply(&mut owned.io, wire::encode_record_carrier_accepted())?;
+        let PoolOwned { io, permit } = owned;
+        Ok(SelectedRecordCarrier(PoolOwned {
+            io: io.into_transport(),
+            permit,
+        }))
+    }
+}
+
+// Drop the physical stream before giving the pool its place back, including
+// when writing Accepted fails or the worker unwinds.
+struct PoolOwned<T> {
+    io: T,
+    permit: PoolPermit,
+}
+
+/// The selected byte stream and its inseparable existing Product pool permit.
+pub struct SelectedRecordCarrier(PoolOwned<NativeTransport<DeadlineStream>>);
+
+impl Read for SelectedRecordCarrier {
+    fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
+        self.0.io.read(bytes)
+    }
+}
+
+impl Write for SelectedRecordCarrier {
+    fn write(&mut self, bytes: &[u8]) -> IoResult<usize> {
+        self.0.io.write(bytes)
+    }
+
+    fn flush(&mut self) -> IoResult<()> {
+        self.0.io.flush()
+    }
+}
+
 fn serve_exchange<R: RngCore + CryptoRng>(
     gateway: &GatewayPairing,
     handle: &Handle,
@@ -660,7 +716,7 @@ fn serve_exchange<R: RngCore + CryptoRng>(
     deadline: Arc<NativeDeadline>,
     mut entropy: R,
     admissions: Admissions,
-    tunneled: bool,
+    (tunneled, ingress): (bool, &ConnectionPermit),
 ) -> Result<Served, NativeConnectionError> {
     stream.blocking()?;
     let channel = NativeTransport::accept(stream, gateway.identity())
@@ -669,33 +725,61 @@ fn serve_exchange<R: RngCore + CryptoRng>(
     // credential to: no pairing, no status, no product (design row T2). The
     // refusal is the close itself, with nothing said.
     if tunneled {
-        admissions.admit_tunneled(handle, channel.device_proof())?;
+        admissions.admit_tunneled(channel.device_proof())?;
     }
     let mut channel = EnrollmentChannel::new(channel);
-    let result = exchange(
-        gateway,
-        handle,
-        &mut channel,
-        &deadline,
-        &mut entropy,
-        &admissions,
-        tunneled,
-    );
+    let first = begin_enrollment_phase(&deadline)
+        .map_err(NativeConnectionError::from)
+        .and_then(|()| read_request(&mut channel));
+    let result = match first {
+        Ok(NativePairingRequest::OpenRecordCarrierV1(opening)) if !tunneled => {
+            if let (Some(carrier), Some(product)) =
+                (&admissions.record_carrier, &admissions.product)
+            {
+                check_deadline(&deadline)?;
+                // This selection consumes the native owner. A refusal or
+                // failure cannot fall through into another native phase.
+                let selection = PendingRecordCarrier {
+                    channel,
+                    ingress,
+                    product: &product.pool,
+                };
+                return carrier
+                    .serve(handle, selection, opening)
+                    .map(|()| Served::Enrollment);
+            }
+            Err(NativeConnectionFailure::Phase.into())
+        }
+        other => other.and_then(|first| {
+            check_deadline(&deadline)?;
+            exchange(
+                gateway,
+                handle,
+                &mut channel,
+                &deadline,
+                &mut entropy,
+                &admissions,
+                (tunneled, first),
+            )
+        }),
+    };
     match result {
         Ok(Exchanged::ProductSelected(permit)) => Ok(Served::Product(Box::new(channel), permit)),
-        Ok(Exchanged::EnvironmentSelected(permit)) => {
-            Ok(Served::Environment(Box::new(channel), permit))
-        }
         Ok(Exchanged::Finished) => Ok(Served::Enrollment),
-        Err(error) => {
-            if answers_with_refusal(error.failure) {
-                // Best effort: the primary failure is what this connection reports,
-                // whether or not the peer receives the refusal.
-                write_reply(&mut channel, wire::encode_refused()).ok();
-            }
-            Err(error)
-        }
+        Err(error) => Err(refuse_failed_exchange(&mut channel, error)),
     }
+}
+
+fn refuse_failed_exchange(
+    channel: &mut EnrollmentChannel<DeadlineStream>,
+    error: NativeConnectionError,
+) -> NativeConnectionError {
+    if answers_with_refusal(error.failure) {
+        // Best effort: report the primary failure whether or not the peer
+        // receives the refusal.
+        write_reply(channel, wire::encode_refused()).ok();
+    }
+    error
 }
 /// A decision the gateway made on a readable channel gets a redacted `Refused`
 /// reply; physical failures do not, because the channel may be unusable.
@@ -708,11 +792,7 @@ fn answers_with_refusal(failure: NativeConnectionFailure) -> bool {
         | NativeConnectionFailure::ProductUnavailable
         | NativeConnectionFailure::ProductCapacity
         | NativeConnectionFailure::ProductUnregistered
-        | NativeConnectionFailure::ProductUnverifiable
-        | NativeConnectionFailure::EnvironmentUnavailable
-        | NativeConnectionFailure::EnvironmentCapacity
-        | NativeConnectionFailure::EnvironmentUnregistered
-        | NativeConnectionFailure::EnvironmentUnverifiable => true,
+        | NativeConnectionFailure::ProductUnverifiable => true,
         NativeConnectionFailure::Capacity
         | NativeConnectionFailure::Crypto(_)
         | NativeConnectionFailure::Io(_)
@@ -729,14 +809,10 @@ enum Exchanged {
     Finished,
     /// The first envelope selected the product session, admitted to its pool.
     ProductSelected(PoolPermit),
-    /// The first envelope selected the environment phase, admitted to its
-    /// pool and answered `serving`.
-    EnvironmentSelected(PoolPermit),
 }
 /// One enrollment exchange. Only a first envelope can select the product
 /// session, only when `product` admission is composed, and only with a free
-/// product session permit (design rows PR1, PR2, PR10, PR13); the same holds
-/// for the environment phase and its admission.
+/// product session permit (design rows PR1, PR2, PR10, PR13).
 fn exchange<R: RngCore + CryptoRng>(
     gateway: &GatewayPairing,
     handle: &Handle,
@@ -744,19 +820,11 @@ fn exchange<R: RngCore + CryptoRng>(
     deadline: &NativeDeadline,
     entropy: &mut R,
     admissions: &Admissions,
-    tunneled: bool,
+    (tunneled, first): (bool, NativePairingRequest),
 ) -> Result<Exchanged, NativeConnectionError> {
-    begin_enrollment_phase(deadline)?;
-    let first = read_request(channel)?;
-    check_deadline(deadline)?;
     // A credential lets a tunnel connection in, and only to its session:
     // pairing a code, a status and owner recovery need the local network.
-    if tunneled
-        && !matches!(
-            first,
-            NativePairingRequest::OpenProduct | NativePairingRequest::OpenEnvironment
-        )
-    {
+    if tunneled && !matches!(first, NativePairingRequest::OpenProduct) {
         return Err(NativeConnectionFailure::TunnelLocalOnly.into());
     }
     let public = match first {
@@ -789,24 +857,27 @@ fn exchange<R: RngCore + CryptoRng>(
                 .admit(NativeConnectionFailure::ProductCapacity)
                 .map(Exchanged::ProductSelected);
         }
-        NativePairingRequest::OpenEnvironment => {
-            let environment = admissions
-                .environment
-                .as_ref()
-                .ok_or(NativeConnectionFailure::EnvironmentUnavailable)?;
-            // Only a key that may serve takes an environment permit.
-            let admitted =
-                handle.block_on(environment.peers.admits(channel.transport().device_proof()));
-            match admitted {
-                Ok(true) => {}
-                Ok(false) => return Err(NativeConnectionFailure::EnvironmentUnregistered.into()),
-                Err(_) => return Err(NativeConnectionFailure::EnvironmentUnverifiable.into()),
-            }
-            let permit = environment
-                .pool
-                .admit(NativeConnectionFailure::EnvironmentCapacity)?;
-            write_reply(channel, wire::encode_serving())?;
-            return Ok(Exchanged::EnvironmentSelected(permit));
+        NativePairingRequest::OpenDiscovery { public, credential } => {
+            let Some(discovery) = admissions.discovery.as_ref() else {
+                channel
+                    .send_envelope(&encode_discovery_refusal(DiscoveryRefusal::Unavailable))
+                    .map_err(frame_error)?;
+                return Ok(Exchanged::Finished);
+            };
+            let peer = channel.transport().device_proof().key();
+            let served = {
+                let mut pipe = ChannelPipe { channel };
+                discovery.serve(peer, public, &credential, &mut pipe)
+            };
+            return match served {
+                Ok(()) => Ok(Exchanged::Finished),
+                Err(reason) => {
+                    channel
+                        .send_envelope(&encode_discovery_refusal(reason))
+                        .map_err(frame_error)?;
+                    Ok(Exchanged::Finished)
+                }
+            };
         }
         NativePairingRequest::Status(public) => {
             return send_status(gateway, handle, channel, public).map(|()| Exchanged::Finished);
@@ -906,6 +977,31 @@ fn admit_confirmation(
         _ => Err(NativeConnectionFailure::Phase.into()),
     }
 }
+struct ChannelPipe<'a, S: Read + Write> {
+    channel: &'a mut EnrollmentChannel<S>,
+}
+
+impl<S: Read + Write> DiscoveryPipe for ChannelPipe<'_, S> {
+    fn send_frame(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        self.channel
+            .send_envelope(bytes)
+            .map_err(discovery_frame_error)
+    }
+    fn recv_frame(&mut self) -> std::io::Result<Vec<u8>> {
+        self.channel
+            .receive_envelope()
+            .map_err(discovery_frame_error)
+    }
+}
+
+fn discovery_frame_error(error: NativeFrameError) -> std::io::Error {
+    let kind = match error {
+        NativeFrameError::Io(kind) => kind,
+        NativeFrameError::Wire(_) => std::io::ErrorKind::InvalidData,
+    };
+    std::io::Error::new(kind, "discovery frame")
+}
+
 fn read_request<S: Read + Write>(
     channel: &mut EnrollmentChannel<S>,
 ) -> Result<NativePairingRequest, NativeConnectionError> {
@@ -939,4 +1035,77 @@ fn frame_error(error: NativeFrameError) -> NativeConnectionError {
         NativeFrameError::Wire(error) => NativeConnectionFailure::Wire(error),
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        endpoint_of, Admission, ConnectionPermit, NativeConnectionFailure, Pool, PoolOwned,
+        PRODUCT_SESSION_CAPACITY,
+    };
+    use nessa_protocol::pairing::socket::WakeEndpoint;
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::Notify;
+
+    #[test]
+    fn a_closed_product_slot_can_be_reused_while_ingress_completion_still_owns_its_endpoint() {
+        let product = Pool::new(PRODUCT_SESSION_CAPACITY);
+        let ingress = Pool::new(PRODUCT_SESSION_CAPACITY);
+        let drained = Arc::new(Notify::new());
+        let arrive = |port| {
+            let endpoint = WakeEndpoint::new(([127, 0, 0, 1], port).into());
+            let permit = ingress.capacity.clone().try_acquire_owned().unwrap();
+            ingress.wake.lock().unwrap().register(&endpoint);
+            let completion = ConnectionPermit {
+                endpoint: Some(endpoint.clone()),
+                permit: Mutex::new(Some(permit)),
+                drained: drained.clone(),
+            };
+            let admission = Admission {
+                capacity: product.capacity.clone(),
+                wake: product.wake.clone(),
+                connections: ingress.wake.clone(),
+                endpoint,
+                drained: drained.clone(),
+            };
+            (completion, admission)
+        };
+        let finish_admission = |completion: &ConnectionPermit, admission: &Admission| {
+            let permit = admission
+                .admit(NativeConnectionFailure::ProductCapacity)
+                .unwrap();
+            completion.release_capacity();
+            PoolOwned { io: (), permit }
+        };
+        let peer = 12000;
+        let (prior_completion, first_opening) = arrive(peer);
+        let first = finish_admission(&prior_completion, &first_opening);
+        drop(first_opening);
+        let other_sessions = (1..PRODUCT_SESSION_CAPACITY as u16)
+            .map(|index| {
+                let (completion, admission) = arrive(peer + index);
+                finish_admission(&completion, &admission)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(product.capacity.available_permits(), 0);
+        assert!(ingress.drained());
+
+        // Closing the first stream returns Product capacity before the outer
+        // completion is consumed. A new connection can reuse its address,
+        // but it must occupy a different wake membership.
+        drop(first);
+        assert_eq!(product.capacity.available_permits(), 1);
+        let (replacement_completion, replacement_opening) = arrive(peer);
+        let replacement = finish_admission(&replacement_completion, &replacement_opening);
+        assert_eq!(product.capacity.available_permits(), 0);
+
+        product.close();
+        let report = product.report().unwrap();
+        assert_eq!(report.iter().count(), PRODUCT_SESSION_CAPACITY);
+        assert!(!endpoint_of(&prior_completion).woken());
+        assert!(endpoint_of(&replacement_completion).woken());
+        drop(replacement);
+        drop(other_sessions);
+        assert!(product.drained());
+    }
 }

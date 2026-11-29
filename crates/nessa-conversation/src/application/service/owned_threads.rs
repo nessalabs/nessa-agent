@@ -113,7 +113,7 @@ impl Preparation {
                 .map(ChannelId::new)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
-            fork: None,
+            fork: false,
         })
     }
 }
@@ -519,7 +519,7 @@ impl ConversationService {
                 ..
             } => Some(cleanup),
             _ => {
-                let Ok(environment) = self.inner.environment.of(id).await else {
+                let Ok(environment) = self.inner.environment.for_lease(id).await else {
                     return unknown;
                 };
                 if environment.declaration().environment != lease.terms().environment {
@@ -993,7 +993,7 @@ impl Resources {
             let record = super::load_conversation(service.inner.metadata.as_ref(), &self.id)
                 .await?
                 .ok_or(ConversationError::NotFound)?;
-            let place = service.agent_place(&self.id).await?;
+            let place = service.agent_brief(&self.id).await?;
             let configured = service
                 .inner
                 .agents
@@ -1001,7 +1001,7 @@ impl Resources {
                     record.agent().ok_or(ConversationError::AgentUnsupported)?,
                     record.model().as_str(),
                     record.approval_mode(),
-                    place.as_ref(),
+                    &place,
                 )
                 .await?;
             let manager = SessionManager::open(
@@ -1187,6 +1187,7 @@ impl ConversationService {
                 .submit_command_origin(
                     storage,
                     target,
+                    caller.clone(),
                     caller,
                     Initiation::agent(author),
                     false,

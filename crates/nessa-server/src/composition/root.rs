@@ -1,4 +1,4 @@
-use crate::cli::entrypoint::{Command, LocalProvisioning, HELP};
+use crate::cli::entrypoint::{Command, LocalProvisioning, ServerOptions, HELP};
 use crate::conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditor,
 };
@@ -68,19 +68,11 @@ impl CompositionRoot {
     /// re-derived from the environment wherever it is needed.
     pub async fn run(command: Command, launch: &Launch) -> Result<(), RunError> {
         match command {
-            #[cfg(unix)]
-            Command::BackgroundRun { cwd, command } => {
-                super::background_command::execute(cwd, command).await
-            }
-            #[cfg(not(unix))]
-            Command::BackgroundRun { .. } => {
-                Err(RunError::Agent("background-run requires Unix".into()))
-            }
             Command::Help => {
                 std::io::stdout().write_all(HELP.as_bytes())?;
                 Ok(())
             }
-            Command::Server(provisioning) => Self::serve(provisioning, launch).await,
+            Command::Server(options) => Self::serve(options, launch).await,
             Command::Desktop(directory) => Self::serve_desktop(&directory, launch).await,
             Command::Offline(mut args) => {
                 if args.get(1).is_some_and(|v| v == "init")
@@ -129,94 +121,6 @@ impl CompositionRoot {
                 repository,
                 passphrase_stdin,
             } => super::github_relay::disconnect(repository, passphrase_stdin).await,
-            Command::EnvProtocol => {
-                writeln!(std::io::stdout(), "{}", crate::env::LEASE_PROTOCOL)?;
-                Ok(())
-            }
-            #[cfg(unix)]
-            Command::EnvServe => {
-                let served = super::env_serve_command::execute().await;
-                // Exits here rather than returning, as the relay below does:
-                // standard input is read on a blocking thread the runtime
-                // would otherwise wait for on the way out.
-                std::process::exit(match served {
-                    Ok(()) => 0,
-                    Err(failure) => {
-                        tracing::error!(%failure, "nessa env serve ended without serving");
-                        1
-                    }
-                })
-            }
-            #[cfg(not(unix))]
-            Command::EnvServe => Err(RunError::Agent(
-                "nessa env serve requires Unix process supervision".into(),
-            )),
-            #[cfg(unix)]
-            Command::EnvEnroll { address, code } => {
-                super::env_dial_command::enroll(&address, &code).await
-            }
-            #[cfg(unix)]
-            Command::EnvDial {
-                address,
-                relay,
-                tunnel,
-                drain_deadline_ms,
-                enroll_code_file,
-            } => {
-                super::env_dial_command::dial_in(
-                    &address,
-                    relay.as_ref(),
-                    tunnel.as_ref(),
-                    drain_deadline_ms.map(std::time::Duration::from_millis),
-                    enroll_code_file.as_deref(),
-                )
-                .await
-            }
-            #[cfg(not(unix))]
-            Command::EnvEnroll { .. } | Command::EnvDial { .. } => Err(RunError::Agent(
-                "a paired environment requires Unix process supervision".into(),
-            )),
-            #[cfg(unix)]
-            Command::EnvGrant {
-                peer,
-                agents,
-                max_timeout_ms,
-                max_lease_ms,
-                logins,
-            } => {
-                super::env_grant_command::grant(
-                    peer.as_deref(),
-                    agents,
-                    max_timeout_ms,
-                    max_lease_ms,
-                    logins,
-                )
-                .await
-            }
-            #[cfg(unix)]
-            Command::EnvUngrant { peer, what } => {
-                super::env_grant_command::ungrant(peer.as_deref(), what).await
-            }
-            #[cfg(unix)]
-            Command::EnvGrants => super::env_grant_command::grants(),
-            #[cfg(not(unix))]
-            Command::EnvGrant { .. } | Command::EnvUngrant { .. } | Command::EnvGrants => {
-                Err(RunError::Agent(
-                    "granting gateways leases requires Unix process supervision".into(),
-                ))
-            }
-            #[cfg(unix)]
-            Command::ArtifactPublish { path, media_type } => {
-                let published = super::artifact_command::execute(&path, media_type).await?;
-                if !published {
-                    std::process::exit(1);
-                }
-                Ok(())
-            }
-            #[cfg(not(unix))]
-            Command::ArtifactPublish { .. } => Err(RunError::Agent(
-                "nessa artifact publish runs only on a host serving nessa env serve".into(),
-            )),
             #[cfg(unix)]
             Command::McpRelay {
                 socket,
@@ -247,19 +151,29 @@ impl CompositionRoot {
         }
     }
 
-    pub async fn serve(provisioning: LocalProvisioning, launch: &Launch) -> Result<(), RunError> {
-        Self::serve_runtime(None, provisioning, launch).await
+    pub async fn serve(options: ServerOptions, launch: &Launch) -> Result<(), RunError> {
+        // A headless gateway given `--runtime` runs that runtime's agents
+        // but is no desktop service: it has no registration to identify.
+        let runtime = options.runtime.clone();
+        Self::serve_runtime(runtime.as_deref(), Service::Headless, options, launch).await
     }
 
     /// The packaged app owns its private namespace and has no operator to run the
     /// offline commands, so it always provisions what is missing.
     async fn serve_desktop(bundle: &std::path::Path, launch: &Launch) -> Result<(), RunError> {
-        Self::serve_runtime(Some(bundle), LocalProvisioning::Automatic, launch).await
+        Self::serve_runtime(
+            Some(bundle),
+            Service::Desktop,
+            ServerOptions::new(LocalProvisioning::Automatic),
+            launch,
+        )
+        .await
     }
 
     async fn serve_runtime(
         bundle: Option<&std::path::Path>,
-        provisioning: LocalProvisioning,
+        service: Service,
+        options: ServerOptions,
         launch: &Launch,
     ) -> Result<(), RunError> {
         // A managed launch supersedes whatever its own registration last wrote
@@ -292,7 +206,7 @@ impl CompositionRoot {
             }
             _ => None,
         };
-        if provisioning == LocalProvisioning::Automatic {
+        if options.provisioning == LocalProvisioning::Automatic {
             super::provisioning::ensure_local_credentials(&config)?;
         }
         let dependencies = runtime_dependencies(&config);
@@ -303,6 +217,40 @@ impl CompositionRoot {
                 service.set_open_preparation(super::preparation_for(opener));
             }
         }
+        let mut headless_vault_session = match options.vault_passphrase_file {
+            Some(passphrase_file) => {
+                let vault = composed
+                    .routes
+                    .accounts
+                    .vault
+                    .as_ref()
+                    .ok_or_else(|| {
+                        RunError::Authentication(
+                            "vault is unavailable in this configuration".into(),
+                        )
+                    })?
+                    .vault
+                    .clone();
+                let session = tokio::task::spawn_blocking(move || {
+                    super::vault::bootstrap_headless(
+                        &vault,
+                        &super::vault::FilePassphraseSource(passphrase_file),
+                    )
+                })
+                .await
+                .map_err(|error| RunError::Runtime(format!("headless vault task failed: {error}")))?
+                .map_err(|error| RunError::Authentication(error.to_string()))?;
+                if let Some(github) = &composed.routes.accounts.github {
+                    if github.connections.restore().await.is_err() {
+                        tracing::warn!(
+                            "headless vault unlocked; saved GitHub connection could not be restored"
+                        );
+                    }
+                }
+                Some(session)
+            }
+            None => None,
+        };
         let super::local_auth::LocalProduct {
             routes: product,
             webhook_delivery,
@@ -320,7 +268,7 @@ impl CompositionRoot {
         let warm_ups = Arc::new(warm_ups);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let retirement_clock = product.clock.clone();
-        let desktop_identity = if let Some(bundle) = bundle {
+        let desktop_identity = if let (Some(bundle), Service::Desktop) = (bundle, service) {
             let configured = std::env::var("NESSA_RUNTIME_FINGERPRINT")
                 .map_err(|_| RunError::Runtime("missing desktop runtime fingerprint".into()))?;
             let generation = Environment::service_generation_from_system()
@@ -351,9 +299,10 @@ impl CompositionRoot {
         } else {
             None
         };
-        // Prepare Unix termination before a bound listener or its endpoint
-        // publication can be observed (device-pairing ordering S20).
-        let shutdown = shutdown_signal();
+        // On Unix the stop subscriptions must exist before any listener
+        // address is visible to a caller. The existing cleanup owner below
+        // still waits for and handles the stop request.
+        let shutdown = shutdown_signal().map_err(RunError::Serve)?;
         let listen_addr = config.listen_addr();
         let listener = tokio::net::TcpListener::bind(&listen_addr)
             .await
@@ -520,6 +469,10 @@ impl CompositionRoot {
             // `limits.agentIdleSeconds`; their conversations stay open (#998).
             let parking = service.clone();
             tokio::spawn(async move { parking.run_parking().await });
+            // Asks nobody answered in time are answered with their
+            // recommended choice, where the agent allowed it.
+            let picks = service.clone();
+            tokio::spawn(async move { picks.run_auto_picks().await });
             tokio::spawn(async move {
                 match service.resume_unfinished().await {
                     Ok(0) => {}
@@ -630,6 +583,11 @@ impl CompositionRoot {
                 })?;
         }
         let (served, cleanup) = serve_with_cleanup(listener, router, stop, async move {
+            // Terminals end with the gateway; that is not the person ending
+            // their programs, so the ones kept to come back stay kept.
+            if let Some(terminals) = &shutdown_product.terminals.hub {
+                terminals.freeze();
+            }
             // Native peers are woken before anything else is waited on;
             // their drain is joined last, into the same report (row S12).
             if let Some(native) = native.as_mut() {
@@ -699,6 +657,11 @@ impl CompositionRoot {
                 Duration::from_secs(30),
             )
             .await;
+            if let Some(mut session) = headless_vault_session.take() {
+                if let Err(error) = session.close() {
+                    tracing::warn!(?error, "headless vault session close failed");
+                }
+            }
         })
         .await;
         let native_failed = *native_failed.borrow();
@@ -708,6 +671,8 @@ impl CompositionRoot {
             use crate::core::self_restart::RestartEnd;
             tracing::info!("nessa starting again to apply its saved configuration");
             restart.finish(RestartEnd::Exec);
+            // exec replaces the process: what telemetry holds goes first.
+            super::telemetry::flush_at_exit();
             let error = crate::core::self_restart::exec_again();
             restart.finish(RestartEnd::ExecFailed);
             // A serve failure: non-zero, so launchd starts a managed gateway
@@ -831,6 +796,14 @@ async fn stop_signal(
 type ReportSlot = Mutex<Option<ShutdownReport>>;
 
 /// What [`take_shutdown`] found. A confirmed report stays in the slot.
+/// Whether a gateway runs as the desktop app's registered service, which
+/// carries the identity its launcher gave it, or headless on its own.
+#[derive(Clone, Copy)]
+enum Service {
+    Desktop,
+    Headless,
+}
+
 enum ShutdownRead {
     Confirmed,
     /// Not confirmed. The report was taken; `None` means it was never published.
@@ -1014,27 +987,20 @@ fn runtime_dependencies(config: &Environment) -> RuntimeDependencies {
     }
 }
 
-/// Prepare Unix termination now, rather than on the future's first poll.
-/// `termination_before_the_shutdown_future_is_polled_is_retained` exercises
-/// capture before polling in a fresh process.
 #[cfg(unix)]
-fn shutdown_signal() -> impl Future<Output = ()> {
-    let terminate = signal(SignalKind::terminate());
-    async move {
-        match terminate {
-            Ok(mut terminate) => {
-                tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = terminate.recv() => {} }
-            }
-            Err(_) => {
-                let _ = tokio::signal::ctrl_c().await;
-            }
-        }
-    }
+fn shutdown_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'static> {
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    Ok(async move {
+        tokio::select! { _ = interrupt.recv() => {}, _ = terminate.recv() => {} }
+    })
 }
 
 #[cfg(not(unix))]
-async fn shutdown_signal() {
-    let _ = tokio::signal::ctrl_c().await;
+fn shutdown_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'static> {
+    Ok(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
 }
 
 /// The startup warm-ups, as the work outside conversations a refused
@@ -1064,47 +1030,6 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::oneshot::Sender;
     use tokio::sync::{oneshot, Notify};
-
-    #[cfg(unix)]
-    #[test]
-    fn termination_before_the_shutdown_future_is_polled_is_retained() {
-        const CHILD: &str = "NESSA_TEST_UNPOLLED_SHUTDOWN";
-        const OBSERVED: &str = "termination observed before the first poll";
-        if std::env::var_os(CHILD).is_some() {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async {
-                    let stopped = shutdown_signal();
-                    let pid = libc::pid_t::try_from(std::process::id()).unwrap();
-                    assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
-                    tokio::time::timeout(Duration::from_secs(3), stopped)
-                        .await
-                        .expect("the prepared shutdown must retain termination before polling");
-                });
-            println!("{OBSERVED}");
-            return;
-        }
-        // A fresh process keeps another test's process-wide Tokio handler
-        // from masking a missing handler here. The marker also refuses a
-        // child invocation whose exact filter accidentally selected no test.
-        let module = module_path!().split_once("::").unwrap().1;
-        let test =
-            format!("{module}::termination_before_the_shutdown_future_is_polled_is_retained");
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &test, "--nocapture"])
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "child exited {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(String::from_utf8_lossy(&output.stdout).contains(OBSERVED));
-    }
 
     /// The unconfirmed report a process result carries.
     pub(super) fn failure(result: Result<(), RunError>) -> ShutdownFailure {

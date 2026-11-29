@@ -21,13 +21,27 @@ when {
 @id("credential.manage")
 permit (
     principal is Nessa::Actor,
-    action == Nessa::Action::"credential.manage",
+    action in [Nessa::Action::"credential.manage", Nessa::Action::"appCredential.issue"],
     resource is Nessa::Resource
 )
 when {
     principal.active &&
     principal.role == "admin" &&
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("app_credential.owner_only")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.issue",
+    resource is Nessa::Resource
+)
+// The owner's desktop window (the provisioned panel surface) is the owner's
+// own: Settings issues an installed app its credential from there.
+unless {
+    resource has ownerMembershipId &&
+    (principal.membershipId == resource.ownerMembershipId ||
+     (resource has panelMembershipId && principal.membershipId == resource.panelMembershipId))
 };
 
 @id("conversation.read")
@@ -70,7 +84,7 @@ when {
 // A person, agent or integration may hold anything but serving as an
 // environment; a peer gateway may only read what it is granted and serve as an
 // environment, never the conversation authority's actions. `context.path` is
-// the way the credential comes in: "bootstrap", "product", "provision",
+// the way the credential comes in: "bootstrap", "product", "app", "provision",
 // "recovery", "webhook", or "stored" for one already in the registry.
 @id("hold.person")
 permit (
@@ -81,6 +95,45 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     ["server.read", "credential.manage", "conversation.read", "conversation.write"].contains(context.action)
+};
+
+// Keep the recorded grant readable, including on revoked credentials. This
+// rule is only for registry validation; it does not permit issuing or using it.
+@id("hold.stored_app_author")
+permit (
+    principal is Nessa::Holder,
+    action == Nessa::Action::"credential.hold",
+    resource is Nessa::Resource
+)
+when {
+    principal.kind == "integration" &&
+    context.path == "stored" &&
+    context.action == "app.author"
+};
+
+// An app marker records identity, not a callable request or a grant to a
+// Product handler. Generic issuance cannot mint it; app issuance holds only it.
+@id("hold.app_identity")
+permit (
+    principal is Nessa::Holder,
+    action == Nessa::Action::"credential.hold",
+    resource is Nessa::Resource
+)
+when {
+    context.path == "app" &&
+    principal.kind == "integration" &&
+    context.action == "app.identity"
+};
+
+@id("hold.app_only")
+forbid (
+    principal is Nessa::Holder,
+    action == Nessa::Action::"credential.hold",
+    resource is Nessa::Resource
+)
+when {
+    context.path == "app" &&
+    (principal.kind != "integration" || context.action != "app.identity")
 };
 
 @id("hold.peer")
@@ -165,4 +218,130 @@ permit (
 when {
     principal.active &&
     ["bootstrap", "admin_issue", "device_pairing", "surface_provision", "owner_recovery"].contains(principal.issuance)
+};
+
+// A registry-proven app can enter only the separate app session. The marker
+// establishes identity at this audience; it does not admit any app operation.
+@id("session.app_origin")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.enter",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "member" &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+// What an app may never ask, even of its own conversations, whatever
+// operations its owner approved. `fullAccess`: a conversation in `full`
+// runs any tool unasked, and an app cannot answer a review. `channel`,
+// `environment`: they are the owner's. `linkedFiles`: a file or upload
+// from this computer. The gateway names each one a request asks for.
+@id("app_call.shape")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+// A call that names no asks at all is refused too.
+unless {
+    resource has appAsks &&
+    !resource.appAsks.containsAny(["fullAccess", "channel", "environment", "linkedFiles"])
+};
+
+// What an app session may call. The owner approved the app's operations at
+// install; each one admits these methods and nothing else, and only for a
+// registry-proven app at its own audience. Whose conversation it is stays
+// the conversation policy's to decide.
+@id("app_call.list")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("list") &&
+    resource.appMethod == "conversation.list"
+};
+
+@id("app_call.read")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("read") &&
+    ["conversation.read", "conversation.readEarlier", "conversation.receipt", "conversation.messageStatus"].contains(resource.appMethod)
+};
+
+@id("app_call.create")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("create") &&
+    resource.appMethod == "conversation.create"
+};
+
+@id("app_call.subscribe")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("subscribe") &&
+    resource.appMethod == "conversation.observe"
+};
+
+@id("app_call.stop")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("stop") &&
+    resource.appMethod == "conversation.stop"
+};
+
+@id("app_call.send")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("send") &&
+    ["conversation.send", "conversation.steer"].contains(resource.appMethod)
 };

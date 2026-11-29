@@ -14,7 +14,6 @@
 //! a request can select stays a choice between places the owner already made
 //! (`composition/agent.rs`). Every value here is checked when it is made and
 //! when it is read back; a stored row that is not one is not a channel.
-use super::Place;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
@@ -250,93 +249,6 @@ pub struct ChannelDefaults {
     pub mode: ConversationApprovalMode,
 }
 
-/// Where the channel's main agent and its threads run. The two are chosen
-/// apart, and each may be any [`Place`]: here, a cloud VM of each
-/// conversation's own, any paired computer (the pool, in the order the
-/// pool's preferences give, a cloud VM as overflow), or one named computer.
-/// Stored and sent as one word each: `local`, `boat` and `pool` for the
-/// kinds, and a named computer by its place name (an SSH destination, or a
-/// paired computer's `peer:<key>`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChannelExecution {
-    coordinator: Place,
-    threads: Place,
-}
-
-/// A word that names no place a channel can run in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UnknownChannelPlace;
-
-/// The place `word` names: a kind of place by its channel word, else one
-/// named computer by its place name. A kind is spelled one way only, so
-/// `here`, `peer:any` and `boat:thread` name nothing here, and the three
-/// words are kept for the kinds: an SSH host named `local`, `boat` or
-/// `pool` cannot be a channel's computer.
-fn channel_place(word: &str) -> Result<Place, UnknownChannelPlace> {
-    match word {
-        "local" => Ok(Place::Here),
-        "boat" => Ok(Place::CloudVm),
-        "pool" => Ok(Place::Pool),
-        named => match Place::named(named) {
-            Ok(computer @ (Place::Host(_) | Place::Peer(_))) => Ok(computer),
-            _ => Err(UnknownChannelPlace),
-        },
-    }
-}
-
-/// `place`'s channel word, as [`channel_place`] reads it.
-fn channel_word(place: &Place) -> String {
-    match place {
-        Place::Here => "local".to_owned(),
-        Place::CloudVm => "boat".to_owned(),
-        Place::Pool => "pool".to_owned(),
-        Place::Host(_) | Place::Peer(_) => place.name(),
-    }
-}
-
-impl Default for ChannelExecution {
-    /// Both here.
-    fn default() -> Self {
-        Self::new(Place::Here, Place::Here)
-    }
-}
-
-impl ChannelExecution {
-    /// The main agent on `coordinator` and threads on `threads`.
-    pub fn new(coordinator: Place, threads: Place) -> Self {
-        Self {
-            coordinator,
-            threads,
-        }
-    }
-    /// The places the channel words `coordinator` and `threads` name.
-    ///
-    /// # Errors
-    /// [`UnknownChannelPlace`] for a word that names none.
-    pub fn parse(coordinator: &str, threads: &str) -> Result<Self, UnknownChannelPlace> {
-        Ok(Self::new(
-            channel_place(coordinator)?,
-            channel_place(threads)?,
-        ))
-    }
-    /// Where the main agent runs.
-    pub fn coordinator(&self) -> &Place {
-        &self.coordinator
-    }
-    /// Where the channel's threads run.
-    pub fn threads(&self) -> &Place {
-        &self.threads
-    }
-    /// The main agent's place as its channel word.
-    pub fn coordinator_word(&self) -> String {
-        channel_word(&self.coordinator)
-    }
-    /// The threads' place as its channel word.
-    pub fn threads_word(&self) -> String {
-        channel_word(&self.threads)
-    }
-}
-
 /// One stored channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Channel {
@@ -347,11 +259,14 @@ pub struct Channel {
     name: ChannelName,
     folder: ChannelFolder,
     defaults: ChannelDefaults,
-    execution: ChannelExecution,
     notes: ChannelNotes,
     resources: ChannelResources,
     request_id: String,
     created_at_ms: u64,
+    /// Whether the channel's coordinator is on. Off, its main conversation
+    /// is kept, with its threads, but the channel no longer opens it as its
+    /// main chat; on again, the same conversation is its coordinator.
+    coordinator_on: bool,
 }
 
 /// What a channel is made of, besides who owns it.
@@ -360,7 +275,6 @@ pub struct ChannelParts {
     pub name: ChannelName,
     pub folder: ChannelFolder,
     pub defaults: ChannelDefaults,
-    pub execution: ChannelExecution,
     pub notes: ChannelNotes,
     pub resources: ChannelResources,
 }
@@ -390,7 +304,6 @@ impl Channel {
             name,
             folder,
             defaults,
-            execution,
             notes,
             resources,
         } = parts;
@@ -403,11 +316,11 @@ impl Channel {
             name,
             folder,
             defaults,
-            execution,
             notes,
             resources,
             request_id,
             created_at_ms,
+            coordinator_on: true,
         })
     }
 
@@ -442,14 +355,17 @@ impl Channel {
             ..self.clone()
         }
     }
-    pub fn execution(&self) -> &ChannelExecution {
-        &self.execution
+    /// Whether this channel's coordinator is on. A channel is made with it on
+    /// unless its maker says otherwise.
+    pub fn coordinator_on(&self) -> bool {
+        self.coordinator_on
     }
-    /// This channel with its agents running where `execution` says: the
-    /// one setting a person changes after the channel is made.
-    pub fn with_execution(&self, execution: ChannelExecution) -> Self {
+    /// This channel with its coordinator turned on or off. Its main
+    /// conversation's id is kept either way.
+    #[must_use]
+    pub fn with_coordinator_on(&self, on: bool) -> Self {
         Self {
-            execution,
+            coordinator_on: on,
             ..self.clone()
         }
     }
@@ -487,29 +403,21 @@ impl Channel {
     /// What every agent in this channel is told about it, besides working
     /// in its folder: its name, the person's notes, and the files and folders
     /// attached to it. One rule, so every agent in the same place hears the
-    /// same words.
-    ///
-    /// The folder and the attached paths are this gateway's, so only an
-    /// agent that runs here is told them: one that runs elsewhere (Boat, or
-    /// another computer) could not open them, and works in the folder its
-    /// own computer gives it. `remote` is that agent's own placement, fixed
-    /// when its conversation was made, never the channel's current one,
-    /// which may have moved since.
-    pub fn instructions(&self, remote: bool) -> String {
+    /// same words. Every agent runs on this gateway (ADR 1417), so the
+    /// folder and the attached paths are its own.
+    pub fn instructions(&self) -> String {
         let mut text = format!(
             "This conversation is in the person's channel \"{}\".",
             self.name.as_str()
         );
-        if !remote {
-            text.push_str(" Its folder is ");
-            text.push_str(self.folder.path.as_str());
-            text.push('.');
-        }
+        text.push_str(" Its folder is ");
+        text.push_str(self.folder.path.as_str());
+        text.push('.');
         if !self.notes.is_empty() {
             text.push_str("\n\nThe person's notes for every conversation in this channel:\n");
             text.push_str(self.notes.as_str());
         }
-        if !remote && !self.resources.is_empty() {
+        if !self.resources.is_empty() {
             text.push_str(
                 "\n\nFiles and folders the person attached to this channel. Read them when they are relevant to the request:",
             );
@@ -522,6 +430,34 @@ impl Channel {
     }
 }
 
+/// The default channel's coordinator, one for each owner. The default
+/// channel is never stored, so its main conversation is kept apart from it,
+/// by its owner: its id is chosen at random the first time the owner's
+/// channels are read, and is replaced only when that conversation is erased.
+/// Off keeps the conversation, as a made channel's switch does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultCoordinator {
+    coordinator: nessa_protocol::conversation::domain::ConversationId,
+    on: bool,
+}
+
+impl DefaultCoordinator {
+    pub fn new(
+        coordinator: nessa_protocol::conversation::domain::ConversationId,
+        on: bool,
+    ) -> Self {
+        Self { coordinator, on }
+    }
+    /// The default channel's main conversation for its owner.
+    pub fn coordinator_id(&self) -> nessa_protocol::conversation::domain::ConversationId {
+        self.coordinator.clone()
+    }
+    /// Whether it is on. It starts on.
+    pub fn coordinator_on(&self) -> bool {
+        self.on
+    }
+}
+
 /// What a person asks a new channel to be, before the gateway has chosen
 /// its id or made its folder. `folder` is the one the person chose, if any;
 /// it is checked by the folder port before it is kept.
@@ -530,9 +466,11 @@ pub struct ChannelRequest {
     pub name: ChannelName,
     pub folder: Option<ChannelPath>,
     pub defaults: ChannelDefaults,
-    pub execution: ChannelExecution,
     pub notes: ChannelNotes,
     pub resources: ChannelResources,
+    /// Whether it starts with a coordinator. It can be switched later, so a
+    /// retry is not told apart by it.
+    pub coordinator_on: bool,
 }
 
 #[cfg(test)]

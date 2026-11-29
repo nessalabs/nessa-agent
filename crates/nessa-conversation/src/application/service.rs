@@ -1,18 +1,23 @@
 mod agent_tools;
+mod auto_picks;
 mod background_tasks;
 mod channels;
 mod creation;
+mod decision_traces;
 mod model_changes;
 mod mutation;
 mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
 mod parent_stop;
-mod pool_preferences;
 mod records;
+mod reply_styles;
+mod running;
 mod scheduled_messages;
+mod terminals;
 mod thread_report_admission;
 mod thread_reports;
+mod turn_origins;
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;
@@ -23,38 +28,37 @@ use super::{
     app_reviews::{AppReviews, ReviewAnswer, ReviewAnswerer, Taken},
     drive_tools::{checked_source, AdmittedPolicies, DriveToolHook, DriveTools},
     environment::{
-        confirmed_despite, issue, open_lease_on, AgentEnd, LeaseIssueError, LeaseRequest, LiveLease,
+        confirmed_despite, issue, open_lease, AgentEnd, LeaseIssueError, LeaseRequest, LiveLease,
     },
     live_changes::LiveChanges,
     mcp_apps::{McpAppError, McpAppInitiator, McpAppPorts, McpAppRef},
-    place_decision::{decide_place, Creation, PlaceAsk},
     placement::Environments,
     provider_sessions::{ProviderSessionErasers, ProviderSessionHandler},
     retries::{Claim, DeletionRetries, Waiting},
-    tool_config::EnvironmentToolConfig,
-    AccessAction, AgentToolAudit, ArtifactBudget, ArtifactCollector, ArtifactOffer,
-    AttachmentRelease, AttachmentReleaseCause, CatalogueHead, ConversationAccessPolicyEvaluator,
-    ConversationAttachments, ConversationCreationAudit, ConversationDeletionAudit,
-    ConversationDeletionAuditRecord, ConversationDeletionCause, ConversationError,
-    ConversationFileLinkAudit, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationListing, ConversationModeApplication,
-    ConversationModeAudit, ConversationModeAuditPhase, ConversationModeRequest,
-    ConversationModeRequestState, ConversationOwnershipState, ConversationRepository,
-    ConversationSummaries, DeletionFailures, FetchRequests, ListedConversation, ObservationCursor,
-    ObservedConversations, OwnerAccess, PairedAccess, PairedParty, PublishRequests, Reader,
-    RevisionHold, RuntimeReadiness, ShareGrants, StopFailure, SubmittedMessage,
-    UnfinishedDeletions,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    AgentToolAudit, AttachmentRelease, AttachmentReleaseCause, CatalogueHead,
+    ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
+    ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
+    ConversationError, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,
+    ConversationFileLinkCause, ConversationFileLinkState, ConversationListing,
+    ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
+    ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
+    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit,
+    ConversationTurnOriginAuditRecord, DeletionFailures, ListedConversation, ObservationCursor,
+    ObservedConversations, OwnerAccess, PairedAccess, PairedParty, Reader, RevisionHold,
+    RuntimeReadiness, ShareGrants, StopFailure, SubmittedMessage, UnfinishedDeletions,
 };
 use crate::domain::{
-    Conversation, ConversationDeletion, Place, ProviderSessionErasure, ProviderSessionLink,
-    RestCause, ToolSource,
+    Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink, ToolSource,
 };
+pub use agent_tools::{AccessRequestOutcome, ASK_OWNER_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL};
 pub use channels::{
-    AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore, FolderRefusal,
+    AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
+    DefaultChannel, FolderRefusal,
 };
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, PrincipalId};
 use nessa_projection::{
     agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
     CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
@@ -74,7 +78,7 @@ use nessa_protocol::conversation::view::{
     ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
     ConversationStartupFailure, ConversationStartupFailureCode, ConversationView,
-    SubmissionReceipt,
+    SubmissionReceipt, AUTO_PICK_SURFACE,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_sdk::application::agent_execution::{
@@ -121,6 +125,7 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{
     HistoryGeneration, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
@@ -140,10 +145,15 @@ use std::{
     },
     time::Duration,
 };
+pub use terminals::{TerminalOrigin, TerminalPlace};
 #[cfg(test)]
 pub use thread_reports::{report_outcomes_for_test, report_text_for_test};
 pub use thread_reports::{
     AwaitedTurn, PendingReport, ReportRegistration, ThreadReport, ThreadReportStore, ThreadTurn,
+};
+pub use turn_origins::{
+    ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS,
+    MAX_TURN_HOPS,
 };
 pub use workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
@@ -305,16 +315,15 @@ pub struct RequestedConversation {
     pub agent: Option<RequestedAgent>,
     pub model: Option<String>,
     pub approval_mode: Option<ConversationApprovalMode>,
-    /// The SSH host it runs on, by the destination the configuration names
-    /// it by; `None` runs it here. Kept as asked: a name the configuration
-    /// does not have is refused where it would be used.
+    /// Where it runs, as asked: `None` or `here`. Kept as asked: any other
+    /// name is refused, since every conversation runs on this gateway
+    /// (ADR 1417).
     pub environment: Option<String>,
     /// The channel it is in for its whole life; `None` is the default one.
     pub channel: Option<crate::domain::ChannelId>,
-    /// A fork's: where its source runs, read from the source's record. A
-    /// fork runs there and names no `environment`; it asks for its source's
-    /// `channel` too.
-    pub fork: Option<Place>,
+    /// Whether it is a fork. A fork runs here, as its source does, and
+    /// names no `environment`; it asks for its source's `channel` too.
+    pub fork: bool,
 }
 
 /// Server-selected admission limits. Clients cannot choose provider budgets or owner capacity.
@@ -329,10 +338,6 @@ pub struct ConversationLimits {
     /// How long an idle agent nobody watches keeps running before it is
     /// parked (`service/parking.rs`); `None` never parks one.
     pub park_after: Option<Duration>,
-    /// How long an idle agent in a cloud workspace of its own keeps running,
-    /// watched or not, before it is parked and its VM stopped, while nothing
-    /// it started in the background runs (`service/parking.rs`).
-    pub workspace_idle: Duration,
 }
 impl ConversationLimits {
     /// Whether `text` is past what one message may say: the one bound a
@@ -342,10 +347,6 @@ impl ConversationLimits {
         text.len() > self.max_input_bytes
     }
 }
-/// How long a cloud thread's agent sits idle before its VM stops: the person
-/// has moved on, and nothing it runs in the background is left.
-pub const WORKSPACE_IDLE: Duration = Duration::from_secs(5 * 60);
-
 /// A small service's limits. The gateway does not use these: it passes
 /// `limits.liveConversations` from its configuration.
 impl Default for ConversationLimits {
@@ -354,7 +355,6 @@ impl Default for ConversationLimits {
             max_conversations: 32,
             max_input_bytes: 8192,
             park_after: None,
-            workspace_idle: WORKSPACE_IDLE,
         }
     }
 }
@@ -423,6 +423,21 @@ pub trait ConversationAgentSource: Send + Sync {
         _place: &'a AgentPlace,
     ) -> ConversationAgentFuture<'a> {
         Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    /// As [`Self::resolve_for`] or [`Self::resolve_in`], by `brief.place`,
+    /// with `brief.style` added to what the agent is told. A source whose
+    /// agents take no instructions of Nessa's ignores the style.
+    fn resolve_briefed<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        brief: &'a AgentBrief,
+    ) -> ConversationAgentFuture<'a> {
+        match &brief.place {
+            None => self.resolve_for(agent, model, mode),
+            Some(place) => self.resolve_in(agent, model, mode, place),
+        }
     }
 }
 
@@ -535,28 +550,28 @@ impl ConversationAgents {
         &self,
         agent: AgentId,
         model: &str,
-        place: Option<&AgentPlace>,
+        brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
-        self.resolve_for(agent, model, ConversationApprovalMode::Ask, place)
+        self.resolve_for(agent, model, ConversationApprovalMode::Ask, brief)
             .await
     }
     /// The provider generation for `agent` on `model` under `mode`, started
-    /// where the conversation's channel says (`place`), or in the gateway's
-    /// workspace for the default channel.
+    /// where the conversation's channel says (`brief.place`), or in the
+    /// gateway's workspace for the default channel, and told `brief.style`.
     async fn resolve_for(
         &self,
         agent: AgentId,
         model: &str,
         mode: ConversationApprovalMode,
-        place: Option<&AgentPlace>,
+        brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
         if !self.configured.contains(&agent) {
             return Err(ConversationError::AgentNotConfigured);
         }
-        let resolved = match place {
-            None => self.source.resolve_for(agent, model, mode).await?,
-            Some(place) => self.source.resolve_in(agent, model, mode, place).await?,
-        };
+        let resolved = self
+            .source
+            .resolve_briefed(agent, model, mode, brief)
+            .await?;
         let configured = resolved.ok_or(ConversationError::AgentNotConfigured)?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
@@ -674,6 +689,127 @@ pub enum SubmissionMode {
     Queue,
     Steer,
 }
+/// A submitted turn's span, still open, that ends as refused when this is
+/// dropped before the agent took the turn: on any early return or failure
+/// between its origin being recorded and the agent's answer.
+pub(super) struct Unadmitted {
+    telemetry: nessa_telemetry::Telemetry,
+    conversation: String,
+    execution: String,
+    clock: Arc<dyn Clock>,
+    /// Still waiting on the agent's answer.
+    open: bool,
+    hand_off: SpanHandOff,
+}
+impl Unadmitted {
+    /// This offer answers for the span of `execution` in `conversation`,
+    /// whose start it has just told, from here.
+    pub(super) fn opened(
+        telemetry: nessa_telemetry::Telemetry,
+        conversation: String,
+        execution: String,
+        clock: Arc<dyn Clock>,
+        hand_off: SpanHandOff,
+    ) -> Self {
+        hand_off.taken_over();
+        Self {
+            telemetry,
+            conversation,
+            execution,
+            clock,
+            open: true,
+            hand_off,
+        }
+    }
+    /// What the agent's answer means for the span: open for the execution
+    /// audit, left for the next offer, or ended as refused.
+    pub(super) fn answered(mut self, delivery: Result<(), &ConversationError>, again: bool) {
+        let after = span_after(delivery, again);
+        self.hand_off.answered(&after);
+        self.open = after == SpanAfter::Refused;
+    }
+}
+/// Who answers for a turn's span between the offers of one send
+/// (`submit_supervised`). Each offer's [`Unadmitted`] answers for it while
+/// it waits on the agent; an offer refused for now leaves it for the next
+/// one; an offer that finds the agent already has the turn hands it to the
+/// execution audit. Whatever is left once the last offer is done, nothing
+/// was taken, and [`Self::finish`] ends it as refused, once.
+///
+/// ```text
+/// offer ─opened─▶ guard ─answered(OfferedAgain)─▶ left open ─▶ next offer
+///                   │                                 │ none takes it
+///                   ├─answered(Open): audit's         └─▶ finish: refused
+///                   └─answered(Refused)/drop: refused here
+/// offer that finds the turn known ─taken_over─▶ audit's
+/// ```
+#[derive(Clone, Default)]
+pub(super) struct SpanHandOff(Arc<AtomicBool>);
+impl SpanHandOff {
+    /// An offer took the span over: its own guard answers for it, or the
+    /// agent already has the turn and its audit does.
+    pub(super) fn taken_over(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+    fn answered(&self, after: &SpanAfter) {
+        self.0
+            .store(*after == SpanAfter::OfferedAgain, Ordering::SeqCst);
+    }
+    /// After the last offer: end the span as refused if one was left open
+    /// and no later offer took it over, whatever that last offer ended as
+    /// (refused for now at the deadline, refused before its span, its task
+    /// failed).
+    pub(super) fn finish(
+        &self,
+        telemetry: &nessa_telemetry::Telemetry,
+        conversation: &str,
+        execution: &str,
+        clock: &dyn Clock,
+    ) {
+        if self.0.swap(false, Ordering::SeqCst) {
+            telemetry.emit_with(|| {
+                super::turn_telemetry::turn_refused(
+                    conversation,
+                    execution,
+                    clock.unix_milliseconds(),
+                )
+            });
+        }
+    }
+}
+/// What becomes of a submitted turn's span once the agent answered.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum SpanAfter {
+    /// The agent has the turn, or may: the execution audit tells the rest.
+    Open,
+    /// Refused for now and offered again: the next offer carries the span
+    /// on, and `submit_supervised` ends it should no offer be taken.
+    OfferedAgain,
+    /// Refused with nothing taken.
+    Refused,
+}
+pub(super) fn span_after(delivery: Result<(), &ConversationError>, again: bool) -> SpanAfter {
+    match delivery {
+        Ok(()) => SpanAfter::Open,
+        Err(_) if again => SpanAfter::OfferedAgain,
+        Err(error) if Reach::of_asked(error) != Reach::NotTaken => SpanAfter::Open,
+        Err(_) => SpanAfter::Refused,
+    }
+}
+impl Drop for Unadmitted {
+    fn drop(&mut self) {
+        if !self.open {
+            return;
+        }
+        self.telemetry.emit_with(|| {
+            super::turn_telemetry::turn_refused(
+                &self.conversation,
+                &self.execution,
+                self.clock.unix_milliseconds(),
+            )
+        });
+    }
+}
 /// Who writes a submission: the person, or an app of theirs, admitted in an
 /// opening of the conversation for one mount.
 #[derive(Clone)]
@@ -786,15 +922,13 @@ struct LiveConversation {
     projection: Mutex<Projection>,
     watched: Mutex<HashSet<String>>,
     attachment_owner: Mutex<AttachmentOwner>,
+    /// Why its attachment failed to open, once it has: what a caller that
+    /// waited for the opening (a switch to another agent) answers with.
+    opening_failure: Arc<std::sync::Mutex<Option<AgentError>>>,
     /// Its MCP Apps' state — the conversation's, kept by the service — and
     /// the epoch of this opening of it.
     app_reviews: Arc<AppReviews>,
     app_epoch: u64,
-    /// The publishes its agent asked for under its lease and not yet
-    /// offered (`artifacts_publish`), shared with its lease's collector.
-    publishes: Arc<PublishRequests>,
-    /// The fetches its agent asked for under its lease (`artifacts_fetch`).
-    fetches: Arc<FetchRequests>,
     /// Whose organization the conversation is, as its record says.
     organization_id: OrganizationId,
     /// Who names its agent's tools, when every call that agent makes outside
@@ -803,10 +937,26 @@ struct LiveConversation {
     tool_source: Option<ToolSource>,
     /// The tool policies of the Drive turns admitted here.
     admitted_policies: Arc<AdmittedPolicies>,
+    /// The reviews its last raise to Full could not answer
+    /// (`raised_access.rs`), for a replay of that raise.
+    unsettled_raise: raised_access::UnsettledRaise,
 }
 struct ModelBudget {
     identity: ProviderIdentity,
     reserved_output_tokens: u32,
+}
+/// Ends an opening of a conversation's machine as `end` when dropped, so a
+/// task that stops early still ends it (`SetupSteps::end`).
+struct SetupEnding {
+    steps: Arc<super::SetupSteps>,
+    id: ConversationId,
+    opening: super::SetupOpening,
+    end: super::SetupEnd,
+}
+impl Drop for SetupEnding {
+    fn drop(&mut self) {
+        self.steps.end(&self.id, self.opening, self.end);
+    }
 }
 enum AttachmentOwner {
     Running(JoinHandle<()>),
@@ -867,16 +1017,19 @@ struct Slot {
     /// agents, the one with the oldest is parked first
     /// (`service/parking.rs`). Unix milliseconds from the service's clock.
     touched: AtomicU64,
-    /// Its agent closed its thread (`close_thread`): it is parked as soon
-    /// as it is idle, watched or not. The close is the conversation's, kept
-    /// by the metadata store (`ConversationRepository::thread_closed`); this
-    /// is that fact as the opening read it, written with it by
-    /// `close_after_turn` and by a message that opens the thread again.
+    /// Its thread is closed (`close_thread`): it is parked as soon as it is
+    /// idle, watched or not.
+    ///
+    /// Contract: the metadata store (`ConversationRepository::thread_closed`)
+    /// is the close's one authority, and this is only its copy for the
+    /// parking sweep. Every change writes the store first, then copies the
+    /// store's mark as it then stands, under `closing_changes`
+    /// (`ConversationService::refresh_closing`). Nothing sets this from a
+    /// value it worked out itself, so a close, an opening and a new message
+    /// that reopens the thread can interleave in any order and the last copy
+    /// still matches the store.
     closing: AtomicBool,
-    /// Held across each change of the thread's close, its store write and
-    /// `closing` together: a close from a running turn and a new message
-    /// that opens the thread would otherwise interleave, leaving the store
-    /// closed and this open, or the other way round.
+    /// Held while `closing` is copied from the store: one copy at a time.
     closing_changes: tokio::sync::Mutex<()>,
 }
 impl Slot {
@@ -924,6 +1077,7 @@ struct Inner {
     creation_audit: Arc<dyn ConversationCreationAudit>,
     mode_audit: Arc<dyn ConversationModeAudit>,
     file_link_audit: Arc<dyn ConversationFileLinkAudit>,
+    turn_origin_audit: Arc<dyn ConversationTurnOriginAudit>,
     deletion_audit: Arc<dyn ConversationDeletionAudit>,
     attachments: Option<Arc<dyn ConversationAttachments>>,
     summaries: Arc<dyn ConversationSummaries>,
@@ -938,8 +1092,6 @@ struct Inner {
     deletion_budgets: ConversationDeletionBudgets,
     /// Where agents run; every opening is leased from it.
     environment: Environments,
-    /// The environment tools' command policy and artifact waits.
-    tool_config: EnvironmentToolConfig,
     clock: Arc<dyn Clock>,
     /// Acknowledges a source turn's delegation decision before target work.
     agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
@@ -953,6 +1105,8 @@ struct Inner {
     agent_tool_admissions: Arc<SourcePermits>,
     /// What each person's open desktop windows show, for their agents.
     workspace_windows: Arc<super::WorkspaceWindows>,
+    /// Where each open conversation's agent works, for a Run in it.
+    workplaces: terminals::AgentWorkplaces,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
@@ -964,13 +1118,39 @@ struct Inner {
     background_tasks: OnceLock<Arc<background_tasks::BackgroundTasks>>,
     /// Where channels, and which conversation is in which, are kept.
     channels: channels::ChannelBinding,
+    /// How agents talk; unbound, no agent is told a style.
+    reply_styles: reply_styles::ReplyStyleBinding,
+    /// Held across a channel coordinator switch's read, audit and write.
+    channel_switches: tokio::sync::Mutex<()>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
+    /// Where telemetry goes. Unbound, or bound off, emits nothing.
+    telemetry: OnceLock<nessa_telemetry::Telemetry>,
+    /// What each credential was issued to, for telling which device sent a
+    /// turn. Unbound reads every device as unknown.
+    credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
     preference_policy:
         OnceLock<Arc<dyn super::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>>,
     /// Wakes the continuation loop when a row is accepted or the preference changes.
     schedule_wakeup: Arc<Notify>,
+    /// Wakes auto-pick when an ask is kept, paused or resumed, or an owner's
+    /// decision settings change (`auto_picks.rs`).
+    auto_pick_wakeup: Notify,
+    /// Asks auto-pick could not send, with when to try again and how many
+    /// tries failed: kept here only, so a restart tries each at once.
+    auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
+    /// Conversations with an auto-pick recorded and not yet sent, and
+    /// whether a person wrote there since (`auto_picks.rs`).
+    picks_in_flight: std::sync::Mutex<HashMap<ConversationId, bool>>,
+    /// Person messages on their way in, by conversation: one already on its
+    /// way when a pick is recorded counts as written after it.
+    persons_writing: std::sync::Mutex<HashMap<ConversationId, usize>>,
+    /// Picks that never reached the agent and could not be taken back yet,
+    /// by ask: tried again on auto-pick's next look.
+    auto_pick_takebacks: std::sync::Mutex<HashMap<String, auto_picks::RecordedPick>>,
+    /// One open `decision` span per waiting ask (`decision_traces.rs`).
+    decision_traces: decision_traces::DecisionTraces,
     /// Settlement plans that did not commit. The schedule database holds the
     /// same debt when it accepted the write. This map is the copy written
     /// when that write failed, so this process still retries it. A crash
@@ -1021,10 +1201,6 @@ struct Inner {
     /// on its own task until that task ends, so a caller that goes and comes
     /// back cannot leave calls running past the bound.
     app_calls: Arc<Semaphore>,
-    /// Held-file ranges `artifacts_fetch` reads at once, across every
-    /// conversation: apart from the product socket's own reads, so fetches
-    /// never lock a surface out of reading.
-    fetch_reads: Arc<Semaphore>,
     /// Principal command receipts. Composition binds the shared record runtime.
     /// Absent storage refuses command admission rather than skipping the receipt.
     commands: Arc<OnceLock<Arc<dyn CreationStorage>>>,
@@ -1043,6 +1219,9 @@ struct Inner {
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
+    /// What getting each conversation's cloud machine ready is doing
+    /// (`bind_setup_steps`); unbound, no view lists any.
+    setup: OnceLock<Arc<super::SetupSteps>>,
     /// Remembered permission rules. Unbound, no turn is offered a remember
     /// choice and no review is answered by a rule.
     permission_rules: Arc<OnceLock<Arc<dyn PermissionRules>>>,
@@ -1231,6 +1410,10 @@ pub struct ConversationDependencies {
     /// Not optional: a message may name a path on any gateway, so there is no
     /// configuration under which that grant goes unrecorded.
     pub file_link_audit: Arc<dyn ConversationFileLinkAudit>,
+    /// Records where each submission came from, before it is admitted. Not
+    /// optional, for the same reason as `file_link_audit`: every gateway
+    /// takes messages.
+    pub turn_origin_audit: Arc<dyn ConversationTurnOriginAudit>,
     /// Records who deleted a conversation, before any of it is erased.
     pub deletion_audit: Arc<dyn ConversationDeletionAudit>,
     /// `None` when this gateway keeps no uploads: every image is then refused.
@@ -1245,11 +1428,9 @@ pub struct ConversationDependencies {
     pub provider_sessions: ProviderSessionErasers,
     /// How long a delete waits to stop the agent and to lease the history.
     pub deletion_budgets: ConversationDeletionBudgets,
-    /// Where conversations' agents run, under a lease each: here, and the
-    /// SSH hosts the configuration names.
+    /// Where conversations' agents run, under a lease each: always here;
+    /// a conversation an older build placed elsewhere is refused.
     pub environment: Environments,
-    /// The environment tools' command policy and artifact waits.
-    pub tool_config: EnvironmentToolConfig,
     pub clock: Arc<dyn Clock>,
     /// Decides who may locate, act on and read a conversation: every
     /// command's admission asks it ([`OwnerAccess`]).
@@ -1453,6 +1634,7 @@ impl ConversationService {
             creation_audit,
             mode_audit,
             file_link_audit,
+            turn_origin_audit,
             deletion_audit,
             attachments,
             summaries,
@@ -1460,7 +1642,6 @@ impl ConversationService {
             provider_sessions,
             deletion_budgets,
             environment,
-            tool_config,
             clock,
             access_policy,
         } = dependencies;
@@ -1486,6 +1667,7 @@ impl ConversationService {
                 creation_audit,
                 mode_audit,
                 file_link_audit,
+                turn_origin_audit,
                 deletion_audit,
                 attachments,
                 summaries,
@@ -1494,7 +1676,6 @@ impl ConversationService {
                 provider_sessions,
                 deletion_budgets,
                 environment,
-                tool_config,
                 clock,
                 agent_tool_audit: OnceLock::new(),
                 before_open: OnceLock::new(),
@@ -1503,6 +1684,7 @@ impl ConversationService {
                     super::MAX_AGENT_TOOL_ADMISSIONS,
                 )),
                 workspace_windows: super::WorkspaceWindows::new(),
+                workplaces: Default::default(),
                 window_control_audit: OnceLock::new(),
                 thread_reports: Default::default(),
                 ownership: OnceLock::new(),
@@ -1510,9 +1692,19 @@ impl ConversationService {
                 ownership_preparations: Mutex::new(HashMap::new()),
                 background_tasks: OnceLock::new(),
                 channels: Default::default(),
+                reply_styles: Default::default(),
+                channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
+                credential_devices: OnceLock::new(),
+                telemetry: OnceLock::new(),
                 preference_policy: OnceLock::new(),
                 schedule_wakeup: Arc::new(Notify::new()),
+                auto_pick_wakeup: Notify::new(),
+                auto_pick_failures: std::sync::Mutex::default(),
+                picks_in_flight: std::sync::Mutex::default(),
+                persons_writing: std::sync::Mutex::default(),
+                auto_pick_takebacks: std::sync::Mutex::default(),
+                decision_traces: decision_traces::DecisionTraces::default(),
                 reconcile_retry_owed: std::sync::Mutex::default(),
                 submit_retry_owed: std::sync::Mutex::default(),
                 access_policy,
@@ -1529,13 +1721,13 @@ impl ConversationService {
                 mcp_apps,
                 live_changes: Arc::default(),
                 app_calls: Arc::new(Semaphore::new(app_calls::MAX_APP_CALLS)),
-                fetch_reads: Arc::new(Semaphore::new(artifact_fetch::FETCH_READS)),
                 commands: Arc::new(OnceLock::new()),
                 note_authors: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
+                setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
             }),
@@ -1653,24 +1845,17 @@ impl ConversationService {
         let channel = service
             .channel_for_creation(&caller, requested.channel.as_ref())
             .await?;
-        // Where it will run, by the one rule in `decide_place`. Recorded
-        // below, before it exists.
-        let place_asked = decide_place(PlaceAsk {
-            asked: requested.environment.as_deref(),
-            channel: channel.as_ref().map(|channel| {
-                if id == channel.coordinator_id() {
-                    channel.execution().coordinator().clone()
-                } else {
-                    channel.execution().threads().clone()
-                }
-            }),
-            default_device: service.inner.environment.default_place(),
-            creation: match (new_only, requested.fork.clone()) {
-                (_, Some(source)) => Creation::Fork(source),
-                (true, None) => Creation::Thread,
-                (false, None) => Creation::Person,
-            },
-        })?;
+        // Every conversation runs here (ADR 1417). A person names a place
+        // only outside a channel, and a fork names none; the only name
+        // there is is `here`.
+        if let Some(asked) = requested.environment.as_deref() {
+            if requested.fork || (!new_only && channel.is_some()) {
+                return Err(ConversationError::InvalidInput);
+            }
+            if asked != "here" {
+                return Err(ConversationError::EnvironmentNotConfigured);
+            }
+        }
         // What the caller left out starts as its channel says. The channel's
         // model is its agent's, so it is the default only on that agent.
         let defaults = channel.as_ref().map(|channel| channel.defaults());
@@ -1686,20 +1871,24 @@ impl ConversationService {
                 .filter(|defaults| defaults.agent == agent)
                 .map(|defaults| defaults.model.as_str().to_owned())
         });
-        let place = channel
-            .as_ref()
-            .map(|channel| AgentPlace::of(channel, place_asked.is_remote()));
+        // Only the model it would start on is asked here: the prompt it is
+        // told is built when it opens.
+        let place = AgentBrief {
+            place: channel.as_ref().map(AgentPlace::of),
+            job: None,
+            style: None,
+        };
         let configured = match model.as_deref() {
             Some(model) => {
                 service
                     .inner
                     .agents
-                    .resolve_for(agent, model, approval_mode, place.as_ref())
+                    .resolve_for(agent, model, approval_mode, &place)
                     .await?
             }
             None => {
                 let default = service.inner.agents.resolve(agent).await?;
-                if approval_mode == ConversationApprovalMode::Ask && place.is_none() {
+                if approval_mode == ConversationApprovalMode::Ask && place.place.is_none() {
                     default
                 } else {
                     service
@@ -1709,7 +1898,7 @@ impl ConversationService {
                             agent,
                             default.provider.identity().model_id(),
                             approval_mode,
-                            place.as_ref(),
+                            &place,
                         )
                         .await?
                 }
@@ -1754,19 +1943,11 @@ impl ConversationService {
                 Err(error) => return Err(error),
             }
         };
-        // Where it runs is recorded before the conversation exists, under the
-        // creation lock, so it never exists without knowing; a host the
-        // configuration does not name creates nothing.
-        service
-            .inner
-            .environment
-            .place(
-                &id,
-                &place_asked,
-                channel.as_ref().map(|channel| channel.id()),
-            )
-            .await?;
         service.place_in_channel(&id, channel.as_ref()).await?;
+        // How its agent talks is fixed now, before it exists.
+        service
+            .pin_reply_style(&id, &caller, channel.as_ref())
+            .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
         let record = &outcome.conversation;
         validate_target(&id, record)?;
@@ -1853,7 +2034,13 @@ impl ConversationService {
                         None
                     };
                     entry.insert(slot.clone());
-                    service.start_slot(id.clone(), slot.clone(), actor.clone(), owned_preparation);
+                    service.start_slot(
+                        id.clone(),
+                        slot.clone(),
+                        actor.clone(),
+                        owned_preparation,
+                        true,
+                    );
                     slot
                 }
             };
@@ -1991,7 +2178,7 @@ impl ConversationService {
                 }
                 let slot = Arc::new(Slot::new(self.inner.clock.unix_milliseconds()));
                 owners.insert(id.clone(), slot.clone());
-                self.start_slot(id.clone(), slot.clone(), actor.clone(), None);
+                self.start_slot(id.clone(), slot.clone(), actor.clone(), None, false);
                 slot
             };
             slot.touch(self.inner.clock.unix_milliseconds());
@@ -2046,11 +2233,21 @@ impl ConversationService {
         slot: Arc<Slot>,
         actor: ActionContext,
         owned_preparation: Option<Arc<dyn OwnedLifetime>>,
+        // Opened by a chat's creation, for no message yet.
+        for_creation: bool,
     ) {
         let service = self.clone();
         let owner = slot.clone();
         if !slot.started.swap(true, Ordering::SeqCst) {
             tokio::spawn(async move {
+                // Getting its machine ready, if it has one, is this
+                // opening's; ended with it, below and in the attachment
+                // owner.
+                let setup_opening = service
+                    .inner
+                    .setup
+                    .get()
+                    .map(|steps| (steps.clone(), steps.begin(&id, for_creation)));
                 // The pending switch this opening carries on, if it does:
                 // settled once the opening has ended (`handoffs`).
                 let carried = std::sync::Mutex::new(None);
@@ -2089,16 +2286,12 @@ impl ConversationService {
                             // opens it, a read or a restart's resumption, until
                             // a new message opens it again: this agent is
                             // parked once idle, as the one that closed it was.
-                            let closed = service
-                                .inner
-                                .metadata
-                                .thread_closed(&id)
-                                .await
-                                .map_err(|cause| OpeningFailure {
+                            service.refresh_closing(&id, &owner).await.map_err(|cause| {
+                                OpeningFailure {
                                     cause,
                                     holds: false,
-                                })?;
-                            owner.closing.store(closed, Ordering::SeqCst);
+                                }
+                            })?;
                             // A record naming an agent this build has no
                             // adapter for is read, listed, and deletable,
                             // and never opened on some other agent. A
@@ -2111,7 +2304,7 @@ impl ConversationService {
                             })?;
                             let agent = plan.agent;
                             *carried.lock().expect("carried switch") = plan.switch.clone();
-                            let place = service.agent_place(&id).await.map_err(|cause| {
+                            let place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
                                     cause,
                                     holds: false,
@@ -2123,7 +2316,7 @@ impl ConversationService {
                                     agent,
                                     plan.model.as_str(),
                                     record.approval_mode(),
-                                    place.as_ref(),
+                                    &place,
                                 ) => {
                                     resolved.map_err(|cause| OpeningFailure {
                                         cause,
@@ -2193,135 +2386,60 @@ impl ConversationService {
                                     cause: ConversationError::InvalidInput,
                                     holds: false,
                                 })?;
-                            // Where it runs was decided when it was
-                            // created; a placement that cannot be read, or
-                            // names a host no longer configured, opens it
-                            // nowhere. On any worker of the pool, a worker
-                            // that refuses it as it starts draining is left
-                            // for another.
+                            // Every conversation runs here; one an earlier
+                            // build placed on another machine, or whose
+                            // placement cannot be read, opens nowhere.
                             let ownership = match owned_preparation {
                                 Some(ref gate) => Some(gate.clone()),
                                 None => service.ownership_gate(&id, &actor, Some(owner.acquisition.clone())).await
                                     .map_err(|cause| OpeningFailure { cause, holds: false })?,
                             };
-                            // On the pool, its channel says which workers
-                            // go first and which are left out.
-                            let channel = service.channel_id_of(&id).await.map_err(|cause| {
-                                OpeningFailure { cause, holds: false }
-                            })?;
-                            let mut avoid = Vec::new();
-                            // The last acknowledged refusal is the fallback if
-                            // placement cannot find another worker.
-                            let mut last_refusal = None;
-                            let selection = loop {
-                                let place = match service
-                                    .inner
-                                    .environment
-                                    .for_lease(&id, &avoid, channel.as_ref())
-                                    .await
-                                {
-                                    Ok(place) => place,
-                                    // Another worker could not be placed: the
-                                    // refusal already given stands, and is
-                                    // recorded as any refusal is.
-                                    Err(_) if last_refusal.is_some() => {
-                                        break Err(OpeningFailure {
-                                            cause: ConversationError::LeaseRefused(last_refusal.expect("one refusal left")),
-                                            holds: false,
-                                        });
-                                    }
-                                    Err(cause) => {
-                                        break Err(OpeningFailure {
-                                            cause,
-                                            holds: false,
-                                        })
-                                    }
-                                };
-                                let worker =
-                                    place.context.as_ref().map(|context| context.worker());
-                                // No other worker to ask: the refusal it gave stands.
-                                if worker.as_ref().is_some_and(|worker| avoid.contains(worker)) {
-                                    if let Some(refusal) = last_refusal {
-                                        break Err(OpeningFailure {
-                                            cause: ConversationError::LeaseRefused(refusal),
-                                            holds: false,
-                                        });
-                                    }
+                            let environment = service
+                                .inner
+                                .environment
+                                .for_lease(&id)
+                                .await
+                                .map_err(|cause| OpeningFailure { cause, holds: false })?;
+                            // Check the same lifetime before the lease is
+                            // acquired.
+                            if ownership.as_ref().is_some_and(|gate| gate.is_sealed()) {
+                                return Err(OpeningFailure { cause: ConversationError::Unavailable, holds: false });
+                            }
+                            let opening = open_lease(
+                                environment.as_ref(),
+                                LeaseRequest {
+                                    work: work.clone(),
+                                    sandbox: SandboxProfile::HarnessDefault,
+                                    binding: configured.sandbox,
+                                },
+                                configured.provider.clone(),
+                                service.inner.clock.as_ref(),
+                            )
+                            .await;
+                            // Its machine reached, the agent is started there
+                            // next: a setup step where a machine was made ready.
+                            if opening.refusal.is_none() {
+                                if let Some(steps) = service.inner.setup.get() {
+                                    steps.starting(&id);
                                 }
-                                // Placement may wait or select another worker.
-                                // Check the same lifetime after that wait and
-                                // before each environment lease is acquired.
-                                if ownership.as_ref().is_some_and(|gate| gate.is_sealed()) {
-                                    break Err(OpeningFailure { cause: ConversationError::Unavailable, holds: false });
-                                }
-                                let opening = open_lease_on(
-                                    place.environment.as_ref(),
-                                    LeaseRequest {
-                                        work: work.clone(),
-                                        sandbox: SandboxProfile::HarnessDefault,
-                                        binding: configured.sandbox,
-                                    },
-                                    configured.provider.clone(),
-                                    service.inner.clock.as_ref(),
-                                    place.context,
-                                )
-                                .await;
-                                match worker {
-                                    Some(worker)
-                                        if opening.refusal.is_some()
-                                            && !avoid.contains(&worker)
-                                            && service
-                                                .inner
-                                                .environment
-                                                .left_the_pool(&worker) =>
-                                    {
-                                        tracing::info!(
-                                            conversation_id = %id,
-                                            worker = worker.name(),
-                                            refusal = ?opening.refusal,
-                                            "a worker that left the pool refused the lease; asking another"
-                                        );
-                                        // The refusal is consequential evidence,
-                                        // including when the next placement waits
-                                        // until this lifetime has sealed.
-                                        manager.prepare_for_lease_record(opening.fence.as_ref()).await.map_err(|cause| OpeningFailure {
-                                            cause: ConversationError::Agent(cause), holds: false,
-                                        })?;
-                                        let recorded = issue(&manager, place.environment.as_ref(), &opening, &actor).await;
-                                        let recorded = match recorded {
-                                            Err(LeaseIssueError::Record(LeaseRecordError::Storage(_))) => manager
-                                                .save_retained_lease_records().await
-                                                .map_err(|error| LeaseIssueError::Record(LeaseRecordError::Storage(error))),
-                                            result => result,
-                                        };
-                                        if let Err(error) = recorded {
-                                            tracing::error!(conversation_id = %id, %error, "a draining worker refusal could not be recorded");
-                                            break Err(OpeningFailure { cause: error.into(), holds: false });
-                                        }
-                                        avoid.push(worker);
-                                        last_refusal = opening.refusal;
-                                    }
-                                    _ => break Ok((place.environment, opening)),
-                                }
-                            };
-                            let (environment, opening) = selection?;
+                            }
                             let lease = Arc::new(LiveLease::new(&opening));
                             owner.acquisition.acquired(lease.clone());
                             if let Some(handoff) = plan.handoff.clone() {
                                 manager.expect_handoff(handoff);
                             }
                             let tool_source = checked_source(agent);
-                            let workspace = channels::working_folder(opening.workspace.as_ref(), configured.workspace.as_ref(), place.as_ref(), service.inner.workspace.as_ref());
+                            let workspace = channels::working_folder(opening.workspace.as_ref(), configured.workspace.as_ref(), place.place.as_ref(), service.inner.workspace.as_ref());
+                            service.note_workplace(&id, &opening.terms.environment, workspace.as_ref());
                             let background_target = match &opening.terms.environment {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
-                                EnvironmentRef::Boat => opening.workspace.clone().map(|workspace| BackgroundTarget::Vm { conversation: id.clone(), workspace }),
                                 _ => None,
                             };
-                            if let (Some(attachments), Some(hold), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
+                            if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
                                 if let Some(workspace) = workspace {
                                     let local = matches!(opening.terms.environment, nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(super::ConversationInputFiles::new(
-                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), record.owner().clone(), id.clone(), opening.lease.clone(), hold.clone(), workspace, local, opening.fence.input_stop(),
+                                        attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), record.owner().clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
                                             service.inner.input_file_slots.clone(),
                                             delivery.timer.clone(),
                                     )));
@@ -2484,7 +2602,7 @@ impl ConversationService {
                             if let Some(workspace) = channels::working_folder(
                                 opening.workspace.as_ref(),
                                 configured.workspace.as_ref(),
-                                place.as_ref(),
+                                place.place.as_ref(),
                                 service.inner.workspace.as_ref(),
                             ) {
                                 let identity = configured.provider.identity();
@@ -2507,7 +2625,20 @@ impl ConversationService {
                             let attachment_id = id.clone();
                             let attachment_service = service.clone();
                             let readiness = configured.readiness.clone();
+                            let opening_failure: Arc<std::sync::Mutex<Option<AgentError>>> =
+                                Arc::default();
+                            let failed_opening = opening_failure.clone();
+                            let setup_ending = setup_opening.clone().map(|(steps, opening)| SetupEnding {
+                                steps,
+                                id: id.clone(),
+                                opening,
+                                end: super::SetupEnd::Failed,
+                            });
                             let owner = tokio::spawn(async move {
+                                // However this task ends, an opening of the
+                                // machine under way ends with it: ready only
+                                // once the agent attached.
+                                let mut setup_ending = setup_ending;
                                 if let Some(readiness) = readiness {
                                     let cancellation = authorization.cancellation();
                                     tokio::select! {
@@ -2519,15 +2650,20 @@ impl ConversationService {
                                 if attachment_service.inner.retirement.get().is_some() {
                                     return;
                                 }
-                                match attachment.start_attachment(authorization) {
-                                    Ok(wait) => {
-                                        if let Err(error) = wait.wait().await {
-                                            report_opening_failure(&attachment_id, &error);
-                                        }
+                                let failed = match attachment.start_attachment(authorization) {
+                                    Ok(wait) => wait.wait().await.err(),
+                                    Err(AgentError::Closed) => None,
+                                    Err(error) => Some(error),
+                                };
+                                if let Some(error) = failed {
+                                    report_opening_failure(&attachment_id, &error);
+                                    *failed_opening.lock().expect("opening failure") = Some(error);
+                                } else if attachment.attachment_status().phase() == AttachmentPhase::Attached {
+                                    if let Some(ending) = setup_ending.as_mut() {
+                                        ending.end = super::SetupEnd::Ready;
                                     }
-                                    Err(AgentError::Closed) => {}
-                                    Err(error) => report_opening_failure(&attachment_id, &error),
                                 }
+                                drop(setup_ending);
                                 // Attached or failed: the view's lifecycle
                                 // and capabilities follow the agent's.
                                 attachment_service
@@ -2546,30 +2682,14 @@ impl ConversationService {
                                 projection: Mutex::new(projection),
                                 watched: Mutex::new(HashSet::new()),
                                 attachment_owner: Mutex::new(AttachmentOwner::Running(owner)),
+                                opening_failure,
                                 app_reviews,
                                 app_epoch,
-                                publishes: Arc::default(),
-                                fetches: Arc::default(),
                                 organization_id: record.organization().clone(),
                                 tool_source,
                                 admitted_policies,
+                                unsettled_raise: raised_access::UnsettledRaise::default(),
                             });
-                            // What the host publishes under the lease is
-                            // kept for as long as the lease is held.
-                            if let Some(offers) = live.lease.artifacts() {
-                                service.collect_artifacts(
-                                    Arc::downgrade(&live),
-                                    offers,
-                                    ArtifactCollector::new(
-                                        record.organization().clone(),
-                                        id.clone(),
-                                        live.lease.id().clone(),
-                                        actor.clone(),
-                                        service.inner.attachments.clone(),
-                                        ArtifactBudget::LEASE,
-                                    ),
-                                );
-                            }
                             Ok(live)
                         };
                         let result = match AssertUnwindSafe(preparation).catch_unwind().await {
@@ -2584,7 +2704,14 @@ impl ConversationService {
                         };
                         match &result {
                             Ok(_) => { owner.acquisition.transferred(); owner.acquisition.complete(true, service.inner.deletion_budgets.stop).await; }
-                            Err(failure) => owner.acquisition.complete(failure.holds, service.inner.deletion_budgets.stop).await,
+                            Err(failure) => {
+                                // Nothing was started: an opening of its
+                                // machine under way ends with it.
+                                if let Some((steps, opening)) = &setup_opening {
+                                    steps.end(&id, *opening, super::SetupEnd::Failed);
+                                }
+                                owner.acquisition.complete(failure.holds, service.inner.deletion_budgets.stop).await
+                            }
                         }
                         result
                     })
@@ -2705,27 +2832,6 @@ impl ConversationService {
                 .await
             {
                 tracing::warn!(conversation_id = %id, ?stop, "an environment-ended lease's stop did not confirm cleanup");
-            }
-        });
-    }
-    /// Keep each file published under a live conversation's lease, one at
-    /// a time, until the lease is no longer held and its offers end. An
-    /// offer that arrives once the conversation is let go is answered not
-    /// kept, by its answer's drop.
-    fn collect_artifacts(
-        &self,
-        live: std::sync::Weak<LiveConversation>,
-        mut offers: tokio::sync::mpsc::Receiver<ArtifactOffer>,
-        mut collector: ArtifactCollector,
-    ) {
-        tokio::spawn(async move {
-            while let Some(offer) = offers.recv().await {
-                let Some(live) = live.upgrade() else {
-                    continue;
-                };
-                collector
-                    .collect(offer, &live.agent, &live.lease, &live.publishes)
-                    .await;
             }
         });
     }
@@ -3047,7 +3153,31 @@ impl ConversationService {
                 if !matches_call(&existing) {
                     return Err(ConversationError::RequestConflict);
                 }
-                return saved_result(&existing);
+                let saved = saved_result(&existing);
+                // A replayed raise to Full reports its answers as the first
+                // call did: what it could not answer is tried again, and a
+                // failure still fails it (`raised_access.rs`). Only while
+                // the chat still runs at Full, and its agent is live.
+                if matches!(saved, Ok(ConversationApprovalMode::Full))
+                    && existing.prior != ConversationApprovalMode::Full
+                    && record.approval_mode() == ConversationApprovalMode::Full
+                {
+                    let slot = service.inner.conversations.lock().await.get(&id).cloned();
+                    if let Some(slot) = slot {
+                        if let Ok(live) = service.wait_for_slot(&id, slot).await {
+                            let allowed = raised_access::replay_unsettled(
+                                &id,
+                                &live,
+                                &actor,
+                                &existing.request_id,
+                            )
+                            .await;
+                            service.inner.live_changes.publish(&id);
+                            allowed?;
+                        }
+                    }
+                }
+                return saved;
             }
             // A model change a restart or failed cleanup left pending is
             // settled first, as a send settles it, rather than refusing every
@@ -3064,11 +3194,11 @@ impl ConversationService {
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
-            let place = service.agent_place(&id).await?;
+            let place = service.agent_brief(&id).await?;
             service
                 .inner
                 .agents
-                .resolve_for(agent, record.model().as_str(), mode, place.as_ref())
+                .resolve_for(agent, record.model().as_str(), mode, &place)
                 .await?;
             let live_slot = service.inner.conversations.lock().await.get(&id).cloned();
             let live = if let Some(slot) = live_slot {
@@ -3140,7 +3270,7 @@ impl ConversationService {
                 Some(_) if mode == intent.prior => ConversationModeApplication::Applied,
                 Some(live) => match live
                     .agent
-                    .set_approval_mode(provider_approval_mode(mode), actor)
+                    .set_approval_mode(provider_approval_mode(mode), actor.clone())
                     .await
                 {
                     Ok(()) => ConversationModeApplication::Applied,
@@ -3222,6 +3352,25 @@ impl ConversationService {
             }
             if let Some(live) = live {
                 live.projection.lock().await.approval_mode(terminal.requested);
+                // A raise to Full is the person's answer to what the running
+                // turn waits on: each agent review is allowed once
+                // (`raised_access.rs`). An answer that could not be audited
+                // fails the raise, though the mode stays taken.
+                if terminal.requested == ConversationApprovalMode::Full
+                    && terminal.prior != ConversationApprovalMode::Full
+                {
+                    let allowed = raised_access::allow_waiting_reviews(
+                        &id,
+                        &live,
+                        &actor,
+                        &terminal.request_id,
+                    )
+                    .await;
+                    // Answers change live authority without an execution
+                    // event: wake readers, failed or not.
+                    service.inner.live_changes.publish(&id);
+                    allowed?;
+                }
             }
             Ok(terminal.requested)
             }
@@ -3278,6 +3427,24 @@ impl ConversationService {
         caller: ConversationCaller,
         opening: ReadOpening,
     ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
+        let setup = self.inner.setup.get().cloned();
+        let (mut view, cursor) = self
+            .read_at_without_setup(id.clone(), caller, opening)
+            .await?;
+        // Read after the rest: a step that began during the read is shown,
+        // and its change wakes the reader for the next one anyway.
+        if let Some(steps) = setup {
+            view.setup = steps.view(&id);
+        }
+        Ok((view, cursor))
+    }
+
+    async fn read_at_without_setup(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        opening: ReadOpening,
+    ) -> Result<(ConversationView, Option<CommittedCursor>), ConversationError> {
         let _admission = self.admit().await?;
         // An explicit Open can recover a stopped owner; a follower may only
         // publish a readable owner. The same ordering applies to both controls.
@@ -3292,7 +3459,38 @@ impl ConversationService {
             if let Some(read) = self.pending_change_view(&id, &caller).await? {
                 return Ok(read);
             }
-            self.inner.records.mode_changes().lock(&id).await
+            // While its cloud machine is made ready, which can take a minute
+            // or more, a follower is not held until the agent opens, nor
+            // behind the send waiting on it (which holds this lock): it reads
+            // the history and how far the setup got, and the agent's own
+            // view once the opening ends (`SetupSteps` wakes it each step).
+            // Asked again on each change while it waits, since the first
+            // step can come after the send took the lock.
+            let steps = self
+                .inner
+                .setup
+                .get()
+                .filter(|_| matches!(opening, ReadOpening::LiveOnly));
+            let mut changes = self.inner.live_changes.subscribe(&id);
+            let mode_changes = self.inner.records.mode_changes();
+            let locked = mode_changes.lock(&id);
+            tokio::pin!(locked);
+            loop {
+                let Some(steps) = steps else {
+                    break (&mut locked).await;
+                };
+                if steps.running(&id) && !self.opened(&id).await {
+                    return self.read_unopened(&id, &caller).await;
+                }
+                tokio::select! {
+                    guard = &mut locked => break guard,
+                    changed = changes.changed() => {
+                        if changed.is_err() {
+                            break (&mut locked).await;
+                        }
+                    }
+                }
+            }
         };
         match opening {
             ReadOpening::Open => {
@@ -3301,6 +3499,7 @@ impl ConversationService {
                     Err(error) => Err(error),
                 };
                 if let Err(error) = recovered {
+                    tracing::warn!(conversation_id = %id, %error, "a pending selection change could not be settled on opening; the view shows it pending");
                     // Read again after recovery: cleanup may have ended or
                     // replaced the owner a preceding view would have captured.
                     if let Some(read) = self.pending_change_view(&id, &caller).await? {
@@ -3316,7 +3515,15 @@ impl ConversationService {
             }
         }
         let live = match opening {
-            ReadOpening::Open => self.resolve(&id, &caller).await?,
+            ReadOpening::Open => match self.resolve(&id, &caller).await {
+                Ok(live) => live,
+                // An earlier build placed it on another machine: its agent
+                // opens nowhere, and its history is still read (ADR 1417).
+                Err(ConversationError::EnvironmentNotConfigured) => {
+                    return self.read_unopened(&id, &caller).await;
+                }
+                Err(error) => return Err(error),
+            },
             ReadOpening::LiveOnly => match self.live_now(&id, &caller).await? {
                 Some(live) => live,
                 None => return self.read_unopened(&id, &caller).await,
@@ -3399,6 +3606,22 @@ impl ConversationService {
         let view = self.with_background_tasks(&id, view).await?;
         self.check_view_access(&id, &caller).await?;
         Ok((view, cursor))
+    }
+    /// Whether `id` has an opening that has ended, opened or failed: one a
+    /// read would not wait for.
+    /// Whether a send or change holds `id`'s selection lock now.
+    #[cfg(test)]
+    pub(crate) fn selection_held(&self, id: &ConversationId) -> bool {
+        self.inner.records.mode_changes().try_lock(id).is_none()
+    }
+
+    async fn opened(&self, id: &ConversationId) -> bool {
+        self.inner
+            .conversations
+            .lock()
+            .await
+            .get(id)
+            .is_none_or(|slot| slot.value.get().is_some())
     }
     /// The agent of `id` if one is live or opening (waited for), after the
     /// caller's access is checked; `None` when nothing has it open, or its
@@ -3812,21 +4035,6 @@ impl ConversationService {
         Ok((execution, message))
     }
 
-    /// Refuse a message linking files by path for a conversation that runs
-    /// where this machine's files are not its own (an SSH host): before
-    /// anything of it is recorded or sent, so the same request, corrected,
-    /// can be sent again. Images carry their bytes and are not refused here.
-    async fn refuse_linked_files_elsewhere(
-        &self,
-        id: &ConversationId,
-        links_files: bool,
-    ) -> Result<(), ConversationError> {
-        if links_files && !self.inner.environment.reads_this_machine(id).await? {
-            return Err(ConversationError::LinkedFileUnreachable);
-        }
-        Ok(())
-    }
-
     /// Admit one SDK-owned queued/steering input. Its completion outlives this call and its socket.
     pub async fn submit(
         &self,
@@ -3945,6 +4153,14 @@ impl ConversationService {
         let _ = self.inner.drive.set(drive);
     }
 
+    /// Bind what tells each conversation's view how its cloud machine is
+    /// being made ready; the same steps its machine's connector is given.
+    /// A second bind is ignored.
+    pub fn bind_setup_steps(&self, steps: Arc<super::SetupSteps>) {
+        steps.publish_to(self.inner.live_changes.clone());
+        let _ = self.inner.setup.set(steps);
+    }
+
     /// Bind the remembered permission rules. A second bind is ignored.
     /// Unbound, reviews are asked and no remember choice is offered.
     pub fn bind_permission_rules(&self, rules: Arc<dyn PermissionRules>) {
@@ -3953,6 +4169,15 @@ impl ConversationService {
 
     /// Bind the deletion inventory recorded after a tombstone commits. A
     /// second bind is ignored. Unbound, a delete still fences and finishes.
+    /// Send this service's telemetry through `telemetry`. A second bind is
+    /// ignored. Unbound, nothing is emitted.
+    pub fn bind_telemetry(&self, telemetry: nessa_telemetry::Telemetry) {
+        let _ = self.inner.telemetry.set(telemetry);
+    }
+    /// Where this service's telemetry goes: off until bound.
+    pub(crate) fn telemetry(&self) -> nessa_telemetry::Telemetry {
+        self.inner.telemetry.get().cloned().unwrap_or_default()
+    }
     pub fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
         let _ = self.inner.fence_capture.set(capture);
     }
@@ -4026,6 +4251,8 @@ impl ConversationService {
         // as this goes (row C11).
         let deadline = std::time::Instant::now() + self.inner.deletion_budgets.stop;
         let carried = Carried::default();
+        // Who answers for the turn's span between offers.
+        let hand_off = SpanHandOff::default();
         let (asked, outcome) = loop {
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),
@@ -4038,6 +4265,7 @@ impl ConversationService {
                 carried.clone(),
                 selection.clone(),
                 on_admission.clone(),
+                hand_off.clone(),
             );
             let outcome = tokio::spawn(submission).await;
             if !matches!(outcome, Ok(Err(Halt::Again(_)))) || std::time::Instant::now() >= deadline
@@ -4047,6 +4275,12 @@ impl ConversationService {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         };
         let asked = asked.load(Ordering::SeqCst);
+        hand_off.finish(
+            &self.telemetry(),
+            &id.to_string(),
+            &execution_id,
+            self.inner.clock.as_ref(),
+        );
         let failure = match outcome {
             Ok(Ok(receipt)) => return Ok(receipt),
             // Only before anything is asked: admission, and the resolve.
@@ -4088,6 +4322,7 @@ impl ConversationService {
             carried,
             None,
             None,
+            SpanHandOff::default(),
         )
     }
 
@@ -4104,6 +4339,7 @@ impl ConversationService {
         carried: Carried,
         selection: Option<Arc<SubmissionPermit>>,
         on_admission: Option<Arc<dyn AdmissionNotice>>,
+        hand_off: SpanHandOff,
     ) -> (
         Arc<AtomicBool>,
         impl Future<Output = Result<SubmissionReceipt, Halt>> + Send + 'static,
@@ -4132,14 +4368,12 @@ impl ConversationService {
             service.recover_model_change(&id, &caller).await?;
             service.refuse_pending_model_change(&id, &caller).await?;
             let actor = caller.actor()?;
+            let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
                 service.inner.limits.max_input_bytes,
                 &execution_id,
                 message,
             )?;
-            service
-                .refuse_linked_files_elsewhere(&id, !message.files().is_empty())
-                .await?;
             // A deferred restored conversation is fetched before a message
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
@@ -4147,6 +4381,13 @@ impl ConversationService {
             // An app's message is for a live opening, and opens none: one
             // ended by the desktop stopping the agent is refused below, not
             // opened again for it.
+            // An opening this message waits on is its own: the view says
+            // so, and a reply says how long the machine took.
+            let _sending = service
+                .inner
+                .setup
+                .get()
+                .map(|steps| steps.sending(&id, &execution_id));
             let (mut owner, mut live) = service
                 .resolve_opening(&id, &caller, !writer.is_app())
                 .await?;
@@ -4210,15 +4451,19 @@ impl ConversationService {
                     });
                 let (original, saved_initiation) = original.unzip();
                 let known = original.is_some();
+                // A submission the agent already has shares the span its
+                // first offer opened, and that turn is running: an earlier
+                // pass of this attempt that was offered again must not end
+                // it as refused.
+                if known {
+                    hand_off.taken_over();
+                }
                 // A thread its agent closed is open again for new work. A
                 // retry of a message the agent already has is not new work:
                 // the turn that closed the thread may be that very message.
                 if !known && owner.closing.load(Ordering::SeqCst) {
-                    let _change = owner.closing_changes.lock().await;
-                    if owner.closing.load(Ordering::SeqCst) {
-                        service.inner.metadata.open_thread(&id).await?;
-                        owner.closing.store(false, Ordering::SeqCst);
-                    }
+                    service.inner.metadata.open_thread(&id).await?;
+                    service.refresh_closing(&id, &owner).await?;
                 }
                 // Asked under the submission lock, which a desktop stop takes
                 // to mark the owner: an owner being stopped is handed no new
@@ -4411,6 +4656,75 @@ impl ConversationService {
                     .await
                     .map_err(|_| ConversationError::Audit)?;
             }
+            // Where this attempt came from is recorded before it is
+            // admitted, for the same reason as a naming above, and only for
+            // a submission the agent has not already seen: a retry the agent
+            // settles from what it saved was recorded when it was first sent.
+            // Read as `read_turn` will read the saved turn, so the record and
+            // a later read cannot disagree. A reading that fails is recorded
+            // as unread rather than refusing the message: the facts it would
+            // have been read from are recorded beside it, and an unread
+            // record is kept apart from a read one, so a retry that reads
+            // where an earlier attempt could not is no contradiction.
+            let origin = if known {
+                None
+            } else {
+                let origin = match service
+                    .submission_origin(
+                        &id,
+                        &execution_id,
+                        &writer.sender(),
+                        &caller.surface_id,
+                        initiation.initiator(),
+                    )
+                    .await
+                {
+                    Ok(origin) => Some(origin),
+                    Err(error) => {
+                        tracing::warn!(%id, ?error, "who sent the message could not be read");
+                        None
+                    }
+                };
+                service
+                    .inner
+                    .turn_origin_audit
+                    .record(ConversationTurnOriginAuditRecord {
+                        conversation_id: id.clone(),
+                        organization_id: caller.organization_id.clone(),
+                        execution_id: execution_id.clone(),
+                        request_id: caller.action_id.clone(),
+                        origin: origin.clone(),
+                        sent_from: sent_from.clone(),
+                        initiator_principal_id: caller.principal_id.clone(),
+                        initiator_surface_id: caller.surface_id.clone(),
+                        observed_at_ms: service.inner.clock.unix_milliseconds(),
+                    })
+                    .await
+                    .map_err(|_| ConversationError::Audit)?;
+                Some(origin)
+            };
+            // The turn's span starts once its origin is on record, and ends
+            // as refused unless the agent takes the turn (`Unadmitted`).
+            let mut unadmitted = origin.as_ref().map(|origin| {
+                let telemetry = service.telemetry();
+                let conversation = id.to_string();
+                telemetry.emit_with(|| {
+                    super::turn_telemetry::turn_submitted(
+                        &conversation,
+                        &execution_id,
+                        origin.as_ref(),
+                        sent_from.as_ref(),
+                        service.inner.clock.unix_milliseconds(),
+                    )
+                });
+                Unadmitted::opened(
+                    telemetry,
+                    conversation,
+                    execution_id.clone(),
+                    service.inner.clock.clone(),
+                    hand_off.clone(),
+                )
+            });
             // A saved request owns its admission budget after model changes.
             // The incoming message is replaced below so SDK recovery still
             // checks content, actor, initiation and operation conflicts.
@@ -4578,6 +4892,24 @@ impl ConversationService {
                     }));
                 }
             }
+            // The owner's new message is their answer to whatever the agent
+            // asked them (`ask_owner`), a tapped choice or not. Someone it is
+            // shared with, a continuation, or an external event sent for the
+            // owner does not answer it. Read before the agent has the
+            // message, so a question it asks after it is not taken for the
+            // one answered; taken down with the message's summary below.
+            // Auto-pick answers nothing here: it recorded its answer before
+            // it sent it (`auto_picks.rs`), so whatever is waiting now is
+            // newer, and the owner's.
+            let auto = caller.surface_id == AUTO_PICK_SURFACE;
+            // Held until the message's summary is written, below.
+            let _writing = (!auto && writer.is_person()).then(|| service.person_writing(&id));
+            let answered = match &origin {
+                Some(origin) if !auto && writer.is_person() => {
+                    service.waiting_ask_answered(&id, origin.as_ref()).await
+                }
+                _ => None,
+            };
             let delivery = match (mode, notes) {
                 (SubmissionMode::Queue, Some(candidates)) => live
                     .agent
@@ -4640,6 +4972,9 @@ impl ConversationService {
                     | ConversationError::Agent(AgentError::Closed))
             ) && !writer.is_app()
                 && !owner.stopping.load(Ordering::SeqCst);
+            if let Some(unadmitted) = unadmitted.take() {
+                unadmitted.answered(delivery.as_ref().map(|_| ()), again);
+            }
             if let (Err(error), Some(mut took)) = (&delivery, taken) {
                 if Reach::of_asked(error) == Reach::NotTaken {
                     took.handed_back();
@@ -4656,8 +4991,12 @@ impl ConversationService {
             // The agent has the message now, so the list says so — before the
             // turn's watcher can record its reply, which must land after it. A
             // retry of a message the agent already had says nothing new.
+            // The same write takes down the question the message answered:
+            // the list never shows the message and the question still up.
             if !known && !matches!(writer, Writer::Internal) {
-                service.summarize_message(&id, &message).await;
+                service
+                    .summarize_message(&id, &message, answered.as_deref())
+                    .await;
             }
             match delivery {
                 SubmissionDelivery::Queued(receipt) => {
@@ -4853,7 +5192,7 @@ impl ConversationService {
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok((
             ConversationList {
-                conversations: list_entries(&owned, &running, &channels),
+                conversations: list_entries(&owned, &running, &channels, reader),
                 complete,
             },
             head,
@@ -4916,7 +5255,7 @@ impl ConversationService {
         let running = self.running_ids(&owned).await;
         let channels = self.listed_channels(listed_ids(&owned)).await?;
         Ok(ConversationObservation {
-            conversations: list_entries(&owned, &running, &channels),
+            conversations: list_entries(&owned, &running, &channels, reader),
             complete,
             cursor: cursor.map(|cursor| ConversationObservationCursor {
                 incarnation: cursor.incarnation,
@@ -4926,6 +5265,75 @@ impl ConversationService {
             }),
         })
     }
+    /// Whether `caller` may list the catalogue `owner` holds. Cedar's
+    /// `owner.list` is the decision. This is the built-in catalogue that
+    /// holds the peer replicas.
+    pub fn admits_shared_list(
+        &self,
+        caller: &AuthContext,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> Result<bool, ConversationError> {
+        self.admits_shared(
+            caller,
+            AccessAction::List,
+            AccessResource::Catalogue {
+                organization,
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+        )
+    }
+
+    /// Whether `caller` may read a chat in `owner`'s catalogue. Cedar's
+    /// `owner.read` checks the built-in catalogue's owner, organization and
+    /// namespace for this replica.
+    pub fn admits_shared_read(
+        &self,
+        caller: &AuthContext,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> Result<bool, ConversationError> {
+        self.admits_shared(
+            caller,
+            AccessAction::Read,
+            AccessResource::Conversation {
+                organization,
+                owner,
+                app_namespace: &AppNamespace::DEFAULT,
+                deleted: false,
+                // A replica is not a local thread, so who created it is not
+                // what this read asks.
+                created_by: None,
+            },
+        )
+    }
+
+    fn admits_shared(
+        &self,
+        caller: &AuthContext,
+        action: AccessAction,
+        resource: AccessResource<'_>,
+    ) -> Result<bool, ConversationError> {
+        let ask = AccessAsk {
+            subject: AccessSubject::Person {
+                organization: caller.organization_id(),
+                principal: caller.principal_id(),
+                app_namespace: caller.app_namespace(),
+            },
+            action,
+            resource,
+            held: None,
+            request: Default::default(),
+            target: None,
+        };
+        match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { .. } => Ok(true),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Ok(false),
+        }
+    }
+
     /// The access policy, as every command's admission asks it.
     fn access(&self) -> OwnerAccess<'_> {
         OwnerAccess::new(self.inner.access_policy.as_ref())
@@ -5011,7 +5419,12 @@ impl ConversationService {
         running
     }
     /// Record in the conversation's summary that `message` was accepted.
-    async fn summarize_message(&self, id: &ConversationId, message: &UserMessage) {
+    async fn summarize_message(
+        &self,
+        id: &ConversationId,
+        message: &UserMessage,
+        answered: Option<&str>,
+    ) {
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
             .files()
@@ -5019,12 +5432,10 @@ impl ConversationService {
             .map(LinkedFile::name)
             .or_else(|| message.uploads().first().map(|file| file.name()));
         self.change_summary(id, |previous| {
-            Some(ConversationSummary::after_message(
-                previous,
-                message.text_str(),
-                first_file,
-                at_ms,
-            ))
+            Some(
+                ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
+                    .answering(answered, message.text_str(), false),
+            )
         })
         .await;
     }
@@ -5081,6 +5492,7 @@ impl ConversationService {
         let Some(next) = change(previous.as_ref()) else {
             return;
         };
+        let settled = next.settled().cloned();
         if let Err(error) = self.inner.summaries.record(id, next).await {
             tracing::warn!(
                 conversation_id = %id,
@@ -5088,6 +5500,11 @@ impl ConversationService {
                 "conversation summary could not be written; the list shows the last one"
             );
             return;
+        }
+        if let Some(settled) = settled {
+            self.inner
+                .decision_traces
+                .settled(&self.telemetry(), id, &settled);
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);
@@ -5157,12 +5574,31 @@ impl ConversationService {
         key: String,
         choices: Option<Vec<QuestionChoiceInput>>,
     ) -> Result<(), ConversationError> {
+        let actor = caller.actor()?;
+        self.answer_question_as(id, caller, actor, execution, question, key, choices)
+            .await
+    }
+
+    /// [`Self::answer_question`] opening the conversation as `access` and
+    /// recording `actor`. A granted peer is not the owner. The answer is the
+    /// peer's.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn answer_question_as(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        actor: nessa_sdk::application::agent_execution::permissions::ActionContext,
+        execution: String,
+        question: String,
+        key: String,
+        choices: Option<Vec<QuestionChoiceInput>>,
+    ) -> Result<(), ConversationError> {
         let service = self.clone();
+        let caller = access;
         supervised(async move {
             let _admission = service.admit().await?;
             // Kept, not merely checked: who answered is the one fact an audit of
             // an explicit answer exists to record.
-            let actor = caller.actor()?;
             let execution_id =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let question_id =
@@ -5211,10 +5647,39 @@ impl ConversationService {
         option: String,
         permission_caller: PermissionCaller,
     ) -> Result<(), ConversationError> {
+        let actor = caller.actor()?;
+        self.answer_as(
+            id,
+            caller,
+            actor,
+            execution,
+            permission,
+            review,
+            option,
+            permission_caller,
+        )
+        .await
+    }
+
+    /// [`Self::answer`] opening the conversation as `access` and recording
+    /// `actor`. A granted peer's approval stays that peer's decision.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn answer_as(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        actor: nessa_sdk::application::agent_execution::permissions::ActionContext,
+        execution: String,
+        permission: String,
+        review: String,
+        option: String,
+        permission_caller: PermissionCaller,
+    ) -> Result<(), ConversationError> {
         let service = self.clone();
+        let caller = access;
+        let answered_by = answerer_of(&actor)?;
         supervised(async move {
             let _admission = service.admit().await?;
-            let actor = caller.actor()?;
             let execution_id =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let permission_id =
@@ -5235,13 +5700,10 @@ impl ConversationService {
             }
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             // An app's review first: it is the gateway's own, not the agent's.
-            match live.app_reviews.answer(
-                &execution,
-                &permission,
-                &review,
-                &option,
-                answerer(&caller),
-            ) {
+            match live
+                .app_reviews
+                .answer(&execution, &permission, &review, &option, answered_by)
+            {
                 ReviewAnswer::Ended => return Ok(()),
                 ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),
                 ReviewAnswer::NotAnAppReview => {}
@@ -5361,13 +5823,32 @@ impl ConversationService {
         review: String,
         reason: String,
     ) -> Result<(), ConversationError> {
+        let actor = caller.actor()?;
+        self.cancel_permission_as(id, caller, actor, execution, permission, review, reason)
+            .await
+    }
+
+    /// [`Self::cancel_permission`] opening the conversation as `access` and
+    /// recording `actor`. A granted peer's cancellation stays that peer's.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn cancel_permission_as(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        actor: nessa_sdk::application::agent_execution::permissions::ActionContext,
+        execution: String,
+        permission: String,
+        review: String,
+        reason: String,
+    ) -> Result<(), ConversationError> {
         let service = self.clone();
+        let caller = access;
+        let answered_by = answerer_of(&actor)?;
         supervised(async move {
             let _admission = service.admit().await?;
             if reason.len() > 1024 {
                 return Err(ConversationError::InvalidInput);
             }
-            let actor = caller.actor()?;
             let reason = CustomPermissionCancellationReason::new("gateway_request", reason)
                 .map_err(|_| ConversationError::InvalidInput)?;
             let execution_id =
@@ -5377,7 +5858,7 @@ impl ConversationService {
             let live = service.resolve_holding_reviews(&id, &caller).await?;
             match live
                 .app_reviews
-                .cancel(&execution, &permission, &review, answerer(&caller))
+                .cancel(&execution, &permission, &review, answered_by)
             {
                 ReviewAnswer::Ended => return Ok(()),
                 ReviewAnswer::Stale => return Err(AgentError::StalePermission.into()),
@@ -6227,6 +6708,11 @@ impl ConversationService {
             if let Err(error) = self.inner.summaries.erase(&id).await {
                 failures.summary = Some(error);
             }
+            self.inner.decision_traces.erased(
+                &self.telemetry(),
+                &id,
+                self.inner.clock.unix_milliseconds(),
+            );
             // Where it ran goes with its history; failing to forget it is
             // the summary's kind of failure, retried with the erasure.
             if let Err(error) = self.inner.environment.erase(&id).await {
@@ -6416,16 +6902,15 @@ impl ConversationService {
         record: &Conversation,
         session: ExecutionSessionId,
     ) -> Result<ProviderSessionErasure, AskFailure> {
-        // A conversation placed on a host kept its harness's session there,
-        // which no handler on this machine can reach: said as no handler,
-        // never asked of a local binding.
+        // A conversation an earlier build placed on another machine kept its
+        // harness's session there, which no handler on this machine can
+        // reach: said as no handler, never asked of a local binding.
         if self
             .inner
             .environment
-            .placement(record.id())
+            .elsewhere(record.id())
             .await
             .map_err(AskFailure::Failed)?
-            .is_remote()
         {
             return Ok(ProviderSessionErasure::NoHandler);
         }
@@ -7178,9 +7663,6 @@ impl ConversationService {
                             if on_confirm != ConfirmedClose::HoldSlot {
                                 self.release_slot(id, &slot).await;
                             }
-                            if let Some(rest) = super::rest_cause(cause) {
-                                self.rest_workspace(id, rest);
-                            }
                         }
                         closed
                     }
@@ -7204,15 +7686,6 @@ impl ConversationService {
             }
             ready.await;
         }
-    }
-
-    /// Stop `id`'s VM, keeping its disk, on a task of its own, once its
-    /// agent has stopped: nothing for a conversation that has none, nor
-    /// while anything still uses it. The next message resumes it.
-    fn rest_workspace(&self, id: &ConversationId, cause: RestCause) {
-        let service = self.clone();
-        let id = id.clone();
-        tokio::spawn(async move { service.inner.environment.rest(&id, cause).await });
     }
 
     /// Close `live`'s agent under its lease for `cause`, on a task of its
@@ -7407,6 +7880,15 @@ fn initiator_of(actor: &ActionContext) -> McpAppInitiator {
 }
 
 /// Who answered an app's review: the caller of `conversation.answer`.
+fn answerer_of(actor: &ActionContext) -> Result<ReviewAnswerer, ConversationError> {
+    Ok(ReviewAnswerer {
+        principal_id: PrincipalId::new(actor.principal_id())
+            .map_err(|_| ConversationError::InvalidInput)?,
+        surface_id: actor.surface_id().to_owned(),
+        request_id: actor.request_id().to_owned(),
+    })
+}
+
 fn answerer(caller: &ConversationCaller) -> ReviewAnswerer {
     ReviewAnswerer {
         principal_id: caller.principal_id.clone(),
@@ -7722,7 +8204,12 @@ fn list_entries(
     owned: &[ListedConversation],
     running: &HashSet<ConversationId>,
     channels: &HashMap<ConversationId, crate::domain::ChannelId>,
+    reader: &Reader,
 ) -> Vec<ConversationListEntry> {
+    // An agent asks its owner: a device a conversation is shared with sees
+    // the conversation, not the question
+    // (`a_shared_reader_neither_sees_nor_answers_the_owners_ask`).
+    let owners = !matches!(reader, Reader::PairedDevice { .. });
     owned
         .iter()
         .map(|listed| ConversationListEntry {
@@ -7742,6 +8229,7 @@ fn list_entries(
             channel_id: channels
                 .get(listed.conversation.id())
                 .map(|channel| channel.as_str().to_owned()),
+            ask: owners.then(|| listed.summary.ask().cloned()).flatten(),
         })
         .collect()
 }
@@ -7881,22 +8369,15 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
     })
 }
 
-mod artifact_fetch;
-pub use artifact_fetch::{
-    FetchAnswer, FetchCall, FetchCallRefusal, FETCH_BUSY_BACKOFF, FETCH_READS,
-};
-mod artifact_publish;
-pub use artifact_publish::{PublishAnswer, PublishCall, PublishCallRefusal};
-mod environment_tools;
+mod activity;
 mod event_read;
 mod handoffs;
 mod notes;
 mod parking;
+mod raised_access;
 use parking::ParkWhen;
 mod resumption;
-pub use environment_tools::{
-    CommandAnswer, CommandCall, CommandCallError, EnvironmentListing, EnvironmentLoad, HERE,
-};
+pub use activity::GatewayActivity;
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,

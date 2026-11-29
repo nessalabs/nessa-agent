@@ -1,5 +1,5 @@
 //! Validated connection values and durable allocation facts. No IO or clocks.
-use super::{AdmissionRejection, EnvironmentIdentity};
+use super::{AdmissionRejection, Admitted, Agent37Account, Agent37Connection};
 use nessa_vault::domain::Secret;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,13 +64,56 @@ impl VmSpec {
     /// admitted with, whatever the saved connection says now.
     pub fn of_receipt(
         image: String,
-        admission: &EnvironmentIdentity,
+        admission: &Admitted,
         auto_stop: crate::domain::VmLifetime,
     ) -> Self {
         Self {
             image,
-            environment: admission.name().into(),
+            environment: admission.environment().into(),
             auto_stop,
+        }
+    }
+}
+
+pub use crate::domain::Cloud;
+
+/// Who Nessa is on the cloud a connection names.
+#[derive(Clone)]
+pub enum CloudAccount {
+    Boat(BoatAccount),
+    Agent37(Agent37Account),
+}
+
+/// A saved cloud connection: its account, and what new VMs are made from.
+#[derive(Clone)]
+pub enum CloudConnection {
+    Boat(BoatConnection),
+    Agent37(Agent37Connection),
+}
+impl CloudConnection {
+    pub fn cloud(&self) -> Cloud {
+        match self {
+            Self::Boat(_) => Cloud::Boat,
+            Self::Agent37(_) => Cloud::Agent37,
+        }
+    }
+    pub fn account(&self) -> CloudAccount {
+        match self {
+            Self::Boat(connection) => CloudAccount::Boat(connection.account.clone()),
+            Self::Agent37(connection) => CloudAccount::Agent37(connection.account.clone()),
+        }
+    }
+    /// The spec a new VM is made with. On Boat, `pinned` (the image this
+    /// build pins) or else the saved image, in the saved environment; on
+    /// Agent37, the saved template release, which is its own pin.
+    pub fn new_vm(&self, pinned: Option<&str>, auto_stop: crate::domain::VmLifetime) -> VmSpec {
+        match self {
+            Self::Boat(connection) => connection.new_vm(pinned, auto_stop),
+            Self::Agent37(connection) => VmSpec {
+                image: connection.template.clone(),
+                environment: connection.template.clone(),
+                auto_stop,
+            },
         }
     }
 }
@@ -82,6 +125,48 @@ pub struct BoatConnection {
     pub account: BoatAccount,
     pub environment: String,
     pub image: String,
+    /// Present when the account came from Sign in with Boat: what renews
+    /// `account`'s token, which then lasts only until `expires_at_ms`.
+    /// Absent for a pasted API token, which does not expire.
+    pub grant: Option<BoatGrant>,
+}
+
+/// What Sign in with Boat left: the refresh token that renews the access
+/// token, when that access token stops working, and whose account it is.
+/// Boat rotates the refresh token on every renewal, so only the newest one
+/// ever works.
+#[derive(Clone)]
+pub struct BoatGrant {
+    pub refresh: Secret,
+    /// Wall-clock milliseconds since the Unix epoch.
+    pub expires_at_ms: u64,
+    /// The Boat login the person signed in as, shown in Settings.
+    pub login: String,
+}
+impl BoatGrant {
+    pub fn new(refresh: String, expires_at_ms: u64, login: String) -> Result<Self, Failure> {
+        if !token_shaped(&refresh)
+            || login.is_empty()
+            || login.len() > 256
+            || login.chars().any(char::is_control)
+        {
+            return Err(Failure::InvalidInput);
+        }
+        Ok(Self {
+            refresh: Secret::new(refresh.into_bytes()),
+            expires_at_ms,
+            login,
+        })
+    }
+    /// Whether the access token is past, or within `margin_ms` of, its end.
+    pub fn due(&self, now_ms: u64, margin_ms: u64) -> bool {
+        now_ms.saturating_add(margin_ms) >= self.expires_at_ms
+    }
+}
+
+/// A token Boat could have issued: 1 to 4096 characters, no whitespace.
+fn token_shaped(token: &str) -> bool {
+    !token.is_empty() && token.chars().count() <= 4096 && !token.chars().any(char::is_whitespace)
 }
 impl BoatConnection {
     pub fn new(token: String, environment: String, image: String) -> Result<Self, Failure> {
@@ -92,12 +177,7 @@ impl BoatConnection {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         };
-        if token.is_empty()
-            || token.chars().count() > 4096
-            || token.chars().any(char::is_whitespace)
-            || !name(&environment)
-            || !name(&image)
-        {
+        if !token_shaped(&token) || !name(&environment) || !name(&image) {
             return Err(Failure::InvalidInput);
         }
         Ok(Self {
@@ -106,7 +186,14 @@ impl BoatConnection {
             },
             environment,
             image,
+            grant: None,
         })
+    }
+    /// The same connection, renewed by `grant`: its token is an access
+    /// token Sign in with Boat issued.
+    pub fn with_grant(mut self, grant: BoatGrant) -> Self {
+        self.grant = Some(grant);
+        self
     }
     /// The spec a new VM is made with: this connection's environment, and
     /// `pinned` (the image this build pins) or else the image saved here.
@@ -159,14 +246,14 @@ pub enum Assignment {
         thread: String,
         vm: String,
         image: String,
-        admission: EnvironmentIdentity,
+        admission: Admitted,
     },
     /// No authority may ever be granted after a recorded admission refusal.
     Refused {
         thread: String,
         vm: String,
         image: String,
-        admission: EnvironmentIdentity,
+        admission: Admitted,
         rejection: AdmissionRejection,
         disposition: RefusalDisposition,
     },

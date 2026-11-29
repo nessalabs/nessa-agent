@@ -10,7 +10,12 @@ description = "The Nessa gateway's request path: sockets, product routes, admiss
 # Lets nessa-server's tests use the gateway fixtures these tests use.
 test-support = [
     "nessa-conversation/test-support",
+    "nessa-device-pairing/test-support",
 ]
+# Terminals (docs/design/terminals.md): pty-runtime sessions read through
+# Ghostty's terminal model. Needs the pinned Ghostty library built first
+# (scripts/terminal/ghostty.sh), named by PTY_RUNTIME_GHOSTTY_SOURCE.
+terminals = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
 # Sets the in-memory credential store in a saved Codex key's home config by
@@ -24,7 +29,6 @@ nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
-nessa-env-serve = { path = "../nessa-env-serve" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
 base64 = "0.22"
@@ -41,6 +45,8 @@ nessa-sdk = { path = "../nessa-sdk" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
+nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
+nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 zeroize = "=1.9.0"
 keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
@@ -87,11 +93,12 @@ async-trait = "0.1"
 # implementation rather than two.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
+hex = "0.4"
 # A resolved Windows path without the `\\?\` prefix, so a channel's folder is
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
 # The tool policy's evaluator (conversation/infrastructure/tool_policy/cedar),
-# the same pinned build nessa-auth, nessa-env-serve and nessa-backup embed.
+# the same pinned build nessa-auth and nessa-backup embed.
 cedar-policy = { version = "=4.12.0", default-features = false }
 # Keying each MCP server's configuration digest with a per-process secret,
 # so a stand-in's arguments say nothing about its variables' values.
@@ -114,7 +121,9 @@ jsonschema = { version = "0.60.2", default-features = false }
 dbus-secret-service = { version = "=4.1.0", default-features = false, features = ["crypto-rust", "vendored"] }
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "7501f6b2fda1212fa118698f1bbd599a28459eea" }
+pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, default-features = false, features = ["ghostty"] }
+pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, features = ["ghostty"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "89fec09eb27786d67fe71380f64c1070df4cf096" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their
@@ -149,7 +158,6 @@ nessa-device-client = { path = "../nessa-device-client" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
-nessa-env-serve = { path = "../nessa-env-serve", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
 # Plants an unmarked session record. A production build of this crate does not
 # enable it.

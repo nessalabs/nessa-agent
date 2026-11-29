@@ -1,19 +1,14 @@
 //! Agents that sit idle with nobody watching are stopped, and their
 //! conversations stay open (issue #998, `docs/design/agent-parking.md`).
-//! One in a cloud workspace of its own is stopped once idle for
-//! `workspace_idle`, watched or not, unless a background command of it still
-//! runs; its VM then stops too, keeping its disk, and the next message
-//! resumes both.
 //!
 //! ```text
 //! every few seconds, for each live conversation:
 //!   busy, or an app call waiting ──▶ touched now
-//!   in a cloud workspace: a background command running ──▶ touched now
-//!   elsewhere: followed ──▶ touched now
-//!   untouched for its limit (workspace_idle, or park_after) ──▶ take the submission lock
+//!   followed ──▶ touched now
+//!   untouched for park_after ──▶ take the submission lock
 //!     ──▶ the same checks again ──▶ suspend (lease ends idle) ──▶ slot released
-//!     ──▶ in a cloud workspace: its connection let go, its VM stopped
-//! the next message ──▶ opens the conversation (resuming its VM) ──▶ session/resume
+//!   its agent closed its thread ──▶ parked once idle, watched or not
+//! the next message ──▶ opens the conversation ──▶ session/resume
 //! an opening past the bound on live agents ──▶ the parkable one touched
 //!   longest ago is parked now (`make_room`)
 //! ```
@@ -30,6 +25,7 @@ use nessa_sdk::application::agent_execution::{
     agents::AttachmentPhase, permissions::ActionContext,
 };
 use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
+use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
@@ -71,26 +67,81 @@ impl ConversationService {
         if !live.agent.operation_capabilities().session_resume() {
             return Err(ConversationError::AgentUnsupported);
         }
-        // The conversation's, kept before this agent is marked: an opening
-        // after it is parked, or after a restart, reads it and is parked
-        // again until a new message opens the thread.
-        // With a new message's opening of the thread, one at a time: the
-        // store and the mark always say the same.
-        let _change = slot.closing_changes.lock().await;
-        self.inner.metadata.close_thread(id).await?;
-        slot.closing.store(true, Ordering::SeqCst);
+        self.mark_closed(id).await?;
         tracing::info!(conversation_id = %id, "the agent closed its thread; it stops once its turn ends");
         Ok(())
     }
 
+    /// Write `id`'s close to the store, then refresh any open slot's copy
+    /// of it. The store is the close's one authority; see [`Slot::closing`].
+    async fn mark_closed(&self, id: &ConversationId) -> Result<(), ConversationError> {
+        self.inner.metadata.close_thread(id).await?;
+        let opened = self.inner.conversations.lock().await.get(id).cloned();
+        match opened {
+            Some(slot) => self.refresh_closing(id, &slot).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Copy `id`'s close mark, as the store now says, into `slot` (the
+    /// contract on [`Slot::closing`]).
+    pub(super) async fn refresh_closing(
+        &self,
+        id: &ConversationId,
+        slot: &Slot,
+    ) -> Result<(), ConversationError> {
+        let _change = slot.closing_changes.lock().await;
+        let closed = self.inner.metadata.thread_closed(id).await?;
+        slot.closing.store(closed, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// The thread whose agent created `child` with `create_thread`, if one
+    /// did. The SDK's ownership record of the spawn is the one place that
+    /// says so; it keeps closed history, so a child that already ended still
+    /// names it. A fact for the access policy, which decides who may close
+    /// `child` (`conversation.close_created`).
+    pub fn thread_creator(&self, child: &ConversationId) -> Option<String> {
+        let ownership = self.inner.ownership.get()?;
+        let session = SessionId::new(child.to_string()).ok()?;
+        ownership
+            .coordinator
+            .child_lifetime_for_session(&session)
+            .and_then(|lifetime| ownership.coordinator.spawn_binding_for_lifetime(&lifetime))
+            .map(|binding| binding.parent_session.as_str().to_owned())
+    }
+
+    /// `parent` closes `child`, a thread the access policy admitted it to
+    /// close (`close_thread` with a `threadId`). The same close as the
+    /// child's own: open now, it stops once its turn ends; not open now, the
+    /// mark alone keeps whatever opens it before a new message parked.
+    ///
+    /// # Errors
+    /// [`ConversationError::AgentUnsupported`] when it is open on an agent
+    /// that cannot resume its session, so it is never parked.
+    pub async fn close_created_thread(
+        &self,
+        parent: &ConversationId,
+        child: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let opened = self.inner.conversations.lock().await.get(child).cloned();
+        if let Some(live) = opened.as_ref().and_then(|slot| settled(slot)) {
+            if !live.agent.operation_capabilities().session_resume() {
+                return Err(ConversationError::AgentUnsupported);
+            }
+        }
+        self.mark_closed(child).await?;
+        tracing::info!(conversation_id = %child, parent = %parent, "a thread was closed by the thread that created it");
+        Ok(())
+    }
+
     /// Park idle agents until the gateway retires: those nobody watches
-    /// after `park_after`, when it is set, and those in a cloud workspace
-    /// after `workspace_idle`, and those whose agent closed its thread at
-    /// once. Started once by composition.
+    /// after `park_after`, when it is set, and those whose agent closed its
+    /// thread at once. Started once by composition.
     pub async fn run_parking(&self) {
         let park_after = self.inner.limits.park_after;
-        let shortest = park_after.map_or(self.inner.limits.workspace_idle, |park_after| {
-            park_after.min(self.inner.limits.workspace_idle)
+        let shortest = park_after.map_or(MOST_BETWEEN_SWEEPS, |park_after| {
+            park_after.min(MOST_BETWEEN_SWEEPS)
         });
         let between = (shortest / 4).clamp(Duration::from_millis(100), MOST_BETWEEN_SWEEPS);
         loop {
@@ -106,8 +157,7 @@ impl ConversationService {
     }
 
     /// One look at every live conversation, parking those nobody watches
-    /// that sat untouched for `park_after`, and those in a cloud workspace
-    /// for `workspace_idle`. Returns how many it parked.
+    /// that sat untouched for `park_after`. Returns how many it parked.
     #[cfg(test)]
     pub(super) async fn park_idle(&self, park_after: Duration) -> usize {
         self.sweep(Some(park_after)).await
@@ -153,10 +203,10 @@ impl ConversationService {
     /// `park_after`. An agent that is attached, able to resume its provider
     /// session, idle and with no app call waiting on a review may be parked;
     /// one that cannot resume would lose its session's context, and a
-    /// permission review or a question belongs to a running turn. In a cloud
-    /// workspace of its own it waits `workspace_idle`, watched or not, while
-    /// no background command of it runs; elsewhere it waits `park_after`
-    /// while nobody follows it.
+    /// permission review or a question belongs to a running turn. One whose
+    /// agent closed its thread waits for nothing, watched or not, while no
+    /// background command of it runs. Otherwise
+    /// it waits `park_after` while nobody follows it.
     async fn idle_limit(
         &self,
         id: &ConversationId,
@@ -174,15 +224,12 @@ impl ConversationService {
             .background_tasks
             .get()
             .is_some_and(|tasks| tasks.running_for(id));
-        let closing = slot.closing.load(Ordering::SeqCst);
-        if closing || self.inner.environment.in_workspace(id).await {
+        if slot.closing.load(Ordering::SeqCst) {
+            // Its agent closed its thread: parked now that it is idle.
             return if running {
                 Idle::InUse
-            } else if closing {
-                // Its agent closed its thread: parked now that it is idle.
-                Idle::After(Duration::ZERO)
             } else {
-                Idle::After(self.inner.limits.workspace_idle)
+                Idle::After(Duration::ZERO)
             };
         }
         if self.inner.live_changes.followed(id) {

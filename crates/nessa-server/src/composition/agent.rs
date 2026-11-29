@@ -119,6 +119,20 @@ pub(super) struct AgentsConfig {
     #[serde(skip)]
     #[cfg_attr(not(unix), allow(dead_code))]
     pub channel_instructions: Option<String>,
+    /// How the agent writes to the person (`ReplyStyle::instructions`), the
+    /// style its conversation was started with, after the channel's text;
+    /// `None` adds nothing. Set only on the copy of this configuration one
+    /// conversation's agent is built from. Never configured.
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub reply_style: Option<String>,
+    /// The role's job (`StyleRole::job`, a coordinator's), pinned when its
+    /// conversation was started, told after the channel's text and before the
+    /// style; `None` adds nothing. Set only on the copy of this configuration
+    /// one conversation's agent is built from. Never configured.
+    #[serde(skip)]
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub role_job: Option<String>,
     /// When an unanswered review settles (ADR 141): a read inside the
     /// workspace is allowed after eight seconds, and any other review is
     /// denied after `agents.reviewWaitSeconds`, [`REVIEW_WAIT`] when left out.
@@ -703,6 +717,7 @@ fn narrower(held: &ImageInputLimits, other: &ImageInputLimits) -> Option<ImageIn
 /// is why the agents left out come back in two groups rather than one. See
 /// [`ConfiguredAgents::unavailable`].
 #[cfg(unix)]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn providers(
     config: &AgentsConfig,
     directory: &Path,
@@ -710,6 +725,8 @@ pub(super) fn providers(
     images: Arc<dyn UserImageSource>,
     credentials: Arc<dyn AgentCredentialSource>,
     deferred: &HashSet<AgentId>,
+    telemetry: nessa_telemetry::Telemetry,
+    agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
 ) -> Result<ConfiguredAgents, RunError> {
     let configured: HashSet<_> = config
         .agents()
@@ -745,6 +762,8 @@ pub(super) fn providers(
         native_hooks: native_hooks.clone(),
         permission_rules: permission_memory.clone(),
         review_notices: permission_memory.clone(),
+        telemetry,
+        agent_clock,
     };
     for (agent, runtime) in config.agents() {
         if agent == AgentId::Opencode || deferred.contains(&agent) {
@@ -1004,6 +1023,13 @@ pub(super) struct ProviderDependencies {
         Arc<dyn nessa_sdk::application::agent_execution::permissions::PermissionRules>,
     pub(super) review_notices:
         Arc<dyn nessa_sdk::application::agent_execution::permissions::ReviewNotices>,
+    /// Where each agent's written execution audit is also told as turn spans.
+    pub(super) telemetry: nessa_telemetry::Telemetry,
+    /// The one clock every agent binding measures on. One, not one per
+    /// binding: a model change hands the new binding the old one's trace
+    /// store, whose telemetry exporter turns span times into wall time with
+    /// the clock it was installed with, so every binding must share it.
+    pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
 }
 
 /// Claude and Codex keep the composed rules. OpenCode is given none, so it
@@ -1037,7 +1063,9 @@ pub(super) mod build {
     use crate::agents::application::NativeHooksAgent;
     use crate::conversation::{
         application::ProviderSessionEraser,
-        infrastructure::{BindingSessionEraser, DurableExecutionAudit},
+        infrastructure::{
+            BindingSessionEraser, DurableExecutionAudit, GenAiTelemetry, ObservedExecutionAudit,
+        },
     };
     use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
     use nessa_sdk::domain::agent_execution::leases::SandboxProfiles;
@@ -1158,7 +1186,7 @@ pub(super) mod build {
     ///
     /// The same text for either agent: it describes what Nessa is and how its
     /// tools are reached, and none of that changes with the harness underneath.
-    fn system_prompt(config: &AgentsConfig) -> Result<SystemPrompt, RunError> {
+    pub(super) fn system_prompt(config: &AgentsConfig) -> Result<SystemPrompt, RunError> {
         let builder = SystemPromptBuilder::new()
             .text(
                 PromptSource::new(PromptSourceKind::Core, "nessa/gateway")
@@ -1170,6 +1198,22 @@ pub(super) mod build {
                 PromptSource::new(PromptSourceKind::User, "nessa/channel")
                     .map_err(|e| RunError::Agent(e.to_string()))?,
                 format!("\n\n{channel}"),
+            ),
+            None => builder,
+        };
+        let builder = match &config.role_job {
+            Some(job) => builder.text(
+                PromptSource::new(PromptSourceKind::User, "nessa/role")
+                    .map_err(|e| RunError::Agent(e.to_string()))?,
+                format!("\n\n{job}"),
+            ),
+            None => builder,
+        };
+        let builder = match &config.reply_style {
+            Some(style) => builder.text(
+                PromptSource::new(PromptSourceKind::User, "nessa/reply-style")
+                    .map_err(|e| RunError::Agent(e.to_string()))?,
+                format!("\n\n{style}"),
             ),
             None => builder,
         };
@@ -1340,13 +1384,19 @@ pub(super) mod build {
             None => TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
                 .map_err(|e| RunError::Agent(e.to_string()))?,
         };
-        let audit = Arc::new(
-            DurableExecutionAudit::new(
-                dependencies.directory.join("audit"),
-                dependencies.clock.clone(),
-            )
-            .map_err(invalid)?,
-        );
+        // Each record written is then told as the turn's span
+        // (`ObservedExecutionAudit`); with telemetry off it is the audit alone.
+        let audit = Arc::new(ObservedExecutionAudit::new(
+            Arc::new(
+                DurableExecutionAudit::new(
+                    dependencies.directory.join("audit"),
+                    dependencies.clock.clone(),
+                )
+                .map_err(invalid)?,
+            ),
+            dependencies.telemetry.clone(),
+            dependencies.clock.clone(),
+        ));
         let published_workspace = workspace.to_str().map(str::to_owned);
         let mut acp = launch_configuration(
             config,
@@ -1359,6 +1409,9 @@ pub(super) mod build {
         let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;
+        // Shared by every binding, so the trace store a model change hands
+        // over keeps measuring on the clock its exporter converts with.
+        acp.clock = dependencies.agent_clock.clone();
         let prompt = system_prompt(config)?;
         let failed = |e: AgentError| RunError::Agent(format!("{}: {e}", agent.name()));
         // One entry per agent: its provider, and the same binding as the way
@@ -1422,6 +1475,21 @@ pub(super) mod build {
                 )
             }
         };
+        // The SDK's tool and model spans, told inside each turn's span. With
+        // telemetry off the store keeps them for views only. A store that
+        // captures content is never forwarded: a captured tool title can be
+        // built from the model's arguments, and it names the span.
+        if dependencies.telemetry.is_on() {
+            if let Some(traces) = provider
+                .traces()
+                .filter(|traces| !traces.capture().enabled())
+            {
+                traces.set_exporter(Arc::new(GenAiTelemetry::new(
+                    dependencies.telemetry.clone(),
+                    dependencies.agent_clock.clone(),
+                )));
+            }
+        }
         Ok(ProviderComposition {
             workspace: published_workspace,
             provider,

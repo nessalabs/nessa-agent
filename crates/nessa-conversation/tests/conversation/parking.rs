@@ -8,9 +8,8 @@ use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
     access_policy, claude_erasers, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
-    RecordingFileLinkAudit, DELETION_BUDGETS,
+    RecordingFileLinkAudit, RecordingTurnOriginAudit, DELETION_BUDGETS,
 };
-use crate::domain::Place;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::view::{
     ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
@@ -21,10 +20,6 @@ use nessa_sdk::application::agent_execution::sessions::{
 };
 use nessa_sdk::domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
-#[cfg(unix)]
-use std::collections::BTreeMap;
-#[cfg(unix)]
-use std::path::Path;
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
@@ -190,29 +185,6 @@ impl Fixture {
         Self::build_with_save_gate(park_after, images, live, None).await
     }
 
-    /// A conversation in a cloud workspace of its own, whose VM `rested`
-    /// records each rest of, parked once idle for [`LIMIT`] and here never
-    /// otherwise.
-    #[cfg(unix)]
-    async fn in_workspace(rested: Arc<RestedWorkspaces>, placements: &Path) -> Self {
-        let placements = Arc::new(crate::infrastructure::FilePlaces::new(placements).unwrap());
-        let environment = Environments::new(
-            crate::infrastructure::in_process_environment(),
-            BTreeMap::new(),
-            placements,
-        )
-        .with_workspaces(rested);
-        Self::build_in(
-            None,
-            false,
-            ConversationLimits::default().max_conversations,
-            None,
-            environment,
-            Some(Place::CloudVm),
-        )
-        .await
-    }
-
     async fn build_with_save_gate(
         park_after: Option<Duration>,
         images: bool,
@@ -225,7 +197,6 @@ impl Fixture {
             live,
             save_gate,
             crate::infrastructure::in_process_environment().into(),
-            None,
         )
         .await
     }
@@ -236,7 +207,6 @@ impl Fixture {
         live: usize,
         save_gate: Option<Arc<CompletionSaveGate>>,
         environment: Environments,
-        placed: Option<Place>,
     ) -> Self {
         let provider = Arc::new(ProviderFactory::default());
         provider.session_resume.store(true, Ordering::SeqCst);
@@ -263,6 +233,7 @@ impl Fixture {
                 mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
                 attachments: images.then(|| Arc::new(MemoryAttachments::default()) as Arc<_>),
                 summaries: summaries.clone(),
                 listing: Arc::new(MemoryListing {
@@ -277,12 +248,10 @@ impl Fixture {
                 ),
                 clock: clock.clone(),
                 environment,
-                tool_config: Default::default(),
             },
             ConversationLimits {
                 park_after,
                 max_conversations: live,
-                workspace_idle: LIMIT,
                 ..ConversationLimits::default()
             },
             None,
@@ -293,10 +262,7 @@ impl Fixture {
             .create(
                 id.clone(),
                 caller("create"),
-                crate::application::RequestedConversation {
-                    environment: placed.and_then(|place| place.remote_name()),
-                    ..Default::default()
-                },
+                crate::application::RequestedConversation::default(),
             )
             .await
             .unwrap();
@@ -575,72 +541,6 @@ async fn a_followed_conversation_is_not_parked() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Cloud workspaces that run every conversation here, recording each rest.
-#[cfg(unix)]
-#[derive(Default)]
-struct RestedWorkspaces {
-    rested: StdMutex<Vec<(ConversationId, crate::domain::RestCause)>>,
-}
-#[cfg(unix)]
-impl crate::application::ThreadEnvironments for RestedWorkspaces {
-    fn environment(
-        &self,
-        _: &ConversationId,
-    ) -> Result<Arc<dyn crate::application::Environment>, ConversationError> {
-        Ok(crate::infrastructure::in_process_environment())
-    }
-    fn available(&self) -> crate::application::EnvironmentFuture<'_, bool> {
-        Box::pin(async { true })
-    }
-    fn rest<'a>(
-        &'a self,
-        conversation: &'a ConversationId,
-        cause: crate::domain::RestCause,
-    ) -> crate::application::EnvironmentFuture<'a, bool> {
-        self.rested
-            .lock()
-            .unwrap()
-            .push((conversation.clone(), cause));
-        Box::pin(async { true })
-    }
-}
-
-/// In a cloud workspace of its own, a window showing the conversation does
-/// not keep its agent: once idle for the workspace's limit it is parked and
-/// its VM stopped, and the next message opens it again.
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_workspace_conversation_rests_its_vm_once_idle_even_when_followed() {
-    let placements = tempfile::tempdir().unwrap();
-    let rested = Arc::new(RestedWorkspaces::default());
-    let fixture = Fixture::in_workspace(rested.clone(), placements.path()).await;
-    let follower = fixture.service.live_changes(&fixture.id);
-    fixture.turn("first").await;
-    fixture.wait_until_idle().await;
-    assert_eq!(fixture.service.sweep(None).await, 0, "not idle long enough");
-    fixture.wait(LIMIT * 2);
-    assert_eq!(fixture.service.sweep(None).await, 1, "followed, and parked");
-    assert!(fixture.slot().await.is_none());
-    let rested_once = tokio::time::timeout(BOUND, async {
-        while rested.rested.lock().unwrap().is_empty() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
-    assert!(rested_once.is_ok(), "its VM was let rest");
-    assert_eq!(
-        *rested.rested.lock().unwrap(),
-        [(fixture.id.clone(), crate::domain::RestCause::Idle)]
-    );
-    // The next message opens it again.
-    fixture.turn("second").await;
-    assert!(fixture.slot().await.is_some());
-    drop(follower);
-    fixture.service.shutdown().await.unwrap();
-    // A gateway's own stop is not a rest.
-    assert_eq!(rested.rested.lock().unwrap().len(), 1);
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_zero_limit_parks_nothing() {
     let fixture = Fixture::new(None).await;
@@ -697,7 +597,18 @@ async fn a_close_cleared_before_the_park_takes_the_lock_keeps_the_thread() {
     fixture.service.close_after_turn(&fixture.id).await.unwrap();
     let slot = fixture.slot().await.unwrap();
     // What a message does on its way in.
-    slot.closing.store(false, Ordering::SeqCst);
+    fixture
+        .service
+        .inner
+        .metadata
+        .open_thread(&fixture.id)
+        .await
+        .unwrap();
+    fixture
+        .service
+        .refresh_closing(&fixture.id, &slot)
+        .await
+        .unwrap();
     let submissions = fixture
         .service
         .inner
@@ -784,8 +695,9 @@ async fn a_closed_thread_opened_by_a_read_is_parked_again() {
         opened.closing.load(Ordering::SeqCst),
         "it opened still closed"
     );
-    // Its agent holds its history's lease while anything holds the slot.
+    // The read publishes the slot before its agent finishes attaching.
     drop(opened);
+    fixture.attached().await;
     fixture.wait_until_idle().await;
     assert_eq!(fixture.service.sweep(None).await, 1);
     assert!(fixture.slot().await.is_none());

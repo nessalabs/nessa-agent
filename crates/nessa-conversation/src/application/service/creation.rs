@@ -181,7 +181,9 @@ impl ConversationService {
             Ok(Some(lease)) => lease,
             Ok(None) | Err(CreationStorageError::ForeignRequest) => return Ok(false),
             Err(CreationStorageError::Storage(error)) => return Err(error.into()),
-            Err(CreationStorageError::TaskFault(_)) => return Err(ConversationError::Unavailable),
+            Err(
+                CreationStorageError::TaskFault(_) | CreationStorageError::UnsupportedObservation,
+            ) => return Err(ConversationError::Unavailable),
         };
         match lease.load(binding.actor().request_id()).await {
             Ok(Some(receipt)) if receipt.binding() == &binding => match receipt.stage() {
@@ -191,7 +193,9 @@ impl ConversationService {
             },
             Ok(_) | Err(CreationStorageError::ForeignRequest) => Ok(false),
             Err(CreationStorageError::Storage(error)) => Err(error.into()),
-            Err(CreationStorageError::TaskFault(_)) => Err(ConversationError::Unavailable),
+            Err(
+                CreationStorageError::TaskFault(_) | CreationStorageError::UnsupportedObservation,
+            ) => Err(ConversationError::Unavailable),
         }
     }
 
@@ -211,9 +215,9 @@ impl ConversationService {
         let storage = self.commands().ok_or(ConversationError::Unavailable)?;
         let failure = |error| match error {
             CreationStorageError::Storage(error) => ConversationError::from(error),
-            CreationStorageError::TaskFault(_) | CreationStorageError::ForeignRequest => {
-                ConversationError::Unavailable
-            }
+            CreationStorageError::TaskFault(_)
+            | CreationStorageError::ForeignRequest
+            | CreationStorageError::UnsupportedObservation => ConversationError::Unavailable,
         };
         for observed in storage
             .creations(parent.owner().as_str().into())
@@ -317,7 +321,7 @@ impl ConversationService {
                 approval_mode: requested.approval_mode,
                 environment: None,
                 channel: None,
-                fork: None,
+                fork: false,
             },
         )
         .await
@@ -440,12 +444,12 @@ fn binding(
         .as_ref()
         .filter(|channel| !channel.is_default())
         .map(|channel| channel.as_str());
-    // A fork asks for its source's place by the place itself; it enters as
-    // the name a fork used to ask by (none for here), so its fingerprint
-    // stays what it was.
-    let environment = match &requested.fork {
-        Some(source) => source.remote_name(),
-        None => requested.environment.clone(),
+    // A fork names no place; it enters as none, the name a fork of a
+    // conversation here always asked by, so its fingerprint stays what it was.
+    let environment = if requested.fork {
+        None
+    } else {
+        requested.environment.clone()
     };
     let canonical = match (environment.as_deref(), channel) {
         (None, None) => serde_json::to_vec(&(

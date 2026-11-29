@@ -10,6 +10,9 @@
 //! file a sign-in lives in `credentials.rs`.
 //!
 //! Nothing here reads a secret. Every question is whether a credential exists.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 
 #[cfg(target_os = "macos")]
 use std::io::ErrorKind;

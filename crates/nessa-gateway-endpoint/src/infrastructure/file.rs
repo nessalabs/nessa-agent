@@ -4,6 +4,7 @@ use crate::{
         EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ManagedRuntimeIdentity,
     },
 };
+use nessa_timer::clock;
 use serde::{Deserialize, Serialize};
 use std::{
     io::{self, ErrorKind, Read, Write},
@@ -232,7 +233,7 @@ impl HealthIdentity {
 }
 
 fn read_health(address: SocketAddr) -> io::Result<HealthIdentity> {
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = clock::os::now() + Duration::from_secs(1);
     let mut stream = TcpStream::connect_timeout(
         &address,
         remaining(deadline)?.min(Duration::from_millis(300)),
@@ -260,7 +261,7 @@ fn read_health(address: SocketAddr) -> io::Result<HealthIdentity> {
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {
     deadline
-        .checked_duration_since(Instant::now())
+        .checked_duration_since(clock::os::now())
         .filter(|value| !value.is_zero())
         .ok_or_else(|| {
             io::Error::new(

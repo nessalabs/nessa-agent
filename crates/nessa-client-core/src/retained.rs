@@ -44,6 +44,8 @@
 //! are granted, so a withdrawal always applies and frees what it held.
 use crate::read_only_sync::application::device::asks_status;
 pub use crate::read_only_sync::application::device::PinnedStatus;
+#[cfg(feature = "test-support")]
+use crate::read_only_sync::application::driver::RecordRun;
 use crate::read_only_sync::application::driver::{
     run_catalogue, run_records, RecordDriverCause, RecordDriverError,
 };
@@ -51,22 +53,29 @@ use crate::read_only_sync::application::{
     CacheError, CachePolicy, CachedProgress, Cancellation, GatewayConnector, GatewayError,
     GatewayPolicy, GatewayStream,
 };
+use crate::read_only_sync::domain::HELD_FILE_RANGE_BYTES;
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
 use crate::read_only_sync::infrastructure::gateway::{
-    CatalogueReader, DeviceEvidence, GatewayConnection, Session,
+    read_named, CatalogueReader, DeviceEvidence, GatewayConnection, Session,
 };
 use nessa_auth::adapters::pairing::{relay_key, NativeIdentity};
 use nessa_auth::application::ports::Clock as WallClock;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
-    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
-    PASSIVE_MIN_REQUEST_TIMEOUT_MS,
+    ArtifactReadParams, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES,
+    MAX_RECORD_PAGE_RECORDS, PASSIVE_MIN_REQUEST_TIMEOUT_MS,
 };
 use nessa_protocol::product_contract::generated::{ConversationErrorCode, RecordReadErrorCode};
 use nessa_protocol::product_contract::ConnectionOutcome;
 use nessa_protocol::relay::{host_port, RelayAddress, RelayRefusal, DIRECT_HEAD_START};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
+#[cfg(feature = "test-support")]
+use nessa_sync::replication::application::{RecordSource, ScopeAuthorizer};
+use nessa_sync::replication::infrastructure::session::SessionInterrupt;
 use nessa_sync::replication::{
     application::{StoreError, SyncError},
     catalogue::{
@@ -75,19 +84,25 @@ use nessa_sync::replication::{
     domain::{Id, Limits, Scope},
 };
 pub(crate) use relay::race;
+#[cfg(feature = "test-support")]
+pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, relay_leg, RelayRoute};
 use std::cell::Cell;
-use std::io::{Read, Result as IoResult, Write};
+use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
 mod active;
 mod artifact;
 mod device;
 mod follow;
+#[cfg(feature = "test-support")]
+pub(crate) mod joined_status;
 mod owner;
 pub use follow::{
     FollowRule, FollowRuleError, LiveChoice, LiveFollow, FOLLOW_CONVERSATIONS, FOLLOW_KEEP_MAX,
@@ -108,11 +123,14 @@ pub use artifact::{
     ArtifactFetch, ArtifactFileStep, ArtifactFiles, ArtifactFreshness, ArtifactOpenError,
     ArtifactPartCleanup, ArtifactRequest, DiskArtifactFiles, ThreadPause,
 };
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use device::JoinedRecordCommitFixture;
 pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPurge};
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
-    RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress, RetainedTranscript,
-    RetainedTranscriptSnapshot,
+    EarlierMiss, RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress,
+    RetainedTranscript, RetainedTranscriptSnapshot,
 };
 pub use subscribe::{ConversationFeed, FeedEvent, SubscribeError};
 
@@ -159,12 +177,31 @@ const CATALOGUE_PAGES: usize = 64;
 const RECORD_PAGES: usize = 16;
 /// How long connecting and authenticating may take, in milliseconds.
 const HANDSHAKE_MS: u64 = 5_000;
+/// Bytes of grant entries held while an incomplete snapshot is assembled.
+/// A further page fails the follow and leaves the committed cursor where it was.
+const STAGED_GRANT_BYTES: usize = 512 * 1024;
 /// How long connecting and authenticating may take. The operating system's
 /// connect inside it cannot be stopped: [`ReadStop::stop`] shuts the sockets a
 /// read has open, not one still connecting, so a stop can wait up to this.
 pub const HANDSHAKE: Duration = Duration::from_millis(HANDSHAKE_MS);
 /// Unrelated events one operation tolerates.
 const UNEXPECTED_EVENTS: usize = 16;
+
+/// One range of a file a peer's conversation holds, named as the view names it.
+pub struct PeerArtifact<'a> {
+    /// The granted conversation.
+    pub conversation: &'a ConversationId,
+    /// The file's digest, as the view spells it.
+    pub digest: &'a str,
+    /// The file's media type, as the view spells it.
+    pub media_type: &'a str,
+    /// The file's size, together with the digest and media type.
+    pub size: u64,
+    /// Where the range starts.
+    pub offset: u64,
+    /// How many bytes this range asks for, at most one product range.
+    pub max_bytes: usize,
+}
 
 /// What a reader presents and reads as: its key, the gateway key it pinned,
 /// and the credential, receiver and access epoch its latest Active status
@@ -273,7 +310,7 @@ pub enum ReadFailure {
 #[derive(Default)]
 pub struct ReadStop {
     stopped: AtomicBool,
-    sockets: Mutex<Vec<StopSocket>>,
+    sockets: Mutex<Vec<Arc<StopSocket>>>,
     /// Held by `stop` while the flag is set, and by [`Self::admit`] while a
     /// hard link publishes a held file. The call that takes it first wins.
     publication: Mutex<()>,
@@ -282,6 +319,17 @@ pub struct ReadStop {
 struct StopSocket {
     owner: Arc<()>,
     socket: TcpStream,
+    interrupted: AtomicBool,
+}
+impl SessionInterrupt for StopSocket {
+    fn interrupt(&self) -> IoResult<()> {
+        self.interrupted.store(true, Ordering::Release);
+        // The local fence is not evidence that the OS accepted shutdown.
+        match self.socket.shutdown(Shutdown::Both) {
+            Err(error) if error.kind() == ErrorKind::NotConnected => Ok(()),
+            result => result,
+        }
+    }
 }
 impl ReadStop {
     /// A stop not yet asked for.
@@ -300,7 +348,7 @@ impl ReadStop {
             self.stopped.store(true, Ordering::SeqCst);
         }
         for socket in self.lock().drain(..) {
-            let _ = socket.socket.shutdown(Shutdown::Both);
+            let _ = socket.interrupt();
         }
     }
     /// Run `link` while this holds the publication gate. `Err` when `stop`
@@ -323,20 +371,26 @@ impl ReadStop {
     pub fn is_stopped(&self) -> bool {
         self.stopped.load(Ordering::SeqCst)
     }
-    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<StopSocket>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Arc<StopSocket>>> {
         self.sockets.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    fn register(&self, owner: &Arc<()>, socket: &TcpStream) -> IoResult<()> {
-        let handle = socket.try_clone()?;
-        self.lock().push(StopSocket {
+    fn register(&self, owner: &Arc<()>, socket: &TcpStream) -> IoResult<Arc<StopSocket>> {
+        let handle = Arc::new(StopSocket {
             owner: owner.clone(),
-            socket: handle,
+            socket: socket.try_clone()?,
+            interrupted: AtomicBool::new(false),
         });
+        self.lock().push(handle.clone());
         // A stop between the check in `connect` and here still reaches it.
         if self.is_stopped() {
             self.stop();
         }
-        Ok(())
+        Ok(handle)
+    }
+    /// One socket closed: drop its handle, so a read that reopens sessions
+    /// for as long as it lives does not keep every closed one open.
+    fn forget(&self, handle: &Arc<StopSocket>) {
+        self.lock().retain(|socket| !Arc::ptr_eq(socket, handle));
     }
     fn release(&self, owner: &Arc<()>) {
         self.lock()
@@ -362,7 +416,7 @@ struct Stopping {
     owner: Arc<()>,
     clock: Arc<dyn MonotonicClock>,
     /// When the budget is spent, by `clock`.
-    until: u64,
+    until: std::sync::atomic::AtomicU64,
     /// [`END_OPEN`] until the first end, then [`END_CALLER`] or [`END_BUDGET`].
     cause: AtomicU8,
 }
@@ -372,18 +426,24 @@ impl Stopping {
             stop,
             owner: Arc::new(()),
             clock,
-            until,
+            until: std::sync::atomic::AtomicU64::new(until),
             cause: AtomicU8::new(END_OPEN),
         }
     }
-    fn register(&self, socket: &TcpStream) -> IoResult<()> {
+    /// A live subscription is not ended by the read budget that bounded
+    /// its first snapshot.
+    fn relax(&self) {
+        self.until
+            .store(u64::MAX, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn register(&self, socket: &TcpStream) -> IoResult<Arc<StopSocket>> {
         self.stop.register(&self.owner, socket)
     }
     fn release(&self) {
         self.stop.release(&self.owner);
     }
     fn spent(&self) -> bool {
-        self.clock.elapsed_ms() >= self.until
+        self.clock.elapsed_ms() >= self.until.load(std::sync::atomic::Ordering::SeqCst)
     }
     /// Whether this fetch has ended, and the first condition that ended it.
     /// A caller stop observed now is kept ahead of a spent budget. A budget
@@ -419,7 +479,7 @@ impl Cancellation for Stopping {
         self.note_end()
     }
     fn until_ms(&self) -> Option<u64> {
-        Some(self.until)
+        Some(self.until.load(std::sync::atomic::Ordering::SeqCst))
     }
 }
 /// Connect to a paired gateway's native listener at `address` within
@@ -492,7 +552,7 @@ pub fn dial_gateway(
     tunnel: Option<&TunnelAddress>,
     timeout: Duration,
 ) -> IoResult<TcpStream> {
-    let deadline = Instant::now()
+    let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
     // An address that is not `host:port` fails on every dial: said as such,
@@ -543,7 +603,7 @@ pub fn dial_gateway(
     };
     let address = address.to_owned();
     race(
-        move |left| connect_any(&address, Instant::now() + left),
+        move |left| connect_any(&address, nessa_timer::clock::os::now() + left),
         beyond,
         timeout,
         DIRECT_HEAD_START,
@@ -562,6 +622,12 @@ struct StoppableConnector {
 }
 impl GatewayConnector for StoppableConnector {
     fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
+        self.connect_socket(address, timeout)
+            .map(|socket| Box::new(socket) as Box<dyn GatewayStream>)
+    }
+}
+impl StoppableConnector {
+    fn connect_socket(&self, address: SocketAddr, timeout: Duration) -> IoResult<Socket> {
         // A dial itself cannot be stopped; it is bounded by `timeout`, at
         // most [`HANDSHAKE`]. With a relay the race between the two dials
         // asks the stop and the injected clock's budget as it waits.
@@ -597,8 +663,8 @@ impl GatewayConnector for StoppableConnector {
             Ordering::SeqCst,
         );
         let socket = connected?;
-        self.ending.register(&socket)?;
-        Ok(Box::new(Socket::new(socket, self.ending.stop.clone())))
+        let handle = self.ending.register(&socket)?;
+        Ok(Socket::new(socket, self.ending.stop.clone(), handle))
     }
 }
 /// A read's socket. Each wait the caller sets is taken in slices of at most
@@ -608,18 +674,34 @@ impl GatewayConnector for StoppableConnector {
 struct Socket {
     stream: TcpStream,
     stop: Arc<ReadStop>,
+    /// Its one exact shutdown descriptor, shared with the run-wide stop.
+    handle: Arc<StopSocket>,
     read_for: Cell<Duration>,
     write_for: Cell<Duration>,
 }
+impl Drop for Socket {
+    fn drop(&mut self) {
+        let _ = self.handle.interrupt();
+        self.stop.forget(&self.handle);
+    }
+}
 impl Socket {
-    fn new(stream: TcpStream, stop: Arc<ReadStop>) -> Self {
+    fn new(stream: TcpStream, stop: Arc<ReadStop>, handle: Arc<StopSocket>) -> Self {
         Self {
             stream,
             stop,
+            handle,
             read_for: Cell::new(STOP_SLICE),
             write_for: Cell::new(STOP_SLICE),
         }
     }
+    fn check_open(&self) -> IoResult<()> {
+        if self.stop.is_stopped() || self.handle.interrupted.load(Ordering::Acquire) {
+            return Err(io::Error::from(ErrorKind::ConnectionAborted));
+        }
+        Ok(())
+    }
+
     /// `operation` on the stream, its wait `total` taken a slice at a time.
     fn sliced<T>(
         &mut self,
@@ -629,9 +711,7 @@ impl Socket {
     ) -> IoResult<T> {
         let mut left = total;
         loop {
-            if self.stop.is_stopped() {
-                return Err(std::io::Error::from(std::io::ErrorKind::ConnectionAborted));
-            }
+            self.check_open()?;
             let slice = left.min(STOP_SLICE);
             set(&self.stream, Some(slice))?;
             match operation(&mut self.stream) {
@@ -667,6 +747,7 @@ impl Write for Socket {
         )
     }
     fn flush(&mut self) -> IoResult<()> {
+        self.check_open()?;
         self.stream.flush()
     }
 }
@@ -680,8 +761,114 @@ impl GatewayStream for Socket {
         Ok(())
     }
     fn shutdown(&self) -> IoResult<()> {
-        self.stream.shutdown(Shutdown::Both)
+        self.handle.interrupt()
     }
+}
+
+// Opt-in only in the process fixture; the normal catalogue and retained
+// refresh still choose Product and have one cache owner.
+#[cfg(feature = "test-support")]
+#[path = "retained/carrier.rs"]
+mod carrier;
+
+/// A complete frame continues the staged prefix only when it names the same
+/// snapshot. A replacement that fits in one frame would otherwise put the
+/// old prefix back, including a grant revoked between the two snapshots.
+fn finish_staged(
+    staged: &mut Vec<nessa_protocol::product::generated::GrantFrameEntry>,
+    staged_snapshot: &mut Option<String>,
+    changed: &nessa_protocol::product::generated::GrantsChanged,
+) -> Vec<nessa_protocol::product::generated::GrantFrameEntry> {
+    let continues = changed
+        .snapshot_id
+        .as_ref()
+        .is_some_and(|id| staged_snapshot.as_ref() == Some(id));
+    if !continues {
+        staged.clear();
+    }
+    *staged_snapshot = None;
+    let mut entries = std::mem::take(staged);
+    entries.extend(changed.grants.iter().map(copy_grant_entry));
+    entries
+}
+
+/// Append one incomplete page, or replace the buffer when a new snapshot
+/// starts. Past [`STAGED_GRANT_BYTES`] the page is not kept.
+fn stage_grant_page(
+    staged: &mut Vec<nessa_protocol::product::generated::GrantFrameEntry>,
+    staged_bytes: &mut usize,
+    staged_snapshot: &mut Option<String>,
+    changed: &nessa_protocol::product::generated::GrantsChanged,
+) -> Result<(), ReadFailure> {
+    let same_snapshot = changed
+        .snapshot_id
+        .as_ref()
+        .is_some_and(|id| staged_snapshot.as_ref() == Some(id));
+    let fresh = changed.replaces && !same_snapshot;
+    let base = if fresh { 0 } else { *staged_bytes };
+    let adding = grant_text_len(&changed.grants);
+    if base.saturating_add(adding) > STAGED_GRANT_BYTES {
+        return Err(ReadFailure::Protocol);
+    }
+    if fresh {
+        staged.clear();
+    }
+    staged.extend(changed.grants.iter().map(copy_grant_entry));
+    *staged_bytes = base.saturating_add(adding);
+    *staged_snapshot = changed.snapshot_id.clone();
+    Ok(())
+}
+
+fn grant_text_len(entries: &[nessa_protocol::product::generated::GrantFrameEntry]) -> usize {
+    entries.iter().fold(0_usize, |sum, entry| {
+        sum.saturating_add(
+            serde_json::to_string(entry)
+                .map(|text| text.len())
+                .unwrap_or(usize::MAX),
+        )
+    })
+}
+
+fn copy_grant_entry(
+    entry: &nessa_protocol::product::generated::GrantFrameEntry,
+) -> nessa_protocol::product::generated::GrantFrameEntry {
+    nessa_protocol::product::generated::GrantFrameEntry {
+        conversation_id: entry.conversation_id.clone(),
+        absent: entry.absent,
+        capabilities: entry.capabilities.clone(),
+        policy_revision: entry.policy_revision.clone(),
+    }
+}
+
+/// Whether the gateway, not the local follow rule, dropped `id`. The last
+/// record in the frame wins, the same rule the replica uses.
+fn revoked_by_gateway(
+    id: &str,
+    replaces: bool,
+    entries: &[nessa_protocol::product::generated::GrantFrameEntry],
+) -> bool {
+    match entries.iter().rfind(|entry| entry.conversation_id == id) {
+        Some(entry) => entry.absent,
+        None => replaces,
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum CopyStop {
+    More,
+    Held,
+    Gone,
+}
+
+fn last_present_ids(entries: &[(String, bool, Option<String>, i64)]) -> Vec<String> {
+    let mut last = Vec::new();
+    for (conversation, absent, _, _) in entries {
+        last.retain(|id: &String| id != conversation);
+        if !absent {
+            last.push(conversation.clone());
+        }
+    }
+    last
 }
 
 /// One reader's private retained cache.
@@ -695,6 +882,53 @@ pub struct RetainedCache {
     progressed: bool,
 }
 impl RetainedCache {
+    /// Drive one local-fixture record page through the existing retained pass
+    /// and private SQLite owner.
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn one_record_page_for_test<A, S>(
+        &mut self,
+        scope: &Scope,
+        authorizer: &mut A,
+        source: &mut S,
+    ) -> Result<(u64, usize), ReadFailure>
+    where
+        A: ScopeAuthorizer,
+        S: RecordSource,
+    {
+        let policy = self.policy.suffix_page();
+        let limits = Limits::new(1, policy.max_payload_bytes(), policy.max_record_bytes())
+            .map_err(|_| ReadFailure::Protocol)?;
+        let result = run_records(
+            scope,
+            authorizer,
+            source,
+            &mut self.cache,
+            limits,
+            1,
+            self.wall.as_ref(),
+        );
+        self.record_fixture_result(result)
+    }
+
+    #[cfg(feature = "test-support")]
+    fn record_fixture_result(
+        &mut self,
+        result: Result<RecordRun, RecordDriverError>,
+    ) -> Result<(u64, usize), ReadFailure> {
+        result
+            .map(|run| (run.downloaded, run.pages))
+            .map_err(|error| match error.cause {
+                RecordDriverCause::Cache(error) => cache_failure(&error),
+                RecordDriverCause::Core(SyncError::Store(_)) => self
+                    .cache
+                    .take_refusal()
+                    .as_ref()
+                    .map_or(ReadFailure::Cache, cache_failure),
+                RecordDriverCause::Core(_) => ReadFailure::Protocol,
+            })
+    }
+
     /// Open, or create, the cache at `path`, in a private directory that is
     /// already there. `wall` stamps what the cache records; `clock` measures
     /// the gateway deadlines.
@@ -726,18 +960,52 @@ impl RetainedCache {
         })
     }
 
+    /// The wall time the cache stamps records with, in Unix milliseconds.
+    pub fn unix_milliseconds(&self) -> u64 {
+        self.wall.unix_milliseconds()
+    }
+
     /// The conversations the cache holds for `receiver`, by id, read from
     /// the cache alone.
     pub fn conversation_ids(&mut self, receiver: &str) -> Result<Vec<String>, ReadFailure> {
-        let receiver = Id::new(receiver).map_err(|_| ReadFailure::Cache)?;
-        let Some(scope) = self.catalogue_scope(&receiver)? else {
-            return Ok(Vec::new());
-        };
-        Ok(self
-            .live(&scope)?
-            .into_iter()
-            .map(|id| id.as_str().to_owned())
-            .collect())
+        let mut ids = Vec::new();
+        if let Ok(parsed) = Id::new(receiver) {
+            if let Some(scope) = self.catalogue_scope(&parsed)? {
+                ids.extend(
+                    self.live(&scope)?
+                        .into_iter()
+                        .map(|id| id.as_str().to_owned()),
+                );
+            }
+        }
+        ids.extend(
+            self.cache
+                .grant_ids(receiver)
+                .map_err(|error| cache_failure(&error))?,
+        );
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
+    /// Grants saved for `receiver`, once a complete grant frame has been
+    /// stored. `None` before that frame: the catalogue snapshot is still the
+    /// membership the last catalogue read narrowed to the grants it saw.
+    /// After the frame, this is the membership, including when it is empty
+    /// because the last grant was revoked. The catalogue snapshot is not
+    /// read again while the follow stays up.
+    pub fn saved_grants(&mut self, receiver: &str) -> Result<Option<Vec<String>>, ReadFailure> {
+        let cursor = self
+            .cache
+            .grant_cursor(receiver)
+            .map_err(|error| cache_failure(&error))?;
+        if cursor.is_none() {
+            return Ok(None);
+        }
+        self.cache
+            .grant_ids(receiver)
+            .map(Some)
+            .map_err(|error| cache_failure(&error))
     }
 
     /// Read what the gateway grants `access` into this cache, within
@@ -767,6 +1035,7 @@ impl RetainedCache {
         withdrawn: &mut Vec<String>,
     ) -> Result<ReadReport, ReadFailure> {
         self.read_in(access, stop, budget, max_withdrawn, withdrawn, None)
+            .0
     }
 
     /// Read like [`Self::read`], and keep a transcript only for a conversation
@@ -775,6 +1044,11 @@ impl RetainedCache {
     /// choice, so it is not reported in `withdrawn` (that list is chats the
     /// gateway no longer grants). A rule cannot add a chat the gateway did
     /// not grant: the catalogue is still what the gateway serves.
+    ///
+    /// The boolean is true when a page was kept and the read then failed
+    /// because the cache is full, could not be written, or the connection
+    /// was lost. The error still stands. The caller tells subscribers the
+    /// cache moved; a withdrawal is already in `withdrawn`.
     pub fn read_followed(
         &mut self,
         access: ReaderAccess<'_>,
@@ -783,8 +1057,614 @@ impl RetainedCache {
         budget: Duration,
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
+    ) -> (Result<ReadReport, ReadFailure>, bool) {
+        let (result, progressed) =
+            self.read_in(access, stop, budget, max_withdrawn, withdrawn, Some(follow));
+        let retained = retained_page(&result, progressed);
+        (result, retained)
+    }
+
+    /// Follow this receiver's grants on `grants.subscribe`, and each chat
+    /// `follow` names on `conversation.subscribe`. The catalogue is not read.
+    /// `on_withdrawn` runs as each revoke is stored, so the audit does not
+    /// wait for this call to return. `on_synced` runs after each complete
+    /// frame, with how many conversations the replica holds. The call stays
+    /// until `stop` or the subscription ends.
+    ///
+    /// The boolean is true when a page was kept and the follow then failed
+    /// because the cache is full, could not be written, or the connection
+    /// was lost. The error still stands. `on_synced` has already run for a
+    /// snapshot that was stored.
+    #[allow(clippy::too_many_arguments)]
+    pub fn follow_grants(
+        &mut self,
+        access: ReaderAccess<'_>,
+        follow: &FollowRule,
+        stop: &Arc<ReadStop>,
+        budget: Duration,
+        max_withdrawn: usize,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: impl FnMut(&[String]),
+        on_synced: impl FnMut(u64),
+    ) -> (Result<ReadReport, ReadFailure>, bool) {
+        let receiver = access.receiver.to_owned();
+        let before = withdrawn.len();
+        self.progressed = false;
+        let ending = Arc::new(Stopping::new(
+            stop.clone(),
+            self.clock.clone(),
+            self.clock
+                .elapsed_ms()
+                .saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX)),
+        ));
+        let result = self.follow_until(
+            access,
+            follow,
+            stop,
+            &ending,
+            max_withdrawn,
+            withdrawn,
+            on_withdrawn,
+            on_synced,
+        );
+        // A budget that cancels the socket is `Stopped` at the stream. The
+        // same end as a catalogue read: a caller stop stays stopped, and a
+        // spent budget that saved nothing is unreachable.
+        let progressed = self.progressed || withdrawn.len() > before;
+        let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
+        let result = match end {
+            ReadEnd::Read(report) => Ok(report),
+            ReadEnd::Incomplete => self
+                .cache
+                .grant_ids(&receiver)
+                .map_err(|error| cache_failure(&error))
+                .map(|ids| ReadReport {
+                    moved: true,
+                    complete: false,
+                    conversations: ids.len(),
+                }),
+            ReadEnd::Failed(failure) => Err(failure),
+        };
+        let retained = retained_page(&result, progressed);
+        (result, retained)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn follow_until(
+        &mut self,
+        access: ReaderAccess<'_>,
+        follow: &FollowRule,
+        stop: &Arc<ReadStop>,
+        ending: &Arc<Stopping>,
+        max_withdrawn: usize,
+        withdrawn: &mut Vec<String>,
+        mut on_withdrawn: impl FnMut(&[String]),
+        mut on_synced: impl FnMut(u64),
     ) -> Result<ReadReport, ReadFailure> {
-        self.read_in(access, stop, budget, max_withdrawn, withdrawn, Some(follow))
+        let receiver = access.receiver.to_owned();
+        let offline = Arc::new(AtomicBool::new(false));
+        let session = self.open_session(&access, ending, &offline)?;
+        let connection = GatewayConnection::new(session);
+        let stored = self
+            .cache
+            .grant_cursor(&receiver)
+            .map_err(|error| cache_failure(&error))?;
+        let cursor_of = |stored: &Option<(String, u64)>| {
+            stored.as_ref().map(|(incarnation, position)| {
+                nessa_protocol::product::generated::GrantStreamCursor {
+                    incarnation: incarnation.clone(),
+                    position: position.to_string(),
+                }
+            })
+        };
+        let resume = if let Err(error) = connection.subscribe_grants(cursor_of(&stored)) {
+            if stored.is_some() && grant_cursor_refused(&error) {
+                self.cache
+                    .clear_grant_cursor(&receiver)
+                    .map_err(|cause| cache_failure(&cause))?;
+                connection.subscribe_grants(None).map_err(failure)?;
+                None
+            } else {
+                return Err(failure(error));
+            }
+        } else {
+            cursor_of(&stored)
+        };
+        let mut staged: Vec<nessa_protocol::product::generated::GrantFrameEntry> = Vec::new();
+        let mut staged_bytes = 0_usize;
+        let mut staged_snapshot: Option<String> = None;
+        let mut chats: Vec<(GatewayConnection, String)> = Vec::new();
+        let mut live = LiveFollow::new();
+        let mut synced = false;
+        let mut catch_up = 0_usize;
+        loop {
+            if ending.cancelled() || stop.is_stopped() {
+                break;
+            }
+            let delivery = match connection.poll_grant() {
+                Ok(Some(delivery)) => delivery,
+                Ok(None) => {
+                    let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
+                    let mut dropped = self.drain_chats(
+                        &connection,
+                        &id,
+                        access.access_epoch,
+                        &mut live,
+                        &mut chats,
+                        withdrawn,
+                        &mut on_withdrawn,
+                    )?;
+                    if synced {
+                        let present = self.followed_present(&receiver, follow)?;
+                        dropped |= self.open_chats(
+                            &access,
+                            ending,
+                            &offline,
+                            &connection,
+                            &id,
+                            access.access_epoch,
+                            &present,
+                            &mut live,
+                            &mut chats,
+                            withdrawn,
+                            &mut on_withdrawn,
+                        )?;
+                        dropped |= self.catch_up_one(
+                            &connection,
+                            &id,
+                            access.access_epoch,
+                            &present,
+                            &chats,
+                            &mut catch_up,
+                            withdrawn,
+                            &mut on_withdrawn,
+                        )?;
+                    }
+                    if dropped {
+                        let count = u64::try_from(
+                            self.cache
+                                .grant_ids(&receiver)
+                                .map_err(|error| cache_failure(&error))?
+                                .len(),
+                        )
+                        .unwrap_or(0);
+                        on_synced(count);
+                    }
+                    if let Some(snapshot_id) = staged_snapshot.clone() {
+                        let _ = connection.grant_page(&snapshot_id, resume.as_ref());
+                    }
+                    continue;
+                }
+                Err(error) => return Err(failure(error)),
+            };
+            let changed = match delivery {
+                crate::read_only_sync::infrastructure::gateway::GrantDelivery::Changed(changed) => {
+                    changed
+                }
+                crate::read_only_sync::infrastructure::gateway::GrantDelivery::Ended(ended) => {
+                    tracing::info!(reason = ended.reason.as_str(), "grant subscription ended");
+                    return Err(ReadFailure::Unreachable);
+                }
+            };
+            if !changed.complete {
+                // `replaces` describes the whole snapshot, not each page.
+                // A later page of the same snapshot appends. A new snapshot
+                // starts the staging buffer over. The cursor stays until a
+                // complete frame is stored.
+                stage_grant_page(
+                    &mut staged,
+                    &mut staged_bytes,
+                    &mut staged_snapshot,
+                    &changed,
+                )?;
+                if let Some(snapshot_id) = staged_snapshot.clone() {
+                    let _ = connection.grant_page(&snapshot_id, resume.as_ref());
+                }
+                continue;
+            }
+            let entries = finish_staged(&mut staged, &mut staged_snapshot, &changed);
+            staged_bytes = 0;
+            let ordered: Vec<(String, bool, Option<String>, i64)> = entries
+                .iter()
+                .map(|entry| {
+                    let revision = entry
+                        .policy_revision
+                        .as_deref()
+                        .and_then(|text| text.parse::<i64>().ok())
+                        .unwrap_or(0);
+                    let absent = entry.absent || !follow.contains(&entry.conversation_id);
+                    (
+                        entry.conversation_id.clone(),
+                        absent,
+                        entry.capabilities.clone(),
+                        revision,
+                    )
+                })
+                .collect();
+            let id = Id::new(&receiver).map_err(|_| ReadFailure::Protocol)?;
+            let position = changed
+                .cursor
+                .position
+                .parse()
+                .map_err(|_| ReadFailure::Protocol)?;
+            // A revoke lands even when a later copy cannot. The cursor stays,
+            // so the addition is asked again.
+            let removed = self
+                .cache
+                .withdraw_grant_entries(&receiver, changed.replaces, &ordered)
+                .map_err(|error| cache_failure(&error))?;
+            let mut fresh = Vec::new();
+            for id in removed {
+                // A replacement lists only the grants that remain. One missing
+                // from it was revoked. A chat the follow rule skips is still
+                // present in the frame, so it is not reported as a revoke.
+                if revoked_by_gateway(&id, changed.replaces, &entries) {
+                    fresh.push(id);
+                }
+            }
+            if !fresh.is_empty() {
+                withdrawn.extend(fresh.iter().cloned());
+                on_withdrawn(&fresh);
+            }
+            if withdrawn.len() >= max_withdrawn {
+                return Ok(ReadReport {
+                    moved: true,
+                    complete: false,
+                    conversations: self
+                        .cache
+                        .grant_ids(&receiver)
+                        .map_err(|error| cache_failure(&error))?
+                        .len(),
+                });
+            }
+            self.copy_granted(
+                &connection,
+                &id,
+                access.access_epoch,
+                stop,
+                &ordered,
+                withdrawn,
+                &mut on_withdrawn,
+            )?;
+            self.cache
+                .commit_grant_entries(&receiver, &changed.cursor.incarnation, position, &ordered)
+                .map_err(|error| cache_failure(&error))?;
+            let present = self.followed_present(&receiver, follow)?;
+            let copied = last_present_ids(&ordered);
+            for (conversation, _, _) in &present {
+                if copied.iter().any(|id| id == conversation)
+                    || chats.iter().any(|(_, open)| open == conversation)
+                {
+                    continue;
+                }
+                let conversation_id =
+                    ConversationId::new(conversation).map_err(|_| ReadFailure::Protocol)?;
+                self.copy_one(
+                    &connection,
+                    &id,
+                    access.access_epoch,
+                    conversation_id,
+                    withdrawn,
+                    &mut on_withdrawn,
+                )?;
+            }
+            self.open_chats(
+                &access,
+                ending,
+                &offline,
+                &connection,
+                &id,
+                access.access_epoch,
+                &present,
+                &mut live,
+                &mut chats,
+                withdrawn,
+                &mut on_withdrawn,
+            )?;
+            let count = u64::try_from(
+                self.cache
+                    .grant_ids(&receiver)
+                    .map_err(|error| cache_failure(&error))?
+                    .len(),
+            )
+            .unwrap_or(0);
+            on_synced(count);
+            synced = true;
+            ending.relax();
+            self.drain_chats(
+                &connection,
+                &id,
+                access.access_epoch,
+                &mut live,
+                &mut chats,
+                withdrawn,
+                &mut on_withdrawn,
+            )?;
+        }
+        let conversations = self
+            .cache
+            .grant_ids(&receiver)
+            .map_err(|error| cache_failure(&error))?
+            .len();
+        if stop.is_stopped() || ending.ended_by_caller() {
+            return Err(ReadFailure::Stopped);
+        }
+        Ok(ReadReport {
+            moved: synced,
+            complete: synced,
+            conversations,
+        })
+    }
+
+    /// The grants `follow` still names, from the replica.
+    fn followed_present(
+        &mut self,
+        receiver: &str,
+        follow: &FollowRule,
+    ) -> Result<Vec<(String, String, i64)>, ReadFailure> {
+        Ok(self
+            .cache
+            .grant_present(receiver)
+            .map_err(|error| cache_failure(&error))?
+            .into_iter()
+            .filter(|(conversation, _, _)| follow.contains(conversation))
+            .collect())
+    }
+
+    /// One retained chat that has no subscription, in turn. The connection cap
+    /// is eight subscriptions, and each chat has its own connection, so a
+    /// ninth stays unsubscribed. This read is what keeps it current.
+    #[allow(clippy::too_many_arguments)]
+    fn catch_up_one(
+        &mut self,
+        connection: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        present: &[(String, String, i64)],
+        chats: &[(GatewayConnection, String)],
+        cursor: &mut usize,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<bool, ReadFailure> {
+        let waiting: Vec<&str> = present
+            .iter()
+            .map(|(conversation, _, _)| conversation.as_str())
+            .filter(|conversation| !chats.iter().any(|(_, open)| open == conversation))
+            .collect();
+        if waiting.is_empty() {
+            return Ok(false);
+        }
+        let index = *cursor % waiting.len();
+        *cursor = index.saturating_add(1);
+        let conversation_id =
+            ConversationId::new(waiting[index]).map_err(|_| ReadFailure::Protocol)?;
+        self.copy_one(
+            connection,
+            receiver,
+            epoch,
+            conversation_id,
+            withdrawn,
+            on_withdrawn,
+        )
+    }
+
+    /// Subscribe the chats `present` names, up to the connection cap. A chat
+    /// whose subscription ends is taken out of `live` so the next pass opens
+    /// it again. The view that arrived with the subscribe is copied here.
+    #[allow(clippy::too_many_arguments)]
+    fn open_chats(
+        &mut self,
+        access: &ReaderAccess<'_>,
+        ending: &Arc<Stopping>,
+        offline: &Arc<AtomicBool>,
+        records: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        present: &[(String, String, i64)],
+        live: &mut LiveFollow,
+        chats: &mut Vec<(GatewayConnection, String)>,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<bool, ReadFailure> {
+        let mut gone = false;
+        for (conversation, _, _) in present {
+            if live.open_ids().iter().any(|id| id == conversation) {
+                continue;
+            }
+            if live.open_ids().len()
+                >= nessa_protocol::product::generated::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS
+            {
+                break;
+            }
+            let _ = live.open(conversation);
+            let Ok(conversation_id) = ConversationId::new(conversation) else {
+                live.close(conversation);
+                continue;
+            };
+            let Ok(session) = self.open_session(access, ending, offline) else {
+                live.close(conversation);
+                continue;
+            };
+            let connection = GatewayConnection::new(session);
+            match connection.subscribe(&conversation_id) {
+                Ok(subscribed) => match subscribed.first {
+                    crate::read_only_sync::application::follow::Wait::Ended(_) => {
+                        live.close(conversation);
+                    }
+                    crate::read_only_sync::application::follow::Wait::View { .. } => {
+                        let dropped = self.copy_one(
+                            records,
+                            receiver,
+                            epoch,
+                            conversation_id,
+                            withdrawn,
+                            on_withdrawn,
+                        )?;
+                        gone |= dropped;
+                        if dropped {
+                            live.close(conversation);
+                        } else {
+                            chats.push((connection, conversation.clone()));
+                        }
+                    }
+                },
+                Err(_) => live.close(conversation),
+            }
+        }
+        Ok(gone)
+    }
+
+    /// Read each followed conversation through to its record head. A failure
+    /// is returned before the grant cursor moves.
+    #[allow(clippy::too_many_arguments)]
+    fn copy_granted(
+        &mut self,
+        connection: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        stop: &ReadStop,
+        entries: &[(String, bool, Option<String>, i64)],
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<(), ReadFailure> {
+        let mut last_present = Vec::new();
+        for (conversation, absent, _, _) in entries {
+            last_present.retain(|id| id != conversation);
+            if !absent {
+                last_present.push(conversation.clone());
+            }
+        }
+        for conversation in last_present {
+            let conversation_id =
+                ConversationId::new(&conversation).map_err(|_| ReadFailure::Protocol)?;
+            loop {
+                if stop.is_stopped() {
+                    return Err(ReadFailure::Stopped);
+                }
+                let outcome =
+                    self.records(connection, receiver, epoch, conversation_id.clone(), false)?;
+                if self.copied(
+                    outcome,
+                    receiver.as_str(),
+                    &conversation,
+                    withdrawn,
+                    on_withdrawn,
+                )? != CopyStop::More
+                {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Take chat views that have arrived and copy the records they name.
+    #[allow(clippy::too_many_arguments)]
+    fn drain_chats(
+        &mut self,
+        records: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        live: &mut LiveFollow,
+        chats: &mut Vec<(GatewayConnection, String)>,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<bool, ReadFailure> {
+        let mut gone = false;
+        let mut index = 0;
+        while index < chats.len() {
+            let conversation = chats[index].1.clone();
+            match chats[index].0.poll_view() {
+                Ok(Some(crate::read_only_sync::application::follow::Wait::View { .. })) => {
+                    let conversation_id =
+                        ConversationId::new(&conversation).map_err(|_| ReadFailure::Protocol)?;
+                    let dropped = self.copy_one(
+                        records,
+                        receiver,
+                        epoch,
+                        conversation_id,
+                        withdrawn,
+                        on_withdrawn,
+                    )?;
+                    if dropped {
+                        let (_, conversation) = chats.remove(index);
+                        live.close(&conversation);
+                        gone = true;
+                        continue;
+                    }
+                }
+                Ok(Some(crate::read_only_sync::application::follow::Wait::Ended(_))) => {
+                    let (_, conversation) = chats.remove(index);
+                    live.close(&conversation);
+                    continue;
+                }
+                Ok(None) => {
+                    index += 1;
+                    continue;
+                }
+                Err(error) => return Err(failure(error)),
+            }
+            index += 1;
+        }
+        Ok(gone)
+    }
+
+    fn copy_one(
+        &mut self,
+        connection: &GatewayConnection,
+        receiver: &Id,
+        epoch: u64,
+        conversation: ConversationId,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<bool, ReadFailure> {
+        loop {
+            let outcome = self.records(connection, receiver, epoch, conversation.clone(), false)?;
+            match self.copied(
+                outcome,
+                receiver.as_str(),
+                &conversation.to_string(),
+                withdrawn,
+                on_withdrawn,
+            )? {
+                CopyStop::More => continue,
+                CopyStop::Held => return Ok(false),
+                CopyStop::Gone => return Ok(true),
+            }
+        }
+    }
+
+    /// How far one conversation's copy got. `Gone` means the owner deleted it
+    /// without a grant tombstone: the local grant and transcript are removed
+    /// and the audit is told.
+    fn copied(
+        &mut self,
+        outcome: Conversation,
+        receiver: &str,
+        conversation: &str,
+        withdrawn: &mut Vec<String>,
+        on_withdrawn: &mut impl FnMut(&[String]),
+    ) -> Result<CopyStop, ReadFailure> {
+        match outcome {
+            Conversation::Read { complete: false } => Ok(CopyStop::More),
+            Conversation::Read { complete: true } => Ok(CopyStop::Held),
+            Conversation::Unread { .. } => Err(ReadFailure::Unreachable),
+            Conversation::Withdrawn => {
+                let removed = self
+                    .cache
+                    .withdraw_grant_entries(
+                        receiver,
+                        false,
+                        &[(conversation.to_owned(), true, None, 0_i64)],
+                    )
+                    .map_err(|error| cache_failure(&error))?;
+                if !removed.is_empty() {
+                    withdrawn.extend(removed.iter().cloned());
+                    on_withdrawn(&removed);
+                }
+                Ok(CopyStop::Gone)
+            }
+        }
     }
 
     fn read_in(
@@ -795,7 +1675,7 @@ impl RetainedCache {
         max_withdrawn: usize,
         withdrawn: &mut Vec<String>,
         follow: Option<&FollowRule>,
-    ) -> Result<ReadReport, ReadFailure> {
+    ) -> (Result<ReadReport, ReadFailure>, bool) {
         let receiver = access.receiver.to_owned();
         let ending = Arc::new(Stopping::new(
             stop.clone(),
@@ -810,15 +1690,19 @@ impl RetainedCache {
         let result = self.read_inner(access, &ending, &offline, max_withdrawn, withdrawn, follow);
         let progressed = self.progressed || withdrawn.len() > before;
         let end = read_end(result, stop.is_stopped(), ending.spent(), progressed);
-        match away(end, offline.load(Ordering::SeqCst)) {
+        let result = match away(end, offline.load(Ordering::SeqCst)) {
             ReadEnd::Read(report) => Ok(report),
-            ReadEnd::Incomplete => Ok(ReadReport {
-                moved: true,
-                complete: false,
-                conversations: self.conversation_ids(&receiver)?.len(),
-            }),
+            ReadEnd::Incomplete => match self.conversation_ids(&receiver) {
+                Ok(ids) => Ok(ReadReport {
+                    moved: true,
+                    complete: false,
+                    conversations: ids.len(),
+                }),
+                Err(failure) => Err(failure),
+            },
             ReadEnd::Failed(failure) => Err(failure),
-        }
+        };
+        (result, progressed)
     }
 
     fn read_inner(
@@ -1023,36 +1907,7 @@ impl RetainedCache {
         ending: &Arc<Stopping>,
         offline: &Arc<AtomicBool>,
     ) -> Result<Session, ReadFailure> {
-        let policy = GatewayPolicy::new(
-            HANDSHAKE_MS,
-            PASSIVE_MIN_REQUEST_TIMEOUT_MS,
-            UNEXPECTED_EVENTS,
-        )
-        .map_err(|_| ReadFailure::Protocol)?;
-        Session::connect(
-            access.address,
-            DeviceEvidence {
-                identity: access.identity,
-                pin: access.pin,
-                credential: access.credential,
-            },
-            access.client_id,
-            &StoppableConnector {
-                ending: ending.clone(),
-                // A pin that is no Ed25519 key fails TLS whatever the route.
-                relay: access.relay.and_then(|address| {
-                    Some(RelayRoute {
-                        address: address.clone(),
-                        key: relay_key(&access.pin)?,
-                    })
-                }),
-                offline: offline.clone(),
-            },
-            self.clock.clone(),
-            ending.clone(),
-            policy,
-        )
-        .map_err(failure)
+        connect_reader(access, &self.clock, ending, offline)
     }
 
     /// One conversation's records, from what the cache holds to the head;
@@ -1324,6 +2179,19 @@ fn read_each(
     held.map_or(Ok(complete), Err)
 }
 
+/// A failed read kept a page the caller has not announced. The poller wakes
+/// subscribers from this answer and does not decide the failures again.
+fn retained_page(result: &Result<ReadReport, ReadFailure>, progressed: bool) -> bool {
+    progressed
+        && matches!(
+            result,
+            Err(ReadFailure::Quota
+                | ReadFailure::Cache
+                | ReadFailure::Unreachable
+                | ReadFailure::Away)
+        )
+}
+
 /// A cache failure the rest of a read's withdrawals still go ahead past.
 fn holds_back(failure: ReadFailure) -> bool {
     matches!(failure, ReadFailure::Quota | ReadFailure::Cache)
@@ -1425,7 +2293,102 @@ fn cache_failure(error: &CacheError) -> ReadFailure {
     }
 }
 
+/// One `artifact.read` range from the peer `access` names. The range is the
+/// caller's. Nothing is written to a cache. A file the peer does not hold, or
+/// a conversation it does not grant, is [`ReadFailure::Product`].
+pub fn read_peer_artifact(
+    access: ReaderAccess<'_>,
+    file: PeerArtifact<'_>,
+    clock: &Arc<dyn MonotonicClock>,
+    budget: Duration,
+) -> Result<Vec<u8>, ReadFailure> {
+    if file.max_bytes == 0
+        || file.max_bytes as u64 > HELD_FILE_RANGE_BYTES
+        || file.size == 0
+        || file.offset >= file.size
+    {
+        return Err(ReadFailure::Protocol);
+    }
+    let stop = ReadStop::new();
+    let until = clock
+        .elapsed_ms()
+        .saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX));
+    let ending = Arc::new(Stopping::new(stop, Arc::clone(clock), until));
+    let offline = Arc::new(AtomicBool::new(false));
+    let session = connect_reader(&access, clock, &ending, &offline)?;
+    let connection = GatewayConnection::new(session);
+    let params = ArtifactReadParams {
+        conversation_id: file.conversation.to_string(),
+        digest: file.digest.to_owned(),
+        mime_type: file.media_type.to_owned(),
+        size: file.size,
+        offset: file.offset,
+        max_bytes: file.max_bytes as u64,
+    };
+    match read_named(&connection, params) {
+        Ok(bytes) => {
+            let room = file.size - file.offset;
+            let limit = room.min(file.max_bytes as u64);
+            if bytes.is_empty() || bytes.len() as u64 > limit {
+                Err(ReadFailure::Protocol)
+            } else {
+                Ok(bytes)
+            }
+        }
+        Err(error) => Err(artifact::held_file_failure(error)),
+    }
+}
+
+fn connect_reader(
+    access: &ReaderAccess<'_>,
+    clock: &Arc<dyn MonotonicClock>,
+    ending: &Arc<Stopping>,
+    offline: &Arc<AtomicBool>,
+) -> Result<Session, ReadFailure> {
+    let policy = GatewayPolicy::new(
+        HANDSHAKE_MS,
+        PASSIVE_MIN_REQUEST_TIMEOUT_MS,
+        UNEXPECTED_EVENTS,
+    )
+    .map_err(|_| ReadFailure::Protocol)?;
+    Session::connect(
+        access.address,
+        DeviceEvidence {
+            identity: access.identity,
+            pin: access.pin,
+            credential: access.credential,
+        },
+        access.client_id,
+        &StoppableConnector {
+            ending: ending.clone(),
+            // A pin that is no Ed25519 key fails TLS whatever the route.
+            relay: access.relay.and_then(|address| {
+                Some(RelayRoute {
+                    address: address.clone(),
+                    key: relay_key(&access.pin)?,
+                })
+            }),
+            offline: offline.clone(),
+        },
+        Arc::clone(clock),
+        ending.clone(),
+        policy,
+    )
+    .map_err(failure)
+}
+
 /// A gateway failure as the caller acts on it.
+fn grant_cursor_refused(error: &GatewayError) -> bool {
+    matches!(
+        error,
+        GatewayError::Subscription(
+            crate::read_only_sync::application::SubscriptionRefusal::Subscription(
+                crate::read_only_sync::application::SubscriptionCode::CursorAhead,
+            )
+        )
+    )
+}
+
 fn failure(error: GatewayError) -> ReadFailure {
     if let Some(outcome) = error.connection_outcome() {
         return match outcome {
@@ -1451,3 +2414,182 @@ fn failure(error: GatewayError) -> ReadFailure {
 #[cfg(test)]
 #[path = "../tests/retained/read.rs"]
 mod tests;
+
+#[cfg(test)]
+mod grant_frames {
+    use super::{
+        finish_staged, revoked_by_gateway, stage_grant_page, ReadFailure, STAGED_GRANT_BYTES,
+    };
+    use nessa_protocol::product::generated::{GrantFrameEntry, GrantStreamCursor, GrantsChanged};
+
+    fn entry(id: &str, absent: bool) -> GrantFrameEntry {
+        GrantFrameEntry {
+            conversation_id: id.to_owned(),
+            absent,
+            capabilities: (!absent).then(|| "read".to_owned()),
+            policy_revision: Some("1".to_owned()),
+        }
+    }
+
+    fn frame(snapshot: Option<&str>, grants: Vec<GrantFrameEntry>) -> GrantsChanged {
+        changed(true, snapshot, grants)
+    }
+
+    fn changed(
+        complete: bool,
+        snapshot: Option<&str>,
+        grants: Vec<GrantFrameEntry>,
+    ) -> GrantsChanged {
+        GrantsChanged {
+            subscription_id: "sub".to_owned(),
+            cursor: GrantStreamCursor {
+                incarnation: "inc".to_owned(),
+                position: "2".to_owned(),
+            },
+            complete,
+            replaces: true,
+            snapshot_id: snapshot.map(str::to_owned),
+            grants,
+        }
+    }
+
+    #[test]
+    fn a_replacement_snapshot_drops_the_staged_prefix() {
+        let mut staged = vec![entry("old", false)];
+        let mut snapshot = Some("1".to_owned());
+        let done = finish_staged(
+            &mut staged,
+            &mut snapshot,
+            &frame(Some("2"), vec![entry("new", false)]),
+        );
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].conversation_id, "new");
+        assert!(staged.is_empty());
+    }
+
+    #[test]
+    fn the_last_page_of_a_snapshot_keeps_the_prefix() {
+        let mut staged = vec![entry("first", false)];
+        let mut snapshot = Some("4".to_owned());
+        let done = finish_staged(
+            &mut staged,
+            &mut snapshot,
+            &frame(Some("4"), vec![entry("second", false)]),
+        );
+        assert_eq!(
+            done.iter()
+                .map(|entry| entry.conversation_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["first", "second"]
+        );
+    }
+
+    #[test]
+    fn a_replacement_counts_a_missing_grant_as_revoked() {
+        let entries = vec![entry("kept", false)];
+        assert!(revoked_by_gateway("gone", true, &entries));
+        assert!(!revoked_by_gateway("kept", true, &entries));
+        assert!(!revoked_by_gateway("gone", false, &entries));
+        assert!(revoked_by_gateway("gone", false, &[entry("gone", true)]));
+        assert!(revoked_by_gateway(
+            "gone",
+            false,
+            &[entry("gone", false), entry("gone", true)]
+        ));
+        assert!(!revoked_by_gateway(
+            "gone",
+            false,
+            &[entry("gone", true), entry("gone", false)]
+        ));
+    }
+
+    #[test]
+    fn a_later_page_past_the_staging_budget_is_not_kept() {
+        let mut staged = vec![entry("kept", false)];
+        let mut bytes = STAGED_GRANT_BYTES;
+        let mut snapshot = Some("7".to_owned());
+        let refused = stage_grant_page(
+            &mut staged,
+            &mut bytes,
+            &mut snapshot,
+            &changed(false, Some("7"), vec![entry("more", false)]),
+        );
+        assert_eq!(refused, Err(ReadFailure::Protocol));
+        assert_eq!(staged.len(), 1);
+        assert_eq!(staged[0].conversation_id, "kept");
+        assert_eq!(bytes, STAGED_GRANT_BYTES);
+        assert_eq!(snapshot.as_deref(), Some("7"));
+    }
+}
+
+#[cfg(test)]
+mod stop_sockets {
+    use super::{ReadStop, SessionInterrupt, Socket};
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[test]
+    fn interrupting_one_retained_connection_leaves_the_other_open() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let stop = ReadStop::new();
+        let run = Arc::new(());
+        let connect = || {
+            let stream = TcpStream::connect(address).unwrap();
+            let (peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let handle = stop.register(&run, &stream).unwrap();
+            (
+                Socket::new(stream, stop.clone(), handle.clone()),
+                peer,
+                handle,
+            )
+        };
+        let (mut records, mut records_peer, interrupt) = connect();
+        let (mut product, mut product_peer, _) = connect();
+        interrupt.interrupt().unwrap();
+        interrupt.interrupt().unwrap();
+        assert!(!stop.is_stopped());
+        assert_eq!(
+            records.write(b"x").unwrap_err().kind(),
+            ErrorKind::ConnectionAborted
+        );
+        assert_eq!(
+            records.flush().unwrap_err().kind(),
+            ErrorKind::ConnectionAborted
+        );
+        assert_eq!(records_peer.read(&mut [0]).unwrap(), 0);
+
+        drop(records);
+        assert_eq!(stop.lock().len(), 1);
+        product.write_all(b"p").unwrap();
+        let mut byte = [0];
+        product_peer.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, *b"p");
+
+        stop.stop();
+        assert_eq!(product_peer.read(&mut byte).unwrap(), 0);
+        assert_eq!(
+            product.write(b"x").unwrap_err().kind(),
+            ErrorKind::ConnectionAborted
+        );
+    }
+
+    #[test]
+    fn a_closed_socket_leaves_the_stop_and_the_others_stay() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let stop = ReadStop::new();
+        let read = Arc::new(());
+        let first = TcpStream::connect(address).unwrap();
+        let second = TcpStream::connect(address).unwrap();
+        let first_id = stop.register(&read, &first).unwrap();
+        let _second_id = stop.register(&read, &second).unwrap();
+        stop.forget(&first_id);
+        assert_eq!(stop.lock().len(), 1);
+        stop.release(&read);
+        assert!(stop.lock().is_empty());
+    }
+}

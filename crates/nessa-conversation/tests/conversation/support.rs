@@ -1,6 +1,6 @@
 //! Test-only provider and metadata ports; all scheduling runs through the real SDK Agent.
 use crate::application::{
-    AccessAsk, AccessDecision, AccessDenial, ArtifactKept, AttachmentRelease, CatalogueEntryAccess,
+    AccessAsk, AccessDecision, AccessDenial, AttachmentRelease, CatalogueEntryAccess,
     ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationAttachments, ConversationCreation,
     ConversationCreationAudit, ConversationCreationAuditRecord, ConversationCreationDisposition,
@@ -11,7 +11,7 @@ use crate::application::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationRepository, ConversationService, ConversationSummaries, ListedConversation,
     ListedConversations, ObservationCursor, ObservedConversations, ProviderSessionEraser,
-    ProviderSessionErasers, PublishedArtifact, Reader, ReviewNoticeAudit, ReviewNoticeAuditFailure,
+    ProviderSessionErasers, Reader, ReviewNoticeAudit, ReviewNoticeAuditFailure,
     ReviewNoticeAuditRecord, UnfinishedDeletions,
 };
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
@@ -26,8 +26,8 @@ use nessa_sdk::application::agent_execution::executions::{
     PermissionAuthoritySource,
 };
 use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, PermissionAnswer, PermissionCancellation, PermissionCancellationRequest,
-    PermissionResolution, PermissionSelectionState, QuestionAnswer,
+    PermissionAnswer, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
+    PermissionSelectionState, QuestionAnswer,
 };
 use nessa_sdk::application::agent_execution::providers::{
     AgentProvider, ApprovalMode, CleanupFuture, CleanupReport, CloseOutcome, ExecutionEventStream,
@@ -61,6 +61,7 @@ use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
 use nessa_sdk::domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
 pub use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::{future::Future, pin::Pin};
@@ -194,6 +195,7 @@ pub struct MemoryRepository {
     pub records: Mutex<HashMap<ConversationId, Conversation>>,
     /// Conversations whose agent closed its thread (`close_thread`).
     pub closed_threads: Mutex<std::collections::HashSet<ConversationId>>,
+    /// What each conversation's agent asked its owner (`ask_owner`).
     /// Taken by `open_thread` after its write, so a test can hold the
     /// opening there; `thread_opened` is told once the write is done.
     pub open_thread_gate: tokio::sync::Mutex<()>,
@@ -885,6 +887,7 @@ impl ConversationRepository for MemoryRepository {
                 ConversationAdmissionSnapshot::new(
                     conversation,
                     ConversationAdmissionToken::new(incarnation, id, change_revision),
+                    Some(NonZeroU64::MIN),
                 )
             })),
         };
@@ -1161,6 +1164,12 @@ impl ConversationListing for Unlisted {
 #[derive(Default)]
 pub struct MemorySummaries {
     pub summaries: Mutex<HashMap<ConversationId, ConversationSummary>>,
+    /// Each conversation's decisions, oldest first.
+    pub decisions:
+        Mutex<HashMap<ConversationId, Vec<nessa_protocol::conversation::view::OwnerDecision>>>,
+    /// Each owner's decision settings, keyed by organization and owner.
+    pub decision_settings:
+        Mutex<HashMap<(String, String), nessa_protocol::conversation::view::DecisionSettings>>,
     pub writes: AtomicUsize,
     pub load_fails: AtomicBool,
     pub record_fails: AtomicBool,
@@ -1202,9 +1211,112 @@ impl ConversationSummaries for MemorySummaries {
             if self.record_fails.load(Ordering::SeqCst) {
                 return Err(ConversationError::Metadata);
             }
+            {
+                use nessa_protocol::conversation::view::OwnerDecision;
+                let mut decisions = self.decisions.lock().unwrap();
+                let kept = decisions.entry(id.clone()).or_default();
+                if let (true, Some(ask)) = (summary.reopened(), summary.ask()) {
+                    if let Some(kept) = kept.iter_mut().find(|kept| kept.ask.ask_id == ask.ask_id) {
+                        kept.outcome = None;
+                        kept.auto_pick_paused = false;
+                    }
+                }
+                if let Some(ask) = summary.ask() {
+                    if !kept.iter().any(|kept| kept.ask.ask_id == ask.ask_id) {
+                        kept.push(OwnerDecision {
+                            ask: ask.clone(),
+                            outcome: None,
+                            auto_pick_paused: false,
+                            auto_pick_due_at_ms: None,
+                        });
+                    }
+                }
+                if let Some(settled) = summary.settled() {
+                    match kept
+                        .iter_mut()
+                        .find(|kept| kept.ask.ask_id == settled.ask.ask_id)
+                    {
+                        Some(kept) if kept.outcome.is_none() => {
+                            kept.outcome = Some(settled.outcome.clone());
+                            kept.auto_pick_paused = false;
+                        }
+                        Some(_) => {}
+                        None => kept.push(OwnerDecision {
+                            ask: settled.ask.clone(),
+                            outcome: Some(settled.outcome.clone()),
+                            auto_pick_paused: false,
+                            auto_pick_due_at_ms: None,
+                        }),
+                    }
+                }
+            }
             self.summaries.lock().unwrap().insert(id, summary);
             Ok(())
         })
+    }
+    /// Kept as the store keeps them: each write's waiting ask and settled one.
+    fn decisions(
+        &self,
+        id: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<nessa_protocol::conversation::view::OwnerDecision>> {
+        let kept = self
+            .decisions
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|kept| kept.iter().rev().cloned().collect())
+            .unwrap_or_default();
+        Box::pin(async move { Ok(kept) })
+    }
+    /// The memory store keeps no owners, so it never offers a pick: auto-pick
+    /// is tested against the file store.
+    fn auto_picks_waiting(
+        &self,
+    ) -> ConversationFuture<'_, Vec<crate::application::WaitingAutoPick>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn pause_auto_pick(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        paused_at_ms: Option<u64>,
+    ) -> ConversationFuture<'_, bool> {
+        let mut decisions = self.decisions.lock().unwrap();
+        let applied = decisions
+            .get_mut(id)
+            .and_then(|kept| {
+                kept.iter_mut()
+                    .find(|kept| kept.ask.ask_id == ask_id && kept.outcome.is_none())
+            })
+            .map(|kept| kept.auto_pick_paused = paused_at_ms.is_some())
+            .is_some();
+        Box::pin(async move { Ok(applied) })
+    }
+    fn decision_settings(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, nessa_protocol::conversation::view::DecisionSettings> {
+        let kept = self
+            .decision_settings
+            .lock()
+            .unwrap()
+            .get(&(organization.as_str().to_owned(), owner.as_str().to_owned()))
+            .copied()
+            .unwrap_or_default();
+        Box::pin(async move { Ok(kept) })
+    }
+    fn save_decision_settings(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+        settings: nessa_protocol::conversation::view::DecisionSettings,
+    ) -> ConversationFuture<'_, ()> {
+        self.decision_settings.lock().unwrap().insert(
+            (organization.as_str().to_owned(), owner.as_str().to_owned()),
+            settings,
+        );
+        Box::pin(async { Ok(()) })
     }
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         let id = id.clone();
@@ -1213,6 +1325,7 @@ impl ConversationSummaries for MemorySummaries {
                 return Err(ConversationError::Metadata);
             }
             self.summaries.lock().unwrap().remove(&id);
+            self.decisions.lock().unwrap().remove(&id);
             Ok(())
         })
     }
@@ -1248,6 +1361,29 @@ impl ConversationDeletionAudit for RecordingDeletionAudit {
         let panics = self.panics.load(Ordering::SeqCst);
         Box::pin(async move {
             assert!(!panics, "the deletion record's sink fell over");
+            if refuses {
+                return Err(ConversationError::Audit);
+            }
+            self.records.lock().unwrap().push(record);
+            Ok(())
+        })
+    }
+}
+
+/// Keeps every turn-origin record it is given, and can refuse instead, so a
+/// submission's behaviour when its origin cannot be recorded is testable.
+#[derive(Default)]
+pub struct RecordingTurnOriginAudit {
+    pub records: Mutex<Vec<crate::application::ConversationTurnOriginAuditRecord>>,
+    pub refuses: AtomicBool,
+}
+impl crate::application::ConversationTurnOriginAudit for RecordingTurnOriginAudit {
+    fn record(
+        &self,
+        record: crate::application::ConversationTurnOriginAuditRecord,
+    ) -> ConversationFuture<'_, ()> {
+        let refuses = self.refuses.load(Ordering::SeqCst);
+        Box::pin(async move {
             if refuses {
                 return Err(ConversationError::Audit);
             }
@@ -1307,6 +1443,8 @@ pub struct ProviderFactory {
     pub model_updates: Mutex<Vec<ProviderIdentity>>,
     pub model_started: Notify,
     pub model_gate: Mutex<Option<Receiver<()>>>,
+    /// The next model control fails so, after it is recorded as asked.
+    pub model_failure: Mutex<Option<ProviderOperationFailure>>,
     pub mode_updates: Mutex<Vec<ApprovalMode>>,
     pub mode_failure: Mutex<Option<AgentError>>,
     pub mode_started: Notify,
@@ -1333,6 +1471,9 @@ pub struct ProviderFactory {
     /// One explicit provider settlement used by failure-path projection tests.
     /// Absence keeps the normal completed response below.
     pub execution_reply: Mutex<Option<ProviderExecutionReply>>,
+    /// Where a finished turn's records go, as a real adapter audits them.
+    /// Absent, they are dropped.
+    pub finish_audit: Mutex<Option<Arc<dyn ExecutionAudit>>>,
     /// Valid observations emitted before an explicit settlement fixture.
     pub execution_updates: Mutex<Vec<ExecutionUpdate>>,
     pub updates_sent: Notify,
@@ -1357,6 +1498,9 @@ pub struct ProviderFactory {
     pub native_hooks: AtomicBool,
     /// Offer "Reject once" beside "Allow once", so a refusal can be answered.
     pub offer_deny: AtomicBool,
+    /// List a harness "Always allow" (kept past the request) before "Allow
+    /// once", as some harnesses order them.
+    pub offer_kept_allow_first: AtomicBool,
     /// The input each review carries; `{}` when unset.
     pub review_arguments: Mutex<Option<String>>,
     /// Gate after domain consumption rather than before it.
@@ -1441,14 +1585,6 @@ pub struct MemoryAttachments {
     /// this before it records the release. A test looks at the slot there.
     pub hold_release: Mutex<Option<oneshot::Receiver<()>>>,
     pub release_entered: Notify,
-    /// Every published file kept: its lease, name and bytes.
-    pub published: Mutex<Vec<(String, String, Vec<u8>)>>,
-    /// Who each published file kept was asked for by, in the same order.
-    pub requested_by: Mutex<Vec<ActionContext>>,
-    /// When set, `keep_published` notifies [`Self::record_entered`] once
-    /// the bytes are read and waits for this before it asks for the record.
-    pub hold_record: Mutex<Option<oneshot::Receiver<()>>>,
-    pub record_entered: Notify,
     /// The files a fetch reads back, by their SHA-256 in lowercase hex, and
     /// whose conversation each is.
     pub files: Mutex<Vec<(ConversationId, String, Vec<u8>)>>,
@@ -1582,46 +1718,6 @@ impl ConversationAttachments for MemoryAttachments {
             Ok(())
         })
     }
-    fn keep_published(
-        &self,
-        mut published: PublishedArtifact,
-    ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<
-                    Output = Result<ArtifactKept, nessa_protocol::lease::CollectionRefusal>,
-                > + Send
-                + '_,
-        >,
-    > {
-        Box::pin(async move {
-            let mut bytes = Vec::new();
-            while let Some(chunk) = published
-                .bytes
-                .next()
-                .await
-                .map_err(|failure| failure.refusal())?
-            {
-                bytes.extend(chunk);
-            }
-            let wait = self.hold_record.lock().unwrap().take();
-            if let Some(wait) = wait {
-                self.record_entered.notify_one();
-                let _ = wait.await;
-            }
-            if !(published.record)().await {
-                return Err(nessa_protocol::lease::CollectionRefusal::NotKept);
-            }
-            self.requested_by
-                .lock()
-                .unwrap()
-                .push(published.requested_by.clone());
-            self.published
-                .lock()
-                .unwrap()
-                .push((published.lease, published.file.name, bytes));
-            Ok(ArtifactKept::Held)
-        })
-    }
 }
 
 /// The in-process environment a service fixture runs commands in.
@@ -1700,6 +1796,7 @@ pub fn image_fixture_with_model(
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments,
             summaries: summaries.clone(),
             listing: Arc::new(MemoryListing {
@@ -1714,7 +1811,6 @@ pub fn image_fixture_with_model(
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1858,6 +1954,7 @@ pub fn mode_fixture_with_summaries(
             mode_audit: mode_audit.clone(),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             deletion_audit: Arc::new(AcceptingDeletionAudit),
             attachments: None,
             summaries,
@@ -1869,7 +1966,6 @@ pub fn mode_fixture_with_summaries(
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1888,16 +1984,57 @@ pub fn fixture(
     fixture_in(
         limits,
         crate::infrastructure::in_process_environment().into(),
-        Default::default(),
     )
 }
 
-/// [`fixture`], running its conversations in `environment` with
-/// `tool_config`.
+/// [`fixture`], running its conversations in `environment`.
 pub fn fixture_in(
     limits: ConversationLimits,
     environment: crate::application::Environments,
-    tool_config: crate::application::EnvironmentToolConfig,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<InMemoryStorage>,
+) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    assemble(
+        limits,
+        environment,
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries,
+    )
+}
+
+/// [`fixture`], listing conversations from `listing` instead of the memory store.
+pub fn fixture_with_listing(
+    limits: ConversationLimits,
+    listing: Arc<dyn crate::application::ConversationListing>,
+) -> ConversationService {
+    assemble(
+        limits,
+        crate::infrastructure::in_process_environment().into(),
+        listing,
+        Arc::new(MemoryRepository::default()),
+        Arc::new(InMemoryStorage::new()),
+        Arc::new(MemorySummaries::default()),
+    )
+    .0
+}
+
+fn assemble(
+    limits: ConversationLimits,
+    environment: crate::application::Environments,
+    listing: Arc<dyn crate::application::ConversationListing>,
+    repository: Arc<MemoryRepository>,
+    storage: Arc<InMemoryStorage>,
+    summaries: Arc<MemorySummaries>,
 ) -> (
     ConversationService,
     Arc<ProviderFactory>,
@@ -1905,9 +2042,6 @@ pub fn fixture_in(
     Arc<InMemoryStorage>,
 ) {
     let provider = Arc::new(ProviderFactory::default());
-    let repository = Arc::new(MemoryRepository::default());
-    let storage = Arc::new(InMemoryStorage::new());
-    let summaries = Arc::new(MemorySummaries::default());
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -1919,12 +2053,10 @@ pub fn fixture_in(
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
-            summaries: summaries.clone(),
-            listing: Arc::new(MemoryListing {
-                repository: repository.clone(),
-                summaries,
-            }),
+            summaries,
+            listing,
             deletion_audit: Arc::new(AcceptingDeletionAudit),
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
@@ -1933,7 +2065,6 @@ pub fn fixture_in(
             ),
             clock: Arc::new(TestClock),
             environment,
-            tool_config,
         },
         limits,
         None,
@@ -2098,6 +2229,17 @@ struct Backend {
     factory: Arc<ProviderFactory>,
     sender: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
 }
+impl Backend {
+    /// Hand a finished turn's records to `finish_audit`, when one is set.
+    async fn audit_finish(&self, records: Vec<ExecutionAuditRecord>) {
+        let audit = self.factory.finish_audit.lock().unwrap().clone();
+        if let Some(audit) = audit {
+            for record in records {
+                audit.record(record).await.unwrap();
+            }
+        }
+    }
+}
 impl ProviderSessionBackend for Backend {
     fn set_model(
         &self,
@@ -2114,6 +2256,9 @@ impl ProviderSessionBackend for Backend {
             let gate = self.factory.model_gate.lock().unwrap().take();
             if let Some(gate) = gate {
                 let _ = gate.await;
+            }
+            if let Some(failure) = self.factory.model_failure.lock().unwrap().take() {
+                return Err(failure);
             }
             Ok(ModelChangeEffect::new(
                 change.after().clone(),
@@ -2289,12 +2434,15 @@ impl ProviderSessionBackend for Backend {
             if let Some(gate) = after_updates {
                 let _ = gate.await;
             }
-            if let Some(reply) = self.factory.execution_reply.lock().unwrap().take() {
-                self.controller
+            let explicit = self.factory.execution_reply.lock().unwrap().take();
+            if let Some(reply) = explicit {
+                let finished = self
+                    .controller
                     .lock()
                     .unwrap()
                     .finish_execution(&request.execution_id, Ok(ExecutionOutcome::Completed))
                     .unwrap();
+                self.audit_finish(finished).await;
                 if self
                     .factory
                     .execution_observation_failure
@@ -2346,15 +2494,32 @@ impl ProviderSessionBackend for Backend {
                     } else {
                         format!("tool-{index}")
                     };
-                    let mut choices = vec![PermissionOption::new(
-                        PermissionOptionId::new("allow").unwrap(),
-                        "Allow once",
-                        PermissionDecision::new(
-                            PermissionEffect::Allow,
-                            PermissionScope::request(),
-                        ),
-                    )
-                    .unwrap()];
+                    let mut choices = Vec::new();
+                    if self.factory.offer_kept_allow_first.load(Ordering::SeqCst) {
+                        choices.push(
+                            PermissionOption::new(
+                                PermissionOptionId::new("allow-always").unwrap(),
+                                "Always allow",
+                                PermissionDecision::new(
+                                    PermissionEffect::Allow,
+                                    PermissionScope::request(),
+                                ),
+                            )
+                            .unwrap()
+                            .kept_by_the_harness(),
+                        );
+                    }
+                    choices.push(
+                        PermissionOption::new(
+                            PermissionOptionId::new("allow").unwrap(),
+                            "Allow once",
+                            PermissionDecision::new(
+                                PermissionEffect::Allow,
+                                PermissionScope::request(),
+                            ),
+                        )
+                        .unwrap(),
+                    );
                     if self.factory.offer_deny.load(Ordering::SeqCst) {
                         choices.push(
                             PermissionOption::new(
@@ -2430,11 +2595,13 @@ impl ProviderSessionBackend for Backend {
                     request.execution_id.clone(),
                     ExecutionUpdate::Finished(ExecutionOutcome::Completed),
                 ));
-            self.controller
+            let finished = self
+                .controller
                 .lock()
                 .unwrap()
                 .finish_execution(&request.execution_id, Ok(ExecutionOutcome::Completed))
                 .unwrap();
+            self.audit_finish(finished).await;
             ProviderExecutionReply::Finished(ExecutionReport::new(
                 Some(Ok(ExecutionOutcome::Completed)),
                 None,
@@ -2899,101 +3066,4 @@ impl crate::application::SettingsAudit for RecordingSettingsAudit {
             }
         })
     }
-}
-
-/// A host that takes commands and refuses each one it is asked to run:
-/// enough for what reads only whether a host takes commands.
-pub struct RefusingCommandHost;
-impl crate::application::Environment for RefusingCommandHost {
-    fn declaration(&self) -> crate::application::EnvironmentDeclaration {
-        crate::application::EnvironmentDeclaration {
-            environment: nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Ssh(
-                nessa_sdk::domain::agent_execution::leases::SshDestination::new("devbox").unwrap(),
-            ),
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
-        }
-    }
-    fn open<'a>(
-        &'a self,
-        _: &'a nessa_sdk::domain::agent_execution::leases::LeaseId,
-        _: &'a nessa_sdk::domain::agent_execution::leases::LeaseTerms,
-        _: Arc<dyn AgentProvider>,
-    ) -> crate::application::EnvironmentFuture<
-        'a,
-        Result<
-            crate::application::EnvironmentLease,
-            nessa_sdk::domain::agent_execution::leases::LeaseRefusal,
-        >,
-    > {
-        Box::pin(async {
-            Err(nessa_sdk::domain::agent_execution::leases::LeaseRefusal::AgentUnavailable)
-        })
-    }
-    fn account<'a>(
-        &'a self,
-        _: &'a nessa_sdk::domain::agent_execution::leases::LeaseId,
-    ) -> crate::application::EnvironmentFuture<
-        'a,
-        Option<nessa_sdk::domain::agent_execution::leases::LeaseCleanup>,
-    > {
-        Box::pin(async { Some(nessa_sdk::domain::agent_execution::leases::LeaseCleanup::NotHeld) })
-    }
-    fn commands(&self) -> Option<&dyn crate::application::CommandEnvironment> {
-        Some(self)
-    }
-}
-impl crate::application::CommandEnvironment for RefusingCommandHost {
-    fn reachable(&self) -> Option<bool> {
-        Some(true)
-    }
-    fn grant<'a>(
-        &'a self,
-        _: &'a nessa_sdk::domain::agent_execution::leases::LeaseId,
-        _: &'a nessa_sdk::domain::agent_execution::leases::CommandWork,
-    ) -> crate::application::EnvironmentFuture<
-        'a,
-        Result<
-            crate::application::GrantedCommand,
-            nessa_sdk::domain::agent_execution::leases::CommandRefusal,
-        >,
-    > {
-        Box::pin(async {
-            Err(nessa_sdk::domain::agent_execution::leases::CommandRefusal::EnvironmentNotGranted)
-        })
-    }
-}
-
-/// A conversation service on a gateway with two hosts the policy grants
-/// commands on: `devbox`, which takes commands, and `agentbox`, which runs
-/// agents only. What `agents.list`'s `commandHosts` is read from, for the
-/// product socket's test of it.
-pub fn service_with_command_hosts(root: &std::path::Path) -> ConversationService {
-    use crate::application::{Environment, EnvironmentToolConfig, Environments};
-    let mut hosts: std::collections::BTreeMap<String, Arc<dyn Environment>> =
-        std::collections::BTreeMap::new();
-    hosts.insert("devbox".into(), Arc::new(RefusingCommandHost));
-    hosts.insert(
-        "agentbox".into(),
-        crate::infrastructure::in_process_environment(),
-    );
-    let places =
-        Arc::new(crate::infrastructure::FilePlaces::new(&root.join("conversations")).unwrap());
-    let policy = crate::domain::CommandPolicy::new(
-        ["devbox".to_owned(), "agentbox".to_owned()],
-        None,
-        vec![],
-    );
-    let environments = Environments::new(
-        crate::infrastructure::in_process_environment(),
-        hosts,
-        places,
-    );
-    fixture_in(
-        ConversationLimits::default(),
-        environments,
-        EnvironmentToolConfig::with_commands(Arc::new(
-            crate::infrastructure::CedarCommandPolicyEvaluator::new(&policy).unwrap(),
-        )),
-    )
-    .0
 }

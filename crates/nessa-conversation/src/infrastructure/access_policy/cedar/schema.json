@@ -110,6 +110,10 @@
             "id": {
               "type": "String",
               "required": true
+            },
+            "appNamespace": {
+              "type": "String",
+              "required": true
             }
           },
           "additionalAttributes": false
@@ -128,6 +132,10 @@
               "required": true
             },
             "membership": {
+              "type": "String",
+              "required": true
+            },
+            "appNamespace": {
               "type": "String",
               "required": true
             }
@@ -183,9 +191,17 @@
               "type": "String",
               "required": true
             },
+            "appNamespace": {
+              "type": "String",
+              "required": true
+            },
             "deleted": {
               "type": "Boolean",
               "required": true
+            },
+            "createdBy": {
+              "type": "String",
+              "required": false
             }
           },
           "additionalAttributes": false
@@ -200,6 +216,10 @@
               "required": true
             },
             "owner": {
+              "type": "String",
+              "required": true
+            },
+            "appNamespace": {
               "type": "String",
               "required": true
             }
@@ -221,6 +241,10 @@
             },
             "ownerInitiated": {
               "type": "Boolean",
+              "required": true
+            },
+            "conversation": {
+              "type": "String",
               "required": true
             }
           },
@@ -268,6 +292,26 @@
               "required": true
             },
             "owner": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Setting": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "String",
+              "required": true
+            },
+            "level": {
               "type": "String",
               "required": true
             }
@@ -421,6 +465,42 @@
           }
         }
       },
+      "conversation.read_turns": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.ask_owner": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.request_access": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.close_created": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "workspace.read": {
         "appliesTo": {
           "principalTypes": ["Person", "WebhookReader"],
@@ -470,6 +550,24 @@
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "setting.change": {
+        "appliesTo": {
+          "principalTypes": ["Person", "AgentTurn"],
+          "resourceTypes": ["Setting"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "terminal.use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Catalogue", "Conversation"],
           "context": {
             "type": "Ask"
           }

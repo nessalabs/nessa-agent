@@ -15,7 +15,7 @@ use crate::{
         capabilities, fixture, mode_agents, mode_fixture, only, AcceptingCreationAudit,
         AcceptingDeletionAudit, AcceptingModeAudit, MemoryRepository, MemorySummaries, Provider,
         ProviderFactory, RecordingFileLinkAudit, RecordingModeAudit, RecordingModeExecutionAudit,
-        TestClock, Unlisted, DELETION_BUDGETS,
+        RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
     },
     domain::{Conversation, ConversationDeletion},
 };
@@ -1216,6 +1216,7 @@ async fn creation_audit_is_complete_and_failure_prevents_success_and_provider_op
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -1227,7 +1228,6 @@ async fn creation_audit_is_complete_and_failure_prevents_success_and_provider_op
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1288,6 +1288,7 @@ async fn failed_creation_audit_is_recovered_once_from_stored_creator_evidence() 
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -1299,7 +1300,6 @@ async fn failed_creation_audit_is_recovered_once_from_stored_creator_evidence() 
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1407,6 +1407,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -1418,7 +1419,6 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1450,6 +1450,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                 caller("panel", "send-1"),
                 "send-1".into(),
                 SubmittedMessage {
+                    sent_from: None,
                     uploads: Vec::new(),
                     text: "Hello".into(),
                     images: Vec::new(),
@@ -1488,6 +1489,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             caller("phone", "send-2"),
             "send-2".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -1535,6 +1537,7 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -1546,7 +1549,6 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1576,6 +1578,7 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -1587,7 +1590,6 @@ async fn a_failed_reopen_audit_refuses_before_the_conversation_becomes_usable() 
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1662,6 +1664,7 @@ async fn caller_loss_does_not_cancel_creation_audit_or_owned_provider_open() {
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -1673,7 +1676,6 @@ async fn caller_loss_does_not_cancel_creation_audit_or_owned_provider_open() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -1801,6 +1803,7 @@ async fn permission_consumption_case(
             caller("panel", "send"),
             "review".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "change file".into(),
                 images: Vec::new(),
@@ -1941,6 +1944,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
                 caller("panel", "send"),
                 "reviews".into(),
                 SubmittedMessage {
+                    sent_from: None,
                     uploads: Vec::new(),
                     text: "change files".into(),
                     images: Vec::new(),
@@ -2059,6 +2063,7 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
             caller("panel", "send"),
             "reviews".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "change files".into(),
                 images: Vec::new(),
@@ -2154,6 +2159,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
             caller("panel", "send"),
             "reviews".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "write a big file".into(),
                 images: Vec::new(),
@@ -2302,6 +2308,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
             caller("panel", "send"),
             "asks".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "choose".into(),
                 images: Vec::new(),
@@ -2614,6 +2621,7 @@ async fn restart_rejects_non_owner_before_provider_open_or_capacity_reservation(
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -2625,7 +2633,6 @@ async fn restart_rejects_non_owner_before_provider_open_or_capacity_reservation(
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits {
             max_conversations: 1,
@@ -2679,6 +2686,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -2695,6 +2703,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("phone", "second"),
             "second".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Again".into(),
                 images: Vec::new(),
@@ -2717,6 +2726,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -2842,6 +2852,7 @@ async fn transient_storage_open_failure_retires_slot_and_retry_opens_once() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -2853,7 +2864,6 @@ async fn transient_storage_open_failure_retires_slot_and_retry_opens_once() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3053,6 +3063,7 @@ async fn blocked_metadata_create_does_not_hold_unrelated_live_owner_lock() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3064,7 +3075,6 @@ async fn blocked_metadata_create_does_not_hold_unrelated_live_owner_lock() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3146,6 +3156,7 @@ async fn resource_free_provider_failure_waits_for_explicit_close_before_retry() 
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3157,7 +3168,6 @@ async fn resource_free_provider_failure_waits_for_explicit_close_before_retry() 
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3324,6 +3334,7 @@ async fn a_conversation_waits_for_runtime_preparation_before_opening_a_provider(
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3335,7 +3346,6 @@ async fn a_conversation_waits_for_runtime_preparation_before_opening_a_provider(
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3400,6 +3410,7 @@ async fn close_releases_only_its_waiting_attachment_owner_and_stale_authorizatio
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3411,7 +3422,6 @@ async fn close_releases_only_its_waiting_attachment_owner_and_stale_authorizatio
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3509,6 +3519,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3520,7 +3531,6 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3545,6 +3555,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
                     caller("panel", execution_id),
                     execution_id.into(),
                     SubmittedMessage {
+                        sent_from: None,
                         uploads: Vec::new(),
                         text: text.into(),
                         images: Vec::new(),
@@ -3615,6 +3626,7 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3626,7 +3638,6 @@ async fn stopping_agents_supersedes_a_conversation_waiting_for_runtime_preparati
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3705,6 +3716,7 @@ async fn retirement_supersedes_a_conversation_waiting_for_runtime_preparation() 
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3716,7 +3728,6 @@ async fn retirement_supersedes_a_conversation_waiting_for_runtime_preparation() 
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3796,6 +3807,7 @@ async fn a_startup_deadline_is_projected_and_explicit_close_allows_retry() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3807,7 +3819,6 @@ async fn a_startup_deadline_is_projected_and_explicit_close_allows_retry() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3907,6 +3918,7 @@ async fn a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3918,7 +3930,6 @@ async fn a_startup_deadline_with_unconfirmed_cleanup_retains_its_slot() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -3968,6 +3979,7 @@ async fn uncertain_provider_cleanup_keeps_one_slot_and_blocks_reopening() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -3979,7 +3991,6 @@ async fn uncertain_provider_cleanup_keeps_one_slot_and_blocks_reopening() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4151,6 +4162,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -4176,6 +4188,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4187,7 +4200,6 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4227,6 +4239,7 @@ async fn initialization_panic_is_published_and_does_not_strand_shutdown() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4238,7 +4251,6 @@ async fn initialization_panic_is_published_and_does_not_strand_shutdown() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4283,6 +4295,7 @@ async fn delete_after_a_held_opening(
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4294,7 +4307,6 @@ async fn delete_after_a_held_opening(
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4371,6 +4383,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             caller("panel", "running"),
             "running".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -4387,6 +4400,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             caller("phone", "steer"),
             "steer".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Followup".into(),
                 images: Vec::new(),
@@ -4437,6 +4451,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("panel", "original"),
             "original".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -4457,6 +4472,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("panel", "original"),
             "original".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -4483,6 +4499,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("phone", "new"),
             "new".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Again".into(),
                 images: Vec::new(),
@@ -4523,6 +4540,7 @@ async fn hostile_panic_payload_does_not_strand_initialization_waiters() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4534,7 +4552,6 @@ async fn hostile_panic_payload_does_not_strand_initialization_waiters() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4675,6 +4692,7 @@ async fn desktop_quit_keeps_gateway_admission_open() {
             caller("panel", "submit-next"),
             "next".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -4738,6 +4756,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4749,7 +4768,6 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4766,7 +4784,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                 model: None,
                 approval_mode: None,
                 environment: None,
-                fork: None,
+                fork: false,
             },
         )
         .await
@@ -4794,6 +4812,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4805,7 +4824,6 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4866,6 +4884,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4877,7 +4896,6 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -4894,7 +4912,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
                 model: None,
                 approval_mode: None,
                 environment: None,
-                fork: None,
+                fork: false,
             },
         )
         .await
@@ -4919,6 +4937,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -4930,7 +4949,6 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -5006,6 +5024,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
 
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
                 attachments: None,
                 summaries: Arc::new(MemorySummaries::default()),
                 listing: Arc::new(Unlisted),
@@ -5017,7 +5036,6 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
-                tool_config: Default::default(),
             },
             limits,
             None,
@@ -5033,7 +5051,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                     model: None,
                     approval_mode: None,
                     environment: None,
-                    fork: None,
+                    fork: false,
                 },
             )
             .await
@@ -5057,6 +5075,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -5068,7 +5087,6 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         limits,
         None,
@@ -5147,6 +5165,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
 
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
                 attachments: None,
                 summaries: Arc::new(MemorySummaries::default()),
                 listing: Arc::new(Unlisted),
@@ -5158,7 +5177,6 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
-                tool_config: Default::default(),
             },
             ConversationLimits::default(),
             None,
@@ -5174,7 +5192,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                     model: None,
                     approval_mode: None,
                     environment: None,
-                    fork: None,
+                    fork: false,
                 },
             )
             .await
@@ -5204,6 +5222,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -5215,7 +5234,6 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -5250,7 +5268,7 @@ async fn an_agent_this_server_cannot_start_is_refused_before_anything_is_written
                     model: None,
                     approval_mode: None,
                     environment: None,
-                    fork: None,
+                    fork: false,
                 }
             )
             .await,
@@ -5286,7 +5304,7 @@ async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_nee
                 model: None,
                 approval_mode: None,
                 environment: None,
-                fork: None,
+                fork: false,
             },
         )
         .await
@@ -5325,7 +5343,7 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                 model: None,
                 approval_mode: None,
                 environment: None,
-                fork: None,
+                fork: false,
             },
         )
         .await
@@ -5346,7 +5364,7 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                     model: None,
                     approval_mode: None,
                     environment: None,
-                    fork: None,
+                    fork: false,
                 },
             )
             .await,
@@ -5387,6 +5405,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
 
             creation_audit: audit.clone(),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -5398,7 +5417,6 @@ async fn a_caller_context_too_damaged_to_record_is_refused_on_a_reopen_too() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -5490,6 +5508,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                 caller("panel", wiped),
                 "execution".into(),
                 SubmittedMessage {
+                    sent_from: None,
                     uploads: Vec::new(),
                     text: "Hello".into(),
                     images: Vec::new(),
@@ -5512,6 +5531,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
             caller("panel", "send"),
             "execution".into(),
             SubmittedMessage {
+                sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
                 images: Vec::new(),
@@ -5633,6 +5653,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
 
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -5644,7 +5665,6 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -5664,7 +5684,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                 model: None,
                 approval_mode: None,
                 environment: None,
-                fork: None,
+                fork: false,
             },
         ),
     )
@@ -5731,6 +5751,7 @@ async fn custom_committed_adapter_cannot_substitute_requested_session_or_destroy
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -5740,7 +5761,6 @@ async fn custom_committed_adapter_cannot_substitute_requested_session_or_destroy
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -5832,6 +5852,7 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
@@ -5841,7 +5862,6 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -5882,6 +5902,91 @@ async fn a_note_past_where_one_committed_read_stops_is_still_found() {
     service.shutdown().await.unwrap();
 }
 
+/// Two granted peers that reuse one request id each keep their own note.
+/// Opening the conversation uses the grantor. The note records the peer.
+#[tokio::test]
+async fn two_peers_keep_separate_notes_under_one_request_id() {
+    use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
+    use nessa_sdk::domain::agent_execution::executions::Initiator;
+    let (_, provider, repository, storage) = fixture(ConversationLimits::default());
+    let service = ConversationService::new(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: crate::conversation_test_support::access_policy(),
+            agents: only(Arc::new(Provider::new(provider))),
+            storage,
+            metadata: repository,
+            mode_audit: Arc::new(AcceptingModeAudit),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: None,
+            summaries: Arc::new(MemorySummaries::default()),
+            listing: Arc::new(Unlisted),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: ProviderSessionErasers::default(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
+            clock: Arc::new(TestClock),
+            environment: crate::infrastructure::in_process_environment().into(),
+        },
+        ConversationLimits::default(),
+        None,
+    )
+    .unwrap();
+    let id = id();
+    service
+        .create(
+            id.clone(),
+            caller("panel", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let owner = caller("panel", "same");
+    let mut first = owner.clone();
+    first.principal_id = PrincipalId::new("gateway:one").unwrap();
+    let mut second = owner.clone();
+    second.principal_id = PrincipalId::new("gateway:two").unwrap();
+    service
+        .leave_attributed_note(
+            id.clone(),
+            owner.clone(),
+            first.actor().unwrap(),
+            Initiator::Owner,
+            "from one".into(),
+            NoteDelivery::RecordOnly,
+        )
+        .await
+        .unwrap();
+    service
+        .leave_attributed_note(
+            id.clone(),
+            owner.clone(),
+            second.actor().unwrap(),
+            Initiator::Owner,
+            "from two".into(),
+            NoteDelivery::RecordOnly,
+        )
+        .await
+        .unwrap();
+    let one = service
+        .note_status_of(id.clone(), owner.clone(), &first.principal_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let two = service
+        .note_status_of(id, owner, &second.principal_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(one.0.text.as_str(), "from one");
+    assert_eq!(one.0.actor.principal_id(), "gateway:one");
+    assert_eq!(two.0.text.as_str(), "from two");
+    assert_eq!(two.0.actor.principal_id(), "gateway:two");
+    service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn committed_reads_recheck_tombstone_after_title_lookup() {
     for pending_mode in [false, true] {
@@ -5899,6 +6004,7 @@ async fn committed_reads_recheck_tombstone_after_title_lookup() {
                 mode_audit: mode_audit.clone(),
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
                 attachments: None,
                 summaries: summaries.clone(),
                 listing: Arc::new(Unlisted),
@@ -5908,7 +6014,6 @@ async fn committed_reads_recheck_tombstone_after_title_lookup() {
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
-                tool_config: Default::default(),
             },
             ConversationLimits::default(),
             None,
@@ -6049,6 +6154,7 @@ async fn returned_committed_views_bound_late_titles_and_preserve_pending_selecti
                 mode_audit: mode_audit.clone(),
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
                 attachments: None,
                 summaries: summaries.clone(),
                 listing: Arc::new(Unlisted),
@@ -6058,7 +6164,6 @@ async fn returned_committed_views_bound_late_titles_and_preserve_pending_selecti
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
-                tool_config: Default::default(),
             },
             ConversationLimits::default(),
             None,

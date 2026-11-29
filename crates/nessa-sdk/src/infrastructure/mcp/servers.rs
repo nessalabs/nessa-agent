@@ -1,21 +1,26 @@
 use super::authorization::{NoAuthorization, RemoteAuthorization};
 use super::connection::Connection;
+use super::events::{ExperimentalEventsError, ExperimentalEventsPoll};
 use super::http::{HttpSession, SessionClaims};
 use super::http_exchange::HttpExchange;
 use super::process::{Launched, Launcher, ProcessLauncher, ServerProcess};
 use super::remote::RemoteMcpServer;
+use super::skills::{self, VerifiedSkillFile, MAX_SKILLS, MAX_SKILL_PAGES};
 use super::stand_in::{self, Visibility};
 use super::{wire, McpError};
 use crate::application::agent_execution::caller_wake::contain_caller_wake;
 use crate::domain::agent_execution::sessions::SessionId;
 use crate::domain::agent_execution::tools::McpTool;
 use crate::domain::mcp_apps::{ListedTool, ToolUi, UiResource, UiResourceUri, UiVisibility};
+use crate::domain::mcp_skills::{
+    DirectoryChild, SkillEntry, SkillFileUri, SkillResources, SkillUri, SkillsCapability,
+};
 use crate::infrastructure::acp::sessions::{
     ForwardedResults, McpServerProblem, OpenCredentials, StandInGrant, StdioMcpServer,
     MAX_MCP_SERVERS,
 };
 use crate::infrastructure::clock::{within, Clock};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -164,6 +169,29 @@ pub(super) struct Inner {
     /// while `stopping` is unset, and `stop` sets it and takes them under the
     /// same lock, so no session opens after a stop has looked.
     pub(super) live: Mutex<Live>,
+}
+
+// Captures this configuration epoch and dependencies; replacing any of them
+// requires a fresh explicit open. This carries no credentials or session ID.
+pub(super) struct EventsAdmission {
+    pub(super) remote: RemoteMcpServer,
+    configured: Arc<BTreeMap<String, RemoteMcpServer>>,
+    pub(super) exchange: Arc<dyn HttpExchange>,
+    pub(super) authorization: Arc<dyn RemoteAuthorization>,
+    pub(super) clock: Arc<dyn Clock>,
+}
+
+fn configured_remote_as(
+    remotes: &BTreeMap<String, RemoteMcpServer>,
+    admitted: &RemoteMcpServer,
+) -> Result<RemoteMcpServer, McpError> {
+    let current = remotes
+        .get(admitted.name())
+        .ok_or(McpError::NotConfigured)?;
+    if current.id() != admitted.id() || current.url() != admitted.url() {
+        return Err(McpError::ConfigurationChanged);
+    }
+    Ok(current.clone())
 }
 
 /// Whose a session is: the SDK session (a conversation's) its harness was
@@ -454,8 +482,16 @@ impl McpServers {
         http: Arc<dyn HttpExchange>,
         authorization: Arc<dyn RemoteAuthorization>,
     ) {
-        *self.inner.http.lock().expect("http exchange") = Some(http);
-        self.set_authorization(authorization);
+        let (old_http, old_authorization) = {
+            let mut installed_http = self.inner.http.lock().expect("http exchange");
+            let mut installed_authorization =
+                self.inner.authorization.lock().expect("authorization");
+            (
+                installed_http.replace(http),
+                std::mem::replace(&mut *installed_authorization, authorization),
+            )
+        };
+        drop((old_http, old_authorization));
     }
 
     /// The authorization owner later remote openings ask. Replacing it does
@@ -618,15 +654,121 @@ impl McpServers {
         admitted: &RemoteMcpServer,
         owner: McpOwner,
     ) -> Result<McpSession, McpError> {
-        let current = self
-            .configured_remotes()
-            .into_iter()
-            .find(|remote| remote.name() == admitted.name())
-            .ok_or(McpError::NotConfigured)?;
-        if current.id() != admitted.id() || current.url() != admitted.url() {
+        let current = configured_remote_as(
+            &self.inner.remotes.read().expect("configured servers"),
+            admitted,
+        )?;
+        self.open_remote(current, Some(owner)).await
+    }
+
+    /// Explicitly discover and select one poll-capable Events Beta event.
+    ///
+    /// `admitted` is the host-selected configured remote; `owner` is its
+    /// existing grant for this call. `name` is the exact advertised event
+    /// name and `arguments` are fixed inputs for this handle. Names and the
+    /// worst-case encoded request are bounded before discovery. Descriptors
+    /// with schema-annotated argument routing are not supported.
+    ///
+    /// The caller can drive this handle directly, without changing a legacy
+    /// session or enabling timers or workflow dispatch. The handle owns only
+    /// in-memory poll position. Keep payloads untrusted and go through the
+    /// host's usual authorization before taking any action.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed configuration, authorization, capability, limit, or
+    /// wire refusal. Dropping the opening future does not retry a sent request.
+    ///
+    /// ```no_run
+    /// use nessa_sdk::infrastructure::mcp::{
+    ///     ExperimentalEventsError, McpOwner, McpServers, RemoteMcpServer,
+    /// };
+    /// use serde_json::Map;
+    ///
+    /// async fn poll_once(
+    ///     hosts: &McpServers,
+    ///     admitted: &RemoteMcpServer,
+    ///     owner: McpOwner,
+    /// ) -> Result<(), ExperimentalEventsError> {
+    ///     let mut handle = hosts.open_remote_events_experimental_as(
+    ///         admitted, owner, "counter.changed".into(), Map::new(),
+    ///     ).await?;
+    ///     let batch = handle.poll().await?;
+    ///     if batch.gap {
+    ///         // Let the application decide whether to refresh authoritative state.
+    ///     }
+    ///     Ok(())
+    /// }
+    /// ```
+    pub async fn open_remote_events_experimental_as(
+        &self,
+        admitted: &RemoteMcpServer,
+        owner: McpOwner,
+        name: String,
+        arguments: Map<String, Value>,
+    ) -> Result<ExperimentalEventsPoll, ExperimentalEventsError> {
+        ExperimentalEventsPoll::open(self.clone(), admitted, owner, name, arguments).await
+    }
+
+    pub(super) fn events_admit(
+        &self,
+        admitted: &RemoteMcpServer,
+        owner: &McpOwner,
+    ) -> Result<EventsAdmission, McpError> {
+        let configured = self
+            .inner
+            .remotes
+            .read()
+            .expect("configured servers")
+            .clone();
+        let remote = configured_remote_as(&configured, admitted)?;
+        let (exchange, authorization) = {
+            let installed_http = self.inner.http.lock().expect("http exchange");
+            let installed_authorization = self.inner.authorization.lock().expect("authorization");
+            (
+                installed_http.clone().ok_or(McpError::Unreachable)?,
+                installed_authorization.clone(),
+            )
+        };
+        let admission = EventsAdmission {
+            remote,
+            configured,
+            exchange,
+            authorization,
+            clock: self.inner.clock.clone(),
+        };
+        self.events_check(&admission, owner)?;
+        Ok(admission)
+    }
+
+    pub(super) fn events_check(
+        &self,
+        admission: &EventsAdmission,
+        owner: &McpOwner,
+    ) -> Result<(), McpError> {
+        // Order with replacement and stop on live, and with grant revocation on
+        // the grant lock. No network operation runs under these locks.
+        let _live = self.inner.live.lock().expect("live sessions");
+        if *self.inner.stopping.borrow() {
+            return Err(McpError::Stopped);
+        }
+        let grant = owner.grant.state.lock().expect("grant");
+        if grant.revoked {
+            return Err(McpError::Closed);
+        }
+        let installed_http = self.inner.http.lock().expect("http exchange");
+        let installed_authorization = self.inner.authorization.lock().expect("authorization");
+        if !Arc::ptr_eq(
+            &admission.configured,
+            &self.inner.remotes.read().expect("configured servers"),
+        ) || !installed_http
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, &admission.exchange))
+            || !Arc::ptr_eq(&admission.authorization, &installed_authorization)
+        {
             return Err(McpError::ConfigurationChanged);
         }
-        self.open_remote(current, Some(owner)).await
+        Ok(())
     }
 
     async fn open_remote(
@@ -1200,6 +1342,234 @@ impl McpSession {
             .request("resources/read", Some(params), REQUEST_TIMEOUT)
             .await?;
         wire::ui_resource(uri, &result)
+    }
+
+    /// Server's declared `io.modelcontextprotocol/skills` capability, if it
+    /// declared both `capabilities.resources` and the Skills extension during
+    /// `initialize`.
+    pub fn skills_capability(&self) -> Option<SkillsCapability> {
+        skills::server_skills_capability(&self.owner.0.initialized)
+    }
+
+    /// List skills published by this session's server via `skills/list`.
+    ///
+    /// Refuses before sending any request when the server did not declare the
+    /// Skills extension (`NoRetainedEntryWithoutCapability`). Follows
+    /// `nextCursor` up to bounded page and entry limits.
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::Malformed`] when the server does not support Skills or
+    /// returns an invalid skill entry, [`McpError::TooLarge`] past the page or
+    /// skill count bound, [`McpError::Remote`] for a JSON-RPC error,
+    /// [`McpError::Timeout`] past [`REQUEST_TIMEOUT`], or the session's end
+    /// cause.
+    pub async fn list_skills(&self) -> Result<Vec<SkillEntry>, McpError> {
+        contain_caller_wake(
+            format!("MCP skills list of {}", self.server()),
+            self.list_skills_now(),
+        )
+        .await
+    }
+
+    async fn list_skills_now(&self) -> Result<Vec<SkillEntry>, McpError> {
+        if self.skills_capability().is_none() {
+            return Err(McpError::Malformed(
+                "server does not declare io.modelcontextprotocol/skills".into(),
+            ));
+        }
+        let mut cursor: Option<String> = None;
+        let mut all = Vec::new();
+        for _ in 0..MAX_SKILL_PAGES {
+            let params = match &cursor {
+                Some(token) => json!({ "cursor": token }),
+                None => json!({}),
+            };
+            let result = self
+                .owner
+                .0
+                .connection
+                .request("skills/list", Some(params), REQUEST_TIMEOUT)
+                .await?;
+            let (page, next) = skills::decode_skills_list_page(&result)?;
+            if all.len() + page.len() > MAX_SKILLS {
+                return Err(McpError::TooLarge("skills/list exceeded skill count bound"));
+            }
+            all.extend(page);
+            match next {
+                Some(token) => cursor = Some(token),
+                None => return Ok(all),
+            }
+        }
+        Err(McpError::TooLarge("skills/list exceeded page bound"))
+    }
+
+    /// Retrieve a single skill entry by its `SKILL.md` URI via `skills/get`.
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::Malformed`] when the server does not support Skills or
+    /// returns an invalid entry, [`McpError::Remote`] (for example `-32602`
+    /// for an unknown skill URI), [`McpError::Timeout`], or the session's end
+    /// cause.
+    pub async fn get_skill(&self, uri: &SkillUri) -> Result<SkillEntry, McpError> {
+        contain_caller_wake(
+            format!("MCP skill get of {}", self.server()),
+            self.get_skill_now(uri),
+        )
+        .await
+    }
+
+    async fn get_skill_now(&self, uri: &SkillUri) -> Result<SkillEntry, McpError> {
+        if self.skills_capability().is_none() {
+            return Err(McpError::Malformed(
+                "server does not declare io.modelcontextprotocol/skills".into(),
+            ));
+        }
+        let params = json!({ "uri": uri.as_str() });
+        let result = self
+            .owner
+            .0
+            .connection
+            .request("skills/get", Some(params), REQUEST_TIMEOUT)
+            .await?;
+        skills::decode_skills_get(&result)
+    }
+
+    /// Read a file belonging to a retained [`SkillEntry`] via `resources/read`
+    /// and verify it against the entry's manifest (exact URI membership, byte
+    /// size, SHA-256 digest, and field-by-field frontmatter equality for
+    /// `SKILL.md`) before returning.
+    ///
+    /// Unlisted URIs are rejected before sending any request; unverified bytes
+    /// are never returned (`NeverDeliveredUnverified`).
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::Malformed`] when the server does not support Skills, the URI
+    /// is not in the retained manifest, or size/digest/frontmatter verification
+    /// fails; [`McpError::Remote`], [`McpError::Timeout`], or the session's end
+    /// cause.
+    pub async fn read_verified_skill_file(
+        &self,
+        entry: &SkillEntry,
+        uri: &SkillFileUri,
+    ) -> Result<VerifiedSkillFile, McpError> {
+        contain_caller_wake(
+            format!("MCP skill file read of {}", self.server()),
+            self.read_verified_skill_file_now(entry, uri),
+        )
+        .await
+    }
+
+    async fn read_verified_skill_file_now(
+        &self,
+        entry: &SkillEntry,
+        uri: &SkillFileUri,
+    ) -> Result<VerifiedSkillFile, McpError> {
+        if self.skills_capability().is_none() {
+            return Err(McpError::Malformed(
+                "server does not declare io.modelcontextprotocol/skills".into(),
+            ));
+        }
+        match entry.resources() {
+            SkillResources::Manifest(entries) => {
+                if !entries.iter().any(|item| item.uri() == uri) {
+                    return Err(McpError::Malformed(format!(
+                        "resource URI is not in the retained skill manifest: {}",
+                        uri.as_str()
+                    )));
+                }
+            }
+            SkillResources::Dynamic => {
+                if uri.relative_to(entry.uri().root_dir()).is_none() {
+                    return Err(McpError::Malformed(format!(
+                        "resource URI is outside dynamic skill root: {}",
+                        uri.as_str()
+                    )));
+                }
+            }
+        }
+        let params = json!({ "uri": uri.as_str() });
+        let result = self
+            .owner
+            .0
+            .connection
+            .request("resources/read", Some(params), REQUEST_TIMEOUT)
+            .await?;
+        let (mime_type, bytes) = skills::decode_skill_resource(uri, &result)?;
+        entry
+            .verify_file(uri, &bytes)
+            .map_err(|err| McpError::Malformed(err.to_string()))?;
+        Ok(VerifiedSkillFile {
+            uri: uri.clone(),
+            mime_type,
+            bytes,
+        })
+    }
+
+    /// List direct children of a skill directory via `resources/directory/read`.
+    ///
+    /// Refuses before sending any request when the server did not declare
+    /// `directoryRead: true` (`NoDirReadWithoutCapability`) or when `dir_uri`
+    /// ends with a trailing slash.
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::Malformed`] when `directoryRead` is not declared or the
+    /// response is malformed, [`McpError::TooLarge`] past the page bound,
+    /// [`McpError::Remote`], [`McpError::Timeout`], or the session's end cause.
+    pub async fn read_skill_directory(
+        &self,
+        dir_uri: &str,
+    ) -> Result<Vec<DirectoryChild>, McpError> {
+        contain_caller_wake(
+            format!("MCP skill directory read of {}", self.server()),
+            self.read_skill_directory_now(dir_uri),
+        )
+        .await
+    }
+
+    async fn read_skill_directory_now(
+        &self,
+        dir_uri: &str,
+    ) -> Result<Vec<DirectoryChild>, McpError> {
+        if !self
+            .skills_capability()
+            .is_some_and(|cap| cap.directory_read)
+        {
+            return Err(McpError::Malformed(
+                "server does not declare io.modelcontextprotocol/skills directoryRead: true".into(),
+            ));
+        }
+        if dir_uri.is_empty() || dir_uri.ends_with('/') {
+            return Err(McpError::Malformed(format!(
+                "invalid directory URI: {dir_uri}"
+            )));
+        }
+        let mut cursor: Option<String> = None;
+        let mut all = Vec::new();
+        for _ in 0..MAX_SKILL_PAGES {
+            let params = match &cursor {
+                Some(token) => json!({ "uri": dir_uri, "cursor": token }),
+                None => json!({ "uri": dir_uri }),
+            };
+            let result = self
+                .owner
+                .0
+                .connection
+                .request("resources/directory/read", Some(params), REQUEST_TIMEOUT)
+                .await?;
+            let (page, next) = skills::decode_directory_read_page(&result)?;
+            all.extend(page);
+            match next {
+                Some(token) => cursor = Some(token),
+                None => return Ok(all),
+            }
+        }
+        Err(McpError::TooLarge(
+            "resources/directory/read exceeded page bound",
+        ))
     }
 
     /// Serve a harness over `input` and `output` until it closes, its input

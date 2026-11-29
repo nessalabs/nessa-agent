@@ -8,6 +8,7 @@ use nessa_protocol::conversation::domain::{
     ConversationModelId, ConversationPreview, ConversationTitle,
 };
 use nessa_sync::replication::domain::MAX_ID_BYTES;
+use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 
 #[test]
 fn acquisition_admits_full_multibyte_text_in_utf8_and_utf16_without_selecting_oversize() {
@@ -57,12 +58,12 @@ fn required_types_and_nullable_summary_use_one_projection() {
     let connection = Connection::open_in_memory().unwrap();
     connection
         .execute(
-            "CREATE TABLE saved (title, preview, updated_at_ms, archived)",
+            "CREATE TABLE saved (title, preview, updated_at_ms, archived, ask)",
             [],
         )
         .unwrap();
     connection
-        .execute("INSERT INTO saved VALUES (NULL, NULL, 1, 0)", [])
+        .execute("INSERT INTO saved VALUES (NULL, NULL, 1, 0, NULL)", [])
         .unwrap();
     let selected: (Option<String>, Option<String>) = connection
         .query_row(&format!("SELECT {} FROM saved", summary("")), [], |row| {
@@ -101,15 +102,22 @@ fn required_types_and_nullable_summary_use_one_projection() {
 #[test]
 fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() {
     let connection = Connection::open_in_memory().unwrap();
-    connection.execute("CREATE TABLE saved (id, organization, owner, creator_surface, creation_action, creation_requested_at_ms, agent, model, approval_mode)", []).unwrap();
     connection
         .execute(
-            "INSERT INTO saved VALUES (?1, ?2, ?2, ?3, ?3, 1, 'claude', ?4, 'full')",
+            "CREATE TABLE saved (id, organization, owner, creator_surface, creation_action,
+                creation_requested_at_ms, agent, model, approval_mode, app_namespace)",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO saved VALUES (?1, ?2, ?2, ?3, ?3, 1, 'claude', ?4, 'full', ?5)",
             params![
                 "é".repeat(MAX_ID_BYTES / 2),
                 "é".repeat(MAX_IDENTIFIER_BYTES / 2),
                 "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
-                "é".repeat(ConversationModelId::MAX_BYTES / 2)
+                "é".repeat(ConversationModelId::MAX_BYTES / 2),
+                DEFAULT_APP_NAMESPACE,
             ],
         )
         .unwrap();
@@ -117,14 +125,15 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
         connection
             .execute("UPDATE saved SET agent = ?1", [agent.name()])
             .unwrap();
-        let selected: Option<String> = connection
+        let (selected, namespace): (Option<String>, String) = connection
             .query_row(
                 &format!("SELECT {} FROM saved", conversation("")),
                 [],
-                |row| row.get(6),
+                |row| Ok((row.get(6)?, row.get(9)?)),
             )
             .unwrap();
         assert_eq!(selected.as_deref().and_then(AgentId::parse), Some(*agent));
+        assert_eq!(namespace, DEFAULT_APP_NAMESPACE);
     }
     connection
         .execute("UPDATE saved SET agent = ?1", ["unknown".repeat(1_000_000)])

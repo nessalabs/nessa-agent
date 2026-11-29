@@ -188,6 +188,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
             organization,
             principal,
             owner_initiated,
+            conversation,
         } => entity(
             "NessaConversation::AgentTurn",
             principal.as_str(),
@@ -198,23 +199,27 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                     "ownerInitiated",
                     RestrictedExpression::new_bool(owner_initiated),
                 ),
+                ("conversation", string(conversation)),
             ],
         ),
         AccessSubject::Person {
             organization,
             principal,
+            app_namespace,
         } => entity(
             "NessaConversation::Person",
             principal.as_str(),
             [
                 ("organization", string(organization.as_str())),
                 ("id", string(principal.as_str())),
+                ("appNamespace", string(app_namespace.as_str())),
             ],
         ),
         AccessSubject::ReviewRecipient {
             organization,
             principal,
             membership,
+            app_namespace,
         } => entity(
             "NessaConversation::ReviewRecipient",
             principal.as_str(),
@@ -228,6 +233,7 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
                         MembershipRole::Member => "member",
                     }),
                 ),
+                ("appNamespace", string(app_namespace.as_str())),
             ],
         ),
         AccessSubject::PairedReader {
@@ -265,32 +271,43 @@ fn subject(subject: &AccessSubject<'_>) -> Result<Entity, Unavailable> {
     }
 }
 
-/// What is asked about, as the schema's `Conversation`, `Catalogue`, `Workspace`
-/// or `Channel`.
+/// What is asked about, as the schema's `Conversation`, `Catalogue`,
+/// `Workspace`, `Channel` or `Setting`.
 fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
     match *resource {
         AccessResource::Conversation {
             organization,
             owner,
+            app_namespace,
             deleted,
-        } => entity(
-            "NessaConversation::Conversation",
-            "conversation",
-            [
+            created_by,
+        } => {
+            let mut attributes = vec![
                 ("organization", string(organization.as_str())),
                 ("owner", string(owner.as_str())),
+                ("appNamespace", string(app_namespace.as_str())),
                 ("deleted", RestrictedExpression::new_bool(deleted)),
-            ],
-        ),
+            ];
+            if let Some(created_by) = created_by {
+                attributes.push(("createdBy", string(created_by)));
+            }
+            entity(
+                "NessaConversation::Conversation",
+                "conversation",
+                attributes,
+            )
+        }
         AccessResource::Catalogue {
             organization,
             owner,
+            app_namespace,
         } => entity(
             "NessaConversation::Catalogue",
             "catalogue",
             [
                 ("organization", string(organization.as_str())),
                 ("owner", string(owner.as_str())),
+                ("appNamespace", string(app_namespace.as_str())),
             ],
         ),
         AccessResource::Workspace {
@@ -313,6 +330,19 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             [
                 ("organization", string(organization.as_str())),
                 ("owner", string(owner.as_str())),
+            ],
+        ),
+        AccessResource::Setting {
+            organization,
+            owner,
+            setting,
+        } => entity(
+            "NessaConversation::Setting",
+            setting.as_str(),
+            [
+                ("organization", string(organization.as_str())),
+                ("owner", string(owner.as_str())),
+                ("level", string(setting.level().as_str())),
             ],
         ),
     }

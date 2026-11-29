@@ -79,6 +79,9 @@
 //! real machine exports what its owner expects. Its tests supply their own
 //! shells and their own profiles, including a real zsh with a real `.zshrc` and
 //! a real bash with a `.bashrc` its `.bash_profile` sources.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use super::super::application::{LoginShellError, LoginShellPath};
 use super::super::domain::value_objects::SearchPath;
 
@@ -365,7 +368,8 @@ mod unix {
             until: Instant,
         ) -> Result<String, LoginShellError> {
             let unavailable = |error: io::Error| LoginShellError::Unavailable(error.to_string());
-            let mut child = Command::new(&self.shell)
+            let mut command = Command::new(&self.shell);
+            command
                 .args(probe.arguments())
                 .arg(marker.command())
                 // Nothing of this process's environment reaches the user's
@@ -387,13 +391,26 @@ mod unix {
                 // directory would otherwise answer differently for a packaged
                 // launch and a developer's, and this answer is part of the
                 // service definition.
-                .current_dir(self.working_directory())
-                // Its own process group, so a profile that leaves something
-                // running is stopped with the shell rather than outliving it.
-                .process_group(0)
-                .spawn()
-                .map_err(unavailable)?;
-            let deadline = (Instant::now() + self.deadline).min(until);
+                .current_dir(self.working_directory());
+            // A separate process group alone still inherits the host's
+            // controlling terminal. Interactive zsh can then stop itself on
+            // job control when the host was launched from a terminal. A new
+            // session has no controlling terminal and its own process group,
+            // retaining the same group-wide timeout cleanup.
+            // SAFETY: setsid is async-signal-safe and touches only the child
+            // between fork and exec; no locks or allocations in this closure.
+            let mut child = unsafe {
+                command
+                    .pre_exec(|| {
+                        if libc::setsid() == -1 {
+                            return Err(io::Error::last_os_error());
+                        }
+                        Ok(())
+                    })
+                    .spawn()
+            }
+            .map_err(unavailable)?;
+            let deadline = (nessa_timer::clock::os::now() + self.deadline).min(until);
             let group = child.id() as i32;
             let mut output = child
                 .stdout
@@ -512,13 +529,13 @@ mod unix {
         /// is missing from it, and the whole thing is bounded by one [`BUDGET`],
         /// so a shell that is asked more is not a shell that waits longer.
         fn resolve(&self) -> Result<SearchPath, LoginShellError> {
-            let until = Instant::now() + self.budget;
+            let until = nessa_timer::clock::os::now() + self.budget;
             let plan = self.plan();
             let mut answers: Vec<(Probe, SearchPath)> = Vec::new();
             let mut failed: Vec<Probe> = Vec::new();
             let mut last = None;
             let mut attempt = |probe: Probe, answers: &mut Vec<(Probe, SearchPath)>| {
-                if Instant::now() >= until {
+                if nessa_timer::clock::os::now() >= until {
                     report_exhausted(probe);
                     failed.push(probe);
                     return false;
@@ -615,7 +632,7 @@ mod unix {
 
     /// What `channel` delivers before `deadline`.
     fn receive<T>(channel: &Receiver<T>, deadline: Instant) -> Result<T, RecvTimeoutError> {
-        channel.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        channel.recv_timeout(deadline.saturating_duration_since(nessa_timer::clock::os::now()))
     }
 
     /// The text between the first marker and the end marker that follows it.

@@ -4,13 +4,21 @@ import { useThemeOnDocument } from "../adapters/theme-preference"
 import { useWebviewMenu } from "../adapters/use-webview-menu"
 import { useWindowTooltips } from "../adapters/use-window-tooltips"
 import { useDriftInEffect } from "../adapters/window-preferences"
+import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { DevicesView } from "../devices"
-import { RailContentProvider, SessionsInSidebar, ThreeColumns } from "../workspace"
+import {
+  DecisionsHost,
+  RailContentProvider,
+  SessionsInSidebar,
+  ThreeColumns,
+  useDecisionsOpening,
+} from "../workspace"
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
+import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
 /** What the side rail's items show, beside Agents (the workspace itself). */
@@ -18,7 +26,8 @@ const railViews = { devices: <DevicesView /> }
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
- * Layout — three columns, or sessions in the sidebar — and Settings, which opens over whichever it is.
+ * Layout — three columns, or sessions in the sidebar — and Settings and
+ * Decisions, which open over whichever it is.
  *
  * `inspectable` is a development build: the webview's own right-click menu,
  * kept off the window otherwise, stays on ⌥-right-click for Inspect Element.
@@ -41,15 +50,22 @@ export function DesktopWindow({
   // The motion chosen in Settings, or the system's, on the root for everything that moves.
   useMotionInEffect()
   useDriftInEffect()
+  // The zoom chosen with ⌘=, ⌘- and ⌘0, applied by the host, and those keys.
+  useWindowZoomInEffect()
   const settings = useSettingsOpening()
+  const decisions = useDecisionsOpening()
   const startup = startupFailureCode(useWorkspaceSelector(selectFailure))
+  const connecting = useConnecting()
   return (
     <>
-      {/* Settings is modal: the window under it takes no focus or pointer while it is open.
-          A startup screen covers both and takes the pointer itself. */}
+      {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
+          A startup screen, or the splash while the gateway connects, covers
+          both and takes the pointer itself. */}
       <div
         className="desktop-window-under"
-        inert={settings.open || startup !== null || undefined}
+        inert={
+          settings.open || decisions.open || startup !== null || connecting || undefined
+        }
       >
         <RailContentProvider views={railViews}>
           {layout === "sidebar" ? (
@@ -61,10 +77,16 @@ export function DesktopWindow({
       </div>
       <SettingsHost
         {...props}
-        open={settings.open && startup === null}
+        open={settings.open && startup === null && !connecting}
         tab={settings.tab}
         onClose={settings.close}
       />
+      <DecisionsHost
+        open={decisions.open && !settings.open && startup === null && !connecting}
+        on={decisions.on}
+        onClose={decisions.close}
+      />
+      <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </>
   )

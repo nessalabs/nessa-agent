@@ -1285,6 +1285,23 @@ it("sends an image-only message, and steers with images the same way", async () 
     ["conversation.steer", { ...command, text: "  ", attachments: [image] }],
   ])
 })
+it("says a spoken message was spoken, and says nothing of a typed one", async () => {
+  const request = queued()
+  const api = createConversationApi({ request }, () => "id")
+  await api.submit(api.prepare(conversationId, "said aloud", [], [], { spoken: true }))
+  await api.submit(api.prepare(conversationId, "typed", [], [], { spoken: false }))
+  const command = {
+    conversationId,
+    executionId: "id",
+    requestId: "id",
+    attachments: [],
+    files: [],
+  }
+  expect(request.mock.calls).toEqual([
+    ["conversation.send", { ...command, text: "said aloud", spoken: true }],
+    ["conversation.send", { ...command, text: "typed" }],
+  ])
+})
 it("sends a message that only points at files, and refuses a path it could not carry", () => {
   const request = queued()
   const api = createConversationApi({ request }, () => "id")
@@ -1606,6 +1623,265 @@ it("keeps the channel a listed conversation is in, and refuses one the schema ca
   }
 })
 
+it("keeps an agent's ask on its row, and refuses one past the schema's bounds", async () => {
+  const ask = {
+    askId: "0123456789abcdef0123456789abcdef",
+    question: "Ship the Safari fix?",
+    choices: [
+      { label: "Ship", consequence: "It goes out today." },
+      { label: "Wait", consequence: "It waits for Monday." },
+    ],
+    recommended: 0,
+    reason: "Every check passed.",
+    askedAtMs: 5,
+  }
+  const listing = (row: object) =>
+    createConversationApi(
+      {
+        request: vi.fn().mockResolvedValue({ conversations: [row], complete: true }),
+      },
+      () => "id",
+    )
+  expect((await listing({ ...summary, ask }).list()).conversations).toEqual([
+    { ...summary, ask },
+  ])
+  for (const [name, bad] of [
+    ["one choice", { ...ask, choices: [ask.choices[0]] }],
+    ["the same label twice", { ...ask, choices: [ask.choices[0], ask.choices[0]] }],
+    ["a recommendation past the choices", { ...ask, recommended: 2 }],
+    ["a long question", { ...ask, question: "x".repeat(161) }],
+    ["a key that is not one", { ...ask, askId: "ask" }],
+    ["an unknown field", { ...ask, extra: true }],
+    [
+      "an access past the modes",
+      { ...ask, access: { mode: "ask", grants: ["a", "b", "c"] } },
+    ],
+    [
+      "an access with two lines",
+      { ...ask, access: { mode: "full", grants: ["a", "b"] } },
+    ],
+    [
+      "an access with an empty line",
+      { ...ask, access: { mode: "full", grants: ["a", "", "c"] } },
+    ],
+    [
+      "an access with an unknown field",
+      { ...ask, access: { mode: "full", grants: ["a", "b", "c"], extra: 1 } },
+    ],
+  ] as const)
+    await expect(listing({ ...summary, ask: bad }).list(), name).rejects.toThrow()
+  // An access request keeps its mode and its three lines.
+  const access = { ...ask, access: { mode: "full", grants: ["a", "b", "c"] } }
+  expect((await listing({ ...summary, ask: access }).list()).conversations).toEqual([
+    { ...summary, ask: access },
+  ])
+
+  const detailed = {
+    ...ask,
+    summary: "The Safari export fix.",
+    autoPick: "allowed",
+    choices: [
+      {
+        ...ask.choices[0],
+        undo: "easy",
+        effort: "small",
+        pros: ["Fixed today"],
+        cons: [],
+      },
+      { ...ask.choices[1], undo: "no", cons: ["A weekend broken", "Users wait"] },
+    ],
+  }
+  expect((await listing({ ...summary, ask: detailed }).list()).conversations).toEqual([
+    { ...summary, ask: detailed },
+  ])
+  const choice = (extra: object) => ({
+    ...detailed,
+    choices: [{ ...ask.choices[0], ...extra }, ask.choices[1]],
+  })
+  for (const [name, bad] of [
+    ["an empty summary", { ...detailed, summary: "" }],
+    ["a long summary", { ...detailed, summary: "x".repeat(201) }],
+    ["an unknown auto-pick", { ...detailed, autoPick: "sometimes" }],
+    ["an unknown undo", choice({ undo: "maybe" })],
+    ["an unknown effort", choice({ effort: "huge" })],
+    ["three pros", choice({ pros: ["a", "b", "c"] })],
+    ["a long con", choice({ cons: ["x".repeat(121)] })],
+    ["an empty pro", choice({ pros: [""] })],
+    ["a pro that is not text", choice({ pros: [1] })],
+  ] as const)
+    await expect(listing({ ...summary, ask: bad }).list(), name).rejects.toThrow()
+})
+
+it("reads and keeps the caller's decision settings, and refuses a wait out of bounds", async () => {
+  const hour = { autoPick: false, autoPickAfterSeconds: 3600 }
+  const request = vi.fn().mockResolvedValue(hour)
+  const api = createConversationApi({ request }, () => "unused")
+  await expect(api.decisionSettings()).resolves.toEqual(hour)
+  await expect(api.setDecisionSettings(hour)).resolves.toEqual(hour)
+  expect(request.mock.calls).toEqual([
+    ["conversation.decisionSettings", {}],
+    ["conversation.setDecisionSettings", hour],
+  ])
+  for (const bad of [
+    { autoPick: true, autoPickAfterSeconds: 59 },
+    { autoPick: true, autoPickAfterSeconds: 86_401 },
+    { autoPick: true, autoPickAfterSeconds: 90.5 },
+    { autoPick: "yes", autoPickAfterSeconds: 300 },
+    { autoPick: true, autoPickAfterSeconds: 300, extra: 1 },
+  ]) {
+    await expect(
+      api.setDecisionSettings(bad as never),
+      JSON.stringify(bad),
+    ).rejects.toThrow()
+    request.mockResolvedValueOnce(bad)
+    await expect(api.decisionSettings(), JSON.stringify(bad)).rejects.toThrow()
+  }
+  expect(request).toHaveBeenCalledTimes(2 + 5)
+})
+
+it("reads a chat's decisions newest first, and refuses an outcome the ask could not have", async () => {
+  const ask = (askId: string) => ({
+    askId,
+    question: "Ship the Safari fix?",
+    choices: [
+      { label: "Ship", consequence: "It goes out today." },
+      { label: "Wait", consequence: "It waits for Monday." },
+    ],
+    recommended: 0,
+    reason: "Every check passed.",
+    askedAtMs: 5,
+  })
+  const first = "0123456789abcdef0123456789abcdef"
+  const second = "fedcba9876543210fedcba9876543210"
+  const listed = {
+    decisions: [
+      {
+        ask: ask(second),
+        outcome: { state: "decided", text: "Wait. Monday.", choice: 1, atMs: 9 },
+      },
+      { ask: ask(first), outcome: { state: "replaced", by: second, atMs: 7 } },
+    ],
+  }
+  const request = vi.fn().mockResolvedValue(listed)
+  const api = createConversationApi({ request }, () => "unused")
+  await expect(api.decisions(conversationId)).resolves.toEqual(listed)
+  expect(request.mock.calls[0]).toEqual(["conversation.decisions", { conversationId }])
+  const waiting = { decisions: [{ ask: ask(first) }] }
+  await expect(
+    createConversationApi(
+      { request: vi.fn().mockResolvedValue(waiting) },
+      () => "unused",
+    ).decisions(conversationId),
+  ).resolves.toEqual(waiting)
+  const reading = (decisions: unknown[]) =>
+    createConversationApi(
+      { request: vi.fn().mockResolvedValue({ decisions }) },
+      () => "unused",
+    ).decisions(conversationId)
+  for (const [name, bad] of [
+    [
+      "a choice past the ask's",
+      [{ ask: ask(first), outcome: { state: "decided", text: "?", choice: 2, atMs: 1 } }],
+    ],
+    [
+      "replaced by itself",
+      [{ ask: ask(first), outcome: { state: "replaced", by: first, atMs: 1 } }],
+    ],
+    [
+      "a decided one naming a replacement",
+      [
+        {
+          ask: ask(first),
+          outcome: { state: "decided", text: "Ship", by: second, atMs: 1 },
+        },
+      ],
+    ],
+    ["an unknown state", [{ ask: ask(first), outcome: { state: "skipped", atMs: 1 } }]],
+    [
+      "an answer past its bound",
+      [
+        {
+          ask: ask(first),
+          outcome: { state: "decided", text: "é".repeat(513), atMs: 1 },
+        },
+      ],
+    ],
+    ["the same ask twice", [{ ask: ask(first) }, { ask: ask(first) }]],
+  ] as const)
+    await expect(reading([...bad]), name).rejects.toThrow()
+  const unasked = vi.fn()
+  await expect(
+    createConversationApi({ request: unasked }, () => "unused").decisions("not-a-chat"),
+  ).rejects.toThrow()
+  expect(unasked).not.toHaveBeenCalled()
+})
+
+it("reads auto-pick on a decision, refuses it where it could not be, and pauses it", async () => {
+  const first = "0123456789abcdef0123456789abcdef"
+  const ask = {
+    askId: first,
+    question: "Rename the branch?",
+    choices: [
+      { label: "Rename", consequence: "It matches.", undo: "easy" },
+      { label: "Keep", consequence: "It stays." },
+    ],
+    recommended: 0,
+    reason: "It matches the issue.",
+    askedAtMs: 5,
+    autoPick: "allowed",
+  }
+  const reading = (decisions: unknown[]) =>
+    createConversationApi(
+      { request: vi.fn().mockResolvedValue({ decisions }) },
+      () => "unused",
+    ).decisions(conversationId)
+  const picked = {
+    state: "decided",
+    text: "Rename. Picked for you: no answer in 5 minutes.",
+    choice: 0,
+    auto: true,
+    atMs: 9,
+  }
+  for (const decisions of [
+    [{ ask, autoPickDueAtMs: 300_005 }],
+    [{ ask, autoPickPaused: true }],
+    [{ ask, outcome: picked }],
+  ])
+    await expect(reading(decisions)).resolves.toEqual({ decisions })
+  const { autoPick: _, ...unallowed } = ask
+  for (const [name, bad] of [
+    ["due while paused", [{ ask, autoPickPaused: true, autoPickDueAtMs: 1 }]],
+    ["due where not allowed", [{ ask: unallowed, autoPickDueAtMs: 1 }]],
+    ["paused when not", [{ ask, autoPickPaused: false }]],
+    ["due once decided", [{ ask, outcome: picked, autoPickDueAtMs: 1 }]],
+    ["picked not the recommended", [{ ask, outcome: { ...picked, choice: 1 } }]],
+    ["picked where not allowed", [{ ask: unallowed, outcome: picked }]],
+    ["auto false", [{ ask, outcome: { ...picked, auto: false } }]],
+    [
+      "a replacement picked",
+      [
+        {
+          ask,
+          outcome: { state: "replaced", by: "f".repeat(32), auto: true, atMs: 1 },
+        },
+      ],
+    ],
+  ] as const)
+    await expect(reading([...bad]), name).rejects.toThrow()
+
+  const request = vi.fn().mockResolvedValue({ applied: true })
+  const api = createConversationApi({ request }, () => "unused")
+  await expect(api.pauseAutoPick(conversationId, first, true)).resolves.toBe(true)
+  expect(request.mock.calls).toEqual([
+    ["conversation.pauseAutoPick", { conversationId, askId: first, paused: true }],
+  ])
+  request.mockResolvedValueOnce({ applied: "yes" })
+  await expect(api.pauseAutoPick(conversationId, first, false)).rejects.toThrow()
+  await expect(api.pauseAutoPick(conversationId, "ask", false)).rejects.toThrow()
+  await expect(api.pauseAutoPick("not-a-chat", first, false)).rejects.toThrow()
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
 const observeCursor = {
   incarnation: "a".repeat(32),
   boundary: "9",
@@ -1878,8 +2154,8 @@ it("accepts a view's bounded notes and refuses an incoherent one", async () => {
 
 const credentialId = "device-credential"
 const drivePolicy: ConversationToolPolicy = {
-  preset: "read_only_tools",
-  commandHosts: ["devbox"],
+  allow: ["Read"],
+  deny: [],
 }
 
 it("grants, changes and revokes a share under a stable request id", async () => {
@@ -1889,7 +2165,7 @@ it("grants, changes and revokes a share under a stable request id", async () => 
     ...(method === "conversation.share" ? { policyRevision: 7 } : {}),
   }))
   const api = createConversationApi({ request }, () => "action")
-  const policy = { preset: "read_only_tools" as const, commandHosts: ["devbox"] }
+  const policy = { allow: ["Read"], deny: [] as string[] }
   expect(
     await api.share(conversationId, credentialId, ["read", "comment", "drive"], policy),
   ).toEqual({
@@ -1898,7 +2174,7 @@ it("grants, changes and revokes a share under a stable request id", async () => 
     policyRevision: 7,
   })
   // Changing the caller's own object after the call changes nothing sent.
-  policy.commandHosts.push("other")
+  policy.allow.push("Write")
   await api.share(conversationId, credentialId, ["read"], undefined, {
     expectedPolicyRevision: 7,
   })
@@ -2044,7 +2320,7 @@ it("rejects an unshare answer for another request", async () => {
 const grant = {
   credentialId,
   capabilities: ["read", "comment", "drive"] as const,
-  policy: { allow: ["Read"], deny: [], commandHosts: ["devbox"] },
+  policy: { allow: ["Read"], deny: [] },
   policyRevision: 2,
   grantedAtMs: 1_700_000_000_000,
 }
@@ -2070,8 +2346,7 @@ it("lists one page of a conversation's grants within the published bounds", asyn
     conversationId,
     pageSize: bounds.maxSharePage,
   })
-  // A full allow list, a full deny list, and every host, including one at the
-  // longest destination config.json accepts.
+  // A full allow list and a full deny list.
   request.mockResolvedValue({
     changeRevision: 1,
     items: [
@@ -2080,10 +2355,6 @@ it("lists one page of a conversation's grants within the published bounds", asyn
         policy: {
           allow: Array.from({ length: bounds.maxToolPolicyPatterns }, (_, n) => `a${n}`),
           deny: Array.from({ length: bounds.maxToolPolicyPatterns }, (_, n) => `d${n}`),
-          commandHosts: [
-            ...Array.from({ length: bounds.maxCommandHosts - 1 }, (_, n) => `h${n}`),
-            "h".repeat(bounds.maxCommandHostBytes),
-          ],
         },
       },
     ],
@@ -2147,26 +2418,8 @@ it.each([
   ["an unknown preset", { items: [{ ...grant, policy: { preset: "anything" } }] }],
   ["an empty policy", { items: [{ ...grant, policy: { allow: [], deny: [] } }] }],
   [
-    "an empty host list",
-    { items: [{ ...grant, policy: { preset: "all", commandHosts: [] } }] },
-  ],
-  [
-    "a host named twice",
-    { items: [{ ...grant, policy: { preset: "all", commandHosts: ["a", "a"] } }] },
-  ],
-  [
-    "a host past its bytes",
-    {
-      items: [
-        {
-          ...grant,
-          policy: {
-            preset: "all",
-            commandHosts: ["h".repeat(bounds.maxCommandHostBytes + 1)],
-          },
-        },
-      ],
-    },
+    "command hosts, which no policy names any more",
+    { items: [{ ...grant, policy: { preset: "all", commandHosts: ["devbox"] } }] },
   ],
   ["an unknown field", { items: [{ ...grant, extra: true }] }],
   ["a negative revision", { items: [{ ...grant, policyRevision: -1 }] }],

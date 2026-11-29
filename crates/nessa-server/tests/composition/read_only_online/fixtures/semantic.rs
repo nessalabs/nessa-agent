@@ -10,7 +10,8 @@ use crate::conversation::application::{
 use crate::conversation::infrastructure::LocalConversationStore;
 use crate::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, MemorySummaries,
-    Provider, ProviderFactory, RecordingFileLinkAudit, TestClock, DELETION_BUDGETS,
+    Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+    DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_projection::retained_view;
@@ -110,6 +111,7 @@ fn service(
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: metadata,
@@ -119,7 +121,6 @@ fn service(
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
             environment: crate::conversation::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -137,8 +138,6 @@ pub(super) fn catalog() -> AgentsListResult {
 /// As [`catalog`], with Claude's one model named `model`.
 pub(super) fn catalog_for(model: &str) -> AgentsListResult {
     serde_json::from_value(json!({
-        "environments": [],
-        "commandHosts": [],
         "agents": [{
             "agent": "claude",
             "defaultModel": model,

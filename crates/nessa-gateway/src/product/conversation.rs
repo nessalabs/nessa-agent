@@ -6,11 +6,12 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
+    binding_of, error_code, rule_principal, CatalogueHead, ConversationCaller, ConversationError,
     ConversationService, ListedPermissionRule, PermissionRuleCatalog, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, RequestedAgent, RequestedConversation, RuleCatalogError,
-    RuleChange, RulePrincipal, SubmissionMode, SubmittedFile, SubmittedImage, SubmittedMessage,
-    SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
+    RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode, SubmittedFile,
+    SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::{AccessError, AccessSnapshot};
@@ -23,26 +24,30 @@ use nessa_protocol::conversation::view::{
     ConversationView as ApplicationConversationView,
 };
 use nessa_protocol::product::generated::{
-    ApprovalMode as WireApprovalMode, ConversationAnswerParams, ConversationAnswerQuestionParams,
-    ConversationArchiveParams, ConversationCancelParams, ConversationCloseParams,
-    ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandReceipt,
-    ConversationCommandStage, ConversationCreateParams, ConversationCreateResult,
-    ConversationDeleteParams, ConversationForkParams, ConversationListParams,
-    ConversationListResult, ConversationMutationResult, ConversationObserveCursor,
-    ConversationObserveParams, ConversationObserveResult, ConversationPermissionAnswerErrorDetails,
-    ConversationPermissionReviewParams, ConversationPermissionReviewResult,
-    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
-    ConversationPermissionSelectionState, ConversationQuestionReviewParams,
-    ConversationQuestionReviewResult, ConversationReadEarlierParams, ConversationReadParams,
-    ConversationReceiptParams, ConversationReceiptResult, ConversationRemoveParams,
-    ConversationRenameParams, ConversationReorderParams, ConversationRevokePermissionRuleParams,
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationAnswerParams,
+    ConversationAnswerQuestionParams, ConversationArchiveParams, ConversationCancelParams,
+    ConversationCloseParams, ConversationCommandOperation, ConversationCommandOutcome,
+    ConversationCommandReceipt, ConversationCommandStage, ConversationCreateParams,
+    ConversationCreateResult, ConversationDecisionSettingsParams, ConversationDecisionsParams,
+    ConversationDecisionsResult, ConversationDeleteParams, ConversationForkParams,
+    ConversationListParams, ConversationListResult, ConversationMutationResult,
+    ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
+    ConversationPauseAutoPickParams, ConversationPauseAutoPickResult,
+    ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
+    ConversationPermissionReviewResult, ConversationPermissionRulesParams,
+    ConversationPermissionRulesResult, ConversationPermissionSelectionState,
+    ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+    ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
+    ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
+    ConversationReorderParams, ConversationRevokePermissionRuleParams,
     ConversationRevokePermissionRuleResult, ConversationSendParams,
     ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
     ConversationSetModelParams, ConversationSetModelResult,
     ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationView as WireConversationView, ModelChangeEffect, PermissionRule,
-    PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
+    ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
+    OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
+    PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ConversationMessageDelivery, ConversationMessageParams, ConversationMessageReceipt,
@@ -68,21 +73,35 @@ use nessa_sdk::application::agent_execution::{
     permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
-use nessa_sdk::domain::agent_execution::executions::Initiation;
+use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-/// `initiation` is who a turn this request starts is saved as started by,
-/// as the request was admitted (`read_access::admit_request`).
+/// [`dispatch_from`] a connection whose client is not said: its tests.
+#[cfg(test)]
 pub async fn dispatch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: RequestFrame,
     initiation: Initiation,
 ) -> OutgoingMessage {
+    dispatch_from(state, session, frame, initiation, None).await
+}
+
+/// Answer one conversation request from a connection whose handshake named
+/// `client`, which a send keeps on its turn's origin record. `initiation` is
+/// who a turn this request starts is saved as started by, as the request was
+/// admitted (`read_access::admit_request`).
+pub async fn dispatch_from(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+    initiation: Initiation,
+    client: Option<&str>,
+) -> OutgoingMessage {
     let method = frame.method.clone();
     let request_id = frame.id.clone();
-    match answer(state, session, frame, initiation).await {
+    match answer(state, session, frame, initiation, client).await {
         Ok(response) => response,
         Err(error) => {
             trace_refusal_causes(&method, &error);
@@ -103,6 +122,7 @@ async fn answer(
     session: &AuthenticatedSession,
     frame: RequestFrame,
     initiation: Initiation,
+    client: Option<&str>,
 ) -> Result<OutgoingMessage, ConversationError> {
     if matches!(
         frame.method.as_str(),
@@ -156,10 +176,52 @@ async fn answer(
             {
                 return Ok(failure(&frame.id, code));
             }
+            // A granted chat is read from the peer cache. A command that
+            // would change it is refused here and is not sent to the grantor.
+            if !matches!(
+                frame.method.as_str(),
+                "conversation.read"
+                    | "conversation.readEarlier"
+                    | "conversation.peek"
+                    | "conversation.permissionReview"
+                    | "conversation.questionReview"
+                    | "conversation.receipt"
+                    | "conversation.messageStatus"
+            ) {
+                super::shared_chat::refuse_write(state, session, &id).await?;
+            }
             value
         }};
     }
-    let caller = |request_id: String| caller(session, request_id);
+    // A device signs in as the binding owner, so its session already names
+    // the conversation's owner. A peer signs in as itself. The grant admitted
+    // the command; the conversation is still the grantor's, so opening it
+    // asks `owner.act` of that owner. A note records the session principal.
+    // A send or a stop is stored under that same principal and request. The
+    // session store and the command history each key by principal and
+    // request, so two peers that reuse one request id each keep their own. The
+    // saved initiation stays the grant. The admission audit names the gateway
+    // principal.
+    let grantor = if matches!(initiation.initiator(), Initiator::Grant(_)) {
+        match state.reads.passive_read.as_ref() {
+            Some((receivers, _, _)) => binding_of(receivers.as_ref(), session.context())
+                .await
+                .ok()
+                .flatten()
+                .map(|binding| binding.owner_id),
+            None => None,
+        }
+    } else {
+        None
+    };
+    let session_caller = |request_id: String| caller(session, request_id);
+    let caller = |request_id: String| {
+        let mut acting = session_caller(request_id);
+        if let Some(owner) = &grantor {
+            acting.principal_id = owner.clone();
+        }
+        acting
+    };
     let result: Result<OutgoingMessage, ConversationError> = async {
         match frame.method.as_str() {
             "conversation.create" => {
@@ -229,6 +291,12 @@ async fn answer(
                 }
                 let before = point(params.before)?;
                 let after = params.after.map(point).transpose()?;
+                if let Some(page) =
+                    super::shared_chat::read_earlier(state, session, &id, &before, after.as_ref())
+                        .await?
+                {
+                    return Ok(success(&frame.id, &page));
+                }
                 let page = service
                     .read_earlier(&id, &caller(frame.id.clone()), &before, after.as_ref())
                     .await?;
@@ -400,24 +468,68 @@ async fn answer(
             "conversation.observe" => {
                 let params = params!(ConversationObserveParams);
                 let scope = list_scope.as_ref().ok_or(ConversationError::Metadata)?;
-                let cursor = match params.cursor {
-                    Some(cursor) => Some(observation_cursor(cursor)?),
-                    None => None,
+                let archived = params.archived.unwrap_or(false);
+                // A cursor this gateway minted names the replicas the previous
+                // page could not hold. The local catalogue is already
+                // finished, so this page is those replicas.
+                let shared_mark = params
+                    .cursor
+                    .as_ref()
+                    .and_then(super::shared_chat::shared_page_mark);
+                let mut observed = if shared_mark.is_some() {
+                    ConversationObserveResult {
+                        conversations: Vec::new(),
+                        complete: true,
+                        cursor: None,
+                    }
+                } else {
+                    let cursor = match params.cursor.as_ref() {
+                        Some(cursor) => Some(observation_cursor(clone_observe_cursor(cursor))?),
+                        None => None,
+                    };
+                    let observed = service
+                        .observe_for(
+                            caller(frame.id.clone()),
+                            archived,
+                            cursor,
+                            &scope.reader,
+                            &scope.owner,
+                            scope.policy.as_deref(),
+                        )
+                        .await;
+                    trace_conversation_observe(observed.as_ref().err());
+                    observe_result(observed?)
                 };
-                let observed = service
-                    .observe_for(
-                        caller(frame.id.clone()),
-                        params.archived.unwrap_or(false),
-                        cursor,
-                        &scope.reader,
-                        &scope.owner,
-                        scope.policy.as_deref(),
-                    )
-                    .await;
-                trace_conversation_observe(observed.as_ref().err());
-                let observed = observe_result(observed?);
                 super::read_access::admit_index_rows(state, session, &observed.conversations)
                     .await?;
+                // Shared chats use the room this page has left. A full local
+                // page stays incomplete and carries a cursor, so the walk can
+                // take the ones that did not fit.
+                if let Some(appended) = append_shared(
+                    state,
+                    session,
+                    &scope.reader,
+                    archived,
+                    &mut SharedPage {
+                        rows: &mut observed.conversations,
+                        complete: &mut observed.complete,
+                        limit: nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES,
+                        skip: shared_mark.as_ref().map(|mark| mark.offset).unwrap_or(0),
+                        expected: shared_mark.map(|mark| mark.fingerprint),
+                    },
+                )
+                .await?
+                {
+                    if let Some(next) = appended.next {
+                        if observed.cursor.is_none() {
+                            observed.cursor = Some(super::shared_chat::shared_page_cursor(
+                                params.cursor.as_ref(),
+                                next,
+                                appended.fingerprint,
+                            ));
+                        }
+                    }
+                }
                 Ok(success(&frame.id, &observed))
             }
             "conversation.send" | "conversation.steer" => {
@@ -434,7 +546,8 @@ async fn answer(
                     SubmissionMode::Queue
                 };
                 let id = conversation_id(&params.conversation_id)?;
-                let caller = caller(params.request_id.clone());
+                let access = caller(params.request_id.clone());
+                let command = session_caller(params.request_id.clone());
                 let execution_id = params.execution_id.clone();
                 // The clock is this moment, before the agent is asked, so the
                 // wait includes getting the turn under way. It is registered
@@ -464,14 +577,15 @@ async fn answer(
                         .await
                         .is_ok();
                 let submitted = service
-                    .submit_command_notifying(
+                    .submit_command_for(
                         store,
                         id.clone(),
-                        caller.clone(),
+                        access.clone(),
+                        command,
                         initiation,
                         offers_remember,
                         execution_id.clone(),
-                        submitted_message(&params),
+                        submitted_message(&params, client),
                         mode,
                         on_admission,
                     )
@@ -484,7 +598,7 @@ async fn answer(
                     Some(receipt) => receipt,
                     None => {
                         service
-                            .current_submission(id.clone(), caller, execution_id)
+                            .current_submission(id.clone(), access, execution_id)
                             .await?
                     }
                 };
@@ -494,10 +608,11 @@ async fn answer(
                 let params = target_params!(ConversationStopParams);
                 let store = service.commands().ok_or(ConversationError::Unavailable)?;
                 let receipt = service
-                    .stop_command(
+                    .stop_command_as(
                         store,
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        session_caller(params.request_id.clone()),
                         params.execution_id,
                     )
                     .await
@@ -511,13 +626,14 @@ async fn answer(
                 let params = target_params!(ConversationReceiptParams);
                 let store = service.commands().ok_or(ConversationError::Unavailable)?;
                 let id = conversation_id(&params.conversation_id)?;
-                let caller = caller(params.request_id.clone());
+                let access = caller(params.request_id.clone());
+                let command = session_caller(params.request_id.clone());
                 let result = match params.operation {
                     ConversationCommandOperation::Create => service
                         .lookup_creation(
                             store,
                             id,
-                            caller,
+                            access,
                             requested_conversation_from_receipt(&params)?,
                         )
                         .await
@@ -537,13 +653,13 @@ async fn answer(
                         let binding =
                             crate::conversation::application::ConversationService::submit_lookup(
                                 &id,
-                                &caller,
+                                &command,
                                 &execution_id,
                                 &message,
                                 mode,
                             )?;
                         service
-                            .lookup_command(store, id, caller, binding)
+                            .lookup_command(store, id, access, binding)
                             .await
                             .map_err(mutation_failure)?
                             .map(|receipt| command_receipt(&params.request_id, &receipt))
@@ -564,11 +680,11 @@ async fn answer(
                         let binding =
                             crate::conversation::application::ConversationService::stop_lookup(
                                 &id,
-                                &caller,
+                                &command,
                                 &execution_id,
                             )?;
                         service
-                            .lookup_command(store, id, caller, binding)
+                            .lookup_command(store, id, access.clone(), binding)
                             .await
                             .map_err(mutation_failure)?
                             .map(|receipt| command_receipt(&params.request_id, &receipt))
@@ -586,10 +702,13 @@ async fn answer(
             }
             "conversation.message" => {
                 let params = target_params!(ConversationMessageParams);
+                let sender = session_caller(params.request_id.clone());
+                let actor = sender.actor()?;
                 let (note, state) = service
-                    .leave_note(
+                    .leave_attributed_note(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        actor,
                         initiation.initiator().clone(),
                         params.text,
                         match params.delivery {
@@ -612,10 +731,12 @@ async fn answer(
             }
             "conversation.messageStatus" => {
                 let params = target_params!(ConversationMessageStatusParams);
+                let sender = session_caller(params.request_id.clone());
                 let found = service
-                    .note_status(
+                    .note_status_of(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        &sender.principal_id,
                     )
                     .await?;
                 Ok(success(
@@ -666,9 +787,10 @@ async fn answer(
                 let params = target_params!(ConversationAnswerQuestionParams);
                 interaction_key(&params.question)?;
                 service
-                    .answer_question(
+                    .answer_question_as(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        session_caller(params.request_id.clone()).actor()?,
                         params.execution_id,
                         params.question_id,
                         params.question,
@@ -728,9 +850,10 @@ async fn answer(
                     }
                 }
                 service
-                    .answer(
+                    .answer_as(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        session_caller(params.request_id.clone()).actor()?,
                         params.execution_id,
                         params.permission_id,
                         params.review,
@@ -800,9 +923,10 @@ async fn answer(
                 let params = target_params!(ConversationCancelParams);
                 interaction_key(&params.review)?;
                 service
-                    .cancel_permission(
+                    .cancel_permission_as(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        session_caller(params.request_id.clone()).actor()?,
                         params.execution_id,
                         params.permission_id,
                         params.review,
@@ -869,6 +993,60 @@ async fn answer(
                         applied,
                     },
                 ))
+            }
+            "conversation.decisions" => {
+                let params = target_params!(ConversationDecisionsParams);
+                let decisions = service
+                    .decisions(
+                        conversation_id(&params.conversation_id)?,
+                        caller(frame.id.clone()),
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationDecisionsResult {
+                        decisions: decisions.into_iter().map(wire_decision).collect(),
+                    },
+                ))
+            }
+            "conversation.pauseAutoPick" => {
+                let params = target_params!(ConversationPauseAutoPickParams);
+                let applied = service
+                    .pause_auto_pick(
+                        conversation_id(&params.conversation_id)?,
+                        caller(frame.id.clone()),
+                        &params.ask_id,
+                        params.paused,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationPauseAutoPickResult { applied },
+                ))
+            }
+            "conversation.decisionSettings" => {
+                let ConversationDecisionSettingsParams {} =
+                    params!(ConversationDecisionSettingsParams);
+                let settings = service.decision_settings(caller(frame.id.clone())).await?;
+                Ok(success(&frame.id, &wire_decision_settings(settings)))
+            }
+            "conversation.setDecisionSettings" => {
+                let DecisionSettings {
+                    auto_pick,
+                    auto_pick_after_seconds,
+                } = params!(DecisionSettings);
+                let auto_pick_after_seconds = u32::try_from(auto_pick_after_seconds)
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                let settings = service
+                    .set_decision_settings(
+                        caller(frame.id.clone()),
+                        nessa_protocol::conversation::view::DecisionSettings {
+                            auto_pick,
+                            auto_pick_after_seconds,
+                        },
+                    )
+                    .await?;
+                Ok(success(&frame.id, &wire_decision_settings(settings)))
             }
             "conversation.delete" => {
                 let params = target_params!(
@@ -1121,6 +1299,28 @@ pub(super) async fn read_view(
     request_id: &str,
     opening: ReadOpening,
 ) -> Result<(WireConversationView, Option<CommittedCursor>), ConversationError> {
+    if let Some(opened) = super::shared_chat::open_replica(state, session, id).await? {
+        state
+            .local_timings
+            .observe(&opened.view, state.clock.unix_milliseconds());
+        // A replica with no transcript cursor is not a view. An empty
+        // incarnation is not one the client will accept.
+        if opened.cursor.incarnation.is_empty() {
+            return Err(ConversationError::Unavailable);
+        }
+        // The grantor's model may not be installed here. The transcript still
+        // renders; this gateway is not going to run that agent. A replica
+        // with no selection is not given a passive view: there is no saved
+        // agent to keep.
+        let view = match wire_view(state, opened.view.clone()).await {
+            Ok(view) => view,
+            Err(
+                ConversationError::ModelUnavailable | ConversationError::ApprovalModeUnavailable,
+            ) => passive_shared_view(state, opened.view).await?,
+            Err(error) => return Err(error),
+        };
+        return Ok((view, Some(opened.cursor)));
+    }
     let read = service
         .read_at(id.clone(), caller(session, request_id.to_owned()), opening)
         .await;
@@ -1158,9 +1358,113 @@ pub(super) async fn read_list(
     // as conversation.observe. The subject tells a list from a read.
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
-    let listed = list_result(listed);
+    let mut listed = list_result(listed);
     super::read_access::admit_index_rows(state, session, &listed.conversations).await?;
+    if let Some(appended) = append_shared(
+        state,
+        session,
+        &scope.reader,
+        archived,
+        &mut SharedPage {
+            rows: &mut listed.conversations,
+            complete: &mut listed.complete,
+            limit: crate::conversation::application::MAX_LISTED_CONVERSATIONS,
+            skip: 0,
+            expected: None,
+        },
+    )
+    .await?
+    {
+        listed.shared_conversation_ids = appended.shared_ids;
+    }
+    // The frame keeps the newest rows. A granted chat appended after the
+    // local page would otherwise be the first row cut when the frame fills.
+    listed.conversations.sort_by(|left, right| {
+        right
+            .updated_at_ms
+            .cmp(&left.updated_at_ms)
+            .then_with(|| left.conversation_id.cmp(&right.conversation_id))
+    });
     Ok((listed, head))
+}
+
+/// One catalogue page shared chats may be appended to.
+struct SharedPage<'a> {
+    rows: &'a mut Vec<ConversationSummary>,
+    complete: &'a mut bool,
+    limit: usize,
+    /// How many replicas an earlier page of this walk already returned.
+    skip: usize,
+    /// The replica-list fingerprint that `skip` was counted in. `None` on the
+    /// first page of a walk.
+    expected: Option<u32>,
+}
+
+/// The owner's list also names chats a peer granted, from the peer cache,
+/// when Cedar's `owner.list` allows this caller that catalogue. Rows are
+/// appended only when the local page is already complete. The shared ids are
+/// still returned then, so an incomplete local page can drop a revoked grant.
+/// Replicas that do not fit keep the page incomplete. The `Some` offset is
+/// where the next page starts, and only when this page could not hold them.
+/// A cache that cannot be read leaves the local rows in place and names no
+/// shared ids.
+async fn append_shared(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    reader: &Reader,
+    archived: bool,
+    page: &mut SharedPage<'_>,
+) -> Result<Option<super::shared_chat::SharedAppend>, ConversationError> {
+    if !matches!(reader, Reader::Owner) {
+        return Ok(None);
+    }
+    if !super::shared_chat::catalogue_admitted(state, session, true).await? {
+        return Ok(None);
+    }
+    let Some(chats) = super::shared_chat::source(state) else {
+        return Ok(None);
+    };
+    match chats.list(archived).await {
+        Ok(mut catalogue) => {
+            let local = super::shared_chat::local_ids(state, &catalogue.rows).await?;
+            catalogue.rows = super::shared_chat::omit_local(catalogue.rows, &local);
+            let shared_ids = catalogue
+                .complete
+                .then(|| {
+                    catalogue
+                        .rows
+                        .iter()
+                        .map(|row| row.conversation_id.clone())
+                        .collect()
+                })
+                .and_then(super::shared_chat::shared_membership);
+            if !*page.complete {
+                return Ok(Some(super::shared_chat::SharedAppend {
+                    next: None,
+                    fingerprint: super::shared_chat::replica_fingerprint(&catalogue.rows),
+                    shared_ids,
+                }));
+            }
+            let mut appended = super::shared_chat::append_catalogue(
+                page.rows,
+                catalogue,
+                page.limit,
+                page.complete,
+                page.skip,
+                page.expected,
+            );
+            appended.shared_ids = shared_ids;
+            Ok(Some(appended))
+        }
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                "shared chats were left out of the conversation list"
+            );
+            *page.complete = false;
+            Ok(None)
+        }
+    }
 }
 
 fn usage_limit_preference_facts(
@@ -1231,7 +1535,7 @@ fn requested_conversation(
         approval_mode: params.approval_mode.map(approval_mode),
         environment: params.environment.clone(),
         channel: requested_channel(params.channel_id.as_deref())?,
-        fork: None,
+        fork: false,
     })
 }
 /// A channel id as asked: one that is not an id is an invalid request.
@@ -1260,7 +1564,7 @@ fn requested_conversation_from_receipt(
         approval_mode: params.approval_mode.map(approval_mode),
         environment: params.environment.clone(),
         channel: requested_channel(params.channel_id.as_deref())?,
-        fork: None,
+        fork: false,
     })
 }
 fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
@@ -1270,8 +1574,14 @@ fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
         WireApprovalMode::Full => ConversationApprovalMode::Full,
     }
 }
-fn submitted_message(params: &ConversationSendParams) -> SubmittedMessage {
+/// What `params` asks to send, with where it says it came from: `client`,
+/// the connection's handshake client id, and whether it was spoken.
+fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> SubmittedMessage {
     SubmittedMessage {
+        sent_from: client.map(|client| SentFrom {
+            client: client.to_owned(),
+            spoken: params.spoken.unwrap_or(false),
+        }),
         uploads: params
             .uploads
             .as_deref()
@@ -1318,6 +1628,7 @@ fn submitted_message_from_receipt(
         return Err(ConversationError::InvalidInput);
     }
     Ok(SubmittedMessage {
+        sent_from: None,
         uploads: params
             .uploads
             .as_deref()
@@ -1575,6 +1886,74 @@ async fn wire_view(
     serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
 }
 
+/// A shared transcript whose agent or model is not in this gateway's catalog.
+/// The selection is kept as the grantor saved it. The runtime display facts
+/// that catalog would have supplied are left off, and every approval mode is
+/// offered so the saved one is still a choice the client accepts. Nothing
+/// here can be run.
+async fn passive_shared_view(
+    state: &ProductRouteState,
+    view: ApplicationConversationView,
+) -> Result<WireConversationView, ConversationError> {
+    let selection = view
+        .selection
+        .clone()
+        .ok_or(ConversationError::Unavailable)?;
+    let conversation_id = view.conversation_id.clone();
+    let mut value = serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?;
+    let fields = value
+        .as_object_mut()
+        .ok_or(ConversationError::Unavailable)?;
+    fields.insert(
+        "serverNowMs".into(),
+        json!(state.view_clock.unix_milliseconds()),
+    );
+    fields.insert(
+        "approvalMode".into(),
+        json!(selection.approval_mode.as_str()),
+    );
+    fields.insert("model".into(), json!(selection.model));
+    fields.insert("approvalModes".into(), passive_approval_modes()?);
+    // The catalog's context window and display name are not known here.
+    fields.remove("runtime");
+    if let Some(service) = state.conversation.service.as_ref() {
+        let id =
+            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
+        let snapshot = service.usage_limit_snapshot(&id).await?;
+        fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
+    }
+    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+}
+
+/// Every persisted approval mode, so a saved selection stays a choice the
+/// client accepts. The set is [`ConversationApprovalMode::ALL`].
+fn passive_approval_modes() -> Result<Value, ConversationError> {
+    let choices = ConversationApprovalMode::ALL
+        .iter()
+        .copied()
+        .map(|mode| ApprovalModeChoice {
+            id: match mode {
+                ConversationApprovalMode::Ask => WireApprovalMode::Ask,
+                ConversationApprovalMode::Auto => WireApprovalMode::Auto,
+                ConversationApprovalMode::Full => WireApprovalMode::Full,
+            },
+            name: match mode {
+                ConversationApprovalMode::Ask => "Ask",
+                ConversationApprovalMode::Auto => "Auto",
+                ConversationApprovalMode::Full => "Full",
+            }
+            .to_owned(),
+            description: match mode {
+                ConversationApprovalMode::Ask => "The provider asks before it acts.",
+                ConversationApprovalMode::Auto => "The provider proceeds where it can.",
+                ConversationApprovalMode::Full => "The provider proceeds without asking.",
+            }
+            .to_owned(),
+        })
+        .collect::<Vec<_>>();
+    serde_json::to_value(choices).map_err(|_| ConversationError::Unavailable)
+}
+
 /// The agent a creation names, if it names one.
 ///
 /// A name no adapter exists for is carried inward rather than refused here. It
@@ -1601,6 +1980,7 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
     let empty = ConversationListResult {
         conversations: Vec::new(),
         complete: false,
+        shared_conversation_ids: list.shared_conversation_ids.clone(),
     };
     let Ok(empty) = success(request_id, &empty).to_wire_text() else {
         return list;
@@ -1642,9 +2022,92 @@ fn list_result(listed: ConversationList) -> ConversationListResult {
                 running: entry.running,
                 archived: entry.archived,
                 channel_id: entry.channel_id,
+                ask: entry.ask.map(wire_ask),
             })
             .collect(),
         complete: listed.complete,
+        shared_conversation_ids: None,
+    }
+}
+
+fn clone_observe_cursor(cursor: &ConversationObserveCursor) -> ConversationObserveCursor {
+    ConversationObserveCursor {
+        incarnation: cursor.incarnation.clone(),
+        boundary: cursor.boundary.clone(),
+        creation: cursor.creation.clone(),
+        id: cursor.id.clone(),
+    }
+}
+
+/// An agent's question to the owner as a list row carries it.
+fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
+    OwnerAsk {
+        ask_id: ask.ask_id,
+        question: ask.question,
+        choices: ask
+            .choices
+            .into_iter()
+            .map(|choice| OwnerAskChoice {
+                label: choice.label,
+                consequence: choice.consequence,
+                undo: choice.undo.map(|word| word.as_str().to_owned()),
+                effort: choice.effort.map(|word| word.as_str().to_owned()),
+                pros: (!choice.pros.is_empty()).then_some(choice.pros),
+                cons: (!choice.cons.is_empty()).then_some(choice.cons),
+            })
+            .collect(),
+        recommended: u64::from(ask.recommended),
+        reason: ask.reason,
+        asked_at_ms: ask.asked_at_ms,
+        access: ask.access.map(|access| OwnerAskAccess {
+            mode: access.mode().as_str().to_owned(),
+            grants: access.grants().map(str::to_owned).to_vec(),
+        }),
+        summary: ask.summary,
+        auto_pick: ask.auto_pick.map(|word| word.as_str().to_owned()),
+    }
+}
+
+/// An owner's decision settings as the wire carries them.
+fn wire_decision_settings(
+    settings: nessa_protocol::conversation::view::DecisionSettings,
+) -> DecisionSettings {
+    DecisionSettings {
+        auto_pick: settings.auto_pick,
+        auto_pick_after_seconds: u64::from(settings.auto_pick_after_seconds),
+    }
+}
+
+/// A decision as `conversation.decisions` lists it.
+fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) -> OwnerDecision {
+    use nessa_protocol::conversation::view::OwnerDecisionOutcome as Outcome;
+    OwnerDecision {
+        ask: wire_ask(decision.ask),
+        outcome: decision.outcome.map(|outcome| match outcome {
+            Outcome::Decided {
+                text,
+                choice,
+                at_ms,
+                auto,
+            } => OwnerDecisionOutcome {
+                state: OwnerDecisionState::Decided,
+                text: Some(text),
+                choice: choice.map(u64::from),
+                by: None,
+                auto: auto.then_some(true),
+                at_ms,
+            },
+            Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
+                state: OwnerDecisionState::Replaced,
+                text: None,
+                choice: None,
+                by: Some(by),
+                auto: None,
+                at_ms,
+            },
+        }),
+        auto_pick_paused: decision.auto_pick_paused.then_some(true),
+        auto_pick_due_at_ms: decision.auto_pick_due_at_ms,
     }
 }
 
@@ -1673,6 +2136,7 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
                 running: entry.running,
                 archived: entry.archived,
                 channel_id: entry.channel_id,
+                ask: entry.ask.map(wire_ask),
             })
             .collect(),
         complete: observed.complete,
@@ -1824,3 +2288,40 @@ mod wire_list;
 #[cfg(test)]
 #[path = "../../tests/conversation/wire_model_changes.rs"]
 mod wire_model_changes;
+#[cfg(test)]
+mod sent_from {
+    use super::submitted_message;
+    use nessa_protocol::product::generated::ConversationSendParams;
+
+    fn params(spoken: Option<bool>) -> ConversationSendParams {
+        serde_json::from_value(serde_json::json!({
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "requestId": "r",
+            "executionId": "e",
+            "text": "hello",
+            "attachments": [],
+            "files": [],
+            "spoken": spoken,
+        }))
+        .unwrap()
+    }
+
+    /// A send keeps the client its connection named and whether it was
+    /// spoken; a send with no connection's client keeps neither.
+    #[test]
+    fn a_send_keeps_its_client_and_whether_it_was_spoken() {
+        let spoken = submitted_message(&params(Some(true)), Some("nessa-browser"))
+            .sent_from
+            .unwrap();
+        assert_eq!(spoken.client, "nessa-browser");
+        assert!(spoken.spoken);
+        let typed = submitted_message(&params(None), Some("nessa-cli"))
+            .sent_from
+            .unwrap();
+        assert_eq!(typed.client, "nessa-cli");
+        assert!(!typed.spoken);
+        assert!(submitted_message(&params(Some(true)), None)
+            .sent_from
+            .is_none());
+    }
+}

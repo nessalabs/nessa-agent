@@ -28,7 +28,7 @@ import {
   loadWorkspace,
   openChannelCreation,
   removeChannelResource,
-  setChannelPlacement,
+  setChannelCoordinator,
   showContent,
   watchChannelDrops,
 } from "./commands"
@@ -135,14 +135,14 @@ describe("asking", () => {
     expect(flowOf(store)?.asking).toBe("name")
     store.dispatch(draftChannel({ change: { name: " design-review " } }))
     store.dispatch(answerChannelStep())
-    expect(flowOf(store)?.asking).toBe("placement")
+    expect(flowOf(store)?.asking).toBe("coordinator")
     store.dispatch(answerChannelStep())
     expect(flowOf(store)?.asking).toBe("model")
     store.dispatch(answerChannelStep())
     expect(flowOf(store)?.asking).toBe("notes")
     store.dispatch(answerChannelStep())
     expect(flowOf(store)?.asking).toBeNull()
-    expect(flowOf(store)?.answered).toEqual(["name", "placement", "model", "notes"])
+    expect(flowOf(store)?.answered).toEqual(["name", "coordinator", "model", "notes"])
   })
 
   it("asks all five with pickers, and a clicked line asks its step again", async () => {
@@ -154,7 +154,7 @@ describe("asking", () => {
     expect(flowOf(store)?.answered).toEqual([
       "name",
       "folder",
-      "placement",
+      "coordinator",
       "model",
       "notes",
       "resources",
@@ -462,22 +462,24 @@ describe("creating", () => {
   })
 })
 
-describe("moving", () => {
-  async function made() {
-    // The source lists a moved channel as moved, as the gateway's list does.
+describe("switching the coordinator", () => {
+  async function made(coordinator = true) {
+    // The source lists a switched channel as switched, as the gateway's list does.
     const kept = channels()
     const source: ChannelSource = {
       ...kept,
-      setPlacement: async (channelId, placement, requestId) => {
-        const moved = await kept.setPlacement!(channelId, placement, requestId)
-        const at = listed.findIndex((each) => each.id === moved.id)
-        if (at >= 0) listed[at] = { ...listed[at]!, ...moved }
-        return moved
+      setCoordinator: async (channelId, on, requestId) => {
+        const changed = await kept.setCoordinator!(channelId, on, requestId)
+        const at = listed.findIndex((each) => each.id === changed.id)
+        if (at >= 0) {
+          listed[at] = { ...listed[at]!, ...changed }
+        }
+        return changed
       },
     }
     const { store } = await storeWith({ channels: source })
     store.dispatch(openChannelCreation())
-    store.dispatch(draftChannel({ change: { name: "moves" } }))
+    store.dispatch(draftChannel({ change: { name: "switches", coordinator } }))
     const id = await store.dispatch(createChannel())
     if (!id) throw new Error("no channel made")
     await settle()
@@ -485,44 +487,41 @@ describe("moving", () => {
     return { store, id, read }
   }
 
-  it("keeps the main chat when only new threads move, and takes a fresh one when the main agent does", async () => {
+  it("off keeps the main chat, and on again is the same one", async () => {
     const { store, id, read } = await made()
     const first = read()?.coordinatorConversationId
     expect(first).toBeDefined()
-    const local = { coordinatorPlacement: "local", threadPlacement: "local" } as const
+    expect(read()?.coordinatorOn).toBe(true)
     await expect(
-      store.dispatch(
-        setChannelPlacement({
-          channelId: id,
-          placement: { ...local, threadPlacement: "boat" },
-        }),
-      ),
+      store.dispatch(setChannelCoordinator({ channelId: id, on: false })),
     ).resolves.toBe(true)
-    expect(read()).toMatchObject({
-      threadPlacement: "boat",
-      coordinatorConversationId: first,
-    })
-    await store.dispatch(
-      setChannelPlacement({
-        channelId: id,
-        placement: { coordinatorPlacement: "boat", threadPlacement: "boat" },
-      }),
-    )
-    // The index read again after the move keeps the fresh main chat.
+    expect(read()?.coordinatorOn).toBe(false)
+    expect(read()?.coordinatorConversationId).toBe(first)
+    // The index read again after the switch agrees.
     await settle()
-    expect(read()?.coordinatorPlacement).toBe("boat")
-    expect(read()?.coordinatorConversationId).not.toBe(first)
+    expect(read()?.coordinatorOn).toBe(false)
+    expect(read()?.coordinatorConversationId).toBe(first)
+    await store.dispatch(setChannelCoordinator({ channelId: id, on: true }))
+    await settle()
+    expect(read()?.coordinatorOn).toBe(true)
+    expect(read()?.coordinatorConversationId).toBe(first)
   })
 
-  it("says it cannot where the window has no way to move a channel", async () => {
+  it("a channel made without one still names the main chat it turns on", async () => {
+    const { store, id, read } = await made(false)
+    expect(read()?.coordinatorOn).toBe(false)
+    const main = read()?.coordinatorConversationId
+    expect(main).toBeDefined()
+    await store.dispatch(setChannelCoordinator({ channelId: id, on: true }))
+    await settle()
+    expect(read()?.coordinatorOn).toBe(true)
+    expect(read()?.coordinatorConversationId).toBe(main)
+  })
+
+  it("says it cannot where the window has no way to switch it", async () => {
     const { store } = await storeWith()
     await expect(
-      store.dispatch(
-        setChannelPlacement({
-          channelId: "any",
-          placement: { coordinatorPlacement: "boat", threadPlacement: "boat" },
-        }),
-      ),
+      store.dispatch(setChannelCoordinator({ channelId: "any", on: false })),
     ).resolves.toBe(false)
   })
 })

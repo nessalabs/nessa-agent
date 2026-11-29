@@ -10,10 +10,8 @@
 //!
 //! Every batch is admitted by [`authorize_batch`] and nothing else.
 //!
-//! The agent catalog (`agents.subscribe`) is followed the same way, with two
-//! wake sources: the paired environments' count of connection changes
-//! (`PeerEnvironments::connections`) and the native hooks choice's count of
-//! commands. Its batch is the catalog `agents.list`
+//! The agent catalog (`agents.subscribe`) is followed the same way, with one
+//! wake source: the native hooks choice's count of commands. Its batch is the catalog `agents.list`
 //! answers, read again; nothing of a conversation is read or watched for it.
 
 use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
@@ -147,6 +145,10 @@ pub(in crate::product) enum Target {
     /// The agent catalog, read again each time a paired environment
     /// connects, disconnects or is revoked.
     Agents,
+    /// This connection's paired receiver's grant log.
+    Grants {
+        after: Option<Cursor>,
+    },
 }
 
 impl Target {
@@ -172,6 +174,9 @@ impl Target {
             // One catalog, so one subscription to it on a connection: this is
             // its per-connection bound (`a_second_agent_catalog_subscription_is_a_duplicate`).
             (Self::Agents, Self::Agents) => true,
+            // One grant subscription is the connection's capacity, checked
+            // before this, so a second is not reported as a duplicate.
+            (Self::Grants { .. }, Self::Grants { .. }) => false,
             _ => false,
         }
     }
@@ -182,6 +187,7 @@ impl Target {
             Self::View { .. } => product_method::CONVERSATION_SUBSCRIBE,
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
             Self::Agents => product_method::AGENTS_SUBSCRIBE,
+            Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
         }
     }
 
@@ -193,6 +199,7 @@ impl Target {
                 product_method::CONVERSATION_UNSUBSCRIBE
             }
             Self::Agents => product_method::AGENTS_UNSUBSCRIBE,
+            Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
         }
     }
 }
@@ -203,12 +210,10 @@ pub(super) struct Sources {
     records: Option<CommittedChangeWatch>,
     catalogue: Option<CatalogueChangeWatch>,
     live: Option<watch::Receiver<u64>>,
-    /// The paired environments' connection changes, for the agent catalog.
-    environments: Option<watch::Receiver<u64>>,
     /// The native hooks choice's commands, for the agent catalog.
     hooks: Option<watch::Receiver<u64>>,
-    /// The default device, saved from Devices, for the agent catalog.
-    default_device: Option<watch::Receiver<Option<String>>>,
+    /// A granted chat was added or withdrawn from a peer cache.
+    shared_chats: Option<watch::Receiver<u64>>,
 }
 
 pub(super) enum Wake {
@@ -216,7 +221,18 @@ pub(super) enum Wake {
     /// The owner's catalogue changed: a row the list frame left out may
     /// have changed too (row L5).
     Catalogue,
+    /// A peer cache changed. An open view reads again. An incomplete list
+    /// counts it even when the local catalogue head did not move: a granted
+    /// chat is not a catalogue revision.
+    Shared,
     Closed,
+}
+
+/// Which of the notices [`Sources::drain`] took change an incomplete list's key.
+#[derive(Default)]
+struct Drained {
+    catalogue: bool,
+    shared: bool,
 }
 
 impl Sources {
@@ -235,9 +251,8 @@ impl Sources {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
                 catalogue: None,
                 live: None,
-                environments: None,
                 hooks: None,
-                default_device: None,
+                shared_chats: None,
             },
             Target::View { conversation, .. } => Self {
                 records: Some(records()?.watch(conversation).map_err(closed)?),
@@ -248,9 +263,14 @@ impl Sources {
                         .ok_or_else(not_configured)?
                         .live_changes(conversation),
                 ),
-                environments: None,
                 hooks: None,
-                default_device: None,
+                // A retained transcript moves in the peer cache, not in the
+                // local records this view also watches.
+                shared_chats: state
+                    .linking
+                    .peers
+                    .as_ref()
+                    .map(|peers| peers.shared_chat_changes()),
             },
             Target::List { .. } => {
                 let owner = caller(session, String::new());
@@ -269,41 +289,52 @@ impl Sources {
                     records: Some(records()?.watch_any().map_err(closed)?),
                     catalogue: Some(catalogue),
                     live: None,
-                    environments: None,
                     hooks: None,
-                    default_device: None,
+                    shared_chats: state
+                        .linking
+                        .peers
+                        .as_ref()
+                        .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            // Only the paired environments, the native hooks choice and the
-            // default device change the catalog after startup; a gateway with
-            // none of them has no source, and the catalog's first frame is
-            // its last (row AC1).
+            // Only the native hooks choice changes the catalog after startup;
+            // a gateway with none has no source, and the catalog's first
+            // frame is its last (row AC1).
             Target::Agents => Self {
                 records: None,
                 catalogue: None,
                 live: None,
-                environments: state.agents_catalog_changes(),
                 hooks: state.native_hooks_changes(),
-                default_device: state.default_device_changes(),
+                shared_chats: None,
+            },
+            // The grant task watches the log itself.
+            Target::Grants { .. } => Self {
+                records: None,
+                catalogue: None,
+                live: None,
+                hooks: None,
+                shared_chats: None,
             },
         })
     }
 
     /// Takes every notice already waiting without waiting for another, and
-    /// says whether one of them was the catalogue's. Called right before a
-    /// list reads, so a commit that dirtied both the records and the
-    /// catalogue is one read, not two (row L5). A notice after this is still
-    /// waiting for the next `changed`; a closed source is said by it.
-    async fn drain(&mut self) -> bool {
-        let mut catalogue = false;
+    /// says whether one of them was the catalogue's or a peer cache's.
+    /// Called right before a list reads, so a commit that dirtied both the
+    /// records and the catalogue is one read, not two (row L5). A notice
+    /// after this is still waiting for the next `changed`; a closed source
+    /// is said by it.
+    async fn drain(&mut self) -> Drained {
+        let mut drained = Drained::default();
         while let Ok(wake) = tokio::time::timeout(Duration::ZERO, self.changed()).await {
             match wake {
                 Wake::Changed => {}
-                Wake::Catalogue => catalogue = true,
+                Wake::Catalogue => drained.catalogue = true,
+                Wake::Shared => drained.shared = true,
                 Wake::Closed => break,
             }
         }
-        catalogue
+        drained
     }
 
     pub(super) async fn changed(&mut self) -> Wake {
@@ -325,29 +356,19 @@ impl Sources {
                 None => std::future::pending().await,
             }
         };
-        let environments = async {
-            match self.environments.as_mut() {
-                Some(environments) => environments.changed().await,
-                None => std::future::pending().await,
-            }
-        };
         let hooks = async {
             match self.hooks.as_mut() {
                 Some(hooks) => hooks.changed().await,
                 None => std::future::pending().await,
             }
         };
-        let default_device = async {
-            match self.default_device.as_mut() {
-                Some(default) => default.changed().await,
+        let shared_chats = async {
+            match self.shared_chats.as_mut() {
+                Some(shared) => shared.changed().await,
                 None => std::future::pending().await,
             }
         };
         tokio::select! {
-            changed = default_device => match changed {
-                Ok(()) => Wake::Changed,
-                Err(_) => Wake::Closed,
-            },
             state = records => match state {
                 ChangeWatchState::Dirty => Wake::Changed,
                 ChangeWatchState::Closed => Wake::Closed,
@@ -360,12 +381,12 @@ impl Sources {
                 Ok(()) => Wake::Changed,
                 Err(_) => Wake::Closed,
             },
-            changed = environments => match changed {
+            changed = hooks => match changed {
                 Ok(()) => Wake::Changed,
                 Err(_) => Wake::Closed,
             },
-            changed = hooks => match changed {
-                Ok(()) => Wake::Changed,
+            changed = shared_chats => match changed {
+                Ok(()) => Wake::Shared,
                 Err(_) => Wake::Closed,
             },
         }
@@ -393,7 +414,7 @@ pub(super) async fn authorize_batch(
             None
         }
         Target::List { .. } => Some(read_access::admit_list(state, &current).await?),
-        Target::Agents => None,
+        Target::Agents | Target::Grants { .. } => None,
     };
     Ok((current, list))
 }
@@ -493,7 +514,9 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (Target::Events { .. }, _) => return Err("invalid_request".to_owned()),
+            (Target::Events { .. } | Target::Grants { .. }, _) => {
+                return Err("invalid_request".to_owned())
+            }
             (Target::Agents, _) => {
                 // Read under the permit, as `agents.list` is: one change
                 // wakes every follower at once.
@@ -575,6 +598,8 @@ pub(super) struct Run {
     /// The reply is written by here or the socket closes (row S31): within
     /// the passive delivery budget, which a client's call outlasts.
     pub reply_by: Instant,
+    /// `grants.page` for a grant subscription. Other targets leave it `None`.
+    pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
 }
 
 impl Run {
@@ -590,6 +615,7 @@ impl Run {
         deliveries: Arc<SubscriptionDeliveries>,
         slot: Arc<OwnedSemaphorePermit>,
         received_at: Instant,
+        pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
     ) -> Self {
         Self {
             state,
@@ -602,6 +628,7 @@ impl Run {
             slot,
             read_by: received_at + PASSIVE_READ_TIMEOUT,
             reply_by: received_at + RECORD_SEND_TIMEOUT,
+            pages,
         }
     }
 }
@@ -616,11 +643,16 @@ struct Sent {
     /// not the view's cursor, which a read behind the view leaves where it
     /// was.
     read_through: Option<Cursor>,
-    /// How many catalogue changes a list has been woken by. Part of an
-    /// incomplete list's key, with every row the service read, so a change
-    /// to a row the frame left out is sent though the rows it carries are
-    /// the same, and the client walks the catalogue for it (row L5).
+    /// How many times the owner's catalogue woke this list. Part of an
+    /// incomplete list's key when the catalogue has no head, with every row
+    /// the service read, so a change to a row the frame left out is sent
+    /// though the rows it carries are the same (row L5). A head already
+    /// names that revision, so the counter is not part of the key then.
     catalogue: u64,
+    /// How many times a peer cache woke this list. Part of an incomplete
+    /// list's key even when a local head exists: a granted chat does not
+    /// move that head, and an incomplete list's rows are only the local ones.
+    shared: u64,
 }
 
 impl Sent {
@@ -738,8 +770,14 @@ impl Sent {
                     read
                 } else {
                     match head {
-                        Some(head) => serde_json::json!([read, head.incarnation, head.revision]),
-                        None => serde_json::json!([read, self.catalogue]),
+                        // The head's revision covers a local row the frame
+                        // left out. The peer-cache generation covers a granted
+                        // chat, which does not move that head and is not one
+                        // of these rows.
+                        Some(head) => {
+                            serde_json::json!([read, head.incarnation, head.revision, self.shared])
+                        }
+                        None => serde_json::json!([read, self.catalogue, self.shared]),
                     }
                 };
                 Framed::Frame(Frame {
@@ -855,6 +893,7 @@ fn fitted(mut list: ConversationListResult, id: &str) -> ConversationListResult 
         list: ConversationListResult {
             conversations: Vec::new(),
             complete: false,
+            shared_conversation_ids: list.shared_conversation_ids.clone(),
         },
     })
     .expect("generated payload serializes")
@@ -885,6 +924,9 @@ pub(super) async fn run(run: Run) {
     if matches!(run.target, Target::Events { .. }) {
         return super::events::run(run).await;
     }
+    if matches!(run.target, Target::Grants { .. }) {
+        return super::grants::run(run).await;
+    }
     let Run {
         state,
         service,
@@ -896,6 +938,7 @@ pub(super) async fn run(run: Run) {
         slot,
         read_by,
         reply_by,
+        pages: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
@@ -924,7 +967,9 @@ pub(super) async fn run(run: Run) {
     drop(initial_scope);
     let after = match &target {
         Target::View { after, .. } => after.clone(),
-        Target::List { .. } | Target::Agents | Target::Events { .. } => None,
+        Target::List { .. } | Target::Agents | Target::Events { .. } | Target::Grants { .. } => {
+            None
+        }
     };
     let mut sent = Sent {
         deliveries: deliveries.clone(),
@@ -933,6 +978,7 @@ pub(super) async fn run(run: Run) {
         last: None,
         read_through: None,
         catalogue: 0,
+        shared: 0,
     };
     let mut reply = Some(slot);
     loop {
@@ -998,6 +1044,7 @@ pub(super) async fn run(run: Run) {
         match sources.changed().await {
             Wake::Changed => {}
             Wake::Catalogue => sent.catalogue += 1,
+            Wake::Shared => sent.shared += 1,
             Wake::Closed => {
                 sent.end(ConversationSubscriptionEndReason::SourceClosed, None);
                 return;
@@ -1005,8 +1052,12 @@ pub(super) async fn run(run: Run) {
         }
         if matches!(target, Target::List { .. }) {
             clock::sleep(LIST_REREAD_FLOOR).await;
-            if sources.drain().await {
+            let drained = sources.drain().await;
+            if drained.catalogue {
                 sent.catalogue += 1;
+            }
+            if drained.shared {
+                sent.shared += 1;
             }
         }
     }
@@ -1028,6 +1079,7 @@ mod tests {
             running: false,
             archived: false,
             channel_id: None,
+            ask: None,
         }
     }
 
@@ -1037,6 +1089,7 @@ mod tests {
         let small = ConversationListResult {
             conversations: (0..3).map(|n| row(n, 10)).collect(),
             complete: true,
+            shared_conversation_ids: None,
         };
         let kept = fitted(small, "1");
         assert!(kept.complete);
@@ -1044,6 +1097,7 @@ mod tests {
         let large = ConversationListResult {
             conversations: (0..500).map(|n| row(n, 400)).collect(),
             complete: true,
+            shared_conversation_ids: None,
         };
         let cut = fitted(large, "1");
         assert!(!cut.complete);
@@ -1074,6 +1128,7 @@ mod tests {
                 ConversationListResult {
                     conversations: rows,
                     complete: true,
+                    shared_conversation_ids: None,
                 },
                 None,
             )
@@ -1090,7 +1145,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scoped_incomplete_list_ignores_the_owner_wake_counter() {
+    fn an_incomplete_list_with_a_head_follows_the_peer_cache() {
         let deliveries = Arc::new(SubscriptionDeliveries::new(Arc::new(
             EventSequence::default(),
         )));
@@ -1100,6 +1155,7 @@ mod tests {
                 ConversationListResult {
                     conversations: vec![row(1, 10)],
                     complete: false,
+                    shared_conversation_ids: None,
                 },
                 Some(CatalogueHead {
                     incarnation: "metadata".into(),
@@ -1113,7 +1169,17 @@ mod tests {
         };
         let first = key(&mut sent, batch(3));
         sent.catalogue = 99;
-        assert_eq!(key(&mut sent, batch(3)), first);
+        assert_eq!(
+            key(&mut sent, batch(3)),
+            first,
+            "the owner counter is not the head"
+        );
+        sent.shared = 1;
+        assert_ne!(
+            key(&mut sent, batch(3)),
+            first,
+            "a peer-cache wake is a new list"
+        );
         assert_ne!(key(&mut sent, batch(4)), first);
     }
 
@@ -1125,6 +1191,7 @@ mod tests {
             last: None,
             read_through: None,
             catalogue: 0,
+            shared: 0,
         }
     }
 
@@ -1344,20 +1411,28 @@ mod tests {
                 Box::new(Unregistered),
             )),
             live: Some(receiver),
-            environments: None,
             hooks: None,
-            default_device: None,
+            shared_chats: None,
         };
-        assert!(!sources.drain().await, "nothing waiting");
+        assert!(!sources.drain().await.catalogue, "nothing waiting");
         live.send(1).unwrap();
         signal.publish();
-        assert!(sources.drain().await, "the catalogue's notice is said");
+        let drained = sources.drain().await;
+        assert!(drained.catalogue, "the catalogue's notice is said");
+        assert!(!drained.shared, "a catalogue notice is not a peer cache");
         assert!(waits(&mut sources).await, "both taken");
         live.send(2).unwrap();
         assert!(
-            !sources.drain().await,
+            !sources.drain().await.catalogue,
             "another source's alone is not the catalogue's"
         );
+        assert!(waits(&mut sources).await);
+        let (peer, shared) = watch::channel(0u64);
+        sources.shared_chats = Some(shared);
+        peer.send(1).unwrap();
+        let drained = sources.drain().await;
+        assert!(drained.shared, "a peer-cache notice is said");
+        assert!(!drained.catalogue);
         assert!(waits(&mut sources).await);
         drop(changes);
     }
@@ -1375,9 +1450,8 @@ mod tests {
             records: Some(records),
             catalogue: None,
             live: None,
-            environments: None,
             hooks: None,
-            default_device: None,
+            shared_chats: None,
         };
         drop(changes);
         assert!(matches!(sources.changed().await, Wake::Closed));

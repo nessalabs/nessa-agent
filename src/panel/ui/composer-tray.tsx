@@ -3,7 +3,6 @@ import * as React from "react"
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { ChatComposerAction } from "@nessa-ui/react/chat-composer"
 import type { ApprovalMode, ApprovalModeChoice } from "../../conversation"
-import { environmentPlace, isPairedEnvironment } from "@nessa/client"
 
 /** The approval row's data: this conversation's mode and the ones its agent honours. */
 export interface TrayApproval {
@@ -15,25 +14,7 @@ export interface TrayApproval {
   status?: string
 }
 
-/**
- * Where a new conversation's agent runs: this computer, or one of the SSH
- * hosts or connected paired machines the gateway names. Offered only before the conversation exists, since
- * it runs there for its whole life.
- */
-export interface TrayEnvironment {
-  /** The chosen host; absent is this computer. */
-  host?: string
-  /** What the gateway names under `environments`. The tray offers nothing else. */
-  hosts: readonly string[]
-  onChange: (host: string | undefined) => void
-}
-
-type Page = "root" | "approval" | "confirm-full" | "agents" | "environment"
-
-/** The tray's name for where a conversation runs. */
-export function environmentLabel(host: string | undefined): string {
-  return host === undefined ? "This computer" : environmentPlace(host)
-}
+type Page = "root" | "approval" | "confirm-full" | "agents"
 
 /**
  * Arrows move between a page's offered choices, as a radio group's do;
@@ -96,6 +77,12 @@ const FOCUS_RING_OUTSIDE =
 // where focus is, and red text keeps its contrast on the lighter fill.
 const ROW = `flex w-full items-center gap-3 rounded-[14px] px-3.5 py-3 text-start nessa-text-4 text-foreground transition-colors hover:bg-accent/70 focus-visible:bg-accent/70 disabled:pointer-events-none disabled:opacity-50 ${FOCUS_RING}`
 
+/** How long a closed tray takes to shrink back into +; styles.css's exit. */
+const TRAY_EXIT_MS = 120
+
+/** A page's way back, named for the page it is on. */
+const BACK = `flex items-center gap-1 self-start rounded-[12px] px-2 py-2 nessa-text-3 text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground ${FOCUS_RING}`
+
 /**
  * Where the tray sits relative to the + wrapper: its bottom edge just above the
  * composer, its left edge on the composer's, no wider than the composer, and
@@ -136,18 +123,24 @@ function useTrayPlacement(
       if (!anchor) return
       const from = own.getBoundingClientRect()
       const to = anchor.getBoundingClientRect()
+      // The tray grows out of the + that opened it: its transform origin is
+      // the button's centre, measured from the tray's left and bottom edges.
+      const originX = Math.round(from.left + from.width / 2 - to.left)
+      const originY = Math.round(from.top + from.height / 2 - (to.top - gap))
       const next = {
         bottom: from.bottom - to.top + gap,
         left: to.left - from.left,
         width: Math.min(336, to.width),
         maxHeight: Math.max(120, roomAbove(anchor)),
+        transformOrigin: `${originX}px calc(100% + ${originY}px)`,
       }
       setPlacement((previous) =>
         previous &&
         previous.bottom === next.bottom &&
         previous.left === next.left &&
         previous.width === next.width &&
-        previous.maxHeight === next.maxHeight
+        previous.maxHeight === next.maxHeight &&
+        previous.transformOrigin === next.transformOrigin
           ? previous
           : next,
       )
@@ -179,25 +172,15 @@ function useTrayPlacement(
 export function ComposerTray({
   disabled,
   onChoose,
-  linksFiles = true,
   onSignOut,
   approval,
-  environment,
   agentInstallations,
 }: {
   /** Files cannot be added while earlier ones are still being read. */
   disabled: boolean
   onChoose: () => void
-  /**
-   * Whether a file that is not an image can be added, linked by its path on
-   * this machine. Not for a conversation on an SSH host: it is offered images
-   * alone, which carry their bytes.
-   */
-  linksFiles?: boolean
   onSignOut?: () => void
   approval?: TrayApproval
-  /** Absent when the gateway names no host, or the conversation exists. */
-  environment?: TrayEnvironment
   agentInstallations?: AgentInstallations
 }) {
   const [open, setOpen] = React.useState(false)
@@ -214,25 +197,41 @@ export function ComposerTray({
   const shown: Page =
     page === "agents" && agentInstallations
       ? "agents"
-      : page === "environment"
-        ? environment && environment.hosts.length > 0
-          ? "environment"
-          : "root"
-        : approval && approval.modes.length > 1
-          ? page
-          : "root"
+      : approval && approval.modes.length > 1
+        ? page
+        : "root"
 
   const go = React.useCallback((next: Page, focus?: string) => {
     setPage(next)
     setFocusKey(focus)
   }, [])
 
-  const close = React.useCallback((returnFocus: boolean) => {
-    setOpen(false)
+  // A closed tray stays drawn, inert and unnamed, for its short exit, so it
+  // shrinks back into + rather than vanishing. `leaving` is set in the same
+  // update that closes it: the tray is never unmounted and drawn again, so
+  // the page it shows keeps its state (Agent downloads does not re-read)
+  // through the exit. The page stays as it was; opening starts again from
+  // the first page.
+  const [leaving, setLeaving] = React.useState(false)
+  const close = React.useCallback(
+    (returnFocus: boolean) => {
+      if (open) setLeaving(true)
+      setOpen(false)
+      if (returnFocus) trigger.current?.focus()
+    },
+    [open],
+  )
+  const openTray = React.useCallback(() => {
+    setLeaving(false)
     setPage("root")
     setFocusKey(undefined)
-    if (returnFocus) trigger.current?.focus()
+    setOpen(true)
   }, [])
+  React.useEffect(() => {
+    if (open || !leaving) return
+    const done = setTimeout(() => setLeaving(false), TRAY_EXIT_MS)
+    return () => clearTimeout(done)
+  }, [open, leaving])
 
   React.useEffect(() => {
     if (!open) return
@@ -253,7 +252,6 @@ export function ComposerTray({
       event.preventDefault()
       if (shown === "confirm-full") go("approval", "mode-full")
       else if (shown === "agents") go("root", "agents-row")
-      else if (shown === "environment") go("root", "environment-row")
       else if (shown === "approval") go("root", "approval-row")
       else close(true)
     }
@@ -266,9 +264,7 @@ export function ComposerTray({
   }, [open, shown, close, go])
 
   const label =
-    onSignOut || approval || environment || agentInstallations
-      ? "More options"
-      : "Add attachment"
+    onSignOut || approval || agentInstallations ? "More options" : "Add attachment"
   return (
     <div
       ref={root}
@@ -282,16 +278,15 @@ export function ComposerTray({
     >
       <ChatComposerAction
         ref={trigger}
+        data-composer-tray-trigger=""
         className="nessa-composer-control"
         aria-label={label}
         title={label}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? trayId : undefined}
-        disabled={
-          disabled && !onSignOut && !approval && !environment && !agentInstallations
-        }
-        onClick={() => (open ? close(false) : setOpen(true))}
+        disabled={disabled && !onSignOut && !approval && !agentInstallations}
+        onClick={() => (open ? close(false) : openTray())}
       >
         <Plus
           aria-hidden="true"
@@ -300,12 +295,15 @@ export function ComposerTray({
           style={{ transform: open ? "rotate(45deg)" : undefined }}
         />
       </ChatComposerAction>
-      {open ? (
+      {open || leaving ? (
         <div
           ref={tray}
-          id={trayId}
-          role="dialog"
-          aria-label="Composer options"
+          id={open ? trayId : undefined}
+          role={open ? "dialog" : undefined}
+          aria-label={open ? "Composer options" : undefined}
+          aria-hidden={open ? undefined : true}
+          inert={!open}
+          data-leaving={open ? undefined : ""}
           style={placement}
           className="nessa-composer-tray absolute bottom-[calc(100%+10px)] left-0 z-50 w-[21rem] overflow-y-auto overscroll-contain rounded-[22px] border border-border/60 bg-popover p-1.5 text-popover-foreground shadow-xl"
         >
@@ -322,7 +320,7 @@ export function ComposerTray({
                   onChoose()
                 }}
               >
-                <span className="flex-1">{linksFiles ? "Add files" : "Add images"}</span>
+                <span className="flex-1">Add files</span>
               </button>
               {approval && approval.modes.length > 1 ? (
                 <button
@@ -356,28 +354,6 @@ export function ComposerTray({
                   />
                 </button>
               ) : null}
-              {environment && environment.hosts.length > 0 ? (
-                <button
-                  type="button"
-                  data-tray-focus="environment-row"
-                  className={ROW}
-                  onClick={() =>
-                    go(
-                      "environment",
-                      `host-${environment.hosts.indexOf(environment.host ?? "") + 1}`,
-                    )
-                  }
-                >
-                  <span className="flex-1">Run on</span>
-                  <span className="truncate text-muted-foreground">
-                    {environmentLabel(environment.host)}
-                  </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground"
-                  />
-                </button>
-              ) : null}
               {agentInstallations ? (
                 <button
                   type="button"
@@ -403,69 +379,17 @@ export function ComposerTray({
               ) : null}
             </div>
           ) : shown === "agents" && agentInstallations ? (
-            <div
-              key="agents"
-              className="nessa-composer-tray-page flex flex-col gap-3 p-2"
-            >
+            <div key="agents" className="nessa-composer-tray-page flex flex-col">
               <button
                 type="button"
-                className={ROW}
+                aria-label="Back from Agent downloads"
                 onClick={() => go("root", "agents-row")}
+                className={BACK}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" />
-                Back
+                Agent downloads
               </button>
               <AgentDownloads source={agentInstallations} />
-            </div>
-          ) : shown === "environment" && environment ? (
-            <div key="environment" className="nessa-composer-tray-page flex flex-col">
-              <button
-                type="button"
-                aria-label="Back from Run on"
-                onClick={() => go("root", "environment-row")}
-                className={`flex items-center gap-1 self-start rounded-[12px] px-2 py-2 nessa-text-3 text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground ${FOCUS_RING}`}
-              >
-                <ChevronLeft aria-hidden="true" className="size-4" />
-                Run on
-              </button>
-              <div
-                role="radiogroup"
-                aria-label="Run on"
-                className="flex flex-col"
-                onKeyDown={moveBetweenRadios}
-              >
-                {/* This computer first, as position 0; each host after it. */}
-                {[undefined, ...environment.hosts].map((host, index) => {
-                  const chosen = environment.host === host
-                  return (
-                    <button
-                      key={host ?? ""}
-                      type="button"
-                      role="radio"
-                      aria-checked={chosen}
-                      data-tray-focus={`host-${index}`}
-                      tabIndex={chosen ? 0 : -1}
-                      className={ROW}
-                      onClick={() => {
-                        go("root", "environment-row")
-                        if (!chosen) environment.onChange(host)
-                      }}
-                    >
-                      <span className="flex flex-1 flex-col">
-                        <span className="break-all">{environmentLabel(host)}</span>
-                        {host ? (
-                          <span className="nessa-text-2 text-muted-foreground">
-                            {isPairedEnvironment(host) ? "Paired" : "SSH"}
-                          </span>
-                        ) : null}
-                      </span>
-                      {chosen ? (
-                        <Check aria-hidden="true" className="size-4 text-foreground" />
-                      ) : null}
-                    </button>
-                  )
-                })}
-              </div>
             </div>
           ) : shown === "approval" && approval ? (
             <div key="approval" className="nessa-composer-tray-page flex flex-col">
@@ -473,7 +397,7 @@ export function ComposerTray({
                 type="button"
                 aria-label="Back from Tool approval"
                 onClick={() => go("root", "approval-row")}
-                className={`flex items-center gap-1 self-start rounded-[12px] px-2 py-2 nessa-text-3 text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground ${FOCUS_RING}`}
+                className={BACK}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" />
                 Tool approval

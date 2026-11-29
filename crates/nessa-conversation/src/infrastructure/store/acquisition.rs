@@ -6,6 +6,7 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationPreview, ConversationTitle,
 };
 use nessa_sync::replication::domain::MAX_ID_BYTES;
+use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 
 /// SQL names are fixed by this adapter, never supplied by a caller.
 pub(super) fn text(column: &str, utf8_max: usize, nullable: bool) -> String {
@@ -45,8 +46,12 @@ pub(super) fn conversation(prefix: &str) -> String {
         format!("CASE WHEN typeof({agent}) != 'text' THEN X'' WHEN octet_length({agent}) > {} THEN NULL ELSE {agent} END", agent_max * 2),
         text(&column("model"), ConversationModelId::MAX_BYTES, false),
         text(&column("approval_mode"), mode_max, false),
+        text(&column("app_namespace"), MAX_EXTENSION_APP_ID_BYTES, false),
     ].join(", ")
 }
+
+/// The most a stored ask may hold, as `summaries.ask` is checked to.
+const ASK_MAX_BYTES: usize = 8192;
 
 pub(super) fn summary(prefix: &str) -> String {
     [
@@ -62,6 +67,7 @@ pub(super) fn summary(prefix: &str) -> String {
         ),
         format!("{prefix}updated_at_ms"),
         format!("{prefix}archived"),
+        text(&format!("{prefix}ask"), ASK_MAX_BYTES, true),
     ]
     .join(", ")
 }

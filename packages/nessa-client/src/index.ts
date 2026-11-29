@@ -30,6 +30,8 @@ export {
   type IssueCredentialResult,
   type ServerApi,
   type WorkspaceApi,
+  type TerminalApi,
+  terminalInputLimit,
   type ChannelApi,
   type AppsApi,
   channelRefusal,
@@ -96,6 +98,7 @@ export {
   SessionCloseReason,
 } from "./generated/product.js"
 export {
+  NessaGatewayIdentityError,
   NessaSessionUnavailableError,
   type ConnectionState,
 } from "./application/managed-session.js"
@@ -244,6 +247,18 @@ export {
   type GithubCode,
   type GithubConnection,
 } from "./generated/product.js"
+export { type CheckedAppPackage } from "./presentation/apps-api.js"
+export {
+  AppsErrorCode,
+  AppCapability,
+  type AppPackage,
+  type AppPackageAsset,
+  type AppReview,
+  AppServerRuntime,
+  type AppServer,
+  type AppsIssueCredentialResult,
+  type InstalledApp,
+} from "./generated/product.js"
 export { type VoiceApi } from "./presentation/voice-api.js"
 export {
   NessaVoiceError,
@@ -256,18 +271,6 @@ export {
   VoiceTransport,
   type VoiceCall,
   type VoiceStatus,
-} from "./generated/product.js"
-export { type LoginsApi } from "./presentation/logins-api.js"
-export {
-  NessaLoginsError,
-  LoginsRefusalCode,
-  type LoginsMethod,
-} from "./application/logins-error.js"
-export {
-  LoginAgent,
-  LoginsErrorCode,
-  type LoginsStatus,
-  type SavedLogin,
 } from "./generated/product.js"
 export { type PairingApi } from "./presentation/pairing-api.js"
 export {
@@ -366,6 +369,12 @@ export type {
   ConversationObserveCursor,
   ConversationObserveResult,
   ConversationSummary,
+  ConversationDecisionsResult,
+  OwnerAsk,
+  OwnerAskChoice,
+  OwnerDecision,
+  OwnerDecisionOutcome,
+  DecisionSettings,
   ConversationLifecycle,
   ConversationLifecyclePhase,
   ConversationStartupFailure,
@@ -497,7 +506,6 @@ export type {
 export type {
   Channel,
   ChannelCreateParams,
-  ChannelSetPlacementParams,
   ChannelListResult,
 } from "./generated/product.js"
 export { ChannelErrorCode } from "./generated/product.js"
@@ -522,6 +530,18 @@ export type {
   WorkspaceWidget,
   WorkspaceWindow,
 } from "./generated/product.js"
+export type {
+  TerminalListed,
+  TerminalOpenParams,
+  TerminalOutput,
+  TerminalProgramStatus,
+  TerminalResumeRule,
+  TerminalResumeSettings,
+  TerminalResumeState,
+  TerminalSavedProgram,
+  TerminalSummary,
+  TerminalViewParams,
+} from "./generated/product.js"
 
 export { type VaultApi } from "./presentation/vault-api.js"
 export { NessaVaultError } from "./application/vault-error.js"
@@ -534,31 +554,41 @@ export {
 } from "./generated/product.js"
 
 export type { DevicesApi } from "./presentation/devices-api.js"
+export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
+export type { DeviceDisk, DeviceMachine, DevicesListResult } from "./generated/product.js"
 export type {
-  DeviceDisk,
-  DeviceMachine,
-  DeviceSshConnect,
-  DeviceSshHost,
-  DeviceWorker,
-  DevicesListResult,
-  DevicesSshHostsResult,
-  DevicesPool,
-  PoolPreference,
+  ReplyStyleChoice,
+  ReplyStyleMode,
+  ReplyStyleRole,
+  ReplyStyleRoles,
+  ReplyStyles,
 } from "./generated/product.js"
+export type { Agent37Api } from "./presentation/agent37-api.js"
+export { NessaAgent37Error } from "./presentation/agent37-api.js"
+export type { CloudApi, CloudBoxesApi } from "./presentation/cloud-api.js"
+export { NessaCloudError, NessaCloudBoxError } from "./presentation/cloud-api.js"
 export type { BoatApi } from "./presentation/boat-api.js"
 export {
   BoatErrorCode,
   type BoatStatus,
-  type BoatRuntimeReadParams,
-  type BoatRuntimeSetParams,
-  type BoatRuntimeSettings,
-  type BoatVmLifetime,
+  type BoatSignInState,
+  type Agent37Status,
+  type Agent37SaveParams,
+  type Cloud,
+  type CloudChoice,
+  CloudErrorCode,
+  CloudBoxErrorCode,
+  CloudBoxState,
+  type CloudBoxSummary,
+  type CloudBoxCreateParams,
+  type CloudBoxCreateResult,
+  type CloudBoxWakeResult,
+  type CloudBoxDeleteResult,
   type VmLifetimeSeconds,
   VmLifetimeMode,
   BoatRuntimeSelection,
   vmLifetimeSeconds,
   type BoatSaveParams,
-  type BoatClaudeSignInParams,
 } from "./generated/product.js"
 
 export { NessaBoatError } from "./presentation/boat-api.js"

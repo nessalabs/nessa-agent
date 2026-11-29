@@ -14,6 +14,7 @@ import {
 } from "../../model/window-fit"
 import {
   channelOf,
+  draftOf,
   keepShownFailures,
   listedSessions,
   sameContent,
@@ -82,8 +83,9 @@ export function selectChannel(
 }
 
 /**
- * Opens a channel from the sidebar that lists sessions inline: its newest
- * session, in place or beside, or a new session's home when it has none.
+ * Opens a channel from the sidebar that lists sessions inline, in place or
+ * beside: its coordinator's chat while that is on, begun or not; otherwise
+ * its newest session, or a new session's home when it has none.
  */
 export function openChannel(
   state: WorkspaceState,
@@ -97,20 +99,32 @@ export function openChannel(
   const channel = channelOf(state, channelId)
   if (!channel) return state
   const disclosed = setChannelOpen({ ...state, view: { channelId } }, channelId, true)
-  const latest = channel.coordinatorConversationId
-    ? listedSessions(state).find(
-        (session) => session.id === channel.coordinatorConversationId,
-      )
+  // Off, its coordinator's chat stays in the channel, but the channel never
+  // opens at it: its newest other chat, or a new one.
+  const off = channel.coordinatorOn === false
+  const main = off ? undefined : channel.coordinatorConversationId
+  const latest = main
+    ? listedSessions(state).find((session) => session.id === main)
     : listedSessions(state)
-        .filter((session) => session.channelId === channelId)
+        .filter(
+          (session) =>
+            session.channelId === channelId &&
+            !(off && session.id === channel.coordinatorConversationId),
+        )
         .sort(byRecency)[0]
   if (latest)
     return beside
       ? openBeside(disclosed, { sessionId: latest.id, room })
       : openSession(disclosed, { sessionId: latest.id })
+  // A coordinator's chat not yet begun may be a draft already, shown in
+  // another pane or kept for what was typed in it: that one opens.
+  if (main && draftOf(state, main))
+    return beside
+      ? openBeside(disclosed, { sessionId: main, room })
+      : openSession(disclosed, { sessionId: main })
   if (!draftId) return disclosed
   return createDraft(disclosed, {
-    draftId: channel.coordinatorConversationId ?? draftId,
+    draftId: main ?? draftId,
     channelId,
     beside: beside ? "right" : undefined,
     room,
@@ -153,6 +167,21 @@ export function toggleSection(
     tree: {
       ...state.tree,
       collapsedSections: toggled(state.tree.collapsedSections, sectionId, !collapsed),
+    },
+  }
+}
+
+/** Folds Chat context's section `sectionId`, or unfolds it, in every chat. */
+export function toggleChatContextSection(
+  state: WorkspaceState,
+  { sectionId }: { sectionId: string },
+): WorkspaceState {
+  const folded = state.tree.chatContextFolded.includes(sectionId)
+  return {
+    ...state,
+    tree: {
+      ...state.tree,
+      chatContextFolded: toggled(state.tree.chatContextFolded, sectionId, !folded),
     },
   }
 }

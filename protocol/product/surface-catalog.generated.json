@@ -9,6 +9,18 @@
       "reason": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachment.begin; the bytes are not a JSON call."
     },
     {
+      "method": "grants.subscribe",
+      "reason": "Follows this receiver's grants by a stream of events after the acknowledgement. One call would drop the stream."
+    },
+    {
+      "method": "grants.page",
+      "reason": "Continues one grant snapshot on the subscription that opened it. One call would drop the stream."
+    },
+    {
+      "method": "grants.unsubscribe",
+      "reason": "Stops the grant subscription on this connection. It names a subscription the stream minted."
+    },
+    {
       "method": "conversation.subscribe",
       "reason": "Follows one conversation by a stream of events after the acknowledgement. One call would drop the stream."
     },
@@ -27,6 +39,74 @@
     {
       "method": "workspace.answer",
       "reason": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it."
+    },
+    {
+      "method": "terminal.open",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.list",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.attach",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.focus",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.fit",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.detach",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.input",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.history",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.close",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.rename",
+      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
+      "method": "terminal.resumeSettings",
+      "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "terminal.setResumeSettings",
+      "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "terminal.forgetSaved",
+      "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "apps.install",
+      "reason": "Installing or removing an app is the owner's own choice, made in Nessa's Settings behind a native confirmation that shows the reviewed package. No agent, CLI or MCP call installs or removes one."
+    },
+    {
+      "method": "apps.uninstall",
+      "reason": "Installing or removing an app is the owner's own choice, made in Nessa's Settings behind a native confirmation that shows the reviewed package. No agent, CLI or MCP call installs or removes one."
+    },
+    {
+      "method": "apps.issueCredential",
+      "reason": "An app's credential is a secret handed to that app's own launcher by Nessa's Settings. No agent, CLI or MCP call is answered one."
+    },
+    {
+      "method": "apps.revokeCredentials",
+      "reason": "Revoking an app's credentials is the owner's choice in Nessa's Settings, and uninstalling does it. No agent, CLI or MCP call revokes them."
     }
   ],
   "methods": [
@@ -48,6 +128,13 @@
       "name": "server.reach",
       "params": null,
       "grant": "server.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "server.activity",
+      "params": null,
+      "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
     },
@@ -222,6 +309,34 @@
     {
       "name": "conversation.rename",
       "params": "ConversationRenameParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "conversation.decisions",
+      "params": "ConversationDecisionsParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "conversation.decisionSettings",
+      "params": "ConversationDecisionSettingsParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "conversation.pauseAutoPick",
+      "params": "ConversationPauseAutoPickParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "conversation.setDecisionSettings",
+      "params": "DecisionSettings",
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
@@ -416,6 +531,34 @@
       "destructive": true
     },
     {
+      "name": "apps.starter",
+      "params": "AppsStarterParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "apps.review",
+      "params": "AppsReviewParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "apps.installed",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "apps.read",
+      "params": "AppsReadParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "phone.endpoint",
       "params": "PhoneEndpointParams",
       "grant": "server.read",
@@ -522,30 +665,9 @@
     },
     {
       "name": "devices.list",
-      "params": "DevicesListParams",
+      "params": null,
       "grant": "server.read",
       "readOnly": true,
-      "destructive": false
-    },
-    {
-      "name": "devices.sshHosts",
-      "params": null,
-      "grant": "credential.manage",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
-      "name": "devices.connectSsh",
-      "params": "DevicesConnectSshParams",
-      "grant": "credential.manage",
-      "readOnly": false,
-      "destructive": false
-    },
-    {
-      "name": "devices.setDefault",
-      "params": "DevicesSetDefaultParams",
-      "grant": "credential.manage",
-      "readOnly": false,
       "destructive": false
     },
     {
@@ -675,8 +797,22 @@
       "destructive": false
     },
     {
-      "name": "channel.setPlacement",
-      "params": "ChannelSetPlacementParams",
+      "name": "channel.setCoordinator",
+      "params": "ChannelSetCoordinatorParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "replyStyle.read",
+      "params": "ReplyStyleReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "replyStyle.set",
+      "params": "ReplyStyleSetParams",
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
@@ -766,8 +902,15 @@
       "destructive": false
     },
     {
-      "name": "boat.saveClaudeSignIn",
-      "params": "BoatClaudeSignInParams",
+      "name": "boat.signIn",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "boat.cancelSignIn",
+      "params": null,
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false
@@ -780,32 +923,81 @@
       "destructive": true
     },
     {
-      "name": "devices.pool",
-      "params": "DevicesPoolParams",
+      "name": "agent37.status",
+      "params": null,
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
     },
     {
-      "name": "devices.setPool",
-      "params": "DevicesSetPoolParams",
+      "name": "agent37.save",
+      "params": "Agent37SaveParams",
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false
     },
     {
-      "name": "boat.runtimeSettings",
-      "params": "BoatRuntimeReadParams",
+      "name": "agent37.disconnect",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "cloud.read",
+      "params": null,
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
     },
     {
-      "name": "boat.setRuntimeSettings",
-      "params": "BoatRuntimeSetParams",
+      "name": "cloud.choose",
+      "params": "CloudChooseParams",
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "cloud.boxes.list",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.create",
+      "params": "CloudBoxCreateParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.wake",
+      "params": "CloudBoxIdParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.sleep",
+      "params": "CloudBoxIdParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.rename",
+      "params": "CloudBoxRenameParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.delete",
+      "params": "CloudBoxIdParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
     },
     {
       "name": "conversation.webhook.cursor",
@@ -820,34 +1012,6 @@
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": true
-    },
-    {
-      "name": "logins.status",
-      "params": null,
-      "grant": "credential.manage",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
-      "name": "logins.save",
-      "params": "LoginsSaveParams",
-      "grant": "credential.manage",
-      "readOnly": false,
-      "destructive": false
-    },
-    {
-      "name": "logins.remove",
-      "params": "LoginsRemoveParams",
-      "grant": "credential.manage",
-      "readOnly": false,
-      "destructive": true
-    },
-    {
-      "name": "logins.setDevice",
-      "params": "LoginsSetDeviceParams",
-      "grant": "credential.manage",
-      "readOnly": false,
-      "destructive": false
     },
     {
       "name": "voice.status",

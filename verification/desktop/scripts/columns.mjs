@@ -28,7 +28,7 @@
  *                    keeps those words clear of the toggle. Devices leaves
  *                    that corner empty, and the toggle does not move.
  *   rail-view-inert  under an item's full view the workspace takes no keys:
- *                    ⌘B, ⌘0 and ⌥⌘S change nothing behind it, and coming back
+ *                    ⌘B, ⇧⌘A and ⌥⌘S change nothing behind it, and coming back
  *                    to Agents finds it as it was left. The view covers the
  *                    workspace to the window's edges. The titlebar's free
  *                    room is the window's drag region, not a workspace card.
@@ -155,7 +155,7 @@ Checks, per engine, layout and size:
   rail-corner      the bottom-left toggle never moves as the rail or sidebar
                    toggles; "nessa Studio" stays clear of it in Agents; Devices
                    leaves that corner empty
-  rail-view-inert  ⌘B, ⌘0 and ⌥⌘S under a full view change nothing behind it;
+  rail-view-inert  ⌘B, ⇧⌘A and ⌥⌘S under a full view change nothing behind it;
                    the view covers the workspace, and the titlebar's free room
                    is the window's drag region
   rail-loading     Devices opens with no loader; still loading at 3 s it shows
@@ -690,8 +690,7 @@ const body = {
         failures.push(...studioUnderToggleFailure(label, studio, at))
         if (await squareShown(page))
           failures.push(`${label}: Studio's square is drawn beside the toggle`)
-        // Agents keeps the words. Devices turns the corner off (`studio: false`):
-        // its cards run under it, so the words there would cover the cards.
+        // Agents keeps the words, and Devices keeps them in the same place.
         if (!now.sidebar) continue
         failures.push(...agentsStudioMissingFailure(label, studio))
         const roomy =
@@ -705,7 +704,7 @@ const body = {
         const inView = await boxOf(page, css.studio)
         const viewToggle = await boxOf(page, css.sideRailToggle)
         seen.push({ label: `${label}, Devices`, toggle: viewToggle, studio: inView })
-        failures.push(...devicesCornerFailures(label, inView, viewToggle, toggle))
+        failures.push(...devicesCornerFailures(label, inView, studio, viewToggle, toggle))
         if (!now.rail) await setRail(page, true)
         await page.locator(selectorFor.railItem("agents")).click()
         if (!now.rail) await setRail(page, false)
@@ -725,10 +724,7 @@ const body = {
             key: pane.dataset.paneKey,
             focused: pane.hasAttribute("data-focused"),
             running: form?.hasAttribute("data-running") ?? false,
-            // A notice keeps the line: there is something to read.
-            empty:
-              (form?.hasAttribute("data-empty") ?? false) &&
-              !form.querySelector(":scope > .desktop-composer-notice"),
+            empty: form?.hasAttribute("data-empty") ?? false,
             width: form?.getBoundingClientRect().width ?? 0,
             height: form?.getBoundingClientRect().height ?? 0,
             wake: (() => {

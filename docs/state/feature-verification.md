@@ -50,18 +50,21 @@ claim that every source statement, interleaving or operating system was tested.
 
 ## Coverage snapshot
 
-The feature owners below currently link **102 executable models**.
+The catalog links **108 executable models**.
 TLC results shown are the last saved bounded run. Source guards, policy evaluators,
 storage and process owners remain implementation authority; model exploration is
 design evidence. See [provenance](provenance.md) for executed checks and exclusions.
+The catalog check accounts for all 189 pages. The CLI/MCP call and same-person
+pairing rows record the two new bounded checks. The owning pages hold the saved
+results for the other models. [Gateway model evidence](../reviews/gateway-coverage-models.md)
 
 | Disposition | Pages | Meaning |
 | --- | --- | --- |
-| Value or representation contract | 5 | Accounted for; this is not a TLC pass. |
-| Direct model | 102 | A unique linked spec/config and declared safety rules. |
+| Value or representation contract | 6 | Accounted for; this is not a TLC pass. |
+| Direct model | 108 | A unique linked spec/config and declared safety rules. |
 | External source boundary | 5 | Accounted for; this is not a TLC pass. |
-| Component/feature index | 20 | Accounted for; this is not a TLC pass. |
-| Reference guide | 8 | Accounted for; this is not a TLC pass. |
+| Component/feature index | 21 | Accounted for; this is not a TLC pass. |
+| Reference guide | 16 | Accounted for; this is not a TLC pass. |
 | Shared owner; partial scope | 33 | Open the owner link for the modeled part; inspect the feature for exclusions. |
 
 ## Auth features
@@ -122,7 +125,7 @@ design evidence. See [provenance](provenance.md) for executed checks and exclusi
 | [open a widget inline, in the panel, or over the window](services/desktop/workspace/open-a-widget-inline-in-the-panel-or-over-the-window.md) | Shared owner; partial scope | [MCP App view lifecycle](services/desktop/workspace/mcp-app-view-lifecycle.md); [open, resize, expand and restore the right panel](services/desktop/workspace/open-resize-expand-and-restore-the-right-panel.md) |
 | [open, dismiss, and reopen the desktop window](services/desktop/workspace/open-dismiss-and-reopen-the-desktop-window.md) | Direct model | 4 rules held; 74 states |
 | [open, resize, expand and restore the right panel](services/desktop/workspace/open-resize-expand-and-restore-the-right-panel.md) | Direct model | 3 rules held; 18 states |
-| [open, search, and change desktop settings](services/desktop/workspace/open-search-and-change-desktop-settings.md) | Shared owner; partial scope | [Pair, approve and revoke a linked device](services/desktop/workspace/linked-devices.md); [Manage MCP integrations](services/desktop/workspace/manage-mcp-integrations.md); [Revoke a remembered permission rule](services/desktop/workspace/permission-rule-revocation.md); [Finish or retire a settings action](services/desktop/workspace/settings-action-owners.md); [Keep a local window preference](services/desktop/workspace/window-preferences.md); [Channel workspaces](services/gateway/channel-workspaces.md); [GitHub reads](services/gateway/github-reads.md); [save provider credentials and download a runtime](services/host/startup/save-provider-credentials-and-download-a-runtime.md); [Local vault](services/gateway/local-vault.md) |
+| [open, search, and change desktop settings](services/desktop/workspace/open-search-and-change-desktop-settings.md) | Shared owner; partial scope | [Pair, approve and revoke a linked device](services/desktop/workspace/linked-devices.md); [Manage MCP integrations](services/desktop/workspace/manage-mcp-integrations.md); [Revoke a remembered permission rule](services/desktop/workspace/permission-rule-revocation.md); [Finish or retire a settings action](services/desktop/workspace/settings-action-owners.md); [Keep a local window preference](services/desktop/workspace/window-preferences.md); [GitHub reads](services/gateway/github-reads.md); [save provider credentials and download a runtime](services/host/startup/save-provider-credentials-and-download-a-runtime.md); [Local vault](services/gateway/local-vault.md) |
 | [open, split, resize, and close panes](services/desktop/workspace/open-split-resize-and-close-panes.md) | Direct model | 3 rules held; 18 states |
 | [Revoke a remembered permission rule](services/desktop/workspace/permission-rule-revocation.md) | Direct model | 3 rules held; 37 states |
 | [personalize the home header and composer](services/desktop/workspace/personalize-the-home-header-and-composer.md) | Direct model | 3 rules held; 78 states |
@@ -191,19 +194,21 @@ design evidence. See [provenance](provenance.md) for executed checks and exclusi
 | [Background tasks](services/gateway/background-tasks.md) | Direct model | 3 rules held; 40 states |
 | [Export a consistent backup cut](services/gateway/backup-export.md) | Direct model | 3 rules held; 10 states |
 | [Verify, quarantine and accept a backup](services/gateway/backup-restore.md) | Direct model | 3 rules held; 244 states |
-| [Channel workspaces](services/gateway/channel-workspaces.md) | Direct model | 3 rules held; 6 states |
+| [Call a gateway method from the CLI or MCP](services/gateway/call-a-method-from-the-cli-or-mcp.md) | Direct model | 5 rules held; 100 states |
+| [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 3 rules held; 52 states |
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
-| [Run harnesses through environment leases](services/gateway/environment-leases.md) | Direct model | 5 rules held; 72 states |
-| [Run a bounded environment command for a turn](services/gateway/environment-tools.md) | Direct model | 3 rules held; 224 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |
 | [GitHub reads](services/gateway/github-reads.md) | Direct model | 2 rules held; 15 states |
 | [Local vault](services/gateway/local-vault.md) | Direct model | 3 rules held; 28 states |
 | [Stop the captured parent turn and descendants](services/gateway/parent-stop.md) | Direct model | 4 rules held; 132 states |
 | [Enroll, read and forget peer gateways](services/gateway/peer-gateways.md) | Direct model | 6 rules held; 11 states |
+| [Announce a paired gateway on the local network](services/gateway/peer-discovery.md) | Direct model | AnnounceOnlyInstalled and ExpiryKeepsPhase; Rust discovery tests hold the byte and reconnect rules |
+| [Release a native connection pool slot](services/gateway/pool-membership.md) | Direct model | See the owning page for results and scope |
 | [Wait for busy record discovery within one read](services/gateway/record-read-discovery.md) | Direct model | 4 rules held; 43 states |
 | [Bounded physical history reads](services/gateway/record-reads.md) | Direct model | 2 rules held; 8 states |
+| [Pair a gateway as the same person](services/gateway/same-person.md) | Direct model | 6 rules held; 20 states |
 | [Reach a gateway through a tunnel](services/gateway/tunnel-connectivity.md) | Direct model | 4 rules held; 12 states |
 | [Outbound webhook admission](services/gateway/webhook-admission.md) | Direct model | 3 rules held; 12 states |
 | [Outbound webhook foundation](services/gateway/webhook-foundation.md) | Direct model | 3 rules held; 78 states |
@@ -282,6 +287,20 @@ design evidence. See [provenance](provenance.md) for executed checks and exclusi
 | [Usage limits and scheduled continuation](services/sdk/runtime/usage-limit-continuation.md) | Direct model | 5 rules held; 9 states |
 | [Submission scheduling and recovery](services/sdk/scheduling.md) | Direct model | 7 rules held; 81 states |
 | [Finish a captured Stop after restart](services/sdk/stop-recovery.md) | Direct model | 5 rules held; 42 states |
+
+## Sync features
+
+These pages explain the pinned sync engine and the followers in this repository.
+They are an index, a value contract, and reference guides. They do not add a model.
+
+| Feature or index | Disposition | Model owner and saved result |
+| --- | --- | --- |
+| [How Nessa sync works](services/sync/README.md) | Component/feature index | Not a checked lifecycle |
+| [Sync data model](services/sync/data-model.md) | Value or representation contract | Not a checked lifecycle |
+| [One record change, end to end](services/sync/one-record-change.md) | Reference guide | Not a checked lifecycle |
+| [Ordering and conflict rules](services/sync/ordering.md) | Reference guide | Not a checked lifecycle |
+| [Failure and retry](services/sync/failure.md) | Reference guide | Not a checked lifecycle |
+| [Where the sync code lives](services/sync/code-map.md) | Reference guide | Not a checked lifecycle |
 
 ## Storage features
 

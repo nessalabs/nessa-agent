@@ -16,6 +16,7 @@ pub use export::{
 
 use super::catalogue_changes::CatalogueChanges;
 
+use crate::application::WaitingAutoPick;
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
     CataloguePageRequest, CatalogueValue, ConversationAccessPolicyEvaluator,
@@ -33,7 +34,7 @@ use crate::domain::{
     ProviderSessionLink,
 };
 use cached::CachedSql;
-use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
+use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_local_database::rusqlite::{
     params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
 };
@@ -44,12 +45,17 @@ use nessa_protocol::conversation::domain::{
     ConversationId, ConversationModelId, ConversationPreview, ConversationSummary,
     ConversationTitle,
 };
+use nessa_protocol::conversation::view::{
+    DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, MAX_DECISIONS_KEPT,
+};
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_sync::replication::catalogue::{
     validate_manifest_request, CataloguePass, EntryKey, ManifestRequest, MAX_CATALOGUE_ENTRIES,
 };
 use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};
+use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 #[cfg(any(test, feature = "test-support"))]
@@ -124,11 +130,14 @@ const DEFINITION: &str = include_str!("schema.sql");
 
 /// What brings a file from an older build to [`DEFINITION`]'s version, one
 /// version at a time. Each only adds what that version added.
-static UPGRADES: [Upgrade; 4] = [
+static UPGRADES: [Upgrade; 7] = [
     Upgrade::new(6, include_str!("schema_upgrades/6.sql")),
     Upgrade::new(7, include_str!("schema_upgrades/7.sql")),
     Upgrade::new(8, include_str!("schema_upgrades/8.sql")),
     Upgrade::new(9, include_str!("schema_upgrades/9.sql")),
+    Upgrade::new(10, include_str!("schema_upgrades/10.sql")),
+    Upgrade::new(11, include_str!("schema_upgrades/11.sql")),
+    Upgrade::new(12, include_str!("schema_upgrades/12.sql")),
 ];
 
 /// The metadata schema, with the steps that bring an older file to it.
@@ -149,7 +158,7 @@ pub fn list_query() -> String {
     SELECT {}, {}, {}
     FROM conversations AS c
     JOIN summaries AS s ON s.conversation_id = c.id
-    WHERE c.organization = ?1 AND c.owner = ?2 AND s.archived = ?3
+    WHERE c.organization = ?1 AND c.owner = ?2 AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND s.archived = ?3
       AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
       AND (?5 IS NULL OR {})
     ORDER BY s.updated_at_ms DESC, c.id ASC
@@ -198,6 +207,8 @@ pub struct LocalConversationStore {
     /// steer drops it after the save and before the provider injection
     /// wait, then compares the revision again.
     grant_gates: Arc<share_grants::GrantGates>,
+    /// Wakes grant subscriptions after a grant-log append commits.
+    grant_log: std::sync::Arc<tokio::sync::Notify>,
     /// When set, the next grant write blocks inside its blocking task,
     /// still holding the permit, until [`GrantWritePause::release`].
     #[cfg(any(test, feature = "test-support"))]
@@ -255,6 +266,7 @@ impl LocalConversationStore {
             grant_path,
             person_links: std::sync::RwLock::new(None),
             grant_gates: share_grants::GrantGates::new(),
+            grant_log: std::sync::Arc::new(tokio::sync::Notify::new()),
             #[cfg(any(test, feature = "test-support"))]
             grant_write_pause: Mutex::new(None),
             #[cfg(any(test, feature = "test-support"))]
@@ -614,10 +626,11 @@ struct StoredConversation {
     agent: Option<String>,
     model: String,
     approval_mode: String,
+    app_namespace: String,
 }
 impl StoredConversation {
     const COLUMNS: &'static str = "id, organization, owner, creator_surface, creation_action, \
-                                   creation_requested_at_ms, agent, model, approval_mode";
+                                   creation_requested_at_ms, agent, model, approval_mode, app_namespace";
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -629,6 +642,7 @@ impl StoredConversation {
             agent: row.get(6)?,
             model: row.get(7)?,
             approval_mode: row.get(8)?,
+            app_namespace: row.get(9)?,
         })
     }
     /// A record naming an agent this server has no adapter for is read with
@@ -636,6 +650,7 @@ impl StoredConversation {
     /// to the agent named, and opening it is refused as `AgentUnsupported`. It
     /// is still its owner's to see in a list and to delete.
     fn read(self) -> Option<Conversation> {
+        let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
         Conversation::restore(
             ConversationId::new(&self.id).ok()?,
             OrganizationId::new(self.organization).ok()?,
@@ -648,6 +663,7 @@ impl StoredConversation {
             ConversationApprovalMode::parse(&self.approval_mode)?,
         )
         .ok()
+        .map(|conversation| conversation.with_app_namespace(app_namespace))
     }
 }
 
@@ -656,6 +672,7 @@ struct StoredSummary {
     preview: Option<String>,
     updated_at_ms: i64,
     archived: bool,
+    ask: Option<String>,
 }
 impl StoredSummary {
     /// Held to the same bounds as one written here: a time a list cannot
@@ -671,7 +688,22 @@ impl StoredSummary {
             .map(|preview| ConversationPreview::new(&preview))
             .transpose()
             .ok()?;
-        ConversationSummary::new(title, preview, time(self.updated_at_ms)?, self.archived).ok()
+        // An ask that cannot be read is left off rather than making the
+        // conversation's whole summary unreadable: the list still shows it.
+        let ask = self
+            .ask
+            .and_then(|ask| match serde_json::from_str::<OwnerAsk>(&ask) {
+                Ok(ask) if ask.check().is_ok() => Some(ask),
+                _ => {
+                    tracing::warn!("a stored ask could not be read; left off its summary");
+                    None
+                }
+            });
+        Some(
+            ConversationSummary::new(title, preview, time(self.updated_at_ms)?, self.archived)
+                .ok()?
+                .with_ask(ask),
+        )
     }
 }
 
@@ -895,11 +927,11 @@ fn read_admission(
             |row| row.get(0),
         )
         .map_err(failed)?;
-    let revision: i64 = transaction
+    let (revision, creation_revision): (i64, i64) = transaction
         .cached_row(
-            "SELECT change_revision FROM conversations WHERE id = ?1",
+            "SELECT change_revision, creation_revision FROM conversations WHERE id = ?1",
             [id.to_string()],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .map_err(failed)?;
     let change_revision =
@@ -907,6 +939,9 @@ fn read_admission(
     Ok(Some(ConversationAdmissionSnapshot::new(
         conversation,
         ConversationAdmissionToken::new(incarnation, id.clone(), change_revision),
+        u64::try_from(creation_revision)
+            .ok()
+            .and_then(NonZeroU64::new),
     )))
 }
 
@@ -934,10 +969,10 @@ type StoredDescriptor = (StoredConversation, i64, i64, bool, Option<String>);
 fn catalogue_descriptor(row: &Row<'_>) -> rusqlite::Result<StoredDescriptor> {
     Ok((
         StoredConversation::from_row(row)?,
-        row.get(9)?,
         row.get(10)?,
         row.get(11)?,
         row.get(12)?,
+        row.get(13)?,
     ))
 }
 
@@ -969,6 +1004,7 @@ fn checked_descriptor(
         },
         revision,
         deleted,
+        app_namespace: conversation.app_namespace().clone(),
         held,
     })
 }
@@ -1243,7 +1279,7 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1256,6 +1292,7 @@ impl ConversationRepository for LocalConversationStore {
                         agent.name(),
                         conversation.model().as_str(),
                         conversation.approval_mode().as_str(),
+                        conversation.app_namespace().as_str(),
                         revision,
                     ],
                 )
@@ -1656,6 +1693,78 @@ impl UnfinishedTurns for LocalConversationStore {
     }
 }
 
+fn to_json(value: &impl serde::Serialize) -> Result<String, ConversationError> {
+    serde_json::to_string(value).map_err(|_| ConversationError::InvalidInput)
+}
+
+/// Keep in `id`'s decisions what `summary` asks and settles, in the
+/// transaction that records it: the ask it waits on, as a decision still
+/// waiting, and the ask it took down, with how. The settled one is written
+/// first, so the order rows are written in is the order they were asked in:
+/// decisions are listed and trimmed by it (`rowid`), never by the wall clock,
+/// which can step back. Only the newest [`MAX_DECISIONS_KEPT`] are kept.
+fn record_decisions(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &ConversationId,
+    summary: &ConversationSummary,
+) -> Result<(), ConversationError> {
+    if let Some(settled) = summary.settled() {
+        // The ask is written with it, so an ask asked before decisions were
+        // kept is settled too.
+        transaction
+            .cached_execute(
+                "INSERT INTO owner_decisions (conversation_id, ask_id, asked_at_ms, ask, outcome)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (conversation_id, ask_id) DO UPDATE SET outcome = excluded.outcome
+                 WHERE outcome IS NULL",
+                params![
+                    id.to_string(),
+                    settled.ask.ask_id,
+                    stored_time(settled.ask.asked_at_ms)?,
+                    to_json(&settled.ask)?,
+                    to_json(&settled.outcome)?,
+                ],
+            )
+            .map_err(failed)?;
+    }
+    if let (true, Some(ask)) = (summary.reopened(), summary.ask()) {
+        // Auto-pick's answer that never reached the agent is taken back.
+        transaction
+            .cached_execute(
+                "UPDATE owner_decisions SET outcome = NULL, auto_pick_paused_at_ms = NULL
+                 WHERE conversation_id = ?1 AND ask_id = ?2",
+                params![id.to_string(), ask.ask_id],
+            )
+            .map_err(failed)?;
+    }
+    if let Some(ask) = summary.ask() {
+        transaction
+            .cached_execute(
+                "INSERT INTO owner_decisions (conversation_id, ask_id, asked_at_ms, ask, outcome)
+                 VALUES (?1, ?2, ?3, ?4, NULL)
+                 ON CONFLICT (conversation_id, ask_id) DO NOTHING",
+                params![
+                    id.to_string(),
+                    ask.ask_id,
+                    stored_time(ask.asked_at_ms)?,
+                    to_json(ask)?,
+                ],
+            )
+            .map_err(failed)?;
+    }
+    if summary.ask().is_some() || summary.settled().is_some() {
+        transaction
+            .cached_execute(
+                "DELETE FROM owner_decisions WHERE conversation_id = ?1 AND ask_id NOT IN (
+                     SELECT ask_id FROM owner_decisions WHERE conversation_id = ?1
+                     ORDER BY rowid DESC LIMIT ?2)",
+                params![id.to_string(), MAX_DECISIONS_KEPT as i64],
+            )
+            .map_err(failed)?;
+    }
+    Ok(())
+}
+
 impl ConversationSummaries for LocalConversationStore {
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<ConversationSummary>> {
         let id = id.clone();
@@ -1673,6 +1782,7 @@ impl ConversationSummaries for LocalConversationStore {
                             preview: row.get(1)?,
                             updated_at_ms: row.get(2)?,
                             archived: row.get(3)?,
+                            ask: row.get(4)?,
                         })
                     },
                 )
@@ -1695,6 +1805,11 @@ impl ConversationSummaries for LocalConversationStore {
         let id = id.clone();
         let changes = self.changes.clone();
         self.run(move |connection| {
+            let ask = summary
+                .ask()
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|_| ConversationError::InvalidInput)?;
             let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
             let conversation = read(&transaction, &id)?.ok_or(ConversationError::Metadata)?;
             if conversation.deletion().is_some() {
@@ -1703,28 +1818,219 @@ impl ConversationSummaries for LocalConversationStore {
             let revision = next_revision(&transaction, &conversation, false)?;
             transaction
                 .cached_execute(
-                    "INSERT INTO summaries (conversation_id, title, preview, updated_at_ms, archived)
-                     VALUES (?1, ?2, ?3, ?4, ?5)
+                    "INSERT INTO summaries (conversation_id, title, preview, updated_at_ms, archived, ask)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                      ON CONFLICT (conversation_id) DO UPDATE SET
                          title = excluded.title,
                          preview = excluded.preview,
                          updated_at_ms = excluded.updated_at_ms,
-                         archived = excluded.archived",
+                         archived = excluded.archived,
+                         ask = excluded.ask",
                     params![
                         id.to_string(),
                         summary.title().map(ConversationTitle::as_str),
                         summary.preview().map(ConversationPreview::as_str),
                         stored_time(summary.updated_at_ms())?,
                         summary.archived(),
+                        ask,
                     ],
                 )
                 .map_err(failed)?;
+            record_decisions(&transaction, &id, &summary)?;
             transaction.cached_execute(
                 "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
                 params![revision, id.to_string()],
             ).map_err(failed)?;
             transaction.commit().map_err(failed)?;
             changes.publish(&(conversation.organization().clone(), conversation.owner().clone()));
+            Ok(())
+        })
+    }
+    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, Vec<OwnerDecision>> {
+        let id = id.clone();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT ask, outcome, auto_pick_paused_at_ms IS NOT NULL
+                     FROM owner_decisions WHERE conversation_id = ?1
+                     ORDER BY rowid DESC LIMIT ?2",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![id.to_string(), MAX_DECISIONS_KEPT as i64], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, bool>(2)?,
+                    ))
+                })
+                .map_err(failed)?;
+            let mut decisions = Vec::new();
+            for row in rows {
+                let (ask, outcome, paused) = row.map_err(failed)?;
+                // A row that does not read back as what was written is left
+                // out, as a damaged summary's ask is: one bad row never hides
+                // the rest.
+                let Ok(ask) = serde_json::from_str::<OwnerAsk>(&ask) else {
+                    unreadable("owner_decisions", &id.to_string());
+                    continue;
+                };
+                if ask.check().is_err() {
+                    unreadable("owner_decisions", &id.to_string());
+                    continue;
+                }
+                let outcome = match outcome
+                    .map(|outcome| serde_json::from_str::<OwnerDecisionOutcome>(&outcome))
+                    .transpose()
+                {
+                    Ok(outcome) => outcome,
+                    Err(_) => {
+                        unreadable("owner_decisions", &id.to_string());
+                        continue;
+                    }
+                };
+                decisions.push(OwnerDecision {
+                    ask,
+                    auto_pick_paused: paused && outcome.is_none(),
+                    outcome,
+                    auto_pick_due_at_ms: None,
+                });
+            }
+            Ok(decisions)
+        })
+    }
+    fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>> {
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT d.conversation_id, d.ask, c.organization, c.owner,
+                         s.auto_pick, s.auto_pick_after_seconds
+                     FROM owner_decisions d
+                     JOIN conversations c ON c.id = d.conversation_id
+                     LEFT JOIN decision_settings s
+                         ON s.organization = c.organization AND s.owner = c.owner
+                     WHERE d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, Option<bool>>(4)?,
+                        row.get::<_, Option<u32>>(5)?,
+                    ))
+                })
+                .map_err(failed)?;
+            let mut waiting = Vec::new();
+            for row in rows {
+                let (conversation, ask, organization, owner, on, after) = row.map_err(failed)?;
+                // A row that does not read back is left out, as the
+                // decisions read leaves it out: it is never picked.
+                let (Ok(conversation), Ok(organization), Ok(owner)) = (
+                    ConversationId::new(&conversation),
+                    OrganizationId::new(&organization),
+                    PrincipalId::new(&owner),
+                ) else {
+                    unreadable("owner_decisions", &conversation);
+                    continue;
+                };
+                let Some(ask) = serde_json::from_str::<OwnerAsk>(&ask)
+                    .ok()
+                    .filter(|ask| ask.check().is_ok())
+                else {
+                    unreadable("owner_decisions", &conversation.to_string());
+                    continue;
+                };
+                let settings = match (on, after) {
+                    (Some(auto_pick), Some(auto_pick_after_seconds)) => DecisionSettings {
+                        auto_pick,
+                        auto_pick_after_seconds,
+                    },
+                    _ => DecisionSettings::default(),
+                };
+                waiting.push(WaitingAutoPick {
+                    conversation,
+                    organization,
+                    owner,
+                    ask,
+                    settings,
+                });
+            }
+            Ok(waiting)
+        })
+    }
+    fn pause_auto_pick(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        paused_at_ms: Option<u64>,
+    ) -> ConversationFuture<'_, bool> {
+        let (id, ask_id) = (id.to_string(), ask_id.to_owned());
+        self.run(move |connection| {
+            let paused_at_ms = paused_at_ms.map(stored_time).transpose()?;
+            let changed = connection
+                .prepare_cached(
+                    "UPDATE owner_decisions SET auto_pick_paused_at_ms = ?3
+                     WHERE conversation_id = ?1 AND ask_id = ?2 AND outcome IS NULL",
+                )
+                .map_err(failed)?
+                .execute(params![id, ask_id, paused_at_ms])
+                .map_err(failed)?;
+            Ok(changed > 0)
+        })
+    }
+    fn decision_settings(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, DecisionSettings> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            let kept = connection
+                .prepare_cached(
+                    "SELECT auto_pick, auto_pick_after_seconds FROM decision_settings
+                     WHERE organization = ?1 AND owner = ?2",
+                )
+                .map_err(failed)?
+                .query_row(params![organization, owner], |row| {
+                    Ok(DecisionSettings {
+                        auto_pick: row.get(0)?,
+                        auto_pick_after_seconds: row.get(1)?,
+                    })
+                })
+                .optional()
+                .map_err(failed)?;
+            Ok(kept.unwrap_or_default())
+        })
+    }
+    fn save_decision_settings(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        settings: DecisionSettings,
+    ) -> ConversationFuture<'_, ()> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            connection
+                .prepare_cached(
+                    "INSERT INTO decision_settings
+                         (organization, owner, auto_pick, auto_pick_after_seconds)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (organization, owner) DO UPDATE SET
+                         auto_pick = excluded.auto_pick,
+                         auto_pick_after_seconds = excluded.auto_pick_after_seconds",
+                )
+                .map_err(failed)?
+                .execute(params![
+                    organization,
+                    owner,
+                    settings.auto_pick,
+                    settings.auto_pick_after_seconds
+                ])
+                .map_err(failed)?;
             Ok(())
         })
     }
@@ -1739,6 +2045,12 @@ impl ConversationSummaries for LocalConversationStore {
             let removed = transaction
                 .cached_execute(
                     "DELETE FROM summaries WHERE conversation_id = ?1",
+                    [id.to_string()],
+                )
+                .map_err(failed)?;
+            transaction
+                .cached_execute(
+                    "DELETE FROM owner_decisions WHERE conversation_id = ?1",
                     [id.to_string()],
                 )
                 .map_err(failed)?;
@@ -1851,10 +2163,11 @@ impl ConversationListing for LocalConversationStore {
                 let conversation = StoredConversation::from_row(row);
                 let summary = (|| {
                     Ok(StoredSummary {
-                        title: row.get(9)?,
-                        preview: row.get(10)?,
-                        updated_at_ms: row.get(11)?,
-                        archived: row.get(12)?,
+                        title: row.get(10)?,
+                        preview: row.get(11)?,
+                        updated_at_ms: row.get(12)?,
+                        archived: row.get(13)?,
+                        ask: row.get(14)?,
                     })
                 })();
                 let conversation = cells(conversation)?;
@@ -1869,7 +2182,7 @@ impl ConversationListing for LocalConversationStore {
                     (Some(conversation), Some(summary)) => {
                         listed.conversations.push(ListedConversation {
                             held: share_grants::stored_capabilities(
-                                row.get(13).map_err(failed)?,
+                                row.get(15).map_err(failed)?,
                                 &conversation.id().to_string(),
                             )?,
                             conversation,
@@ -2110,6 +2423,7 @@ impl ConversationCatalogue for LocalConversationStore {
                         EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = conversations.id),
                         {}
                  FROM conversations WHERE organization = ?1 AND owner = ?2
+                   AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
                    AND creation_revision <= ?3 AND change_revision > ?4
                    AND (creation_revision > ?5 OR (creation_revision = ?5 AND id > ?6))
                    AND (?8 IS NULL OR {})
@@ -2162,6 +2476,7 @@ impl ConversationCatalogue for LocalConversationStore {
                         EXISTS (SELECT 1 FROM deletions WHERE conversation_id = ?1),
                         {}
                  FROM conversations WHERE id = ?1 AND organization = ?2 AND owner = ?3
+                   AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
                    AND (?4 IS NULL OR {})",
                         share_grants::held_capabilities("conversations.id", "?4"),
                         share_grants::granted("conversations.id", "?4")
@@ -2204,6 +2519,7 @@ impl ConversationCatalogue for LocalConversationStore {
                 },
                 revision: u64::try_from(revision).map_err(|_| ConversationError::Metadata)?,
                 deleted,
+                app_namespace: conversation.app_namespace().clone(),
                 held,
             };
             if descriptor.key.creation == 0 || descriptor.revision < descriptor.key.creation {
@@ -2225,6 +2541,7 @@ impl ConversationCatalogue for LocalConversationStore {
                                 preview: row.get(1)?,
                                 updated_at_ms: row.get(2)?,
                                 archived: row.get(3)?,
+                                ask: row.get(4)?,
                             })
                         },
                     )

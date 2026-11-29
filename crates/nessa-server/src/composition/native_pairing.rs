@@ -24,6 +24,7 @@
 //! S1–S14 in `docs/design/auth/device-pairing.md` ("Owner routes and mounting")
 //! and S7, S8, D5, D6 ("Activation and credential delivery"), and PR1, PR13
 //! ("Protected reads over the native channel").
+use super::peer_discovery::{LanTask, RegistryDiscovery};
 use super::runtime_config::{routable_advertised_host, NativeConfig, RelayAddress};
 use crate::conversation::infrastructure::LocalReceiverAuthority;
 use crate::core::{NativeFailure, NativeShutdownFailure, RunError};
@@ -50,9 +51,9 @@ use nessa_auth::{
 };
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
-    restore_gateway_identity, EnvironmentPeers, GatewayPairing, InvitationEntropy,
-    NativeEnrollmentConnections, NativeEnrollmentListener, PairingOwnerCommands,
-    PairingRuntimeDependencies, RelayPermit, TcpEnrollmentAccept, RELAY_CAPACITY, TUNNEL_CAPACITY,
+    restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,
+    NativeEnrollmentListener, PairingOwnerCommands, PairingRuntimeDependencies, RelayPermit,
+    TcpEnrollmentAccept, RELAY_CAPACITY, TUNNEL_CAPACITY,
 };
 #[cfg(unix)]
 use nessa_device_pairing::tunnel::infrastructure::ingress::TunnelIngress;
@@ -115,8 +116,6 @@ pub(super) struct PreparedNative {
     audit: Arc<DurablePeerAudit>,
     /// Wall time for when a peer read finished.
     clock: Arc<dyn Clock>,
-    /// The paired environments `openEnvironment` reaches; `None` refuses it.
-    environments: Option<Arc<dyn EnvironmentPeers>>,
     /// The relay to serve through as well, if any.
     relay: Option<RelayAddress>,
     /// Host a wildcard bind is published as. The port is the listener's.
@@ -125,6 +124,9 @@ pub(super) struct PreparedNative {
     /// and `bind` binds `address`. A test that reserved the port hands the
     /// listener here so the port stays owned until accept.
     bound_socket: Option<TcpListener>,
+    record_carrier: bool,
+    #[cfg(test)]
+    record_page_pair: bool,
     /// The web tunnel, when one is on.
     #[cfg(unix)]
     tunnel: Option<super::tunnel::PreparedTunnel>,
@@ -152,9 +154,17 @@ impl PreparedNative {
         self.gateway.bind_fence_capture(capture);
     }
 
-    /// Serve `openEnvironment` with `environments`.
-    pub(super) fn with_environments(mut self, environments: Arc<dyn EnvironmentPeers>) -> Self {
-        self.environments = Some(environments);
+    /// Enable the normally unmounted record carrier in the private fixture.
+    #[cfg(test)]
+    pub(super) fn with_record_carrier(mut self) -> Self {
+        self.record_carrier = true;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_record_page_pair(mut self) -> Self {
+        self.record_carrier = true;
+        self.record_page_pair = true;
         self
     }
 
@@ -266,10 +276,12 @@ pub(super) async fn prepare(
             peers: peers.clone(),
             audit,
             clock: wall,
-            environments: None,
             relay: config.relay.clone(),
             advertised_address: config.advertised_address,
             bound_socket: None,
+            record_carrier: false,
+            #[cfg(test)]
+            record_page_pair: false,
             #[cfg(unix)]
             tunnel: None,
         },
@@ -300,6 +312,10 @@ pub(super) struct BoundNative {
     peers: Arc<PeerCommands>,
     audit: Arc<DurablePeerAudit>,
     clock: Arc<dyn Clock>,
+    registry: Arc<LocalCredentialStore>,
+    /// Concrete address a paired peer can dial. Absent when the listener is
+    /// loopback, ephemeral, or has no routable address: nothing is announced.
+    dial_address: Option<SocketAddr>,
     /// The tunnel's bound ingress and what it serves, started with the
     /// listener.
     #[cfg(unix)]
@@ -363,10 +379,12 @@ pub(super) async fn bind(
         peers,
         audit,
         clock: wall,
-        environments,
         relay,
         advertised_address,
         bound_socket,
+        record_carrier,
+        #[cfg(test)]
+        record_page_pair,
         #[cfg(unix)]
         tunnel,
     } = prepared;
@@ -400,13 +418,26 @@ pub(super) async fn bind(
                 .map_err(|error| RunError::Native(NativeFailure::Open(error)))?;
         }
     }
-    let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(registry)));
+    let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(registry.clone())));
+    #[cfg(test)]
+    let sessions = if record_page_pair {
+        sessions.with_record_page_pair_for_test()
+    } else {
+        sessions
+    };
+    let sessions = Arc::new(sessions);
     let connections = NativeEnrollmentConnections::new(gateway.clone(), clock.clone())
-        .with_protected_sessions(Arc::new(sessions));
-    let connections = Arc::new(match environments {
-        Some(environments) => connections.with_environment_peers(environments),
-        None => connections,
-    });
+        .with_protected_sessions(sessions.clone())
+        .with_discovery(Arc::new(RegistryDiscovery {
+            store: registry.clone(),
+            clock: wall.clone(),
+        }));
+    let connections = if record_carrier {
+        connections.with_record_carrier(sessions)
+    } else {
+        connections
+    };
+    let connections = Arc::new(connections);
     // With no relay the sender is dropped here, and the listener's relay
     // source is closed from the start.
     let (joined, relayed) = mpsc::channel::<Relayed<TcpStream, RelayPermit>>(RELAY_CAPACITY);
@@ -481,6 +512,10 @@ pub(super) async fn bind(
         None => None,
     };
     let accept = TunneledAccept::new(RelayedAccept::new(socket, relayed), tunneled);
+    let dial_address = (address.port() != 0)
+        .then(|| advertised_endpoint(bound, route))
+        .flatten()
+        .filter(|endpoint| !endpoint.ip().is_loopback());
     Ok(BoundNative {
         gateway,
         audience,
@@ -492,6 +527,8 @@ pub(super) async fn bind(
         peers,
         audit,
         clock: wall,
+        registry,
+        dial_address,
         #[cfg(unix)]
         tunnel,
     })
@@ -536,6 +573,8 @@ pub(super) struct RunningNative {
     peers: Arc<PeerCommands>,
     /// Their audit: closed and drained once the commands are.
     audit: Arc<DurablePeerAudit>,
+    /// LAN announcement of paired gateways. Withdrawn with the listener.
+    lan: Option<LanTask>,
     /// The local-network announcement, withdrawn first on stop.
     announced: Option<Box<dyn Announced>>,
     /// The tunnel's ingress and supervisor, and their stop: stopped with
@@ -559,6 +598,12 @@ pub(super) fn start(
     failure: watch::Sender<Option<ErrorKind>>,
 ) -> RunningNative {
     let poller = bound.start_poller();
+    let lan = Some(LanTask::start(
+        bound.peers.clone(),
+        bound.registry.clone(),
+        bound.clock.clone(),
+        bound.dial_address,
+    ));
     // Announced only once serving is about to start, and never fatal: a phone
     // can still pair by address.
     let announced = bound.announcer.as_ref().and_then(|announcer| {
@@ -622,6 +667,7 @@ pub(super) fn start(
         peers,
         audit,
         announced,
+        lan,
         tunnel,
     }
 }
@@ -644,6 +690,9 @@ impl RunningNative {
             tunnel.stop.send_replace(true);
         }
         self.poller.signal_stop();
+        if let Some(lan) = &self.lan {
+            lan.signal_stop();
+        }
     }
 
     /// Wait for the listener to collect its peers and drain its connection
@@ -659,6 +708,9 @@ impl RunningNative {
         // The poller's read and status workers end before anything else is
         // waited on: they hold sockets to peers and those peers' turns.
         self.poller.join().await;
+        if let Some(lan) = self.lan.take() {
+            lan.join().await;
+        }
         // Then the owner's peer commands: none takes the turn from now (it
         // is refused, with its outcome, before any effect), and those already
         // between their intent and their outcome are waited for, so no

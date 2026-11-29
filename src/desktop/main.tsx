@@ -1,4 +1,9 @@
+import { Agent37Provider } from "./settings/ui/agent37-row"
+import { TerminalSourceProvider } from "./workspace/ui/terminals/terminal-source"
 import { BoatProvider } from "./settings/ui/boat-row"
+import { openInBrowser } from "./settings/adapters/boat-gateway"
+import { ReplyStyleProvider } from "./settings/ui/reply-style-control"
+import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-tab"
 import { DevicesProvider } from "./devices"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
@@ -10,6 +15,7 @@ import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { CodeBlockProvider } from "@nessa-ui/react/code-block"
+import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
   askReviewNoticeAccess,
   chooseChannelFolder,
@@ -25,10 +31,9 @@ import {
   reviewNoticeAccess,
   syncReviewNotices,
   sandboxSchemeRegistered,
+  setDesktopZoom,
   signInToProvider,
   providerLoginAvailable,
-  mintClaudeSignIn,
-  claudeSignInMintAvailable,
   saveFile,
   writeClipboardText,
 } from "../host"
@@ -41,16 +46,19 @@ import { createDesktopDependencies } from "./dependencies"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostGateway } from "./adapters/host-gateway"
+import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
 import { seededWindow } from "./seeded-window"
 import {
+  GatewayRegistryProvider,
   GithubProvider,
   githubAvatar,
   LinkedDevicesProvider,
   McpServersProvider,
   NativeHooksProvider,
+  DecisionSettingsProvider,
+  TerminalResumeProvider,
   PermissionRulesProvider,
-  SavedLoginsProvider,
   VoiceKeyProvider,
 } from "./settings"
 import { makeDesktopStore } from "./store"
@@ -73,11 +81,14 @@ import {
   openReviewEvent,
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
+import { followFeature } from "./app-mode"
 import {
+  DecisionsProvider,
   followWorkspace,
   holdSession,
   loadWorkspace,
   openSession,
+  workspaceActions,
   type PathPicker,
 } from "./workspace"
 
@@ -134,6 +145,11 @@ function windowGateway(
       return undefined
   }
 }
+// The app zooms its own page with ⌘=, ⌘- and ⌘0. A
+// browser's zoom is the browser's, so there the window binds none of it.
+const windowZoom: WindowZoomHost | null = hasNativeHost()
+  ? { apply: setDesktopZoom }
+  : null
 // In the app on macOS and Linux, a waiting review is the system's notice,
 // which the host shows and takes back: the webview has no notifications of
 // its own there. Opening one brings this window forward on its conversation.
@@ -182,8 +198,10 @@ const dependencies = createDesktopDependencies({
   vault: hasNativeHost() ? nativeVault : undefined,
   signInToProvider,
   paths: channelPaths,
+  openInBrowser: openInBrowser(hasNativeHost()),
   providerLoginAvailable,
-  mintClaudeSignIn: { available: claudeSignInMintAvailable, mint: mintClaudeSignIn },
+  // The window's navigation policy hands an http(s) address to the person's
+  // browser and keeps the window where it is (src-tauri/src/links.rs).
   gateway,
   stage: environment.stage,
   reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
@@ -207,6 +225,13 @@ const agentSetup =
       }
     : undefined
 const store = makeDesktopStore(dependencies)
+// A simplified composer shows no access shield, so a chat started from it
+// begins at Auto approval rather than asking before every tool.
+followFeature("simplified-composer", (simplified) =>
+  store.dispatch(
+    workspaceActions.startingAccessSet({ mode: simplified ? "auto" : "ask" }),
+  ),
+)
 bindConversationTitles((conversationId) => {
   const sessions = store.getState().workspace.sessions
   if (!Object.hasOwn(sessions, conversationId)) return null
@@ -276,97 +301,160 @@ void store.dispatch(loadWorkspace())
 const container = document.getElementById("root")
 if (!container) throw new Error("missing #root")
 
-createRoot(container).render(
-  <React.StrictMode>
-    <StartupMounted />
-    <VaultProvider source={dependencies.vault} autoUnlock={hasNativeHost()}>
-      <AgentSetupProvider source={agentSetup}>
-        <Provider store={store}>
-          <WidgetRegistryProvider registry={dependencies.widgets}>
-            {/* A seeded page freezes `now`. A duration, such as the light's
+// Agent replies are drawn by Words, which compiles its WebAssembly as it
+// loads; loading it now means the first reply never shows as plain text.
+void preloadReplyMarkdown()
+
+/** Whether the workspace has read its index once: its gateway answers. Vault
+ * auto-unlock waits for it, so the dialog never asks a gateway that is not
+ * there yet and shows "Secure storage is unavailable" for it. */
+const readWorkspace = () => store.getState().workspace.status === "ready"
+function useWorkspaceRead(): boolean {
+  return React.useSyncExternalStore(store.subscribe, readWorkspace)
+}
+
+function DesktopRoot() {
+  const workspaceRead = useWorkspaceRead()
+  return (
+    <React.StrictMode>
+      <StartupMounted />
+      <VaultProvider
+        source={dependencies.vault}
+        autoUnlock={hasNativeHost() && workspaceRead}
+      >
+        <AgentSetupProvider source={agentSetup}>
+          <Provider store={store}>
+            <WidgetRegistryProvider registry={dependencies.widgets}>
+              {/* A seeded page freezes `now`. A duration, such as the light's
                 repaint, reads `elapsed` so that freeze cannot hold it open. */}
-            <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
-              <SubagentsProvider source={dependencies.subagents}>
-                {/* Every icon in the window resolves through the family chosen in Settings. */}
-                <DesktopIconFamilyProvider>
-                  <McpServersProvider
-                    gateway={dependencies.mcpServers}
-                    // The app's own gateway is on this computer: its config
-                    // file can be opened here, where the host has an opener
-                    // (macOS, Linux). A browser's may be anywhere.
-                    openConfig={
-                      backend === "host" &&
-                      (host.kind === "macos" || host.kind === "linux")
-                        ? openGatewayConfig
-                        : undefined
-                    }
-                  >
-                    <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
-                      <DevicesProvider gateway={dependencies.devices}>
-                        <ClipboardProvider write={writeClipboardText}>
-                          <SiteIconProvider render={faviconSiteIcon}>
-                            <HeldFilesProvider
-                              read={dependencies.heldFiles}
-                              save={saveFile}
-                            >
-                              <NativeHooksProvider gateway={dependencies.nativeHooks}>
-                                <PermissionRulesProvider
-                                  gateway={dependencies.permissionRules}
+              <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
+                <SubagentsProvider source={dependencies.subagents}>
+                  {/* Every icon in the window resolves through the family chosen in Settings. */}
+                  <DesktopIconFamilyProvider>
+                    <McpServersProvider
+                      gateway={dependencies.mcpServers}
+                      // The app's own gateway is on this computer: its config
+                      // file can be opened here, where the host has an opener
+                      // (macOS, Linux). A browser's may be anywhere.
+                      openConfig={
+                        backend === "host" &&
+                        (host.kind === "macos" || host.kind === "linux")
+                          ? openGatewayConfig
+                          : undefined
+                      }
+                    >
+                      <GatewayRegistryProvider registry={dependencies.gatewayRegistry}>
+                        <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
+                          <DevicesProvider gateway={dependencies.devices}>
+                            <ClipboardProvider write={writeClipboardText}>
+                              <SiteIconProvider render={faviconSiteIcon}>
+                                <HeldFilesProvider
+                                  read={dependencies.heldFiles}
+                                  save={saveFile}
                                 >
-                                  <BoatProvider gateway={dependencies.boat}>
-                                    <GithubProvider
-                                      gateway={dependencies.github}
-                                      avatar={githubAvatar}
-                                    >
-                                      <VoiceKeyProvider gateway={dependencies.voiceKey}>
-                                        <SavedLoginsProvider
-                                          gateway={dependencies.savedLogins}
+                                  <TerminalSourceProvider source={dependencies.terminals}>
+                                    <DecisionsProvider source={dependencies.decisions}>
+                                      <NativeHooksProvider
+                                        gateway={dependencies.nativeHooks}
+                                      >
+                                        <DecisionSettingsProvider
+                                          gateway={dependencies.decisionSettings}
                                         >
-                                          <VoiceProvider
-                                            controller={voice}
-                                            title={(sessionId) => {
-                                              const sessions =
-                                                store.getState().workspace.sessions
-                                              return Object.hasOwn(sessions, sessionId)
-                                                ? sessions[sessionId].title
-                                                : null
-                                            }}
-                                            showChat={(sessionId) =>
-                                              void store.dispatch(
-                                                openSession({ sessionId }),
-                                              )
-                                            }
+                                          <TerminalResumeProvider
+                                            gateway={dependencies.terminalResume}
                                           >
-                                            {/* The window is dark only (desktop.html's
+                                            <PermissionRulesProvider
+                                              gateway={dependencies.permissionRules}
+                                            >
+                                              <BoatProvider gateway={dependencies.boat}>
+                                                <ReplyStyleProvider
+                                                  gateway={dependencies.replyStyle}
+                                                >
+                                                  <InstalledAppsProvider
+                                                    gateway={dependencies.installedApps}
+                                                  >
+                                                    <Agent37Provider
+                                                      gateway={dependencies.agent37}
+                                                    >
+                                                      <GithubProvider
+                                                        gateway={dependencies.github}
+                                                        avatar={githubAvatar}
+                                                      >
+                                                        <VoiceKeyProvider
+                                                          gateway={dependencies.voiceKey}
+                                                        >
+                                                          <VoiceProvider
+                                                            controller={voice}
+                                                            keys={dependencies.voiceKey}
+                                                            title={(sessionId) => {
+                                                              const sessions =
+                                                                store.getState().workspace
+                                                                  .sessions
+                                                              return Object.hasOwn(
+                                                                sessions,
+                                                                sessionId,
+                                                              )
+                                                                ? sessions[sessionId]
+                                                                    .title
+                                                                : null
+                                                            }}
+                                                            showChat={(sessionId) =>
+                                                              void store.dispatch(
+                                                                openSession({
+                                                                  sessionId,
+                                                                }),
+                                                              )
+                                                            }
+                                                          >
+                                                            {/* The window is dark only (desktop.html's
                                                 `dark` class, the native window's Dark
                                                 theme), so code and diagrams are too,
                                                 whatever the OS appearance is. */}
-                                            <CodeBlockProvider mode="dark">
-                                              <DesktopWindow
-                                                hostKind={host.kind}
-                                                browserSurface={host.kind === "browser"}
-                                                inspectable={import.meta.env.DEV}
-                                              />
-                                            </CodeBlockProvider>
-                                          </VoiceProvider>
-                                        </SavedLoginsProvider>
-                                      </VoiceKeyProvider>
-                                    </GithubProvider>
-                                  </BoatProvider>
-                                </PermissionRulesProvider>
-                              </NativeHooksProvider>
-                            </HeldFilesProvider>
-                          </SiteIconProvider>
-                        </ClipboardProvider>
-                      </DevicesProvider>
-                    </LinkedDevicesProvider>
-                  </McpServersProvider>
-                </DesktopIconFamilyProvider>
-              </SubagentsProvider>
-            </ClockProvider>
-          </WidgetRegistryProvider>
-        </Provider>
-      </AgentSetupProvider>
-    </VaultProvider>
-  </React.StrictMode>,
-)
+                                                            <CodeBlockProvider mode="dark">
+                                                              <WindowZoomProvider
+                                                                value={windowZoom}
+                                                              >
+                                                                <DesktopWindow
+                                                                  hostKind={host.kind}
+                                                                  browserSurface={
+                                                                    host.kind ===
+                                                                    "browser"
+                                                                  }
+                                                                  inspectable={
+                                                                    import.meta.env.DEV
+                                                                  }
+                                                                />
+                                                              </WindowZoomProvider>
+                                                            </CodeBlockProvider>
+                                                          </VoiceProvider>
+                                                        </VoiceKeyProvider>
+                                                      </GithubProvider>
+                                                    </Agent37Provider>
+                                                  </InstalledAppsProvider>
+                                                </ReplyStyleProvider>
+                                              </BoatProvider>
+                                            </PermissionRulesProvider>
+                                          </TerminalResumeProvider>
+                                        </DecisionSettingsProvider>
+                                      </NativeHooksProvider>
+                                    </DecisionsProvider>
+                                  </TerminalSourceProvider>
+                                </HeldFilesProvider>
+                              </SiteIconProvider>
+                            </ClipboardProvider>
+                          </DevicesProvider>
+                        </LinkedDevicesProvider>
+                      </GatewayRegistryProvider>
+                    </McpServersProvider>
+                  </DesktopIconFamilyProvider>
+                </SubagentsProvider>
+              </ClockProvider>
+            </WidgetRegistryProvider>
+          </Provider>
+        </AgentSetupProvider>
+      </VaultProvider>
+    </React.StrictMode>
+  )
+}
+
+createRoot(container).render(<DesktopRoot />)

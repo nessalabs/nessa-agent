@@ -1,43 +1,18 @@
 import { ProviderSignInCard } from "../../../../provider-authentication/ui/provider-sign-in"
-import {
-  signInAction,
-  type LeaseEnvironment,
-} from "../../../../provider-authentication/model/boat-sign-in"
 import { useCallback } from "react"
-import {
-  boatSignInAvailable,
-  providerLoginAvailable,
-  signInForBoat,
-  signInToProvider,
-} from "../../adapters/store/commands"
+import { providerLoginAvailable, signInToProvider } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 
 /** The workspace supplies the shared card's sign-in: this computer's
- * external login, or a sign-in minted for Boat where the refused run was. */
-export function ProviderSignIn({
-  provider,
-  environment,
-}: {
-  provider: "claude" | "codex"
-  environment?: LeaseEnvironment
-}) {
+ * external login. */
+export function ProviderSignIn({ provider }: { provider: "claude" | "codex" }) {
   const dispatch = useWorkspaceDispatch()
-  const action = signInAction(provider, environment)
-  const canSignIn = useCallback(
-    () => dispatch(action === "boat" ? boatSignInAvailable() : providerLoginAvailable()),
-    [dispatch, action],
-  )
+  const canSignIn = useCallback(() => dispatch(providerLoginAvailable()), [dispatch])
   const signIn = useCallback(
-    (chosen: "claude" | "codex") =>
-      dispatch(action === "boat" ? signInForBoat() : signInToProvider(chosen)),
-    [dispatch, action],
+    (chosen: "claude" | "codex") => dispatch(signInToProvider(chosen)),
+    [dispatch],
   )
   return (
-    <ProviderSignInCard
-      provider={provider}
-      action={action}
-      onSignIn={signIn}
-      canSignIn={canSignIn}
-    />
+    <ProviderSignInCard provider={provider} onSignIn={signIn} canSignIn={canSignIn} />
   )
 }

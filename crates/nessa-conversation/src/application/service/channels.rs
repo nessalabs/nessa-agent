@@ -11,7 +11,7 @@
 //!   ──▶ ChannelStore::create
 //! conversation.create { channelId } ──▶ channel.use (Cedar) ──▶ ChannelStore::place
 //! opening ──▶ ChannelStore::channel_of ──▶ AgentPlace { folder, instructions }
-//!   ──▶ ConversationAgentSource::resolve_in
+//!   ──▶ AgentBrief { place, style } ──▶ ConversationAgentSource::resolve_briefed
 //! ```
 //!
 //! The folder is the one path a request may name, and only here: a
@@ -26,8 +26,8 @@ use crate::application::{
     SettingsOutcome,
 };
 use crate::domain::{
-    Channel, ChannelExecution, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelRequest,
-    ChannelResources, Place, MAX_CHANNELS_PER_OWNER,
+    Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelRequest, ChannelResources,
+    DefaultCoordinator, MAX_CHANNELS_PER_OWNER,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
@@ -74,18 +74,33 @@ pub trait ChannelStore: Send + Sync {
     ) -> ConversationFuture<'_, HashMap<ConversationId, ChannelId>>;
     /// Let go of a deleted conversation's placement.
     fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// Change where the channel's agents run, in one write, and answer the
-    /// channel as it is now; `None` when there is no such channel. When the
-    /// main agent moves and its conversation was made, that conversation is
-    /// retired, staying in the channel as an ordinary thread, and a fresh one
-    /// is named as the channel's main conversation, so the next main-agent
-    /// chat starts in the new place. A main conversation not made yet keeps
-    /// its id. A conversation's own placement never moves.
-    fn set_execution(
+    /// Turn `channel`'s coordinator on or off, keeping its main
+    /// conversation; `None` when there is no such channel.
+    fn set_coordinator_on(
         &self,
         channel: &ChannelId,
-        execution: ChannelExecution,
+        on: bool,
     ) -> ConversationFuture<'_, Option<Channel>>;
+    /// `owner`'s coordinator of the default channel, made on the first time
+    /// it is asked for, under an id chosen then.
+    fn default_coordinator(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, DefaultCoordinator>;
+    /// Turn `owner`'s default-channel coordinator on or off, keeping its
+    /// conversation.
+    fn set_default_coordinator_on(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        on: bool,
+    ) -> ConversationFuture<'_, DefaultCoordinator>;
+    /// Whose default-channel coordinator `conversation` is, if anyone's.
+    fn default_coordinator_of(
+        &self,
+        conversation: &ConversationId,
+    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>>;
 }
 
 /// Why a folder or a file is not one a channel takes.
@@ -123,8 +138,6 @@ pub enum ChannelError {
     LimitReached,
     RequestConflict,
     Storage,
-    /// A computer it names is not one this gateway can run on now.
-    PlaceUnavailable,
     Unavailable,
 }
 
@@ -147,13 +160,23 @@ pub struct AgentPlace {
     pub instructions: String,
 }
 
+/// Everything an opening tells the agent source beyond the agent, model and
+/// preset: where it works (`None`: the gateway's workspace) and how it writes
+/// to the person (`None`: Nessa adds nothing).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AgentBrief {
+    pub place: Option<AgentPlace>,
+    /// Its role's job (a coordinator's), fixed when it was made.
+    pub job: Option<String>,
+    pub style: Option<String>,
+}
+
 impl AgentPlace {
-    /// Where an agent of `channel` works; `remote` is whether that agent's
-    /// own conversation runs away from the gateway.
-    pub fn of(channel: &Channel, remote: bool) -> Self {
+    /// Where an agent of `channel` works.
+    pub fn of(channel: &Channel) -> Self {
         Self {
             folder: channel.folder().path.as_path().to_path_buf(),
-            instructions: channel.instructions(remote),
+            instructions: channel.instructions(),
         }
     }
 }
@@ -176,13 +199,27 @@ pub fn working_folder(
         .or_else(|| gateway.cloned())
 }
 
-/// The caller's channels: the default one's folder, then the stored ones in
-/// the order they were made.
+/// The caller's channels: the default one, then the stored ones in the order
+/// they were made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChannelListing {
-    pub default_folder: Option<String>,
+    /// `None` when the gateway has no workspace: the default channel has no
+    /// folder to work in, and is not listed.
+    pub default: Option<DefaultChannel>,
     pub channels: Vec<Channel>,
 }
+
+/// The default channel as the caller has it: the gateway's workspace, and
+/// their own coordinator there (`None` when no channel store is bound).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultChannel {
+    pub folder: String,
+    pub coordinator: Option<DefaultCoordinator>,
+}
+
+/// What a channel's main agent is told, besides its role's job: it is the
+/// one that hands work to Nessa threads.
+const MAIN_AGENT: &str = "\nYou are the main agent for this channel. Coordinate the user's work here. Use the nessa-agents MCP server: create_thread creates a separate Nessa thread, and send_message delegates work to it. Use those tools for channel delegation rather than the harness runtime’s built-in subagent or fork tools, which do not allocate Nessa workspaces. Child Nessa threads inherit this channel and run on this computer. Report the thread UUID and receipt actually returned by Nessa. You run only when there is work or a report to handle.\n";
 
 /// The store and file system channels are kept with, bound once at startup.
 #[derive(Default)]
@@ -251,6 +288,7 @@ impl ConversationService {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             action,
             resource,
@@ -285,6 +323,7 @@ impl ConversationService {
             AccessResource::Catalogue {
                 organization: &caller.organization_id,
                 owner: &caller.principal_id,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
         )?;
         let (Some(store), Some(folders)) = (
@@ -307,9 +346,6 @@ impl ConversationService {
                 .contains(&request.defaults.agent)
         {
             return Err(ChannelError::InvalidInput);
-        }
-        if kept.is_none() {
-            self.offers_places(&request.execution, &ChannelExecution::default())?;
         }
         // Resolved before anything is compared or kept, so a retry naming a
         // folder by another spelling of the same place is the same request.
@@ -384,7 +420,6 @@ impl ConversationService {
             caller.organization_id.clone(),
             caller.principal_id.clone(),
             ChannelParts {
-                execution: resolved.execution.clone(),
                 name: resolved.name.clone(),
                 folder,
                 defaults: resolved.defaults.clone(),
@@ -394,7 +429,8 @@ impl ConversationService {
             request_id,
             self.inner.clock.unix_milliseconds(),
         )
-        .map_err(|_| ChannelError::InvalidInput)?;
+        .map_err(|_| ChannelError::InvalidInput)?
+        .with_coordinator_on(resolved.coordinator_on);
         let kept = store.create(channel.clone()).await?;
         // A creation that raced this one under the same request id kept its
         // own; this one is the same request only if it asked for the same.
@@ -420,18 +456,30 @@ impl ConversationService {
             AccessResource::Catalogue {
                 organization: &caller.organization_id,
                 owner: &caller.principal_id,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
         )?;
-        let channels = match self.channel_store() {
-            Some(store) => {
+        let (channels, coordinator) = match self.channel_store() {
+            Some(store) => (
                 store
                     .list(&caller.organization_id, &caller.principal_id)
-                    .await?
-            }
-            None => Vec::new(),
+                    .await?,
+                match &self.inner.workspace {
+                    Some(_) => Some(
+                        store
+                            .default_coordinator(&caller.organization_id, &caller.principal_id)
+                            .await?,
+                    ),
+                    None => None,
+                },
+            ),
+            None => (Vec::new(), None),
         };
         Ok(ChannelListing {
-            default_folder: self.inner.workspace.clone(),
+            default: self.inner.workspace.clone().map(|folder| DefaultChannel {
+                folder,
+                coordinator,
+            }),
             channels,
         })
     }
@@ -470,128 +518,176 @@ impl ConversationService {
             .map(|_| ())
     }
 
-    /// Change where `id`'s agents run: its main agent and the threads made
-    /// in it from now on. Threads already made keep running where they
-    /// started; a moved main agent starts a fresh main conversation in the
-    /// new place, and the old one stays in the channel as a thread.
+    /// Turn `id`'s coordinator on or off. Off keeps its main conversation
+    /// and its threads: the channel just no longer opens it as its main
+    /// chat. On again, the same conversation is its coordinator.
     ///
     /// # Errors
     /// `Forbidden` when the caller has no such channel or may not change its
-    /// settings (the default channel is never stored, so it has none);
+    /// settings (the default channel's is [`Self::set_default_coordinator`]);
     /// `Storage` or `Unavailable` when it could not be written.
-    pub async fn set_channel_execution(
+    pub async fn set_channel_coordinator(
         &self,
         caller: &ConversationCaller,
         id: &ChannelId,
-        execution: ChannelExecution,
+        on: bool,
     ) -> Result<Channel, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         if id.is_default() {
             return Err(ChannelError::Forbidden);
         }
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
-        // The main chat's creation reads the channel and records where it
-        // runs under its creation lock; a move taken between those steps
-        // would leave it begun where the channel no longer says, so the move
-        // holds that lock. The main chat is read again under it: erased
-        // meanwhile, a fresh one was named, and that one's lock is taken.
+        // One switch at a time, so each records what it switched from.
+        let _switch = self.inner.channel_switches.lock().await;
+        let current = match self
+            .channel_for_action(caller, id, AccessAction::ChannelSettings)
+            .await
+        {
+            Ok(found) => found,
+            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
+            Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
+            Err(error) => return Err(error.into()),
+        };
+        if current.coordinator_on() == on {
+            return Ok(current);
+        }
         let operation = uuid::Uuid::new_v4().to_string();
-        let changed = loop {
-            let found = match self
-                .channel_for_action(caller, id, AccessAction::ChannelSettings)
-                .await
-            {
-                Ok(found) => found,
-                Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
-                Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
-                Err(error) => return Err(error.into()),
-            };
-            if *found.execution() == execution {
-                return Ok(found);
-            }
-            let coordinator = found.coordinator_id();
-            let _creation = self.inner.records.creation().lock(&coordinator).await;
-            let current = store.get(id).await?.ok_or(ChannelError::Forbidden)?;
-            if current.coordinator_id() != coordinator {
-                continue;
-            }
-            if *current.execution() == execution {
-                return Ok(current);
-            }
-            // Checked against what the channel holds now, under the lock: a
-            // move made meanwhile may have let go of a computer this one
-            // would keep.
-            self.offers_places(&execution, current.execution())?;
-            // The move is on record, with what it moves from, before it is made.
-            let record = |outcome| SettingsAuditRecord {
-                operation_id: operation.clone(),
-                caller: caller.clone(),
-                change: SettingsChange::ChannelPlacement {
-                    channel: id.clone(),
-                    before: current.execution().clone(),
-                    after: execution.clone(),
-                    coordinator: coordinator.clone(),
-                },
-                outcome,
-            };
-            self.record_setting(record(SettingsOutcome::Requested))
-                .await
-                .map_err(|_| ChannelError::Unavailable)?;
-            let moved = match store.set_execution(id, execution.clone()).await {
-                Ok(Some(moved)) => moved,
-                failed => {
-                    if self
-                        .record_setting(record(SettingsOutcome::Failed))
-                        .await
-                        .is_err()
-                    {
-                        tracing::warn!(channel_id = %id, "a failed channel move was not recorded");
-                    }
-                    return Err(failed.map_or_else(ChannelError::from, |_| ChannelError::Forbidden));
-                }
-            };
-            self.record_setting(record(SettingsOutcome::Applied {
-                changed: true,
-                coordinator: Some(moved.coordinator_id()),
-            }))
+        let record = |outcome| SettingsAuditRecord {
+            operation_id: operation.clone(),
+            caller: caller.clone(),
+            change: SettingsChange::ChannelCoordinator {
+                channel: id.clone(),
+                before: current.coordinator_on(),
+                after: on,
+                coordinator: current.coordinator_id(),
+            },
+            outcome,
+        };
+        self.record_setting(record(SettingsOutcome::Requested))
             .await
             .map_err(|_| ChannelError::Unavailable)?;
-            break moved;
+        let changed = match store.set_coordinator_on(id, on).await {
+            Ok(Some(changed)) => changed,
+            failed => {
+                if self
+                    .record_setting(record(SettingsOutcome::Failed))
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!(channel_id = %id, "a failed coordinator switch was not recorded");
+                }
+                return Err(failed.map_or_else(ChannelError::from, |_| ChannelError::Forbidden));
+            }
         };
-        tracing::info!(
-            channel_id = %changed.id(),
-            coordinator = changed.execution().coordinator_word(),
-            threads = changed.execution().threads_word(),
-            "channel run location changed"
-        );
+        self.record_setting(record(SettingsOutcome::Applied {
+            changed: true,
+            coordinator: Some(changed.coordinator_id()),
+        }))
+        .await
+        .map_err(|_| ChannelError::Unavailable)?;
+        tracing::info!(channel_id = %id, on, "channel coordinator switched");
         Ok(changed)
     }
 
-    /// Whether every computer `asked` names that `kept` does not is one
-    /// this gateway can run on now: an SSH host it serves, or a paired
-    /// computer connected now. A place the channel already holds is not
-    /// asked about again, so a computer that went away does not stop the
-    /// person changing the other setting.
-    fn offers_places(
+    /// Turn the caller's default-channel coordinator on or off, as
+    /// [`Self::set_channel_coordinator`] does a made channel's: the same
+    /// Cedar action on the caller's own default channel, the same audit.
+    ///
+    /// # Errors
+    /// `Forbidden` when the policy refuses it or no channel store is bound;
+    /// `NotConfigured` when the gateway has no workspace, so no default
+    /// channel; `Storage` or `Unavailable` when it could not be written.
+    pub async fn set_default_coordinator(
         &self,
-        asked: &ChannelExecution,
-        kept: &ChannelExecution,
-    ) -> Result<(), ChannelError> {
-        let offered = |place: &Place, held: &Place| {
-            place == held
-                || !matches!(place, Place::Host(_) | Place::Peer(_))
-                || self.inner.environment.offers(place)
-        };
-        if offered(asked.coordinator(), kept.coordinator())
-            && offered(asked.threads(), kept.threads())
-        {
-            Ok(())
-        } else {
-            Err(ChannelError::PlaceUnavailable)
+        caller: &ConversationCaller,
+        on: bool,
+    ) -> Result<DefaultChannel, ChannelError> {
+        let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        self.admit_channel(
+            caller,
+            AccessAction::ChannelSettings,
+            AccessResource::Channel {
+                organization: &caller.organization_id,
+                owner: &caller.principal_id,
+            },
+        )?;
+        let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
+        let folder = self
+            .inner
+            .workspace
+            .clone()
+            .ok_or(ChannelError::NotConfigured)?;
+        let (organization, owner) = (&caller.organization_id, &caller.principal_id);
+        let _switch = self.inner.channel_switches.lock().await;
+        let current = store.default_coordinator(organization, owner).await?;
+        if current.coordinator_on() == on {
+            return Ok(DefaultChannel {
+                folder,
+                coordinator: Some(current),
+            });
         }
+        let operation = uuid::Uuid::new_v4().to_string();
+        let record = |outcome| SettingsAuditRecord {
+            operation_id: operation.clone(),
+            caller: caller.clone(),
+            change: SettingsChange::ChannelCoordinator {
+                channel: ChannelId::default_channel(),
+                before: current.coordinator_on(),
+                after: on,
+                coordinator: current.coordinator_id(),
+            },
+            outcome,
+        };
+        self.record_setting(record(SettingsOutcome::Requested))
+            .await
+            .map_err(|_| ChannelError::Unavailable)?;
+        let changed = match store
+            .set_default_coordinator_on(organization, owner, on)
+            .await
+        {
+            Ok(changed) => changed,
+            Err(error) => {
+                if self
+                    .record_setting(record(SettingsOutcome::Failed))
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("a failed default coordinator switch was not recorded");
+                }
+                return Err(error.into());
+            }
+        };
+        self.record_setting(record(SettingsOutcome::Applied {
+            changed: true,
+            coordinator: Some(changed.coordinator_id()),
+        }))
+        .await
+        .map_err(|_| ChannelError::Unavailable)?;
+        tracing::info!(on, "default channel coordinator switched");
+        Ok(DefaultChannel {
+            folder,
+            coordinator: Some(changed),
+        })
     }
 
-    async fn channel_for_action(
+    /// Whether `id` is `caller`'s own default-channel coordinator.
+    pub(super) async fn is_default_coordinator_of(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        let Some(store) = self.channel_store() else {
+            return Ok(false);
+        };
+        Ok(store
+            .default_coordinator_of(id)
+            .await?
+            .is_some_and(|(organization, owner)| {
+                organization == caller.organization_id && owner == caller.principal_id
+            }))
+    }
+
+    pub(super) async fn channel_for_action(
         &self,
         caller: &ConversationCaller,
         id: &ChannelId,
@@ -662,8 +758,9 @@ impl ConversationService {
         }
     }
 
-    /// Where `id`'s agent works, when it is in a stored channel; `None` is
-    /// the default channel, the gateway's configured workspace.
+    /// Where `id`'s agent works, when it is in a stored channel or is the
+    /// default channel's coordinator; `None` is any other conversation in the
+    /// default channel, which works in the gateway's configured workspace.
     ///
     /// # Errors
     /// `Unavailable` when its placement, or the channel it names, cannot be
@@ -676,20 +773,51 @@ impl ConversationService {
             return Ok(None);
         };
         let Some(channel) = store.channel_of(id).await? else {
-            return Ok(None);
+            // The default channel's coordinator works in the gateway's
+            // workspace, as every conversation there does, and is told it is
+            // the main agent as a made channel's is. Which conversation that
+            // is was settled once, by its owner, when it was created: its
+            // pinned role says so, so the same id created by anyone else is
+            // told nothing more.
+            let workspace = self.inner.workspace.as_ref();
+            return Ok(match workspace {
+                Some(folder) if self.started_as_coordinator(id).await? => {
+                    Some(AgentPlace {
+                        folder: PathBuf::from(folder),
+                        instructions: format!(
+                            "This conversation is in the person's channel \"Conversations\", their default one. Its folder is {folder}.{MAIN_AGENT}"
+                        ),
+                    })
+                }
+                _ => None,
+            });
         };
         let found = store
             .get(&channel)
             .await?
             .ok_or(ConversationError::Unavailable)?;
-        // Its own placement, fixed at creation, says whether it runs away
-        // from the gateway: the channel's may have moved since.
-        let remote = self.inner.environment.placement(id).await?.is_remote();
-        let mut place = AgentPlace::of(&found, remote);
+        let mut place = AgentPlace::of(&found);
         if *id == found.coordinator_id() {
-            place.instructions.push_str("\nYou are the main agent for this channel. Coordinate the user's work here. Use the nessa-agents MCP server: create_thread creates a separate Nessa thread, and send_message delegates work to it. Use those tools for channel delegation rather than the harness runtime’s built-in subagent or fork tools, which do not allocate Nessa workspaces. Child Nessa threads inherit this channel and run where it places threads unless create_thread names an environment. Report the thread UUID and receipt actually returned by Nessa. You run only when there is work or a report to handle. Do not claim that a sleeping VM is executing work.\n");
+            place.instructions.push_str(MAIN_AGENT);
         }
         Ok(Some(place))
+    }
+
+    /// Where `id`'s agent works and how it writes, as an opening tells its
+    /// agent source.
+    ///
+    /// # Errors
+    /// As [`Self::agent_place`], and `Metadata` when its style cannot be read.
+    pub(super) async fn agent_brief(
+        &self,
+        id: &ConversationId,
+    ) -> Result<AgentBrief, ConversationError> {
+        let (job, style) = self.role_and_style(id).await?;
+        Ok(AgentBrief {
+            place: self.agent_place(id).await?,
+            job,
+            style,
+        })
     }
 
     /// The stored channel `id` is in; `None` is the default one.

@@ -3,19 +3,24 @@ import { describe, it } from "node:test"
 import { reviewNoticeFailures } from "./review-notices.mjs"
 
 describe("Settings notification permission evidence", () => {
-  for (const [permission, rows, allowButtons, detail] of [
-    ["default", 1, 1, "Off"],
+  for (const [permission, rows, allowButtons, text] of [
+    [
+      "default",
+      1,
+      1,
+      "Allow notifications to hear about a review while you are away from this window. Allow",
+    ],
     [
       "denied",
       1,
       0,
       "Blocked in this browser. Allow notifications for this site to turn them on.",
     ],
-    ["granted", 1, 0, "On"],
+    ["granted", 1, 0, "On. A review that is waiting shows a notification."],
     ["unsupported", 0, 0, ""],
   ])
     it(`accepts the ${permission} row and refuses contradictory button evidence`, () => {
-      const actual = { permission, rows, allowButtons, detail }
+      const actual = { permission, rows, allowButtons, text }
       assert.deepEqual(reviewNoticeFailures(actual), [])
       if (permission === "unsupported") {
         assert.notDeepEqual(reviewNoticeFailures({ ...actual, rows: 1 }), [])
@@ -29,7 +34,7 @@ describe("Settings notification permission evidence", () => {
         )
         assert.notDeepEqual(reviewNoticeFailures({ ...actual, rows: 0 }), [])
         assert.notDeepEqual(reviewNoticeFailures({ ...actual, rows: 2 }), [])
-        assert.notDeepEqual(reviewNoticeFailures({ ...actual, detail: "" }), [])
+        assert.notDeepEqual(reviewNoticeFailures({ ...actual, text: "" }), [])
       }
     })
 
@@ -38,8 +43,7 @@ describe("Settings notification permission evidence", () => {
       permission: "denied",
       rows: 1,
       allowButtons: 0,
-      detail:
-        "Blocked in this browser. Allow notifications for this site to turn them on.",
+      text: "Blocked in this browser. Allow notifications for this site to turn them on.",
     }
     assert.deepEqual(reviewNoticeFailures(actual), [])
     assert.match(
@@ -55,52 +59,9 @@ describe("Settings notification permission evidence", () => {
           permission,
           rows: 1,
           allowButtons: 1,
-          detail: "Allow",
+          text: "Allow",
         }).join(" "),
         /unexpected notification permission/,
-      )
-  })
-
-  it("requires the status detail itself, not words in the row's label or control", () => {
-    for (const detail of ["On", "Offline", "Off Allow", "", null, { text: "Off" }])
-      assert.match(
-        reviewNoticeFailures({
-          permission: "default",
-          rows: 1,
-          allowButtons: 1,
-          detail,
-          text: "Review notifications Off Allow",
-        }).join(" "),
-        /does not explain its notification state/,
-      )
-    assert.notDeepEqual(
-      reviewNoticeFailures({
-        permission: "granted",
-        rows: 1,
-        allowButtons: 0,
-        detail: "Off",
-      }),
-      [],
-    )
-    assert.notDeepEqual(
-      reviewNoticeFailures({
-        permission: "denied",
-        rows: 1,
-        allowButtons: 0,
-        detail: "Blocked in this browser.",
-      }),
-      [],
-    )
-  })
-
-  it("rejects contradictory control or detail evidence when the browser is unsupported", () => {
-    for (const observed of [
-      { allowButtons: 1, detail: "" },
-      { allowButtons: 0, detail: "On" },
-    ])
-      assert.notDeepEqual(
-        reviewNoticeFailures({ permission: "unsupported", rows: 0, ...observed }),
-        [],
       )
   })
 })

@@ -1,18 +1,18 @@
 use super::{
-    ArtifactBytes, CatalogueHead, ConversationAgentSwitch, ConversationAgentSwitchState,
-    ConversationError, ConversationModelApplication, ConversationModelRequest,
-    ConversationModelRequestState, Reader,
+    CatalogueHead, ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError,
+    ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
 };
-use nessa_protocol::lease::{CollectionRefusal, StagedArtifact};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
+#[cfg(doc)]
+use nessa_protocol::conversation::view::MAX_DECISIONS_KEPT;
+use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision};
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
-use std::{future::Future, pin::Pin};
+use std::{future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, ConversationError>> + Send + 'a>>;
@@ -52,14 +52,41 @@ impl ConversationAdmissionToken {
 pub struct ConversationAdmissionSnapshot {
     conversation: Conversation,
     token: ConversationAdmissionToken,
+    creation_revision: Option<NonZeroU64>,
 }
 
 impl ConversationAdmissionSnapshot {
-    pub fn new(conversation: Conversation, token: ConversationAdmissionToken) -> Self {
+    pub fn new(
+        conversation: Conversation,
+        token: ConversationAdmissionToken,
+        creation_revision: Option<NonZeroU64>,
+    ) -> Self {
         Self {
             conversation,
             token,
+            creation_revision,
         }
+    }
+
+    /// The exact resource facts used to select and audit an unpaired review.
+    /// The identity is stored with those facts; catalogue content churn does
+    /// not change it. No other admission uses this narrower proof.
+    pub fn review_claim(&self) -> Option<ReviewNoticeClaim> {
+        if self.token.incarnation.is_empty()
+            || self.token.conversation_id != *self.conversation.id()
+        {
+            return None;
+        }
+        let conversation = &self.conversation;
+        Some(ReviewNoticeClaim {
+            incarnation: self.token.incarnation.clone(),
+            conversation_id: conversation.id().clone(),
+            creation_revision: self.creation_revision?,
+            organization: conversation.organization().clone(),
+            owner: conversation.owner().clone(),
+            app_namespace: conversation.app_namespace().clone(),
+            deleted: conversation.deletion().is_some(),
+        })
     }
 
     pub fn conversation(&self) -> &Conversation {
@@ -72,6 +99,25 @@ impl ConversationAdmissionSnapshot {
 
     pub fn token(&self) -> &ConversationAdmissionToken {
         &self.token
+    }
+}
+
+/// Review-specific evidence for the checked resource and its stored identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewNoticeClaim {
+    incarnation: String,
+    conversation_id: ConversationId,
+    creation_revision: NonZeroU64,
+    organization: OrganizationId,
+    owner: PrincipalId,
+    app_namespace: AppNamespace,
+    deleted: bool,
+}
+
+impl ReviewNoticeClaim {
+    /// Conversation whose checked facts were selected.
+    pub fn conversation_id(&self) -> &ConversationId {
+        &self.conversation_id
     }
 }
 
@@ -264,7 +310,7 @@ pub trait ConversationRepository: Send + Sync {
     /// The conversation and its admission token from one read.
     ///
     /// Custom stores must take catalogue incarnation, conversation identity
-    /// and the row's monotonic `change_revision` together. A first tombstone
+    /// and the row's creation and monotonic change revisions together. A first tombstone
     /// advances that revision before inventory work. Replacing the catalogue
     /// changes the incarnation. There is no second policy check here.
     fn load_admission_snapshot(
@@ -580,9 +626,50 @@ pub trait ConversationSummaries: Send + Sync {
         id: &ConversationId,
         summary: ConversationSummary,
     ) -> ConversationFuture<'_, ()>;
-    /// Remove the conversation's summary, if it has one. Durable before it
-    /// returns; a summary that is already gone is not an error.
+    /// Remove the conversation's summary, if it has one, with the ask that
+    /// waits on it. Durable before it returns; a summary that is already
+    /// gone is not an error.
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
+    /// What the conversation's agents asked the owner and what became of
+    /// each, newest first: the ones each [`Self::record`] asked and settled,
+    /// at most [`MAX_DECISIONS_KEPT`]. Gone with the summary.
+    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, Vec<OwnerDecision>>;
+    /// Every decision still waiting whose auto-pick nobody paused, with its
+    /// conversation's owner and their settings: what auto-pick looks at.
+    fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>>;
+    /// Pause auto-pick on ask `ask_id`, at `paused_at_ms`, or resume it with
+    /// `None`. False when it is not waiting there.
+    fn pause_auto_pick(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        paused_at_ms: Option<u64>,
+    ) -> ConversationFuture<'_, bool>;
+    /// How `owner`'s decisions behave: what [`Self::save_decision_settings`]
+    /// last kept for them, or the default.
+    fn decision_settings(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, DecisionSettings>;
+    /// Keep `settings` for `owner`, durable before it returns.
+    fn save_decision_settings(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        settings: DecisionSettings,
+    ) -> ConversationFuture<'_, ()>;
+}
+
+/// A decision auto-pick may answer: still waiting, not paused, with who owns
+/// its conversation and how their decisions behave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingAutoPick {
+    pub conversation: ConversationId,
+    pub organization: OrganizationId,
+    pub owner: PrincipalId,
+    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub settings: DecisionSettings,
 }
 
 /// An image as a caller submitted it, before any of it has been checked.
@@ -608,6 +695,27 @@ pub struct SubmittedMessage {
     /// Files on this machine the message points the agent at, in attachment
     /// order. Nothing was uploaded for these.
     pub files: Vec<SubmittedFile>,
+    /// How the person's own client says it sent this, when a client sent
+    /// it. Recorded with the turn's origin, and nothing more: it decides
+    /// nothing, and is not part of what makes two sends the same message.
+    pub sent_from: Option<SentFrom>,
+}
+
+/// How a person's own client says it sent a message: which client, as the
+/// connection named itself when it signed in, and whether the words were
+/// spoken in a voice call rather than typed.
+///
+/// The connection claims both and nothing checks them: a client chooses its
+/// own name, and the credential, not this, is who sent it. They are kept as
+/// attribution in the turn's origin record, never as a reason to allow or
+/// refuse anything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentFrom {
+    /// The client id the connection gave at its handshake, such as
+    /// `nessa-browser`, `nessa-cli` or `nessa-mcp`.
+    pub client: String,
+    /// The words came from a voice call.
+    pub spoken: bool,
 }
 
 /// A path as a caller submitted it, before any of it has been checked.
@@ -729,6 +837,45 @@ pub trait ConversationFileLinkAudit: Send + Sync {
     fn record(&self, record: ConversationFileLinkAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
+/// Durable evidence of where one attempt at a submission came from,
+/// committed before the submission is admitted.
+///
+/// Like [`ConversationFileLinkAuditRecord`], it records intent: somebody, from
+/// here, asked for this turn. A submission refused after it leaves a record
+/// that is still true. It is keyed by the conversation, the submission and
+/// the attempt (`request_id`): one submission may be attempted from more than
+/// one client, such as a send the phone's outbox retries after the window
+/// gave up, and each attempt says where it came from. The attempt the agent
+/// took is the one whose request the execution audit's `queue_admitted`
+/// record names. Only an attempt the agent has not already seen is recorded.
+///
+/// `origin` is the turn's origin as [`TurnOrigin`](super::TurnOrigin) reads
+/// it from the facts the turn is saved with, read when it is submitted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConversationTurnOriginAuditRecord {
+    pub conversation_id: ConversationId,
+    pub organization_id: OrganizationId,
+    /// The submission.
+    pub execution_id: String,
+    /// The attempt at it.
+    pub request_id: String,
+    /// `None` when it could not be read: the registry it is read from was
+    /// unavailable. The initiator below is what it would have been read from.
+    pub origin: Option<super::TurnOrigin>,
+    /// What the person's client said about how it sent this, when one did.
+    pub sent_from: Option<SentFrom>,
+    pub initiator_principal_id: PrincipalId,
+    pub initiator_surface_id: String,
+    pub observed_at_ms: u64,
+}
+
+/// Commits turn-origin evidence before the submission is admitted.
+pub trait ConversationTurnOriginAudit: Send + Sync {
+    /// Commit `record`, or fail: a submission whose origin cannot be recorded
+    /// is refused.
+    fn record(&self, record: ConversationTurnOriginAuditRecord) -> ConversationFuture<'_, ()>;
+}
+
 /// Why a conversation let go of the files uploaded into it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachmentReleaseCause {
@@ -779,17 +926,8 @@ pub trait ConversationAttachments: Send + Sync {
     /// the release with its cause and initiator; an `Err` reports that some of
     /// it, or its evidence, could not be completed after every part was tried.
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()>;
-    /// Keep a file an environment published under a lease (issue #701):
-    /// held as the conversation's once its bytes are exactly what the host
-    /// published and the conversation recorded it, with the lease as its
-    /// cause; nothing is read when the conversation already holds that
-    /// file. A refusal leaves no hold.
-    fn keep_published(
-        &self,
-        published: PublishedArtifact,
-    ) -> Pin<Box<dyn Future<Output = Result<ArtifactKept, CollectionRefusal>> + Send + '_>>;
-    /// One range of a file the conversation holds, read for the person a
-    /// fetch is for (issue #701, slice D3b): at most `range.max_bytes` and at
+    /// One range of a file the conversation holds, read for the person an
+    /// upload is placed for: at most `range.max_bytes` and at
     /// most one of the store's own ranges, from `range.offset`, and only
     /// while the conversation is that person's and still holds exactly that
     /// file — asked again for every range, so a hold let go between two
@@ -825,37 +963,6 @@ pub enum HeldRangeError {
     /// The store could not say, or could not read the bytes, or the range
     /// is not one of the file's.
     Unavailable,
-}
-
-/// A file published under a lease, to be kept by its conversation.
-pub struct PublishedArtifact {
-    pub organization_id: OrganizationId,
-    pub conversation_id: ConversationId,
-    /// The lease it was published under.
-    pub lease: String,
-    /// Who asked for the work the lease runs.
-    pub requested_by: ActionContext,
-    /// What the host says the file is.
-    pub file: StagedArtifact,
-    /// Its bytes, read only if they are needed.
-    pub bytes: Box<dyn ArtifactBytes>,
-    /// Asked once the file is held, before anything says it is kept:
-    /// whether the conversation recorded it under the lease. `false`, and
-    /// the file is not kept.
-    pub record: ArtifactRecordGate,
-}
-
-/// Whether the conversation recorded a published file under its lease.
-pub type ArtifactRecordGate =
-    Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;
-
-/// What keeping a published file found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArtifactKept {
-    /// Read, checked, and now held under the lease.
-    Held,
-    /// The conversation already held exactly this file; nothing was read.
-    AlreadyHeld,
 }
 
 /// Original stored input, before domain validation.

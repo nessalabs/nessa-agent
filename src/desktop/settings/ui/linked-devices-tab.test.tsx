@@ -439,11 +439,12 @@ describe("Linked devices", () => {
         "[data-slot='dialog'] [data-linked-action='cancel']",
       )
       expect(button?.disabled).toBe(false)
+      // A quiet poll holds no action (`busy`): Refresh stays offered beside Cancel.
       expect(
         document.querySelector<HTMLButtonElement>(
           "[data-slot='dialog'] [data-linked-action='refresh']",
         )?.disabled,
-      ).toBe(true)
+      ).toBe(false)
       await act(async () => button?.click())
       expect(cancel).toHaveBeenCalledExactlyOnceWith(invitationId)
       expect(document.querySelector("[data-slot='dialog']")).toBeNull()

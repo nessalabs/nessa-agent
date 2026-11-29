@@ -26,6 +26,8 @@ pub enum IssuanceCause {
     Bootstrap,
     /// `credential.issue` by an authenticated admin.
     AdminIssue,
+    /// Owner-approved app credential; not an ordinary Product session.
+    AppIssue,
     /// Outbound webhook registration; never a product session.
     WebhookIssue,
     /// Exact approved native device enrollment published after receiver staging.
@@ -43,6 +45,9 @@ pub enum Supersession {
     Provision,
     /// The owner recovered and the earlier owner credential was displaced.
     OwnerRecovery,
+    /// The owner issued an installed app a new credential, which ends the
+    /// one it held: an app holds at most one.
+    AppReissue,
 }
 
 /// Why a credential stopped being valid.

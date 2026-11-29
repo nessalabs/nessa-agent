@@ -5,12 +5,14 @@ import tseslint from "typescript-eslint"
 
 import { composerNotices } from "./scripts/eslint/composer-notices.mjs"
 import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
+import { oneClock } from "./scripts/eslint/one-clock.mjs"
 
 /** This repository's own rules. Each one is documented where it is written. */
 const nessa = {
   rules: {
     "composer-notices": composerNotices,
     "inherited-lookups": inheritedLookups,
+    "one-clock": oneClock,
   },
 }
 
@@ -81,12 +83,54 @@ export default tseslint.config(
       // `Object.prototype` and passes the guard. See the rule for why this is
       // the one shape of #110 worth a rule.
       "nessa/inherited-lookups": "error",
+      // Time is read through an injected clock (CODING_STANDARDS.md gate 9).
+      // The block below lists the only files that read the platform's clock.
+      "nessa/one-clock": "error",
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
       "@typescript-eslint/no-non-null-assertion": "error",
       ...tauriSeam,
+    },
+  },
+  {
+    // The clock: the adapters that wrap the platform's clock, the composition
+    // roots that pick one, and tests and fixtures that stand in for one. Keep
+    // this list short; a file joins it by being a clock, not by needing one.
+    files: [
+      "src/clock/**",
+      "src/conversation/adapters/browser/wall-clock.ts",
+      "src/composition/**",
+      "packages/*/src/composition/**",
+      "src/**/*.{test,stories}.{ts,tsx}",
+      "packages/**/*.test.{ts,tsx}",
+      "src/**/testing.{ts,tsx}",
+      "src/**/fixture/**",
+      "src/**/fake-*.ts",
+      // The preview pages are composition roots of their own.
+      "src/messages-preview.tsx",
+      "src/transcript-preview.tsx",
+      // `performanceFocusClock`, the focus search's clock adapter.
+      "src/desktop/workspace/adapters/dom/focus.ts",
+    ],
+    rules: {
+      "nessa/one-clock": "off",
+    },
+  },
+  {
+    // Not yet routed through a clock. This list only shrinks: take a file off
+    // it by handing that code a clock; never add one to get past the rule.
+    files: [
+      "packages/nessa-client/src/application/product-connect-flow.ts",
+      "src/desktop/adapters/use-window-tooltips.ts",
+      "src/desktop/voice/adapters/webrtc-transport.ts",
+      "src/desktop/voice/ui/voice-glow.tsx",
+      "src/desktop/workspace/ui/transcript/tool-disclosure.ts",
+      "src/desktop/workspace/ui/transcript/transcript.tsx",
+    ],
+    rules: {
+      "nessa/one-clock": "off",
     },
   },
   {
@@ -118,6 +162,66 @@ export default tseslint.config(
       "no-restricted-imports": "off",
       "react-hooks/rules-of-hooks": "off",
       "react-hooks/exhaustive-deps": "off",
+    },
+  },
+  {
+    // The desktop composer says nothing of its own: a control with something
+    // to say says it as its tooltip (`ComposerNote` in the file). A status
+    // line between the draft and its controls is what these refuse, in any
+    // of the ways one has been written there; `composer.test.tsx` checks the
+    // rendered form holds nothing but the draft and its row.
+    // Its one voice is `composer-spoken.tsx`: read aloud beside it, never drawn.
+    files: ["src/desktop/ui/composer.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            ...tauriSeam["no-restricted-imports"][1].paths,
+            {
+              name: "@nessa-ui/react/status-label",
+              message:
+                "The composer has no status line. Give the control it concerns a ComposerNote: its tooltip says it.",
+            },
+          ],
+          patterns: tauriSeam["no-restricted-imports"][1].patterns,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXAttribute[name.name='role'][value.value=/^(status|alert|log|note)$/]",
+          message:
+            "The composer has no status line. Give the control it concerns a ComposerNote: its tooltip says it.",
+        },
+        {
+          selector:
+            "JSXAttribute[name.name='role'] Literal[value=/^(status|alert|log|note)$/]",
+          message:
+            "The composer has no status line. Give the control it concerns a ComposerNote: its tooltip says it.",
+        },
+        {
+          selector: "JSXOpeningElement[name.name='output']",
+          message:
+            "The composer has no status line. Give the control it concerns a ComposerNote: its tooltip says it.",
+        },
+        {
+          selector: "TemplateElement[value.raw=/notice/i]",
+          message:
+            "The composer has no notices. Give the control it concerns a ComposerNote: its tooltip says it.",
+        },
+        {
+          selector: "JSXAttribute[name.name='aria-live']",
+          message:
+            "The composer has no status line. Give the control it concerns a ComposerNote: its tooltip says it.",
+        },
+        {
+          selector: "Literal[value=/notice/i]",
+          message:
+            "The composer has no notices. Give the control it concerns a ComposerNote: its tooltip says it.",
+        },
+      ],
     },
   },
   {

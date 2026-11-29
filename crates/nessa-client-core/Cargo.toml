@@ -12,6 +12,8 @@ default = ["cli"]
 # and the retained-sync composition behind them. A peer gateway links this
 # crate for its client without it (ADR 483).
 cli = []
+# Local enrolled binary record process fixture only.
+test-support = []
 
 [[example]]
 name = "read_only_sync"
@@ -21,6 +23,7 @@ required-features = ["cli"]
 name = "weak_link_measure"
 
 [dependencies]
+nessa-timer = { path = "../nessa-timer" }
 base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
 nessa-protocol = { path = "../nessa-protocol" }

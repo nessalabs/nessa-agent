@@ -1,33 +1,25 @@
-//! Credential-free worker image, pinned to the lease protocol it serves.
-//! A source build with another protocol must publish its matching image before
-//! enabling token-only setup; it cannot silently clone an incompatible worker.
-// Saved logins (#1260) add `takesLogin` to a grant's terms and a login to a
-// harness's start. A saved Codex key keeps one durable home for this host,
-// so a later harness can resume its threads, with its credential store set
-// by TOML key in that home's config, and an empty login variable is not the
-// host's own sign-in. This build is not e753740e1590e4f6. The image id stays the published worker until a rebuilt
-// image is published for this hash; a worker dialing in on the older
-// protocol takes this gateway's build.
-// The shared names and bounds moved out of the SDK into nessa-types (now in
-// the fingerprint), and the env serve sources read time through
-// crate::timer::clock, so this build is not main's 239c696fd0e0b3f4. The
-// frames and their meaning are unchanged; the image id stays the published
-// worker until a rebuilt image is published for this hash.
-// Device pairing moved into its own crate (#1311), so env serve's dial
-// imports its TLS stream from there, and this build is not main's
-// 68607d55e45aebbc. Again the frames and their meaning are unchanged.
-// Env serve then moved into its own crate (#1311): its sources are listed
-// from there and import each other by crate path, so this build is not
-// 9ebfca20fd69fe0f either, with the frames still unchanged.
-// The conversation service then moved into nessa-conversation (#1312): the
-// SSH environment's sources name their crate's items by its own paths and
-// are public to nessa-server, and the timer it reads is that crate's, so
-// this build is not 67da1d599b21a89f. The frames are unchanged again.
-// The request path then moved into nessa-gateway (#1313): the machine
-// report it lists is public to nessa-server from there, so this build is
-// not 8106b187bf6402ee. The frames are unchanged again.
-const PROTOCOL: &str = "f1318337c23960c2";
+//! The images this build makes cloud VMs from: the workspace image a
+//! channel's VMs run, and the Cloud Box image, which also carries a gateway
+//! of its own (ADR 1417): the runtime, the bootstrap helper and cloudflared
+//! that `docs/guides/headless-gateway/install-cloud-box` installs.
 const IMAGE: &str = "bsh_KC74wkwmxzdt57Y9MxwBdSJlBa75Lfjz0BvFC-6SuS4";
-pub fn worker_image() -> Option<&'static str> {
-    (crate::env::LEASE_PROTOCOL == PROTOCOL).then_some(IMAGE)
+/// The Boat image new VMs are made from.
+pub fn boat_image() -> Option<&'static str> {
+    Some(IMAGE)
+}
+
+/// The Boat image a new Cloud Box is made from: the workspace image above
+/// with `install-cloud-box` run in it at #1508's 682acb0 (runtime
+/// fingerprint ecca94b4…, cloudflared 77e26d8d…).
+const CLOUD_BOX_IMAGE: &str = "bsh_l16HvHN76Ci1eNzOYDKEef5CtvfmyPeapGIlgnodKm7";
+pub fn boat_cloud_box_image() -> Option<&'static str> {
+    Some(CLOUD_BOX_IMAGE)
+}
+
+/// The Agent37 template release new VMs are made from. A template lives in
+/// one Agent37 workspace, so this alpha's VMs are made in the workspace it
+/// was published to.
+const AGENT37_TEMPLATE: &str = "nessa-runtime@1";
+pub fn agent37_template() -> Option<&'static str> {
+    Some(AGENT37_TEMPLATE)
 }

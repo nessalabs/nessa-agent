@@ -1,4 +1,3 @@
-import type { BoatClaudeSignIn } from "../../provider-authentication/model/boat-sign-in"
 import type { AgentInstallations } from "../../onboarding"
 import { ComposerDeliveryMode } from "@nessa-ui/react/composer-queue"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
@@ -33,12 +32,12 @@ import {
   ConversationNotification,
   Transcript,
   useConversation,
+  useOwnerAsks,
+  textContent,
   toEditor,
-  linksFilesHere,
-  chosenEnvironment,
-  HERE,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
+import { PanelOwnerAsk } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
 import { useFlushOnTurn } from "../adapters/compositor-flush"
@@ -118,7 +117,6 @@ export function App({
   agentInstallations,
   onProviderSignIn,
   canSignInToProvider,
-  boatSignIn,
 }: {
   attachmentResources: AttachmentResources
   /**
@@ -140,8 +138,6 @@ export function App({
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: "claude" | "codex") => Promise<void>
   canSignInToProvider?: () => Promise<boolean>
-  /** A Claude sign-in minted for Boat VMs, for a refusal from one (ADR 501). */
-  boatSignIn?: BoatClaudeSignIn
   agentInstallations?: AgentInstallations
 }) {
   const scheme = useColorScheme()
@@ -149,6 +145,9 @@ export function App({
   const [surface, toggleSurface] = useSurface()
   const edge = useEdgeReveal()
   const chat = useConversation()
+  // Decisions agents asked: each opens its tab without being shown, and the
+  // tab carries a dot until the person answers.
+  const asks = useOwnerAsks()
   const choices = useConversationChoices(chat.gatewayAvailable, followConversationChoices)
   const selectedAgent =
     choices?.catalog.agents.find(
@@ -173,7 +172,6 @@ export function App({
     serverConversationId: chat.active.serverConversationId,
     agent: selectedAgent?.agent,
     model: selectedModel?.modelId,
-    environments: choices?.catalog.environments,
     setSelection: chat.setSelection,
   })
   const selection = chat.active.selection
@@ -204,19 +202,7 @@ export function App({
   const detailsConversation = chat.conversations.find(
     (item) => item.id === tabDetails?.id,
   )
-  const nativeHooksAgent = detailsConversation?.remote?.runtime?.agent
-  // The followed catalog is sent again whenever the switch moves, so this
-  // read changes with it and the details read again.
-  const nativeHooksNow =
-    nativeHooksAgent === "claude" || nativeHooksAgent === "codex"
-      ? choices?.catalog.nativeHooks[nativeHooksAgent]
-      : undefined
-  const readNativeHooks = React.useCallback(async () => nativeHooksNow, [nativeHooksNow])
-  const attachments = useFileAttachments(
-    chat,
-    attachmentResources,
-    choices?.catalog.defaultEnvironment,
-  )
+  const attachments = useFileAttachments(chat, attachmentResources)
   const uploads = useAttachmentUploads(chat, attachmentResources, digest)
   const folderDrop = useFolderDrop(
     attachments.captureDestination,
@@ -411,6 +397,9 @@ export function App({
     id: item.id,
     title: item.title,
     closeable: true,
+    ...(item.serverConversationId && asks.has(item.serverConversationId)
+      ? { badgeCount: 1 }
+      : {}),
     icon: (
       <RandomAvatar
         seed={item.id}
@@ -603,7 +592,6 @@ export function App({
                   onOpenPaste={openPaste}
                   onProviderSignIn={onProviderSignIn}
                   canSignInToProvider={canSignInToProvider}
-                  boatSignIn={boatSignIn}
                   onUsageLimitAutoContinue={(enabled) =>
                     chat.setUsageLimitAutoContinue(enabled)
                   }
@@ -660,7 +648,6 @@ export function App({
               rename={tabDetails.rename}
               onClose={() => setTabDetails(null)}
               onRename={(title) => chat.rename(tabDetails.id, title)}
-              readNativeHooks={readNativeHooks}
             />
           )}
           {/* Hidden rather than unmounted while the update or Messages tab is
@@ -750,13 +737,38 @@ export function App({
                 ) : null
               }
               conversation={
-                startupNotice(startup.status, startup.retry) ?? (
-                  <ConversationNotification
-                    conversation={chat.active}
-                    connection={session}
-                    gatewayAvailable={chat.gatewayAvailable}
+                <>
+                  {startupNotice(startup.status, startup.retry) ?? (
+                    <ConversationNotification
+                      conversation={chat.active}
+                      connection={session}
+                      gatewayAvailable={chat.gatewayAvailable}
+                    />
+                  )}
+                  {/* A decision an agent asked in this conversation: said
+                      after the conversation's own notice. */}
+                  <PanelOwnerAsk
+                    key={`ask:${chat.active.id}`}
+                    chat={chat.active.id}
+                    ask={
+                      chat.active.serverConversationId
+                        ? asks.get(chat.active.serverConversationId)?.ask
+                        : undefined
+                    }
+                    submit={(text) => chat.answer(textContent(text))}
+                    raiseAccess={chat.raiseAccess}
+                    access={
+                      chat.active.remote && !chat.active.remote.approvalModeChange
+                        ? chat.active.remote.approvalMode
+                        : undefined
+                    }
+                    underway={chat.active.remote?.approvalModeChange?.requestedMode}
+                    revision={chat.active.revision}
+                    working={
+                      chat.active.phase !== "idle" || !!chat.active.remote?.running
+                    }
                   />
-                )
+                </>
               }
             />
             {/* Keyed per conversation so the queue is rebuilt rather than
@@ -826,41 +838,8 @@ export function App({
                 <ComposerTray
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
-                  linksFiles={linksFilesHere(
-                    chat.active,
-                    choices?.catalog.defaultEnvironment,
-                  )}
                   onSignOut={onSignOut}
                   agentInstallations={agentInstallations}
-                  // Where a new conversation runs: offered only when the
-                  // gateway names an SSH host or a connected paired machine,
-                  // and only before it exists.
-                  environment={
-                    !chat.active.serverConversationId &&
-                    selectedAgent &&
-                    selectedModel &&
-                    choices?.catalog.environments.length
-                      ? {
-                          // Unchosen, it runs on the gateway's default device.
-                          host: chosenEnvironment(
-                            selection,
-                            choices.catalog.defaultEnvironment,
-                          ),
-                          hosts: choices.catalog.environments,
-                          onChange: (environment) =>
-                            chat.setSelection(chat.active.id, {
-                              agent: selectedAgent.agent,
-                              model: selectedModel.modelId,
-                              approvalMode: selectedApprovalMode,
-                              // This computer, chosen while another device is
-                              // the default, is named outright.
-                              environment:
-                                environment ??
-                                (choices.catalog.defaultEnvironment ? HERE : undefined),
-                            }),
-                        }
-                      : undefined
-                  }
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel
                       ? {
@@ -871,7 +850,6 @@ export function App({
                               agent: selectedAgent.agent,
                               model: selectedModel.modelId,
                               approvalMode,
-                              environment: selection?.environment,
                             }),
                         }
                       : chat.active.serverConversationId &&

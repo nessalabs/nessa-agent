@@ -31,6 +31,7 @@ import {
 import { heldFileReader } from "./held-files"
 import { stageImage } from "./stage-image"
 import { shownNote } from "./notes"
+import { sharedListFollows } from "./shared-list-follow"
 
 export { BUSY_RETRY_DELAYS_MS } from "./stage-image"
 
@@ -192,13 +193,10 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   conversations_not_configured: "conversations-not-configured",
   channel_not_found: "channel-not-found",
   agent_startup_deadline: "agent-startup-deadline",
+  agent_sign_in_required: "agent-sign-in-required",
   sandbox_unavailable: "sandbox-unavailable",
   environment_not_configured: "environment-not-configured",
   environment_unavailable: "environment-unavailable",
-  environment_version_mismatch: "environment-version-mismatch",
-  environment_platform_unsupported: "environment-platform-unsupported",
-  environment_install_failed: "environment-install-failed",
-  linked_file_unreachable: "linked-file-unreachable",
   conversation_state_unreadable: "conversation-state-unreadable",
   // Opening a restored conversation asks for its recorded version before any
   // message is taken. The source is gone, or it no longer matches, so the
@@ -292,11 +290,6 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   // The same for an SSH host: whether it answers later is the host's matter.
   environment_not_configured: "unavailable",
   environment_unavailable: "unavailable",
-  environment_version_mismatch: "unavailable",
-  environment_platform_unsupported: "unavailable",
-  environment_install_failed: "unavailable",
-  // A message's refusal; no read is ever answered with it.
-  linked_file_unreachable: "unavailable",
   attachment_capacity: "unavailable",
   attachment_cleanup_unavailable: "unavailable",
   attachment_not_found: "unavailable",
@@ -339,6 +332,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   approval_mode_uncertain: "unavailable",
   model_change_not_applied: "unavailable",
   model_change_uncertain: "unavailable",
+  agent_sign_in_required: "unavailable",
   approval_request_conflict: "unavailable",
   turn_running: "unavailable",
   // An MCP App's calls answer these, never a read; written out so the table
@@ -549,7 +543,6 @@ export function gatewayEffects(
               ...(selection
                 ? { model: selection.model, approvalMode: selection.approvalMode }
                 : {}),
-              ...(selection?.environment ? { environment: selection.environment } : {}),
             })
           } catch (error) {
             throw submissionFailure(error, agent)
@@ -575,6 +568,7 @@ export function gatewayEffects(
             updatedAtMs: row.updatedAtMs,
             running: row.running,
             archived: row.archived,
+            ...(row.ask ? { ask: row.ask } : {}),
           })),
           complete,
         }))
@@ -582,7 +576,7 @@ export function gatewayEffects(
           throw readFailure(error)
         })
     },
-    followList(archived, follower) {
+    followList: sharedListFollows((archived, follower) => {
       let stopped = false
       let token = {}
       let giveUp: AbortController | undefined
@@ -634,7 +628,7 @@ export function gatewayEffects(
         stopped = true
         giveUp?.abort()
       }
-    },
+    }),
     follow(conversationId, follower) {
       let stopped = false
       // The open whose frames apply: anything an earlier open brings is dropped.

@@ -16,7 +16,7 @@ import { channelFrom, gatewayChannelId } from "./gateway-views"
 /** What making a channel asks of the window's gateway client. */
 export interface ChannelClient {
   readonly channels: Pick<ChannelApi, "create"> &
-    Partial<Pick<ChannelApi, "setPlacement">>
+    Partial<Pick<ChannelApi, "setCoordinator">>
 }
 
 /** Every channel code, as what it means to the flow. */
@@ -31,7 +31,6 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelLimitReached]: "limit",
   [ChannelErrorCode.ChannelRequestConflict]: "conflict",
   [ChannelErrorCode.ChannelStorageUnavailable]: "unavailable",
-  [ChannelErrorCode.ChannelPlaceUnavailable]: "place-unavailable",
   [ChannelErrorCode.TemporarilyUnavailable]: "unavailable",
 }
 
@@ -52,8 +51,7 @@ export function channelGateway(options: {
           ...(draft.folder === null ? {} : { folder: draft.folder }),
           agent,
           model: draft.model.modelId,
-          coordinatorPlacement: draft.coordinatorPlacement,
-          threadPlacement: draft.threadPlacement,
+          ...(draft.coordinator ? {} : { coordinator: false }),
           approvalMode: draft.access,
           ...(draft.notes.trim() === "" ? {} : { notes: draft.notes }),
           ...(draft.resources.length === 0 ? {} : { resources: [...draft.resources] }),
@@ -66,21 +64,21 @@ export function channelGateway(options: {
         throw new ChannelCreationError("unavailable")
       }
     },
-    async setPlacement(channelId, placement, requestId) {
-      const id = gatewayChannelId(channelId)
-      if (id === undefined) throw new ChannelCreationError("forbidden")
+    async setCoordinator(channelId, on, requestId) {
+      // The default channel has a coordinator too, named by its own id here.
+      const id = gatewayChannelId(channelId) ?? "default"
       try {
         const { channels } = await options.connected()
-        if (!channels.setPlacement) throw new ChannelCreationError("unavailable")
+        if (!channels.setCoordinator) throw new ChannelCreationError("unavailable")
         return channelFrom(
-          await channels.setPlacement({ requestId, channelId: id, ...placement }),
+          await channels.setCoordinator({ requestId, channelId: id, on }),
         )
       } catch (error) {
         if (error instanceof ChannelCreationError) throw error
         const code = channelRefusal(error)
         if (code !== undefined) throw new ChannelCreationError(failures[code])
         console.error(
-          "Changing a channel's run location got no answer the window knows",
+          "Switching a channel's coordinator got no answer the window knows",
           error,
         )
         throw new ChannelCreationError("unavailable")

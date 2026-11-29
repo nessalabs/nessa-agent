@@ -105,6 +105,54 @@ describe("opening a channel from the sidebar", () => {
     expect(opened.drafts.replacement.channelId).toBe("empty")
   })
 
+  it("goes to the coordinator's chat not yet begun where it already is, in another pane", () => {
+    const base = loaded()
+    const state = {
+      ...base,
+      channels: base.channels.map((channel) =>
+        channel.id === "empty"
+          ? { ...channel, coordinatorConversationId: "main" }
+          : channel,
+      ),
+    }
+    const begun = openChannel(state, { channelId: "empty", draftId: "unused" })
+    expect(shown(begun)).toEqual(["main"])
+    // Another chat opens beside it and takes the focus; the coordinator's is
+    // asked for again, and it is the one focused.
+    const away = openBeside(begun, { sessionId: "d", room: roomyGrid })
+    expect(shownBy(focusedPane(away.panes!))).toBe("d")
+    const back = openChannel(away, { channelId: "empty", draftId: "unused" })
+    expect(shownBy(focusedPane(back.panes!))).toBe("main")
+    expect(shown(back)).toEqual(shown(away))
+    expect(back.drafts.main).toBe(away.drafts.main)
+  })
+
+  it("with its coordinator off, opens its newest other chat, or a new one, never the coordinator's", () => {
+    const base = loaded()
+    const off = (coordinatorConversationId: string, id: string) => ({
+      ...base,
+      channels: base.channels.map((channel) =>
+        channel.id === id
+          ? { ...channel, coordinatorConversationId, coordinatorOn: false }
+          : channel,
+      ),
+    })
+    // The coordinator is the newest chat: the next newest opens.
+    const newer = openChannel(off("d", "gateway"), {
+      channelId: "gateway",
+      draftId: "fresh",
+    })
+    expect(shown(newer)).not.toContain("d")
+    expect(shown(newer)).toHaveLength(1)
+    // The coordinator is the channel's only chat: a new one opens.
+    const only = openChannel(off("replacement", "empty"), {
+      channelId: "empty",
+      draftId: "fresh",
+    })
+    expect(shown(only)).toEqual(["fresh"])
+    expect(only.drafts.fresh.channelId).toBe("empty")
+  })
+
   it("opens its newest session in place, and discloses it", () => {
     const state = openChannel(loaded(), { channelId: "gateway" })
     expect(shown(state)).toEqual(["d"])
@@ -330,7 +378,7 @@ describe("a widget over the panes: the window place", () => {
     expect(last.content).toEqual({ widget: run })
   })
 
-  it("gives way to the overview on ⌘0, and the overview to it", () => {
+  it("gives way to the overview on ⇧⌘A, and the overview to it", () => {
     const agents = showContent(over(loaded()), { content: "agents" })
     expect(agents.content).toBe("agents")
     expect(over(agents).content).toEqual({ widget: run })

@@ -51,12 +51,11 @@ const oldReads: [string, Outcome<ReadValue>][] = [
 ]
 
 describe("cancel supersedes only a quiet pairing poll", () => {
-  it("L29: captures the held invitation once while other actions stay held", () => {
+  it("L29: captures the held invitation once; a quiet poll holds no action", () => {
     const polling = reduce(opened(), { type: "poll" })
     expect(polling.pending).toMatchObject({ kind: "read", poll: true })
     expect(canCancel(polling)).toBe(true)
-    expect(canReplace(polling)).toBe(false)
-    expect(reduce(polling, { type: "refresh" })).toBe(polling)
+    expect(canReplace(polling)).toBe(true)
     const cancelling = reduce(polling, { type: "cancel", invitationId })
     expect(cancelling.pending).toEqual({
       kind: "cancel",

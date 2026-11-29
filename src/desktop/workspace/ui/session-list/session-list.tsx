@@ -2,13 +2,12 @@ import { memo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { SearchField } from "@nessa-ui/react/search-field"
-import { SwipeRow, SwipeRowGroup, type SwipeRowAction } from "@nessa-ui/react/swipe-row"
 import { useRunningFirstPreference } from "../../../adapters/window-preferences"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   archiveSession,
-  deleteSession,
   newSession,
+  openChannel,
   searchList,
   openSession,
 } from "../../adapters/store/commands"
@@ -24,6 +23,7 @@ import {
 import {
   sameListGroups,
   selectChannel,
+  selectChannelShells,
   selectFocusedSessionId,
   selectListGroups,
   selectSession,
@@ -41,9 +41,10 @@ import { StatusGlyph } from "../chrome/status-glyph"
 import { ColumnHeader } from "../../../ui/column-header"
 import { IconButton } from "../../../ui/icon-button"
 import { ListRow } from "../../../ui/list-row"
-import { SessionMenuItems, useOpenFromRow } from "../session-actions"
+import { SessionMenuItems, useBesideKey, useOpenFromRow } from "../session-actions"
 import { useWorkspaceFrame } from "../workspace-frame"
 import "./session-list.css"
+import { TerminalRows } from "../terminals/terminal-rows"
 import "../../../ui/pill-ink.css"
 import {
   ContextMenu,
@@ -59,7 +60,7 @@ import { useSessionRowActions, type SessionRowActions } from "../session-row-act
 
 /**
  * The middle column: what the sidebar chose — a channel's sessions, or every
- * session in one state — its pinned ones first, then grouped "Needs you",
+ * session in one state — its coordinator first, then its pinned ones, then grouped "Needs you",
  * "Running", "Earlier", with a search over them. A row in Needs you is a row
  * like any other: what it asks is answered in its chat. Arrow keys walk the
  * list and open as they go, like Mail's message list. A new session appears here with its first message.
@@ -80,14 +81,23 @@ export const SessionList = memo(function SessionList() {
     (state) => selectListGroups(state, query, runningFirst === "on"),
     sameListGroups,
   )
+  const hasTerminals = useWorkspaceSelector(
+    (state) => !query && selectChannelShells(state, view.channelId).length > 0,
+  )
   const listRef = useRef<HTMLDivElement>(null)
-  useRowFocusKept(listRef, "[data-session-row]")
+  // The coordinator's row not yet begun is one of the rows: focus goes to it
+  // when the last session beside it leaves.
+  useRowFocusKept(listRef, "[data-session-row], [data-coordinator-start]")
   const title = channel?.name ?? ""
   const ordered = groups.flatMap((group) => group.ids)
+  // A coordinator not yet begun is a row of its own: the list is not empty,
+  // and the keys walk it with the sessions, first.
+  const start = groups.find((group) => group.start !== undefined)?.start
+  const walked = start === undefined ? ordered : [start, ...ordered]
   // One row takes Tab: the open one, or the first when none here is open.
   // The frame after the boxes, so the fold does not render this list.
   const focusedId = usePaintedWithPanes(selectFocusedSessionId, listPaintFrame)
-  const tabStop = focusedId && ordered.includes(focusedId) ? focusedId : ordered[0]
+  const tabStop = focusedId && walked.includes(focusedId) ? focusedId : walked[0]
 
   // ↑ and ↓ walk the list, Home and End go to its ends, each opening as it
   // goes; the context-menu key opens the focused row's menu.
@@ -96,25 +106,29 @@ export const SessionList = memo(function SessionList() {
     // anyway: only keys pressed on a row walk the list.
     if (!event.currentTarget.contains(event.target as Node)) return
     if (event.defaultPrevented) return
-    if (!(event.target instanceof Element) || !event.target.closest("[data-session-row]"))
+    if (
+      !(event.target instanceof Element) ||
+      !event.target.closest("[data-session-row], [data-coordinator-start]")
+    )
       return
     if (contextMenuFromKey(event)) return
     const walk: Record<string, (at: number) => number> = {
       ArrowDown: (at) => at + 1,
       ArrowUp: (at) => at - 1,
       Home: () => 0,
-      End: () => ordered.length - 1,
+      End: () => walked.length - 1,
     }
     if (!Object.hasOwn(walk, event.key)) return
     event.preventDefault()
     const focused = selectFocusedSessionId(store.getState())
-    const at = ordered.findIndex((id) => id === focused)
-    const next = ordered[Math.min(Math.max(walk[event.key](at), 0), ordered.length - 1)]
+    const at = walked.findIndex((id) => id === focused)
+    const next = walked[Math.min(Math.max(walk[event.key](at), 0), walked.length - 1)]
     if (!next) return
-    dispatch(openSession({ sessionId: next }))
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-session-row="${CSS.escape(next)}"]`)
-      ?.focus()
+    const row = next === start ? "data-coordinator-start" : "data-session-row"
+    if (next !== start) dispatch(openSession({ sessionId: next }))
+    else if (view.channelId !== undefined)
+      dispatch(openChannel({ channelId: view.channelId }))
+    listRef.current?.querySelector<HTMLElement>(`[${row}="${CSS.escape(next)}"]`)?.focus()
   }
 
   const shortcut = frame.shortcut("search")
@@ -158,56 +172,65 @@ export const SessionList = memo(function SessionList() {
             }}
           />
         </ColumnHeader>
-        {/* One row's swipe actions open at a time; a scroll that moves it closes it. */}
-        <SwipeRowGroup asChild data-slot="workspace-swipe">
-          <div
-            className="workspace-list-scroll"
-            ref={listRef}
-            role="group"
-            aria-label="Sessions"
-            onKeyDown={onKeyDown}
-          >
-            {ordered.length === 0 ? (
-              <EmptyState
-                className="workspace-list-empty desktop-pill-ink"
-                variant="compact"
-                // The composer beside the list already starts one.
-                title={query ? "No sessions match" : "No sessions yet"}
-              />
-            ) : null}
-            {/* Each group is a listbox of its sessions. */}
-            {groups.map((group, index) => (
-              <div
-                key={group.id}
-                role="listbox"
-                data-list-group={group.id}
-                aria-label={`${group.label} ${group.ids.length}`}
-              >
-                {/* The kit caption is a heading. Hidden here, so the group
+        <div
+          className="workspace-list-scroll"
+          ref={listRef}
+          role="group"
+          aria-label="Sessions"
+          onKeyDown={onKeyDown}
+        >
+          {walked.length === 0 && !hasTerminals ? (
+            <EmptyState
+              className="workspace-list-empty desktop-pill-ink"
+              variant="compact"
+              // The composer beside the list already starts one.
+              title={query ? "No sessions match" : "No sessions yet"}
+            />
+          ) : null}
+          {/* Each group is a listbox of its sessions. */}
+          {groups.map((group, index) => (
+            <div
+              key={group.id}
+              role="listbox"
+              data-list-group={group.id}
+              aria-label={
+                group.start === undefined
+                  ? `${group.label} ${group.ids.length}`
+                  : group.label
+              }
+            >
+              {/* The kit caption is a heading. Hidden here, so the group
                   exposes its rows; its name keeps the count the heading
                   would have said. */}
-                <GroupHeader
-                  aria-hidden="true"
-                  className="workspace-group-label"
-                  data-first={index === 0 || undefined}
-                  level={3}
-                  size="dense"
-                  tone="quiet"
-                  label={group.label}
-                  count={group.ids.length}
+              <GroupHeader
+                aria-hidden="true"
+                className="workspace-group-label"
+                data-first={index === 0 || undefined}
+                level={3}
+                size="dense"
+                tone="quiet"
+                label={group.label}
+                count={group.start === undefined ? group.ids.length : undefined}
+              />
+              {group.start !== undefined && view.channelId !== undefined ? (
+                <CoordinatorStart
+                  channelId={view.channelId}
+                  conversationId={group.start}
+                  tabStop={tabStop === group.start}
                 />
-                {group.ids.map((sessionId) => (
-                  <SessionRow
-                    key={sessionId}
-                    sessionId={sessionId}
-                    tabStop={sessionId === tabStop}
-                    summarized={group.id === "needs-you"}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        </SwipeRowGroup>
+              ) : null}
+              {group.ids.map((sessionId) => (
+                <SessionRow
+                  key={sessionId}
+                  sessionId={sessionId}
+                  tabStop={sessionId === tabStop}
+                  summarized={group.id === "needs-you" || group.id === "coordinator"}
+                />
+              ))}
+            </div>
+          ))}
+          {query ? null : <TerminalRows channelId={view.channelId} />}
+        </div>
       </div>
     </section>
   )
@@ -223,7 +246,8 @@ const SessionRow = memo(function SessionRow({
   tabStop: boolean
   /**
    * Whether the row says what was said last, under its title: only where the
-   * person is asked for something (Needs you). Every other row is one line,
+   * person is asked for something (Needs you), and for the channel's
+   * coordinator, whose last word is its one-line status. Every other row is one line,
    * title and time, so a column holds many sessions at a glance.
    */
   summarized: boolean
@@ -241,82 +265,67 @@ const SessionRow = memo(function SessionRow({
   )
   const actions = useOpenFromRow()
   const row = useSessionRowActions(sessionId)
-  const dispatch = useWorkspaceDispatch()
-  const begun = session !== undefined && knownToSource(session)
   // The row's "More" menu: while it is open its buttons stay, as on hover.
   const [more, setMore] = useState(false)
   if (!session) return null
   return (
     <ContextMenu onOpenChange={row.onMenuOpen}>
-      {/* A two-finger swipe left uncovers Archive and Delete, as Mail's rows
-          do. The pointer's drag stays the drag to a pane, and right-click
-          stays the row's menu, which holds the same two. */}
-      <SwipeRow
-        value={session.id}
-        name={session.title}
-        data-slot="workspace-swipe-row"
-        actions={begun && !row.renaming ? swipeActions : noSwipe}
-        mouseDrag={false}
-        openOnContextMenu={false}
-        onAction={(id) => {
-          const change = { sessionId: session.id, initiator: "person" } as const
-          void dispatch(id === "delete" ? deleteSession(change) : archiveSession(change))
-        }}
-      >
-        {/* Not while renaming: right-click in the field is its own editing menu. */}
-        <ContextMenuTrigger asChild disabled={row.renaming}>
-          <ListRow
-            ref={row.ref}
-            role="option"
-            tabIndex={tabStop ? 0 : -1}
-            aria-selected={selected}
-            data-session-row={session.id}
-            className="workspace-session"
-            selected={selected}
-            unread={session.unread}
-            data-open={open || undefined}
-            data-renaming={row.renaming || undefined}
-            data-actions={more || undefined}
-            // Carried by the pointer to a pane (`split-panes/adapters/dom/drag.ts`).
-            data-drag-item={paneItemKey(sessionItem(session.id))}
-            onClick={(event) => {
-              if (!row.renaming) actions.activate(event, session.id)
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || row.renaming) return
-              event.preventDefault()
-              actions.activate(event, session.id)
-            }}
-            leading={<AgentTile model={session.model} size={22} />}
-            marker={session.unread ? <StatusGlyph status="unread" flush /> : null}
-            title={row.title(session.title)}
-            trailing={
-              <>
-                <SessionTime at={session.updatedAt} />
-                {row.renaming ? null : (
-                  <SessionRowButtons
-                    sessionId={session.id}
-                    title={session.title}
-                    more={more}
-                    onMore={(next) => {
-                      setMore(next)
-                      row.onMenuOpen(next)
-                    }}
-                    items={row.items}
-                    onCloseAutoFocus={row.onCloseAutoFocus}
-                  />
-                )}
-              </>
-            }
-            // A short first message is the title too; it is said once.
-            description={
-              !summarized || sameWords(session.title, session.preview)
-                ? null
-                : session.preview
-            }
-          />
-        </ContextMenuTrigger>
-      </SwipeRow>
+      {/* Archive and More show under the pointer; right-click opens the row's
+          menu, which holds Archive and Delete too. A sideways swipe over a
+          row does nothing. */}
+      {/* Not while renaming: right-click in the field is its own editing menu. */}
+      <ContextMenuTrigger asChild disabled={row.renaming}>
+        <ListRow
+          ref={row.ref}
+          role="option"
+          tabIndex={tabStop ? 0 : -1}
+          aria-selected={selected}
+          data-session-row={session.id}
+          className="workspace-session"
+          selected={selected}
+          unread={session.unread}
+          data-open={open || undefined}
+          data-renaming={row.renaming || undefined}
+          data-actions={more || undefined}
+          // Carried by the pointer to a pane (`split-panes/adapters/dom/drag.ts`).
+          data-drag-item={paneItemKey(sessionItem(session.id))}
+          onClick={(event) => {
+            if (!row.renaming) actions.activate(event, session.id)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || row.renaming) return
+            event.preventDefault()
+            actions.activate(event, session.id)
+          }}
+          leading={<AgentTile model={session.model} size={22} />}
+          marker={session.unread ? <StatusGlyph status="unread" flush /> : null}
+          title={row.title(session.title)}
+          trailing={
+            <>
+              <SessionTime at={session.updatedAt} />
+              {row.renaming ? null : (
+                <SessionRowButtons
+                  sessionId={session.id}
+                  title={session.title}
+                  more={more}
+                  onMore={(next) => {
+                    setMore(next)
+                    row.onMenuOpen(next)
+                  }}
+                  items={row.items}
+                  onCloseAutoFocus={row.onCloseAutoFocus}
+                />
+              )}
+            </>
+          }
+          // A short first message is the title too; it is said once.
+          description={
+            !summarized || sameWords(session.title, session.preview)
+              ? null
+              : session.preview
+          }
+        />
+      </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={row.onCloseAutoFocus}>
         <SessionMenuItems sessionId={session.id} {...row.items} />
       </ContextMenuContent>
@@ -325,19 +334,53 @@ const SessionRow = memo(function SessionRow({
 })
 
 /**
- * What a swipe uncovers, primary first: a full swipe archives. Delete is
- * destructive, so it never commits from a swipe and asks once more in place.
+ * The channel's coordinator before its chat has begun, where its row will
+ * be: always at the top, so the channel has one place to say what it needs.
+ * Opening it opens that chat's first message; the row becomes the chat's own
+ * with what is said there.
  */
-const swipeActions: readonly SwipeRowAction[] = [
-  { id: "archive", label: "Archive", icon: <DesktopIcon name="archive" /> },
-  {
-    id: "delete",
-    label: "Delete",
-    icon: <DesktopIcon name="delete" />,
-    tone: "destructive",
-  },
-]
-const noSwipe: readonly SwipeRowAction[] = []
+function CoordinatorStart({
+  channelId,
+  conversationId,
+  tabStop,
+}: {
+  channelId: string
+  conversationId: string
+  /** Whether the row is the list's one Tab stop. */
+  tabStop: boolean
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const model = useWorkspaceSelector(
+    (state) => selectChannel(state, channelId)?.defaults?.model,
+  )
+  const selected = usePaintedWithPanes(
+    (state) => selectFocusedSessionId(state) === conversationId,
+    listPaintFrame,
+  )
+  const besideKey = useBesideKey()
+  // ⌘ with it opens beside, as it does on every other row.
+  const open = (event: { metaKey: boolean; ctrlKey: boolean }) =>
+    dispatch(openChannel({ channelId, beside: besideKey.asks(event) }))
+  return (
+    <ListRow
+      role="option"
+      tabIndex={tabStop ? 0 : -1}
+      aria-selected={selected}
+      data-coordinator-start={conversationId}
+      className="workspace-session"
+      selected={selected}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return
+        event.preventDefault()
+        open(event)
+      }}
+      leading={model ? <AgentTile model={model} size={22} /> : undefined}
+      title="Coordinator"
+      description="Starts with your first message."
+    />
+  )
+}
 
 /**
  * What a row shows under the pointer, in its time's place: Archive, and "More",

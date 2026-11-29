@@ -1,17 +1,24 @@
 //! Native Rust enrollment/recovery, with one physically retained client KSF worker.
+#[cfg(feature = "test-support")]
+use crate::retained::joined_status::{JoinedEpisode, JoinedStatusFixture};
 use nessa_auth::{
     adapters::pairing::{
         ClientAttempt, CryptoRng, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
         PairingCryptoError, RngCore,
     },
-    application::pairing::{ClientPendingStore, PairingWorkerFault, PrivateStateError},
-    domain::pairing::{AttemptId, ConsentClass, DisclosedConsent, PublicIntent},
+    application::pairing::{
+        ClientPendingStore, PairingWorkerFault, PendingEnrollment, PrivateStateError,
+    },
+    domain::{
+        pairing::{AttemptId, ConsentClass, DisclosedConsent, PublicIntent},
+        CredentialId,
+    },
 };
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     socket::{
         begin_enrollment_phase, check_deadline, worker_fault, DeadlineError, DeadlineStream,
-        NativeDeadline, NativeWakeReport, WakeEndpoint, WakeEndpoints,
+        NativeDeadline, NativeSocket, NativeWakeReport, WakeEndpoint, WakeEndpoints,
     },
     wire::{self, NativePairingReply, NativePairingRequest, NativePairingStatus, NativeWireError},
     EnrollmentChannel, NativeFrameError,
@@ -299,51 +306,136 @@ impl NativeEnrollmentClient {
                         .ok_or(NativeClientError::NoPending)?
                         .into_enrollment(),
                 };
-                let (key, pin, public) = saved.into_parts();
-                let identity = NativeIdentity::restore(key).map_err(NativeClientError::Crypto)?;
-                stream.blocking().map_err(physical_error)?;
-                let channel =
-                    NativeTransport::connect(stream, &identity, GatewayTrust::Pinned(pin))
-                        .map_err(NativeClientError::Handshake)?;
-                let mut channel = EnrollmentChannel::new(channel);
-                begin_enrollment_phase(&deadline).map_err(physical_error)?;
-                send(&mut channel, NativePairingRequest::Status(public))?;
-                let status = receive_status(&mut channel, public, received.as_ref())?;
-                check_deadline(&deadline).map_err(physical_error)?;
-                match &status {
-                    NativePairingStatus::Active {
-                        credential,
-                        receiver,
-                        tunnel_secret,
-                        ..
-                    } => {
-                        pending
-                            .save_credential(credential, receiver, public)
-                            .map_err(NativeClientError::Storage)?;
-                        pending
-                            .save_tunnel_secret(tunnel_secret.expose())
-                            .map_err(NativeClientError::Storage)?;
-                    }
-                    // Authenticated end of this enrollment: the record goes, and
-                    // the returned status is the trusted end signal (row A14).
-                    // This device's attempt is no longer pending (failed or
-                    // superseded): it can never claim, so the person enters a code
-                    // again and enroll reserves a new attempt (row A16).
-                    NativePairingStatus::Terminal { .. }
-                    | NativePairingStatus::Unclaimed { .. } => pending
-                        .end_enrollment(public)
-                        .map_err(NativeClientError::Storage)?,
-                    NativePairingStatus::Pending(_)
-                    | NativePairingStatus::Claimed(_)
-                    | NativePairingStatus::Approved(_)
-                    | NativePairingStatus::Staging(_) => {}
-                }
-                Ok(status)
+                status_exchange(stream, &deadline, pending, saved, received.as_ref())
             })();
             Ok(complete(result))
         })
         .await
     }
+
+    #[cfg(feature = "test-support")]
+    pub(crate) async fn status_joined_completed<T: Send + 'static>(
+        &self,
+        route: crate::retained::joined_status::JoinedStatusRoute,
+        stop: Arc<crate::retained::ReadStop>,
+        expires_ms: u64,
+        received: Option<DisclosedConsent>,
+        begin: impl FnOnce() + Send + 'static,
+        complete: impl FnOnce(Result<NativePairingStatus, NativeClientError>) -> T + Send + 'static,
+    ) -> Result<T, NativeClientError> {
+        self.status_joined_then(
+            JoinedStatusFixture {
+                route,
+                stop,
+                expires_ms,
+                continuation: None,
+            },
+            received,
+            begin,
+            move |result, _, _, _| complete(result),
+        )
+        .await
+    }
+
+    #[cfg(feature = "test-support")]
+    pub(crate) async fn status_joined_then<T: Send + 'static>(
+        &self,
+        fixture: JoinedStatusFixture,
+        received: Option<DisclosedConsent>,
+        begin: impl FnOnce() + Send + 'static,
+        complete: impl FnOnce(
+                Result<NativePairingStatus, NativeClientError>,
+                &dyn ClientPendingStore,
+                JoinedEpisode,
+                &tokio::runtime::Handle,
+            ) -> T
+            + Send
+            + 'static,
+    ) -> Result<T, NativeClientError> {
+        let JoinedStatusFixture {
+            route,
+            stop,
+            expires_ms,
+            continuation,
+        } = fixture;
+        let wake = WakeEndpoint::new(route.address());
+        let episode = JoinedEpisode::new(self.clock.clone(), stop, expires_ms);
+        let reactor = tokio::runtime::Handle::current();
+        let mut endpoints = vec![wake.clone()];
+        endpoints.extend(continuation);
+        self.dispatch_owned(endpoints, move |pending| {
+            begin();
+            let result = (|| {
+                if pending
+                    .load_pending()
+                    .map_err(NativeClientError::Storage)?
+                    .is_some()
+                {
+                    return Err(NativeClientError::PendingExists);
+                }
+                let saved = pending
+                    .load_credential()
+                    .map_err(NativeClientError::Storage)?
+                    .ok_or(NativeClientError::NoPending)?
+                    .into_enrollment();
+                // This route is selected from the exact issued pin, not a
+                // suggestion from the relay or another saved connection.
+                if saved.gateway_pin() != route.pin() {
+                    return Err(NativeClientError::Phase);
+                }
+                let (stream, deadline, _) = route
+                    .join(&episode, wake, &reactor)
+                    .map_err(|error| NativeClientError::Io(error.kind()))?;
+                status_exchange(stream, &deadline, pending, saved, received.as_ref())
+            })();
+            Ok(complete(result, pending, episode, &reactor))
+        })
+        .await
+    }
+
+    /// Open discovery on the pinned session. Sends `openDiscovery` and nothing
+    /// else of the enrollment exchange: no code, no new credential, no phase change.
+    pub async fn open_discovery<T: Send + 'static>(
+        &self,
+        stream: TcpStream,
+        expected: PublicIntent,
+        credential: CredentialId,
+        exchange: impl FnOnce(&mut EnrollmentChannel<DeadlineStream>) -> Result<T, NativeClientError>
+            + Send
+            + 'static,
+    ) -> Result<T, NativeClientError> {
+        let endpoint = client_endpoint(&stream)?;
+        let (stream, deadline) = DeadlineStream::new(stream, self.clock.clone(), endpoint.clone())
+            .map_err(physical_error)?;
+        self.dispatch_owned(vec![endpoint], move |pending| {
+            let saved = pending
+                .load_credential()
+                .map_err(NativeClientError::Storage)?
+                .ok_or(NativeClientError::NoPending)?;
+            if saved.intent() != expected || saved.credential() != &credential {
+                return Err(NativeClientError::Storage(PrivateStateError::Conflict));
+            }
+            let (key, pin, _) = saved.into_enrollment().into_parts();
+            let identity = NativeIdentity::restore(key).map_err(NativeClientError::Crypto)?;
+            stream.blocking().map_err(physical_error)?;
+            let channel = NativeTransport::connect(stream, &identity, GatewayTrust::Pinned(pin))
+                .map_err(NativeClientError::Handshake)?;
+            let mut channel = EnrollmentChannel::new(channel);
+            begin_enrollment_phase(&deadline).map_err(physical_error)?;
+            send(
+                &mut channel,
+                NativePairingRequest::OpenDiscovery {
+                    public: expected,
+                    credential,
+                },
+            )?;
+            let result = exchange(&mut channel)?;
+            check_deadline(&deadline).map_err(physical_error)?;
+            Ok(result)
+        })
+        .await
+    }
+
     pub(super) async fn dispatch_owned<T: Send + 'static>(
         &self,
         endpoints: Vec<Arc<WakeEndpoint>>,
@@ -436,6 +528,53 @@ struct Expected {
     class: ConsentClass,
     original: Option<PublicIntent>,
 }
+fn status_exchange<S: NativeSocket>(
+    stream: DeadlineStream<S>,
+    deadline: &NativeDeadline,
+    pending: &dyn ClientPendingStore,
+    saved: PendingEnrollment,
+    received: Option<&DisclosedConsent>,
+) -> Result<NativePairingStatus, NativeClientError> {
+    let (key, pin, public) = saved.into_parts();
+    let identity = NativeIdentity::restore(key).map_err(NativeClientError::Crypto)?;
+    stream.blocking().map_err(physical_error)?;
+    let channel = NativeTransport::connect(stream, &identity, GatewayTrust::Pinned(pin))
+        .map_err(NativeClientError::Handshake)?;
+    let mut channel = EnrollmentChannel::new(channel);
+    begin_enrollment_phase(deadline).map_err(physical_error)?;
+    send(&mut channel, NativePairingRequest::Status(public))?;
+    let status = receive_status(&mut channel, public, received)?;
+    check_deadline(deadline).map_err(physical_error)?;
+    match &status {
+        NativePairingStatus::Active {
+            credential,
+            receiver,
+            tunnel_secret,
+            ..
+        } => {
+            pending
+                .save_credential(credential, receiver, public)
+                .map_err(NativeClientError::Storage)?;
+            pending
+                .save_tunnel_secret(tunnel_secret.expose())
+                .map_err(NativeClientError::Storage)?;
+        }
+        // Authenticated end of this enrollment: the record goes, and
+        // the returned status is the trusted end signal (row A14).
+        // This device's attempt is no longer pending (failed or
+        // superseded): it can never claim, so the person enters a code
+        // again and enroll reserves a new attempt (row A16).
+        NativePairingStatus::Terminal { .. } | NativePairingStatus::Unclaimed { .. } => pending
+            .end_enrollment(public)
+            .map_err(NativeClientError::Storage)?,
+        NativePairingStatus::Pending(_)
+        | NativePairingStatus::Claimed(_)
+        | NativePairingStatus::Approved(_)
+        | NativePairingStatus::Staging(_) => {}
+    }
+    Ok(status)
+}
+
 fn complete_enrollment<R: RngCore + CryptoRng>(
     channel: &mut EnrollmentChannel<DeadlineStream>,
     deadline: &NativeDeadline,

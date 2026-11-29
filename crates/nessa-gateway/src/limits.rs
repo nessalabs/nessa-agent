@@ -6,33 +6,29 @@
 //! schema publishes. `docs/limits.md` is that catalogue rendered, and the
 //! test beside this module refuses a copy that has drifted.
 use crate::conversation::application::{
-    ArtifactBudget, ARTIFACT_READ_RESUMES, FETCH_BUSY_BACKOFF, FETCH_CALL_WAIT, FETCH_READS,
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
-    PUBLISH_CALL_WAIT,
 };
 use crate::conversation::application::{MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS};
-use crate::conversation::domain::{CommandHosts, ToolRules};
+use crate::conversation::domain::ToolRules;
 use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{OperationalLimits, SessionSettings, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 use nessa_attachments::application::{AttachmentLimits, HeldReads};
+use nessa_attachments::domain::Attachment;
+use nessa_peer_gateways::application::DISCOVERY_WINDOW;
 use nessa_peer_gateways::infrastructure::{
     AUDIT_QUEUE, POLL_BACKOFF_CAP, POLL_INTERVAL, PREEMPT, READS_AT_ONCE, READ_BUDGET,
     WITHDRAWN_PER_READ,
 };
-use nessa_protocol::lease::{
-    COMMAND_STOP_WAIT, MAX_ARTIFACTS_IN_FLIGHT, MAX_ARTIFACT_BYTES, MAX_ARTIFACT_READS_IN_FLIGHT,
-    MAX_DATA_BYTES, MAX_FETCHES_IN_FLIGHT, MAX_OPEN_PUBLISHERS,
-};
 use nessa_protocol::product::generated::{
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
+    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE,
+    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactRecord, NoteRecord, NoteText};
-use nessa_sdk::domain::agent_execution::leases::{CommandOutput, CommandWork, Lease};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -224,6 +220,18 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a list subscription past this on one socket is refused",
         },
         Limit {
+            id: "socket.grant_subscriptions",
+            tier: "fixed",
+            owner: "protocol/product/v1.json x-subscriptionLimits.grantTargets",
+            meaning: "a grant subscription past this on one socket is refused, and it does not take a conversation subscription slot",
+        },
+        Limit {
+            id: "grant.log_retained",
+            tier: "fixed",
+            owner: "GRANT_LOG_RETAINED in crates/nessa-conversation/src/application/share_grants.rs",
+            meaning: "grant-log records kept for one receiver; a resume older than the oldest of them takes a full snapshot",
+        },
+        Limit {
             id: "conversation.share_grants",
             tier: "fixed",
             owner: "MAX_SHARE_GRANTS_PER_CONVERSATION in crates/nessa-conversation/src/application/share_grants.rs, the schema's ConversationSharesResult x-maxGrants",
@@ -296,18 +304,6 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the longest tool policy pattern, in UTF-8 bytes; a conversation.share with a longer one is refused invalid_request",
         },
         Limit {
-            id: "conversation.tool_policy_command_hosts",
-            tier: "fixed",
-            owner: "CommandHosts::MAX_HOSTS in crates/nessa-conversation/src/domain/value_objects/share_access.rs, the schema's ConversationToolPolicy",
-            meaning: "the hosts a drive grant's policy names for its turns' commands, apart from its allow and deny patterns; a conversation.share with more is refused invalid_request, and a grant naming none runs commands nowhere",
-        },
-        Limit {
-            id: "conversation.tool_policy_command_host_bytes",
-            tier: "fixed",
-            owner: "CommandHosts::MAX_HOST_BYTES in crates/nessa-conversation/src/domain/value_objects/share_access.rs, the schema's ConversationToolPolicy",
-            meaning: "the longest command host a drive grant's policy names, in bytes, the longest SSH destination config.json accepts; a conversation.share with a longer one is refused invalid_request",
-        },
-        Limit {
             id: "record.read_work_budget",
             tier: "configured",
             owner: "config.json limits.readWorkBudgetMs",
@@ -316,50 +312,14 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.max_file_bytes",
             tier: "fixed",
-            owner: "nessa_protocol::lease MAX_ARTIFACT_BYTES",
-            meaning: "a host refuses to publish a larger file, and the gateway to keep one",
-        },
-        Limit {
-            id: "artifact.host_in_flight",
-            tier: "fixed",
-            owner: "nessa_protocol::lease MAX_ARTIFACTS_IN_FLIGHT",
-            meaning: "a publish past this many unanswered under one lease is answered busy",
-        },
-        Limit {
-            id: "artifact.paired_reads_in_flight",
-            tier: "fixed",
-            owner: "nessa_protocol::lease MAX_ARTIFACT_READS_IN_FLIGHT",
-            meaning: "the reads of one published file an environment holds over a paired connection until each answer is handed to its writer; one more is refused busy",
-        },
-        Limit {
-            id: "artifact.host_open_publishers",
-            tier: "fixed",
-            owner: "nessa_protocol::lease MAX_OPEN_PUBLISHERS",
-            meaning: "a publisher connecting while this many are open waits to be accepted",
-        },
-        Limit {
-            id: "artifact.environment_files",
-            tier: "fixed",
-            owner: "conversation ArtifactBudget::LEASE.files",
-            meaning: "a file one lease publishes past this many kept is refused unread",
-        },
-        Limit {
-            id: "artifact.environment_bytes",
-            tier: "fixed",
-            owner: "conversation ArtifactBudget::LEASE.bytes",
-            meaning: "a file that would take one lease's total kept bytes past this is refused unread",
+            owner: "attachments Attachment::MAX_BYTES",
+            meaning: "the gateway refuses to keep a larger file",
         },
         Limit {
             id: "artifact.conversation_records",
             tier: "fixed",
             owner: "nessa-sdk ArtifactRecord::MAX_PER_CONVERSATION",
             meaning: "a file published once a conversation records this many is refused unread",
-        },
-        Limit {
-            id: "artifact.read_resumes",
-            tier: "fixed",
-            owner: "conversation ARTIFACT_READ_RESUMES",
-            meaning: "a published file's read, or a fetched file's write, whose channel fails more often than this is refused channelUnavailable; each resumes from the offset acknowledged",
         },
         Limit {
             id: "artifact.read_range_bytes",
@@ -398,42 +358,6 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a published file not read and checked by then is refused, and nothing held",
         },
         Limit {
-            id: "artifact.publish_call_wait",
-            tier: "fixed",
-            owner: "conversation PUBLISH_CALL_WAIT",
-            meaning: "an artifacts_publish call whose file is not kept this long after it asked answers timed_out; counted from the ask, so it covers staging and any wait behind files already offered under the lease as well as the read; a timed_out file may still be kept, named for the call's person",
-        },
-        Limit {
-            id: "artifact.fetch_bytes",
-            tier: "fixed",
-            owner: "conversation ArtifactBudget::LEASE.fetch_bytes",
-            meaning: "an artifacts_fetch that would take one lease's fetched bytes past this is refused budget_exceeded before the environment is asked; a fetch's size is given back when its answer says it placed nothing, or when no answer came and every byte was never said delivered",
-        },
-        Limit {
-            id: "artifact.fetch_call_wait",
-            tier: "fixed",
-            owner: "conversation FETCH_CALL_WAIT",
-            meaning: "an artifacts_fetch call not answered this long after it asked answers timed_out; stopped before every byte was written, the environment places nothing, and after, it may still place the file",
-        },
-        Limit {
-            id: "server.fetch_reads",
-            tier: "fixed",
-            owner: "conversation FETCH_READS",
-            meaning: "held-file ranges artifacts_fetch reads at once across the gateway, apart from server.artifact_reads so fetches never lock a surface out; one more waits for a permit, within its call's wait",
-        },
-        Limit {
-            id: "artifact.fetch_busy_backoff",
-            tier: "fixed",
-            owner: "conversation FETCH_BUSY_BACKOFF",
-            meaning: "the longest a fetch's range waits, its read permit let go, before asking again after the store answered busy; it waits 250 then 500 ms, then this each time, within its call's wait",
-        },
-        Limit {
-            id: "artifact.host_fetches_in_flight",
-            tier: "fixed",
-            owner: "CurrentLease::MAX_ASKED_FETCHES (the gateway), nessa_protocol::lease MAX_FETCHES_IN_FLIGHT (the host)",
-            meaning: "a fetch past this many under way under one lease is refused busy by the gateway before the host is asked, with nothing recorded; the host refuses busy past this many unanswered as well, for any gateway",
-        },
-        Limit {
             id: "record.discovery_steps",
             tier: "fixed",
             owner: "record read DISCOVERY_STEPS_PER_READ",
@@ -444,7 +368,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.poll_interval",
             tier: "fixed",
             owner: "POLL_INTERVAL in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how often each up-to-date peer gateway is read, jittered 80 to 120 percent; what a peer shares or unshares reaches this gateway's cache within about one interval",
+            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.subscribe and the conversation.subscribe sessions its follow rule names until that peer stops or the subscription ends, and that read does not call catalogueHead; a dropped subscription resumes after this interval",
         },
         Limit {
             id: "peer.poll_backoff_cap",
@@ -456,7 +380,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.read_budget",
             tier: "fixed",
             owner: "READ_BUDGET in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "the longest one read of one peer gateway runs, on the injected clock; a read that reaches it having saved something ends incomplete and continues on the next cycle, and one that saved nothing is unreachable and backs off. Each peer has this timeout of its own, so a slow or failing peer is reported and the others are read without waiting it out",
+            meaning: "the longest the first pass of one peer read runs, on the injected clock, before an Active grant subscription is up; a read that reaches it having saved something ends incomplete and continues on the next cycle, and one that saved nothing is unreachable and backs off. Once that subscription is up the read stays until the peer stops or the subscription ends. Each peer has this timeout of its own, so a slow or failing peer is reported and the others are read without waiting it out",
         },
         Limit {
             id: "peer.preempt",
@@ -474,7 +398,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.reads_at_once",
             tier: "fixed",
             owner: "READS_AT_ONCE in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how many peer gateways are read at once; one more stays due until a read finishes and frees a place, and is not failed or skipped. A slow peer holds only its own place, until that cycle ends, and its read is bounded by its own read budget",
+            meaning: "how many peer gateways are read at once; one more stays due until a read finishes and frees a place, and is not failed or skipped. An Active follow frees its place when the first grant snapshot is stored, and holds that peer's turn until the peer stops or the subscription ends",
         },
         Limit {
             id: "peer.withdrawn_per_read",
@@ -483,58 +407,10 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the most conversations one read of a peer gateway withdraws, sixteen records of 64; a read that reaches it ends incomplete and the next cycle, soon, withdraws the rest",
         },
         Limit {
-            id: "command.default_timeout_ms",
+            id: "peer.discovery_window",
             tier: "fixed",
-            owner: "CommandWork::DEFAULT_TIMEOUT_MS",
-            meaning: "a `run` naming no timeout is stopped after this, as timed out",
-        },
-        Limit {
-            id: "command.max_timeout_ms",
-            tier: "fixed",
-            owner: "CommandWork::MAX_TIMEOUT_MS",
-            meaning: "a `run` asking a longer timeout is refused before anything is recorded",
-        },
-        Limit {
-            id: "command.stop_wait_ms",
-            tier: "fixed",
-            owner: "lease protocol COMMAND_STOP_WAIT",
-            meaning: "a host that has not answered a command this long past its timeout, or past its stop, leaves it unanswered",
-        },
-        Limit {
-            id: "command.capture_bytes",
-            tier: "fixed",
-            owner: "lease protocol MAX_DATA_BYTES",
-            meaning: "a command's output past this, both streams together, is dropped from its start and counted",
-        },
-        Limit {
-            id: "command.retained_tail_bytes",
-            tier: "fixed",
-            owner: "CommandOutput::MAX_TAIL_BYTES",
-            meaning: "of each stream, only the newest this many bytes are kept in the command's record",
-        },
-        Limit {
-            id: "command.live_per_lease",
-            tier: "fixed",
-            owner: "Lease::MAX_LIVE_COMMANDS",
-            meaning: "a `run` while this many run under the agent's lease is refused `budget_exceeded`",
-        },
-        Limit {
-            id: "command.max_args",
-            tier: "fixed",
-            owner: "CommandWork::MAX_ARGS",
-            meaning: "a `run` with more arguments is refused before anything is recorded",
-        },
-        Limit {
-            id: "command.max_argv_bytes",
-            tier: "fixed",
-            owner: "CommandWork::MAX_ARGV_BYTES",
-            meaning: "a `run` whose arguments together are longer is refused before anything is recorded",
-        },
-        Limit {
-            id: "command.max_cwd_bytes",
-            tier: "fixed",
-            owner: "CommandWork::MAX_CWD_BYTES",
-            meaning: "a `run` whose working directory is longer is refused before anything is recorded",
+            owner: "DISCOVERY_WINDOW in crates/nessa-peer-gateways/src/application/discovery.rs",
+            meaning: "how long one LAN announcement token is the token for its window; a paired peer also accepts the window on either side. The window index is Unix milliseconds divided by this, with integer division",
         },
         Limit {
             id: "mcp.built_in_calls",
@@ -547,12 +423,6 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "MAX_EVENT_READERS in crates/nessa-conversation/src/application/agent_tools.rs",
             meaning: "a `subscribe` past this many running for one source conversation is refused subscription_capacity; other sources are not counted against it",
-        },
-        Limit {
-            id: "boat.retained_environments",
-            tier: "fixed",
-            owner: "MAX_RETAINED_ENVIRONMENTS in crates/nessa-conversation/src/application/placement.rs",
-            meaning: "when full, release only environments with no opening caller, command or lease owner; if all are retained, refuse new opens as unavailable rather than grow or evict active work",
         },
         Limit {
             id: "agent_tools.source_admissions",
@@ -651,6 +521,14 @@ pub fn effective_json(
         count(MAX_CONNECTION_LIST_SUBSCRIPTIONS),
     );
     put(
+        "socket.grant_subscriptions",
+        count(MAX_CONNECTION_GRANT_SUBSCRIPTIONS),
+    );
+    put(
+        "grant.log_retained",
+        crate::conversation::application::GRANT_LOG_RETAINED,
+    );
+    put(
         "conversation.share_grants",
         MAX_SHARE_GRANTS_PER_CONVERSATION.unsigned_abs(),
     );
@@ -686,33 +564,13 @@ pub fn effective_json(
         "conversation.tool_policy_rule_bytes",
         count(ToolRules::MAX_RULE_BYTES),
     );
-    put(
-        "conversation.tool_policy_command_hosts",
-        count(CommandHosts::MAX_HOSTS),
-    );
-    put(
-        "conversation.tool_policy_command_host_bytes",
-        count(CommandHosts::MAX_HOST_BYTES),
-    );
     put("record.read_work_budget", millis(limits.read_work_budget()));
     put("record.discovery_steps", count(DISCOVERY_STEPS_PER_READ));
-    put("artifact.max_file_bytes", MAX_ARTIFACT_BYTES);
-    put("artifact.host_in_flight", count(MAX_ARTIFACTS_IN_FLIGHT));
-    put(
-        "artifact.paired_reads_in_flight",
-        count(MAX_ARTIFACT_READS_IN_FLIGHT),
-    );
-    put("artifact.host_open_publishers", count(MAX_OPEN_PUBLISHERS));
-    put(
-        "artifact.environment_files",
-        u64::from(ArtifactBudget::LEASE.files),
-    );
-    put("artifact.environment_bytes", ArtifactBudget::LEASE.bytes);
+    put("artifact.max_file_bytes", Attachment::MAX_BYTES);
     put(
         "artifact.conversation_records",
         count(ArtifactRecord::MAX_PER_CONVERSATION),
     );
-    put("artifact.read_resumes", u64::from(ARTIFACT_READ_RESUMES));
     put(
         "artifact.read_range_bytes",
         count(HeldReads::MAX_RANGE_BYTES),
@@ -731,18 +589,6 @@ pub fn effective_json(
         "artifact.publish_deadline",
         millis(AttachmentLimits::default().publish_deadline),
     );
-    put("artifact.publish_call_wait", millis(PUBLISH_CALL_WAIT));
-    put("artifact.fetch_bytes", ArtifactBudget::LEASE.fetch_bytes);
-    put("artifact.fetch_call_wait", millis(FETCH_CALL_WAIT));
-    put("server.fetch_reads", count(FETCH_READS));
-    put(
-        "artifact.fetch_busy_backoff",
-        millis(FETCH_BUSY_BACKOFF[FETCH_BUSY_BACKOFF.len() - 1]),
-    );
-    put(
-        "artifact.host_fetches_in_flight",
-        count(MAX_FETCHES_IN_FLIGHT),
-    );
     put("peer.poll_interval", millis(POLL_INTERVAL));
     put("peer.poll_backoff_cap", millis(POLL_BACKOFF_CAP));
     put("peer.read_budget", millis(READ_BUDGET));
@@ -750,28 +596,10 @@ pub fn effective_json(
     put("peer.preempt", millis(PREEMPT));
     put("peer.audit_queue", count(AUDIT_QUEUE));
     put("peer.withdrawn_per_read", count(WITHDRAWN_PER_READ));
-    put(
-        "command.default_timeout_ms",
-        CommandWork::DEFAULT_TIMEOUT_MS,
-    );
-    put("command.max_timeout_ms", CommandWork::MAX_TIMEOUT_MS);
-    put("command.stop_wait_ms", millis(COMMAND_STOP_WAIT));
-    put("command.capture_bytes", count(MAX_DATA_BYTES));
-    put(
-        "command.retained_tail_bytes",
-        count(CommandOutput::MAX_TAIL_BYTES),
-    );
-    put("command.live_per_lease", count(Lease::MAX_LIVE_COMMANDS));
-    put("command.max_args", count(CommandWork::MAX_ARGS));
-    put("command.max_argv_bytes", count(CommandWork::MAX_ARGV_BYTES));
-    put("command.max_cwd_bytes", count(CommandWork::MAX_CWD_BYTES));
+    put("peer.discovery_window", millis(DISCOVERY_WINDOW));
     put("mcp.built_in_calls", count(MAX_BUILT_IN_CALLS));
     put("mcp.built_in_line_bytes", count(MAX_BUILT_IN_LINE_BYTES));
     put("agent_tools.waiting_reads", count(MAX_EVENT_READERS));
-    put(
-        "boat.retained_environments",
-        count(crate::conversation::application::MAX_RETAINED_ENVIRONMENTS),
-    );
     put(
         "agent_tools.source_admissions",
         count(MAX_AGENT_TOOL_ADMISSIONS),
@@ -832,7 +660,16 @@ fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
          how many times a preparing read is asked again |\n\
          | client.foreground_sends | client | the client's own | \
          `FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs` | \
-         how many times one foreground phone send is asked |\n",
+         how many times one foreground phone send is asked |\n\
+         | client.grant_frames | client | the client's own | \
+         `QUEUED_GRANT_FRAMES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | \
+         grant frames kept while a record read shares the subscription connection; one more closes the connection so the follow retries from its cursor instead of dropping a page |\n\
+         | client.grant_frame_bytes | client | the client's own | \
+         `QUEUED_GRANT_BYTES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | \
+         bytes of those queued frames; past this the connection closes the same way |\n\
+         | client.grant_snapshot_bytes | client | the client's own | \
+         `STAGED_GRANT_BYTES` in `crates/nessa-client-core/src/retained.rs` | \
+         grant entries held while an incomplete snapshot is assembled; past this the follow fails and its committed cursor stays where it was |\n",
     );
     document
 }

@@ -4,7 +4,8 @@ use super::*;
 use crate::{
     conversation_test_support::{
         only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
-        ProviderFactory, RecordingFileLinkAudit, TestClock, DELETION_BUDGETS,
+        ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+        DELETION_BUDGETS,
     },
     {
         application::{
@@ -97,6 +98,7 @@ fn fixture_with_agents(
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: metadata.clone(),
             listing: metadata.clone(),
@@ -106,7 +108,6 @@ fn fixture_with_agents(
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -193,7 +194,10 @@ impl ConversationAgentSource for CreationReadinessSource {
         mode: ConversationApprovalMode,
     ) -> ConversationAgentFuture<'a> {
         Box::pin(async move {
-            let mut configured = self.original.resolve_for(agent, model, mode, None).await?;
+            let mut configured = self
+                .original
+                .resolve_for(agent, model, mode, &Default::default())
+                .await?;
             configured.readiness = Some(self.readiness.clone());
             Ok(Some(configured))
         })

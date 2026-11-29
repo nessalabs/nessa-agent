@@ -1,4 +1,5 @@
-use super::{NativePairingStatus, NativeWireError};
+use super::{NativePairingStatus, NativeWireError, RecordCarrierMode};
+use crate::product::generated::RecordScope;
 use nessa_auth::domain::{
     pairing::{
         AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent,
@@ -138,7 +139,20 @@ pub(super) enum WireRequest<'a> {
         digest: [u8; 32],
     },
     OpenProduct {},
-    OpenEnvironment {},
+    #[serde(rename = "openRecordCarrierV1")]
+    OpenRecordCarrierV1 {
+        credential: Cow<'a, str>,
+        #[serde(rename = "accessEpoch")]
+        access_epoch: u64,
+        scope: RecordScope,
+        mode: RecordCarrierMode,
+    },
+    /// Identify existing discovery enrollment; the credential ID is not a bearer secret.
+    /// This grants nothing; pairing still requires the one-use code.
+    OpenDiscovery {
+        public: WirePublic<'a>,
+        credential: Cow<'a, str>,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -160,7 +174,8 @@ pub(super) enum WireReply<'a> {
         status: WireStatus<'a>,
     },
     Refused {},
-    Serving {},
+    #[serde(rename = "recordCarrierV1Accepted")]
+    RecordCarrierV1Accepted {},
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "stage", rename_all = "camelCase", deny_unknown_fields)]

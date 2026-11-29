@@ -880,7 +880,7 @@ impl ReaderState {
             finished = &mut arrived => {
                 finished.map_err(|_| SourceError::Unavailable)?;
             }
-            () = tokio::time::sleep(UNBOUNDED_DISCOVERY_WAIT) => {
+            () = nessa_timer::clock::sleep(UNBOUNDED_DISCOVERY_WAIT) => {
                 stop.store(true, Ordering::SeqCst);
                 self.terminal_cache.wake_waiters();
                 let _ = arrived.await;

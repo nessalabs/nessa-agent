@@ -108,8 +108,8 @@ production build at 4× CPU throttling.
   layouts: split right, split down, move, close, sidebar toggle, session-list
   toggle, send from a new session, typing, streaming into one of four panes, a
   pane dragged across zones (dropped, and cancelled), the Agents overview
-  opened, walked, answered and left, and the composer's thinking control
-  walked from its least level to its most and its knob dragged along the track.
+  opened, walked, answered and left, and the composer's model picker opened,
+  every model hovered and one chosen with a bar.
   _Check:_ `perf-budget.mjs` (defaults: `--mode prod --throttle 4 --runs 3`).
   Read max and median per row; every over-budget frame carries its Long
   Animation Frame attribution (scripts, forced layout, style-and-layout time).
@@ -187,32 +187,13 @@ controls — text, icons, images, code, or decorative art — in any frame.
   _Check:_ `columns.mjs --only pane-clipping` focuses an overflowing fixture
   with the pane's real styles; `conversation-stress.mjs` (`window`, full seeded
   sequence) records its offset and header geometry beside the list and panes alone.
-- [ ] **The session-list column's title sits inline after the controls when it
-  fits, below when it does not**, and an inline title never overlaps a titlebar control.
+- [ ] **Column titles sit inline after the controls when they fit, below when
+  they do not**, and an inline title never overlaps a titlebar control.
   _ADR 238 › The titlebar's safe area_ (`titlePlacement`).
   ResizeObserver delivery measures only; the latest placement commits before
   the next paint, with no ResizeObserver loop error (#693).
   _Check:_ `responsive.mjs --only column-title`; drag a column edge slowly
   across the flip point by hand and watch for a flicker (the 12px hold).
-  The columns layout measures placement wherever the title is visible across
-  the six-width sweep, requiring a visible title somewhere in that sweep.
-  CSS-hidden or fully transparent measured headings do not establish that presence.
-  The sidebar layout positively identifies its real tree, channel branches
-  and sessions, and requires no separate session-list column or title. Both
-  engine/layout profiles run; an empty title query alone is not evidence.
-
-  | Observed composition | Required evidence |
-  | --- | --- |
-  | Columns | Original visible-title presence across the sweep and title/control collision checks at every sampled width |
-  | Sidebar tree | Unique workspace and owned tree/navigation, real channel/session structure, consistent fold/visibility/accessibility facts, no separate session list or real column title, including hidden titles |
-  | Missing or contradictory context | Fails the check; never inferred to be an expected empty layout |
-
-  `column-title-composition.mjs` owns the sidebar observation/consistency
-  check; its bare-Node tests reject missing, inherited and contradictory facts.
-  SourceList owns input safety while folding: capture guards act before
-  parking sets `inert` (#1294), so an aria-hidden handoff may remain non-inert.
-  Its `parked.test.tsx` and `source-list.test.tsx` tests own those input guards;
-  this composition check does not infer interactivity from `inert=false`.
 - [ ] **Pane fitting starts after resize delivery.** Its first measurement may
   start another observer on the grid; it runs on the next animation frame,
   coalesces notifications, and retires with the source/grid. No native
@@ -261,7 +242,7 @@ and WebKit, both layouts, 1440 × 900 and 1000 × 700:
   not run — check that release by hand in the app.
 - [ ] **A lost pointer ends the press and the drag**: a move and a release
   over a zone after it start and drop nothing. _Check:_ `drag.mjs` (`lost-capture-then-move`).
-- [ ] **Any change while carrying cancels at once** — a resize, ⌘W, ⌘0 (and
+- [ ] **Any change while carrying cancels at once** — a resize, ⌘W, ⇧⌘A (and
   every other command key, the store changing, Settings): nothing is left
   lifted right after, every pane stays inside the window every frame, nothing
   is painted under the controls, and the release drops nothing. _Check:_
@@ -415,19 +396,20 @@ Experimental turns it on; the rail stands beside the workspace in
   edge, including when both side columns are closed, and a folded rail has a
   reserved slot beside "nessa Studio" in the
   sidebar footer. With the sidebar shown, Agents draws "nessa Studio" clear of
-  the toggle. Devices leaves that corner empty, and the toggle does not move.
+  the toggle. Devices draws it in the same place, and the toggle does not move.
   _Check:_ `columns.mjs --only shell-chrome,rail-corner` (Chromium and
   WebKit, both layouts; coding standards gate 17).
-- [ ] **Under an item's full view the workspace takes no keys**: ⌘B, ⌘0 and
+- [ ] **Under an item's full view the workspace takes no keys**: ⌘B, ⇧⌘A and
   ⌥⌘S change nothing behind it. Its opaque view covers the workspace from the
   rail's edge to the window's other edges, top included. The titlebar stays
   above that view: its free room is the window's drag region, and its one
   control folds and reopens the rail. A point just below the titlebar lands
   in the view, not on a workspace card or chat control.
   _Check:_ `columns.mjs --only rail-view-inert`.
-- [ ] **Devices keeps its corner and titlebar for the window**: no "nessa
-  Studio" in the bottom-left corner (its cards run under it), and a press in
-  the titlebar's free room lands on a `data-tauri-drag-region`, so a drag
+- [ ] **Devices keeps "nessa Studio" and its titlebar for the window**:
+  "nessa Studio" stands in the bottom-left corner as in Agents, and the page
+  fades out before the window's foot so its cards never sit under the words.
+  A press in the titlebar's free room lands on a `data-tauri-drag-region`, so a drag
   moves the window and a double-click zooms it, as over a chat. _Check:_
   `conversation-stress` step `devices` (Chromium and WebKit, `local-auth.yml`).
 - [ ] **A chat says where its agent runs**: the heading names This computer,
@@ -475,6 +457,11 @@ _ADR 238 › Focus follows the focused pane_; keys in
   flight. _Check:_ `focus.mjs` (`focus-fast-frames`).
 - [ ] **Closing ⌘K without a pick, or Settings, gives focus back** to what
   opened it. _Check:_ `focus.mjs` (`focus-panes`).
+- [ ] **A channel's "Your own" writer takes the caret and gives focus back.**
+  Choosing Your own, or View, opens the writer with the caret in its field.
+  Escape closes it and saves nothing. Focus returns to the row's menu when the
+  writer came from the menu (its item is gone by then), and to View when it
+  came from View. _Check:_ `conversation-stress.mjs --only style`.
 - [ ] **Replacing a workspace layout retires queued focus settlement**: deliver
   all held callbacks after the old workspace unmounts (at least one must have
   been queued); they enqueue zero new frame
@@ -520,18 +507,17 @@ deferred rows have all mounted. The sampling order is in
 _ADR 238 › What fills the content region_ (the overview is workspace state).
 
 - [ ] **It is always offered**: on a fresh profile, with nothing stored, the
-  sidebar shows "Agents" (and no separate Needs you or Running rows) and ⌘0
+  sidebar shows "Agents" (and no separate Needs you or Running rows) and ⇧⌘A
   opens it. _Check:_ `smoke.mjs` (`overview`); unit test `layouts.test.tsx`.
-- [ ] **⌘0 and the sidebar's Agents entry open it; asked again, it stays.**
+- [ ] **⇧⌘A and the sidebar's Agents entry open it; asked again, it stays.**
   _Check:_ `focus.mjs` (`focus-overview`), `smoke.mjs` (`overview`).
 - [ ] **The keyboard walks its items; ⌘↩ allows, ⌘⌫ denies, ⌘R replies**, and
   the caret stays in the overview after an answer. _Check:_ `focus.mjs`
   (`focus-overview`, the walk); `perf-budget.mjs --only overview-answer` (answer lands); ⌘⌫ and ⌘R by hand.
 - [ ] **Each request shows its answers when pointed at or reached by the
   keyboard**: at rest a request row shows its title and time,
-  one explanatory line (the agent's command, otherwise its why), and no
-  answers — nor room kept for them. That line runs on to the time (the
-  row's 12px gap before it, ±4).
+  its why and its command, and no answers — nor room kept for them: the why
+  and the command run on to the time (the row's 12px gap before it, ±4).
   Pointed at, or with the keyboard visibly on it (`:focus-visible`), Deny and
   Allow Once (⌥ turns it into Always Allow where offered) take the time's
   place at its end, sliding in (at once with less motion); the row's height
@@ -585,9 +571,9 @@ _ADR 238 › What fills the content region_ (the overview is workspace state).
   (`focus-answers-overview`, `focus-answers-card`); unit tests `walk.test.ts`,
   `overview.test.tsx`, `approval-request.test.tsx`, `composer.test.tsx`.
 - [ ] **Escape, or anywhere else chosen, goes back to the panes** with the
-  caret in the focused pane's composer — Escape straight after ⌘0 too, before
+  caret in the focused pane's composer — Escape straight after ⇧⌘A too, before
   the keyboard has landed on a row. _Check:_ `focus.mjs` (`focus-overview`,
-  "⌘0 then Escape at once").
+  "⇧⌘A then Escape at once").
 - [ ] **⌘R keeps the keyboard in the reply pill**: straight after ↓, with
   the words typed at once, every key lands in the pill of the row ↓ went to;
   sending, which moves the row from Needs you to Working and draws its pill
@@ -669,7 +655,7 @@ scripts drive the sample plugin the sample workspace registers
   caret back in the chat's composer.
   _Check:_ `widgets.mjs --only card-panel-window`.
 - [ ] **The window is left as the overview is, with ⌘W its own**: its close,
-  ⌘W (no pane beneath it closes), a session chosen; ⌘0 from it opens the
+  ⌘W (no pane beneath it closes), a session chosen; ⇧⌘A from it opens the
   overview. _ADR 326 › Places._ _Check:_ `widgets.mjs --only window-left`.
 - [ ] **Escape steps back in a view first, and the caret stays in the widget**:
   a detail open in the panel or the window is closed by Escape, the caret falls
@@ -721,10 +707,8 @@ on.
 
 - [ ] **The card opens a tab in the chat's right panel, no pane**, the list in activity
   order with a closed child called closed, and a child opens on its
-  transcript. Focus stays in the panel. Expanded, the widget shares the chat's
-  bounds and transparent ground; its header sits in the shared titlebar row,
-  with its body below the shared toolbar. The retained panes stay hidden beneath it
-  (`panes.css`, `styles.test.ts`, ADR 326).
+  transcript. Focus stays in the panel. Expanded, the widget starts below the
+  shared window toolbar and covers retained panes with the theme background.
   _Check:_ `subagents.mjs --only panel`.
 - [ ] **The transcript follows a new line while it is at the end, and stays
   put when scrolled up.** _Check:_ `subagents.mjs --only panel`.
@@ -740,6 +724,13 @@ on.
   overlapping, and the title keeps a positive width inside the header.
   A production Chromium run fails when the open's longest frame exceeds
   50 ms. _Check:_ `subagents.mjs --only narrow` (1000 × 560).
+- [ ] **Chat context shows as a column in its own pane.** The header's button
+  controls it and is pressed while it shows, and a new session's home offers
+  none (`widgets.test.tsx`). In a pane of 40rem or more the column sits beside
+  the conversation, inside the pane, 16 to 22rem wide, with nothing under it;
+  in a narrower pane it lies over the conversation's right side, at the pane's
+  right edge, at most 85% of the pane. A second click hides it. _Check:_
+  `subagents.mjs --only context,context-narrow` (1440 × 900 and 1000 × 560).
 - [ ] **The card's Open is measured the same way.** A production Chromium
   run at the same size fails when that click's longest frame exceeds
   50 ms. _Check:_ `subagents.mjs --only card-open` (1000 × 560).
@@ -771,16 +762,6 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   Closing or tearing down the panel retires it and retains the Open row;
   Open starts a fresh panel mount. _Check:_
   `mcp-apps.mjs --only inline,panel,window,teardown`.
-  Teardown retains the original app's request and tearing-down state, then its
-  original proxy's exact answer and tab count before the host consumes it; a
-  retired document alone is not acknowledgement (`lib/mcp-fixture.test.mjs`).
-  The retained original request must arrive within the unchanged 2000 ms
-  observation bound, before the existing 3000 ms tab-close wait; a later valid
-  request or answer stays visible without erasing an earlier bound failure.
-  Correlated request and ACK must carry own finite numeric capture times,
-  with the ACK strictly later. Reverse Node callback delivery remains valid.
-  This teardown fixture uses unmocked same-host browser `Date.now()` captures;
-  it does not establish order from callback-array position or across hosts.
   The bridge's L17a regression separately pins the original inline caller's
   exact reply id, mode and sandbox origin before opening can close its real
   transport; posting before retirement does not claim consumption by the
@@ -803,14 +784,7 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   own `<bdi>`; `data-message-app` `server/tool` — above its bubble, over the
   bubble's right edge (within 6 px) and inside the column; the person's own
   messages carry none; another while the sample's reply runs is refused
-  (`isError: true`) and adds nothing. Only this sample-message check holds
-  its reply timeline through the reads and refusal, using a clock installed
-  before page boot and resumed on every outcome; real Playwright deadlines
-  remain unchanged. The reply must still be running at the busy request, and
-  after actual clock resumption is observed, its remaining timers are driven
-  through 5000 logical milliseconds and it must finish and accept another message.
-  The virtual fixture clock is not a performance measurement. This is not a
-  protocol-timeout check. `ui/update-model-context` is refused
+  (`isError: true`) and adds nothing; `ui/update-model-context` is refused
   "The sample has no model to give context to" (gate 7). The gateway's own
   path is `app-messages.test.ts`, `bridge.test.ts` and `app-review.mjs
   --only message`. _Check:_ `mcp-apps.mjs --only message`.
@@ -1053,29 +1027,23 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   or the transcript heading. _Check:_ manual (and in shots from `responsive.mjs`).
 - [ ] **Composer controls never overlap**, down to the compact form.
   _Check:_ `responsive.mjs --only composer-chips`.
-- [ ] **The thinking control changes level without moving anything**
-  (_ADR 238 › The thinking control_): from the keyboard it opens with the keys
-  on the slider; the arrows, Home and End change the level, the chip's name
-  follows, and only Ultra — past Max, where the model has it — is marked
-  apart; dragged, the knob stays on the pointer (± 2 px), the level is the
-  nearest, and let go the knob settles on its level (± 1 px); as ⌘B and ⌥⌘S
-  move its chip, the popover stays on it (its edge on the chip's ± 1 px, 10 px
-  above it ± 1 px); each model the check names offers exactly the levels the
-  SDK catalogue publishes for it (_ADR 302_), Fast only where the catalogue
-  records it (Claude Opus 5 has it, Claude Sonnet 5 not), no levels at all
-  where none is recorded (Claude Haiku 4.5, its chip disabled), and Ultra only
-  past a published Max — which no catalogue model has today; None carried from
-  GPT-5.6 Sol to Claude Sonnet 5 shows as its least level, and that level
-  chosen there is still it back on GPT-5.6 Sol; in every frame of
-  every change, of the drag, and of turning Fast on, the composer, its
-  controls and the popover hold their place (± 0.5 px); a level's change
-  animates transform and opacity only; Escape, and Tab past its end, close it
-  onto its chip; with the system's reduced motion nothing animates and the
-  words that were shown are not drawn.
-  _Check:_ `responsive.mjs --only thinking-control` (`--shots <dir>` saves it
-  opened and at the utmost level); its look by eye in each theme, light and
-  dark, with and without Fast (Claude Opus 5 and Claude Sonnet 5),
-  against the menus and chips beside it.
+- [ ] **The model and its thinking are chosen in one place**
+  (_ADR 238 › The model and thinking picker_): the chip names the model's
+  short name and its level ("Opus 5 Medium"); Return on it opens the picker
+  with the keys in search; hovering its models changes nothing on the page;
+  each model the check names draws one bar per level the SDK catalogue
+  publishes for it, None drawing none (_ADR 302_), and no bars where none is
+  recorded (Claude Haiku 4.5, whose chip then names no level); one press of a
+  bar chooses that model at that level and closes the picker; a model chosen
+  by name keeps the person's level, shown as near as it allows (None carried
+  from GPT-5.6 Sol shows as Claude Sonnet 5's least, and is None again back on
+  GPT-5.6 Sol); Fast beside the chip is offered only where the catalogue
+  records it (Claude Opus 5 has it, Claude Sonnet 5 not); a star lists the
+  model under Starred, where the picker then opens; Escape gives the keys back
+  to the chip; with the system's reduced motion, opening it animates nothing.
+  _Check:_ `responsive.mjs --only model-picker` (`--shots <dir>` saves it
+  opened and on Starred) and the stress `picker` step; its look by eye in each
+  theme, with Claude's colour on its tile and lit bars.
 - [ ] **Send from a new session arrives in its transcript.** _Check:_ `smoke.mjs` (`send`).
 - [ ] **A new session's home takes its pane's shape.** In a pane under 640px
   wide, or whose room below the title row is under 640px tall, its composer
@@ -1166,6 +1134,31 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   Use Night Scene, offered only with a picture, takes it back; a file that is
   not an image is refused with why, in that pane's header (issue #320).
   _Check:_ `responsive.mjs --only header-picture`, and `safe-area.mjs`.
+
+## Decisions
+
+- [ ] **A chat only points at its decision; Decisions is where it is
+  decided.** The chat says who waits, the question and what the agent
+  suggests, and Decide opens Decisions on it. Picking a choice sends
+  nothing; Decide sends the label as the person's message, and Decisions
+  moves to the next and never offers the answered one again. Escape closes
+  it. _Check:_ `conversation-stress.mjs` step `ask`.
+- [ ] **The brief shows only what the agent gave.** Situation only with a
+  summary; options compared on the facts some choice has; Undo only when it
+  differs; what the agent would do after the options. _Check:_
+  `decisions-view.test.tsx`, `waiting-decisions.test.ts`.
+- [ ] **Accept all ticks only easy-to-undo suggestions.** A can't-undo one
+  is shown in the destructive ink and left for the person. _Check:_
+  `decisions-view.test.tsx`.
+- [ ] **One left edge, readable columns, Decide in reach.** In Chromium and
+  WebKit, at the run's size and at 720×560: the agent's line, the question
+  and the first radio start within 1px of each other; each choice's column in
+  the brief is at least 120px wide (the table scrolls sideways instead); Decide
+  sits inside the dialog and the window. _Check:_ `conversation-stress.mjs`
+  step `ask` (`measureDecisions`), also run alone in WebKit in CI. Rule:
+  [Browser verification for UI](../../CODING_STANDARDS.md#browser-verification-for-ui).
+- [ ] **Auto-pick stays in reach while deciding.** Its countdown and Wait for
+  me show under the choices in Decisions. _Check:_ `decisions-view.test.tsx`.
 
 ## Settings
 
@@ -1277,12 +1270,8 @@ phone's scanner is not this screen.
   controls (not a fill). _Check:_ `settings-page.mjs --only focus-ring`
   (WebKit walks with ⌥Tab, as Safari does).
 - [ ] **Review notifications ask from Allow.** Access shows the row and
-  does not prompt before that button is pressed. Its detail is `Off` with
-  one Allow button before permission, `On` without Allow once granted, or
-  the browser's blocking explanation without Allow when denied. Without
-  browser support, neither the row nor its control is shown. Measure the
-  detail itself, separately from its label and button. _Check:_
-  `settings-page.mjs --only review-notices`; `lib/review-notices.test.mjs`.
+  does not prompt before that button is pressed. _Check:_
+  `settings-page.mjs --only review-notices`.
 - [ ] **Remembered rules rest without a gateway.** Access shows one
   remembered-rules row, disabled, and says it is not available in this
   window. _Check:_ `settings-page.mjs --only remembered-rules`; unit test
@@ -1603,8 +1592,26 @@ _ADR 238 › Decision_, last paragraph ("Motion animates transform and opacity o
 - [ ] **At a small window (960 × 600) nothing is clipped or under the
   controls**, overview and Settings included. _Check:_
   `safe-area.mjs --sizes 960x600`.
-- [ ] **Browser zoom / larger text** does not break the titlebar row.
-  _Check:_ manual (⌘+ twice in the app).
+- [ ] **The app zooms its own page: ⌘= (or ⌘+) and ⌘- step it, ⌘0 puts it
+  back to 100%.** The steps are `src/host/window-zoom.json` (80% to 150%), the
+  one list the page steps through and the host takes. The host is asked for
+  each zoom once, and again at launch for the one remembered
+  (`nessa.desktop.zoom`); the root says a zoom (`data-zoom`, `--desktop-zoom`)
+  only once the host has applied it. Nothing runs past the window's edge at
+  any step, and the titlebar's first control stays clear of the traffic
+  lights, whose room in the page's pixels is divided by the zoom. In a
+  browser the keys are the browser's: the window binds none of them.
+  _Check:_ `pnpm test:e2e:stress -- --only zoom`; `adapters/window-zoom.test.tsx`;
+  `styles.test.ts` (the lights' room). The traffic lights on the zoomed row
+  are `src-tauri/tests/traffic_lights.rs` (macOS). _Manual, in the app:_ ⌘=
+  three times, then ⌘- back down to 80%: the traffic lights stay on the
+  titlebar row's centre at every step, and the window cannot be dragged
+  narrower than its layout holds.
+- [ ] **Every sidebar row is the one row.** The workspace's channels, Agents
+  entry, section labels and the sessions under a channel, and Settings' navigation, take their
+  height, icon and type from `--desktop-row-*` (`styles.css`): 32px tall,
+  16px icons, 14px words. _Check:_ `styles.test.ts`;
+  `pnpm test:e2e:stress -- --only zoom` (the rows as drawn, at 100% and zoomed).
 
 ## WebKit parity
 
@@ -1893,6 +1900,13 @@ says why where the conversations would be.
   the same checks measure its height and bottom against the viewport (within
   1 px), keeping the tray at its foot without scanning test utilities into the
   production CSS (#929).
+- [ ] **A channel's Where it runs offers Create a box… once Boat is signed
+  in, and it leads to Settings › Gateways.** _Check:_
+  `conversation-stress.mjs` (`boatSignIn`) signs in to Boat, opens the main
+  channel's sheet, picks Cloud box and waits for the Box row; pressing Create
+  a box… must close the sheet and leave Settings open with its Gateways tab
+  selected, where Create Cloud Box lives. Before sign-in, or with Agent37
+  chosen, there is no Box row.
 
 ## Restored local tab lifetimes
 
@@ -2337,25 +2351,21 @@ use.
 `share-dialog.mjs` opens the dev server's page with `?gateway` against a
 scripted product session that lists one conversation already shared Drive
 with one linked device, and answers `conversation.shares` a page at a time,
-`.share`, `.unshare`, `credential.list` and `agents.list` (four command hosts). It runs
+`.share`, `.unshare`, `credential.list` and `agents.list`. It runs
 in Chromium and WebKit. The rules are the gateway's; the dialog's order is
 the table in `docs/design/read-grants.md` › "Dialog state and order".
 
 - [ ] **Share… on a session's menu opens one dialog for it, focus inside,
   each grant said in words.** _Check:_ `share-dialog.mjs` (`open`). The title
-  names the session; the existing grant reads "Drive · Read-only tools,
-  commands on devbox".
+  names the session; the existing grant reads "Drive · Read-only tools".
 - [ ] **A Drive grant is sent as the wire takes it, and listed as the
   gateway reads it back.** _Check:_ `drive`. One `conversation.share` with
-  `{ preset: "no_shell", commandHosts: ["devbox", "ci-runner"] }` and a
-  request id and `expectedPolicyRevision` 0 (a first grant); the count reads
-  "2 of 16"; the notice says "Shared."; the
-  notes say what a policy does not stop (unasked calls, hosts named and
-  allowed or nowhere, Ask mode / hooks off / not OpenCode).
-- [ ] **The hosts keep their own bound however full the tool patterns are.**
-  _Check:_ `budget`. Both pattern lists full (16 and 16): "4 of 16", Share
-  able to send; nothing sent. A host past the byte bound stays unavailable
-  in `share-dialog.test.tsx`.
+  `{ preset: "no_shell" }` and a request id and `expectedPolicyRevision` 0
+  (a first grant), and no host list offered (every gateway runs only its
+  own agents, ADR 1417); the notice says "Shared."; the new grant reads
+  "Drive · No shell"; the notes say what a policy does not stop.
+- [ ] **Full tool patterns can still be sent.** _Check:_ `budget`. Both
+  pattern lists full (16 and 16), Share able to send; nothing sent.
 - [ ] **A refusal is said in words, never a wire code.** _Check:_ `refusal`,
   and every step's scan for codes.
 - [ ] **While a change is on its way, and the read after it, the form,
@@ -2411,16 +2421,15 @@ the table in `docs/design/read-grants.md` › "Dialog state and order".
   _Check:_ `conversation-stress.mjs` (`window`: the chat surface reaches the
   window's right edge after many tabs and steps).
 
-## Session rows: hover, menu, rename, delete, swipe
+## Session rows: hover, menu, rename, delete, no swipe
 
 - [ ] **Pinning a session closes its menu without painting a detached copy at
   the top-left.** Row-moving actions dismiss immediately when their anchor can
   move; `session-rows.mjs` samples every closing frame in Chromium and WebKit.
 
 `session-rows.mjs` runs against the dev server's in-memory workspace, in the
-session list (`session-list.tsx`, `session-row-actions.tsx`). The swipe is
-nessa_ui's `SwipeRow`, with the mouse drag and the context menu left to the
-row.
+session list (`session-list.tsx`, `session-row-actions.tsx`). A row takes no
+swipe: the mouse drag is the drag to a pane and the context menu is the row's.
 
 - [ ] **Under the pointer, Archive and More take the time's place.**
   _Check:_ `hover`. Away from the row its time shows and no button does;
@@ -2434,19 +2443,16 @@ row.
   row.
 - [ ] **The Archive button archives without opening the row.** _Check:_
   `archive`.
-- [ ] **Two fingers left uncover Archive and Delete, as Mail's rows do.**
-  _Check:_ `swipe`. A mouse drag does not slide the row (it is the drag to a
-  pane) and right-click opens the row's own menu; a swipe rests the row open,
-  slid aside, with Archive and Delete, and opens nothing; Delete asks
-  "Confirm" in place, then removes the row; a long swipe archives. On a Mac
-  trackpad by hand: the swipe follows the fingers and a flick rests open,
-  never archives. The mouse check waits for the published prepared ghost and
-  then its carrying mark before release, and keeps the captured row identity:
-  an unprepared flick is a click, which can retarget a live unselected-row
-  locator. The original 10/11 run and lightweight wrong-row trace failed;
-  anchoring alone exposed two no-open failures (4/5). The private prepared
-  check and exact restoration held 5/5; omitting readiness failed 4/5, while
-  omitting the anchor with readiness held 5/5 (not a negative control).
+- [ ] **A sideways swipe moves no side column.** A two-finger swipe over the
+  chat, the sidebar or the session list leaves the sidebar, the list, the rail
+  and the right panel as they were, open or folded; one over a session row
+  moves nothing either. _Check:_ `conversation-stress` step `swipe`.
+- [ ] **A row takes no swipe.** _Check:_ `swipe`. Two fingers left, a long
+  swipe left, and right: the row stays where it is, no Archive or Delete is
+  uncovered, nothing opens and nothing is archived. A mouse drag does not
+  slide the row (it is the drag to a pane) and right-click opens the row's own
+  menu. The mouse check waits for the published prepared ghost and then its
+  carrying mark before release: an unprepared flick is a click.
 
 ## A record the chat could not read
 
@@ -2664,40 +2670,15 @@ denial checks still apply. The minimized sequence is seed 2 with one pool step
 and one notice step; pool precedes notice, whose page reload used to leave the
 vault dialog blocking the main conversation click.
 
-## Boat VM lifetime settings
+## Where agents run
 
-- [ ] The global default saves from Settings → Connections → Accounts without a
-  Boat token. A saved channel's gear opens its settings in both layouts. A new
-  channel inherits the global lifetime; picking a choice saves it at once (no
-  Save button); an explicit Never overrides
-  it, and Use Nessa default removes only that override. Invalid, null-scope and
-  contradictory commands leave the default unchanged. _Check:_
-  `boat-runtime-settings.mjs` in Chromium/WebKit, columns/sidebar, against a real
-  gateway; the same shared check runs in the conversation stress `channel` step.
-- [ ] The dialog's controls remain usable by keyboard and Escape closes it.
-  It says nothing beyond "Auto-stop VMs" and the choice, except under Never,
-  which adds that VMs keep billing until stopped in Boat. _Check:_ manual
-  screenshot/focus review and the settings control's rendered tests.
-- [ ] **A channel's settings read as one column in the desktop's type
-  (#1340).** Every setting's name, its detail line and the "Order for “Any”"
-  heading start at the dialog title's left edge, within 1 px; names are the
-  desktop's body size (`--desktop-text-body`) and details and headings its
-  footnote size (`--desktop-text-footnote`), both resolved inside the dialog;
-  the order for Any has its heading. _Check:_ `boat-runtime-settings.mjs`
-  (`default-override-reset`) measures each in Chromium and WebKit, columns and
-  sidebar; with `src` at the parent commit it fails on the unresolved type
-  tokens and the 16 px row inset.
-- [ ] **Each of a channel's choices is a menu at its row's end (#1340).** Main
-  agent, new threads, auto-stop and the order for Any are each a button that
-  says the choice and opens a menu; This Mac, Boat and Any computer come first,
-  then each connected computer by name, and a computer saved earlier but not
-  connected is still listed. Every button ends one inset from the dialog's
-  right edge (the title's left inset, within 1 px), and the dialog has no row
-  of tabs, and no note under the order explaining how Any picks a computer
-  (Devices keeps it). _Check:_ `boat-runtime-settings.mjs` measures the four menus and
-  picks through them in Chromium and WebKit, columns and sidebar; the
-  conversation stress `channel` and `place` steps pick Boat, This Mac and a
-  paired worker from them; `channel-settings.test.tsx` lists the menu's items.
+- [ ] **Every agent runs on this gateway's own machine (ADR 1417).** No composer
+  offers Run on, no channel is made or set up with a location, and Settings has
+  no auto-stop for VMs, no thread order and no saved logins or ChatGPT
+  accounts. A conversation an older build placed on another computer stays listed
+  and readable, and a new message to it is refused `environment_not_configured`.
+  _Check:_ the conversation stress `channel` step (no location question, no
+  placement in the listing) and `upgrade` step (the stranded conversation).
 
 
 ## Background tasks
@@ -2706,13 +2687,6 @@ vault dialog blocking the main conversation click.
   the MCP relay. Its original waterfall row stays running after the calling turn
   finishes, then settles with the command's actual output. Exactly one internal
   continuation reaches the conversation and no synthetic user bubble appears.
-- The `vmBackground` step places its conversation on Boat through a test-only
-  gateway composition. Its fake provider uses the real workspace holds, verified
-  helper installer and Shepherd subprocess, with no Boat HTTP or SSH. Send is
-  through the composer. The task runs in its admitted VM cwd, remains running
-  past the fixture’s accelerated idle limit (3 seconds; production remains
-  5 minutes), settles the original row once, and permits rest afterward. Run its
-  default count and raised `--vmBackgroundTasks 3`; the nightly load uses 3.
 - Check the running and completed row in Chromium and WebKit. Ordinary foreground
   tools still settle when their calling turn ends. No separate task list is added.
 
@@ -2782,3 +2756,20 @@ vault dialog blocking the main conversation click.
   `gatewayPairings` knob defaults to one true/false/cancel cycle, turns native
   linking off again, and sends another message, retaining background, follower,
   at-rest and console checks. Run both layouts explicitly and raise the count.
+
+### Terminal agents and OSC 7501 overview
+
+- Terminals running Claude Code or Codex show their rounded-square Claude
+  (orange) or Codex (white) badge and live OSC 7501 status (`blocked`,
+  `working`, `done`, `error`) in the terminal pane header, session list, and
+  sidebar channel tree.
+- Running or settled Claude/Codex terminals appear in the Agents overview under
+  their OSC 7501 group with a live `TerminalPeek`.
+- In narrow mode (`< 820px`), `ArrowDown`/`ArrowUp` typed inside the inline
+  `TerminalPeek` reach `terminal.input` without moving focus to another
+  overview row.
+- Pressing `Enter` on a terminal row (or clicking Open in `TerminalPeek`)
+  leaves the overview and opens its terminal pane with the agent badge and
+  status indicator. `terminal-overview.mjs` owns these checks in Chromium and
+  WebKit.
+

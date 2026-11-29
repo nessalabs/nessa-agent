@@ -34,9 +34,13 @@ export const STARTING = {
  * Given `starting` (`STARTING`), while its key is set in session storage the
  * host is still starting the gateway: the endpoint is answered once the key
  * is removed, as the real host holds the desktop window's read through a
- * startup still running (`GatewayReader`), and refused as not ready if it is
- * still set after `waitMs`. A scenario sets it before a reload and removes it
- * once the gateway is "up": a launch.
+ * startup still running (`GatewayReader`), and refused as still starting if
+ * it is still set after `waitMs` — no failure, so the window keeps trying
+ * (each such refusal is counted in `window.__fakeHostStillStarting`). A key
+ * whose value is a number of milliseconds holds that launch's read for that
+ * long instead, so a scenario can outlast the hold without waiting out the
+ * real one. A scenario sets it before a reload and removes it once the
+ * gateway is "up": a launch.
  *
  * A new channel's pickers answer from `window.__fakeHostPicks`: the next
  * folder chosen (`folders`, null for a cancel) and the next files or folders
@@ -76,6 +80,34 @@ export const STARTING = {
  * its gateway is up, as for setup, takes event listeners, answers the
  * panel's size (`panel_size`) with the page's own, and says setup chose no
  * agent (`chosen_agent`).
+ *
+ * Every page's host zooms a desktop page as `src-tauri/src/desktop_window.rs`
+ * does: `desktop_zoom` takes `zoom`, a finite number greater than 0 and
+ * nothing else, and each zoom taken is kept in `window.__fakeHostZooms`, in
+ * order; anything else is refused. Given `zoomSteps` (the list the real host
+ * reads, `src/host/window-zoom.json`), a zoom that is not one of them is
+ * refused as the real host refuses it. A browser page cannot be zoomed from
+ * a script, so the fake only records: a step that wants the page laid out as
+ * the zoomed webview lays it out narrows the viewport by the zoom itself.
+ *
+ * Every page's host keeps installed apps as `src-tauri/src/installed_apps.rs`
+ * does. The system's Install/Cancel dialog (`installed_app_confirm`) answers
+ * from `window.__fakeHostAppAnswers`, each taken once, in order, Cancel when
+ * none is queued; each ask is kept in `window.__fakeHostAppConfirms`. Placing
+ * a launcher (`installed_app_place`, and `installed_app_open` before it runs
+ * the app) is kept in `window.__fakeHostAppPlaced`; an app opened is running
+ * until `installed_app_stop`, and each open is kept in
+ * `window.__fakeHostAppOpens`. Removing a launcher (`installed_app_remove`)
+ * is refused while the app runs, as the host refuses it, and is kept in
+ * `window.__fakeHostAppRemoved`. Keeping only the gateway's apps
+ * (`installed_app_keep_only`) stops and removes every other launcher, kept in
+ * `window.__fakeHostAppRemoved` too. A dynamic app's credential
+ * (`installed_app_credential`) is kept with its launcher, and each one handed
+ * is kept in `window.__fakeHostAppCredentials`; a launcher removed loses it.
+ * Opening or stopping tells the desktop window
+ * `nessa://installed-apps-changed`. The fake does not verify the bytes or run
+ * an app; the real host does, its unit tests hold the launchers, and the
+ * Linux native smoke runs `nessa-app-host` itself.
  */
 export function gatewayHost({
   endpoint,
@@ -84,12 +116,25 @@ export function gatewayHost({
   starting = null,
   setup = false,
   panel = false,
+  zoomSteps = null,
 }) {
   // Setup and the panel both wait for the host to say it is up.
   const started = setup || panel
   // The host's events for files and folders dragged onto the window. Here,
   // not beside the function: the page runs this function's text alone.
+  const APPS_CHANGED = "nessa://installed-apps-changed"
+  // Placed launchers by app, and the apps running now.
+  const launchers = new Map()
+  const runningApps = new Set()
+  const appCredentials = new Map()
+  window.__fakeHostAppCredentials = []
+  window.__fakeHostAppAnswers = []
+  window.__fakeHostAppConfirms = []
+  window.__fakeHostAppOpens = []
+  window.__fakeHostAppPlaced = []
+  window.__fakeHostAppRemoved = []
   const DRAGGED_EVENTS = new Set([
+    APPS_CHANGED,
     "nessa://paths-dragging",
     "nessa://paths-drop-began",
     "nessa://paths-dropped",
@@ -97,6 +142,7 @@ export function gatewayHost({
   // The host's typed refusals (`SurfaceCommandError`). The page maps the
   // reason; a sentence here would be an untyped failure.
   const notReady = { reason: "not-ready" }
+  const stillStartingRefusal = { reason: "still-starting" }
   const notProvisioned = { reason: "not-provisioned" }
   let callbacks = 0
   const handlers = new Map()
@@ -104,7 +150,9 @@ export function gatewayHost({
   window.__fakeHostAsked = asked
   // When each endpoint ask came, in the page's `performance.now()`.
   window.__fakeHostAskTimes = []
+  window.__fakeHostStillStarting = 0
   window.__fakeHostReplays = 0
+  window.__fakeHostZooms = []
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
   window.__fakeHostPicks = { folders: [], resources: [] }
@@ -160,6 +208,14 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  const appsChanged = () => window.__fakeHostEmit(APPS_CHANGED, null)
+  const placeApp = (args) => {
+    const manifest = JSON.parse(atob(args.package.manifest))
+    if (manifest.appId !== args.appId) return false
+    launchers.set(args.appId, args.digest)
+    window.__fakeHostAppPlaced.push({ appId: args.appId, digest: args.digest })
+    return true
+  }
   window.__TAURI_INTERNALS__ = {
     transformCallback: (callback) => {
       const id = ++callbacks
@@ -171,6 +227,16 @@ export function gatewayHost({
         return typeof window.__NESSA_VAULT_COMMAND === "function"
           ? window.__NESSA_VAULT_COMMAND(args.request)
           : new Promise(() => {})
+      if (command === "vault_biometrics")
+        return typeof window.__NESSA_VAULT_BIOMETRICS === "function"
+          ? window
+              .__NESSA_VAULT_BIOMETRICS(args.request)
+              .then((answer) =>
+                answer && typeof answer.refused === "string"
+                  ? Promise.reject(answer.refused)
+                  : answer,
+              )
+          : Promise.resolve({ available: false, saved: false })
       if (notices) {
         const answered = noticeHost(command, args)
         if (answered) return answered
@@ -208,10 +274,80 @@ export function gatewayHost({
         pillArgs(command, args, [])
         return Promise.resolve(null)
       }
+      if (command === "desktop_zoom") {
+        const zoom = args?.zoom
+        if (
+          Object.keys(args ?? {}).join() !== "zoom" ||
+          typeof zoom !== "number" ||
+          !Number.isFinite(zoom) ||
+          zoom <= 0 ||
+          (zoomSteps !== null && !zoomSteps.includes(zoom))
+        )
+          return Promise.reject(
+            `${JSON.stringify(args)} is not one of the window's zoom steps`,
+          )
+        window.__fakeHostZooms.push(zoom)
+        return Promise.resolve(null)
+      }
       if (command === "replay_onboarding") {
         window.__fakeHostReplays++
         return Promise.resolve(null)
       }
+      if (command === "installed_app_confirm") {
+        window.__fakeHostAppConfirms.push(args)
+        return Promise.resolve(window.__fakeHostAppAnswers.shift() ?? false)
+      }
+      if (command === "installed_app_place")
+        return placeApp(args)
+          ? Promise.resolve(null)
+          : Promise.reject("the package is not the one named")
+      if (command === "installed_app_open") {
+        if (!placeApp(args)) return Promise.reject("the package is not the one named")
+        window.__fakeHostAppOpens.push({ appId: args.appId, digest: args.digest })
+        runningApps.add(args.appId)
+        appsChanged()
+        return Promise.resolve(null)
+      }
+      if (command === "installed_app_stop") {
+        if (runningApps.delete(args.appId)) appsChanged()
+        return Promise.resolve(null)
+      }
+      if (command === "installed_app_remove") {
+        if (runningApps.has(args.appId))
+          return Promise.reject(`${args.appId} is still open`)
+        launchers.delete(args.appId)
+        appCredentials.delete(args.appId)
+        window.__fakeHostAppRemoved.push(args.appId)
+        return Promise.resolve(null)
+      }
+      if (command === "installed_app_credential") {
+        if (!launchers.has(args.appId))
+          return Promise.reject(`${args.appId} has no launcher`)
+        appCredentials.set(args.appId, args.credential)
+        window.__fakeHostAppCredentials.push({
+          appId: args.appId,
+          credential: args.credential,
+          expiresAt: args.expiresAt,
+        })
+        return Promise.resolve(null)
+      }
+      if (command === "installed_app_has_credential")
+        return Promise.resolve(appCredentials.has(args.appId))
+      if (command === "installed_app_keep_only") {
+        const removed = [...launchers.keys()]
+          .filter((appId) => !args.appIds.includes(appId))
+          .sort()
+        for (const appId of removed) {
+          runningApps.delete(appId)
+          launchers.delete(appId)
+          appCredentials.delete(appId)
+          window.__fakeHostAppRemoved.push(appId)
+        }
+        if (removed.length > 0) appsChanged()
+        return Promise.resolve(removed)
+      }
+      if (command === "installed_app_running")
+        return Promise.resolve([...runningApps].sort())
       if (started && command === "host_startup")
         return Promise.resolve({ state: "ready" })
       // The gateway it manages is up: the stack's gateway is already running,
@@ -260,7 +396,7 @@ export function gatewayHost({
         window.__fakeHostAskTimes.push(performance.now())
         if (endpoint === null) return Promise.reject(notReady)
         if (!starting) return Promise.resolve(endpoint)
-        return startedBy(performance.now() + starting.waitMs).then(() => endpoint)
+        return startedBy(performance.now() + holdMs()).then(() => endpoint)
       }
       if (command === "load_surface_credential") {
         asked[command]++
@@ -271,6 +407,16 @@ export function gatewayHost({
       return new Promise(() => {})
     },
   }
+  // This launch's hold: the key's value when it is a number, else the host's.
+  function holdMs() {
+    try {
+      const held = Number(sessionStorage.getItem(starting.key))
+      return Number.isFinite(held) && held > 1 ? held : starting.waitMs
+    } catch {
+      return starting.waitMs
+    }
+  }
+
   function stillStarting() {
     try {
       return sessionStorage.getItem(starting.key) !== null
@@ -279,13 +425,15 @@ export function gatewayHost({
     }
   }
 
-  // Answers once startup is over, or refuses as not ready at `deadline`.
+  // Answers once startup is over, or refuses as still starting at `deadline`.
   function startedBy(deadline) {
     return new Promise((resolve, reject) => {
       const check = () => {
         if (!stillStarting()) resolve()
-        else if (performance.now() >= deadline) reject(notReady)
-        else setTimeout(check, 50)
+        else if (performance.now() >= deadline) {
+          window.__fakeHostStillStarting++
+          reject(stillStartingRefusal)
+        } else setTimeout(check, 50)
       }
       check()
     })

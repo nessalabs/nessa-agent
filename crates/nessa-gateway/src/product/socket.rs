@@ -11,8 +11,8 @@ use crate::browser_session::application::{
 };
 use crate::browser_session::domain::value_objects::RemovalReason;
 use crate::conversation::application::{
-    access_refusal, AccessDecision, ConversationAdmissionToken, RecordReadLease,
-    ReviewNoticeAuditFailure, WindowCommand, WindowSlot,
+    access_refusal, AccessDecision, RecordReadLease, ReviewNoticeAuditFailure, ReviewNoticeClaim,
+    WindowCommand, WindowSlot,
 };
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
@@ -32,7 +32,7 @@ use nessa_auth::application::ports::{
     SessionEvidence, VerifiedCredential,
 };
 use nessa_auth::application::session::{
-    AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession,
+    AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
@@ -145,7 +145,7 @@ where
         receive_authentication(&mut socket, &state, &nonce, deadline, proof).await
     })
     .await;
-    let (request_id, session, handshake) = match authenticated {
+    let (request_id, entered, handshake) = match authenticated {
         Ok(Ok(value)) => value,
         Ok(Err((request_id, code))) => {
             if code != "handshake_timeout" {
@@ -172,6 +172,13 @@ where
         }
     };
 
+    let session = match entered {
+        Entered::Person(session) => session,
+        Entered::App(app) => {
+            super::app_session::serve(socket, state, *app, request_id, handshake.client_id).await;
+            return;
+        }
+    };
     let (session, snapshot) = match current_identity(&state, &session).await {
         Ok(current) => current,
         Err(error) => {
@@ -197,7 +204,7 @@ where
         return;
     }
 
-    run_authenticated(socket, state, session).await;
+    serve_authenticated(socket, state, session, handshake.client_id.into()).await;
 }
 
 /// Surface and client id a successful handshake named. Neither grants
@@ -306,7 +313,7 @@ async fn receive_authentication<S, P>(
     nonce: &str,
     deadline: Instant,
     proof: &P,
-) -> Result<(String, AuthenticatedSession, RecordedHandshake), (String, &'static str)>
+) -> Result<(String, Entered, RecordedHandshake), (String, &'static str)>
 where
     S: Stream<Item = Result<Message, Error>> + Unpin,
     P: SessionProof<S>,
@@ -401,7 +408,7 @@ where
                 ));
             }
         };
-        return Ok((frame.id, identity, handshake));
+        return Ok((frame.id, Entered::Person(identity), handshake));
     }
     let evidence = CredentialEvidence::new(params.credential.into_bytes())
         .map_err(|_| (frame.id.clone(), "unauthorized"))?;
@@ -413,21 +420,32 @@ where
         clock: state.clock.as_ref(),
     }
     .execute(&evidence, &state.audience)
-    .await
-    .map_err(|error| {
-        (
-            frame.id.clone(),
-            if retryable_access_error(error) {
-                "temporarily_unavailable"
-            } else {
-                "unauthorized"
-            },
-        )
-    })?;
+    .await;
+    let session = match session {
+        Ok(session) => Entered::Person(session),
+        // The ordinary verifier never accepts an app's credential. Only
+        // when it refuses one is the same evidence asked as an app's.
+        Err(error) if !retryable_access_error(error) => {
+            match super::app_session::authenticate(state, &evidence).await {
+                Some(Ok(app)) => Entered::App(Box::new(app)),
+                Some(Err(app_error)) if retryable_access_error(app_error) => {
+                    return Err((frame.id, "temporarily_unavailable"));
+                }
+                _ => return Err((frame.id, "unauthorized")),
+            }
+        }
+        Err(_) => return Err((frame.id, "temporarily_unavailable")),
+    };
     if clock::now() >= deadline {
         return Err((frame.id, "handshake_timeout"));
     }
     Ok((frame.id, session, handshake))
+}
+
+/// Who a handshake signed in: a person's surface, or an installed app.
+enum Entered {
+    Person(AuthenticatedSession),
+    App(Box<ScopedAppSession>),
 }
 
 fn credential_admin_code(error: CredentialAdminError) -> &'static str {
@@ -585,6 +603,17 @@ struct QueuedResponse {
     _mount: Option<AppMountGuard>,
 }
 
+/// What a request on one connection may act through: its window's place
+/// and its place among the person's terminals, and the client it says it is.
+#[derive(Clone, Copy, Default)]
+struct Places<'a> {
+    window: Option<&'a WindowSlot>,
+    terminals: Option<&'a crate::terminal::TerminalLink>,
+    /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
+    /// claimed, never proof, and kept with each send it makes.
+    client: Option<&'a str>,
+}
+
 enum WireResponse {
     Ordinary(Box<OutgoingMessage>),
     Record {
@@ -600,6 +629,12 @@ enum WireResponse {
     /// Boxed, so a queued response stays as small as its record fields.
     WindowCommand {
         payload: Box<WorkspaceCommand>,
+    },
+    /// A terminal event for this connection (`terminal.output`,
+    /// `terminal.listed`), numbered the same way.
+    Terminal {
+        name: &'static str,
+        payload: Box<serde_json::Value>,
     },
 }
 
@@ -910,10 +945,22 @@ type RefreshCheck<'a> = Pin<
     >,
 >;
 
-async fn run_authenticated<S>(
+/// An authenticated connection from a client its tests name `test-client`.
+#[cfg(test)]
+async fn run_authenticated<S>(socket: S, state: ProductRouteState, session: AuthenticatedSession)
+where
+    S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
+{
+    serve_authenticated(socket, state, session, "test-client".into()).await;
+}
+
+/// Serve an authenticated connection from `client`, the id its handshake
+/// named, until it closes.
+async fn serve_authenticated<S>(
     socket: S,
     mut state: ProductRouteState,
     session: AuthenticatedSession,
+    client: Arc<str>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -951,6 +998,10 @@ async fn run_authenticated<S>(
     // A registry revision is global, but each refresh wakes only this socket's
     // publisher. Share changes keep their shared visibility notification.
     let (review_authority, authority_updates) = watch::channel(session.auth_revision());
+    // An opaque name for this socket in its notice failure logs, so two
+    // failures can be told apart as one socket or two. It is random and named
+    // nowhere else, so it says nothing about who is connected.
+    let connection = Uuid::new_v4();
     // A waiting review is a snapshot on the ordinary lane. Abort this before
     // the lane's sender is dropped: the task holds one, and the writer
     // finishes only when every sender is gone.
@@ -986,6 +1037,28 @@ async fn run_authenticated<S>(
             Arc::clone(&ordinary_slots),
         ))
     });
+    // This connection's place among the person's terminals (`terminal.*`),
+    // and what its views are sent. Dropped with the socket, it takes every
+    // view of this connection with it.
+    let (terminals, terminal_task) = match state.terminals.hub.as_ref() {
+        Some(hub) => {
+            let owner = crate::terminal::TerminalOwner {
+                organization: session.context().organization_id().as_str().to_owned(),
+                principal: session.context().principal_id().as_str().to_owned(),
+            };
+            let (link, signals) = hub.connect(owner.clone());
+            let task = tokio::spawn(forward_terminal_signals(
+                signals,
+                Arc::clone(hub),
+                owner,
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+            ));
+            (Some(link), Some(task))
+        }
+        None => (None, None),
+    };
+    let terminals = Arc::new(terminals);
     let record_slots = Arc::new(Semaphore::new(RECORD_SLOT));
     let app_slots = Arc::new(Semaphore::new(limits.app_calls_per_socket()));
     let app_mounts = Arc::new(Mutex::new(HashMap::new()));
@@ -1071,11 +1144,15 @@ async fn run_authenticated<S>(
                 notice_task = None;
                 let reason = match outcome {
                     Ok(Err(failure)) => {
-                        tracing::error!(?failure, "review snapshot publication failed");
+                        tracing::error!(
+                            %connection,
+                            ?failure,
+                            "review snapshot publication failed"
+                        );
                         failure.close_reason()
                     }
                     Ok(Ok(())) | Err(_) => {
-                        tracing::error!("review snapshot publisher ended unexpectedly");
+                        tracing::error!(%connection, "review snapshot publisher ended unexpectedly");
                         SessionCloseReason::TemporaryUnavailable
                     }
                 };
@@ -1366,6 +1443,8 @@ async fn run_authenticated<S>(
         let request_state = state.clone();
         let request_session = session.clone();
         let request_window = std::sync::Arc::downgrade(&window);
+        let request_terminals = std::sync::Arc::downgrade(&terminals);
+        let request_client = client.clone();
         let task = tokio::spawn(async move {
             if matches!(class, ResponseClass::Record) {
                 let (request, permit) = admitted.into_parts();
@@ -1387,11 +1466,16 @@ async fn run_authenticated<S>(
                 // Weak: a request still running when the socket goes does not
                 // keep its window published.
                 let window = request_window.upgrade();
+                let terminals = request_terminals.upgrade();
                 let message = dispatch_on(
                     &request_state,
                     &request_session,
                     admitted,
-                    window.as_deref().and_then(Option::as_ref),
+                    Places {
+                        window: window.as_deref().and_then(Option::as_ref),
+                        terminals: terminals.as_deref().and_then(Option::as_ref),
+                        client: Some(&request_client),
+                    },
                 )
                 .await;
                 (
@@ -1433,6 +1517,11 @@ async fn run_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
+    if let Some(task) = terminal_task {
+        task.abort();
+        let _ = task.await;
+    }
+    drop(terminals);
     drop(ordinary_send);
     drop(record_send);
     if !writer_finished {
@@ -1465,6 +1554,63 @@ async fn forward_window_commands(
     }
 }
 
+/// Send each terminal event for this connection, in the order its views
+/// were given them. A `Listed` reads the owner's list as it is now.
+async fn forward_terminal_signals(
+    mut signals: crate::terminal::TerminalSignals,
+    hub: Arc<crate::terminal::TerminalHub>,
+    owner: crate::terminal::TerminalOwner,
+    send: mpsc::Sender<QueuedResponse>,
+    slots: Arc<Semaphore>,
+) {
+    use crate::terminal::TerminalSignal;
+    use nessa_protocol::product::generated::{TerminalListed, TerminalOutput};
+    while let Some(signal) = signals.recv().await {
+        let (name, payload) = match signal {
+            TerminalSignal::Output {
+                terminal_id,
+                view_id,
+                message,
+            } => (
+                product_event::TERMINAL_OUTPUT,
+                serde_json::to_value(TerminalOutput {
+                    terminal_id,
+                    view_id,
+                    message,
+                }),
+            ),
+            TerminalSignal::Listed => (
+                product_event::TERMINAL_LISTED,
+                serde_json::to_value(TerminalListed {
+                    terminals: hub
+                        .list(&owner)
+                        .iter()
+                        .map(super::terminal::summary)
+                        .collect(),
+                }),
+            ),
+        };
+        let Ok(payload) = payload else {
+            continue;
+        };
+        let Ok(permit) = slots.clone().acquire_owned().await else {
+            break;
+        };
+        let queued = QueuedResponse {
+            message: WireResponse::Terminal {
+                name,
+                payload: Box::new(payload),
+            },
+            _slot: Arc::new(permit),
+            _record_work: None,
+            _mount: None,
+        };
+        if send.send(queued).await.is_err() {
+            break;
+        }
+    }
+}
+
 /// Publish the reviews still waiting, then wait for the next change.
 ///
 /// Each frame is the whole set, so a missed one is repaired by the next and
@@ -1474,14 +1620,56 @@ async fn forward_window_commands(
 enum ReviewNoticePublicationFailure {
     Audit(ReviewNoticeAuditFailure),
     Authority(AccessError),
-    Unstable,
+    /// Every selection pass was thrown away; each entry says which check
+    /// threw that pass away, in order.
+    Unstable(SpentSelectionPasses),
+}
+
+/// Most selection passes one publication may throw away before it closes the
+/// socket. Each pass writes audit records, so the bound keeps a socket whose
+/// access never settles from writing them without end.
+const MAX_SELECTION_PASSES: usize = 3;
+
+/// The check that threw a selection pass away. It names the check only, never
+/// a conversation, review, principal or revision, so it can be logged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SelectionDiscard {
+    /// Two audited reviews were selected under different authority revisions.
+    MixedAuthorityRevisions,
+    /// The session's authority revision moved after the reviews were selected.
+    AuthorityMoved,
+    /// Two reviews of one conversation were selected with different claims.
+    ClaimsDisagreed,
+    /// A selected review's claim no longer names the current conversation row.
+    ClaimChanged,
+    /// The board's visibility moved, or a counter was spent, during selection.
+    VisibilityMoved,
+}
+
+/// The checks that threw away each pass of one publication, in order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct SpentSelectionPasses([Option<SelectionDiscard>; MAX_SELECTION_PASSES]);
+
+impl SpentSelectionPasses {
+    fn spent(&self) -> usize {
+        self.0.iter().filter(|pass| pass.is_some()).count()
+    }
+
+    fn exhausted(&self) -> bool {
+        self.spent() == MAX_SELECTION_PASSES
+    }
+
+    fn discard(&mut self, reason: SelectionDiscard) {
+        let spent = self.spent();
+        self.0[spent] = Some(reason);
+    }
 }
 
 impl ReviewNoticePublicationFailure {
     fn close_reason(self) -> SessionCloseReason {
         match self {
             Self::Authority(error) => close_reason(error),
-            Self::Audit(_) | Self::Unstable => SessionCloseReason::TemporaryUnavailable,
+            Self::Audit(_) | Self::Unstable(_) => SessionCloseReason::TemporaryUnavailable,
         }
     }
 }
@@ -1501,11 +1689,10 @@ async fn forward_review_notices(
     // board can change during every audit, and closing every socket for it
     // dropped clients mid-command. A pass the board alone outdated is
     // published, less what settled meanwhile.
-    const MAX_SELECTION_PASSES: usize = 3;
-    let mut selection_passes = 0;
+    let mut passes = SpentSelectionPasses::default();
     'snapshots: loop {
-        if selection_passes == MAX_SELECTION_PASSES {
-            return Err(ReviewNoticePublicationFailure::Unstable);
+        if passes.exhausted() {
+            return Err(ReviewNoticePublicationFailure::Unstable(passes));
         }
         let (generation, reviews) = board.current();
         let visibility = board.visibility();
@@ -1514,7 +1701,7 @@ async fn forward_review_notices(
         drop(authority_updates.borrow_and_update());
         let mut visible = Vec::with_capacity(reviews.len());
         let mut selected_revision = None;
-        let mut admitted_tokens: Vec<ConversationAdmissionToken> = Vec::new();
+        let mut admitted_claims: Vec<ReviewNoticeClaim> = Vec::new();
         for review in reviews {
             let selection = super::read_access::may_see_review(&state, &session, &review)
                 .await
@@ -1525,11 +1712,11 @@ async fn forward_review_notices(
                 ReviewNoticeVisibility::Audited(selection) => {
                     let revision = selection.authority_revision();
                     if selected_revision.is_some_and(|earlier| earlier != revision) {
-                        selection_passes += 1;
+                        passes.discard(SelectionDiscard::MixedAuthorityRevisions);
                         continue 'snapshots;
                     }
                     selected_revision = Some(revision);
-                    admitted_tokens.push(selection.metadata_token().clone());
+                    admitted_claims.push(selection.metadata_claim().clone());
                     if matches!(selection.decision(), AccessDecision::Allow { .. }) {
                         visible.push(review);
                     }
@@ -1545,34 +1732,34 @@ async fn forward_review_notices(
             .await
             .map_err(ReviewNoticePublicationFailure::Authority)?;
             if current.revision != revision {
-                selection_passes += 1;
+                passes.discard(SelectionDiscard::AuthorityMoved);
                 continue 'snapshots;
             }
-            // The token was read with the row Cedar saw. It still has to name
+            // The claim was read with the row Cedar saw. It still has to name
             // that row at this authority snapshot. The board is checked after
             // this await; checking it before would admit a candidate the board
-            // drops while the token read waits.
+            // drops while the claim read waits.
             let Some(metadata) = state.reads.review_metadata.as_ref() else {
                 return Err(ReviewNoticePublicationFailure::Audit(
                     ReviewNoticeAuditFailure::Unavailable,
                 ));
             };
             let mut by_conversation = HashMap::new();
-            for token in &admitted_tokens {
+            for claim in &admitted_claims {
                 if by_conversation
-                    .insert(token.conversation_id().clone(), token)
-                    .is_some_and(|earlier| earlier != token)
+                    .insert(claim.conversation_id().clone(), claim)
+                    .is_some_and(|earlier| earlier != claim)
                 {
-                    selection_passes += 1;
+                    passes.discard(SelectionDiscard::ClaimsDisagreed);
                     continue 'snapshots;
                 }
             }
-            for token in by_conversation.values() {
-                let current_token = metadata.admission_current(token).await.map_err(|_| {
+            for claim in by_conversation.values() {
+                let current_claim = metadata.review_claim_current(claim).await.map_err(|_| {
                     ReviewNoticePublicationFailure::Audit(ReviewNoticeAuditFailure::Unavailable)
                 })?;
-                if !current_token {
-                    selection_passes += 1;
+                if !current_claim {
+                    passes.discard(SelectionDiscard::ClaimChanged);
                     continue 'snapshots;
                 }
             }
@@ -1583,7 +1770,7 @@ async fn forward_review_notices(
                     && generation != u64::MAX
                     && visibility != u64::MAX;
                 if !board_moved {
-                    selection_passes += 1;
+                    passes.discard(SelectionDiscard::VisibilityMoved);
                     continue 'snapshots;
                 }
                 // Only the board moved, with the same access: this selection
@@ -1637,7 +1824,7 @@ async fn forward_review_notices(
         if send.send(queued).await.is_err() {
             break;
         }
-        selection_passes = 0;
+        passes = SpentSelectionPasses::default();
         tokio::select! {
             () = board.wait_after(generation) => {}
             () = board.wait_for_visibility(visibility) => {}
@@ -1684,6 +1871,11 @@ fn fitted_review_set(reviews: Vec<PermissionReviewNotice>) -> PermissionReviewWa
 /// is unchanged. `None` when the numbering is spent: the socket keeps going,
 /// and a later change of the set is sent with a number if one remains.
 fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Option<WireResponse> {
+    if let WireResponse::Terminal { name, payload } = &message {
+        let seq = sequence.next()?;
+        let frame = EventFrame::push(name, payload.as_ref(), seq, 0).ok()?;
+        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
+    }
     if let WireResponse::WindowCommand { payload } = &message {
         let seq = sequence.next()?;
         let frame = EventFrame::push(
@@ -1802,7 +1994,7 @@ async fn dispatch(
         state,
         session,
         Admitted::unmetered(Request::decode(frame)),
-        None,
+        Places::default(),
     )
     .await
 }
@@ -1813,10 +2005,10 @@ async fn dispatch_on(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     admitted: Admitted,
-    window: Option<&WindowSlot>,
+    places: Places<'_>,
 ) -> OutgoingMessage {
     let method = admitted.request().frame().method.clone();
-    let response = answer_request(state, session, admitted, window).await;
+    let response = answer_request(state, session, admitted, places).await;
     super::conversation::trace_refused_command(&method, &response);
     response
 }
@@ -1828,7 +2020,7 @@ async fn answer_request(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     admitted: Admitted,
-    window: Option<&WindowSlot>,
+    places: Places<'_>,
 ) -> OutgoingMessage {
     let (request, _permit) = admitted.into_parts();
     let frame = request.frame();
@@ -1861,7 +2053,7 @@ async fn answer_request(
         Ok(initiation) => {
             let id = frame.id.clone();
             match Authorized::new(request, initiation) {
-                Some(authorized) => dispatch_authorized(state, &session, authorized, window).await,
+                Some(authorized) => dispatch_authorized(state, &session, authorized, places).await,
                 // Authorization refuses a method the manifest lacks first.
                 None => failure(&id, "unknown_method"),
             }
@@ -2024,15 +2216,57 @@ impl From<nessa_protocol::product::generated::NativeHooksAgent>
     }
 }
 
+/// What runs on this gateway now, whoever started it (`server.activity`).
+/// A gateway that keeps no conversations, or serves no terminals, has none
+/// of them running.
+async fn server_activity(
+    state: &ProductRouteState,
+) -> nessa_protocol::product::generated::ServerActivityResult {
+    let conversations = match state.conversation.service.as_ref() {
+        Some(service) => service.activity().await,
+        None => crate::conversation::application::GatewayActivity {
+            running_conversations: 0,
+            background_commands: 0,
+        },
+    };
+    let open_terminals = state
+        .terminals
+        .hub
+        .as_ref()
+        .map_or(0, |hub| hub.open_count());
+    nessa_protocol::product::generated::ServerActivityResult {
+        busy: conversations.busy() || open_terminals > 0,
+        running_conversations: conversations.running_conversations as u64,
+        background_commands: conversations.background_commands as u64,
+        open_terminals: open_terminals as u64,
+    }
+}
+
 async fn dispatch_authorized(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     authorized: Authorized,
-    window: Option<&WindowSlot>,
+    places: Places<'_>,
 ) -> OutgoingMessage {
     let method = authorized.method();
     let (frame, initiation) = authorized.into_parts();
+    let window = places.window;
     match method {
+        ProductMethod::TerminalOpen
+        | ProductMethod::TerminalList
+        | ProductMethod::TerminalAttach
+        | ProductMethod::TerminalFocus
+        | ProductMethod::TerminalFit
+        | ProductMethod::TerminalDetach
+        | ProductMethod::TerminalInput
+        | ProductMethod::TerminalHistory
+        | ProductMethod::TerminalClose
+        | ProductMethod::TerminalRename
+        | ProductMethod::TerminalResumeSettings
+        | ProductMethod::TerminalSetResumeSettings
+        | ProductMethod::TerminalForgetSaved => {
+            super::terminal::dispatch(state, session, frame, places.terminals).await
+        }
         ProductMethod::WorkspacePublish => super::workspace::publish(window, frame),
         ProductMethod::WorkspaceAnswer => super::workspace::answer(window, frame),
         ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
@@ -2061,11 +2295,21 @@ async fn dispatch_authorized(
         }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
-        | ProductMethod::ChannelSetPlacement => {
+        | ProductMethod::ChannelSetCoordinator => {
             super::channel::dispatch(state, session, frame).await
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
+        }
+        ProductMethod::AppsStarter
+        | ProductMethod::AppsReview
+        | ProductMethod::AppsInstall
+        | ProductMethod::AppsInstalled
+        | ProductMethod::AppsRead
+        | ProductMethod::AppsUninstall
+        | ProductMethod::AppsIssueCredential
+        | ProductMethod::AppsRevokeCredentials => {
+            super::installed_apps::dispatch(state, session, frame).await
         }
         // Every other `conversation.` method. On a socket the record reads and
         // the subscriptions are served before this stage and never reach it.
@@ -2091,6 +2335,10 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationArchive
         | ProductMethod::ConversationUnarchive
         | ProductMethod::ConversationRename
+        | ProductMethod::ConversationDecisions
+        | ProductMethod::ConversationDecisionSettings
+        | ProductMethod::ConversationSetDecisionSettings
+        | ProductMethod::ConversationPauseAutoPick
         | ProductMethod::ConversationDelete
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
@@ -2109,7 +2357,8 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationFork => {
-            super::conversation::dispatch(state, session, frame, initiation).await
+            super::conversation::dispatch_from(state, session, frame, initiation, places.client)
+                .await
         }
         ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
         ProductMethod::AttachmentBegin => super::attachment::dispatch(state, session, frame).await,
@@ -2131,14 +2380,25 @@ async fn dispatch_authorized(
         | ProductMethod::McpServersRevoke => {
             super::mcp_servers::dispatch(state, session, frame).await
         }
+        ProductMethod::Agent37Status
+        | ProductMethod::Agent37Save
+        | ProductMethod::Agent37Disconnect => super::agent37::dispatch(state, session, frame).await,
+        ProductMethod::CloudRead | ProductMethod::CloudChoose => {
+            super::cloud::dispatch(state, session, frame).await
+        }
+        ProductMethod::CloudBoxesList
+        | ProductMethod::CloudBoxesCreate
+        | ProductMethod::CloudBoxesWake
+        | ProductMethod::CloudBoxesSleep
+        | ProductMethod::CloudBoxesRename
+        | ProductMethod::CloudBoxesDelete => {
+            super::cloud_boxes::dispatch(state, session, frame).await
+        }
         ProductMethod::BoatStatus
         | ProductMethod::BoatSave
-        | ProductMethod::BoatSaveClaudeSignIn
-        | ProductMethod::BoatDisconnect
-        | ProductMethod::BoatRuntimeSettings
-        | ProductMethod::BoatSetRuntimeSettings => {
-            super::boat::dispatch(state, session, frame).await
-        }
+        | ProductMethod::BoatSignIn
+        | ProductMethod::BoatCancelSignIn
+        | ProductMethod::BoatDisconnect => super::boat::dispatch(state, session, frame).await,
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
         | ProductMethod::VaultUnlock
@@ -2149,10 +2409,6 @@ async fn dispatch_authorized(
         | ProductMethod::GithubConnect
         | ProductMethod::GithubCancel
         | ProductMethod::GithubDisconnect => super::github::dispatch(state, session, frame).await,
-        ProductMethod::LoginsStatus
-        | ProductMethod::LoginsSave
-        | ProductMethod::LoginsRemove
-        | ProductMethod::LoginsSetDevice => super::logins::dispatch(state, session, frame).await,
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
@@ -2193,38 +2449,23 @@ async fn dispatch_authorized(
                 },
             )
         }
-        ProductMethod::DevicesPool | ProductMethod::DevicesSetPool => {
-            super::pool::dispatch(state, session, frame).await
+        ProductMethod::ServerActivity => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            success(&frame.id, &server_activity(state).await)
+        }
+        ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
+            super::reply_style::dispatch(state, session, frame).await
         }
         ProductMethod::DevicesList => {
-            let Ok(params) = serde_json::from_value::<
-                nessa_protocol::product::generated::DevicesListParams,
-            >(frame.params.clone()) else {
+            if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
-            };
-            let Ok(after) = params
-                .after
-                .as_deref()
-                .map(nessa_sdk::domain::agent_execution::leases::PeerEnvironment::parse)
-                .transpose()
-            else {
-                return failure(&frame.id, "invalid_request");
-            };
+            }
             let Some(devices) = state.machines.devices.as_ref() else {
                 return failure(&frame.id, "devices_unavailable");
             };
-            let mut list = device_list(devices.list(after).await);
-            // The hosts this run serves and the default ride on the first page.
-            if after.is_none() {
-                list =
-                    super::device_setup::listed(state.machines.device_setup.as_ref(), list).await;
-            }
-            fitted_devices(&frame.id, list)
-        }
-        ProductMethod::DevicesSshHosts
-        | ProductMethod::DevicesConnectSsh
-        | ProductMethod::DevicesSetDefault => {
-            super::device_setup::dispatch(state, session, frame).await
+            success(&frame.id, &device_list(devices.list().await))
         }
         ProductMethod::ServerHealth => {
             if frame.params != json!({}) {
@@ -2394,7 +2635,10 @@ async fn dispatch_authorized(
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::AgentsSubscribe
-        | ProductMethod::AgentsUnsubscribe => failure(&frame.id, "unknown_method"),
+        | ProductMethod::AgentsUnsubscribe
+        | ProductMethod::GrantsSubscribe
+        | ProductMethod::GrantsPage
+        | ProductMethod::GrantsUnsubscribe => failure(&frame.id, "unknown_method"),
     }
 }
 
@@ -2608,7 +2852,7 @@ async fn send_error<S: Sink<Message> + Unpin>(
     send(write_timeout, socket, failure(request_id, code)).await
 }
 
-async fn send<S: Sink<Message> + Unpin>(
+pub(super) async fn send<S: Sink<Message> + Unpin>(
     write_timeout: Duration,
     socket: &mut S,
     message: OutgoingMessage,
@@ -2654,7 +2898,9 @@ async fn send_queued<S: Sink<Message> + Unpin>(
         }
         // Numbered before it reaches here. A snapshot that was not is not a
         // record and is not sent on this path.
-        WireResponse::ReviewWaiting { .. } | WireResponse::WindowCommand { .. } => Err(()),
+        WireResponse::ReviewWaiting { .. }
+        | WireResponse::WindowCommand { .. }
+        | WireResponse::Terminal { .. } => Err(()),
     }
 }
 
@@ -2695,7 +2941,9 @@ async fn send_record_queued<S: Sink<Message> + Unpin>(
         // review snapshots go on the ordinary lane, so this arm is never
         // reached. It is still delivered as `send_queued` would, under this
         // response's deadline, rather than dropped.
-        message @ (WireResponse::ReviewWaiting { .. } | WireResponse::WindowCommand { .. }) => {
+        message @ (WireResponse::ReviewWaiting { .. }
+        | WireResponse::WindowCommand { .. }
+        | WireResponse::Terminal { .. }) => {
             drop((slot, record_work, mount));
             return missed_record_deadline(
                 within_deadline(deadline, send_queued(write_timeout, socket, message)).await,
@@ -2731,11 +2979,11 @@ pub(super) fn close_reason(error: AccessError) -> SessionCloseReason {
     }
 }
 
-fn retryable_access_error(error: AccessError) -> bool {
+pub(super) fn retryable_access_error(error: AccessError) -> bool {
     matches!(error, AccessError::Unavailable | AccessError::StaleRevision)
 }
 
-async fn close_session<S: Sink<Message> + Unpin>(
+pub(super) async fn close_session<S: Sink<Message> + Unpin>(
     write_timeout: Duration,
     socket: &mut S,
     reason: SessionCloseReason,
@@ -2769,44 +3017,11 @@ pub use route_fixture::HostProductFixture;
 /// names the last one kept: the next page starts right after it. A page
 /// keeps at least one worker, since every report's text is bounded so that
 /// one always fits (`a_page_of_the_largest_reports_fits_one_frame`).
-fn fitted_devices(
-    request_id: &str,
-    mut list: nessa_protocol::product::generated::DevicesListResult,
-) -> OutgoingMessage {
-    let limit = MAX_PAYLOAD_BYTES as usize;
-    loop {
-        let message = success(request_id, &list);
-        let Some(over) = message
-            .to_wire_text()
-            .ok()
-            .and_then(|text| text.len().checked_sub(limit))
-            .filter(|over| *over > 0)
-        else {
-            return message;
-        };
-        // Drop at least `over` bytes' worth of workers from the end,
-        // measured as each is written, then measure the whole frame again.
-        let mut dropped = 0;
-        while dropped < over && list.workers.len() > 1 {
-            let Some(worker) = list.workers.pop() else {
-                break;
-            };
-            dropped += serde_json::to_vec(&worker).map_or(1, |bytes| bytes.len() + 1);
-        }
-        if dropped == 0 {
-            return message;
-        }
-        list.next = list.workers.last().map(|worker| worker.environment.clone());
-    }
-}
-
 /// `devices.list`'s answer, in the protocol's words.
 fn device_list(
     list: crate::devices::application::DeviceList,
 ) -> nessa_protocol::product::generated::DevicesListResult {
-    use nessa_protocol::product::generated::{
-        DeviceDisk, DeviceMachine, DeviceWorker, DevicesListResult,
-    };
+    use nessa_protocol::product::generated::{DeviceDisk, DeviceMachine, DevicesListResult};
     let machine = |report: nessa_protocol::lease::MachineReport| DeviceMachine {
         hostname: report.hostname,
         os: report.os,
@@ -2831,25 +3046,8 @@ fn device_list(
         ),
     };
     DevicesListResult {
-        default_environment: None,
-        ssh_hosts: None,
         hub: list.hub.map(machine),
         listening: list.listening.map(|address| address.to_string()),
-        workers: list
-            .workers
-            .into_iter()
-            .map(|worker| DeviceWorker {
-                environment: worker.peer.name(),
-                state: worker.state.as_str().to_owned(),
-                // The schema's bound; no connection carries that many.
-                agents: u64::try_from(worker.agents)
-                    .unwrap_or(u64::MAX)
-                    .min(u64::from(u32::MAX)),
-                machine: worker.machine.map(machine),
-                last_seen_ms: worker.last_seen_ms,
-            })
-            .collect(),
-        next: list.next.map(|peer| peer.name()),
     }
 }
 #[cfg(test)]
@@ -3064,8 +3262,8 @@ mod tests {
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
-    mod logins_tests {
-        include!("../../tests/product/socket/logins.rs");
+    mod installed_apps_tests {
+        include!("../../tests/product/socket/installed_apps.rs");
     }
 
     mod voice_tests {
@@ -3282,6 +3480,7 @@ mod tests {
 
     fn repository_of(rows: Vec<Conversation>) -> Arc<MemoryRepository> {
         let repository = MemoryRepository::default();
+        *repository.catalogue_incarnation.lock().unwrap() = "socket-test-catalogue".into();
         {
             let mut records = repository.records.lock().unwrap();
             for conversation in rows {
@@ -4835,130 +5034,83 @@ mod tests {
         assert_eq!(reach(&state).await, json!({ "tunnel": null }));
     }
 
-    /// A page of the largest reports a worker may send (every text at its
-    /// bound, each byte written as six, and every disk listed) runs past one
-    /// frame; it is cut to fit, keeps at least one worker, and its `next`
-    /// names the last worker kept, so the next page carries on from there.
-    #[test]
-    fn a_page_of_the_largest_reports_fits_one_frame() {
-        use nessa_protocol::lease::{MAX_MACHINE_DISKS, MAX_MACHINE_TEXT_BYTES};
-        use nessa_protocol::product::generated::{
-            DeviceDisk, DeviceMachine, DeviceWorker, DevicesListResult,
-        };
-        let text = "\u{1}".repeat(MAX_MACHINE_TEXT_BYTES);
-        let machine = || DeviceMachine {
-            hostname: text.clone(),
-            os: text.clone(),
-            os_version: text.clone(),
-            arch: text.clone(),
-            cpus: u64::from(u32::MAX),
-            cpu_permille: 1000,
-            memory_total_bytes: nessa_protocol::lease::MAX_MACHINE_FIGURE,
-            memory_used_bytes: nessa_protocol::lease::MAX_MACHINE_FIGURE,
-            disk_total_bytes: nessa_protocol::lease::MAX_MACHINE_FIGURE,
-            disk_used_bytes: nessa_protocol::lease::MAX_MACHINE_FIGURE,
-            disks: Some(
-                (0..MAX_MACHINE_DISKS)
-                    .map(|_| DeviceDisk {
-                        mount: text.clone(),
-                        total_bytes: nessa_protocol::lease::MAX_MACHINE_FIGURE,
-                        used_bytes: nessa_protocol::lease::MAX_MACHINE_FIGURE,
-                    })
-                    .collect(),
-            ),
-        };
-        let names: Vec<String> = (0..crate::devices::application::MAX_LISTED_WORKERS)
-            .map(|index| format!("peer:{index:064x}"))
-            .collect();
-        let page = DevicesListResult {
-            default_environment: None,
-            ssh_hosts: None,
-            hub: Some(machine()),
-            listening: Some("[ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:65535".to_owned()),
-            workers: names
-                .iter()
-                .map(|name| DeviceWorker {
-                    environment: name.clone(),
-                    state: "online".to_owned(),
-                    agents: u64::from(u32::MAX),
-                    machine: Some(machine()),
-                    last_seen_ms: Some(u64::MAX),
-                })
-                .collect(),
-            next: names.last().cloned(),
-        };
-        let request_id = "\u{1}".repeat(256);
-        assert!(
-            success(&request_id, &page).to_wire_text().unwrap().len() > MAX_PAYLOAD_BYTES as usize
+    /// `server.activity` answers for the whole gateway, so it is the owner's
+    /// alone: a member holding `credential.manage` is refused by Cedar, and
+    /// an administrator on a gateway that keeps no conversations and serves
+    /// no terminals hears that nothing runs.
+    #[tokio::test]
+    async fn activity_is_the_administrators_and_counts_the_whole_gateway() {
+        assert_eq!(
+            action_for_method("server.activity"),
+            Some("credential.manage")
         );
-        let message = fitted_devices(&request_id, page);
-        let text = message.to_wire_text().unwrap();
-        assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
-        let OutgoingMessage::Response(answer) = message else {
-            panic!("response expected")
-        };
-        let fitted: DevicesListResult = serde_json::from_value(answer.payload.unwrap()).unwrap();
-        let kept: Vec<&str> = fitted
-            .workers
-            .iter()
-            .map(|worker| worker.environment.as_str())
-            .collect();
-        assert!(!kept.is_empty() && kept.len() < names.len());
-        assert!(kept.iter().zip(&names).all(|(kept, name)| kept == name));
-        assert_eq!(fitted.next.as_deref(), kept.last().copied());
+        let (state, authority) = fixture(MembershipRole::Member);
+        *authority
+            .snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+            MembershipRole::Member,
+            MembershipStatus::Active,
+            &["server.read", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
+        assert!(!ok);
+        assert_eq!(answer["code"], "forbidden");
+
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority
+            .snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &["server.read", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
+        assert!(ok, "{answer}");
+        assert_eq!(
+            answer,
+            json!({
+                "busy": false,
+                "runningConversations": 0,
+                "backgroundCommands": 0,
+                "openTerminals": 0
+            })
+        );
+        let (ok, answer) =
+            mcp_servers_call(&state, &session, "server.activity", json!({"all": true})).await;
+        assert!(!ok);
+        assert_eq!(answer["code"], "invalid_request");
     }
 
-    /// `devices.list` answers the hub's machine and every worker, in the
-    /// protocol's words, under `server.read`; a gateway that lists no
-    /// devices says so.
+    /// `devices.list` answers the hub's machine, in the protocol's words,
+    /// under `server.read`; a gateway that lists no devices says so.
     #[tokio::test]
-    async fn devices_list_names_the_hub_and_its_workers() {
-        use crate::devices::application::{
-            Devices, LiveWorker, LiveWorkers, PairedKeys, WorkerSightings,
-        };
-        use crate::devices::infrastructure::{FileSightings, SystemWallClock};
-        use nessa_env_serve::machine::MachineProbe;
+    async fn devices_list_names_the_hub() {
+        use crate::devices::application::{Devices, MachineProbe};
         use nessa_protocol::lease::MachineReport;
-        use nessa_sdk::domain::agent_execution::leases::PeerEnvironment;
-        fn report(hostname: &str) -> MachineReport {
-            MachineReport {
-                hostname: hostname.into(),
-                os: "macos".into(),
-                os_version: "26.1".into(),
-                arch: "aarch64".into(),
-                cpus: 12,
-                cpu_permille: 230,
-                memory_total_bytes: 48,
-                memory_used_bytes: 14,
-                disk_total_bytes: 1000,
-                disk_used_bytes: 400,
-                disks: vec![nessa_protocol::lease::MachineDisk {
-                    mount: "/".into(),
-                    total_bytes: 1000,
-                    used_bytes: 400,
-                }],
-            }
-        }
         struct Hub;
         impl MachineProbe for Hub {
             fn read(&self) -> Option<MachineReport> {
-                Some(report("studio"))
-            }
-        }
-        struct One;
-        impl LiveWorkers for One {
-            fn live(&self) -> Vec<LiveWorker> {
-                vec![LiveWorker {
-                    peer: PeerEnvironment::new([0xab; PeerEnvironment::KEY_BYTES]),
-                    serving: Some((4, false)),
-                    machine: Some(report("build-box")),
-                }]
-            }
-        }
-        struct AllPaired;
-        impl PairedKeys for AllPaired {
-            fn paired(&self) -> Option<std::collections::BTreeSet<PeerEnvironment>> {
-                None
+                Some(MachineReport {
+                    hostname: "studio".into(),
+                    os: "macos".into(),
+                    os_version: "26.1".into(),
+                    arch: "aarch64".into(),
+                    cpus: 12,
+                    cpu_permille: 230,
+                    memory_total_bytes: 48,
+                    memory_used_bytes: 14,
+                    disk_total_bytes: 1000,
+                    disk_used_bytes: 400,
+                    disks: vec![nessa_protocol::lease::MachineDisk {
+                        mount: "/".into(),
+                        total_bytes: 1000,
+                        used_bytes: 400,
+                    }],
+                })
             }
         }
         let (state, _authority) = fixture(MembershipRole::Member);
@@ -4970,57 +5122,30 @@ mod tests {
         };
         assert_eq!(refused.error.unwrap().code, "devices_unavailable");
 
-        let directory = tempfile::tempdir().unwrap();
-        let state = state.with_devices(Arc::new(Devices::new(
-            Arc::new(Hub),
-            Some((Arc::new(One), Arc::new(AllPaired))),
-            Arc::new(WorkerSightings::new(
-                Arc::new(FileSightings::new(directory.path().join("workers"))),
-                Arc::new(SystemWallClock),
-            )),
-        )));
+        let state = state.with_devices(Arc::new(Devices::new(Arc::new(Hub))));
         let OutgoingMessage::Response(answer) =
             dispatch(&state, &session, request("2", "devices.list")).await
         else {
             panic!("response expected")
         };
         assert!(answer.ok);
-        let mut payload = answer.payload.unwrap();
-        let seen = payload["workers"][0]["lastSeenMs"].take();
-        assert!(seen.as_u64().is_some_and(|seen| seen > 0), "{seen}");
-        let machine = |hostname: &str| {
-            json!({
-                "hostname": hostname, "os": "macos", "osVersion": "26.1",
-                "arch": "aarch64", "cpus": 12, "cpuPermille": 230,
-                "memoryTotalBytes": 48, "memoryUsedBytes": 14,
-                "diskTotalBytes": 1000, "diskUsedBytes": 400,
-                "disks": [{"mount": "/", "totalBytes": 1000, "usedBytes": 400}],
-            })
-        };
         assert_eq!(
-            payload,
+            answer.payload.unwrap(),
             json!({
-                "hub": machine("studio"),
-                "workers": [{
-                    "environment": format!("peer:{}", "ab".repeat(32)),
-                    "state": "online",
-                    "agents": 4,
-                    "machine": machine("build-box"),
-                    "lastSeenMs": null,
-                }],
+                "hub": {
+                    "hostname": "studio", "os": "macos", "osVersion": "26.1",
+                    "arch": "aarch64", "cpus": 12, "cpuPermille": 230,
+                    "memoryTotalBytes": 48, "memoryUsedBytes": 14,
+                    "diskTotalBytes": 1000, "diskUsedBytes": 400,
+                    "disks": [{"mount": "/", "totalBytes": 1000, "usedBytes": 400}],
+                },
             })
         );
 
-        // A page after the last worker is empty; a malformed `after` is refused.
-        let mut after = request("3", "devices.list");
-        after.params = json!({"after": format!("peer:{}", "ff".repeat(32))});
-        let OutgoingMessage::Response(page) = dispatch(&state, &session, after).await else {
-            panic!("response expected")
-        };
-        assert_eq!(page.payload.unwrap()["workers"], json!([]));
-        let mut bad = request("4", "devices.list");
-        bad.params = json!({"after": "peer:zz"});
-        let OutgoingMessage::Response(refused) = dispatch(&state, &session, bad).await else {
+        // A page asked for, as the paired workers were listed, is refused.
+        let mut paged = request("3", "devices.list");
+        paged.params = json!({"after": format!("peer:{}", "ff".repeat(32))});
+        let OutgoingMessage::Response(refused) = dispatch(&state, &session, paged).await else {
             panic!("response expected")
         };
         assert_eq!(refused.error.unwrap().code, "invalid_request");

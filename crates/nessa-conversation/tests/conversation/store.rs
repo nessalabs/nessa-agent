@@ -2,6 +2,7 @@
 //! ownership, tombstones and summaries that cannot stand without their record,
 //! rows refused rather than repaired, and a list that reads only its owner's.
 use super::store::{list_query, LocalConversationStore, UNFINISHED};
+use super::ConversationStoreOpenError;
 use crate::{
     application::{
         CatalogueChangeWatch, CatalogueKey, CataloguePageRequest, CatalogueWatchState,
@@ -17,6 +18,7 @@ use crate::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
 use nessa_local_database::rusqlite::{params, Connection, StatementStatus};
+use nessa_local_database::{OpenError, Schema};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::conversation_catalogue_schema;
 use nessa_protocol::conversation::domain::{
@@ -28,6 +30,7 @@ use nessa_sync::replication::{
     catalogue::{CataloguePass, EntryKey, ManifestRequest, MAX_CATALOGUE_ENTRIES},
     domain::{Id, Scope},
 };
+use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 use std::path::{Path, PathBuf};
 use std::{
     future::Future,
@@ -86,6 +89,17 @@ fn owned_by(id: &ConversationId, organization: &str, owner: &str, at: u64) -> Co
 }
 fn owned(id: &ConversationId) -> Conversation {
     owned_by(id, "org", "alice", 1)
+}
+
+fn assert_refused_version(path: &Path, version: i64) {
+    let Err(ConversationStoreOpenError::Metadata(OpenError::Version { found, expected })) =
+        LocalConversationStore::open(path)
+    else {
+        panic!("metadata version {version} must be refused with a version error");
+    };
+    let current = Schema::new(include_str!("../../src/infrastructure/schema.sql")).unwrap();
+    assert_eq!(found, version);
+    assert_eq!(expected, current.version());
 }
 
 #[tokio::test]
@@ -224,15 +238,7 @@ fn an_alpha_v1_database_is_refused_without_migrating_its_rows() {
         .unwrap();
     drop(connection);
 
-    assert!(matches!(
-        LocalConversationStore::open(&path),
-        Err(crate::infrastructure::ConversationStoreOpenError::Metadata(
-            nessa_local_database::OpenError::Version {
-                found: 1,
-                expected: 10
-            }
-        ))
-    ));
+    assert_refused_version(&path, 1);
     let old_row: String = raw(&path)
         .query_row("SELECT id FROM conversations", [], |row| row.get(0))
         .unwrap();
@@ -253,15 +259,7 @@ fn an_alpha_v2_database_is_refused_without_erasing_ownership() {
         .execute("INSERT INTO conversations (id) VALUES ('retained')", [])
         .unwrap();
     drop(connection);
-    assert!(matches!(
-        LocalConversationStore::open(&path),
-        Err(crate::infrastructure::ConversationStoreOpenError::Metadata(
-            nessa_local_database::OpenError::Version {
-                found: 2,
-                expected: 10
-            }
-        ))
-    ));
+    assert_refused_version(&path, 2);
     let retained: String = raw(&path)
         .query_row("SELECT id FROM conversations", [], |row| row.get(0))
         .unwrap();
@@ -1181,13 +1179,13 @@ fn many(path: &Path, owner: &str, count: usize) {
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', ?2, 'panel', 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3)",
+                "INSERT INTO conversations VALUES (?1, 'org', ?2, 'panel', 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa')",
                 params![id, owner, revision],
             )
             .unwrap();
         transaction
             .execute(
-                "INSERT INTO summaries VALUES (?1, 'Hello', 'hello', ?2, 0)",
+                "INSERT INTO summaries VALUES (?1, 'Hello', 'hello', ?2, 0, NULL)",
                 params![id, 10 + n as i64],
             )
             .unwrap();
@@ -1236,6 +1234,80 @@ async fn the_list_query_reads_only_its_owners_rows_however_many_others_there_are
     // An owner with more than the bound gets the bound and one more.
     let (rows, _, scanned) = list_cost(&path, "someone", 501);
     assert_eq!((rows, scanned), (501, 0));
+}
+
+#[tokio::test]
+async fn extension_namespace_conversations_round_trip_and_stay_out_of_default_list() {
+    use nessa_auth::domain::AppNamespace;
+
+    let Opened {
+        _directory,
+        path,
+        store,
+    } = opened();
+    let default_id = new_id();
+    let ext_id = new_id();
+    let ext_ns = AppNamespace::extension("space-tracker").unwrap();
+
+    store.create(owned(&default_id)).await.unwrap();
+    store
+        .record(
+            &default_id,
+            ConversationSummary::after_message(None, "Nessa thread", None, 1000),
+        )
+        .await
+        .unwrap();
+
+    let ext_conversation = owned(&ext_id).with_app_namespace(ext_ns.clone());
+    store.create(ext_conversation).await.unwrap();
+    store
+        .record(
+            &ext_id,
+            ConversationSummary::after_message(None, "Extension thread", None, 2000),
+        )
+        .await
+        .unwrap();
+
+    // Direct lookup preserves the persisted app namespace.
+    let loaded_default = ConversationRepository::load(&store, &default_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(loaded_default.app_namespace(), &AppNamespace::Nessa);
+    let loaded_ext = ConversationRepository::load(&store, &ext_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(loaded_ext.app_namespace(), &ext_ns);
+
+    // Default Nessa list only shows Nessa-owned conversations, never extension ones.
+    let (ids, unreadable) = listed(&store, &alice(), false, 10).await;
+    assert_eq!(ids, vec![default_id.clone()]);
+    assert_eq!(unreadable, 0);
+
+    // Corrupted or overlong app_namespace values fail closed as `Metadata` rather than coercing to default.
+    let connection = raw(&path);
+    connection
+        .execute(
+            "UPDATE conversations SET app_namespace = 'Invalid Uppercase' WHERE id = ?1",
+            params![ext_id.to_string()],
+        )
+        .unwrap();
+    assert!(matches!(
+        ConversationRepository::load(&store, &ext_id).await,
+        Err(ConversationError::Metadata)
+    ));
+    let overlong = "a".repeat(MAX_EXTENSION_APP_ID_BYTES + 1);
+    connection
+        .execute(
+            "UPDATE conversations SET app_namespace = ?2 WHERE id = ?1",
+            params![ext_id.to_string(), overlong],
+        )
+        .unwrap();
+    assert!(matches!(
+        ConversationRepository::load(&store, &ext_id).await,
+        Err(ConversationError::Metadata)
+    ));
 }
 
 #[tokio::test]
@@ -1325,7 +1397,10 @@ async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_coun
     let unnamed = "not-a-conversation";
     let raw = raw(&path);
     raw.execute(
-        "INSERT INTO conversations VALUES (?1, 'org', 'alice', 'panel', 'create', 1, 'claude', 'test-model', 'ask', 1, 1)",
+        "INSERT INTO conversations (id, organization, owner, creator_surface, creation_action,
+            creation_requested_at_ms, agent, model, approval_mode, creation_revision,
+            change_revision, app_namespace)
+         VALUES (?1, 'org', 'alice', 'panel', 'create', 1, 'claude', 'test-model', 'ask', 1, 1, 'nessa')",
         [unnamed],
     )
     .unwrap();
@@ -2088,7 +2163,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     }
     connection
         .execute(
-            "INSERT INTO summaries VALUES (?1, ?2, ?3, 1, 0)",
+            "INSERT INTO summaries VALUES (?1, ?2, ?3, 1, 0, NULL)",
             params![
                 second.to_string(),
                 "😀".repeat(ConversationTitle::MAX_CHARS),
@@ -2786,23 +2861,14 @@ fn a_version_4_database_is_refused_without_erasing_its_grants() {
         )
         .unwrap();
     drop(connection);
-    assert!(matches!(
-        LocalConversationStore::open(&path),
-        Err(crate::infrastructure::ConversationStoreOpenError::Metadata(
-            nessa_local_database::OpenError::Version {
-                found: 4,
-                expected: 10
-            }
-        ))
-    ));
+    assert_refused_version(&path, 4);
     let kept: String = raw(&path)
         .query_row("SELECT receiver_id FROM read_grants", [], |row| row.get(0))
         .unwrap();
     assert_eq!(kept, "phone");
 }
 
-/// The previous metadata version, whose grants name a role, is refused and
-/// left untouched. This build reads version 8, and brings only 6 and 7 forward.
+/// A version 5 file, whose grants name a role, is refused and left untouched.
 #[test]
 fn a_version_5_database_is_refused_without_erasing_its_grants() {
     let directory = tempfile::tempdir().unwrap();
@@ -2825,15 +2891,7 @@ fn a_version_5_database_is_refused_without_erasing_its_grants() {
         )
         .unwrap();
     drop(connection);
-    assert!(matches!(
-        LocalConversationStore::open(&path),
-        Err(crate::infrastructure::ConversationStoreOpenError::Metadata(
-            nessa_local_database::OpenError::Version {
-                found: 5,
-                expected: 10
-            }
-        ))
-    ));
+    assert_refused_version(&path, 5);
     let kept: String = raw(&path)
         .query_row("SELECT role FROM share_grants", [], |row| row.get(0))
         .unwrap();
@@ -2841,11 +2899,10 @@ fn a_version_5_database_is_refused_without_erasing_its_grants() {
 }
 
 /// A comment grant written through the store, past `conversation.share`, is
-/// a legal capability set. Cedar lets the device that is signed in as the
-/// binding owner comment, and denies the gateway comment because it is not.
+/// a legal capability set. Cedar lets the device and the gateway comment.
 /// Neither may drive: the set does not contain `drive`.
 #[tokio::test]
-async fn a_hand_built_comment_grant_for_a_gateway_is_denied_by_cedar() {
+async fn a_hand_built_comment_grant_lets_a_gateway_comment_and_not_drive() {
     use crate::application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
         ConversationAccessPolicyEvaluator, RequestShape, ShareGrants,
@@ -2887,10 +2944,10 @@ async fn a_hand_built_comment_grant_for_a_gateway_is_denied_by_cedar() {
         ask(&owner, AccessAction::Comment),
         AccessDecision::Allow { .. }
     ));
-    assert_eq!(
+    assert!(matches!(
         ask(&gateway, AccessAction::Comment),
-        AccessDecision::Deny(AccessDenial::NotPermitted)
-    );
+        AccessDecision::Allow { .. }
+    ));
     assert_eq!(
         ask(&owner, AccessAction::Drive),
         AccessDecision::Deny(AccessDenial::NotPermitted)
@@ -3920,9 +3977,70 @@ async fn an_admission_read_keeps_the_row_and_revision_from_one_snapshot() {
     let during = pending.await.unwrap().unwrap().unwrap();
     assert!(during.conversation().deletion().is_none());
     assert_eq!(during.token(), before.token());
+    assert_eq!(during.review_claim(), before.review_claim());
     let after = store.load_admission_snapshot(&id).await.unwrap().unwrap();
     assert!(after.conversation().deletion().is_some());
     assert_ne!(after.token(), before.token());
+}
+
+#[tokio::test]
+async fn review_claim_ignores_summary_changes_but_not_resource_identity_or_deletion() {
+    let opened = opened();
+    let store = &opened.store;
+    let id = new_id();
+    store.create(owned(&id)).await.unwrap();
+    let before = store.load_admission_snapshot(&id).await.unwrap().unwrap();
+    let claim = before.review_claim().unwrap();
+    for at in 1..=3 {
+        store
+            .record(&id, said("ordinary summary", at))
+            .await
+            .unwrap();
+        let now = store.load_admission_snapshot(&id).await.unwrap().unwrap();
+        assert_ne!(now.token(), before.token());
+        assert_eq!(now.review_claim(), Some(claim.clone()));
+    }
+
+    // Change only the stored creation identity in this disposable fixture.
+    // No public mutator changes it and normal deletion retains its tombstone.
+    let connection = raw(&opened.path);
+    let creation: i64 = connection
+        .query_row(
+            "SELECT creation_revision FROM conversations WHERE id = ?1",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE conversations SET creation_revision = ?2 WHERE id = ?1",
+            params![id.to_string(), creation + 1],
+        )
+        .unwrap();
+    let replaced = store.load_admission_snapshot(&id).await.unwrap().unwrap();
+    assert_ne!(replaced.review_claim().unwrap(), claim);
+    connection
+        .execute(
+            "UPDATE conversations SET creation_revision = ?2 WHERE id = ?1",
+            params![id.to_string(), creation],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE catalogue_identity SET incarnation = 'replacement' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+    let other_catalogue = store.load_admission_snapshot(&id).await.unwrap().unwrap();
+    assert_ne!(other_catalogue.review_claim().unwrap(), claim);
+    drop(connection);
+
+    store
+        .record_deletion(&id, deletion("review-claim"))
+        .await
+        .unwrap();
+    let deleted = store.load_admission_snapshot(&id).await.unwrap().unwrap();
+    assert_ne!(deleted.review_claim(), other_catalogue.review_claim());
 }
 
 /// Once a receiver loses a grant, subsequent replacements for that principal
@@ -4747,46 +4865,53 @@ async fn a_share_change_is_admitted_by_the_access_policy_in_its_transaction() {
     assert!(revoke(&opened.store, &id, "phone").await);
 }
 
-/// ADR 803 step 4: the command hosts a Drive grant's policy names are kept
-/// with it and read back at its revision; changing only the hosts is a new
-/// revision, and the earlier one still names the hosts it held.
+/// A Drive grant an older build stored with command hosts (the machines its
+/// turns could run commands on before every gateway ran only its own agents,
+/// ADR 1417) is still read: its live row and its journal entry give the same
+/// tools on no host, and the journal keeps the text as the owner granted it.
 #[tokio::test]
-async fn a_revisions_command_hosts_are_read_from_its_journal_entry() {
+async fn a_grant_stored_with_command_hosts_reads_without_them() {
     use crate::application::ShareGrants;
-    use crate::domain::CommandHosts;
-    let on = |hosts: &[&str]| {
-        drive_with(ToolPolicy::preset(ToolPreset::All).with_command_hosts(
-            CommandHosts::new(hosts.iter().map(|host| (*host).to_owned()).collect()).unwrap(),
-        ))
-    };
-    let peer = format!("peer:{}", "ab".repeat(32));
     let opened = opened();
     let store = &opened.store;
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
-    let both = on(&["devbox", &peer]);
-    assert!(share_as(store, &id, "phone", both.clone(), "both")
+    let all = drive_with(ToolPolicy::preset(ToolPreset::All));
+    assert!(share_as(store, &id, "phone", all.clone(), "first")
         .await
         .unwrap());
-    let first = only_grant(store, &id).await;
-    assert_eq!(first.access, both);
-    let one = on(&["devbox"]);
-    assert!(share_as(store, &id, "phone", one.clone(), "one")
-        .await
-        .unwrap());
-    let second = only_grant(store, &id).await.policy_revision;
-    assert_ne!(second, first.policy_revision);
-    let at = |revision: u64| {
-        let id = &id;
-        async move { store.policy_at(id, "phone", revision).await.unwrap() }
-    };
-    let held = at(first.policy_revision).await.unwrap();
+    let granted = only_grant(store, &id).await;
+    let older = r#"{"commandHosts":["devbox"],"preset":"all"}"#;
+    let raw = raw(&opened.path);
+    raw.execute(
+        "UPDATE grants.share_grants SET policy = ?1 WHERE resource_id = ?2",
+        [older, &id.to_string()],
+    )
+    .unwrap();
+    raw.execute(
+        "UPDATE grants.share_grant_changes SET policy_after = ?1 WHERE sequence = ?2",
+        params![older, granted.policy_revision as i64],
+    )
+    .unwrap();
+    let read = only_grant(store, &id).await;
+    assert_eq!(read.access, all);
+    assert_eq!(read.policy_revision, granted.policy_revision);
     assert_eq!(
-        held.command_hosts().names().iter().collect::<Vec<_>>(),
-        ["devbox", &peer]
+        store
+            .policy_at(&id, "phone", granted.policy_revision)
+            .await
+            .unwrap()
+            .as_ref(),
+        all.policy()
     );
-    assert_eq!(Some(&held), both.policy());
-    assert_eq!(at(second).await.as_ref(), one.policy());
+    let kept: String = raw
+        .query_row(
+            "SELECT policy_after FROM grants.share_grant_changes WHERE sequence = ?1",
+            [granted.policy_revision as i64],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, older);
 }
 
 /// Row J26: the policy a Drive grant held at a revision is read from that

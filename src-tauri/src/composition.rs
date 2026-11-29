@@ -82,6 +82,8 @@ use crate::updater::{self, ReleaseSource};
 pub struct HostDependencies {
     /// One app-lifetime anonymous-pipe vault connection, shared by all windows.
     pub vault: Arc<dyn crate::vault::application::VaultConnection>,
+    /// Where a passphrase kept for fingerprint unlock lives, behind its prompt.
+    pub biometrics: Arc<crate::vault::application::biometrics::KeptPassphrase>,
     /// Opens provider-owned CLI login flows without reading their credentials.
     pub provider_login: Arc<dyn crate::provider_authentication::ProviderLogin>,
     /// The settings file: the panel's geometry, the quit policy, and whether
@@ -171,6 +173,10 @@ pub struct HostDependencies {
     /// small window that shows it while its composer is out of view
     /// (`crate::call_pill`).
     pub call_pill: Arc<crate::call_pill::CallPill>,
+    /// Installed apps' launchers, which run each as an app of its own, and
+    /// the system's Install or Cancel before an install
+    /// (`crate::installed_apps`). None where no launcher folder resolves.
+    pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
 }
 
 impl HostDependencies {
@@ -209,6 +215,20 @@ impl HostDependencies {
             durable.claude.configuration_directory,
         )
         .map_err(|error| StartupRefusal::ServiceConfiguration(error.to_string()))?;
+        // A dynamic app's server finds this gateway as any Nessa client here
+        // does: from the endpoint it publishes under this data root.
+        let installed_apps = crate::installed_apps::native_installed_apps(
+            app,
+            &stage,
+            crate::installed_apps::GatewayPlace {
+                stage: service_configuration.stage().to_owned(),
+                data_dir: service_configuration
+                    .data_root()
+                    .to_str()
+                    .map(str::to_owned),
+                instance: service_configuration.instance().map(str::to_owned),
+            },
+        );
         let service_namespace = service_namespace(
             Some(service_configuration.data_root().to_path_buf()),
             service_configuration.stage(),
@@ -337,8 +357,26 @@ impl HostDependencies {
             stage,
             service_configuration.port(),
         ));
+        #[cfg(target_os = "macos")]
+        let biometrics: Arc<dyn crate::vault::application::biometrics::BiometricStore> =
+            match service_configuration
+                .credential_namespace()
+                .account("vault-touch-id")
+            {
+                Ok(account) => {
+                    Arc::new(crate::vault::infrastructure::TouchIdKeychain::new(account))
+                }
+                Err(_) => Arc::new(crate::vault::application::biometrics::NoBiometrics),
+            };
+        #[cfg(not(target_os = "macos"))]
+        let biometrics: Arc<dyn crate::vault::application::biometrics::BiometricStore> =
+            Arc::new(crate::vault::application::biometrics::NoBiometrics);
+        let biometrics = Arc::new(crate::vault::application::biometrics::KeptPassphrase::new(
+            biometrics,
+        ));
         Ok(Self {
             vault,
+            biometrics,
             provider_login: Arc::new(crate::platform::PlatformProviderLogin),
             settings,
             agent_credentials: Arc::new(LocalAgentCredentialStore::new(
@@ -368,6 +406,7 @@ impl HostDependencies {
             review_notices: Arc::new(ReviewNotices::start(notice_center(app))),
             tray_geometry: crate::tray::tray_geometry(app),
             call_pill: crate::call_pill::call_pill(app),
+            installed_apps,
         })
     }
 }

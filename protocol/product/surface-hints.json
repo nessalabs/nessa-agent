@@ -11,6 +11,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "server.activity": {
+    "readOnly": true,
+    "destructive": false
+  },
   "credential.issue": {
     "readOnly": false,
     "destructive": false
@@ -108,6 +112,22 @@
     "destructive": false
   },
   "conversation.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "conversation.decisions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "conversation.decisionSettings": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "conversation.pauseAutoPick": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "conversation.setDecisionSettings": {
     "readOnly": false,
     "destructive": false
   },
@@ -218,6 +238,22 @@
   "apps.untrust": {
     "readOnly": false,
     "destructive": true
+  },
+  "apps.starter": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.review": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.installed": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.read": {
+    "readOnly": true,
+    "destructive": false
   },
   "phone.endpoint": {
     "readOnly": true,
@@ -355,7 +391,7 @@
     "readOnly": true,
     "destructive": false
   },
-  "channel.setPlacement": {
+  "channel.setCoordinator": {
     "readOnly": false,
     "destructive": false
   },
@@ -407,7 +443,11 @@
     "readOnly": false,
     "destructive": false
   },
-  "boat.saveClaudeSignIn": {
+  "boat.signIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boat.cancelSignIn": {
     "readOnly": false,
     "destructive": false
   },
@@ -415,33 +455,49 @@
     "readOnly": false,
     "destructive": true
   },
-  "devices.pool": {
+  "agent37.status": {
     "readOnly": true,
     "destructive": false
   },
-  "devices.setPool": {
+  "agent37.save": {
     "readOnly": false,
     "destructive": false
   },
-  "devices.sshHosts": {
+  "agent37.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "cloud.read": {
     "readOnly": true,
     "destructive": false
   },
-  "devices.connectSsh": {
+  "cloud.choose": {
     "readOnly": false,
     "destructive": false
   },
-  "devices.setDefault": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "boat.runtimeSettings": {
+  "cloud.boxes.list": {
     "readOnly": true,
     "destructive": false
   },
-  "boat.setRuntimeSettings": {
+  "cloud.boxes.create": {
     "readOnly": false,
     "destructive": false
+  },
+  "cloud.boxes.wake": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.boxes.sleep": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.boxes.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.boxes.delete": {
+    "readOnly": false,
+    "destructive": true
   },
   "conversation.webhook.cursor": {
     "readOnly": false,
@@ -467,19 +523,11 @@
     "readOnly": false,
     "destructive": false
   },
-  "logins.status": {
+  "replyStyle.read": {
     "readOnly": true,
     "destructive": false
   },
-  "logins.save": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "logins.remove": {
-    "readOnly": false,
-    "destructive": true
-  },
-  "logins.setDevice": {
+  "replyStyle.set": {
     "readOnly": false,
     "destructive": false
   }

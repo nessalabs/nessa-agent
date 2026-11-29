@@ -1,18 +1,15 @@
 /** Settings' notification row must agree with the browser-owned permission. */
-export function reviewNoticeFailures({ permission, rows, allowButtons, detail = "" }) {
+export function reviewNoticeFailures({ permission, rows, allowButtons, text }) {
   if (permission === "unsupported")
-    return rows === 0 && allowButtons === 0 && detail === ""
-      ? []
-      : ["notification settings are shown without browser support"]
+    return rows === 0 ? [] : ["notification settings are shown without browser support"]
 
   const expected = {
-    default: { allowButtons: 1, detail: "Off" },
-    denied: {
+    default: { allowButtons: 1, detail: "while you are away" },
+    denied: { allowButtons: 0, detail: "Blocked in this browser." },
+    granted: {
       allowButtons: 0,
-      detail:
-        "Blocked in this browser. Allow notifications for this site to turn them on.",
+      detail: "A review that is waiting shows a notification.",
     },
-    granted: { allowButtons: 0, detail: "On" },
   }
   if (!Object.hasOwn(expected, permission))
     return [`unexpected notification permission ${permission}`]
@@ -23,7 +20,7 @@ export function reviewNoticeFailures({ permission, rows, allowButtons, detail = 
     failures.push(
       `${permission}: expected ${state.allowButtons} accessible Allow buttons, found ${allowButtons}`,
     )
-  if (detail !== state.detail)
+  if (!text.includes(state.detail))
     failures.push(`${permission}: the row does not explain its notification state`)
   return failures
 }

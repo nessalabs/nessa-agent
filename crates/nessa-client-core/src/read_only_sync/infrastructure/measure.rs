@@ -33,7 +33,6 @@ use serde_json::{json, Value};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
 
 const OPEN: &str = "00000000-0000-4000-8000-000000000001";
 const PACE: u64 = 8_000;
@@ -166,7 +165,7 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
         open: Some(open),
         subscription: Subscription::Down,
     });
-    let started = Instant::now();
+    let started = nessa_timer::clock::os::now();
     let mut virtual_ms = 0_u64;
     for _ in 0..64 {
         let saved = cache.cached_progress(scope).expect("progress");
@@ -206,7 +205,12 @@ fn copy(root: &Path, scope: &Scope, records: &[Record], pace: Option<NonZeroU64>
             next
         };
     }
-    let wall_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let wall_ms = u64::try_from(
+        nessa_timer::clock::os::now()
+            .saturating_duration_since(started)
+            .as_millis(),
+    )
+    .unwrap_or(u64::MAX);
     let saved = cache
         .cached_progress(scope)
         .expect("progress")

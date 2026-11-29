@@ -2,10 +2,12 @@
 //! folder is checked before agents may work in it.
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
+    PinnedStart, ReplyStyleStore,
 };
 use crate::domain::{
-    Channel, ChannelDefaults, ChannelExecution, ChannelFolder, ChannelId, ChannelName,
-    ChannelNotes, ChannelParts, ChannelPath, ChannelResources,
+    Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
+    ChannelPath, ChannelResources, DefaultCoordinator, ReplyStyle, RoleStyles, StyleRole,
+    StyleText,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::{
@@ -29,10 +31,13 @@ const UPGRADES: &[nessa_local_database::Upgrade] = &[
     nessa_local_database::Upgrade::new(3, include_str!("channels-pool.sql")),
     nessa_local_database::Upgrade::new(4, include_str!("channels-placement-moves.sql")),
     nessa_local_database::Upgrade::new(5, include_str!("channels-any-place.sql")),
+    nessa_local_database::Upgrade::new(6, include_str!("channels-reply-styles.sql")),
+    nessa_local_database::Upgrade::new(7, include_str!("channels-coordinator-switch.sql")),
+    nessa_local_database::Upgrade::new(8, include_str!("channels-default-coordinator.sql")),
 ];
-const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement";
+const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on";
 const COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, \
-                       folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, \
+                       folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, \
                        (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1)";
 
 /// Channels and their conversations, in one private SQLite file.
@@ -94,6 +99,7 @@ type Stored = (
     i64,
     String,
     String,
+    bool,
     Option<String>,
 );
 
@@ -115,6 +121,7 @@ fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
         row.get(13)?,
         row.get(14)?,
         row.get(15)?,
+        row.get(16)?,
     ))
 }
 
@@ -133,8 +140,9 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         notes,
         resources,
         created_at,
-        coordinator_placement,
-        thread_placement,
+        _coordinator_placement,
+        _thread_placement,
+        coordinator_on,
         coordinator,
     ) = row;
     let invalid = || unreadable(&id);
@@ -145,8 +153,6 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         OrganizationId::new(organization).map_err(|_| invalid())?,
         PrincipalId::new(owner).map_err(|_| invalid())?,
         ChannelParts {
-            execution: ChannelExecution::parse(&coordinator_placement, &thread_placement)
-                .map_err(|_| invalid())?,
             name: ChannelName::new(&name).map_err(|_| invalid())?,
             folder: ChannelFolder {
                 path: path(folder)?,
@@ -166,7 +172,8 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         request_id,
         u64::try_from(created_at).map_err(|_| invalid())?,
     )
-    .map_err(|_| invalid())?;
+    .map_err(|_| invalid())?
+    .with_coordinator_on(coordinator_on);
     match coordinator {
         Some(id) => Ok(channel.with_coordinator(ConversationId::new(&id).map_err(|_| invalid())?)),
         None => Ok(channel),
@@ -210,7 +217,7 @@ impl ChannelStore for LocalChannelStore {
                 .execute(
                     &format!(
                         "INSERT INTO channels ({WRITTEN_COLUMNS}) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
                          ON CONFLICT DO NOTHING"
                     ),
                     params![
@@ -228,8 +235,11 @@ impl ChannelStore for LocalChannelStore {
                         resources,
                         i64::try_from(made.created_at_ms())
                             .map_err(|_| ConversationError::InvalidInput)?,
-                        made.execution().coordinator_word(),
-                        made.execution().threads_word(),
+                        // Every channel runs here (ADR 1417); the columns
+                        // stay for the rows earlier builds wrote.
+                        "local",
+                        "local",
+                        made.coordinator_on(),
                     ],
                 )
                 .map_err(failed)?;
@@ -391,56 +401,293 @@ impl ChannelStore for LocalChannelStore {
                 }
                 transaction.execute("DELETE FROM channel_conversations WHERE conversation = ?1", [conversation.to_string()]).map_err(failed)?;
             }
+            // An erased default-channel coordinator is replaced by a new id,
+            // so the owner's next coordinator is a new conversation.
+            // The replacement is recorded first, from the row it replaces,
+            // so the retired and new ids are kept together.
+            let next = uuid::Uuid::new_v4().to_string();
+            transaction
+                .execute(
+                    "INSERT INTO default_coordinator_replacements \
+                     (retired, organization_id, owner_id, coordinator, cause) \
+                     SELECT coordinator, organization_id, owner_id, ?2, 'coordinator_conversation_erased' \
+                     FROM default_coordinators WHERE coordinator = ?1",
+                    params![conversation.to_string(), next],
+                )
+                .map_err(failed)?;
+            transaction
+                .execute(
+                    "UPDATE default_coordinators SET coordinator = ?2 WHERE coordinator = ?1",
+                    params![conversation.to_string(), next],
+                )
+                .map_err(failed)?;
+            transaction.execute("DELETE FROM conversation_reply_styles WHERE conversation = ?1", [conversation.to_string()]).map_err(failed)?;
             transaction.commit().map_err(failed)?;
             Ok(())
         })
     }
 
-    fn set_execution(
+    fn set_coordinator_on(
         &self,
         id: &ChannelId,
-        execution: ChannelExecution,
+        on: bool,
     ) -> ConversationFuture<'_, Option<Channel>> {
         let id = id.as_str().to_owned();
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
-            let Some(current) = transaction
-                .query_row(&format!("SELECT {COLUMNS} FROM channels WHERE channel = ?1"), [&id], stored)
-                .optional()
-                .map_err(failed)?
-            else {
-                return Ok(None);
-            };
-            let current = channel(current)?;
-            let mut changed = current.with_execution(execution.clone());
-            let main_made = transaction
+            transaction
+                .execute(
+                    "UPDATE channels SET coordinator_on = ?2 WHERE channel = ?1",
+                    params![id, on],
+                )
+                .map_err(failed)?;
+            let changed = transaction
                 .query_row(
-                    "SELECT 1 FROM channel_conversations WHERE conversation = ?1",
-                    [current.coordinator_id().to_string()],
-                    |_| Ok(()),
+                    &format!("SELECT {COLUMNS} FROM channels WHERE channel = ?1"),
+                    [&id],
+                    stored,
                 )
                 .optional()
                 .map_err(failed)?
-                .is_some();
-            if current.execution().coordinator() != execution.coordinator() && main_made {
-                // The main conversation already made (or begun: a creation
-                // places it in its channel before it exists) stays where it
-                // runs; a fresh one is named for the new place. One never
-                // begun is made where the channel says when it is, so it
-                // keeps its id and every surface holding it still opens it.
-                let next = uuid::Uuid::new_v4().to_string();
-                transaction.execute(
-                    "INSERT INTO channel_coordinator_replacements (retired, channel, coordinator, generation, cause) SELECT ?1, ?2, ?3, COALESCE(MAX(generation), 0) + 1, 'coordinator_moved' FROM channel_coordinator_replacements WHERE channel = ?2",
-                    params![current.coordinator_id().to_string(), id, next],
-                ).map_err(failed)?;
-                changed = changed.with_coordinator(ConversationId::new(&next).map_err(|_| ConversationError::Metadata)?);
-            }
-            transaction.execute(
-                "UPDATE channels SET coordinator_placement = ?2, thread_placement = ?3 WHERE channel = ?1",
-                params![id, execution.coordinator_word(), execution.threads_word()],
-            ).map_err(failed)?;
+                .map(channel)
+                .transpose()?;
             transaction.commit().map_err(failed)?;
-            Ok(Some(changed))
+            Ok(changed)
+        })
+    }
+
+    fn default_coordinator(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, DefaultCoordinator> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            // Read first, so a list only writes the once.
+            if let Some(kept) = default_coordinator(connection, &organization, &owner)? {
+                return Ok(kept);
+            }
+            // Two first reads at once both try; the first row stays.
+            connection
+                .execute(
+                    "INSERT INTO default_coordinators (organization_id, owner_id, coordinator) \
+                     VALUES (?1, ?2, ?3) ON CONFLICT (organization_id, owner_id) DO NOTHING",
+                    params![organization, owner, uuid::Uuid::new_v4().to_string()],
+                )
+                .map_err(failed)?;
+            default_coordinator(connection, &organization, &owner)?
+                .ok_or(ConversationError::Metadata)
+        })
+    }
+
+    fn set_default_coordinator_on(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        on: bool,
+    ) -> ConversationFuture<'_, DefaultCoordinator> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            connection
+                .execute(
+                    "INSERT INTO default_coordinators (organization_id, owner_id, coordinator, coordinator_on) \
+                     VALUES (?1, ?2, ?3, ?4) \
+                     ON CONFLICT (organization_id, owner_id) DO UPDATE SET coordinator_on = excluded.coordinator_on",
+                    params![organization, owner, uuid::Uuid::new_v4().to_string(), on],
+                )
+                .map_err(failed)?;
+            default_coordinator(connection, &organization, &owner)?
+                .ok_or(ConversationError::Metadata)
+        })
+    }
+
+    fn default_coordinator_of(
+        &self,
+        conversation: &ConversationId,
+    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>> {
+        let conversation = conversation.to_string();
+        self.run(move |connection| {
+            connection
+                .query_row(
+                    "SELECT organization_id, owner_id FROM default_coordinators WHERE coordinator = ?1",
+                    [conversation],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                )
+                .optional()
+                .map_err(failed)?
+                .map(|(organization, owner)| {
+                    Ok((
+                        OrganizationId::new(organization).map_err(|_| unreadable("default"))?,
+                        PrincipalId::new(owner).map_err(|_| unreadable("default"))?,
+                    ))
+                })
+                .transpose()
+        })
+    }
+}
+
+/// `owner`'s default-channel coordinator row, read back.
+fn default_coordinator(
+    connection: &Connection,
+    organization: &str,
+    owner: &str,
+) -> Result<Option<DefaultCoordinator>, ConversationError> {
+    connection
+        .query_row(
+            "SELECT coordinator, coordinator_on FROM default_coordinators \
+             WHERE organization_id = ?1 AND owner_id = ?2",
+            params![organization, owner],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
+        )
+        .optional()
+        .map_err(failed)?
+        .map(|(coordinator, on)| {
+            ConversationId::new(&coordinator)
+                .map(|coordinator| DefaultCoordinator::new(coordinator, on))
+                .map_err(|_| unreadable("default"))
+        })
+        .transpose()
+}
+
+/// A style as one row's `style` and `text` columns.
+fn style_columns(style: &ReplyStyle) -> (&'static str, Option<&str>) {
+    match style {
+        ReplyStyle::Plain => ("plain", None),
+        ReplyStyle::Off => ("off", None),
+        ReplyStyle::Custom(text) => ("custom", Some(text.as_str())),
+    }
+}
+
+/// A row's `style` and `text`, read back; anything else is not one we wrote.
+fn style_of(style: &str, text: Option<String>) -> Result<ReplyStyle, ConversationError> {
+    match (style, text) {
+        ("plain", None) => Ok(ReplyStyle::Plain),
+        ("off", None) => Ok(ReplyStyle::Off),
+        ("custom", Some(text)) => StyleText::new(&text)
+            .filter(|read| read.as_str() == text)
+            .map(ReplyStyle::Custom)
+            .ok_or_else(|| unreadable("reply style")),
+        _ => Err(unreadable("reply style")),
+    }
+}
+
+impl ReplyStyleStore for LocalChannelStore {
+    fn styles(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        channel: Option<&ChannelId>,
+    ) -> ConversationFuture<'_, RoleStyles> {
+        let key = (
+            organization.as_str().to_owned(),
+            owner.as_str().to_owned(),
+            channel.map_or_else(String::new, |channel| channel.as_str().to_owned()),
+        );
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT role, style, text FROM reply_styles \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![key.0, key.1, key.2], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                })
+                .map_err(failed)?;
+            let mut styles = RoleStyles::default();
+            for row in rows {
+                let (role, style, text) = row.map_err(failed)?;
+                let role = StyleRole::parse(&role).ok_or_else(|| unreadable("reply style"))?;
+                styles = styles.with(role, Some(style_of(&style, text)?));
+            }
+            Ok(styles)
+        })
+    }
+
+    fn set_style(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        channel: Option<&ChannelId>,
+        role: StyleRole,
+        choice: Option<ReplyStyle>,
+    ) -> ConversationFuture<'_, ()> {
+        let key = (
+            organization.as_str().to_owned(),
+            owner.as_str().to_owned(),
+            channel.map_or_else(String::new, |channel| channel.as_str().to_owned()),
+        );
+        self.run(move |connection| {
+            match &choice {
+                None => connection.execute(
+                    "DELETE FROM reply_styles \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3 AND role = ?4",
+                    params![key.0, key.1, key.2, role.as_str()],
+                ),
+                Some(style) => {
+                    let (style, text) = style_columns(style);
+                    connection.execute(
+                        "INSERT INTO reply_styles (organization_id, owner_id, channel, role, style, text) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                         ON CONFLICT (organization_id, owner_id, channel, role) \
+                         DO UPDATE SET style = excluded.style, text = excluded.text",
+                        params![key.0, key.1, key.2, role.as_str(), style, text],
+                    )
+                }
+            }
+            .map_err(failed)?;
+            Ok(())
+        })
+    }
+
+    fn pin(&self, conversation: &ConversationId, start: PinnedStart) -> ConversationFuture<'_, ()> {
+        let conversation = conversation.to_string();
+        self.run(move |connection| {
+            let (style, text) = style_columns(&start.style);
+            connection
+                .execute(
+                    "INSERT INTO conversation_reply_styles (conversation, role, style, text, job) \
+                     VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+                    params![conversation, start.role.as_str(), style, text, start.job],
+                )
+                .map_err(failed)?;
+            Ok(())
+        })
+    }
+
+    fn pinned(&self, conversation: &ConversationId) -> ConversationFuture<'_, Option<PinnedStart>> {
+        let conversation = conversation.to_string();
+        self.run(move |connection| {
+            let found = connection
+                .query_row(
+                    "SELECT role, style, text, job FROM conversation_reply_styles WHERE conversation = ?1",
+                    [conversation],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                            row.get::<_, Option<String>>(3)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(failed)?;
+            found
+                .map(|(role, style, text, job)| {
+                    let role = StyleRole::parse(&role).ok_or_else(|| unreadable("reply style"))?;
+                    Ok(PinnedStart {
+                        role,
+                        style: style_of(&style, text)?,
+                        job,
+                    })
+                })
+                .transpose()
         })
     }
 }

@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "Nessa — a floating agent composer"
 authors = ["Nessa Labs"]
 edition = "2021"
+# Two binaries: Nessa itself, and the host each installed app runs in as an
+# app of its own (`src/bin/nessa-app-host.rs`).
+default-run = "nessa-app"
 # The lockfile pulls crates that need edition 2024 (icu_normalizer_data 2.x).
 # Packaged rustc 1.83 cannot build it; rustup's stable can.
 rust-version = "1.85"
@@ -15,6 +18,7 @@ json-patch = "3"
 serde_json = "1"
 
 [dependencies]
+nessa-timer = { path = "../crates/nessa-timer" }
 zeroize = { version = "=1.9.0", features = ["serde"] }
 nessa-local-storage = { path = "../crates/nessa-local-storage" }
 nessa-gateway-endpoint = { path = "../crates/nessa-gateway-endpoint" }
@@ -35,7 +39,7 @@ getrandom = "0.3"
 # alone: a filesystem call that never returns needs a deadline, and a deadline
 # needs a timer the async runtime is already driving. Nothing new is compiled
 # into the binary.
-tokio = { version = "1", features = ["rt", "time"] }
+tokio = { version = "1", features = ["rt", "time", "sync"] }
 # Startup lines have to outlive a Finder launch, which keeps no stderr.
 # `tracing` is the record; `tracing-appender` is the file it lands in.
 tracing = "0.1"
@@ -57,6 +61,12 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
+# Installed apps: the host verifies a package again before an app window draws it.
+nessa-app-package = { path = "../crates/nessa-app-package" }
+nessa-types = { path = "../crates/nessa-types" }
+# An installed app's host holds its running lock (`app_launchers.rs`). Already
+# in the tree for the gateway's own locks; std's file locks need Rust 1.89.
+fs2 = "0.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
@@ -93,6 +103,15 @@ objc2-foundation = { version = "0.3", features = [
 # which is the thing this exists to stop.
 objc2-uniform-type-identifiers = { version = "0.3", features = ["UTType"] }
 block2 = "0.6"
+# The vault's Touch ID unlock (`vault/infrastructure/biometrics`) asks
+# `LAContext` whether this Mac can check a fingerprint, shows its prompt, and
+# reads the enrolled-fingerprint state that tells a changed set apart.
+objc2-local-authentication = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "LAContext",
+  "LAError",
+] }
 # Already in the tree under the same objc2 crates. `review_notices` posts and
 # takes back the notice for a waiting permission review through it: WKWebView
 # has no web notifications to do it from the page.
@@ -143,6 +162,9 @@ tauri-utils = "2"
 
 # The injected systemd adapter tests also run on Unix hosts without systemd.
 # Native acceptance tests remain Linux-only; production dependencies stay target-specific.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nessa-app-package = { path = "../crates/nessa-app-package", features = ["disposable-store"] }
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 # The standalone nil-URL regression must link WebKit itself; no Tauri/Wry
 # webview is constructed in that test process to load the framework for it.
@@ -184,6 +206,11 @@ harness = false
 [[example]]
 name = "page_load_acceptance"
 path = "examples/page_load_acceptance/main.rs"
+
+[[example]]
+name = "app_package_acceptance"
+path = "examples/app_package_acceptance/main.rs"
+test = true
 
 [lints]
 workspace = true

@@ -12,10 +12,6 @@
 
 /** Every number the check takes: its default, and what it counts. */
 export const KNOBS = {
-  vmBackgroundTasks: {
-    default: 1,
-    what: "VM background commands through the composer, real helper and fake provider, holding past idle and resting afterward",
-  },
   backgroundTasks: {
     default: 1,
     what: "background commands outliving their calling turn and settling the original tool row",
@@ -93,6 +89,10 @@ export const KNOBS = {
     default: 1,
     what: "conversations whose agent closes its own thread (close_thread) while the window shows it, parked once the turn ends, then talked to again",
   },
+  provenances: {
+    default: 1,
+    what: "turns where a person's request reaches a thread through its parent's agent: the thread follows the message back with read_turn to the person's exact words, and the parent closes that thread with close_thread but not one it did not create",
+  },
   parks: {
     default: 1,
     what: "conversations left idle until the gateway parks their agent, then talked to again",
@@ -104,6 +104,14 @@ export const KNOBS = {
   handoffs: {
     default: 1,
     what: "conversations switched to the other agent from the composer's picker (staged, taken back, picked again, made by the next send), then forked from a row's More menu, and forked again into one id by three racing requests (one fork made, its copied turns recorded once), each talked to after",
+  },
+  unsigned: {
+    default: 1,
+    what: "conversations switched from the composer's picker to the other agent while it answers its opening as not signed in: the send is refused, the picker says the agent isn't signed in (the composer says nothing), no switch is recorded, and the next message runs on the agent it was on",
+  },
+  failedControls: {
+    default: 1,
+    what: "conversations whose model is changed while a turn runs and the agent fails the change (ending the turn with it): the change settles and the turn ends without anyone asking, the composer says nothing is unconfirmed, and the next message completes",
   },
   deletes: {
     default: 1,
@@ -123,7 +131,7 @@ export const KNOBS = {
   },
   rails: {
     default: 1,
-    what: 'times the side rail is turned on in Settings and opened around the traffic lights, a message sent, then closed and turned off, its toggle never moving; "nessa Studio" stays while a column holds the corner and goes over the panes alone',
+    what: 'times the side rail is turned on in Settings and opened around the traffic lights, a message sent, then closed and turned off, its toggle never moving; "nessa Studio" stays while a column holds the corner and goes over the panes alone; the chat\'s title never strays past either end of a toggle, and with the panes alone stands still',
   },
   waitingRows: {
     default: 1,
@@ -159,7 +167,7 @@ export const KNOBS = {
   },
   tables: {
     default: 1,
-    what: "turns whose answer streams Markdown tables, one narrow and one wider than the reply, then code that stays dark with the OS in light mode",
+    what: "turns whose answer streams Markdown tables, one narrow and one wider than the reply, then code that stays dark with the OS in light mode, then maths; Words draws it, keeping each finished block as the rest streams",
   },
   traces: {
     default: 1,
@@ -173,29 +181,13 @@ export const KNOBS = {
     default: 1,
     what: "reviews waiting in a conversation the window does not show: the host's notice opens it and is taken back once answered",
   },
-  pools: {
-    default: 1,
-    what: "times a conversation placed on any worker goes where Devices › Thread order lets it (one worker left out there, then let back in), is read from an older build's placement and binding files, and moves to another when its worker drains",
-  },
-  places: {
-    default: 1,
-    what: "times a channel's new threads are put on one paired worker from its settings (a computer not connected is refused) and a thread made in it runs there",
-  },
   gatewayPairings: {
     default: 1,
-    what: "same-person PeerRead gateway choices through Devices, with explicit Human sign-in and cancellation before returning to the conversation",
-  },
-  devices: {
-    default: 1,
-    what: "times a paired worker is shown in the side rail's Devices with its machine in one list beside the cloud, opened, Boat's page opened, offered by Add device's computer commands, and kept as offline with when it was last seen once it stops",
-  },
-  sshHosts: {
-    default: 1,
-    what: "times machines in the hub's ~/.ssh/config are suggested in Devices (git servers left out), one connected from its pill (Nessa installed over a stand-in ssh, the gateway restarted in place) and starred as the default device, where a chat started with no place then runs",
+    what: "times Devices › Add device › Gateway makes a PeerRead invitation with each choice (no person link, then the same person after an explicit Human sign-in), keeps the choice read-only once made and cancels it, before the conversation goes on",
   },
   tunnels: {
     default: 1,
-    what: "times the web tunnel is turned on in Settings, kept across a gateway restart, dialed through by a paired worker, and turned off",
+    what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
   },
   drifts: {
     default: 1,
@@ -205,17 +197,41 @@ export const KNOBS = {
     default: 1,
     what: "gateway restarts onto conversation metadata turned back into an older build's file, which it upgrades and keeps, and onto every place record turned back into an older build's placement and binding files",
   },
+  zooms: {
+    default: 1,
+    what: "times the window is zoomed in twice with ⌘=, a message sent at that zoom, the window reloaded, then zoomed out with ⌘- and back to 100% with ⌘0: the host is asked for each zoom once and again at launch, the sidebar's rows and icons keep the one row's size, the titlebar's controls stay clear of the traffic lights, nothing runs past the window's edge, and ⇧⌘A still opens the Agents overview",
+  },
+  terminals: {
+    default: 1,
+    what: "terminals opened with ⌘J in the channel in front: a real shell in the pane that runs what is typed, listed in the session list and by the gateway, its details naming its folder, ended by its pane's ×",
+  },
+  resumes: {
+    default: 1,
+    what: "programs in terminals kept across a gateway restart (OSC 7577): resume is turned on in Settings › Terminal with a rule allowing one program, two terminals report a program each, and after the restart only the allowed one is back in its terminal, by the same id, running again; closing it and turning resume off forget it",
+  },
+  runs: {
+    default: 1,
+    what: "replies with shell fences the person runs: Run shows the output inline and ends with its exit and time, the stop icon interrupts a console fence's command, Run again starts anew and the terminal icon opens the run in a pane",
+  },
   menus: {
     default: 1,
     what: "times the pane's ⋯ menu and the overview's filter are opened: rows lead with their icons, a chosen filter's check sits before its number, and a number picks it",
   },
+  appModes: {
+    default: 1,
+    what: "Simple and Advanced switched in Settings › Advanced › Mode: Simple folds the model under the composer's +, a model picked there runs the next message, and Advanced's feature switch folds and unfolds it",
+  },
+  pickers: {
+    default: 1,
+    what: "times a model is starred and then chosen with its thinking level by one press of a bar in the model picker, opened on Starred, and the next message runs on it",
+  },
   composers: {
     default: 1,
-    what: "times the composer's row is read: the model is named without its family, thinking stands before the hairline and Send, no project is offered, nothing stands under the card, the model menu's provider tiles are square, and in three short stacked panes an empty composer you are not in folds to a circle that opens it",
+    what: "times the composer's row is read: the model is named without its family, Fast stands beside it, access before the hairline and Send, no project is offered, nothing stands under the card, the model picker's provider tiles are square, and in three short stacked panes an empty composer you are not in folds to a circle that opens it",
   },
   menuPanels: {
     default: 1,
-    what: "times the menu-bar panel is opened over the run: its tabs are page dots after the chat's name, a message sent there wears the chat accent and its rim, and a chat archived from Messages leaves a row card whose Undo brings it back",
+    what: "times the menu-bar panel is opened over the run: its tabs are page dots after the chat's name, a message sent there wears the chat accent and its rim, the model's name shows only after a 2 s hover, the + tray grows out of + and its Agent downloads page is rows of a name and one word, the chat's Details sheet has no Approvals group, and a chat archived from Messages leaves a row card whose Undo brings it back",
   },
   passphrases: {
     default: 1,
@@ -225,13 +241,17 @@ export const KNOBS = {
     default: 1,
     what: "times GitHub is connected through a fake GitHub, an agent reads through the broker without receiving the sign-in, then disconnected",
   },
+  boatSignIns: {
+    default: 1,
+    what: "times Boat is connected by Sign in with Boat through a fake Boat (no token field): a Cancel on Boat's page said on the row, then a sign-in whose browser comes back to the gateway, the account named, its one-minute access token renewed on later reads, no token in the page or log, and Disconnect revoking it",
+  },
+  cloudBoxes: {
+    default: 1,
+    what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, and Delete VM",
+  },
   voices: {
     default: 1,
     what: "voice calls through a fake realtime provider: a key saved in Settings, Talk, spoken words sent tidied and the reply handed back, the microphone muted, a turn stopped by voice, and away from the window the floating pill: its mute and speaker switches, gone when the window is back in front, and End on it",
-  },
-  logins: {
-    default: 1,
-    what: "times an agent's login is saved in Settings › Accounts and a paired worker that takes logins starts the agent without it until its switch in Devices is on, then with it; removed again after",
   },
   launches: {
     default: 1,
@@ -241,6 +261,14 @@ export const KNOBS = {
     default: 1,
     what: "window turns captured by a disposable webhook with production loopback refusal and no attempt; positive TLS delivery is qualified separately",
   },
+  sharedChats: {
+    default: 1,
+    what: "a granted chat opened from the follower's window: the transcript is read, a composed message is refused, and unshare takes the chat off the list",
+  },
+  peers: {
+    default: 1,
+    what: "paired peer gateways granted comment and drive that leave a note and send a turn the window shows",
+  },
   huddles: {
     default: 1,
     what: "turns that show a voice app (the test server's talk board): its frame is allowed the microphone, it opens in the chat's panel as one tab, after Always allow its next message goes unasked, and Revoke in Settings › Access takes the trust back",
@@ -248,6 +276,50 @@ export const KNOBS = {
   channels: {
     default: 1,
     what: "times channels are made from the sidebar's + (a refused folder, then one made for it; then a chosen folder), each talked to in a new session; the first then moves its new threads and main agent to Boat and back from its settings",
+  },
+  touchIds: {
+    default: 1,
+    what: "times the vault is unlocked with a fake Touch ID: the unlock dialog offers it ticked, the typed passphrase is kept, the next unlock is a fingerprint alone, a dismissed prompt leaves the form and its Use Touch ID button, changed fingerprints drop the copy and say so, and Settings turns it off, followed by a conversation reply",
+  },
+  swipes: {
+    default: 1,
+    what: "times two-finger sideways swipes over the chat, the sidebar and the session list are checked to move no side column and not the right panel (all open, or the sidebars folded), while a wide table and a wide code block still take their own swipes and a session row takes none",
+  },
+  styles: {
+    default: 1,
+    what: "times the default channel's settings sheet is walked, one fixed size on every page: Where it runs ticks this machine and ticking Cloud box opens Provider and Boat's account or Agent37's key; then Threads are given the person's own words in the writer Your own opens (Cancel keeps nothing, saved only on Save, View shows them again): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
+  },
+  coordinators: {
+    default: 1,
+    what: "times a channel is made with its coordinator on (the first chat is its coordinator, told its job), switched off in its settings (a new chat there is an ordinary thread), and on again (the same coordinator chat); and one is made with it off. Then the built-in Conversations channel: its own coordinator listed first, told its job, switched off and on in its settings",
+  },
+  asks: {
+    default: 1,
+    what: "times an agent asks its owner one decision in a conversation the window does not show: the row waits on the person, the host's notice says the question without the window moving, and the tapped choice is sent as the person's message, which takes the card and the notice away",
+  },
+  apps: {
+    default: 1,
+    what: "static apps made in Settings › Workspace › Apps: reviewed with a sandboxed preview, Cancel in the system's dialog installs nothing, Install keeps the exact reviewed package; opened in its own window with no network, stopped, then uninstalled while another app stays",
+  },
+  appCredentials: {
+    default: 1,
+    what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden; uninstalling revokes it and its open session is closed",
+  },
+  dynamicApps: {
+    default: 1,
+    what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
+  },
+  telemetries: {
+    default: 1,
+    what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
+  },
+  raises: {
+    default: 1,
+    what: "times the shield raises the main chat from Ask to Full while its turn waits on a review: the agent takes Full mid-turn, the open review is allowed by the raise, and the turn asks nothing more",
+  },
+  accessRequests: {
+    default: 1,
+    what: "times an agent asks to raise its chat's access (`request_access`): the red card says Nessa's question and the agent's reason, Approve raises the chat to Auto by the person's own access command before Approve is sent, and the card then lists what was allowed",
   },
   restores: {
     default: 1,
@@ -313,19 +385,21 @@ export function plan(knobs, accessScenario = "full") {
   add(knobs.signIns, () => ({ kind: "signIn" }))
   add(knobs.restarts, () => ({ kind: "restart" }))
   add(knobs.backgroundTasks, () => ({ kind: "background" }))
-  add(knobs.vmBackgroundTasks, () => ({ kind: "vmBackground" }))
   add(knobs.threads, () => ({ kind: "delegate" }))
   add(knobs.awaits, () => ({ kind: "await" }))
   add(knobs.watches, () => ({ kind: "watch" }))
   add(knobs.switches, () => ({ kind: "switch" }))
   add(knobs.inputFiles, () => ({ kind: "inputFiles" }))
   add(knobs.modelSwitches, () => ({ kind: "model" }))
+  add(knobs.pickers, () => ({ kind: "picker" }))
   add(knobs.asides, () => ({ kind: "aside" }))
   add(knobs.large, () => ({ kind: "large" }))
   add(knobs.parks, () => ({ kind: "park" }))
   add(knobs.closes, () => ({ kind: "close" }))
   add(knobs.renames, () => ({ kind: "rename" }))
   add(knobs.handoffs, () => ({ kind: "handoff" }))
+  add(knobs.unsigned, () => ({ kind: "unsigned" }))
+  add(knobs.failedControls, () => ({ kind: "failedControl" }))
   add(knobs.deletes, () => ({ kind: "delete" }))
   add(knobs.fresh, () => ({ kind: "fresh" }))
   add(knobs.windows, () => ({ kind: "window" }))
@@ -341,21 +415,20 @@ export function plan(knobs, accessScenario = "full") {
   add(knobs.traces, () => ({ kind: "trace" }))
   add(knobs.transcriptViews, () => ({ kind: "transcriptView" }))
   add(knobs.notices, () => ({ kind: "notice" }))
-  add(knobs.pools, () => ({ kind: "pool" }))
-  add(knobs.places, () => ({ kind: "place" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
-  add(knobs.devices, () => ({ kind: "devices" }))
-  add(knobs.sshHosts, () => ({ kind: "ssh" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
   add(knobs.launches, () => ({ kind: "launch" }))
   add(knobs.menuPanels, () => ({ kind: "menuPanel" }))
   add(knobs.menus, () => ({ kind: "menu" }))
+  add(knobs.terminals, () => ({ kind: "terminal" }))
+  add(knobs.runs, () => ({ kind: "run" }))
   add(knobs.composers, () => ({ kind: "composer" }))
   add(knobs.githubs, () => ({ kind: "github" }))
+  add(knobs.boatSignIns, () => ({ kind: "boatSignIn" }))
+  add(knobs.cloudBoxes, () => ({ kind: "cloudbox" }))
   add(knobs.voices, () => ({ kind: "voice" }))
-  add(knobs.logins, () => ({ kind: "login" }))
   add(knobs.passphrases, () => ({ kind: "passphrase" }))
   add(knobs.channels, () => ({ kind: "channel" }))
   add(knobs.huddles, () => ({ kind: "huddle" }))
@@ -366,21 +439,59 @@ export function plan(knobs, accessScenario = "full") {
   if (knobs.reviews > 0) steps.push({ kind: "reviews" })
   while (steps.length < knobs.rounds)
     steps.push({ kind: next() < 0.5 ? "reply" : "permission" })
-  // Fisher–Yates, seeded. Restored conversations are added after it so a
-  // new count does not reshuffle the steps a seed already fixed.
+  // Fisher–Yates, seeded. Restored conversations and swipes are added after
+  // it so a new count does not reshuffle the steps a seed already fixed.
   for (let i = steps.length - 1; i > 0; i -= 1) {
     const j = Math.floor(next() * (i + 1))
     ;[steps[i], steps[j]] = [steps[j], steps[i]]
   }
   for (let slot = 0; slot < knobs.restores; slot += 1)
     steps.push({ kind: "restore", slot })
+  // After the shuffle, with restores: a new default must not reshuffle a seed.
+  for (let slot = 0; slot < knobs.peers; slot += 1) steps.push({ kind: "peer" })
+  add(knobs.swipes, () => ({ kind: "swipe" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.provenances, () => ({ kind: "provenance" }))
+  add(knobs.touchIds, () => ({ kind: "touchId" }))
+  add(knobs.styles, () => ({ kind: "style" }))
+  add(knobs.coordinators, () => ({ kind: "coordinator" }))
+  add(knobs.asks, () => ({ kind: "ask" }))
+  add(knobs.accessRequests, () => ({ kind: "accessRequest" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.raises, () => ({ kind: "raise" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.resumes, () => ({ kind: "resume" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.telemetries, () => ({ kind: "telemetry" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.apps, () => ({ kind: "apps" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appCredentials, () => ({ kind: "appCredentials" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.zooms, () => ({ kind: "zoom" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appModes, () => ({ kind: "appMode" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
-  // Preset checks keep their original model. Positive model changes follow
-  // that work, using Ask before their review; chaos keeps concurrent coverage.
-  // Handoffs come last of all: a switch stays in the metadata, and no older
+  for (let slot = 0; slot < knobs.sharedChats; slot += 1)
+    steps.push({ kind: "sharedChat", slot })
+  // Preset checks keep their original model. Positive model changes (a
+  // `model` step, a `picker` step's bar, and the model an `appMode` step picks
+  // under Simple's +) follow that work, using Ask before their review; chaos
+  // keeps concurrent coverage.
+  // Handoffs come last of all (a refused one too): a switch stays in the metadata, and no older
   // build's file holds one, so the `upgrade` step runs before it.
-  const last = (step) => (step.kind === "handoff" ? 2 : step.kind === "model" ? 1 : 0)
+  const last = (step) =>
+    step.kind === "handoff" || step.kind === "unsigned"
+      ? 2
+      : step.kind === "model" ||
+          step.kind === "picker" ||
+          step.kind === "appMode" ||
+          step.kind === "failedControl"
+        ? 1
+        : 0
   const sequence = [0, 1, 2].flatMap((rank) =>
     steps.filter((step) => last(step) === rank),
   )
@@ -402,14 +513,29 @@ export function plan(knobs, accessScenario = "full") {
       step.kind === "reviews" ||
       step.kind === "large" ||
       step.kind === "waitingRow" ||
-      step.kind === "model"
+      step.kind === "model" ||
+      step.kind === "appMode"
     ) {
-      // These are about cards being shown, so they run where the agent asks.
-      if (mode === "full" || (step.kind === "model" && mode !== "ask")) {
+      // These are about cards being shown, so they run where the agent asks;
+      // a model change runs from Ask, which every model offers.
+      if (
+        mode === "full" ||
+        ((step.kind === "model" || step.kind === "appMode") && mode !== "ask")
+      ) {
         out.push({ kind: "switch", from: mode, to: "ask", during: false })
         mode = "ask"
       }
       out.push({ ...step, answer: next() < 0.7 ? "allow" : "deny", mode })
+    } else if (step.kind === "raise") {
+      // Where the model offers no Full there is nothing to raise to.
+      if (accessScenario === "ask-only") continue
+      // Raised from Ask, where the agent asks; Full afterwards.
+      if (mode !== "ask") {
+        out.push({ kind: "switch", from: mode, to: "ask", during: false })
+        mode = "ask"
+      }
+      out.push({ ...step, from: "ask", to: "full", mode: "ask" })
+      mode = "full"
     } else if (step.kind === "restart") {
       out.push({ kind: "restart", signal: next() < 0.5 ? "SIGKILL" : "SIGTERM" })
     } else {
@@ -434,7 +560,7 @@ export function describe(steps) {
   return steps
     .map((step) => {
       const extra =
-        step.kind === "switch" || step.kind === "refused-access"
+        step.kind === "switch" || step.kind === "refused-access" || step.kind === "raise"
           ? ` ${step.from}→${step.to}${step.during ? " during a turn" : ""}`
           : step.kind === "restart"
             ? ` ${step.signal}`

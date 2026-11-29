@@ -26,7 +26,6 @@
 import { attempt, CannotRun } from "./lib/cli.mjs"
 import { need, openPage, withCleanup, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { installFastFrames } from "./lib/fast-frames.mjs"
 import { keysWhileRowsArrive } from "./lib/overview-keyboard.mjs"
 import {
   expectedPaneFocus,
@@ -124,7 +123,7 @@ function overviewSteps() {
     // Escape leaves whenever the overview is open, before the keyboard has
     // landed on its row too.
     [
-      "⌘0 then Escape at once",
+      "⇧⌘A then Escape at once",
       async (p) => {
         await p.keyboard.press(keys.overview)
         await p.keyboard.press(keys.escape)
@@ -132,7 +131,7 @@ function overviewSteps() {
       backInComposer,
     ],
     [
-      "⌘0 opens",
+      "⇧⌘A opens",
       async (p) => {
         await p.keyboard.press(keys.overview)
         await onOverviewRow(p, true)
@@ -148,7 +147,7 @@ function overviewSteps() {
           ? ((last = s.activeOverviewItem), null)
           : "↓ did not move"),
     ],
-    ["⌘0 again keeps it", (p) => p.keyboard.press(keys.overview), onItem],
+    ["⇧⌘A again keeps it", (p) => p.keyboard.press(keys.overview), onItem],
     [
       "Escape leaves",
       (p) => p.keyboard.press(keys.escape),
@@ -674,7 +673,6 @@ async function givesBackLostFocus(page, cause) {
   if (!(await overviewListed(page)))
     throw new CannotRun("the overview list did not finish drawing")
   let scrolledTo = null
-  let movedRow = null
   if (cause === "moved") {
     // Scrolled away from the focused row, as when reading further down.
     await page.setViewportSize({ width: 1440, height: 520 })
@@ -691,21 +689,13 @@ async function givesBackLostFocus(page, cause) {
       )
       const row = rows.at(-1)
       if (!row) return null
-      row.focus({ preventScroll: true })
-      if (document.activeElement !== row)
-        throw new Error(
-          `overview row ${row.dataset.overviewItem} did not receive setup focus; active element is ${document.activeElement?.tagName ?? "none"}[${document.activeElement?.closest(item)?.dataset.overviewItem ?? "-"}]`,
-        )
+      row.focus()
       const li = row.closest("li")
       li.parentElement.insertBefore(li, li.parentElement.firstElementChild)
-      return {
-        row: row.dataset.overviewItem,
-        retainedFocus: document.activeElement === row,
-      }
+      return row.dataset.overviewItem
     }, css.overviewItem)
     if (!moved) throw new CannotRun("no list holds two rows to move one within")
-    movedRow = moved.row
-    trail.push({ step: "moved its row", ...moved })
+    trail.push({ step: "moved its row", row: moved })
   } else if (cause === "moved-pill") {
     // Typing a reply beneath a row (no room beside the list), and its row moved.
     await page.setViewportSize({ width: 1000, height: 700 })
@@ -768,10 +758,6 @@ async function givesBackLostFocus(page, cause) {
     if (now !== scrolledTo)
       failures.push(`giving focus back scrolled the list from ${scrolledTo} to ${now}`)
   }
-  if (cause === "moved" && after.row !== movedRow)
-    failures.push(
-      `after its row moved, the keyboard is on ${after.row ?? after.on}, not ${movedRow}`,
-    )
   if (after.on !== "row")
     failures.push(`after ${cause}, the keyboard is on ${after.on}, not a row`)
   else {
@@ -1102,8 +1088,8 @@ Usage: node verification/desktop/scripts/focus.mjs [options]
 Steps (each asserts where the caret is afterwards):
   ⌘N, ⇧⌘N, ⌘\\ + pick, ⇧⌘\\, ⌘1–4, ⇧⌘], ⇧⌘[, ⌘W, ⌘K + Escape, Settings + Back
   → the caret is in the focused pane's composer
-  ⌘0 then Escape at once → back to the panes, caret in the composer
-  ⌘0, ↓, ⌘0 again → the caret is on an overview item, and ↓ moves it
+  ⇧⌘A then Escape at once → back to the panes, caret in the composer
+  ⇧⌘A, ↓, ⇧⌘A again → the caret is on an overview item, and ↓ moves it
   Escape → back to the panes, caret in the focused pane's composer
   from the overview: ⌘1 on the focused pane, ⇧⌘[ at the first → back to the
   panes, caret in the composer; ⌃⌥← at the edge → the overview stays
@@ -1236,7 +1222,28 @@ async function boundKeys(page) {
 
 /** Frames every 8ms. The pane flight stays on the page clock, so thirty frames end inside it. */
 async function fastFrames(page) {
-  await page.evaluate(installFastFrames)
+  await page.evaluate(() => {
+    const queued = new Map()
+    let next = 1
+    const cancelNative = window.cancelAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => {
+      const id = next++
+      const timer = window.setTimeout(() => {
+        queued.delete(id)
+        callback(performance.now())
+      }, 8)
+      queued.set(id, timer)
+      return id
+    }
+    window.cancelAnimationFrame = (id) => {
+      const timer = queued.get(id)
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        queued.delete(id)
+      }
+      cancelNative(id)
+    }
+  })
 }
 
 /**

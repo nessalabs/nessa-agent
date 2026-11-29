@@ -1,5 +1,6 @@
 //! Stable identity selectors established by application session verification.
-use super::{AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId};
+use super::{AppNamespace, AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId};
+use nessa_types::app_identity::ExtensionAppId;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Verified identity selectors, not a snapshot of roles or permission decisions.
@@ -11,6 +12,7 @@ pub struct AuthContext {
     membership_id: MembershipId,
     credential_id: CredentialId,
     audience_id: AudienceId,
+    app_namespace: AppNamespace,
 }
 
 impl AuthContext {
@@ -29,7 +31,14 @@ impl AuthContext {
             membership_id,
             credential_id,
             audience_id,
+            app_namespace: AppNamespace::DEFAULT,
         }
+    }
+
+    /// Stamp a namespace established by the app proof use case, not by a client.
+    pub(crate) fn with_verified_app(mut self, app: ExtensionAppId) -> Self {
+        self.app_namespace = AppNamespace::Extension(app);
+        self
     }
 
     /// Principal to which this record is bound.
@@ -51,6 +60,10 @@ impl AuthContext {
     pub fn audience_id(&self) -> &AudienceId {
         &self.audience_id
     }
+    /// Owning app namespace for this authenticated session.
+    pub fn app_namespace(&self) -> &AppNamespace {
+        &self.app_namespace
+    }
 }
 
 #[cfg(test)]
@@ -68,5 +81,6 @@ mod tests {
         );
         assert_eq!(context.membership_id().as_str(), "membership-1");
         assert_eq!(context.audience_id().as_str(), "server");
+        assert_eq!(context.app_namespace(), &AppNamespace::Nessa);
     }
 }

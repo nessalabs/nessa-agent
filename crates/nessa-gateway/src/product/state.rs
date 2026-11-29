@@ -29,7 +29,7 @@ use nessa_auth::{
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
-    domain::{AudienceId, OrganizationId, Resource, ResourceId},
+    domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
 use nessa_device_pairing::application::NativeLinking;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
@@ -48,19 +48,6 @@ pub type PassiveReadAuthorities = (
     Arc<dyn ConversationRepository>,
     Arc<dyn ShareGrants>,
 );
-
-/// The paired environments connected now, as `PeerEnvironments` answers
-/// for them: their names, read when asked, and a wake-up each time which of
-/// them are connected may have changed.
-#[derive(Clone)]
-pub struct ConnectedEnvironments {
-    /// The names of those connected now.
-    pub names: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
-    /// Moves when one connects, when one's connection ends, and when one is
-    /// revoked; the agent catalogue's subscriptions read the catalogue again
-    /// when it does.
-    pub changes: watch::Receiver<u64>,
-}
 
 /// The process's one wall timeline, the one every agent's `dueAtMs` is
 /// promised on (`nessa_sdk::infrastructure::clock::process_unix_ms`).
@@ -116,6 +103,16 @@ pub struct ProductRouteState {
     pub linking: LinkingRoutes,
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
+    pub terminals: TerminalRoutes,
+}
+
+/// The person's terminals (`terminal.*`). Without a hub every method answers
+/// `terminal_unavailable`.
+#[derive(Clone, Default)]
+pub struct TerminalRoutes {
+    pub hub: Option<Arc<crate::terminal::TerminalHub>>,
+    /// The machine's folders and login shell, read before a terminal starts.
+    pub host: Option<Arc<dyn crate::terminal::TerminalHost>>,
 }
 
 /// The browser sign-in a socket or HTTP request arrived with, and the
@@ -170,6 +167,9 @@ pub struct ReadRoutes {
     pub conversation_access: Option<Arc<dyn ConversationAccessPolicyEvaluator>>,
     pub catalogue_source: Option<Arc<dyn CatalogueReadSource>>,
     pub record_source: Option<Arc<dyn RecordReadSource>>,
+    /// The local catalogue's owner, from the credential registry. A granted
+    /// chat is that owner's. Absent, the peer cache is not shown.
+    pub(crate) catalogue_owner: Option<(OrganizationId, PrincipalId)>,
 }
 
 /// The agent catalogue, installs and native hooks (`agents.*`).
@@ -183,9 +183,6 @@ pub struct AgentRoutes {
     /// The registry's principal kinds, for the native-hooks audit. None in a
     /// route that has no registry; a change then records `unknown`.
     pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
-    /// The paired environments connected now, by name: added to the
-    /// catalog's places each time it is read, since they come and go.
-    pub connected_environments: Option<ConnectedEnvironments>,
 }
 
 /// Attachments: uploads in pieces, and held files read back.
@@ -240,6 +237,9 @@ pub struct LinkingRoutes {
     /// enrolled with the native key. `None` answers every peer method
     /// `peer_not_configured`.
     pub peers: Option<Arc<PeerCommands>>,
+    /// Granted chats, read from the peer cache. Composition injects the
+    /// adapter. `None` shows no shared chats.
+    pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
 }
 
 /// The hub's devices, the default device, and channel workspaces.
@@ -248,20 +248,14 @@ pub struct MachineRoutes {
     /// The hub's devices (`devices.list`). `None` answers
     /// `devices_unavailable`.
     pub devices: Option<Arc<crate::devices::application::Devices>>,
-    /// Suggesting and connecting SSH hosts and choosing the default device
-    /// (`devices.sshHosts`, `devices.connectSsh`, `devices.setDefault`), and
-    /// the default the catalog names. `None` — not Unix — answers
-    /// `devices_unavailable`.
-    pub device_setup: Option<Arc<crate::devices::application::DeviceSetup>>,
-    /// Moves each time the default device is saved: the catalog's
-    /// subscribers read it again.
-    pub default_device: Option<watch::Receiver<Option<String>>>,
     #[cfg(unix)]
     pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
+    #[cfg(unix)]
+    pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
 }
 
-/// Credentials and accounts: credential admin, webhooks, GitHub, saved
-/// logins, voice and the vault.
+/// Credentials and accounts: credential admin, webhooks, GitHub, voice and
+/// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     pub admin: Option<Arc<dyn CredentialAdmin>>,
@@ -269,12 +263,12 @@ pub struct AccountRoutes {
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
     /// answers `github_not_configured`.
     pub github: Option<Arc<super::GithubRoutes>>,
-    /// The saved logins (`logins.*`). `None` answers
-    /// `logins_not_configured`.
-    pub logins: Option<Arc<crate::logins::application::SavedLoginsService>>,
     /// The voice key and calls (`voice.*`). `None` answers
     /// `voice_not_configured`.
     pub voice: Option<Arc<crate::voice::application::VoiceCalls>>,
+    /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
+    /// `None` answers `apps_not_configured`.
+    pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
@@ -397,10 +391,22 @@ impl ProductRouteState {
             linking: LinkingRoutes::default(),
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
+            terminals: TerminalRoutes::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(SharedAgentReadiness::new(dependencies.agent_probe)),
         }
+    }
+
+    /// Serve `terminal.*` from `hub`, starting terminals on `host`.
+    pub fn with_terminals(
+        mut self,
+        hub: Arc<crate::terminal::TerminalHub>,
+        host: Arc<dyn crate::terminal::TerminalHost>,
+    ) -> Self {
+        self.terminals.hub = Some(hub);
+        self.terminals.host = Some(host);
+        self
     }
 
     pub fn with_browser_sessions(
@@ -491,6 +497,15 @@ impl ProductRouteState {
         self.machines.workspaces = Some(workspaces);
         self
     }
+    /// Register persistent cloud gateway VM orchestration.
+    #[cfg(unix)]
+    pub fn with_cloud_boxes(
+        mut self,
+        cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
+    ) -> Self {
+        self.machines.cloud_boxes = Some(cloud_boxes);
+        self
+    }
     /// Register the reusable vault independently of provider configuration.
     pub fn with_vault(mut self, vault: Arc<super::VaultRoutes>) -> Self {
         self.accounts.vault = Some(vault);
@@ -516,19 +531,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Set the hub's machines up from Devices, and offer the default device
-    /// `default` holds in the catalog.
-    #[cfg_attr(not(unix), allow(dead_code))]
-    pub fn with_device_setup(
-        mut self,
-        setup: Arc<crate::devices::application::DeviceSetup>,
-        default: watch::Receiver<Option<String>>,
-    ) -> Self {
-        self.machines.device_setup = Some(setup);
-        self.machines.default_device = Some(default);
-        self
-    }
-
     pub fn with_devices(mut self, devices: Arc<crate::devices::application::Devices>) -> Self {
         self.machines.devices = Some(devices);
         self
@@ -540,18 +542,18 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the saved logins the logins methods answer for.
-    pub fn with_logins(
-        mut self,
-        logins: Arc<crate::logins::application::SavedLoginsService>,
-    ) -> Self {
-        self.accounts.logins = Some(logins);
-        self
-    }
-
     /// Register the voice key and calls the voice methods answer for.
     pub fn with_voice(mut self, voice: Arc<crate::voice::application::VoiceCalls>) -> Self {
         self.accounts.voice = Some(voice);
+        self
+    }
+
+    /// Register the installed-app store the apps methods answer for.
+    pub fn with_apps(
+        mut self,
+        apps: Arc<crate::installed_apps::application::InstalledApps>,
+    ) -> Self {
+        self.accounts.apps = Some(apps);
         self
     }
 
@@ -559,6 +561,24 @@ impl ProductRouteState {
     /// answer `peer_not_configured`.
     pub fn with_peers(mut self, peers: Arc<PeerCommands>) -> Self {
         self.linking.peers = Some(peers);
+        self
+    }
+
+    /// The registry's catalogue owner. Shared chats are admitted as this
+    /// owner's, by Cedar's `owner.read` and `owner.list`.
+    pub fn with_catalogue_owner(
+        mut self,
+        organization: OrganizationId,
+        principal: PrincipalId,
+    ) -> Self {
+        self.reads.catalogue_owner = Some((organization, principal));
+        self
+    }
+
+    /// Read granted chats through `chats`. Composition passes the peer cache.
+    /// A test passes a stand-in.
+    pub fn with_shared_chats(mut self, chats: Arc<dyn super::shared_chat::SharedChats>) -> Self {
+        self.linking.shared_chats = Some(chats);
         self
     }
 
@@ -658,18 +678,8 @@ impl ProductRouteState {
         self
     }
 
-    /// Offer the paired environments connected when the catalog is read as
-    /// places a new conversation may run, after its SSH hosts, and read it
-    /// again for its subscribers when they change.
-    #[cfg_attr(not(any(unix, test)), allow(dead_code))]
-    pub fn with_connected_environments(mut self, connected: ConnectedEnvironments) -> Self {
-        self.agents.connected_environments = Some(connected);
-        self
-    }
-
-    /// The agent catalog as it is now: the agents and SSH hosts composed at
-    /// startup, then the paired environments connected at this moment, and
-    /// which of those take the owner's commands.
+    /// The agent catalog as it is now: the agents composed at startup and
+    /// the native hooks choice stored now.
     /// `None` where conversations are not configured. `agents.list` answers
     /// it and every `agents.listed` frame carries it, so the two are read
     /// the same way.
@@ -677,35 +687,6 @@ impl ProductRouteState {
         let composed = self.agents.catalog.as_ref()?;
         let mut catalog =
             serde_json::to_value(composed.as_ref()).expect("generated catalog serializes");
-        if let Some(connected) = &self.agents.connected_environments {
-            if let Some(places) = catalog["environments"].as_array_mut() {
-                places.extend((connected.names)().into_iter().map(Value::String));
-            }
-        }
-        // Of those places, the ones the owner's turns may run commands on,
-        // read with them: the conversation service asks the command policy.
-        // The composed catalog's own copy is never shown.
-        let places: Vec<&str> = catalog["environments"]
-            .as_array()
-            .map(|places| places.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        // The default device, while it is one of those places.
-        let default = self
-            .machines
-            .default_device
-            .as_ref()
-            .and_then(|default| default.borrow().clone())
-            .filter(|default| places.contains(&default.as_str()));
-        let command_hosts = self
-            .conversation
-            .service
-            .as_ref()
-            .map(|service| service.owner_command_hosts(places))
-            .unwrap_or_default();
-        catalog["commandHosts"] = Value::from(command_hosts);
-        if let Some(default) = default {
-            catalog["defaultEnvironment"] = Value::from(default);
-        }
         // The stored hooks choice, read now. The composed catalog's own copy
         // is never shown.
         let selection = self
@@ -716,22 +697,6 @@ impl ProductRouteState {
             .unwrap_or_else(crate::agents::application::NativeHooksSelection::off);
         catalog["nativeHooks"] = native_hooks_value(selection);
         Some(catalog)
-    }
-
-    /// A wake-up each time a paired environment may have come or gone,
-    /// seen as of now; `None` on a gateway that pairs no environments.
-    pub fn agents_catalog_changes(&self) -> Option<watch::Receiver<u64>> {
-        let mut changes = self.agents.connected_environments.as_ref()?.changes.clone();
-        changes.mark_unchanged();
-        Some(changes)
-    }
-
-    /// A wake-up each time the default device is saved, seen as of now;
-    /// `None` where Devices cannot set one.
-    pub fn default_device_changes(&self) -> Option<watch::Receiver<Option<String>>> {
-        let mut changes = self.machines.default_device.clone()?;
-        changes.mark_unchanged();
-        Some(changes)
     }
 
     /// A wake-up after each native hooks command, seen as of now; `None`

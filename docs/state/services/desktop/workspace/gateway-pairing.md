@@ -25,7 +25,7 @@ diagramLinks: {}
 
 Devices → Add device → Gateway invites a gateway that reads separately shared
 conversations. The person chooses whether both gateways belong to them before
-creating the invitation. Phone and Computer keep their existing consent classes.
+creating the invitation. Phone pairing keeps its existing consent class.
 
 A true choice asks for the Human owner's token on this page. The normal panel
 connection keeps its Integration identity. A separate session opens at the

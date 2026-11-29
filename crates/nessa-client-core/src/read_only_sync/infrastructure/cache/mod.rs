@@ -18,13 +18,16 @@
 mod catalogue;
 mod catalogue_reset;
 mod catalogue_rows;
+mod grants;
 mod offline;
 mod purge;
 mod raw_records;
 mod records;
 mod reset;
 mod rows;
-pub(crate) use records::ReadOnlyCache;
+#[cfg(feature = "test-support")]
+pub use records::RecordCommitIntent;
+pub(crate) use records::{EarlierFold, ReadOnlyCache};
 
 #[cfg(test)]
 #[path = "../../../../tests/read_only_sync/infrastructure/cache.rs"]

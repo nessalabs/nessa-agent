@@ -12,6 +12,9 @@
 //! The view's shapes are the protocol's, so a client can read a view without
 //! the SDK. Reading SDK records into them is here, so the protocol does not
 //! depend on the SDK.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod projection;
 pub mod records;
 pub mod tool_uis;

@@ -791,6 +791,22 @@ pub struct ConversationMcpTool {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSetup {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+    pub steps: Vec<ConversationSetupStep>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSetupStep {
+    pub step: String,
+    pub started_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationView {
     pub conversation_id: String,
     pub revision: String,
@@ -809,6 +825,8 @@ pub struct ConversationView {
     pub transcript_state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<ConversationRuntime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Vec<ConversationSetup>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<ConversationLease>,
     pub artifacts: Vec<ConversationArtifact>,
@@ -914,6 +932,82 @@ pub struct ConversationListParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerAsk {
+    pub ask_id: String,
+    pub question: String,
+    pub choices: Vec<OwnerAskChoice>,
+    pub recommended: u64,
+    pub reason: String,
+    pub asked_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<OwnerAskAccess>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_pick: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerAskAccess {
+    pub mode: String,
+    pub grants: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerAskChoice {
+    pub label: String,
+    pub consequence: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pros: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cons: Option<Vec<String>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerDecision {
+    pub ask: OwnerAsk,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<OwnerDecisionOutcome>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_pick_paused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_pick_due_at_ms: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum OwnerDecisionState {
+    #[serde(rename = "decided")]
+    Decided,
+    #[serde(rename = "replaced")]
+    Replaced,
+}
+impl OwnerDecisionState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decided => "decided",
+            Self::Replaced => "replaced",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerDecisionOutcome {
+    pub state: OwnerDecisionState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto: Option<bool>,
+    pub at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSummary {
     pub conversation_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -926,12 +1020,16 @@ pub struct ConversationSummary {
     pub archived: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<OwnerAsk>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationListResult {
     pub conversations: Vec<ConversationSummary>,
     pub complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_conversation_ids: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -968,6 +1066,8 @@ pub struct ConversationSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uploads: Option<Vec<UploadedFileAttachment>>,
     pub files: Vec<LinkedFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoken: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1194,6 +1294,37 @@ pub struct ConversationRenameParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationDecisionsParams {
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPauseAutoPickParams {
+    pub conversation_id: String,
+    pub ask_id: String,
+    pub paused: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPauseAutoPickResult {
+    pub applied: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationDecisionSettingsParams {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionSettings {
+    pub auto_pick: bool,
+    pub auto_pick_after_seconds: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationDecisionsResult {
+    pub decisions: Vec<OwnerDecision>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationDeleteParams {
     pub conversation_id: String,
     pub request_id: String,
@@ -1246,8 +1377,6 @@ pub struct ConversationToolPolicy {
     pub allow: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deny: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command_hosts: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1698,6 +1827,212 @@ pub struct AppsUntrustResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppPackageAsset {
+    pub path: String,
+    pub bytes: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppPackage {
+    pub manifest: String,
+    pub assets: Vec<AppPackageAsset>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppReview {
+    pub app_id: String,
+    pub package_version: String,
+    pub entrypoint: String,
+    pub asset_count: u64,
+    pub digest: String,
+    pub requested_capabilities: Vec<AppCapability>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<AppServer>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppServer {
+    pub entry: String,
+    pub runtime: AppServerRuntime,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppServerRuntime {
+    #[serde(rename = "node")]
+    Node,
+    #[serde(rename = "bun")]
+    Bun,
+}
+impl AppServerRuntime {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Node => "node",
+            Self::Bun => "bun",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppCapability {
+    #[serde(rename = "list")]
+    List,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "create")]
+    Create,
+    #[serde(rename = "subscribe")]
+    Subscribe,
+    #[serde(rename = "stop")]
+    Stop,
+    #[serde(rename = "send")]
+    Send,
+}
+impl AppCapability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::List => "list",
+            Self::Read => "read",
+            Self::Create => "create",
+            Self::Subscribe => "subscribe",
+            Self::Stop => "stop",
+            Self::Send => "send",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsStarterParams {
+    pub app_id: String,
+    pub package_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<AppServerRuntime>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsPackageResult {
+    pub package: AppPackage,
+    pub review: AppReview,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsReviewParams {
+    pub package: AppPackage,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsInstallParams {
+    pub request_id: String,
+    pub package: AppPackage,
+    pub reviewed_digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledApp {
+    pub app_id: String,
+    pub package_version: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsInstallResult {
+    pub request_id: String,
+    pub app: InstalledApp,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsInstalledResult {
+    pub apps: Vec<InstalledApp>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsReadParams {
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUninstallParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUninstallResult {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsIssueCredentialParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsIssueCredentialResult {
+    pub request_id: String,
+    pub app_id: String,
+    pub credential_id: String,
+    pub credential: String,
+    pub expires_at: u64,
+    pub capabilities: Vec<AppCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsRevokeCredentialsParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsRevokeCredentialsResult {
+    pub request_id: String,
+    pub app_id: String,
+    pub revoked: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppsErrorCode {
+    #[serde(rename = "apps_not_configured")]
+    AppsNotConfigured,
+    #[serde(rename = "app_package_invalid")]
+    AppPackageInvalid,
+    #[serde(rename = "app_package_too_large")]
+    AppPackageTooLarge,
+    #[serde(rename = "app_review_stale")]
+    AppReviewStale,
+    #[serde(rename = "app_already_installed")]
+    AppAlreadyInstalled,
+    #[serde(rename = "apps_limit_reached")]
+    AppsLimitReached,
+    #[serde(rename = "app_not_installed")]
+    AppNotInstalled,
+    #[serde(rename = "apps_storage_unavailable")]
+    AppsStorageUnavailable,
+    #[serde(rename = "apps_audit_unavailable")]
+    AppsAuditUnavailable,
+    #[serde(rename = "app_requests_nothing")]
+    AppRequestsNothing,
+    #[serde(rename = "app_credential_conflict")]
+    AppCredentialConflict,
+    #[serde(rename = "app_credentials_unavailable")]
+    AppCredentialsUnavailable,
+}
+impl AppsErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppReviewStale => "app_review_stale",
+            Self::AppAlreadyInstalled => "app_already_installed",
+            Self::AppsLimitReached => "apps_limit_reached",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppRequestsNothing => "app_requests_nothing",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersRevokeParams {
     pub revision: String,
     pub id: String,
@@ -2096,11 +2431,7 @@ pub struct AgentsSetNativeHooksResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsListResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub default_environment: Option<String>,
     pub agents: Vec<AgentOption>,
-    pub environments: Vec<String>,
-    pub command_hosts: Vec<String>,
     pub native_hooks: AgentsNativeHooks,
 }
 #[derive(Deserialize, Serialize)]
@@ -2378,8 +2709,6 @@ pub enum PairingEnrollee {
     OwnerPhone,
     #[serde(rename = "gateway")]
     Gateway,
-    #[serde(rename = "environment")]
-    Environment,
 }
 impl PairingEnrollee {
     pub fn as_str(self) -> &'static str {
@@ -2387,7 +2716,6 @@ impl PairingEnrollee {
             Self::Device => "device",
             Self::OwnerPhone => "ownerPhone",
             Self::Gateway => "gateway",
-            Self::Environment => "environment",
         }
     }
 }
@@ -2679,129 +3007,19 @@ pub struct DeviceDisk {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceWorker {
-    pub environment: String,
-    pub state: String,
-    pub agents: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<DeviceMachine>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_seen_ms: Option<u64>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DevicesListResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub default_environment: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ssh_hosts: Option<Vec<DeviceSshHost>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hub: Option<DeviceMachine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listening: Option<String>,
-    pub workers: Vec<DeviceWorker>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceSshHost {
-    pub host: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub port: Option<u64>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesSshHostsResult {
-    pub suggested: Vec<DeviceSshHost>,
-    pub connecting: Vec<DeviceSshConnect>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceSshConnect {
-    pub host: String,
-    pub state: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refusal: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesConnectSshParams {
-    pub host: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesConnectSshResult {
-    pub connecting: DeviceSshConnect,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesSetDefaultParams {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub environment: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesSetDefaultResult {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub default_environment: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesListParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PoolPreference {
-    pub order: Vec<String>,
-    pub excluded: Vec<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesPoolParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum DevicesPoolSelection {
-    #[serde(rename = "default")]
-    Default,
-    #[serde(rename = "custom")]
-    Custom,
-}
-impl DevicesPoolSelection {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Default => "default",
-            Self::Custom => "custom",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesSetPoolParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
-    pub mode: DevicesPoolSelection,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preference: Option<PoolPreference>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DevicesPool {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
-    pub default_preference: PoolPreference,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_override: Option<PoolPreference>,
-    pub busy_cpu_percent: u64,
-    pub busy_memory_percent: u64,
+pub struct ServerActivityResult {
+    pub busy: bool,
+    pub running_conversations: u64,
+    pub background_commands: u64,
+    pub open_terminals: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3212,6 +3430,52 @@ pub struct ConversationSubscriptionEnded {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivered: Option<ConversationViewCursor>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantStreamCursor {
+    pub incarnation: String,
+    pub position: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantsSubscribeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<GrantStreamCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantsPageParams {
+    pub subscription_id: ConversationSubscriptionId,
+    pub snapshot_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<GrantStreamCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantsUnsubscribeParams {
+    pub subscription_id: ConversationSubscriptionId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantFrameEntry {
+    pub conversation_id: String,
+    pub absent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_revision: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantsChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub cursor: GrantStreamCursor,
+    pub complete: bool,
+    pub replaces: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+    pub grants: Vec<GrantFrameEntry>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationSubscriptionErrorCode {
     #[serde(rename = "subscription_capacity")]
@@ -3222,6 +3486,10 @@ pub enum ConversationSubscriptionErrorCode {
     UnknownSubscription,
     #[serde(rename = "cursor_ahead")]
     CursorAhead,
+    #[serde(rename = "incarnation_changed")]
+    IncarnationChanged,
+    #[serde(rename = "grant_log_floor")]
+    GrantLogFloor,
 }
 impl ConversationSubscriptionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3230,6 +3498,8 @@ impl ConversationSubscriptionErrorCode {
             Self::SubscriptionDuplicate => "subscription_duplicate",
             Self::UnknownSubscription => "unknown_subscription",
             Self::CursorAhead => "cursor_ahead",
+            Self::IncarnationChanged => "incarnation_changed",
+            Self::GrantLogFloor => "grant_log_floor",
         }
     }
 }
@@ -3631,6 +3901,8 @@ pub enum WorkspacePaneKind {
     Draft,
     #[serde(rename = "widget")]
     Widget,
+    #[serde(rename = "terminal")]
+    Terminal,
 }
 impl WorkspacePaneKind {
     pub fn as_str(self) -> &'static str {
@@ -3638,6 +3910,7 @@ impl WorkspacePaneKind {
             Self::Conversation => "conversation",
             Self::Draft => "draft",
             Self::Widget => "widget",
+            Self::Terminal => "terminal",
         }
     }
 }
@@ -3705,8 +3978,6 @@ pub enum ChannelErrorCode {
     ChannelRequestConflict,
     #[serde(rename = "channel_storage_unavailable")]
     ChannelStorageUnavailable,
-    #[serde(rename = "channel_place_unavailable")]
-    ChannelPlaceUnavailable,
     #[serde(rename = "temporarily_unavailable")]
     TemporarilyUnavailable,
 }
@@ -3723,7 +3994,6 @@ impl ChannelErrorCode {
             Self::ChannelLimitReached => "channel_limit_reached",
             Self::ChannelRequestConflict => "channel_request_conflict",
             Self::ChannelStorageUnavailable => "channel_storage_unavailable",
-            Self::ChannelPlaceUnavailable => "channel_place_unavailable",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
         }
     }
@@ -3741,10 +4011,9 @@ pub struct Channel {
     pub model: Option<String>,
     pub approval_mode: ApprovalMode,
     pub created_at_ms: u64,
-    pub coordinator_placement: String,
-    pub thread_placement: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub coordinator_conversation_id: Option<String>,
+    pub coordinator_on: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3762,9 +4031,7 @@ pub struct ChannelCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub coordinator_placement: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread_placement: Option<String>,
+    pub coordinator: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3773,15 +4040,14 @@ pub struct ChannelCreateResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChannelSetPlacementParams {
+pub struct ChannelSetCoordinatorParams {
     pub request_id: String,
     pub channel_id: String,
-    pub coordinator_placement: String,
-    pub thread_placement: String,
+    pub on: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChannelSetPlacementResult {
+pub struct ChannelSetCoordinatorResult {
     pub channel: Channel,
 }
 #[derive(Deserialize, Serialize)]
@@ -4150,11 +4416,6 @@ impl VaultErrorCode {
 pub struct BoatSaveParams {
     pub token: String,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BoatClaudeSignInParams {
-    pub token: String,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum BoatErrorCode {
     #[serde(rename = "vault_locked")]
@@ -4177,6 +4438,8 @@ pub enum BoatErrorCode {
     BoatProvisioningUncertain,
     #[serde(rename = "boat_cleanup_uncertain")]
     BoatCleanupUncertain,
+    #[serde(rename = "boat_sign_in_unavailable")]
+    BoatSignInUnavailable,
 }
 impl BoatErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4191,6 +4454,7 @@ impl BoatErrorCode {
             Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
             Self::BoatProvisioningUncertain => "boat_provisioning_uncertain",
             Self::BoatCleanupUncertain => "boat_cleanup_uncertain",
+            Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
         }
     }
 }
@@ -4202,6 +4466,241 @@ pub struct BoatStatus {
     pub environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in_available: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<BoatSignInState>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BoatSignInState {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Agent37SaveParams {
+    pub key: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum Agent37ErrorCode {
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "agent37_not_configured")]
+    Agent37NotConfigured,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "agent37_storage_unavailable")]
+    Agent37StorageUnavailable,
+    #[serde(rename = "agent37_resource_missing")]
+    Agent37ResourceMissing,
+    #[serde(rename = "agent37_unreachable")]
+    Agent37Unreachable,
+    #[serde(rename = "agent37_unavailable")]
+    Agent37Unavailable,
+    #[serde(rename = "agent37_provisioning_uncertain")]
+    Agent37ProvisioningUncertain,
+    #[serde(rename = "agent37_cleanup_uncertain")]
+    Agent37CleanupUncertain,
+}
+impl Agent37ErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::Agent37NotConfigured => "agent37_not_configured",
+            Self::InvalidRequest => "invalid_request",
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+            Self::Agent37ResourceMissing => "agent37_resource_missing",
+            Self::Agent37Unreachable => "agent37_unreachable",
+            Self::Agent37Unavailable => "agent37_unavailable",
+            Self::Agent37ProvisioningUncertain => "agent37_provisioning_uncertain",
+            Self::Agent37CleanupUncertain => "agent37_cleanup_uncertain",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Agent37Status {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum Cloud {
+    #[serde(rename = "boat")]
+    Boat,
+    #[serde(rename = "agent37")]
+    Agent37,
+}
+impl Cloud {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Boat => "boat",
+            Self::Agent37 => "agent37",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudChooseParams {
+    pub cloud: Cloud,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudErrorCode {
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "cloud_not_configured")]
+    CloudNotConfigured,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "cloud_storage_unavailable")]
+    CloudStorageUnavailable,
+}
+impl CloudErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::InvalidRequest => "invalid_request",
+            Self::CloudStorageUnavailable => "cloud_storage_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudChoice {
+    pub cloud: Cloud,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudBoxState {
+    #[serde(rename = "provisioning")]
+    Provisioning,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "sleeping")]
+    Sleeping,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "deleted")]
+    Deleted,
+}
+impl CloudBoxState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Provisioning => "provisioning",
+            Self::Running => "running",
+            Self::Sleeping => "sleeping",
+            Self::Refused => "refused",
+            Self::Deleted => "deleted",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxSummary {
+    pub box_id: String,
+    pub name: String,
+    pub cloud: Cloud,
+    pub vm: String,
+    pub url: String,
+    pub state: CloudBoxState,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxCreateParams {
+    pub box_id: String,
+    pub name: String,
+    pub cloud: Cloud,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxIdParams {
+    pub box_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxRenameParams {
+    pub box_id: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxesListResult {
+    pub boxes: Vec<CloudBoxSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxCreateResult {
+    pub cloud_box: CloudBoxSummary,
+    pub credential: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxWakeResult {
+    pub box_id: String,
+    pub url: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxResult {
+    pub cloud_box: CloudBoxSummary,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxDeleteResult {
+    pub box_id: String,
+    pub deleted: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudBoxErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "cloud_not_configured")]
+    CloudNotConfigured,
+    #[serde(rename = "cloud_box_not_found")]
+    CloudBoxNotFound,
+    #[serde(rename = "cloud_box_already_exists")]
+    CloudBoxAlreadyExists,
+    #[serde(rename = "cloud_box_not_active")]
+    CloudBoxNotActive,
+    #[serde(rename = "cloud_box_active_work")]
+    CloudBoxActiveWork,
+    #[serde(rename = "cloud_box_admission_refused")]
+    CloudBoxAdmissionRefused,
+    #[serde(rename = "cloud_box_bootstrap_failed")]
+    CloudBoxBootstrapFailed,
+    #[serde(rename = "cloud_box_provider_failed")]
+    CloudBoxProviderFailed,
+    #[serde(rename = "cloud_box_storage_unavailable")]
+    CloudBoxStorageUnavailable,
+}
+impl CloudBoxErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxAlreadyExists => "cloud_box_already_exists",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxActiveWork => "cloud_box_active_work",
+            Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
+            Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
+            Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VmLifetimeMode {
@@ -4219,13 +4718,6 @@ impl VmLifetimeMode {
     }
 }
 pub type VmLifetimeSeconds = u64;
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BoatVmLifetime {
-    pub mode: VmLifetimeMode,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seconds: Option<VmLifetimeSeconds>,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum BoatRuntimeSelection {
     #[serde(rename = "default")]
@@ -4243,30 +4735,6 @@ impl BoatRuntimeSelection {
             Self::After => "after",
         }
     }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BoatRuntimeReadParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BoatRuntimeSetParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
-    pub mode: BoatRuntimeSelection,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seconds: Option<VmLifetimeSeconds>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BoatRuntimeSettings {
-    pub default_lifetime: BoatVmLifetime,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_override: Option<BoatVmLifetime>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4302,80 +4770,6 @@ pub struct ConversationWebhookResetResult {
     pub scope: RecordScope,
     pub position: String,
     pub applied_at_ms: u64,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum LoginAgent {
-    #[serde(rename = "claude")]
-    Claude,
-    #[serde(rename = "codex")]
-    Codex,
-    #[serde(rename = "opencode")]
-    Opencode,
-}
-impl LoginAgent {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::Opencode => "opencode",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SavedLogin {
-    pub agent: LoginAgent,
-    pub saved: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsStatus {
-    pub logins: Vec<SavedLogin>,
-    pub devices_on: Vec<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsSaveParams {
-    pub agent: LoginAgent,
-    pub login: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsRemoveParams {
-    pub agent: LoginAgent,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsSetDeviceParams {
-    pub environment: String,
-    pub on: bool,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum LoginsErrorCode {
-    #[serde(rename = "logins_not_configured")]
-    LoginsNotConfigured,
-    #[serde(rename = "logins_storage_unavailable")]
-    LoginsStorageUnavailable,
-    #[serde(rename = "logins_audit_unavailable")]
-    LoginsAuditUnavailable,
-    #[serde(rename = "logins_change_unrecorded")]
-    LoginsChangeUnrecorded,
-    #[serde(rename = "logins_too_many_devices")]
-    LoginsTooManyDevices,
-    #[serde(rename = "vault_locked")]
-    VaultLocked,
-}
-impl LoginsErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::LoginsNotConfigured => "logins_not_configured",
-            Self::LoginsStorageUnavailable => "logins_storage_unavailable",
-            Self::LoginsAuditUnavailable => "logins_audit_unavailable",
-            Self::LoginsChangeUnrecorded => "logins_change_unrecorded",
-            Self::LoginsTooManyDevices => "logins_too_many_devices",
-            Self::VaultLocked => "vault_locked",
-        }
-    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4462,9 +4856,269 @@ impl VoiceErrorCode {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReplyStyleRole {
+    #[serde(rename = "coordinator")]
+    Coordinator,
+    #[serde(rename = "thread")]
+    Thread,
+}
+impl ReplyStyleRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Coordinator => "coordinator",
+            Self::Thread => "thread",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReplyStyleMode {
+    #[serde(rename = "plain")]
+    Plain,
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "custom")]
+    Custom,
+}
+impl ReplyStyleMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Off => "off",
+            Self::Custom => "custom",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplyStyleChoice {
+    pub mode: ReplyStyleMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplyStyleRoles {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator: Option<ReplyStyleChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ReplyStyleChoice>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplyStyleReadParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReplyStyleSelection {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "plain")]
+    Plain,
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "custom")]
+    Custom,
+}
+impl ReplyStyleSelection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Plain => "plain",
+            Self::Off => "off",
+            Self::Custom => "custom",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplyStyleSetParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub role: ReplyStyleRole,
+    pub mode: ReplyStyleSelection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplyStyles {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub nessa: ReplyStyleRoles,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ReplyStyleRoles>,
+    pub effective: ReplyStyleEffective,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplyStyleEffective {
+    pub coordinator: ReplyStyleChoice,
+    pub thread: ReplyStyleChoice,
+}
+pub type TerminalId = String;
+pub type TerminalViewId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOpenParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    pub cols: u64,
+    pub rows: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSummary {
+    pub terminal_id: TerminalId,
+    pub title: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub request_id: String,
+    pub folder: String,
+    pub shell: String,
+    pub runs_on: String,
+    pub started_at_ms: u64,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_status: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program_status: Option<TerminalProgramStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumed_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalProgramStatus {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msg: Option<String>,
+    pub updated_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOpenResult {
+    pub terminal: TerminalSummary,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalListResult {
+    pub terminals: Vec<TerminalSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalListed {
+    pub terminals: Vec<TerminalSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalViewParams {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+    pub cols: u64,
+    pub rows: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalDetachParams {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalInputParams {
+    pub terminal_id: TerminalId,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalHistoryParams {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+    pub start: u64,
+    pub count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalCloseParams {
+    pub terminal_id: TerminalId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalRenameParams {
+    pub terminal_id: TerminalId,
+    pub title: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeRule {
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeSettings {
+    pub enabled: bool,
+    pub rules: Vec<TerminalResumeRule>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSavedProgram {
+    pub terminal_id: TerminalId,
+    pub title: String,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub saved_at_ms: u64,
+    pub comes_back: bool,
+    pub open: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeState {
+    pub settings: TerminalResumeSettings,
+    pub saved: Vec<TerminalSavedProgram>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalForgetSavedParams {
+    pub terminal_id: TerminalId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOutput {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+    pub message: String,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
+pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = "^[1-9][0-9]{0,19}$";
 pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
@@ -4536,13 +5190,12 @@ pub const MAX_EVENT_SUBSCRIPTION_KINDS: usize = 5;
 pub const UNIQUE_EVENT_SUBSCRIPTION_KINDS: bool = true;
 /// Optional event subscription fields whose published schema forbids explicit null.
 pub const NON_NULL_EVENT_SUBSCRIPTION_OPTIONS: &[&str] = &["after", "replay", "kinds"];
-/// Runtime settings options whose published schema forbids explicit null.
-pub const NON_NULL_BOAT_RUNTIME_OPTIONS: &[&str] = &["channelId", "seconds"];
 pub mod product_method {
     pub const SESSION_AUTHENTICATE: &str = "session.authenticate";
     pub const AUTH_SESSION: &str = "auth.session";
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
+    pub const SERVER_ACTIVITY: &str = "server.activity";
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
@@ -4568,6 +5221,10 @@ pub mod product_method {
     pub const CONVERSATION_ARCHIVE: &str = "conversation.archive";
     pub const CONVERSATION_UNARCHIVE: &str = "conversation.unarchive";
     pub const CONVERSATION_RENAME: &str = "conversation.rename";
+    pub const CONVERSATION_DECISIONS: &str = "conversation.decisions";
+    pub const CONVERSATION_DECISION_SETTINGS: &str = "conversation.decisionSettings";
+    pub const CONVERSATION_PAUSE_AUTO_PICK: &str = "conversation.pauseAutoPick";
+    pub const CONVERSATION_SET_DECISION_SETTINGS: &str = "conversation.setDecisionSettings";
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
@@ -4598,6 +5255,14 @@ pub mod product_method {
     pub const MCP_SERVERS_REVOKE: &str = "mcpServers.revoke";
     pub const APPS_TRUSTED: &str = "apps.trusted";
     pub const APPS_UNTRUST: &str = "apps.untrust";
+    pub const APPS_STARTER: &str = "apps.starter";
+    pub const APPS_REVIEW: &str = "apps.review";
+    pub const APPS_INSTALL: &str = "apps.install";
+    pub const APPS_INSTALLED: &str = "apps.installed";
+    pub const APPS_READ: &str = "apps.read";
+    pub const APPS_UNINSTALL: &str = "apps.uninstall";
+    pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
+    pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
     pub const PHONE_ENDPOINT: &str = "phone.endpoint";
     pub const PHONE_AUTHORIZE: &str = "phone.authorize";
     pub const PHONE_STATUS: &str = "phone.status";
@@ -4614,9 +5279,6 @@ pub mod product_method {
     pub const GITHUB_STATUS: &str = "github.status";
     pub const GITHUB_CONNECT: &str = "github.connect";
     pub const DEVICES_LIST: &str = "devices.list";
-    pub const DEVICES_SSH_HOSTS: &str = "devices.sshHosts";
-    pub const DEVICES_CONNECT_SSH: &str = "devices.connectSsh";
-    pub const DEVICES_SET_DEFAULT: &str = "devices.setDefault";
     pub const GITHUB_CANCEL: &str = "github.cancel";
     pub const GITHUB_DISCONNECT: &str = "github.disconnect";
     pub const PEER_ENROLL: &str = "peer.enroll";
@@ -4624,6 +5286,9 @@ pub mod product_method {
     pub const PEER_FORGET: &str = "peer.forget";
     pub const PEER_RELAY: &str = "peer.relay";
     pub const PEER_FOLLOW: &str = "peer.follow";
+    pub const GRANTS_SUBSCRIBE: &str = "grants.subscribe";
+    pub const GRANTS_PAGE: &str = "grants.page";
+    pub const GRANTS_UNSUBSCRIBE: &str = "grants.unsubscribe";
     pub const CONVERSATION_SUBSCRIBE: &str = "conversation.subscribe";
     pub const CONVERSATION_SUBSCRIBE_LIST: &str = "conversation.subscribeList";
     pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
@@ -4638,7 +5303,9 @@ pub mod product_method {
     pub const WORKSPACE_CLOSE_PANE: &str = "workspace.closePane";
     pub const CHANNEL_CREATE: &str = "channel.create";
     pub const CHANNEL_LIST: &str = "channel.list";
-    pub const CHANNEL_SET_PLACEMENT: &str = "channel.setPlacement";
+    pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
+    pub const REPLY_STYLE_READ: &str = "replyStyle.read";
+    pub const REPLY_STYLE_SET: &str = "replyStyle.set";
     pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
     pub const CONVERSATION_READ_EARLIER: &str = "conversation.readEarlier";
     pub const CONVERSATION_PEEK: &str = "conversation.peek";
@@ -4652,22 +5319,39 @@ pub mod product_method {
     pub const VAULT_LOCK: &str = "vault.lock";
     pub const BOAT_STATUS: &str = "boat.status";
     pub const BOAT_SAVE: &str = "boat.save";
-    pub const BOAT_SAVE_CLAUDE_SIGN_IN: &str = "boat.saveClaudeSignIn";
+    pub const BOAT_SIGN_IN: &str = "boat.signIn";
+    pub const BOAT_CANCEL_SIGN_IN: &str = "boat.cancelSignIn";
     pub const BOAT_DISCONNECT: &str = "boat.disconnect";
-    pub const DEVICES_POOL: &str = "devices.pool";
-    pub const DEVICES_SET_POOL: &str = "devices.setPool";
-    pub const BOAT_RUNTIME_SETTINGS: &str = "boat.runtimeSettings";
-    pub const BOAT_SET_RUNTIME_SETTINGS: &str = "boat.setRuntimeSettings";
+    pub const AGENT37_STATUS: &str = "agent37.status";
+    pub const AGENT37_SAVE: &str = "agent37.save";
+    pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
+    pub const CLOUD_READ: &str = "cloud.read";
+    pub const CLOUD_CHOOSE: &str = "cloud.choose";
+    pub const CLOUD_BOXES_LIST: &str = "cloud.boxes.list";
+    pub const CLOUD_BOXES_CREATE: &str = "cloud.boxes.create";
+    pub const CLOUD_BOXES_WAKE: &str = "cloud.boxes.wake";
+    pub const CLOUD_BOXES_SLEEP: &str = "cloud.boxes.sleep";
+    pub const CLOUD_BOXES_RENAME: &str = "cloud.boxes.rename";
+    pub const CLOUD_BOXES_DELETE: &str = "cloud.boxes.delete";
     pub const CONVERSATION_WEBHOOK_CURSOR: &str = "conversation.webhook.cursor";
     pub const CONVERSATION_WEBHOOK_RESET: &str = "conversation.webhook.reset";
-    pub const LOGINS_STATUS: &str = "logins.status";
-    pub const LOGINS_SAVE: &str = "logins.save";
-    pub const LOGINS_REMOVE: &str = "logins.remove";
-    pub const LOGINS_SET_DEVICE: &str = "logins.setDevice";
     pub const VOICE_STATUS: &str = "voice.status";
     pub const VOICE_SAVE_KEY: &str = "voice.saveKey";
     pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
     pub const VOICE_START_CALL: &str = "voice.startCall";
+    pub const TERMINAL_OPEN: &str = "terminal.open";
+    pub const TERMINAL_LIST: &str = "terminal.list";
+    pub const TERMINAL_ATTACH: &str = "terminal.attach";
+    pub const TERMINAL_FOCUS: &str = "terminal.focus";
+    pub const TERMINAL_FIT: &str = "terminal.fit";
+    pub const TERMINAL_DETACH: &str = "terminal.detach";
+    pub const TERMINAL_INPUT: &str = "terminal.input";
+    pub const TERMINAL_HISTORY: &str = "terminal.history";
+    pub const TERMINAL_CLOSE: &str = "terminal.close";
+    pub const TERMINAL_RENAME: &str = "terminal.rename";
+    pub const TERMINAL_RESUME_SETTINGS: &str = "terminal.resumeSettings";
+    pub const TERMINAL_SET_RESUME_SETTINGS: &str = "terminal.setResumeSettings";
+    pub const TERMINAL_FORGET_SAVED: &str = "terminal.forgetSaved";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -4676,9 +5360,13 @@ pub mod product_event {
     pub const CONVERSATION_LISTED: &str = "conversation.listed";
     pub const AGENTS_LISTED: &str = "agents.listed";
     pub const CONVERSATION_SUBSCRIPTION_ENDED: &str = "conversation.subscriptionEnded";
+    pub const GRANTS_CHANGED: &str = "grants.changed";
+    pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
     pub const CONVERSATION_EVENTS: &str = "conversation.events";
+    pub const TERMINAL_OUTPUT: &str = "terminal.output";
+    pub const TERMINAL_LISTED: &str = "terminal.listed";
 }
 pub fn wire_shape_session_challenge(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
@@ -4859,7 +5547,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 127
+                items.len() <= 159
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -4887,6 +5575,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "auth.session",
     "server.health",
     "server.reach",
+    "server.activity",
     "credential.issue",
     "credential.list",
     "credential.revoke",
@@ -4912,6 +5601,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.archive",
     "conversation.unarchive",
     "conversation.rename",
+    "conversation.decisions",
+    "conversation.decisionSettings",
+    "conversation.pauseAutoPick",
+    "conversation.setDecisionSettings",
     "conversation.delete",
     "conversation.reorder",
     "artifact.read",
@@ -4941,6 +5634,14 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "mcpServers.revoke",
     "apps.trusted",
     "apps.untrust",
+    "apps.starter",
+    "apps.review",
+    "apps.install",
+    "apps.installed",
+    "apps.read",
+    "apps.uninstall",
+    "apps.issueCredential",
+    "apps.revokeCredentials",
     "phone.endpoint",
     "phone.authorize",
     "phone.status",
@@ -4957,9 +5658,6 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "github.status",
     "github.connect",
     "devices.list",
-    "devices.sshHosts",
-    "devices.connectSsh",
-    "devices.setDefault",
     "github.cancel",
     "github.disconnect",
     "peer.enroll",
@@ -4967,6 +5665,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "peer.forget",
     "peer.relay",
     "peer.follow",
+    "grants.subscribe",
+    "grants.page",
+    "grants.unsubscribe",
     "conversation.subscribe",
     "conversation.subscribeList",
     "conversation.unsubscribe",
@@ -4981,7 +5682,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "workspace.closePane",
     "channel.create",
     "channel.list",
-    "channel.setPlacement",
+    "channel.setCoordinator",
+    "replyStyle.read",
+    "replyStyle.set",
     "conversation.subscribeEvents",
     "conversation.readEarlier",
     "conversation.peek",
@@ -4995,22 +5698,39 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "vault.lock",
     "boat.status",
     "boat.save",
-    "boat.saveClaudeSignIn",
+    "boat.signIn",
+    "boat.cancelSignIn",
     "boat.disconnect",
-    "devices.pool",
-    "devices.setPool",
-    "boat.runtimeSettings",
-    "boat.setRuntimeSettings",
+    "agent37.status",
+    "agent37.save",
+    "agent37.disconnect",
+    "cloud.read",
+    "cloud.choose",
+    "cloud.boxes.list",
+    "cloud.boxes.create",
+    "cloud.boxes.wake",
+    "cloud.boxes.sleep",
+    "cloud.boxes.rename",
+    "cloud.boxes.delete",
     "conversation.webhook.cursor",
     "conversation.webhook.reset",
-    "logins.status",
-    "logins.save",
-    "logins.remove",
-    "logins.setDevice",
     "voice.status",
     "voice.saveKey",
     "voice.forgetKey",
     "voice.startCall",
+    "terminal.open",
+    "terminal.list",
+    "terminal.attach",
+    "terminal.focus",
+    "terminal.fit",
+    "terminal.detach",
+    "terminal.input",
+    "terminal.history",
+    "terminal.close",
+    "terminal.rename",
+    "terminal.resumeSettings",
+    "terminal.setResumeSettings",
+    "terminal.forgetSaved",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -5083,6 +5803,8 @@ pub enum ProductMethod {
     ServerHealth,
     /// `server.reach`
     ServerReach,
+    /// `server.activity`
+    ServerActivity,
     /// `credential.issue`
     CredentialIssue,
     /// `credential.list`
@@ -5133,6 +5855,14 @@ pub enum ProductMethod {
     ConversationUnarchive,
     /// `conversation.rename`
     ConversationRename,
+    /// `conversation.decisions`
+    ConversationDecisions,
+    /// `conversation.decisionSettings`
+    ConversationDecisionSettings,
+    /// `conversation.pauseAutoPick`
+    ConversationPauseAutoPick,
+    /// `conversation.setDecisionSettings`
+    ConversationSetDecisionSettings,
     /// `conversation.delete`
     ConversationDelete,
     /// `conversation.reorder`
@@ -5191,6 +5921,22 @@ pub enum ProductMethod {
     AppsTrusted,
     /// `apps.untrust`
     AppsUntrust,
+    /// `apps.starter`
+    AppsStarter,
+    /// `apps.review`
+    AppsReview,
+    /// `apps.install`
+    AppsInstall,
+    /// `apps.installed`
+    AppsInstalled,
+    /// `apps.read`
+    AppsRead,
+    /// `apps.uninstall`
+    AppsUninstall,
+    /// `apps.issueCredential`
+    AppsIssueCredential,
+    /// `apps.revokeCredentials`
+    AppsRevokeCredentials,
     /// `phone.endpoint`
     PhoneEndpoint,
     /// `phone.authorize`
@@ -5223,12 +5969,6 @@ pub enum ProductMethod {
     GithubConnect,
     /// `devices.list`
     DevicesList,
-    /// `devices.sshHosts`
-    DevicesSshHosts,
-    /// `devices.connectSsh`
-    DevicesConnectSsh,
-    /// `devices.setDefault`
-    DevicesSetDefault,
     /// `github.cancel`
     GithubCancel,
     /// `github.disconnect`
@@ -5243,6 +5983,12 @@ pub enum ProductMethod {
     PeerRelay,
     /// `peer.follow`
     PeerFollow,
+    /// `grants.subscribe`
+    GrantsSubscribe,
+    /// `grants.page`
+    GrantsPage,
+    /// `grants.unsubscribe`
+    GrantsUnsubscribe,
     /// `conversation.subscribe`
     ConversationSubscribe,
     /// `conversation.subscribeList`
@@ -5271,8 +6017,12 @@ pub enum ProductMethod {
     ChannelCreate,
     /// `channel.list`
     ChannelList,
-    /// `channel.setPlacement`
-    ChannelSetPlacement,
+    /// `channel.setCoordinator`
+    ChannelSetCoordinator,
+    /// `replyStyle.read`
+    ReplyStyleRead,
+    /// `replyStyle.set`
+    ReplyStyleSet,
     /// `conversation.subscribeEvents`
     ConversationSubscribeEvents,
     /// `conversation.readEarlier`
@@ -5299,30 +6049,38 @@ pub enum ProductMethod {
     BoatStatus,
     /// `boat.save`
     BoatSave,
-    /// `boat.saveClaudeSignIn`
-    BoatSaveClaudeSignIn,
+    /// `boat.signIn`
+    BoatSignIn,
+    /// `boat.cancelSignIn`
+    BoatCancelSignIn,
     /// `boat.disconnect`
     BoatDisconnect,
-    /// `devices.pool`
-    DevicesPool,
-    /// `devices.setPool`
-    DevicesSetPool,
-    /// `boat.runtimeSettings`
-    BoatRuntimeSettings,
-    /// `boat.setRuntimeSettings`
-    BoatSetRuntimeSettings,
+    /// `agent37.status`
+    Agent37Status,
+    /// `agent37.save`
+    Agent37Save,
+    /// `agent37.disconnect`
+    Agent37Disconnect,
+    /// `cloud.read`
+    CloudRead,
+    /// `cloud.choose`
+    CloudChoose,
+    /// `cloud.boxes.list`
+    CloudBoxesList,
+    /// `cloud.boxes.create`
+    CloudBoxesCreate,
+    /// `cloud.boxes.wake`
+    CloudBoxesWake,
+    /// `cloud.boxes.sleep`
+    CloudBoxesSleep,
+    /// `cloud.boxes.rename`
+    CloudBoxesRename,
+    /// `cloud.boxes.delete`
+    CloudBoxesDelete,
     /// `conversation.webhook.cursor`
     ConversationWebhookCursor,
     /// `conversation.webhook.reset`
     ConversationWebhookReset,
-    /// `logins.status`
-    LoginsStatus,
-    /// `logins.save`
-    LoginsSave,
-    /// `logins.remove`
-    LoginsRemove,
-    /// `logins.setDevice`
-    LoginsSetDevice,
     /// `voice.status`
     VoiceStatus,
     /// `voice.saveKey`
@@ -5331,6 +6089,32 @@ pub enum ProductMethod {
     VoiceForgetKey,
     /// `voice.startCall`
     VoiceStartCall,
+    /// `terminal.open`
+    TerminalOpen,
+    /// `terminal.list`
+    TerminalList,
+    /// `terminal.attach`
+    TerminalAttach,
+    /// `terminal.focus`
+    TerminalFocus,
+    /// `terminal.fit`
+    TerminalFit,
+    /// `terminal.detach`
+    TerminalDetach,
+    /// `terminal.input`
+    TerminalInput,
+    /// `terminal.history`
+    TerminalHistory,
+    /// `terminal.close`
+    TerminalClose,
+    /// `terminal.rename`
+    TerminalRename,
+    /// `terminal.resumeSettings`
+    TerminalResumeSettings,
+    /// `terminal.setResumeSettings`
+    TerminalSetResumeSettings,
+    /// `terminal.forgetSaved`
+    TerminalForgetSaved,
 }
 
 impl ProductMethod {
@@ -5340,6 +6124,7 @@ impl ProductMethod {
         ProductMethod::AuthSession,
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
+        ProductMethod::ServerActivity,
         ProductMethod::CredentialIssue,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
@@ -5365,6 +6150,10 @@ impl ProductMethod {
         ProductMethod::ConversationArchive,
         ProductMethod::ConversationUnarchive,
         ProductMethod::ConversationRename,
+        ProductMethod::ConversationDecisions,
+        ProductMethod::ConversationDecisionSettings,
+        ProductMethod::ConversationPauseAutoPick,
+        ProductMethod::ConversationSetDecisionSettings,
         ProductMethod::ConversationDelete,
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
@@ -5394,6 +6183,14 @@ impl ProductMethod {
         ProductMethod::McpServersRevoke,
         ProductMethod::AppsTrusted,
         ProductMethod::AppsUntrust,
+        ProductMethod::AppsStarter,
+        ProductMethod::AppsReview,
+        ProductMethod::AppsInstall,
+        ProductMethod::AppsInstalled,
+        ProductMethod::AppsRead,
+        ProductMethod::AppsUninstall,
+        ProductMethod::AppsIssueCredential,
+        ProductMethod::AppsRevokeCredentials,
         ProductMethod::PhoneEndpoint,
         ProductMethod::PhoneAuthorize,
         ProductMethod::PhoneStatus,
@@ -5410,9 +6207,6 @@ impl ProductMethod {
         ProductMethod::GithubStatus,
         ProductMethod::GithubConnect,
         ProductMethod::DevicesList,
-        ProductMethod::DevicesSshHosts,
-        ProductMethod::DevicesConnectSsh,
-        ProductMethod::DevicesSetDefault,
         ProductMethod::GithubCancel,
         ProductMethod::GithubDisconnect,
         ProductMethod::PeerEnroll,
@@ -5420,6 +6214,9 @@ impl ProductMethod {
         ProductMethod::PeerForget,
         ProductMethod::PeerRelay,
         ProductMethod::PeerFollow,
+        ProductMethod::GrantsSubscribe,
+        ProductMethod::GrantsPage,
+        ProductMethod::GrantsUnsubscribe,
         ProductMethod::ConversationSubscribe,
         ProductMethod::ConversationSubscribeList,
         ProductMethod::ConversationUnsubscribe,
@@ -5434,7 +6231,9 @@ impl ProductMethod {
         ProductMethod::WorkspaceClosePane,
         ProductMethod::ChannelCreate,
         ProductMethod::ChannelList,
-        ProductMethod::ChannelSetPlacement,
+        ProductMethod::ChannelSetCoordinator,
+        ProductMethod::ReplyStyleRead,
+        ProductMethod::ReplyStyleSet,
         ProductMethod::ConversationSubscribeEvents,
         ProductMethod::ConversationReadEarlier,
         ProductMethod::ConversationPeek,
@@ -5448,22 +6247,39 @@ impl ProductMethod {
         ProductMethod::VaultLock,
         ProductMethod::BoatStatus,
         ProductMethod::BoatSave,
-        ProductMethod::BoatSaveClaudeSignIn,
+        ProductMethod::BoatSignIn,
+        ProductMethod::BoatCancelSignIn,
         ProductMethod::BoatDisconnect,
-        ProductMethod::DevicesPool,
-        ProductMethod::DevicesSetPool,
-        ProductMethod::BoatRuntimeSettings,
-        ProductMethod::BoatSetRuntimeSettings,
+        ProductMethod::Agent37Status,
+        ProductMethod::Agent37Save,
+        ProductMethod::Agent37Disconnect,
+        ProductMethod::CloudRead,
+        ProductMethod::CloudChoose,
+        ProductMethod::CloudBoxesList,
+        ProductMethod::CloudBoxesCreate,
+        ProductMethod::CloudBoxesWake,
+        ProductMethod::CloudBoxesSleep,
+        ProductMethod::CloudBoxesRename,
+        ProductMethod::CloudBoxesDelete,
         ProductMethod::ConversationWebhookCursor,
         ProductMethod::ConversationWebhookReset,
-        ProductMethod::LoginsStatus,
-        ProductMethod::LoginsSave,
-        ProductMethod::LoginsRemove,
-        ProductMethod::LoginsSetDevice,
         ProductMethod::VoiceStatus,
         ProductMethod::VoiceSaveKey,
         ProductMethod::VoiceForgetKey,
         ProductMethod::VoiceStartCall,
+        ProductMethod::TerminalOpen,
+        ProductMethod::TerminalList,
+        ProductMethod::TerminalAttach,
+        ProductMethod::TerminalFocus,
+        ProductMethod::TerminalFit,
+        ProductMethod::TerminalDetach,
+        ProductMethod::TerminalInput,
+        ProductMethod::TerminalHistory,
+        ProductMethod::TerminalClose,
+        ProductMethod::TerminalRename,
+        ProductMethod::TerminalResumeSettings,
+        ProductMethod::TerminalSetResumeSettings,
+        ProductMethod::TerminalForgetSaved,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -5474,6 +6290,7 @@ impl ProductMethod {
             "auth.session" => Some(ProductMethod::AuthSession),
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
+            "server.activity" => Some(ProductMethod::ServerActivity),
             "credential.issue" => Some(ProductMethod::CredentialIssue),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
@@ -5499,6 +6316,12 @@ impl ProductMethod {
             "conversation.archive" => Some(ProductMethod::ConversationArchive),
             "conversation.unarchive" => Some(ProductMethod::ConversationUnarchive),
             "conversation.rename" => Some(ProductMethod::ConversationRename),
+            "conversation.decisions" => Some(ProductMethod::ConversationDecisions),
+            "conversation.decisionSettings" => Some(ProductMethod::ConversationDecisionSettings),
+            "conversation.pauseAutoPick" => Some(ProductMethod::ConversationPauseAutoPick),
+            "conversation.setDecisionSettings" => {
+                Some(ProductMethod::ConversationSetDecisionSettings)
+            }
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
@@ -5530,6 +6353,14 @@ impl ProductMethod {
             "mcpServers.revoke" => Some(ProductMethod::McpServersRevoke),
             "apps.trusted" => Some(ProductMethod::AppsTrusted),
             "apps.untrust" => Some(ProductMethod::AppsUntrust),
+            "apps.starter" => Some(ProductMethod::AppsStarter),
+            "apps.review" => Some(ProductMethod::AppsReview),
+            "apps.install" => Some(ProductMethod::AppsInstall),
+            "apps.installed" => Some(ProductMethod::AppsInstalled),
+            "apps.read" => Some(ProductMethod::AppsRead),
+            "apps.uninstall" => Some(ProductMethod::AppsUninstall),
+            "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
+            "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
             "phone.endpoint" => Some(ProductMethod::PhoneEndpoint),
             "phone.authorize" => Some(ProductMethod::PhoneAuthorize),
             "phone.status" => Some(ProductMethod::PhoneStatus),
@@ -5546,9 +6377,6 @@ impl ProductMethod {
             "github.status" => Some(ProductMethod::GithubStatus),
             "github.connect" => Some(ProductMethod::GithubConnect),
             "devices.list" => Some(ProductMethod::DevicesList),
-            "devices.sshHosts" => Some(ProductMethod::DevicesSshHosts),
-            "devices.connectSsh" => Some(ProductMethod::DevicesConnectSsh),
-            "devices.setDefault" => Some(ProductMethod::DevicesSetDefault),
             "github.cancel" => Some(ProductMethod::GithubCancel),
             "github.disconnect" => Some(ProductMethod::GithubDisconnect),
             "peer.enroll" => Some(ProductMethod::PeerEnroll),
@@ -5556,6 +6384,9 @@ impl ProductMethod {
             "peer.forget" => Some(ProductMethod::PeerForget),
             "peer.relay" => Some(ProductMethod::PeerRelay),
             "peer.follow" => Some(ProductMethod::PeerFollow),
+            "grants.subscribe" => Some(ProductMethod::GrantsSubscribe),
+            "grants.page" => Some(ProductMethod::GrantsPage),
+            "grants.unsubscribe" => Some(ProductMethod::GrantsUnsubscribe),
             "conversation.subscribe" => Some(ProductMethod::ConversationSubscribe),
             "conversation.subscribeList" => Some(ProductMethod::ConversationSubscribeList),
             "conversation.unsubscribe" => Some(ProductMethod::ConversationUnsubscribe),
@@ -5572,7 +6403,9 @@ impl ProductMethod {
             "workspace.closePane" => Some(ProductMethod::WorkspaceClosePane),
             "channel.create" => Some(ProductMethod::ChannelCreate),
             "channel.list" => Some(ProductMethod::ChannelList),
-            "channel.setPlacement" => Some(ProductMethod::ChannelSetPlacement),
+            "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
+            "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
+            "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
             "conversation.subscribeEvents" => Some(ProductMethod::ConversationSubscribeEvents),
             "conversation.readEarlier" => Some(ProductMethod::ConversationReadEarlier),
             "conversation.peek" => Some(ProductMethod::ConversationPeek),
@@ -5586,22 +6419,39 @@ impl ProductMethod {
             "vault.lock" => Some(ProductMethod::VaultLock),
             "boat.status" => Some(ProductMethod::BoatStatus),
             "boat.save" => Some(ProductMethod::BoatSave),
-            "boat.saveClaudeSignIn" => Some(ProductMethod::BoatSaveClaudeSignIn),
+            "boat.signIn" => Some(ProductMethod::BoatSignIn),
+            "boat.cancelSignIn" => Some(ProductMethod::BoatCancelSignIn),
             "boat.disconnect" => Some(ProductMethod::BoatDisconnect),
-            "devices.pool" => Some(ProductMethod::DevicesPool),
-            "devices.setPool" => Some(ProductMethod::DevicesSetPool),
-            "boat.runtimeSettings" => Some(ProductMethod::BoatRuntimeSettings),
-            "boat.setRuntimeSettings" => Some(ProductMethod::BoatSetRuntimeSettings),
+            "agent37.status" => Some(ProductMethod::Agent37Status),
+            "agent37.save" => Some(ProductMethod::Agent37Save),
+            "agent37.disconnect" => Some(ProductMethod::Agent37Disconnect),
+            "cloud.read" => Some(ProductMethod::CloudRead),
+            "cloud.choose" => Some(ProductMethod::CloudChoose),
+            "cloud.boxes.list" => Some(ProductMethod::CloudBoxesList),
+            "cloud.boxes.create" => Some(ProductMethod::CloudBoxesCreate),
+            "cloud.boxes.wake" => Some(ProductMethod::CloudBoxesWake),
+            "cloud.boxes.sleep" => Some(ProductMethod::CloudBoxesSleep),
+            "cloud.boxes.rename" => Some(ProductMethod::CloudBoxesRename),
+            "cloud.boxes.delete" => Some(ProductMethod::CloudBoxesDelete),
             "conversation.webhook.cursor" => Some(ProductMethod::ConversationWebhookCursor),
             "conversation.webhook.reset" => Some(ProductMethod::ConversationWebhookReset),
-            "logins.status" => Some(ProductMethod::LoginsStatus),
-            "logins.save" => Some(ProductMethod::LoginsSave),
-            "logins.remove" => Some(ProductMethod::LoginsRemove),
-            "logins.setDevice" => Some(ProductMethod::LoginsSetDevice),
             "voice.status" => Some(ProductMethod::VoiceStatus),
             "voice.saveKey" => Some(ProductMethod::VoiceSaveKey),
             "voice.forgetKey" => Some(ProductMethod::VoiceForgetKey),
             "voice.startCall" => Some(ProductMethod::VoiceStartCall),
+            "terminal.open" => Some(ProductMethod::TerminalOpen),
+            "terminal.list" => Some(ProductMethod::TerminalList),
+            "terminal.attach" => Some(ProductMethod::TerminalAttach),
+            "terminal.focus" => Some(ProductMethod::TerminalFocus),
+            "terminal.fit" => Some(ProductMethod::TerminalFit),
+            "terminal.detach" => Some(ProductMethod::TerminalDetach),
+            "terminal.input" => Some(ProductMethod::TerminalInput),
+            "terminal.history" => Some(ProductMethod::TerminalHistory),
+            "terminal.close" => Some(ProductMethod::TerminalClose),
+            "terminal.rename" => Some(ProductMethod::TerminalRename),
+            "terminal.resumeSettings" => Some(ProductMethod::TerminalResumeSettings),
+            "terminal.setResumeSettings" => Some(ProductMethod::TerminalSetResumeSettings),
+            "terminal.forgetSaved" => Some(ProductMethod::TerminalForgetSaved),
             _ => None,
         }
     }
@@ -5613,6 +6463,7 @@ impl ProductMethod {
             ProductMethod::AuthSession => "auth.session",
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
+            ProductMethod::ServerActivity => "server.activity",
             ProductMethod::CredentialIssue => "credential.issue",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
@@ -5638,6 +6489,10 @@ impl ProductMethod {
             ProductMethod::ConversationArchive => "conversation.archive",
             ProductMethod::ConversationUnarchive => "conversation.unarchive",
             ProductMethod::ConversationRename => "conversation.rename",
+            ProductMethod::ConversationDecisions => "conversation.decisions",
+            ProductMethod::ConversationDecisionSettings => "conversation.decisionSettings",
+            ProductMethod::ConversationPauseAutoPick => "conversation.pauseAutoPick",
+            ProductMethod::ConversationSetDecisionSettings => "conversation.setDecisionSettings",
             ProductMethod::ConversationDelete => "conversation.delete",
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
@@ -5669,6 +6524,14 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => "mcpServers.revoke",
             ProductMethod::AppsTrusted => "apps.trusted",
             ProductMethod::AppsUntrust => "apps.untrust",
+            ProductMethod::AppsStarter => "apps.starter",
+            ProductMethod::AppsReview => "apps.review",
+            ProductMethod::AppsInstall => "apps.install",
+            ProductMethod::AppsInstalled => "apps.installed",
+            ProductMethod::AppsRead => "apps.read",
+            ProductMethod::AppsUninstall => "apps.uninstall",
+            ProductMethod::AppsIssueCredential => "apps.issueCredential",
+            ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
             ProductMethod::PhoneEndpoint => "phone.endpoint",
             ProductMethod::PhoneAuthorize => "phone.authorize",
             ProductMethod::PhoneStatus => "phone.status",
@@ -5685,9 +6548,6 @@ impl ProductMethod {
             ProductMethod::GithubStatus => "github.status",
             ProductMethod::GithubConnect => "github.connect",
             ProductMethod::DevicesList => "devices.list",
-            ProductMethod::DevicesSshHosts => "devices.sshHosts",
-            ProductMethod::DevicesConnectSsh => "devices.connectSsh",
-            ProductMethod::DevicesSetDefault => "devices.setDefault",
             ProductMethod::GithubCancel => "github.cancel",
             ProductMethod::GithubDisconnect => "github.disconnect",
             ProductMethod::PeerEnroll => "peer.enroll",
@@ -5695,6 +6555,9 @@ impl ProductMethod {
             ProductMethod::PeerForget => "peer.forget",
             ProductMethod::PeerRelay => "peer.relay",
             ProductMethod::PeerFollow => "peer.follow",
+            ProductMethod::GrantsSubscribe => "grants.subscribe",
+            ProductMethod::GrantsPage => "grants.page",
+            ProductMethod::GrantsUnsubscribe => "grants.unsubscribe",
             ProductMethod::ConversationSubscribe => "conversation.subscribe",
             ProductMethod::ConversationSubscribeList => "conversation.subscribeList",
             ProductMethod::ConversationUnsubscribe => "conversation.unsubscribe",
@@ -5709,7 +6572,9 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => "workspace.closePane",
             ProductMethod::ChannelCreate => "channel.create",
             ProductMethod::ChannelList => "channel.list",
-            ProductMethod::ChannelSetPlacement => "channel.setPlacement",
+            ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
+            ProductMethod::ReplyStyleRead => "replyStyle.read",
+            ProductMethod::ReplyStyleSet => "replyStyle.set",
             ProductMethod::ConversationSubscribeEvents => "conversation.subscribeEvents",
             ProductMethod::ConversationReadEarlier => "conversation.readEarlier",
             ProductMethod::ConversationPeek => "conversation.peek",
@@ -5723,22 +6588,39 @@ impl ProductMethod {
             ProductMethod::VaultLock => "vault.lock",
             ProductMethod::BoatStatus => "boat.status",
             ProductMethod::BoatSave => "boat.save",
-            ProductMethod::BoatSaveClaudeSignIn => "boat.saveClaudeSignIn",
+            ProductMethod::BoatSignIn => "boat.signIn",
+            ProductMethod::BoatCancelSignIn => "boat.cancelSignIn",
             ProductMethod::BoatDisconnect => "boat.disconnect",
-            ProductMethod::DevicesPool => "devices.pool",
-            ProductMethod::DevicesSetPool => "devices.setPool",
-            ProductMethod::BoatRuntimeSettings => "boat.runtimeSettings",
-            ProductMethod::BoatSetRuntimeSettings => "boat.setRuntimeSettings",
+            ProductMethod::Agent37Status => "agent37.status",
+            ProductMethod::Agent37Save => "agent37.save",
+            ProductMethod::Agent37Disconnect => "agent37.disconnect",
+            ProductMethod::CloudRead => "cloud.read",
+            ProductMethod::CloudChoose => "cloud.choose",
+            ProductMethod::CloudBoxesList => "cloud.boxes.list",
+            ProductMethod::CloudBoxesCreate => "cloud.boxes.create",
+            ProductMethod::CloudBoxesWake => "cloud.boxes.wake",
+            ProductMethod::CloudBoxesSleep => "cloud.boxes.sleep",
+            ProductMethod::CloudBoxesRename => "cloud.boxes.rename",
+            ProductMethod::CloudBoxesDelete => "cloud.boxes.delete",
             ProductMethod::ConversationWebhookCursor => "conversation.webhook.cursor",
             ProductMethod::ConversationWebhookReset => "conversation.webhook.reset",
-            ProductMethod::LoginsStatus => "logins.status",
-            ProductMethod::LoginsSave => "logins.save",
-            ProductMethod::LoginsRemove => "logins.remove",
-            ProductMethod::LoginsSetDevice => "logins.setDevice",
             ProductMethod::VoiceStatus => "voice.status",
             ProductMethod::VoiceSaveKey => "voice.saveKey",
             ProductMethod::VoiceForgetKey => "voice.forgetKey",
             ProductMethod::VoiceStartCall => "voice.startCall",
+            ProductMethod::TerminalOpen => "terminal.open",
+            ProductMethod::TerminalList => "terminal.list",
+            ProductMethod::TerminalAttach => "terminal.attach",
+            ProductMethod::TerminalFocus => "terminal.focus",
+            ProductMethod::TerminalFit => "terminal.fit",
+            ProductMethod::TerminalDetach => "terminal.detach",
+            ProductMethod::TerminalInput => "terminal.input",
+            ProductMethod::TerminalHistory => "terminal.history",
+            ProductMethod::TerminalClose => "terminal.close",
+            ProductMethod::TerminalRename => "terminal.rename",
+            ProductMethod::TerminalResumeSettings => "terminal.resumeSettings",
+            ProductMethod::TerminalSetResumeSettings => "terminal.setResumeSettings",
+            ProductMethod::TerminalForgetSaved => "terminal.forgetSaved",
         }
     }
 
@@ -5750,6 +6632,7 @@ impl ProductMethod {
             ProductMethod::AuthSession => None,
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
+            ProductMethod::ServerActivity => Some("credential.manage"),
             ProductMethod::CredentialIssue => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
@@ -5775,6 +6658,10 @@ impl ProductMethod {
             ProductMethod::ConversationArchive => Some("conversation.write"),
             ProductMethod::ConversationUnarchive => Some("conversation.write"),
             ProductMethod::ConversationRename => Some("conversation.write"),
+            ProductMethod::ConversationDecisions => Some("conversation.write"),
+            ProductMethod::ConversationDecisionSettings => Some("conversation.write"),
+            ProductMethod::ConversationPauseAutoPick => Some("conversation.write"),
+            ProductMethod::ConversationSetDecisionSettings => Some("conversation.write"),
             ProductMethod::ConversationDelete => Some("conversation.write"),
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
@@ -5804,6 +6691,14 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => Some("credential.manage"),
             ProductMethod::AppsTrusted => Some("credential.manage"),
             ProductMethod::AppsUntrust => Some("credential.manage"),
+            ProductMethod::AppsStarter => Some("credential.manage"),
+            ProductMethod::AppsReview => Some("credential.manage"),
+            ProductMethod::AppsInstall => Some("credential.manage"),
+            ProductMethod::AppsInstalled => Some("credential.manage"),
+            ProductMethod::AppsRead => Some("credential.manage"),
+            ProductMethod::AppsUninstall => Some("credential.manage"),
+            ProductMethod::AppsIssueCredential => Some("credential.manage"),
+            ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
             ProductMethod::PhoneEndpoint => Some("server.read"),
             ProductMethod::PhoneAuthorize => Some("credential.manage"),
             ProductMethod::PhoneStatus => Some("credential.manage"),
@@ -5820,9 +6715,6 @@ impl ProductMethod {
             ProductMethod::GithubStatus => Some("credential.manage"),
             ProductMethod::GithubConnect => Some("credential.manage"),
             ProductMethod::DevicesList => Some("server.read"),
-            ProductMethod::DevicesSshHosts => Some("credential.manage"),
-            ProductMethod::DevicesConnectSsh => Some("credential.manage"),
-            ProductMethod::DevicesSetDefault => Some("credential.manage"),
             ProductMethod::GithubCancel => Some("credential.manage"),
             ProductMethod::GithubDisconnect => Some("credential.manage"),
             ProductMethod::PeerEnroll => Some("credential.manage"),
@@ -5830,6 +6722,9 @@ impl ProductMethod {
             ProductMethod::PeerForget => Some("credential.manage"),
             ProductMethod::PeerRelay => Some("credential.manage"),
             ProductMethod::PeerFollow => Some("credential.manage"),
+            ProductMethod::GrantsSubscribe => Some("conversation.write"),
+            ProductMethod::GrantsPage => Some("conversation.write"),
+            ProductMethod::GrantsUnsubscribe => Some("conversation.write"),
             ProductMethod::ConversationSubscribe => Some("conversation.write"),
             ProductMethod::ConversationSubscribeList => Some("conversation.write"),
             ProductMethod::ConversationUnsubscribe => Some("conversation.write"),
@@ -5844,7 +6739,9 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => Some("conversation.write"),
             ProductMethod::ChannelCreate => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
-            ProductMethod::ChannelSetPlacement => Some("conversation.write"),
+            ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
+            ProductMethod::ReplyStyleRead => Some("conversation.write"),
+            ProductMethod::ReplyStyleSet => Some("conversation.write"),
             ProductMethod::ConversationSubscribeEvents => Some("conversation.write"),
             ProductMethod::ConversationReadEarlier => Some("conversation.write"),
             ProductMethod::ConversationPeek => Some("conversation.write"),
@@ -5858,22 +6755,39 @@ impl ProductMethod {
             ProductMethod::VaultLock => Some("credential.manage"),
             ProductMethod::BoatStatus => Some("credential.manage"),
             ProductMethod::BoatSave => Some("credential.manage"),
-            ProductMethod::BoatSaveClaudeSignIn => Some("credential.manage"),
+            ProductMethod::BoatSignIn => Some("credential.manage"),
+            ProductMethod::BoatCancelSignIn => Some("credential.manage"),
             ProductMethod::BoatDisconnect => Some("credential.manage"),
-            ProductMethod::DevicesPool => Some("credential.manage"),
-            ProductMethod::DevicesSetPool => Some("credential.manage"),
-            ProductMethod::BoatRuntimeSettings => Some("credential.manage"),
-            ProductMethod::BoatSetRuntimeSettings => Some("credential.manage"),
+            ProductMethod::Agent37Status => Some("credential.manage"),
+            ProductMethod::Agent37Save => Some("credential.manage"),
+            ProductMethod::Agent37Disconnect => Some("credential.manage"),
+            ProductMethod::CloudRead => Some("credential.manage"),
+            ProductMethod::CloudChoose => Some("credential.manage"),
+            ProductMethod::CloudBoxesList => Some("credential.manage"),
+            ProductMethod::CloudBoxesCreate => Some("credential.manage"),
+            ProductMethod::CloudBoxesWake => Some("credential.manage"),
+            ProductMethod::CloudBoxesSleep => Some("credential.manage"),
+            ProductMethod::CloudBoxesRename => Some("credential.manage"),
+            ProductMethod::CloudBoxesDelete => Some("credential.manage"),
             ProductMethod::ConversationWebhookCursor => Some("credential.manage"),
             ProductMethod::ConversationWebhookReset => Some("credential.manage"),
-            ProductMethod::LoginsStatus => Some("credential.manage"),
-            ProductMethod::LoginsSave => Some("credential.manage"),
-            ProductMethod::LoginsRemove => Some("credential.manage"),
-            ProductMethod::LoginsSetDevice => Some("credential.manage"),
             ProductMethod::VoiceStatus => Some("credential.manage"),
             ProductMethod::VoiceSaveKey => Some("credential.manage"),
             ProductMethod::VoiceForgetKey => Some("credential.manage"),
             ProductMethod::VoiceStartCall => Some("conversation.write"),
+            ProductMethod::TerminalOpen => Some("credential.manage"),
+            ProductMethod::TerminalList => Some("credential.manage"),
+            ProductMethod::TerminalAttach => Some("credential.manage"),
+            ProductMethod::TerminalFocus => Some("credential.manage"),
+            ProductMethod::TerminalFit => Some("credential.manage"),
+            ProductMethod::TerminalDetach => Some("credential.manage"),
+            ProductMethod::TerminalInput => Some("credential.manage"),
+            ProductMethod::TerminalHistory => Some("credential.manage"),
+            ProductMethod::TerminalClose => Some("credential.manage"),
+            ProductMethod::TerminalRename => Some("credential.manage"),
+            ProductMethod::TerminalResumeSettings => Some("credential.manage"),
+            ProductMethod::TerminalSetResumeSettings => Some("credential.manage"),
+            ProductMethod::TerminalForgetSaved => Some("credential.manage"),
         }
     }
 
@@ -5884,6 +6798,7 @@ impl ProductMethod {
             ProductMethod::AuthSession => ProductLane::Requests,
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
+            ProductMethod::ServerActivity => ProductLane::Requests,
             ProductMethod::CredentialIssue => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
@@ -5909,6 +6824,10 @@ impl ProductMethod {
             ProductMethod::ConversationArchive => ProductLane::Controls,
             ProductMethod::ConversationUnarchive => ProductLane::Controls,
             ProductMethod::ConversationRename => ProductLane::Controls,
+            ProductMethod::ConversationDecisions => ProductLane::Requests,
+            ProductMethod::ConversationDecisionSettings => ProductLane::Requests,
+            ProductMethod::ConversationPauseAutoPick => ProductLane::Requests,
+            ProductMethod::ConversationSetDecisionSettings => ProductLane::Requests,
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
@@ -5938,6 +6857,14 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => ProductLane::Requests,
             ProductMethod::AppsTrusted => ProductLane::Requests,
             ProductMethod::AppsUntrust => ProductLane::Requests,
+            ProductMethod::AppsStarter => ProductLane::Requests,
+            ProductMethod::AppsReview => ProductLane::Requests,
+            ProductMethod::AppsInstall => ProductLane::Requests,
+            ProductMethod::AppsInstalled => ProductLane::Requests,
+            ProductMethod::AppsRead => ProductLane::Requests,
+            ProductMethod::AppsUninstall => ProductLane::Requests,
+            ProductMethod::AppsIssueCredential => ProductLane::Requests,
+            ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
             ProductMethod::PhoneEndpoint => ProductLane::Requests,
             ProductMethod::PhoneAuthorize => ProductLane::Requests,
             ProductMethod::PhoneStatus => ProductLane::Requests,
@@ -5954,9 +6881,6 @@ impl ProductMethod {
             ProductMethod::GithubStatus => ProductLane::Requests,
             ProductMethod::GithubConnect => ProductLane::Requests,
             ProductMethod::DevicesList => ProductLane::Requests,
-            ProductMethod::DevicesSshHosts => ProductLane::Requests,
-            ProductMethod::DevicesConnectSsh => ProductLane::Requests,
-            ProductMethod::DevicesSetDefault => ProductLane::Requests,
             ProductMethod::GithubCancel => ProductLane::Requests,
             ProductMethod::GithubDisconnect => ProductLane::Requests,
             ProductMethod::PeerEnroll => ProductLane::Requests,
@@ -5964,6 +6888,9 @@ impl ProductMethod {
             ProductMethod::PeerForget => ProductLane::Requests,
             ProductMethod::PeerRelay => ProductLane::Requests,
             ProductMethod::PeerFollow => ProductLane::Requests,
+            ProductMethod::GrantsSubscribe => ProductLane::Requests,
+            ProductMethod::GrantsPage => ProductLane::Requests,
+            ProductMethod::GrantsUnsubscribe => ProductLane::Requests,
             ProductMethod::ConversationSubscribe => ProductLane::Requests,
             ProductMethod::ConversationSubscribeList => ProductLane::Requests,
             ProductMethod::ConversationUnsubscribe => ProductLane::Requests,
@@ -5978,7 +6905,9 @@ impl ProductMethod {
             ProductMethod::WorkspaceClosePane => ProductLane::Requests,
             ProductMethod::ChannelCreate => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
-            ProductMethod::ChannelSetPlacement => ProductLane::Requests,
+            ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
+            ProductMethod::ReplyStyleRead => ProductLane::Requests,
+            ProductMethod::ReplyStyleSet => ProductLane::Requests,
             ProductMethod::ConversationSubscribeEvents => ProductLane::Requests,
             ProductMethod::ConversationReadEarlier => ProductLane::Requests,
             ProductMethod::ConversationPeek => ProductLane::Requests,
@@ -5992,22 +6921,39 @@ impl ProductMethod {
             ProductMethod::VaultLock => ProductLane::Requests,
             ProductMethod::BoatStatus => ProductLane::Requests,
             ProductMethod::BoatSave => ProductLane::Requests,
-            ProductMethod::BoatSaveClaudeSignIn => ProductLane::Requests,
+            ProductMethod::BoatSignIn => ProductLane::Requests,
+            ProductMethod::BoatCancelSignIn => ProductLane::Requests,
             ProductMethod::BoatDisconnect => ProductLane::Requests,
-            ProductMethod::DevicesPool => ProductLane::Requests,
-            ProductMethod::DevicesSetPool => ProductLane::Requests,
-            ProductMethod::BoatRuntimeSettings => ProductLane::Requests,
-            ProductMethod::BoatSetRuntimeSettings => ProductLane::Requests,
+            ProductMethod::Agent37Status => ProductLane::Requests,
+            ProductMethod::Agent37Save => ProductLane::Requests,
+            ProductMethod::Agent37Disconnect => ProductLane::Requests,
+            ProductMethod::CloudRead => ProductLane::Requests,
+            ProductMethod::CloudChoose => ProductLane::Requests,
+            ProductMethod::CloudBoxesList => ProductLane::Requests,
+            ProductMethod::CloudBoxesCreate => ProductLane::Requests,
+            ProductMethod::CloudBoxesWake => ProductLane::Requests,
+            ProductMethod::CloudBoxesSleep => ProductLane::Requests,
+            ProductMethod::CloudBoxesRename => ProductLane::Requests,
+            ProductMethod::CloudBoxesDelete => ProductLane::Requests,
             ProductMethod::ConversationWebhookCursor => ProductLane::Requests,
             ProductMethod::ConversationWebhookReset => ProductLane::Requests,
-            ProductMethod::LoginsStatus => ProductLane::Requests,
-            ProductMethod::LoginsSave => ProductLane::Requests,
-            ProductMethod::LoginsRemove => ProductLane::Requests,
-            ProductMethod::LoginsSetDevice => ProductLane::Requests,
             ProductMethod::VoiceStatus => ProductLane::Requests,
             ProductMethod::VoiceSaveKey => ProductLane::Requests,
             ProductMethod::VoiceForgetKey => ProductLane::Requests,
             ProductMethod::VoiceStartCall => ProductLane::Requests,
+            ProductMethod::TerminalOpen => ProductLane::Requests,
+            ProductMethod::TerminalList => ProductLane::Requests,
+            ProductMethod::TerminalAttach => ProductLane::Requests,
+            ProductMethod::TerminalFocus => ProductLane::Requests,
+            ProductMethod::TerminalFit => ProductLane::Requests,
+            ProductMethod::TerminalDetach => ProductLane::Requests,
+            ProductMethod::TerminalInput => ProductLane::Requests,
+            ProductMethod::TerminalHistory => ProductLane::Requests,
+            ProductMethod::TerminalClose => ProductLane::Requests,
+            ProductMethod::TerminalRename => ProductLane::Requests,
+            ProductMethod::TerminalResumeSettings => ProductLane::Requests,
+            ProductMethod::TerminalSetResumeSettings => ProductLane::Requests,
+            ProductMethod::TerminalForgetSaved => ProductLane::Requests,
         }
     }
 
@@ -6028,6 +6974,10 @@ impl ProductMethod {
             },
             ProductMethod::ServerReach => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerReach,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ServerActivity => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ServerActivity,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
@@ -6108,6 +7058,22 @@ impl ProductMethod {
             ProductMethod::ConversationRename => ProductParams::ConversationRename(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ConversationDecisions => ProductParams::ConversationDecisions(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConversationDecisionSettings => {
+                ProductParams::ConversationDecisionSettings(
+                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                )
+            }
+            ProductMethod::ConversationPauseAutoPick => ProductParams::ConversationPauseAutoPick(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConversationSetDecisionSettings => {
+                ProductParams::ConversationSetDecisionSettings(
+                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                )
+            }
             ProductMethod::ConversationDelete => ProductParams::ConversationDelete(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -6208,6 +7174,31 @@ impl ProductMethod {
             ProductMethod::AppsUntrust => ProductParams::AppsUntrust(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AppsStarter => ProductParams::AppsStarter(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsReview => ProductParams::AppsReview(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsInstall => ProductParams::AppsInstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsInstalled => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AppsInstalled,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AppsRead => {
+                ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsIssueCredential => ProductParams::AppsIssueCredential(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsRevokeCredentials => ProductParams::AppsRevokeCredentials(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -6257,19 +7248,10 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::GithubConnect,
                 _ => return Err(ParamsRefused),
             },
-            ProductMethod::DevicesList => ProductParams::DevicesList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DevicesSshHosts => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::DevicesSshHosts,
+            ProductMethod::DevicesList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::DevicesList,
                 _ => return Err(ParamsRefused),
             },
-            ProductMethod::DevicesConnectSsh => ProductParams::DevicesConnectSsh(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DevicesSetDefault => ProductParams::DevicesSetDefault(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
             ProductMethod::GithubCancel => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::GithubCancel,
                 _ => return Err(ParamsRefused),
@@ -6292,6 +7274,15 @@ impl ProductMethod {
                 ProductParams::PeerRelay(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
             ProductMethod::PeerFollow => ProductParams::PeerFollow(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GrantsSubscribe => ProductParams::GrantsSubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GrantsPage => ProductParams::GrantsPage(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GrantsUnsubscribe => ProductParams::GrantsUnsubscribe(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationSubscribe => ProductParams::ConversationSubscribe(
@@ -6340,7 +7331,13 @@ impl ProductMethod {
             ProductMethod::ChannelList => ProductParams::ChannelList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::ChannelSetPlacement => ProductParams::ChannelSetPlacement(
+            ProductMethod::ChannelSetCoordinator => ProductParams::ChannelSetCoordinator(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ReplyStyleRead => ProductParams::ReplyStyleRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ReplyStyleSet => ProductParams::ReplyStyleSet(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationSubscribeEvents => {
@@ -6387,42 +7384,59 @@ impl ProductMethod {
             ProductMethod::BoatSave => {
                 ProductParams::BoatSave(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
-            ProductMethod::BoatSaveClaudeSignIn => ProductParams::BoatSaveClaudeSignIn(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::BoatSignIn => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::BoatSignIn,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::BoatCancelSignIn => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::BoatCancelSignIn,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::BoatDisconnect => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::BoatDisconnect,
                 _ => return Err(ParamsRefused),
             },
-            ProductMethod::DevicesPool => ProductParams::DevicesPool(
+            ProductMethod::Agent37Status => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::Agent37Status,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::Agent37Save => ProductParams::Agent37Save(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::DevicesSetPool => ProductParams::DevicesSetPool(
+            ProductMethod::Agent37Disconnect => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::Agent37Disconnect,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::CloudRead => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::CloudRead,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::CloudChoose => ProductParams::CloudChoose(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::BoatRuntimeSettings => ProductParams::BoatRuntimeSettings(
+            ProductMethod::CloudBoxesList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::CloudBoxesList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::CloudBoxesCreate => ProductParams::CloudBoxesCreate(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::BoatSetRuntimeSettings => ProductParams::BoatSetRuntimeSettings(
+            ProductMethod::CloudBoxesWake => ProductParams::CloudBoxesWake(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudBoxesSleep => ProductParams::CloudBoxesSleep(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudBoxesRename => ProductParams::CloudBoxesRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudBoxesDelete => ProductParams::CloudBoxesDelete(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationWebhookCursor => ProductParams::ConversationWebhookCursor(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationWebhookReset => ProductParams::ConversationWebhookReset(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::LoginsStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::LoginsSave => ProductParams::LoginsSave(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsRemove => ProductParams::LoginsRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsSetDevice => ProductParams::LoginsSetDevice(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::VoiceStatus => match params {
@@ -6439,6 +7453,47 @@ impl ProductMethod {
             ProductMethod::VoiceStartCall => ProductParams::VoiceStartCall(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::TerminalOpen => ProductParams::TerminalOpen(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalList => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::TerminalList,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::TerminalAttach => ProductParams::TerminalAttach(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalFocus => ProductParams::TerminalFocus(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalFit => ProductParams::TerminalFit(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalDetach => ProductParams::TerminalDetach(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalInput => ProductParams::TerminalInput(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalHistory => ProductParams::TerminalHistory(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalClose => ProductParams::TerminalClose(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalRename => ProductParams::TerminalRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalResumeSettings => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::TerminalResumeSettings,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::TerminalSetResumeSettings => ProductParams::TerminalSetResumeSettings(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalForgetSaved => ProductParams::TerminalForgetSaved(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -6453,6 +7508,7 @@ pub enum ProductParams {
     AuthSession,
     ServerHealth,
     ServerReach,
+    ServerActivity,
     CredentialIssue(CredentialIssueParams),
     CredentialList,
     CredentialRevoke(CredentialRevokeParams),
@@ -6478,6 +7534,10 @@ pub enum ProductParams {
     ConversationArchive(ConversationArchiveParams),
     ConversationUnarchive(ConversationArchiveParams),
     ConversationRename(ConversationRenameParams),
+    ConversationDecisions(ConversationDecisionsParams),
+    ConversationDecisionSettings(ConversationDecisionSettingsParams),
+    ConversationPauseAutoPick(ConversationPauseAutoPickParams),
+    ConversationSetDecisionSettings(DecisionSettings),
     ConversationDelete(ConversationDeleteParams),
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
@@ -6507,6 +7567,14 @@ pub enum ProductParams {
     McpServersRevoke(McpServersRevokeParams),
     AppsTrusted,
     AppsUntrust(AppsUntrustParams),
+    AppsStarter(AppsStarterParams),
+    AppsReview(AppsReviewParams),
+    AppsInstall(AppsInstallParams),
+    AppsInstalled,
+    AppsRead(AppsReadParams),
+    AppsUninstall(AppsUninstallParams),
+    AppsIssueCredential(AppsIssueCredentialParams),
+    AppsRevokeCredentials(AppsRevokeCredentialsParams),
     PhoneEndpoint(PhoneEndpointParams),
     PhoneAuthorize(PhoneAuthorizeParams),
     PhoneStatus(PhoneStatusParams),
@@ -6522,10 +7590,7 @@ pub enum ProductParams {
     GithubLiveEvents(GithubLiveEventsParams),
     GithubStatus,
     GithubConnect,
-    DevicesList(DevicesListParams),
-    DevicesSshHosts,
-    DevicesConnectSsh(DevicesConnectSshParams),
-    DevicesSetDefault(DevicesSetDefaultParams),
+    DevicesList,
     GithubCancel,
     GithubDisconnect,
     PeerEnroll(PeerEnrollParams),
@@ -6533,6 +7598,9 @@ pub enum ProductParams {
     PeerForget(PeerForgetParams),
     PeerRelay(PeerRelayParams),
     PeerFollow(PeerFollowParams),
+    GrantsSubscribe(GrantsSubscribeParams),
+    GrantsPage(GrantsPageParams),
+    GrantsUnsubscribe(GrantsUnsubscribeParams),
     ConversationSubscribe(ConversationSubscribeParams),
     ConversationSubscribeList(ConversationSubscribeListParams),
     ConversationUnsubscribe(ConversationUnsubscribeParams),
@@ -6547,7 +7615,9 @@ pub enum ProductParams {
     WorkspaceClosePane(WorkspaceClosePaneParams),
     ChannelCreate(ChannelCreateParams),
     ChannelList(ChannelListParams),
-    ChannelSetPlacement(ChannelSetPlacementParams),
+    ChannelSetCoordinator(ChannelSetCoordinatorParams),
+    ReplyStyleRead(ReplyStyleReadParams),
+    ReplyStyleSet(ReplyStyleSetParams),
     ConversationSubscribeEvents(ConversationSubscribeEventsParams),
     ConversationReadEarlier(ConversationReadEarlierParams),
     ConversationPeek(ConversationReadParams),
@@ -6561,22 +7631,39 @@ pub enum ProductParams {
     VaultLock,
     BoatStatus,
     BoatSave(BoatSaveParams),
-    BoatSaveClaudeSignIn(BoatClaudeSignInParams),
+    BoatSignIn,
+    BoatCancelSignIn,
     BoatDisconnect,
-    DevicesPool(DevicesPoolParams),
-    DevicesSetPool(DevicesSetPoolParams),
-    BoatRuntimeSettings(BoatRuntimeReadParams),
-    BoatSetRuntimeSettings(BoatRuntimeSetParams),
+    Agent37Status,
+    Agent37Save(Agent37SaveParams),
+    Agent37Disconnect,
+    CloudRead,
+    CloudChoose(CloudChooseParams),
+    CloudBoxesList,
+    CloudBoxesCreate(CloudBoxCreateParams),
+    CloudBoxesWake(CloudBoxIdParams),
+    CloudBoxesSleep(CloudBoxIdParams),
+    CloudBoxesRename(CloudBoxRenameParams),
+    CloudBoxesDelete(CloudBoxIdParams),
     ConversationWebhookCursor(ConversationWebhookCursorParams),
     ConversationWebhookReset(ConversationWebhookResetParams),
-    LoginsStatus,
-    LoginsSave(LoginsSaveParams),
-    LoginsRemove(LoginsRemoveParams),
-    LoginsSetDevice(LoginsSetDeviceParams),
     VoiceStatus,
     VoiceSaveKey(VoiceSaveKeyParams),
     VoiceForgetKey,
     VoiceStartCall(VoiceStartCallParams),
+    TerminalOpen(TerminalOpenParams),
+    TerminalList,
+    TerminalAttach(TerminalViewParams),
+    TerminalFocus(TerminalViewParams),
+    TerminalFit(TerminalViewParams),
+    TerminalDetach(TerminalDetachParams),
+    TerminalInput(TerminalInputParams),
+    TerminalHistory(TerminalHistoryParams),
+    TerminalClose(TerminalCloseParams),
+    TerminalRename(TerminalRenameParams),
+    TerminalResumeSettings,
+    TerminalSetResumeSettings(TerminalResumeSettings),
+    TerminalForgetSaved(TerminalForgetSavedParams),
 }
 
 impl ProductParams {
@@ -6587,6 +7674,7 @@ impl ProductParams {
             ProductParams::AuthSession => ProductMethod::AuthSession,
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
+            ProductParams::ServerActivity => ProductMethod::ServerActivity,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
             ProductParams::CredentialList => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
@@ -6618,6 +7706,14 @@ impl ProductParams {
             ProductParams::ConversationArchive(_) => ProductMethod::ConversationArchive,
             ProductParams::ConversationUnarchive(_) => ProductMethod::ConversationUnarchive,
             ProductParams::ConversationRename(_) => ProductMethod::ConversationRename,
+            ProductParams::ConversationDecisions(_) => ProductMethod::ConversationDecisions,
+            ProductParams::ConversationDecisionSettings(_) => {
+                ProductMethod::ConversationDecisionSettings
+            }
+            ProductParams::ConversationPauseAutoPick(_) => ProductMethod::ConversationPauseAutoPick,
+            ProductParams::ConversationSetDecisionSettings(_) => {
+                ProductMethod::ConversationSetDecisionSettings
+            }
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
@@ -6655,6 +7751,14 @@ impl ProductParams {
             ProductParams::McpServersRevoke(_) => ProductMethod::McpServersRevoke,
             ProductParams::AppsTrusted => ProductMethod::AppsTrusted,
             ProductParams::AppsUntrust(_) => ProductMethod::AppsUntrust,
+            ProductParams::AppsStarter(_) => ProductMethod::AppsStarter,
+            ProductParams::AppsReview(_) => ProductMethod::AppsReview,
+            ProductParams::AppsInstall(_) => ProductMethod::AppsInstall,
+            ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
+            ProductParams::AppsRead(_) => ProductMethod::AppsRead,
+            ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
+            ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
+            ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
             ProductParams::PhoneEndpoint(_) => ProductMethod::PhoneEndpoint,
             ProductParams::PhoneAuthorize(_) => ProductMethod::PhoneAuthorize,
             ProductParams::PhoneStatus(_) => ProductMethod::PhoneStatus,
@@ -6670,10 +7774,7 @@ impl ProductParams {
             ProductParams::GithubLiveEvents(_) => ProductMethod::GithubLiveEvents,
             ProductParams::GithubStatus => ProductMethod::GithubStatus,
             ProductParams::GithubConnect => ProductMethod::GithubConnect,
-            ProductParams::DevicesList(_) => ProductMethod::DevicesList,
-            ProductParams::DevicesSshHosts => ProductMethod::DevicesSshHosts,
-            ProductParams::DevicesConnectSsh(_) => ProductMethod::DevicesConnectSsh,
-            ProductParams::DevicesSetDefault(_) => ProductMethod::DevicesSetDefault,
+            ProductParams::DevicesList => ProductMethod::DevicesList,
             ProductParams::GithubCancel => ProductMethod::GithubCancel,
             ProductParams::GithubDisconnect => ProductMethod::GithubDisconnect,
             ProductParams::PeerEnroll(_) => ProductMethod::PeerEnroll,
@@ -6681,6 +7782,9 @@ impl ProductParams {
             ProductParams::PeerForget(_) => ProductMethod::PeerForget,
             ProductParams::PeerRelay(_) => ProductMethod::PeerRelay,
             ProductParams::PeerFollow(_) => ProductMethod::PeerFollow,
+            ProductParams::GrantsSubscribe(_) => ProductMethod::GrantsSubscribe,
+            ProductParams::GrantsPage(_) => ProductMethod::GrantsPage,
+            ProductParams::GrantsUnsubscribe(_) => ProductMethod::GrantsUnsubscribe,
             ProductParams::ConversationSubscribe(_) => ProductMethod::ConversationSubscribe,
             ProductParams::ConversationSubscribeList(_) => ProductMethod::ConversationSubscribeList,
             ProductParams::ConversationUnsubscribe(_) => ProductMethod::ConversationUnsubscribe,
@@ -6699,7 +7803,9 @@ impl ProductParams {
             ProductParams::WorkspaceClosePane(_) => ProductMethod::WorkspaceClosePane,
             ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
-            ProductParams::ChannelSetPlacement(_) => ProductMethod::ChannelSetPlacement,
+            ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
+            ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
+            ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,
             ProductParams::ConversationSubscribeEvents(_) => {
                 ProductMethod::ConversationSubscribeEvents
             }
@@ -6715,22 +7821,39 @@ impl ProductParams {
             ProductParams::VaultLock => ProductMethod::VaultLock,
             ProductParams::BoatStatus => ProductMethod::BoatStatus,
             ProductParams::BoatSave(_) => ProductMethod::BoatSave,
-            ProductParams::BoatSaveClaudeSignIn(_) => ProductMethod::BoatSaveClaudeSignIn,
+            ProductParams::BoatSignIn => ProductMethod::BoatSignIn,
+            ProductParams::BoatCancelSignIn => ProductMethod::BoatCancelSignIn,
             ProductParams::BoatDisconnect => ProductMethod::BoatDisconnect,
-            ProductParams::DevicesPool(_) => ProductMethod::DevicesPool,
-            ProductParams::DevicesSetPool(_) => ProductMethod::DevicesSetPool,
-            ProductParams::BoatRuntimeSettings(_) => ProductMethod::BoatRuntimeSettings,
-            ProductParams::BoatSetRuntimeSettings(_) => ProductMethod::BoatSetRuntimeSettings,
+            ProductParams::Agent37Status => ProductMethod::Agent37Status,
+            ProductParams::Agent37Save(_) => ProductMethod::Agent37Save,
+            ProductParams::Agent37Disconnect => ProductMethod::Agent37Disconnect,
+            ProductParams::CloudRead => ProductMethod::CloudRead,
+            ProductParams::CloudChoose(_) => ProductMethod::CloudChoose,
+            ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
+            ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
+            ProductParams::CloudBoxesWake(_) => ProductMethod::CloudBoxesWake,
+            ProductParams::CloudBoxesSleep(_) => ProductMethod::CloudBoxesSleep,
+            ProductParams::CloudBoxesRename(_) => ProductMethod::CloudBoxesRename,
+            ProductParams::CloudBoxesDelete(_) => ProductMethod::CloudBoxesDelete,
             ProductParams::ConversationWebhookCursor(_) => ProductMethod::ConversationWebhookCursor,
             ProductParams::ConversationWebhookReset(_) => ProductMethod::ConversationWebhookReset,
-            ProductParams::LoginsStatus => ProductMethod::LoginsStatus,
-            ProductParams::LoginsSave(_) => ProductMethod::LoginsSave,
-            ProductParams::LoginsRemove(_) => ProductMethod::LoginsRemove,
-            ProductParams::LoginsSetDevice(_) => ProductMethod::LoginsSetDevice,
             ProductParams::VoiceStatus => ProductMethod::VoiceStatus,
             ProductParams::VoiceSaveKey(_) => ProductMethod::VoiceSaveKey,
             ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,
             ProductParams::VoiceStartCall(_) => ProductMethod::VoiceStartCall,
+            ProductParams::TerminalOpen(_) => ProductMethod::TerminalOpen,
+            ProductParams::TerminalList => ProductMethod::TerminalList,
+            ProductParams::TerminalAttach(_) => ProductMethod::TerminalAttach,
+            ProductParams::TerminalFocus(_) => ProductMethod::TerminalFocus,
+            ProductParams::TerminalFit(_) => ProductMethod::TerminalFit,
+            ProductParams::TerminalDetach(_) => ProductMethod::TerminalDetach,
+            ProductParams::TerminalInput(_) => ProductMethod::TerminalInput,
+            ProductParams::TerminalHistory(_) => ProductMethod::TerminalHistory,
+            ProductParams::TerminalClose(_) => ProductMethod::TerminalClose,
+            ProductParams::TerminalRename(_) => ProductMethod::TerminalRename,
+            ProductParams::TerminalResumeSettings => ProductMethod::TerminalResumeSettings,
+            ProductParams::TerminalSetResumeSettings(_) => ProductMethod::TerminalSetResumeSettings,
+            ProductParams::TerminalForgetSaved(_) => ProductMethod::TerminalForgetSaved,
         }
     }
 }

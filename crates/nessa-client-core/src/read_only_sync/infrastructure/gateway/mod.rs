@@ -7,10 +7,14 @@
 //! `held_files` reads `artifact.read` ranges on the same connection, one
 //! operation per range.
 mod held_files;
+pub(crate) use held_files::read_named;
 mod phone;
 mod session;
+#[cfg(feature = "test-support")]
+pub(crate) use session::select_native;
 pub(crate) use session::{
-    subscription_refusal, DeviceEvidence, LocalConnector, Session, SubscriptionDelivery,
+    subscription_refusal, CommandExchange, DeviceEvidence, GrantDelivery, LocalConnector, Session,
+    SubscriptionDelivery,
 };
 mod sources;
 pub(crate) use sources::{

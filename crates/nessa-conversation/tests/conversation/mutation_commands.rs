@@ -2,9 +2,9 @@
 use super::*;
 use crate::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, ObservedPolicy,
-    Provider, ProviderFactory, RecordingFileLinkAudit, TestClock, DELETION_BUDGETS,
+    Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+    DELETION_BUDGETS,
 };
-use crate::domain::Place;
 use crate::{
     application::{
         ConversationAccessPolicyEvaluator, ConversationDependencies, ConversationLimits,
@@ -145,6 +145,7 @@ fn fixture_with_sessions(
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: metadata.clone(),
             listing: metadata.clone(),
@@ -154,7 +155,6 @@ fn fixture_with_sessions(
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
             environment,
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -325,6 +325,94 @@ async fn tombstone(metadata: &LocalConversationStore, target: &ConversationId) {
         )
         .await
         .unwrap();
+}
+
+/// Two granted peers that reuse one request id each keep their own send and
+/// their own stop. Opening the conversation uses the owner. The command
+/// history is the peer's.
+#[tokio::test]
+async fn two_peers_keep_separate_sends_and_stops_under_one_request_id() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let access = caller("same");
+    let mut first = access.clone();
+    first.principal_id = PrincipalId::new("gateway:one").unwrap();
+    let mut second = access.clone();
+    second.principal_id = PrincipalId::new("gateway:two").unwrap();
+    service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            access.clone(),
+            first.clone(),
+            Initiation::owner(),
+            false,
+            "turn-one".into(),
+            message("from one"),
+            SubmissionMode::Queue,
+            None,
+        )
+        .await
+        .unwrap();
+    service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            access.clone(),
+            second.clone(),
+            Initiation::owner(),
+            false,
+            "turn-two".into(),
+            message("from two"),
+            SubmissionMode::Queue,
+            None,
+        )
+        .await
+        .unwrap();
+    let mut stop_one = caller("stop-same");
+    stop_one.principal_id = first.principal_id.clone();
+    let mut stop_two = caller("stop-same");
+    stop_two.principal_id = second.principal_id;
+    let stop_access = caller("stop-same");
+    service
+        .stop_command_as(
+            storage.clone(),
+            target.clone(),
+            stop_access.clone(),
+            stop_one,
+            "turn-one".into(),
+        )
+        .await
+        .unwrap();
+    service
+        .stop_command_as(
+            storage.clone(),
+            target,
+            stop_access.clone(),
+            stop_two,
+            "turn-two".into(),
+        )
+        .await
+        .unwrap();
+    use nessa_sdk::application::agent_execution::commands::MutationOperation;
+    service.bind_commands(storage.clone());
+    let found = service.ordered_mutations(&stop_access).await.unwrap();
+    let principals: Vec<_> = found
+        .iter()
+        .filter(|receipt| receipt.binding().operation() == MutationOperation::Stop)
+        .map(|receipt| receipt.binding().actor().principal_id().to_owned())
+        .collect();
+    assert!(principals
+        .iter()
+        .any(|principal| principal == "gateway:one"));
+    assert!(principals
+        .iter()
+        .any(|principal| principal == "gateway:two"));
+    retire(service, storage, metadata).await;
 }
 
 #[tokio::test]
@@ -1394,141 +1482,90 @@ async fn wait_marker(root: &Path, name: &str, child: &mut ChildOwner, log: &Path
     .unwrap();
 }
 
-/// An environment that runs elsewhere and is never reached: what a
-/// conversation placed on an SSH host refuses before it opens.
-struct Elsewhere;
-
-impl crate::application::Environment for Elsewhere {
-    fn declaration(&self) -> crate::application::EnvironmentDeclaration {
-        crate::application::EnvironmentDeclaration {
-            environment: nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Ssh(
-                nessa_sdk::domain::agent_execution::leases::SshDestination::new("devbox").unwrap(),
-            ),
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
-        }
-    }
-    fn open<'a>(
-        &'a self,
-        _lease: &'a nessa_sdk::domain::agent_execution::leases::LeaseId,
-        _grant: &'a nessa_sdk::domain::agent_execution::leases::LeaseTerms,
-        _binding: Arc<dyn nessa_sdk::application::agent_execution::providers::AgentProvider>,
-    ) -> crate::application::EnvironmentFuture<
-        'a,
-        Result<
-            crate::application::EnvironmentLease,
-            nessa_sdk::domain::agent_execution::leases::LeaseRefusal,
-        >,
-    > {
-        Box::pin(async {
-            Err(nessa_sdk::domain::agent_execution::leases::LeaseRefusal::EnvironmentUnreachable)
-        })
-    }
-    fn account<'a>(
-        &'a self,
-        _lease: &'a nessa_sdk::domain::agent_execution::leases::LeaseId,
-    ) -> crate::application::EnvironmentFuture<
-        'a,
-        Option<nessa_sdk::domain::agent_execution::leases::LeaseCleanup>,
-    > {
-        Box::pin(async { None })
-    }
-}
-
-/// The wire's submit refuses a file linked by path for a conversation on a
-/// host before its command is staged, so the corrected request can be sent
-/// again under the same identity.
+/// A conversation an earlier build placed on another computer is never run
+/// here (ADR 1417): its history stays readable, while a message to it and a
+/// fork of it are refused `EnvironmentNotConfigured` and no agent opens.
 #[tokio::test]
-async fn a_submit_linking_a_file_is_refused_on_a_host_before_it_is_staged() {
+async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_run_here() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
-    let provider = Arc::new(ProviderFactory::default());
     nessa_local_storage::create_directory(&root).unwrap();
-    let placements = Arc::new(crate::infrastructure::FilePlaces::new(&root).unwrap());
-    let environments = crate::application::Environments::new(
-        crate::infrastructure::in_process_environment(),
-        std::collections::BTreeMap::from([(
-            "devbox".to_string(),
-            Arc::new(Elsewhere) as Arc<dyn crate::application::Environment>,
-        )]),
-        placements,
-    );
-    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environments);
-    let target = id();
-    service
-        .inner
-        .environment
-        .place(&target, &Place::named("devbox").unwrap(), None)
-        .await
-        .unwrap();
-    let mut linking = message("read this");
-    linking.files = vec![crate::application::SubmittedFile {
-        path: "/Users/me/notes.txt".into(),
-    }];
-    let refused = service
+    let places = || {
+        crate::application::Environments::new(
+            crate::infrastructure::in_process_environment(),
+            Arc::new(crate::infrastructure::FilePlaces::new(&root)),
+        )
+    };
+    let source = id();
+    {
+        let provider = Arc::new(ProviderFactory::default());
+        let (service, storage, metadata) = fixture_in(&root, provider.clone(), places());
+        opened(&service, &provider, &source).await;
+        retire(service, storage, metadata).await;
+    }
+    // What an earlier build kept for a conversation it placed on `devbox`.
+    {
+        use std::io::Write;
+        let folder = root.join("places");
+        nessa_local_storage::create_directory(&folder).unwrap();
+        let mut record = nessa_local_storage::PrivateTempFile::new_in(&folder).unwrap();
+        record
+            .as_file_mut()
+            .write_all(br#"{"schemaVersion":1,"placed":"devbox"}"#)
+            .unwrap();
+        record
+            .persist(&folder.join(format!("{source}.json")))
+            .unwrap();
+    }
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture_in(&root, provider.clone(), places());
+    assert!(service.read(source.clone(), caller("read")).await.is_ok());
+    let sent = service
         .submit_command(
             storage.clone(),
-            target,
+            source.clone(),
             caller("submit"),
             Initiation::owner(),
             true,
             "turn".into(),
-            linking,
+            message("hello"),
             SubmissionMode::Queue,
         )
         .await;
-    assert!(matches!(
-        refused,
-        Err(MutationFailure::Target(
-            ConversationError::LinkedFileUnreachable
-        ))
-    ));
-    assert_eq!(command_rows(&root), 0);
-    assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
-    retire(service, storage, metadata).await;
-}
-
-/// A fork runs where its source runs: a source here forks here though a
-/// default device was set since, which a creation naming no place would go
-/// to.
-#[tokio::test]
-async fn a_fork_of_a_conversation_here_runs_here_whatever_the_default_device() {
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("data");
-    let provider = Arc::new(ProviderFactory::default());
-    nessa_local_storage::create_directory(&root).unwrap();
-    let placements = Arc::new(crate::infrastructure::FilePlaces::new(&root).unwrap());
-    let (default, default_device) = tokio::sync::watch::channel(None);
-    let environments = crate::application::Environments::new(
-        crate::infrastructure::in_process_environment(),
-        std::collections::BTreeMap::from([(
-            "devbox".to_string(),
-            Arc::new(Elsewhere) as Arc<dyn crate::application::Environment>,
-        )]),
-        placements,
-    )
-    .with_default(default_device);
-    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environments);
-    let source = id();
-    opened(&service, &provider, &source).await;
-    default.send(Some("devbox".into())).unwrap();
-    assert_eq!(
-        service.inner.environment.default_place(),
-        Some(Place::named("devbox").unwrap())
+    assert!(
+        matches!(
+            sent,
+            Err(MutationFailure::Target(
+                ConversationError::EnvironmentNotConfigured
+            ))
+        ),
+        "a message to it is refused"
     );
-    let fork = id();
-    service
+    let forked = service
         .fork(
             storage.clone() as Arc<dyn CreationStorage>,
-            fork.clone(),
+            id(),
             caller("fork"),
             source.clone(),
         )
-        .await
-        .unwrap();
-    assert_eq!(
-        service.inner.environment.placement(&fork).await.unwrap(),
-        Place::Here
+        .await;
+    assert!(
+        format!("{forked:?}").contains("EnvironmentNotConfigured"),
+        "{forked:?}"
     );
+    // Run on one of its replies' commands would run them against this
+    // machine's files: refused, the same as a send.
+    let terminal = service
+        .terminal_place(
+            &caller("terminal"),
+            &crate::application::TerminalOrigin::Conversation(source.clone()),
+        )
+        .await;
+    assert!(
+        matches!(terminal, Err(ConversationError::EnvironmentNotConfigured)),
+        "{terminal:?}"
+    );
+    assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
     retire(service, storage, metadata).await;
 }
 

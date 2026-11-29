@@ -20,8 +20,7 @@ const made: WireChannel = {
   model: "gpt-5.6-terra",
   approvalMode: "auto",
   coordinatorConversationId: null,
-  coordinatorPlacement: "local",
-  threadPlacement: "local",
+  coordinatorOn: false,
   createdAtMs: 1,
 }
 
@@ -44,8 +43,6 @@ describe("making a channel on the gateway", () => {
       name: "design-review",
       agent: "codex",
       model: "gpt-5.6-terra",
-      coordinatorPlacement: "local",
-      threadPlacement: "local",
       approvalMode: "auto",
       notes: "Check every export.",
       resources: ["/Users/me/brand-kit"],
@@ -70,8 +67,6 @@ describe("making a channel on the gateway", () => {
       folder: "/repo",
       agent: "codex",
       model: "gpt-5.6-terra",
-      coordinatorPlacement: "local",
-      threadPlacement: "local",
       approvalMode: "ask",
     })
   })
@@ -101,42 +96,64 @@ describe("the flow's bounds", () => {
     expect(channelRules).toEqual(asked)
   })
 
-  it("changes a made channel's run location and answers the index's channel", async () => {
-    const setPlacement = vi.fn().mockResolvedValue({
-      ...made,
-      coordinatorPlacement: "boat",
-      coordinatorConversationId: "fresh-main",
-    })
+  it("switches a made channel's coordinator and keeps its main chat while off", async () => {
+    const setCoordinator = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ...made,
+        coordinatorConversationId: "main",
+        coordinatorOn: false,
+      })
+      .mockResolvedValueOnce({
+        ...made,
+        coordinatorConversationId: "main",
+        coordinatorOn: true,
+      })
     const source = channelGateway({
-      connected: async () => ({ channels: { create: vi.fn(), setPlacement } }),
+      connected: async () => ({ channels: { create: vi.fn(), setCoordinator } }),
     })
-    const channel = await source.setPlacement?.(
-      made.channelId,
-      { coordinatorPlacement: "boat", threadPlacement: "local" },
-      "req-place",
-    )
-    expect(setPlacement).toHaveBeenCalledWith({
-      requestId: "req-place",
+    const off = await source.setCoordinator?.(made.channelId, false, "req-off")
+    expect(setCoordinator).toHaveBeenCalledWith({
+      requestId: "req-off",
       channelId: made.channelId,
-      coordinatorPlacement: "boat",
-      threadPlacement: "local",
+      on: false,
     })
-    expect(channel?.coordinatorPlacement).toBe("boat")
-    expect(channel?.coordinatorConversationId).toBe("fresh-main")
+    expect(off?.coordinatorOn).toBe(false)
+    expect(off?.coordinatorConversationId).toBe("main")
+    const on = await source.setCoordinator?.(made.channelId, true, "req-on")
+    expect(on?.coordinatorOn).toBe(true)
+    expect(on?.coordinatorConversationId).toBe("main")
   })
 
-  it("refuses to place the default channel without asking", async () => {
-    const setPlacement = vi.fn()
-    const source = channelGateway({
-      connected: async () => ({ channels: { create: vi.fn(), setPlacement } }),
+  it("switches the default channel's coordinator by its gateway id", async () => {
+    const setCoordinator = vi.fn().mockResolvedValue({
+      channelId: "default",
+      name: "Conversations",
+      folder: "/work",
+      folderMade: false,
+      agent: null,
+      model: null,
+      approvalMode: "ask",
+      coordinatorConversationId: "main",
+      coordinatorOn: false,
+      createdAtMs: 0,
     })
-    await expect(
-      source.setPlacement?.(
-        gatewayChannel.id,
-        { coordinatorPlacement: "boat", threadPlacement: "boat" },
-        "r",
-      ),
-    ).rejects.toMatchObject({ reason: "forbidden" })
-    expect(setPlacement).not.toHaveBeenCalled()
+    const source = channelGateway({
+      connected: async () => ({ channels: { create: vi.fn(), setCoordinator } }),
+    })
+    const off = await source.setCoordinator?.(gatewayChannel.id, false, "r")
+    expect(setCoordinator).toHaveBeenCalledWith({
+      requestId: "r",
+      channelId: "default",
+      on: false,
+    })
+    // Read back as the index's Conversations, with its coordinator kept.
+    expect(off).toMatchObject({
+      id: gatewayChannel.id,
+      name: "Conversations",
+      folder: "/work",
+      coordinatorConversationId: "main",
+      coordinatorOn: false,
+    })
   })
 })

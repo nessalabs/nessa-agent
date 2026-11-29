@@ -18,8 +18,6 @@ import {
   createSubscriptionGate,
   subscriptionLimits,
   viewEntryBounds,
-  type BoatVmLifetime,
-  type BoatRuntimeSettings,
   type Channel as WireChannel,
   type ChannelCreateParams,
   type ConnectionState,
@@ -35,6 +33,9 @@ import {
   type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
+  type TerminalApi,
+  type TerminalResumeSettings,
+  type TerminalSummary,
   type ViewSubscriptionHandlers,
   type WorkspaceAnswerParams,
   type WorkspaceWindow,
@@ -43,6 +44,7 @@ import type { GatewayClient } from "./gateway-source"
 import type { SharingClient } from "./sharing-gateway"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
+import type { TerminalClient } from "./terminal-gateway"
 
 /**
  * The fake's client: the source's, sharing's conversation methods (which
@@ -53,12 +55,25 @@ import type { WindowCommandClient } from "./window-commands"
  */
 export type FakeGatewayClient = {
   readonly boat: import("@nessa/client").BoatApi
+  readonly agent37: import("@nessa/client").Agent37Api
+  readonly cloud: import("@nessa/client").CloudApi
+  readonly replyStyle: import("@nessa/client").ReplyStyleApi
+  readonly apps: import("@nessa/client").AppsApi
 } & GatewayClient &
   WindowPublishClient &
-  WindowCommandClient & {
+  WindowCommandClient &
+  TerminalClient & {
     readonly conversation: GatewayClient["conversation"] &
       SharingClient["conversation"] &
-      Pick<ConversationApi, "permissionRules" | "revokePermissionRule">
+      Pick<
+        ConversationApi,
+        | "permissionRules"
+        | "revokePermissionRule"
+        | "decisions"
+        | "pauseAutoPick"
+        | "decisionSettings"
+        | "setDecisionSettings"
+      >
   }
 
 /** The default channel, as the gateway lists it first. */
@@ -71,8 +86,7 @@ const defaultChannel: WireChannel = {
   model: null,
   approvalMode: "ask",
   coordinatorConversationId: null,
-  coordinatorPlacement: "local",
-  threadPlacement: "local",
+  coordinatorOn: false,
   createdAtMs: 0,
 }
 
@@ -114,6 +128,10 @@ type Method =
   | "delete"
   | "permissionRules"
   | "revokePermissionRule"
+  | "decisions"
+  | "pauseAutoPick"
+  | "decisionSettings"
+  | "setDecisionSettings"
   | "listChannels"
   | "createChannel"
 
@@ -151,6 +169,10 @@ export const fakeCallMethods = {
   delete: "conversation.delete",
   permissionRules: "conversation.permissionRules",
   revokePermissionRule: "conversation.revokePermissionRule",
+  decisions: "conversation.decisions",
+  pauseAutoPick: "conversation.pauseAutoPick",
+  decisionSettings: "conversation.decisionSettings",
+  setDecisionSettings: "conversation.setDecisionSettings",
   listChannels: "channel.list",
   createChannel: "channel.create",
 } as const satisfies Record<
@@ -465,6 +487,12 @@ export interface FakeGateway {
   observeStops: boolean
   /** The stored history's incarnation: every cursor names it. */
   incarnation: string
+  /**
+   * Shared membership on the list frame. `null` omits the field. An array is
+   * the whole set, and a chat that leaves it is taken out of an incomplete
+   * frame.
+   */
+  sharedConversationIds: string[] | null
   /** The next call of `method` is answered by `behaviour` instead. */
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
   /** Answer the next review with its captured SDK arguments, rather than a global last call. */
@@ -515,17 +543,6 @@ export function fakeGateway(
     readonly now?: () => number
   } = {},
 ): FakeGateway {
-  let defaultLifetime: BoatVmLifetime = { mode: "never" }
-  const lifetimeOverrides = new Map<string, BoatVmLifetime>()
-  const runtimeSettings = (channelId?: string): BoatRuntimeSettings => {
-    const override =
-      channelId === undefined ? undefined : lifetimeOverrides.get(channelId)
-    return {
-      ...{ defaultLifetime },
-      ...(channelId === undefined ? {} : { channelId }),
-      ...(override === undefined ? {} : { channelOverride: override }),
-    }
-  }
   const calls: FakeGateway["calls"] = []
   const windows: FakeGateway["windows"] = []
   const windowAnswers: FakeGateway["windowAnswers"] = []
@@ -539,6 +556,11 @@ export function fakeGateway(
   const answerOverrides: AnswerBehaviour[] = []
   const observers = new Set<(state: ConnectionState) => void>()
   const eventListeners = new Map<string, Set<(payload: unknown) => void>>()
+  const publish = (event: string, payload: unknown) => {
+    const handlers = eventListeners.get(event)
+    if (!handlers) return
+    for (const handler of [...handlers]) handler(payload)
+  }
   const positions = new Map<string, number>()
   const subscriptions = new Map<string, Live>()
   // View subscribes on their way, which the gateway counts against its limit.
@@ -547,12 +569,16 @@ export function fakeGateway(
   let state: ConnectionState = { status: "connected" }
   let closed = false
   let ids = 0
+  let decisionSettings = { autoPick: true, autoPickAfterSeconds: 300 }
   const fake = {
     complete: true,
     listLimit: null as number | null,
     observePageSize: null as number | null,
     observeStops: false,
     incarnation: "history-1",
+    // `null` omits the field. An array, including an empty one, is the
+    // shared membership the list claims.
+    sharedConversationIds: null as string[] | null,
   }
   const listedRows = () => {
     const stored = [...rows.values()]
@@ -569,6 +595,9 @@ export function fakeGateway(
     conversations: listedRows(),
     complete:
       fake.listLimit !== null && rows.size > fake.listLimit ? false : fake.complete,
+    ...(fake.sharedConversationIds === null
+      ? {}
+      : { sharedConversationIds: fake.sharedConversationIds }),
   })
   const observePage = (options: { cursor?: { id: string } } | undefined) => {
     if (fake.observePageSize === null || fake.observeStops) {
@@ -667,25 +696,49 @@ export function fakeGateway(
   }
   const client: FakeGatewayClient = {
     boat: {
-      runtimeSettings: async (params) => runtimeSettings(params?.channelId),
-      setRuntimeSettings: async (params) => {
-        const lifetime: BoatVmLifetime =
-          params.mode === "after"
-            ? { mode: "after", seconds: params.seconds }
-            : { mode: "never" }
-        if (params.channelId === undefined) defaultLifetime = lifetime
-        else if (params.mode === "default") lifetimeOverrides.delete(params.channelId)
-        else lifetimeOverrides.set(params.channelId, lifetime)
-        return runtimeSettings(params.channelId)
-      },
       status: async () => ({ state: "disconnected" as const }),
       save: async () => {
         throw new Error("Boat provisioning is unavailable in this fixture")
       },
-      saveClaudeSignIn: async () => {
+      signIn: async () => {
         throw new Error("Boat sign-in is unavailable in this fixture")
       },
+      cancelSignIn: async () => ({ state: "disconnected" as const }),
       disconnect: async () => ({ state: "disconnected" as const }),
+    },
+    agent37: {
+      status: async () => ({ state: "disconnected" as const }),
+      save: async () => {
+        throw new Error("Agent37 provisioning is unavailable in this fixture")
+      },
+      disconnect: async () => ({ state: "disconnected" as const }),
+    },
+    replyStyle: fakeReplyStyle(),
+    apps: fakeApps(),
+    cloud: {
+      read: async () => ({ cloud: "boat" as const }),
+      choose: async (cloud) => {
+        if (cloud !== "boat") throw new Error("Agent37 is not connected in this fixture")
+        return { cloud }
+      },
+      boxes: {
+        list: async () => [],
+        create: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
+        wake: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
+        sleep: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
+        rename: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
+        delete: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
+      },
     },
     conversation: {
       share: notShared,
@@ -939,6 +992,19 @@ export function fakeGateway(
           requestId: "revoke",
           applied: false,
         })) as never,
+      // Nothing asked in any fake conversation.
+      decisions: (...args) =>
+        answer("decisions", args, () => ({ decisions: [] })) as never,
+      // Nothing waits, so there is nothing to pause.
+      pauseAutoPick: (...args) => answer("pauseAutoPick", args, () => false) as never,
+      // Kept as the gateway keeps them: the default until set.
+      decisionSettings: () =>
+        answer("decisionSettings", [], () => ({ ...decisionSettings })) as never,
+      setDecisionSettings: (...args) =>
+        answer("setDecisionSettings", args, () => {
+          decisionSettings = { ...args[0] }
+          return { ...decisionSettings }
+        }) as never,
     },
     channels: {
       list: () =>
@@ -960,14 +1026,14 @@ export function fakeGateway(
             model: params.model,
             approvalMode: params.approvalMode ?? "ask",
             coordinatorConversationId: null,
-            coordinatorPlacement: params.coordinatorPlacement ?? "local",
-            threadPlacement: params.threadPlacement ?? "local",
+            coordinatorOn: params.coordinator ?? true,
             createdAtMs: channels.length + 1,
           }
           channels.push({ requestId: params.requestId, params, channel })
           return channel
         }) as never,
     },
+    terminals: fakeTerminals((event, payload) => publish(event, payload)),
     workspace: {
       publish: (_windowId, revision, window) => {
         const held = windows.at(-1)?.revision ?? -1
@@ -1130,12 +1196,234 @@ export function fakeGateway(
       if (next.status !== "connected") endAll(undefined, { reason: "disconnected" })
       for (const observer of [...observers]) observer(next)
     },
-    publishEvent(event: string, payload: unknown) {
-      const handlers = eventListeners.get(event)
-      if (!handlers) return
-      for (const handler of [...handlers]) handler(payload)
-    },
+    publishEvent: publish,
     closed: () => closed,
     count: (method: Method) => calls.filter((call) => call.method === method).length,
   })
+}
+
+/**
+ * How agents talk, kept in memory as the gateway keeps it: each level's own
+ * choice per role, and what a role gets where nothing is chosen.
+ */
+/**
+ * Installed apps, kept in memory: a starter is one page, its "digest" a
+ * label of its id and version. The real gateway verifies and hashes.
+ */
+function fakeApps(): import("@nessa/client").AppsApi {
+  type Checked = import("@nessa/client").CheckedAppPackage
+  const installed = new Map<string, Checked>()
+  const checked = (appId: string, packageVersion: string): Checked => ({
+    package: {
+      manifest: btoa(JSON.stringify({ appId, packageVersion })),
+      assets: [{ path: "index.html", bytes: btoa(`<!doctype html><h1>${appId}</h1>`) }],
+    },
+    review: {
+      appId,
+      packageVersion,
+      entrypoint: "index.html",
+      assetCount: 1,
+      digest: `fake-${appId}-${packageVersion}`.padEnd(64, "0"),
+      requestedCapabilities: [],
+    },
+  })
+  const unpack = (pkg: Checked["package"]): Checked => {
+    const { appId, packageVersion } = JSON.parse(atob(pkg.manifest)) as {
+      appId: string
+      packageVersion: string
+    }
+    return checked(appId, packageVersion)
+  }
+  return {
+    trusted: async () => [],
+    untrust: async () => false,
+    starter: async (appId, packageVersion) => checked(appId, packageVersion),
+    review: async (pkg) => unpack(pkg).review,
+    install: async (pkg, reviewedDigest) => {
+      const app = unpack(pkg)
+      if (app.review.digest !== reviewedDigest) throw new Error("app_review_stale")
+      installed.set(app.review.appId, app)
+      return { appId: app.review.appId, packageVersion: app.review.packageVersion }
+    },
+    installed: async () =>
+      [...installed.values()]
+        .map(({ review }) => ({
+          appId: review.appId,
+          packageVersion: review.packageVersion,
+        }))
+        .sort((a, b) => a.appId.localeCompare(b.appId)),
+    read: async (appId) => {
+      const app = installed.get(appId)
+      if (!app) throw new Error("app_not_installed")
+      return app
+    },
+    uninstall: async (appId) => {
+      if (!installed.delete(appId)) throw new Error("app_not_installed")
+    },
+    // A starter asks for nothing, so it has nothing to sign in for.
+    issueCredential: async (appId) => {
+      throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
+    },
+    revokeCredentials: async () => 0,
+  }
+}
+
+function fakeReplyStyle(): import("@nessa/client").ReplyStyleApi {
+  type Roles = import("@nessa/client").ReplyStyleRoles
+  type Choice = import("@nessa/client").ReplyStyleChoice
+  const levels = new Map<string, Roles>()
+  const own = (level: string): Roles => levels.get(level) ?? {}
+  const plain: Choice = { mode: "plain" }
+  const read = (channelId?: string) => {
+    const nessa = own("")
+    const channel = channelId === undefined ? undefined : own(channelId)
+    const effective = (role: "coordinator" | "thread") =>
+      channel?.[role] ?? nessa[role] ?? plain
+    return {
+      ...(channelId === undefined ? {} : { channelId, channel: channel ?? {} }),
+      nessa,
+      effective: { coordinator: effective("coordinator"), thread: effective("thread") },
+    }
+  }
+  return {
+    read: async (channelId) => read(channelId),
+    set: async (role, choice, channelId) => {
+      const level = channelId ?? ""
+      const next: Roles = { ...own(level) }
+      if (choice === undefined) delete next[role]
+      else next[role] = choice
+      levels.set(level, next)
+      return read(channelId)
+    },
+  }
+}
+
+/**
+ * Terminals as the gateway keeps them, with a pretend shell: an attached view
+ * is sent a prompt, what is typed is echoed, and Enter answers a line. It
+ * speaks the runtime's protocol, so a view draws it as it draws a real one.
+ */
+function fakeTerminals(publish: (event: string, payload: unknown) => void): TerminalApi {
+  const terminals: TerminalSummary[] = []
+  const screens = new Map<
+    string,
+    { lines: string[]; typed: string; views: Map<string, number> }
+  >()
+  let next = 0
+  let resume: TerminalResumeSettings = { enabled: false, rules: [] }
+  const listed = () => publish("terminal.listed", { terminals: [...terminals] })
+  const paint = (terminalId: string, viewId: string, cols: number, rows: number) => {
+    const screen = screens.get(terminalId)
+    if (!screen) return
+    const all = [...screen.lines, `$ ${screen.typed}`].slice(-rows)
+    const send = (message: unknown) =>
+      publish("terminal.output", {
+        terminalId,
+        viewId,
+        message: JSON.stringify({ v: 1, ...(message as object) }),
+      })
+    send({ type: "ready", cols, rows })
+    send({
+      type: "frame",
+      seq: 1,
+      cursor: { col: `$ ${screen.typed}`.length, row: all.length - 1, visible: true },
+      rows: Array.from({ length: rows }, (_, y) => ({
+        y,
+        cells: [...(all[y] ?? "")].map((char) => [char, 1, 0]),
+      })),
+      total: all.length,
+    })
+  }
+  const repaint = (terminalId: string) => {
+    for (const [viewId, size] of screens.get(terminalId)?.views ?? [])
+      paint(terminalId, viewId, size >> 16, size & 0xffff)
+  }
+  return {
+    open: (params) => {
+      const known = terminals.find((terminal) => terminal.requestId === params.requestId)
+      if (known) return Promise.resolve(known)
+      next += 1
+      const terminal: TerminalSummary = {
+        terminalId: `t_${next.toString(16).padStart(32, "0")}`,
+        title: params.command ? (params.command.split("\n")[0] ?? "").trim() : "zsh",
+        kind: params.command ? "run" : "shell",
+        ...(params.channelId ? { channelId: params.channelId } : {}),
+        ...(params.conversationId ? { conversationId: params.conversationId } : {}),
+        requestId: params.requestId,
+        folder: "/Users/you/project",
+        shell: "/bin/zsh",
+        runsOn: "here",
+        startedAtMs: Date.now(),
+        state: "running",
+      }
+      terminals.push(terminal)
+      screens.set(terminal.terminalId, {
+        lines: params.command ? [`$ ${params.command}`] : ["Last login on ttys001"],
+        typed: "",
+        views: new Map(),
+      })
+      listed()
+      return Promise.resolve(terminal)
+    },
+    list: () => Promise.resolve([...terminals]),
+    attach: ({ terminalId, viewId, cols, rows }) => {
+      const screen = screens.get(terminalId)
+      if (!screen)
+        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
+      screen.views.set(viewId, (cols << 16) | rows)
+      paint(terminalId, viewId, cols, rows)
+      return Promise.resolve()
+    },
+    focus: () => Promise.resolve(),
+    fit: ({ terminalId, viewId, cols, rows }) => {
+      screens.get(terminalId)?.views.set(viewId, (cols << 16) | rows)
+      paint(terminalId, viewId, cols, rows)
+      return Promise.resolve()
+    },
+    detach: (terminalId, viewId) => {
+      screens.get(terminalId)?.views.delete(viewId)
+      return Promise.resolve()
+    },
+    input: (terminalId, bytes) => {
+      const screen = screens.get(terminalId)
+      if (!screen)
+        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
+      for (const char of new TextDecoder().decode(bytes)) {
+        if (char === "\r") {
+          screen.lines.push(`$ ${screen.typed}`, `ran: ${screen.typed}`)
+          screen.typed = ""
+        } else if (char === "\x7f") screen.typed = screen.typed.slice(0, -1)
+        else if (char >= " ") screen.typed += char
+      }
+      repaint(terminalId)
+      return Promise.resolve()
+    },
+    history: () => Promise.resolve(),
+    close: (terminalId) => {
+      const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
+      if (at < 0)
+        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
+      terminals.splice(at, 1)
+      screens.delete(terminalId)
+      listed()
+      return Promise.resolve()
+    },
+    rename: (terminalId, title) => {
+      const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
+      const found = terminals[at]
+      if (!found)
+        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
+      terminals[at] = { ...found, title }
+      listed()
+      return Promise.resolve()
+    },
+    // Resume settings kept as the gateway keeps them; it keeps no programs.
+    resumeSettings: () => Promise.resolve({ settings: { ...resume }, saved: [] }),
+    setResumeSettings: (settings) => {
+      resume = { enabled: settings.enabled, rules: [...settings.rules] }
+      return Promise.resolve({ settings: { ...resume }, saved: [] })
+    },
+    forgetSaved: () =>
+      Promise.reject(new NessaRpcError("terminal_not_found", "No such kept program")),
+  }
 }

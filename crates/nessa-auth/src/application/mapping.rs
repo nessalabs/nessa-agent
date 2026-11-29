@@ -91,6 +91,7 @@ impl TryFrom<CredentialTransitionDto> for CredentialTransition {
             TransitionCauseDto::Issued { cause } => TransitionCause::Issued(match cause {
                 IssuanceCauseDto::Bootstrap => IssuanceCause::Bootstrap,
                 IssuanceCauseDto::AdminIssue => IssuanceCause::AdminIssue,
+                IssuanceCauseDto::AppIssue => IssuanceCause::AppIssue,
                 IssuanceCauseDto::WebhookIssue => IssuanceCause::WebhookIssue,
                 IssuanceCauseDto::DevicePairing => IssuanceCause::DevicePairing,
                 IssuanceCauseDto::SurfaceProvision => IssuanceCause::SurfaceProvision,
@@ -104,6 +105,7 @@ impl TryFrom<CredentialTransitionDto> for CredentialTransition {
                         kind: match supersession {
                             SupersessionDto::Provision => Supersession::Provision,
                             SupersessionDto::OwnerRecovery => Supersession::OwnerRecovery,
+                            SupersessionDto::AppReissue => Supersession::AppReissue,
                         },
                     }
                 }
@@ -149,6 +151,7 @@ impl CredentialTransitionDto {
                     cause: match cause {
                         IssuanceCause::Bootstrap => IssuanceCauseDto::Bootstrap,
                         IssuanceCause::AdminIssue => IssuanceCauseDto::AdminIssue,
+                        IssuanceCause::AppIssue => IssuanceCauseDto::AppIssue,
                         IssuanceCause::WebhookIssue => IssuanceCauseDto::WebhookIssue,
                         IssuanceCause::DevicePairing => IssuanceCauseDto::DevicePairing,
                         IssuanceCause::SurfaceProvision => IssuanceCauseDto::SurfaceProvision,
@@ -164,6 +167,7 @@ impl CredentialTransitionDto {
                                 supersession: match kind {
                                     Supersession::Provision => SupersessionDto::Provision,
                                     Supersession::OwnerRecovery => SupersessionDto::OwnerRecovery,
+                                    Supersession::AppReissue => SupersessionDto::AppReissue,
                                 },
                             }
                         }

@@ -97,8 +97,8 @@ export const RUST_TEST_PACKAGES = [
   "nessa-mcp-authorization",
   "nessa-webhooks",
   "nessa-device-pairing",
-  "nessa-env-serve",
   "nessa-backup",
+  "nessa-telemetry",
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */

@@ -1,11 +1,11 @@
 /**
- * How the glow on the composer's edge looks for a call's phase: the numbers
- * the rim's drawing eases towards (`ui/voice-rim.tsx`). Kept apart from the
+ * How the call's light behind the composer looks for a call's phase: the
+ * numbers the glow eases towards (`ui/voice-glow.tsx`). Kept apart from the
  * drawing so what each phase looks like is one table, tested without a
- * canvas.
+ * page. (Named for the rim of light on the composer's edge it first drew.)
  *
- * The rim is quiet by design: a thin line of light with a short halo, never
- * a wash over the conversation.
+ * The light is quiet by design: a glow from below, never a wash over the
+ * conversation.
  */
 import type { VoicePhase } from "./phase"
 
@@ -30,7 +30,8 @@ const dark: RimLook = { glow: 0, level: 0, sweep: 0, spin: 0, hue: 0, grey: 1 }
  * The look for `phase`. While listening the rim follows the person's voice
  * (`input`); while the voice speaks it follows that (`output`) and turns
  * periwinkle. Connecting and working are one circling light, working's
- * slower and dimmer. With the microphone off, listening is a faint grey.
+ * slower and dimmer. With the microphone off, listening is a faint grey;
+ * a paused call is fainter still.
  */
 export function rimLook(
   phase: VoicePhase,
@@ -63,6 +64,9 @@ export function rimLook(
       }
     case "working":
       return { glow: 0.16, level: 0.12, sweep: 0.45, spin: 0.9, hue: 0.5, grey: 0 }
+    // Paused: a still, faint grey ring, kept so the call reads as held, not gone.
+    case "paused":
+      return { ...dark, glow: 0.06, level: 0.04 }
     case "idle":
     case "failed":
     case "dropped":

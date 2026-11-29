@@ -24,6 +24,7 @@ mod auth_context;
 mod error;
 mod identifiers;
 mod models;
+mod namespace;
 /// One-use native device enrollment rules and replayed causal evidence.
 pub mod pairing;
 mod transition;
@@ -34,10 +35,12 @@ pub use identifiers::{
     Action, AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, ResourceId,
     MAX_IDENTIFIER_BYTES,
 };
+pub(crate) use models::AppCall;
 pub use models::{
     Credential, Grant, Membership, MembershipRole, MembershipStatus, Organization, Principal,
     PrincipalKind, Resource,
 };
+pub use namespace::AppNamespace;
 pub use transition::{
     CredentialLifecycle, CredentialTransition, Initiator, IssuanceCause, RevocationCause,
     Supersession, TransitionCause,

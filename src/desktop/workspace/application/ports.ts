@@ -1,4 +1,4 @@
-import type { BoatClaudeSignIn } from "../../../provider-authentication/model/boat-sign-in"
+import type { TerminalEntry } from "../model/terminal"
 import type { ModelReceipt } from "../model/model-choice"
 import type { ShownWindow } from "../model/shown-window"
 import type { WindowChange, WindowChangeOutcome } from "../model/window-change"
@@ -45,6 +45,7 @@ import type {
 import type { ChannelDraft, ChannelFailure, ResourceKind } from "../model/channel-draft"
 import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
+import type { Decision } from "../model/decisions"
 import type { AgentsFilter } from "../model/overview/filter"
 import type {
   ShareGrant,
@@ -54,7 +55,6 @@ import type {
 } from "../model/sharing"
 import type { QuestionFlights } from "./question-flights"
 import type { AccessMode } from "../model/access"
-import type { ChannelPlace } from "../model/channel-place"
 
 /**
  * A message sent to a session, as the source is asked to deliver it. Sent
@@ -79,6 +79,8 @@ export interface OutgoingMessage {
    * one the conversation already holds is not sent twice.
    */
   readonly images?: readonly DraftImage[]
+  /** The person said it aloud; the source records the claim with the turn. */
+  readonly spoken?: true
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
   /**
@@ -353,6 +355,19 @@ export function failureStages(error: unknown): StageMismatch | null {
 }
 
 /**
+ * The decisions an agent asked the person in a chat, and what became of
+ * each (`model/decisions.ts`): the gateway keeps them
+ * (`adapters/gateway/decisions-gateway.ts`), the sample keeps a few of its
+ * own (`adapters/in-memory/sample-decisions.ts`). A read that fails rejects;
+ * nothing is guessed in its place.
+ */
+export interface DecisionSource {
+  decisions(sessionId: string): Promise<readonly Decision[]>
+  /** Hold, or let go, auto-pick on one waiting decision; false when it no longer waits. */
+  pauseAutoPick(sessionId: string, askId: string, paused: boolean): Promise<boolean>
+}
+
+/**
  * Who a session is shared with, and sharing it (nessa_ui#128, #129): the
  * gateway's `conversation.share`, `.unshare` and `.shares`, the linked
  * devices it could be shared with, and the hosts the owner's turns may run
@@ -420,22 +435,11 @@ export function sharingFailure(error: unknown): SharingFailure {
 export interface ChannelSource {
   create(draft: ChannelDraft, requestId: string): Promise<Channel>
   /**
-   * Change where a made channel's agents run. Threads already made keep
-   * running where they started; a moved main agent answers a fresh main
-   * conversation id. Absent where channels cannot be changed.
+   * Turn a made channel's coordinator on or off. Off keeps its chat and
+   * threads; on again answers the same main conversation id. Absent where
+   * channels cannot be changed.
    */
-  setPlacement?(
-    channelId: string,
-    placement: ChannelPlacement,
-    requestId: string,
-  ): Promise<Channel>
-}
-
-/** Where a channel's main agent and its new threads run. */
-export interface ChannelPlacement {
-  readonly coordinatorPlacement: ChannelPlace
-  /** `pool`: each new thread on a paired computer, by Devices' order. */
-  readonly threadPlacement: ChannelPlace
+  setCoordinator?(channelId: string, on: boolean, requestId: string): Promise<Channel>
 }
 
 /** Why a channel was not made, by kind (`model/channel-draft.ts`), never a sentence. */
@@ -506,8 +510,6 @@ export interface WorkspaceDependencies {
   /** Opens the provider login flow; resolution confirms launch, not sign-in. */
   readonly providerLoginAvailable?: () => Promise<boolean>
   readonly signInToProvider?: (provider: "claude" | "codex") => Promise<void>
-  /** Mints and keeps a Claude sign-in for Boat VMs, where the host can. */
-  readonly boatClaudeSignIn?: BoatClaudeSignIn
   readonly workspace: WorkspaceSource
   readonly now: () => number
   readonly newId: () => string
@@ -561,7 +563,88 @@ export interface WorkspaceDependencies {
   readonly channels?: ChannelSource
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
+  /**
+   * The person's terminals (`terminal.*`). Absent beside no gateway, or a
+   * gateway built without terminals; ⌘J and the + menu then offer none.
+   */
+  readonly terminals?: TerminalSource
+  /**
+   * Multi-gateway connection registry (ADR 1417, #1419). Absent in sample /
+   * single-source test fixtures.
+   */
+  readonly gatewayRegistry?: import("./gateway-registry").GatewayRegistryPort
 }
+
+/** What a new terminal is asked for: a shell in a channel, or a Run in a conversation. */
+export type TerminalOpenRequest =
+  | { readonly kind: "shell"; readonly channelId?: string }
+  | { readonly kind: "run"; readonly conversationId: string; readonly command: string }
+
+/** Why a terminal did not open, in the window's words. */
+export type TerminalOpenFailure =
+  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
+
+export class TerminalOpenError extends Error {
+  constructor(readonly reason: TerminalOpenFailure) {
+    super(`The terminal did not open: ${reason}`)
+    this.name = "TerminalOpenError"
+  }
+}
+
+/** A grid in cells. */
+export interface TerminalFit {
+  readonly cols: number
+  readonly rows: number
+}
+
+/**
+ * The person's terminals on the gateway. The gateway owns each terminal and
+ * lays its screen out; the window lists them, shows them in views and types
+ * into them. Agents never reach this.
+ */
+export interface TerminalSource {
+  /** The list now, then each change, whole, for as long as the window follows. */
+  follow(onList: (terminals: readonly TerminalEntry[]) => void): () => void
+  /**
+   * Start one. `requestId` makes a retry answer the terminal the first try
+   * started. Rejects with a `TerminalOpenError`.
+   */
+  open(
+    request: TerminalOpenRequest,
+    requestId: string,
+    fit: TerminalFit,
+  ): Promise<TerminalEntry>
+  /** A new view of a terminal: a pane, or a Run block's output. */
+  view(terminalId: string): TerminalView
+  /** Type into a terminal with no view of it: a Run block's stop sends Control-C. */
+  input(terminalId: string, bytes: Uint8Array): void
+  /** End a terminal. It leaves the list. */
+  close(terminalId: string): Promise<void>
+  /** The person's own name for a terminal; the list shows it once the gateway says so. */
+  rename(terminalId: string, title: string): Promise<void>
+}
+
+/**
+ * One view of a terminal. Nothing shows until its first `fit`, which attaches
+ * it with that fit; after a reconnect it attaches again on its own.
+ */
+export interface TerminalView {
+  /** This view's messages, as pty-runtime protocol objects. */
+  subscribe(listener: (message: TerminalProtocolMessage) => void): () => void
+  /** The grid the view's box holds. The first one attaches the view. */
+  fit(fit: TerminalFit): void
+  /** The person is typing here: the terminal takes this view's fit. */
+  focus(fit: TerminalFit): void
+  input(bytes: Uint8Array): void
+  history(start: number, count: number): void
+  /** Stop showing it here. The terminal keeps running. */
+  release(): void
+}
+
+/** One pty-runtime client protocol message, as parsed. The view's component reads it. */
+export type TerminalProtocolMessage = { readonly type: string } & Readonly<
+  Record<string, unknown>
+>
 
 /**
  * Tells the gateway what the window shows. Fire and forget: the newest word

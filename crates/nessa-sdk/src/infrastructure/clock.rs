@@ -94,13 +94,13 @@ impl RuntimeClock {
 /// other, and a countdown ended early or ran long by the correction
 /// (`a_view_carries_the_gateways_time_from_its_clock` in `nessa-server`).
 pub fn process_unix_ms() -> u64 {
-    process_unix_ms_at(std::time::Instant::now())
+    process_unix_ms_at(nessa_timer::clock::os::now())
 }
 /// [`process_unix_ms`] at `instant` rather than now.
 fn process_unix_ms_at(instant: std::time::Instant) -> u64 {
     static ANCHOR: OnceLock<(std::time::Instant, u64)> = OnceLock::new();
     let (origin, unix_origin_ms) =
-        *ANCHOR.get_or_init(|| (std::time::Instant::now(), unix_epoch_ms()));
+        *ANCHOR.get_or_init(|| (nessa_timer::clock::os::now(), unix_epoch_ms()));
     let millis = |span: Duration| u64::try_from(span.as_millis()).unwrap_or(u64::MAX);
     match instant.checked_duration_since(origin) {
         Some(after) => unix_origin_ms.saturating_add(millis(after)),
@@ -108,7 +108,7 @@ fn process_unix_ms_at(instant: std::time::Instant) -> u64 {
     }
 }
 fn unix_epoch_ms() -> u64 {
-    std::time::SystemTime::now()
+    nessa_timer::clock::wall_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|now| u64::try_from(now.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)

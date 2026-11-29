@@ -37,10 +37,7 @@ use std::{
     sync::Arc,
     task::Poll,
 };
-use tokio::{
-    sync::watch,
-    time::{sleep, sleep_until, Instant},
-};
+use tokio::sync::watch;
 
 /// Result of replacing the complete pending dispatch order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -668,7 +665,7 @@ impl Agent {
                     // One budget for the whole phase that holds the scheduler, so
                     // retention and its persistence cannot compose into a longer
                     // block against dispatch, withdrawal, or teardown.
-                    let deadline = Instant::now() + AUDIT_OBSERVATION_TIMEOUT;
+                    let deadline = nessa_timer::clock::now() + AUDIT_OBSERVATION_TIMEOUT;
                     let current = match QueueOrderChange::new(scheduler.queue.pending(), order) {
                         Ok(current) => current,
                         Err(QueueOrderError::PriorityConflict) => {
@@ -708,7 +705,7 @@ impl Agent {
                                     })
                                 },
                             ) => result.map_err(AgentError::Storage),
-                            _ = sleep_until(deadline) => Err(AgentError::Storage(
+                            _ = nessa_timer::clock::sleep_until(deadline) => Err(AgentError::Storage(
                                 StorageError::Io(
                                     "queue reorder retention timed out waiting for session evidence"
                                         .into(),
@@ -736,7 +733,7 @@ impl Agent {
                                 result = agent.inner.manager.flush_observed() => {
                                     result.map_err(AgentError::Storage)
                                 }
-                                _ = sleep_until(deadline) => Err(AgentError::Storage(StorageError::Io(
+                                _ = nessa_timer::clock::sleep_until(deadline) => Err(AgentError::Storage(StorageError::Io(
                                     "queue reorder persistence timed out".into(),
                                 ))),
                             }
@@ -766,7 +763,7 @@ impl Agent {
                             result = agent.inner.manager.flush_observed() => {
                                 result.map_err(AgentError::Storage)
                             }
-                            _ = sleep(AUDIT_OBSERVATION_TIMEOUT) => Err(AgentError::Storage(StorageError::Io(
+                            _ = nessa_timer::clock::sleep(AUDIT_OBSERVATION_TIMEOUT) => Err(AgentError::Storage(StorageError::Io(
                                 "queue reorder persistence timed out".into(),
                             ))),
                         }

@@ -8,7 +8,7 @@ use crate::application::{
     ConversationError, ConversationFuture, SettingsAudit, SettingsAuditRecord, SettingsChange,
     SettingsOutcome,
 };
-use crate::domain::ChannelExecution;
+use crate::domain::ReplyStyle;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
@@ -26,11 +26,15 @@ impl DurableSettingsAudit {
     }
 }
 
-fn placement(execution: &ChannelExecution) -> Value {
-    json!({
-        "coordinator": execution.coordinator_word(),
-        "threads": execution.threads_word(),
-    })
+/// A style choice as kept: `null` inherits. A person's own text is kept
+/// whole, as they typed it, so the record says what agents were told.
+fn style(choice: Option<&ReplyStyle>) -> Value {
+    match choice {
+        None => Value::Null,
+        Some(ReplyStyle::Plain) => json!({ "style": "plain" }),
+        Some(ReplyStyle::Off) => json!({ "style": "off" }),
+        Some(ReplyStyle::Custom(text)) => json!({ "style": "custom", "text": text.as_str() }),
+    }
 }
 
 /// The record as kept, without its id and observation time.
@@ -41,18 +45,31 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
             json!({ "server": server }),
             json!({ "before": "always_allowed", "requested": "ask" }),
         ),
-        SettingsChange::ChannelPlacement {
+        SettingsChange::ChannelCoordinator {
             channel,
             before,
             after,
             coordinator,
         } => (
-            "channel_placement",
+            "channel_coordinator",
             json!({
                 "channelId": channel.as_str(),
                 "coordinatorConversationId": coordinator.to_string(),
             }),
-            json!({ "before": placement(before), "requested": placement(after) }),
+            json!({ "before": { "on": before }, "requested": { "on": after } }),
+        ),
+        SettingsChange::ReplyStyle {
+            channel,
+            role,
+            before,
+            requested,
+        } => (
+            "reply_style",
+            json!({
+                "channelId": channel.as_ref().map(|channel| channel.as_str()),
+                "role": role.as_str(),
+            }),
+            json!({ "before": style(before.as_ref()), "requested": style(requested.as_ref()) }),
         ),
     };
     let (step, outcome) = match &record.outcome {

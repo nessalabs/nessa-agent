@@ -58,7 +58,6 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   const root = JSON.parse(readFileSync("package.json", "utf8"))
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   assert.match(root.scripts.check, /pnpm frontend:check/)
-  assert.equal(root.scripts["desktop:check"], "node scripts/check-desktop.mjs")
   for (const script of ["server:fmt:check", "server:clippy", "server:test"]) {
     assert.ok(
       root.scripts[script].includes("-p nessa-device-client"),
@@ -73,18 +72,14 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     ["check", "frontend:check", "pnpm frontend:check"],
     ["sdk:check", "sdk:docs:check", "node scripts/check-sdk-docs.mjs"],
     ["check", "mcp:check", "node scripts/check-mcp.mjs"],
-    [
-      "check",
-      "desktop:check",
-      "node scripts/process-failure.mjs node scripts/check-desktop.mjs",
-    ],
+    ["check", "desktop:check", "node scripts/check-desktop.mjs"],
   ]) {
     assert.ok(root.scripts[aggregate].includes(`pnpm ${script}`))
     assert.ok(workflow.includes(`run: ${command}`), `CI is missing ${script}`)
   }
   assert.match(
     workflow,
-    /cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-env-serve -p nessa-backup -- --check/,
+    /cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -- --check/,
   )
   assert.equal(
     root.scripts.architecture,
@@ -96,26 +91,26 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   // limit (#366). The package list is one build; the runner overlaps binaries.
   assert.match(
     workflow,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-env-serve -p nessa-backup\r?\n\s+timeout-minutes: \d+\r?\n/,
+    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
   assert.doesNotMatch(
     workflow,
-    /run: cargo test -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-env-serve -p nessa-backup\b/,
+    /run: cargo test -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry\b/,
   )
   // Both Windows partitions compile the same package graph; the remaining
   // partition owns dependency crates' tests, including the vault's regressions.
   assert.match(
     workflow,
-    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-env-serve -p nessa-backup\r?\n/,
+    /run: node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry\r?\n/,
   )
   // The coverage gate runs the same SDK tests again, instrumented, in its own job.
   assert.match(
     workflow,
-    /run: node scripts\/process-failure\.mjs bash scripts\/check-sdk-domain-coverage\.sh\r?\n\s+timeout-minutes: 40\r?\n/,
+    /run: bash scripts\/check-sdk-domain-coverage\.sh\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
   assert.match(
     workflow,
-    /cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-env-serve -p nessa-backup --all-targets -- -D warnings/,
+    /cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry --all-targets -- -D warnings/,
   )
   // The database opener's privacy checks answer differently on each OS, so
   // they run in the matrix, as `pnpm check` runs them locally.
@@ -128,7 +123,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   assert.match(workflow, /npm ci --ignore-scripts/)
 })
 
-test("Linux coverage is its own job, and assembly stays with the native smoke", () => {
+test("Linux coverage is its own job, and assembly stays with the native smoke in theirs", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   // Hosted Windows checks this file out with CRLF. A search that requires a
   // bare LF after the job key misses every header there, and check-desktop
@@ -136,45 +131,53 @@ test("Linux coverage is its own job, and assembly stays with the native smoke", 
   const asWindowsCheckout = workflow.replace(/\r\n/g, "\n").replace(/\n/g, "\r\n")
   for (const checkout of [workflow, asWindowsCheckout]) {
     const jobAt = (name) => checkout.search(new RegExp(`\\n  ${name}:\\r?\\n`))
+    const desktopStart = jobAt("linux-desktop")
     const localAuthStart = jobAt("local-auth")
     const coverageStart = jobAt("sdk-domain-coverage")
     const checksStart = jobAt("required-checks")
-    assert.ok(localAuthStart !== -1, "local-auth job")
+    assert.ok(desktopStart !== -1, "linux-desktop job")
+    assert.ok(localAuthStart > desktopStart, "local-auth follows linux-desktop")
     assert.ok(coverageStart > localAuthStart, "sdk-domain-coverage follows local-auth")
     assert.ok(checksStart > coverageStart, "required-checks follows sdk-domain-coverage")
+    const desktop = checkout.slice(desktopStart, localAuthStart)
     const localAuth = checkout.slice(localAuthStart, coverageStart)
     const coverage = checkout.slice(coverageStart, checksStart)
-    assertCoverageJobSplit(localAuth, coverage, checkout)
+    assertCoverageJobSplit(desktop, localAuth, coverage, checkout)
   }
 })
 
-function assertCoverageJobSplit(localAuth, coverage, workflow) {
-  assert.match(localAuth, /name: Assemble the Linux desktop runtime/)
-  assert.match(localAuth, /pnpm desktop:smoke/)
-  assert.doesNotMatch(localAuth, /bash scripts\/check-sdk-domain-coverage\.sh/)
-  assert.match(
-    coverage,
-    /run: node scripts\/process-failure\.mjs bash scripts\/check-sdk-domain-coverage\.sh/,
+function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
+  // Assembly and the smoke share a runner of their own, so the Rust tests do
+  // not wait in front of them and they do not wait behind the Rust tests.
+  assert.match(desktop, /name: Assemble the Linux desktop runtime/)
+  assert.match(desktop, /pnpm desktop:smoke/)
+  assert.match(desktop, /needs: changes\r?\n/)
+  assert.doesNotMatch(desktop, /cargo-test-parallel/)
+  assert.doesNotMatch(
+    localAuth,
+    /run: [^\n]*(prepare\.mjs|desktop:smoke|install-linux-build-deps)/,
   )
+  assert.doesNotMatch(localAuth, /run: bash scripts\/check-sdk-domain-coverage\.sh/)
+  assert.match(coverage, /bash scripts\/check-sdk-domain-coverage\.sh/)
   assert.match(coverage, /NESSA_SDK_COVERAGE_TARGET: target\/sdk-domain-coverage/)
   assert.match(coverage, /prefix-key: sdk-domain-coverage/)
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 6)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 7)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    6,
+    7,
     "a cold measurement skips the cache and nothing else",
   )
   assert.match(workflow, /options:\s+- restore\s+- cold\s+default: restore/)
 }
 
-test("the existing Linux matrix leg uniquely owns direct runtime assembly", () => {
+test("the Linux desktop job uniquely owns direct runtime assembly", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   assert.equal(workflow.match(/run: node scripts\/desktop\/prepare\.mjs/g)?.length, 1)
   assert.match(
     workflow,
-    /name: Assemble the Linux desktop runtime\s+if: runner\.os == 'Linux'\s+run: node scripts\/desktop\/prepare\.mjs/,
+    /name: Assemble the Linux desktop runtime\s+run: node scripts\/desktop\/prepare\.mjs/,
   )
   // The release assembles the runtime only inside the bundle build, through
   // the config's beforeBuildCommand, so what it verifies is what it packaged.
@@ -195,37 +198,45 @@ test("native Linux verification matches the release distribution and retains smo
   const release = readFileSync(".github/workflows/release.yml", "utf8")
   for (const newline of ["\n", "\r\n"]) {
     const checkout = (text) => text.replace(/\r?\n/g, newline)
-    const native = workflowJobs(checkout(integration)).find(
-      ([name]) => name === "local-auth",
-    )?.[1]
+    const jobs = workflowJobs(checkout(integration))
+    const native = jobs.find(([name]) => name === "linux-desktop")?.[1]
+    const tests = jobs.find(([name]) => name === "local-auth")?.[1]
     const shipping = workflowJobs(checkout(release)).find(
       ([name]) => name === "build",
     )?.[1]
-    assert.ok(native && shipping, "native verification and release build jobs exist")
+    assert.ok(
+      native && tests && shipping,
+      "native verification, the test matrix and the release build jobs exist",
+    )
     const linux = shipping.match(
       /- runner: (ubuntu-\d{2}\.\d{2})\r?\n\s+target: x86_64-unknown-linux-gnu/,
     )
     assert.ok(linux, "the Linux release declares an explicit Ubuntu baseline")
-    const matrix = native.match(/matrix:\s+os: \[([^\]]+)\]/)
-    assert.ok(matrix, "native verification declares its platform matrix")
+    assert.ok(
+      native.includes(`runs-on: ${linux[1]}${newline}`),
+      "native verification must use the release's Linux distribution",
+    )
+    assert.ok(
+      native.includes(`key: ${linux[1]}${newline}`),
+      "Linux Rust cache must distinguish the selected distribution's ABI",
+    )
+    const matrix = tests.match(/matrix:\s+os: \[([^\]]+)\]/)
+    assert.ok(matrix, "the test matrix declares its platforms")
     assert.deepEqual(
       matrix[1].split(",").map((name) => name.trim()),
       ["windows-latest", linux[1], "macos-latest"],
-      "native verification must use the release's Linux distribution",
+      "the Linux tests must use the release's Linux distribution",
     )
-    assert.ok(native.includes(`- os: ${linux[1]}${newline}            partition: all`))
+    assert.ok(tests.includes(`- os: ${linux[1]}${newline}            partition: all`))
     assert.ok(
-      native.includes("key: ${{ runner.os == 'Linux' && matrix.os || '' }}"),
+      tests.includes("key: ${{ runner.os == 'Linux' && matrix.os || '' }}"),
       "Linux Rust cache must distinguish the selected distribution's ABI",
     )
     assert.match(
       native,
       /run: bash scripts\/desktop\/install-linux-build-deps\.sh webkit2gtk-driver xvfb/,
     )
-    assert.match(
-      native,
-      /run: node scripts\/process-failure\.mjs node scripts\/check-desktop\.mjs/,
-    )
+    assert.match(native, /run: node scripts\/check-desktop\.mjs/)
     assert.match(native, /run: node scripts\/desktop\/prepare\.mjs/)
     assert.match(native, /run: xvfb-run --auto-servernum pnpm desktop:smoke/)
   }
@@ -346,9 +357,11 @@ test("apt installs and every CI job are bounded", () => {
   assert.equal(scriptBudget, 62.75)
 
   // Minutes, from 21 green local-auth runs on 2026-10-07 and the four release
-  // runs that exist. local-auth is 140 because the 65 minute apt step, the
-  // 60 minute Rust test step, and at most 11.3 minutes of everything else
-  // sum past 130. The release build is 120 because 65 + 25.7 does too.
+  // runs that exist. local-auth stays 140, set when it also held the 65
+  // minute apt step: its 60 minute Rust test step is the bound that has to
+  // elapse inside it now. linux-desktop is 120 because that apt step and at
+  // most 17 minutes of everything else (run 43811777001) have to fit. The
+  // release build is 120 because 65 + 25.7 does too.
   // windows-server-tests is 95 because its test step is 90 and setup is at
   // most 4 minutes. Run 41947356093 was still inside server-other at 70.
   const bounds = {
@@ -356,11 +369,12 @@ test("apt installs and every CI job are bounded", () => {
       workflows: 10,
       changes: 10,
       "gateway-contract": 45,
-      "desktop-release-profile": 45,
       frontend: 30,
       // 90: the browser install may use 45 minutes (run 42079903038 was still
       // fetching at 30) and the rest of green run 42072698358 took 31.
       "conversation-stress": 90,
+      "conversation-checks": 90,
+      "linux-desktop": 120,
       "local-auth": 140,
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
@@ -370,8 +384,6 @@ test("apt installs and every CI job are bounded", () => {
     "release.yml": {
       version: 10,
       "updater-key": 30,
-      "host-builds": 60,
-      "host-pins": 10,
       build: 120,
       release: 15,
     },
@@ -411,7 +423,7 @@ test("apt installs and every CI job are bounded", () => {
       // to elapse; the job has to still be running when it does.
       const jobTimeout =
         workflow === localAuth
-          ? bounds["local-auth.yml"]["local-auth"]
+          ? bounds["local-auth.yml"]["linux-desktop"]
           : bounds["release.yml"].build
       assert.ok(scriptBudget <= stepTimeout, `${scriptBudget} <= ${stepTimeout}`)
       assert.ok(stepTimeout < jobTimeout, `${stepTimeout} < ${jobTimeout}`)
@@ -689,12 +701,11 @@ test("the frontend job owns top-level script and verification-script tests, and 
   const root = JSON.parse(readFileSync("package.json", "utf8"))
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   const gatewayStart = workflow.indexOf("  gateway-contract:")
-  const releaseStart = workflow.indexOf("  desktop-release-profile:")
   const frontendStart = workflow.indexOf("  frontend:")
   const localAuthStart = workflow.indexOf("  local-auth:")
-  for (const boundary of [gatewayStart, releaseStart, frontendStart, localAuthStart])
+  for (const boundary of [gatewayStart, frontendStart, localAuthStart])
     assert.notEqual(boundary, -1, "expected CI job boundary is missing")
-  const gateway = workflow.slice(gatewayStart, releaseStart)
+  const gateway = workflow.slice(gatewayStart, frontendStart)
   const frontend = workflow.slice(frontendStart, localAuthStart)
 
   assert.equal(
@@ -733,7 +744,6 @@ test("nothing in a release is built or published before the key pairing gate", (
   )
   assert.match(workflow, /NESSA_REQUIRE_UPDATER_KEY_PAIRING: "1"/)
   assert.match(workflow, /needs: \[version, updater-key\]/)
-  assert.match(workflow, /needs: \[version, updater-key, host-pins\]/)
   assert.match(workflow, /needs: \[version, build\]/)
 })
 
@@ -821,4 +831,45 @@ test("publication requires the tag to exist and states the channel", () => {
   assert.match(workflow, /\$\{PRERELEASE:\+--prerelease\}/)
   // A draft from a run before the channel was set is corrected rather than left.
   assert.match(workflow, /gh release edit "\$TAG" --prerelease=/)
+})
+
+test("the stress check and its companion checks run on two runners with the same setup", () => {
+  const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
+  const jobs = Object.fromEntries(workflowJobs(workflow))
+  const stress = jobs["conversation-stress"]
+  const checks = jobs["conversation-checks"]
+  assert.ok(stress && checks, "both stress jobs exist")
+  // Each builds the same gateway, with terminals, and installs the same browsers, so a check
+  // moved from one to the other runs against what it did before.
+  for (const job of [stress, checks]) {
+    assert.match(job, /needs: changes\r?\n/)
+    assert.match(
+      job,
+      /- id: gateway-build\r?\n\s+run: \|\r?\n\s+eval "\$\(scripts\/terminal\/ghostty\.sh\)"\r?\n\s+cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp\r?\n/,
+    )
+    assert.match(job, /run: cargo build -p nessa-client-core --example read_only_sync/)
+    assert.match(job, /pnpm exec playwright install --with-deps chromium webkit/)
+  }
+  // The default stress run stays in its own job; everything else that used
+  // to queue behind it is in the companion job, each once.
+  assert.match(stress, /pnpm test:e2e:stress -- /)
+  assert.doesNotMatch(stress, /test:e2e:scripted|test:e2e:chaos|--engine webkit/)
+  assert.doesNotMatch(checks, /pnpm test:e2e:stress -- /)
+  for (const check of [
+    "pnpm test:e2e:scripted",
+    "github-live-events.mjs",
+    "usage-limit.mjs",
+    "drag.mjs",
+    "--webhooks 3",
+    "--menuPanels 1",
+    "--menus 1",
+    "--composers 1 --voices 1",
+    "--githubs 1",
+    "--onboardings 1",
+    "pnpm test:e2e:chaos",
+  ])
+    assert.equal(workflow.split(check).length - 1, 1, check)
+  assert.ok(checks.includes("pnpm test:e2e:chaos"))
+  // One cache writer: the companion job reads the stress job's cache.
+  assert.match(checks, /shared-key: conversation-stress\r?\n\s+save-if: false/)
 })

@@ -24,12 +24,8 @@ import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
-import { MessageMarkdown } from "@nessa-ui/react/message-markdown"
+import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { ProviderSignInCard } from "../../provider-authentication/ui/provider-sign-in"
-import {
-  signInAction,
-  type BoatClaudeSignIn,
-} from "../../provider-authentication/model/boat-sign-in"
 import { UsageLimitCard } from "./usage-limit-card"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 
@@ -57,7 +53,6 @@ export function Transcript({
   onOpenPaste,
   onProviderSignIn,
   canSignInToProvider,
-  boatSignIn,
   onUsageLimitAutoContinue,
 }: {
   conversation: Conversation
@@ -70,7 +65,6 @@ export function Transcript({
   onOpenPaste: (text: string) => void
   onProviderSignIn?: (provider: "claude" | "codex") => Promise<void>
   canSignInToProvider?: () => Promise<boolean>
-  boatSignIn?: BoatClaudeSignIn
   /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
 }) {
@@ -244,21 +238,11 @@ export function Transcript({
                     localInputs,
                   ) ? (
                     <React.Fragment key={`${row.key}:auth`}>
-                      {signInAction(provider, conversation.remote?.lease?.environment) ===
-                      "boat" ? (
-                        <ProviderSignInCard
-                          provider={provider}
-                          action="boat"
-                          onSignIn={boatSignIn?.signIn}
-                          canSignIn={boatSignIn?.available}
-                        />
-                      ) : (
-                        <ProviderSignInCard
-                          provider={provider}
-                          onSignIn={onProviderSignIn}
-                          canSignIn={canSignInToProvider}
-                        />
-                      )}
+                      <ProviderSignInCard
+                        provider={provider}
+                        onSignIn={onProviderSignIn}
+                        canSignIn={canSignInToProvider}
+                      />
                       {recovery?.requiredWorkFailed === true ? (
                         <TurnStatus status={row.status} />
                       ) : null}
@@ -370,7 +354,7 @@ const TurnRow = React.memo(function TurnRow({
             />
           </>
         ) : (
-          <MessageMarkdown streaming={streaming}>{turn.text}</MessageMarkdown>
+          <ReplyMarkdown streaming={streaming}>{turn.text}</ReplyMarkdown>
         )}
       </ChatBubble>
       {turn.from === "user" ? (

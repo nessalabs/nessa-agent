@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 import { Run } from "./lib/stress-run.mjs"
 import { reportStressStep, withStepFailureEvidence } from "./lib/stress-step-evidence.mjs"
-import {
-  boatProbe,
-  channelPlacementSettings,
-  channelRuntimeSettings,
-  openAccounts,
-  pickChoice,
-} from "./lib/boat-runtime-settings.mjs"
+import { openAccounts, pickChoice } from "./lib/settings-pages.mjs"
 import {
   changeVaultPassphrase,
   unlockRequestedVault,
@@ -43,11 +37,15 @@ import {
  *               keeps the draft
  *   usageLimit  the turn ends in a usage limit; the card shows, the project
  *               preference is turned on and back off, and the turn is not resumed
- *   signIn      the agent refuses the turn for sign-in; the card offers the
- *               sign-in for where the run was (Authenticate for a Boat VM,
- *               this computer's otherwise), and the next message retires it
+ *   signIn      the agent refuses the turn for sign-in; the run was on this
+ *               computer, every run is (ADR 1417), and the card offers this
+ *               computer's sign-in; the next message retires it
  *   switch      the access shield picks another mode, sometimes mid-turn,
- *               where the change waits for the turn to end
+ *               where the gateway takes it at once
+ *   raise       the shield raises the main chat from Ask to Full while its
+ *               turn waits on the first of three reviews: the gateway runs it
+ *               at Full while the turn still runs, the open review is allowed
+ *               by the raise with no click, and the turn asks nothing more
  *   restart     the gateway is killed (crash) or stopped (shutdown) mid-turn
  *               and started again; the turn is resumed and the window follows
  *   delegate    the agent creates a thread and messages it; the thread's
@@ -60,6 +58,10 @@ import {
  *   webhook     one granted conversation advances to a fixed source Head after
  *               a browser turn; independent native rows prove zero attempts
  *               under the unchanged loopback destination refusal policy
+ *   peer        a paired peer gateway, granted comment and drive, leaves a
+ *               note and sends a turn; the window shows the note as a grant
+ *               and the turn, and the gateway's view and grant record name
+ *               that peer
  *   aside       another conversation is opened in the window and talked to
  *   watch       the agent reads a new thread with more reads at once than
  *               one conversation may hold: some wait, the rest are refused,
@@ -103,21 +105,58 @@ import {
  *               its agent is parked though followed (its lease ends `idle`),
  *               a read then opens it, still closed, and it is parked again;
  *               only the next message sent there starts it again
+ *   provenance  a person's request in the main chat reaches a thread its
+ *               agent creates; the thread follows the message back with
+ *               read_turn to the person's exact words and the device they
+ *               were sent from (this computer) and says them; the
+ *               parent's close_thread of a thread it did not create is
+ *               refused, of its own is taken, and that thread is parked
  *   rename      another conversation is renamed from its row's More menu;
  *               the gateway's list and the window say the new title, and it
  *               keeps it after a message sent there
  *   delete      another conversation is deleted from its row's More menu,
  *               once asked; the gateway refuses it as deleted, and neither
  *               list nor the window holds it
+ *   swipe       with the rail on, the right panel open and every side
+ *               column open, two-finger swipes left and right (one, a
+ *               fling, two back to back) over the chat, the sidebar and
+ *               the session list's head move no column: a sideways swipe
+ *               is no way to switch columns or the panel; with the
+ *               sidebar and the list folded by their keys a swipe right
+ *               opens nothing; a wide table and a wide code block (its
+ *               lines in a shadow root) still scroll under a swipe, and a
+ *               session row takes no swipe: nothing slides or uncovers
+ *   touchId     the vault is sealed and Settings › Accounts asks for it,
+ *               with a fake Touch ID on: the dialog offers Touch ID ticked
+ *               and keeps the typed passphrase; the next unlock is the
+ *               fingerprint alone; a dismissed prompt leaves the form with
+ *               no failure and a Use Touch ID button that unlocks; changed
+ *               fingerprints drop the copy and say so; the Settings switch
+ *               turns it off and then rests
  *   rail        the side rail is turned on in Settings › Advanced ›
  *               Experimental and opened: the window's traffic lights stay
  *               where the host puts them above a compact rail; the top bar
  *               keeps its controls clear of them in every rail state; a message
  *               sent with the rail open is answered; closed, opened again,
  *               and turned off while open, the titlebar's controls go back to
- *               starting where the lights end
+ *               starting where the lights end; the chat's title in the pane's
+ *               bar goes only between where it stood and where it lands
+ *   zoom        the sidebar's channels, section labels and Agents entry are
+ *               each one row tall, their icons one icon wide and their words
+ *               the row's size (the one row, `styles.css`), no smaller than
+ *               32px, 16px and 14px; ⌘= twice asks the host for 110% then
+ *               125%, once each, and the root says 125% only once the host
+ *               has; the window, laid out as the webview lays a page out at
+ *               that zoom, runs nothing past its edge, keeps the titlebar's
+ *               first control clear of the traffic lights (which the zoom
+ *               does not scale) and the rows their size; a message sent at
+ *               that zoom is answered; a reload asks the host for 125%
+ *               again and nothing else; ⌘- steps back to 110% and ⌘0 to
+ *               100%, where the titlebar starts where it did; and ⇧⌘A, the
+ *               Agents overview's key now ⌘0 is the zoom's, opens it
  *   onboarding  setup is replayed from Settings › Advanced › Setup: the host
- *               is asked once; in the setup window that ask opens, nothing
+ *               is asked once; in the setup window that ask opens, over a
+ *               locked vault, no passphrase is asked for, nothing
  *               dims the desktop, and a glow fills the screen and forms the
  *               window (glow, fill, form, open, in that order) before any of
  *               the window's words can be seen; welcome's words are all
@@ -165,47 +204,31 @@ import {
  *               gateway is found by a DNS-SD browse on its port, and Pair a
  *               device opens a code with the window's own sign-in, in a
  *               modal with one signal orb; Escape hides it, Show code
- *               brings the same code back, Cancel closes it, and leaving
- *               the tab and coming back still shows linking on
+ *               brings the same code back. A device then enters that code
+ *               the way the phone does, Approve in the modal (keeping its
+ *               fill on hover) makes it active and the device reads itself
+ *               paired; it is listed as the owner's phone, Pair a device
+ *               stays offered through the tab's polls, and Revoke drops it
+ *               with a "Revoked." that a later poll clears. A second code's
+ *               Cancel closes it, and leaving the tab and coming back still
+ *               shows linking on
  *   drift       the gateway is stopped and started again with its staged
  *               runtime directory moved and a different agent PATH and
  *               TMPDIR, the way an app update stages a new tree and
  *               re-registers the launchd job; the next message sent in the
  *               window to the existing conversation is answered
- *   pool        native linking is turned on in Settings and two real
- *               `nessa env dial` workers pair with the gateway; a
- *               conversation created on `peer:any` is bound to one of them;
- *               its place record turned back into an older build's
- *               placement and binding files, it stays there while it
- *               serves, read from them; that worker is stopped with
- *               SIGTERM, drains and exits, and the next message sent in the
- *               window binds the conversation to the other, with new provider
- *               context, as the window's heading and the binding both say,
- *               written as one place record beside the older files;
- *               a chat started from the window in a channel whose threads
- *               use the pool runs on that worker and is told the channel's
- *               notes but neither its folder nor its attached file, both
- *               this gateway's paths; both workers stop and linking is
- *               turned off again
- *   place       native linking is turned on and a real `nessa env dial`
- *               worker pairs; a channel naming a computer not connected is
- *               refused channel_place_unavailable; in the channel's settings
- *               New threads runs on Computer, the worker, chosen from the
- *               computers listed; a chat started in the channel from the
- *               window (⌘N, Send) is answered with its lease on that worker
- *               and the window says where it runs; the channel goes back
- *               here, the worker stops and linking is turned off again
  *   tunnel      native linking and then the web tunnel are turned on in
  *               Settings, each restarting the gateway, which starts a
  *               stand-in cloudflared (NESSA_TUNNEL_PROGRAM) and shows its
  *               address once ready; the gateway is stopped and started
  *               again and takes the same cloudflared back, at the same
- *               address; a real `nessa env dial` worker pairs, then dials
- *               only through the tunnel (its direct address refuses), and a
- *               conversation placed on it is answered; turning the tunnel off
- *               ends the cloudflared, and linking is turned off again
+ *               address; turning the tunnel off ends the cloudflared, and
+ *               linking is turned off again. No worker dials through it:
+ *               every gateway runs only its own agents (ADR 1417)
  *   launch      the window is reloaded while the host is still starting the
- *               gateway: the host holds the window's read, the startup
+ *               gateway: the host holds the window's read, a quiet
+ *               "Connecting" splash covers the window (no empty workspace,
+ *               no unlock dialog) and lifts once it lists, the startup
  *               screen never covers it, and once the gateway is up the
  *               window lists the conversation and the message sent after
  *               it is answered
@@ -221,16 +244,6 @@ import {
  *               Disconnect. A source-authorized gateway tool reads a fixed
  *               repository with the connected token. The audit holds each
  *               sign-in step and no token
- *   login       an agent's login is pasted into Settings › Connections ›
- *               Accounts › Saved logins: the row says only "Saved", its
- *               field is cleared, and the gateway says it is saved. A
- *               paired worker whose owner lets it take logins
- *               (`env grant --logins`) starts the agent without the login
- *               while its "Use my saved logins here" switch in Devices is
- *               off, and with it in the agent's login variable once it is
- *               on; the gateway's logs and records never hold the login,
- *               and its records say it was withheld, then sent. The switch
- *               and the login are removed again after
  *   voice       Talk while Nessa is locked offers Unlock beside the notice
  *               and then starts the call; with no key saved it fails with
  *               an Add key button beside
@@ -258,8 +271,14 @@ import {
  *               brings the chat back and puts the pill away; Talk in
  *               another chat asks before it ends the open call, Cancel
  *               leaves it and Talk here moves it; a call that drops
- *               with its chat in no pane is said in the window; End call
- *               closes the call and Talk is back
+ *               with its chat in no pane is said in the window; Pause on
+ *               the pill hangs up with the provider and keeps the pill,
+ *               saying Paused, with Resume in the composer too, and Resume
+ *               opens one new provider call handed what was said before;
+ *               Pause and Resume in the composer do the same; End call
+ *               closes the call and Talk is back; a new chat's home offers
+ *               Talk, the first thing said there starts the chat, its
+ *               reply is handed to the voice, and the call goes on in it
  *   upgrade     the gateway is stopped, its conversation metadata turned
  *               back into the file an older build wrote (version 6, or 7
  *               when a newer table holds rows) and every place record into
@@ -267,6 +286,12 @@ import {
  *               again: it upgrades the file to the current version, lists every
  *               conversation it listed before, and the message sent in the
  *               window after it is answered
+ *   resume      Settings › Terminal turns resume on with a rule allowing one
+ *               program; two terminals each run a program that reports
+ *               itself (OSC 7577), and Settings says only the allowed one
+ *               comes back. After a gateway restart only that one is back,
+ *               by the same id, running again and kept again; ending it
+ *               forgets it, and resume is turned off in Settings after
  *   channel     a channel is made from the sidebar's +, asked in the
  *               transcript: named, a folder chosen in the host's picker that
  *               agents may not work in (the root) refused at its question,
@@ -277,6 +302,8 @@ import {
  *               the hint on one line, the count as 4/5); Create opens a new
  *               session's home in it, whose first message runs in the made
  *               folder with the notes in the agent's system prompt (Claude).
+ *               A channel row that is not selected keeps its hover fill
+ *               while the pointer moves onto its settings beside it.
  *               A second channel works in a folder chosen in the picker, and
  *               its first message runs there; the gateway lists both, with
  *               their folders, and each conversation in its own. When the
@@ -317,6 +344,42 @@ import {
  *               its workspace, and the person's message draws both. The
  *               window runs under the packaged app's connect-src, so a read
  *               of the attachments' bytes the app would block fails here too
+ *   telemetry   a typed message from the window: its turn-origin audit record
+ *               says a person sent it through `nessa-panel` (the desktop window), not spoken,
+ *               and the gateway (started with `telemetry.otel` on, naming a
+ *               fake collector) exports its `nessa.turn` span, admitted
+ *               and completed, and the SDK's `invoke_agent` span inside it,
+ *               holding its ids and none of its words. The `voice` step checks its spoken turn's record says
+ *               spoken
+ *   apps        a static app made in Settings › Workspace › Apps from the
+ *               gateway's starter, drawing no app in Settings: Create asks
+ *               the system's Install dialog, which names the package's
+ *               digest. Cancel installs nothing and writes no audit record;
+ *               Install keeps exactly that package (the gateway reads back
+ *               the digest the dialog was shown) and the host is asked to
+ *               place its launcher with that digest. Open hands the host the
+ *               read-back package and the row says it is running; Stop ends
+ *               it, and Uninstall removes it and its launcher while a second
+ *               app stays. The app's own process is nessa-app-host, which the
+ *               Linux native smoke runs
+ *   appCredentials an installed app that asks for list, read, create,
+ *               stop and send is issued a credential holding exactly those (the
+ *               audit records it), connects with @nessa/client, and sees
+ *               none of the owner's conversations, cannot read the main
+ *               one, starts its own (in auto, never full) and runs a turn in
+ *               it, which the owner's list does not show. Methods outside
+ *               its capabilities (apps, rename, delete, a full-access chat)
+ *               are forbidden; a second app holding only list cannot create.
+ *               Uninstalling the first revokes its credential: its open
+ *               session ends and it cannot sign in again
+ *   dynamicApps a dynamic app made in Settings with a Node server: the
+ *               Install dialog names its runtime, the gateway issues its
+ *               credential once it is installed and the host is handed it.
+ *               Its server, run as nessa-app-host runs it (the app_server
+ *               example: the package's files, Nessa's own @nessa/client
+ *               beside them, the kept credential), refuses a call without
+ *               its launch token, starts a chat that completes in Nessa as
+ *               the app, lists only that chat, and ends when its host lets go
  *   trace       the agent makes three calls, one failing, then answers: the
  *               gateway's view keeps each call's start and end time and the
  *               input it was made with; the window draws them as one folded
@@ -332,6 +395,24 @@ import {
  *               call; once it ends, the reply shows and no run does, while
  *               the gateway still keeps every call. Compact outlasts a
  *               reload; Detailed, chosen again, draws the folded run
+ *   ask         an agent asks its owner one decision (`ask_owner`) in a
+ *               conversation the window does not show: the list row carries
+ *               it, the row waits on the person, and the host's notice says
+ *               the question and names the conversation, all without the
+ *               window leaving the conversation it shows. Opening the
+ *               notice brings up its card, with each choice and the one
+ *               recommended; tapping the other choice sends its label as
+ *               the person's message, which the agent answers, and the
+ *               card, the row's ask and the notice all go
+ *   accessRequest  an agent asks to raise its chat's access (`request_access`):
+ *               the row's ask is Nessa's own question and choices with the
+ *               agent's reason, and Not now is the one recommended. The red
+ *               card says them and lists nothing yet; Approve raises the chat
+ *               to Auto by the person's own access command, and the agent's
+ *               turn on their Approve begins at a different permission mode
+ *               than the asking turn ran at (each turn says its own); the card stays to
+ *               list the three lines of what was allowed, and the row's ask
+ *               goes. The chat is set back to Ask after
  *
  * Meanwhile `--parallel` background conversations take turns through the
  * gateway (every third one a watch), and `--followers` other clients follow
@@ -345,8 +426,12 @@ import {
  * must be at rest, every turn ended as
  * planned, and nothing denied automatically or hidden behind a display limit.
  *
- * Build the gateway first (`cargo build -p nessa-server`). How to add a step
- * is in CODING_STANDARDS.md, "Conversation stress".
+ * Build the gateway first (`cargo build -p nessa-server`), the peer
+ * example the `peer` step enrolls
+ * (`cargo build -p nessa-client-core --example read_only_sync`) and the app
+ * server runner the `dynamicApps` step starts
+ * (`cargo build -p nessa-app-package --example app_server`). How to add
+ * a step is in CODING_STANDARDS.md, "Conversation stress".
  *
  *   pnpm test:e2e:stress                        # the pull request's run
  *   pnpm test:e2e:stress -- --rounds 60 --parallel 12 --seed 7
@@ -368,7 +453,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -382,11 +467,18 @@ import {
   STREAM_HOLD_MS,
   STREAM_WORDS,
   STRESS,
+  TABLE_HOLD_MS,
   TABLE_LINES,
+  RUN_PRINTS,
+  RUN_COMMAND,
   CODE_LINES,
+  MATH_LINES,
   TRACE_CALLS,
   TRACE_PAUSE_MS,
   WATCH_CALLS,
+  ASK,
+  ACCESS,
+  RAISE_REVIEWS,
   streamWord,
   stressScenario,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
@@ -396,7 +488,9 @@ import { browse } from "./lib/mdns-probe.mjs"
 import { noteLiveMountResourceAbort, openPage, withEngines } from "./lib/browser.mjs"
 import { CannotRun, log } from "./lib/cli.mjs"
 import { gatewayHost, STARTING } from "./lib/fake-host.mjs"
+import windowZoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import {
+  connectApp,
   connectClient,
   panelTarget,
   scriptedLaunch,
@@ -419,6 +513,7 @@ import {
   names,
   offeredLabel,
   overviewFilterKeys,
+  harmlessConsole,
   selectorFor,
   storage,
 } from "./lib/selectors.mjs"
@@ -429,17 +524,28 @@ import {
   startFakeGithub,
   disposableGithubEnvironment,
 } from "./lib/fake-github.mjs"
+import {
+  boxCredential,
+  boxEvents,
+  boxGatewayRunning,
+  boxVms,
+  endBoxes,
+  loseNextCreate,
+  prepareCloudBoxHost,
+  seedBoxConfig,
+} from "./lib/cloud-box-host.mjs"
+import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
 import { startFakeRealtime } from "./lib/fake-realtime.mjs"
+import { otelIds, startFakeOtlp } from "./lib/fake-otlp.mjs"
 import { freePort } from "./lib/server.mjs"
+import { startLocalGateway } from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { Follower } from "./lib/stress-followers.mjs"
 import {
-  asEarlierPlaces,
+  asOlderHere,
   asOlderBuild,
   metadataFile,
-  placeOf as placeRecordOf,
   schemaVersion,
 } from "./lib/stress-upgrade.mjs"
-import { nextSshHosts, writeFakeSsh, writeSshConfig } from "./lib/stress-ssh-hosts.mjs"
 import {
   pairedCatalogue,
   preparePairedCatalogue,
@@ -448,6 +554,7 @@ import {
   openStressConversation,
   selectedStressConversation,
   selectStressModel,
+  clearStarredModels,
   chatIdentityTexts,
 } from "./lib/stress-conversation.mjs"
 import { phoneFilesVerifier, uploadedInputFiles } from "./lib/stress-input-files.mjs"
@@ -470,14 +577,13 @@ import {
 } from "./lib/stress-parent-stop.mjs"
 import { KNOBS, describe, knobsFrom, selectedPlan, random } from "./lib/stress-plan.mjs"
 import { flatSurfaceFailures } from "./lib/workspace.mjs"
-import { startWorker } from "./lib/stress-workers.mjs"
-import { vmBackgroundFixture } from "./lib/stress-vm-background.mjs"
 import {
   stressProfile,
   selectStressFixture,
   requireStressCapabilities,
   elevatedAccessAfter,
 } from "./lib/stress-profile.mjs"
+import { raisedTurn } from "./lib/raise-evidence.mjs"
 
 const INSTANCE = "conversation-stress"
 /** The conversation metadata version this build writes (`schema.sql`'s last line). */
@@ -492,21 +598,6 @@ const CURRENT_METADATA_VERSION = Number(
     ),
   )[1],
 )
-/**
- * The environment that places a conversation on any of the gateway's paired
- * workers (`POOL` in crates/nessa-conversation/src/application/placement.rs).
- */
-const POOL = "peer:any"
-/**
- * The variable each agent is handed its saved login in on a worker: the
- * first of `login_variables` (crates/nessa-protocol/src/lease.rs).
- */
-const LOGIN_VARIABLES = {
-  claude: "CLAUDE_CODE_OAUTH_TOKEN",
-  codex: "CODEX_API_KEY",
-  opencode: "OPENCODE_API_KEY",
-}
-
 const meta = {
   name: "conversation-stress",
   summary:
@@ -523,7 +614,9 @@ const meta = {
   help: `
 Usage: node verification/desktop/scripts/conversation-stress.mjs [options]
 
-Needs: the gateway built (cargo build -p nessa-server; or MCP_LIVE_NESSA). No
+Needs: the gateway built (cargo build -p nessa-server; or MCP_LIVE_NESSA)
+the peer example (cargo build -p nessa-client-core --example read_only_sync)
+and the app server example (cargo build -p nessa-app-package --example app_server). No
 harness and no sign-in: the gateway runs scripted-agent.mjs with the stress
 scenario (scripts/mcp-test-server/scenarios/stress.mjs). It starts its own
 gateway; --url is not used.
@@ -584,6 +677,8 @@ const FRESH_CLIENTS = 3
  */
 const LAUNCH_STARTING_MS = 3_000
 const LAUNCH_LISTED_MS = 10_000
+/** A slow launch's hold: short, so outlasting it costs the run little. */
+const SLOW_LAUNCH_HOLD_MS = 1_000
 /**
  * How much longer opening the `long` conversation again may take than
  * opening one of a single long turn, both closed first so their whole saved
@@ -606,6 +701,73 @@ const explain = (error) =>
     .join(" · ")
 
 const dock = (page) => page.locator(css.conversationDock)
+
+/**
+ * The composer says nothing of its own: what a control has to say is its
+ * tooltip (`ComposerNote`), so the docked composer holds no element but the
+ * draft and its row, and no status line anywhere in it.
+ */
+async function composerSaysNothing(page, when, failures) {
+  const said = await dock(page)
+    .locator(composerControls.said)
+    .evaluateAll((nodes) => nodes.map((node) => node.outerHTML.slice(0, 160)))
+    .catch(() => [])
+  if (said.length)
+    failures.push(
+      `the composer said something of its own ${when}: ${JSON.stringify(said)}`,
+    )
+}
+
+/**
+ * A channel's Where it runs page: the channel's own machine is ticked; ticking
+ * Cloud box opens the cloud's rows under it (Provider, then Boat's account or
+ * Agent37's key, swapped by the provider), and ticking back closes them.
+ * Nothing here is saved: the tick only opens what a cloud needs. `shot`
+ * keeps a picture of the sheet at each stop, for evidence.
+ */
+async function where(dialog, failures, shot = async () => {}) {
+  await dialog.locator('[data-channel-settings-tab="where"]').click({ timeout: 10_000 })
+  const here = dialog.locator('[data-channel-place="here"]')
+  const cloud = dialog.locator('[data-channel-place="cloud"]')
+  const rows = dialog.locator(".channel-settings-cloud")
+  await here.waitFor({ timeout: 10_000 })
+  if ((await here.getAttribute("aria-checked")) !== "true")
+    failures.push("Where it runs did not tick the channel's own machine")
+  if ((await rows.getAttribute("data-open")) !== null)
+    failures.push("the cloud's rows were open before Cloud box was ticked")
+  await shot("where")
+  await cloud.click({ timeout: 10_000 })
+  const opened = await waitFor(
+    async () =>
+      (await cloud.getAttribute("aria-checked")) === "true" &&
+      (await rows.getAttribute("data-open")) !== null,
+    5_000,
+  )
+  if (!opened) failures.push("ticking Cloud box never opened its rows")
+  await dialog.locator("[data-channel-boat]").waitFor({ timeout: 10_000 })
+  await shot("where-boat")
+  await pickChoice(
+    dialog.page(),
+    dialog.locator(".channel-settings-cloud .settings-row").first(),
+    "agent37",
+  )
+  await dialog.locator("[data-channel-agent37]").waitFor({ timeout: 10_000 })
+  await shot("where-agent37")
+  if ((await dialog.locator("[data-channel-boat]").count()) > 0)
+    failures.push("Agent37 chosen, Boat's account row stayed")
+  await pickChoice(
+    dialog.page(),
+    dialog.locator(".channel-settings-cloud .settings-row").first(),
+    "boat",
+  )
+  await dialog.locator("[data-channel-boat]").waitFor({ timeout: 10_000 })
+  await here.click({ timeout: 10_000 })
+  const closed = await waitFor(
+    async () => (await rows.getAttribute("data-open")) === null,
+    5_000,
+  )
+  if (!closed) failures.push("ticking the machine back never closed the cloud's rows")
+}
 
 async function pageText(page) {
   return fold(
@@ -667,6 +829,263 @@ async function untilView(run, conversationId, ready, seconds = 60) {
 }
 
 const ended = (turn) => turnEnded(turn.status)
+
+/**
+ * The `swipe` step's swipes, with the rail on and the wide table drawn in
+ * `message` (its scroller `port`) beside the wide code block `code`: a
+ * sideways two-finger swipe moves no side column and not the right panel,
+ * whether everything is open or the sidebars are folded, while the table
+ * and the code still take their own swipes, and a session row takes none.
+ */
+async function sidewaysSwipes(run, step, message, port, code, failures) {
+  const page = run.page
+  const columns = () =>
+    page.evaluate(
+      ({ frame, workspace }) => ({
+        rail: document.querySelector(frame)?.dataset.rail,
+        panel: document.querySelector(workspace)?.dataset.panel,
+        sidebar: document.querySelector(workspace)?.dataset.sidebar,
+        list: document.querySelector(workspace)?.dataset.list,
+      }),
+      { frame: css.workspaceWindow, workspace: css.workspace },
+    )
+  // Every column open to start: the sidebar and the list by their keys.
+  const start = await columns()
+  if (start.sidebar !== "open") await page.keyboard.press(keys.toggleSidebar)
+  if (start.list !== "open") await page.keyboard.press(keys.toggleSessionList)
+  // The right panel open too: a swipe moves none of them.
+  if (start.panel !== "open") await page.keyboard.press(keys.togglePanel)
+  const open = { panel: "open", sidebar: "open", list: "open" }
+  const at = async (want) => {
+    const now = await columns()
+    return Object.keys(want).every((each) => now[each] === want[each])
+  }
+  if (!(await waitFor(() => at(open), 5_000))) {
+    failures.push(`the side columns did not all open: ${JSON.stringify(await columns())}`)
+    return
+  }
+  // The rail as the window drew it beside the open panel.
+  const all = { ...open, rail: (await columns()).rail }
+  // Two fingers over the reply's words: `x` positive is the fingers
+  // moving left (the Mac's natural scrolling, which Chromium assumes).
+  // On Chromium the events go in through the browser's input with their
+  // own times 16 ms apart, as a trackpad sends them, so a slow machine
+  // cannot split one gesture in two; elsewhere they are sent as they
+  // come. The pause after outlasts the gesture's end, so each is its own
+  // swipe.
+  const words = message.locator("p").first()
+  const input =
+    run.engine === "chromium" || run.engine === undefined
+      ? await page.context().newCDPSession(page)
+      : null
+  let clock = Date.now() / 1000
+  const swipe = async (over, x, y = 0, events = 8) => {
+    await over.scrollIntoViewIfNeeded()
+    const box = await over.boundingBox()
+    const point = box && {
+      x: Math.round(box.x + Math.min(box.width / 2, 120)),
+      y: Math.round(box.y + Math.min(box.height / 2, 12)),
+    }
+    const onIt =
+      point &&
+      (await over.evaluate(
+        (element, { x, y }) =>
+          element.contains(document.elementFromPoint(x, y)) &&
+          document
+            .elementFromPoint(x, y)
+            ?.closest(".workspace-chat, .workspace-sidebar, .workspace-list") !== null,
+        point,
+      ))
+    if (!onIt) {
+      failures.push(
+        `nothing to swipe over in the chat or a side column at ${JSON.stringify(point)}`,
+      )
+      return
+    }
+    await page.mouse.move(point.x, point.y)
+    clock = Math.max(clock + 1, Date.now() / 1000)
+    // `x` is each event's travel, or a list of them for a gesture whose
+    // events differ (a fling's momentum dying down, then the next swipe).
+    const xs = Array.isArray(x) ? x : Array.from({ length: events }, () => x)
+    if (!input && Array.isArray(x))
+      // Elsewhere a gesture with no pause in it goes in from the page, one
+      // wheel event a frame, as a trackpad sends them: a slow round trip
+      // from the script cannot open a pause, and the window draws between
+      // events as it would.
+      await page.evaluate(
+        async ({ point, xs, y }) => {
+          const target = document.elementFromPoint(point.x, point.y)
+          for (const deltaX of xs) {
+            await new Promise((done) => requestAnimationFrame(done))
+            target?.dispatchEvent(
+              new WheelEvent("wheel", {
+                bubbles: true,
+                cancelable: true,
+                clientX: point.x,
+                clientY: point.y,
+                deltaX,
+                deltaY: y,
+              }),
+            )
+          }
+        },
+        { point, xs, y },
+      )
+    else
+      for (const [i, each] of xs.entries()) {
+        if (input)
+          await input.send("Input.dispatchMouseEvent", {
+            type: "mouseWheel",
+            x: point.x,
+            y: point.y,
+            deltaX: each,
+            deltaY: y,
+            timestamp: clock + i * 0.016,
+          })
+        else await page.mouse.wheel(each, y)
+      }
+    await page.waitForTimeout(400)
+  }
+  // Each swipe has waited out its gesture (`swipe`'s pause), so the
+  // columns read now are the ones it left.
+  const expect = async (label, want) => {
+    const now = await columns()
+    if (!(await at(want)))
+      failures.push(
+        `${label}: the columns are ${JSON.stringify(now)}, not ${JSON.stringify(want)}`,
+      )
+  }
+  // Over the wide table the swipe is the table's: it scrolls, nothing folds.
+  // First, with every column open, where the reply is narrowest.
+  const hidden = await port.evaluate((each) => each.scrollWidth - each.clientWidth)
+  if (hidden <= 1) failures.push(`the wide table does not scroll (${hidden} px hidden)`)
+  const scrolled = await port.evaluate((each) => each.scrollLeft)
+  await swipe(port, 15)
+  await expect("a swipe over the wide table", all)
+  if ((await port.evaluate((each) => each.scrollLeft)) <= scrolled)
+    failures.push("a swipe over the wide table did not scroll it")
+  // Over a wide code block the same. The highlighter draws its lines in a
+  // shadow root, where the wheel's target is only the root's host and its
+  // scroller is out of reach of the target's own parents.
+  const codeScroll = () =>
+    code.evaluate((block) => {
+      const walk = (root) => {
+        for (const each of root.querySelectorAll("*")) {
+          const overflow = getComputedStyle(each).overflowX
+          if (
+            each.scrollWidth > each.clientWidth + 1 &&
+            (overflow === "auto" || overflow === "scroll")
+          )
+            return each.scrollLeft
+          const inner = each.shadowRoot && walk(each.shadowRoot)
+          if (inner !== null && inner !== undefined) return inner
+        }
+        return null
+      }
+      return walk(block)
+    })
+  // The highlighter draws a block's lines only once it is in view.
+  await code.scrollIntoViewIfNeeded()
+  if (!(await waitFor(async () => (await codeScroll()) !== null, 15_000)))
+    failures.push("the wide code block does not scroll")
+  else {
+    const before = await codeScroll()
+    await swipe(code, 15)
+    await expect("a swipe over the wide code block", all)
+    if ((await codeScroll()) <= before)
+      failures.push("a swipe over the wide code block did not scroll it")
+  }
+  // Over the reply's words a swipe either way moves nothing: one swipe, a
+  // fling, two back to back, and one picking up as the last one's momentum
+  // fades. The rail and the right panel stay too.
+  const fling = [15, 15, 15, 15, 15, 15, 8, 4, 2, 1, 0.5]
+  const fading = [15, 15, 15, 15, 15, 15, 12, 10, 8, 6, 5, 4, 3]
+  const picking = [4, 8, 14, 18, 18, 18, 18, 18]
+  const neg = (xs) => xs.map((each) => -each)
+  for (const [label, x, events] of [
+    ["a swipe left", 15, 8],
+    ["a fling left", 15, 30],
+    ["two swipes left back to back", [...fling, ...fling]],
+    ["a second swipe left as the first one's momentum fades", [...fading, ...picking]],
+    ["a swipe right", -15, 8],
+    ["two swipes right back to back", neg([...fling, ...fling])],
+  ]) {
+    await swipe(words, x, 0, events)
+    await expect(`${label} over the chat`, all)
+  }
+  // Over the side columns the same: the sidebar and the list's head.
+  const inSidebar = page.locator(css.overviewEntry).first()
+  const listHead = page.locator(`${css.sessionList} .desktop-column-title`).first()
+  for (const [label, over] of [
+    ["the sidebar", inSidebar],
+    ["the session list", listHead],
+  ]) {
+    await swipe(over, 15)
+    await expect(`a swipe left over ${label}`, all)
+    await swipe(over, -15)
+    await expect(`a swipe right over ${label}`, all)
+  }
+  // A session row takes no swipe of its own: a swipe either way over it
+  // uncovers no actions, moves no row and no column, and opens nothing.
+  // Each swipe goes in from the page as one burst, as session-rows.mjs
+  // sends them, and waits past the 140 ms a wheel gesture takes to end.
+  const row = page.locator(selectorFor.sessionListRowFor(run.main.id))
+  const rowSwipe = async (deltaX) => {
+    await row.scrollIntoViewIfNeeded()
+    await row.hover()
+    await row.evaluate((element, deltaX) => {
+      for (let i = 0; i < 6; i += 1)
+        element.dispatchEvent(
+          new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
+        )
+    }, deltaX)
+    await page.waitForTimeout(400)
+  }
+  const rowAt = async () => (await row.boundingBox())?.x
+  const rowStart = await rowAt()
+  for (const [label, deltaX] of [
+    ["a swipe left over a session row", 40],
+    ["a swipe right over a session row", -40],
+  ]) {
+    await rowSwipe(deltaX)
+    await expect(label, all)
+    const at = await rowAt()
+    if (at === undefined || Math.abs(at - rowStart) > 1)
+      failures.push(`${label} moved it to ${at}, from ${rowStart}`)
+    const uncovered = await row
+      .locator("xpath=..")
+      .locator('[data-slot*="swipe"]')
+      .count()
+    if (uncovered) failures.push(`${label} drew ${uncovered} swipe action(s)`)
+  }
+  // Folded by their keys, the sidebar and the list stay folded under a
+  // swipe right, as they once would have opened.
+  await page.keyboard.press(keys.toggleSessionList)
+  await page.keyboard.press(keys.toggleSidebar)
+  const none = { ...all, sidebar: "closed", list: "closed" }
+  if (!(await waitFor(() => at(none), 5_000)))
+    failures.push(
+      `the sidebars did not fold by their keys: ${JSON.stringify(await columns())}`,
+    )
+  else {
+    await swipe(words, -15)
+    await expect("a swipe right with the sidebars folded", none)
+    await swipe(words, -15, 0, 30)
+    await expect("a fling right with the sidebars folded", none)
+  }
+  await page.keyboard.press(keys.toggleSidebar)
+  await page.keyboard.press(keys.toggleSessionList)
+  if (!(await waitFor(() => at(all), 5_000)))
+    failures.push(
+      `the sidebars did not open by their keys: ${JSON.stringify(await columns())}`,
+    )
+  if (run.evidence)
+    await page.screenshot({ path: join(run.evidence, "swipe-all-open.png") })
+  // The panel as the step found it, for the steps after.
+  if (start.panel !== "open") await page.keyboard.press(keys.togglePanel)
+  // The conversation still takes a message.
+  await steps.reply(run, { ...step, extra: " after swiping" }, failures)
+}
 
 /**
  * Turns the side rail preview on or off where a person does: Settings ›
@@ -794,11 +1213,164 @@ async function studioWithTheCorner(page, failures) {
 const LIGHTS_END = 76
 
 /**
+ * The window's zoom as each of its three holders has it: the page's root
+ * (what the host has applied), the webview's storage (what is remembered),
+ * and the host (every zoom it was asked for since this page loaded).
+ */
+function zoomNow(page) {
+  return page.evaluate(() => ({
+    root: document.documentElement.dataset.zoom ?? null,
+    stored: window.localStorage.getItem("nessa.desktop.zoom"),
+    asked: [...window.__fakeHostZooms],
+  }))
+}
+
+/**
+ * The window at `zoom`, laid out in that many times fewer of its own pixels:
+ * nothing runs past its edges, and the titlebar's first control starts at
+ * the window controls' inset, which is the traffic lights' room in the
+ * page's pixels (the host draws them in screen points, whatever the zoom).
+ */
+async function zoomedWindowHolds(page, zoom, failures) {
+  const holds = async () => {
+    const edges = await page.evaluate((frame) => {
+      const box = document.querySelector(frame)?.getBoundingClientRect()
+      return {
+        scroll: [
+          document.documentElement.scrollWidth,
+          document.documentElement.scrollHeight,
+        ],
+        window: [innerWidth, innerHeight],
+        frame: box ? [box.right, box.bottom] : null,
+      }
+    }, css.workspaceWindow)
+    const { at } = await railLayout(page)
+    const fits =
+      edges.frame !== null &&
+      edges.scroll[0] <= edges.window[0] &&
+      edges.scroll[1] <= edges.window[1] &&
+      edges.frame[0] <= edges.window[0] + 0.5 &&
+      edges.frame[1] <= edges.window[1] + 0.5
+    const clear =
+      Math.abs(at.control - at.inset) <= 0.5 && at.control >= LIGHTS_END / zoom - 0.5
+    return { ok: fits && clear, edges, control: at.control, inset: at.inset }
+  }
+  if (await waitFor(async () => (await holds()).ok, 5_000)) return
+  failures.push(
+    `at ${zoom * 100}% the window does not hold: ${JSON.stringify(await holds())} (the lights end at ${LIGHTS_END / zoom})`,
+  )
+}
+
+/**
+ * Every row of the sidebar is the one row (`--desktop-row-*`, `styles.css`):
+ * each channel, the Agents entry and each section's label one row tall, each
+ * row's icon one icon wide and tall, and each row's words the row's size. The
+ * row itself is no smaller than the size this was made for.
+ */
+async function sidebarOnTheRow(page, when, failures) {
+  const read = await page.evaluate((sidebar) => {
+    const side = document.querySelector(sidebar)
+    if (!side) return null
+    // A token may be a calc() or another token: resolved by laying it out.
+    const probe = document.createElement("div")
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;height:var(--desktop-row-height);" +
+      "width:var(--desktop-row-icon);font-size:var(--desktop-row-text)"
+    side.append(probe)
+    const row = {
+      height: probe.getBoundingClientRect().height,
+      icon: probe.getBoundingClientRect().width,
+      text: parseFloat(getComputedStyle(probe).fontSize),
+    }
+    probe.remove()
+    const shown = (element) => element.getBoundingClientRect().height > 0
+    const rows = [
+      ...side.querySelectorAll(
+        '[data-slot="sidebar-menu-item-row"] > [data-size], .workspace-section-head',
+      ),
+    ].filter(shown)
+    const controls = [
+      ...side.querySelectorAll('[data-slot="sidebar-menu-item-row"] > [data-size]'),
+    ].filter(shown)
+    const icons = [...side.querySelectorAll(".workspace-row-icon svg")].filter(shown)
+    return {
+      row,
+      heights: [...new Set(rows.map((each) => each.getBoundingClientRect().height))],
+      texts: [
+        ...new Set(controls.map((each) => parseFloat(getComputedStyle(each).fontSize))),
+      ],
+      icons: [
+        ...new Set(
+          icons.flatMap((each) => {
+            const box = each.getBoundingClientRect()
+            return [box.width, box.height]
+          }),
+        ),
+      ],
+      counts: [rows.length, controls.length, icons.length],
+    }
+  }, css.sidebar)
+  const only = (list, value) =>
+    list.length > 0 && list.every((each) => Math.abs(each - value) <= 0.01)
+  if (
+    read === null ||
+    !(read.row.height >= 32 && read.row.icon >= 16 && read.row.text >= 14) ||
+    !only(read.heights, read.row.height) ||
+    !only(read.texts, read.row.text) ||
+    !only(read.icons, read.row.icon)
+  )
+    failures.push(
+      `${when} the sidebar's rows are not the one row: ${JSON.stringify(read)}`,
+    )
+}
+
+/**
  * The folded sidebar parks once its slide has ended (#1177): hidden from
  * assistive tech from the fold, then inert, unpainted and skipped by style
  * (`content-visibility: hidden`) in one change, so its rows are never
  * restyled on a frame of the fold. Opened again, it is reachable at once.
  */
+/**
+ * Watches every frame of a fold, a split or a close for a pane that changes
+ * how it looks while it moves: a composer losing its glass blur or shadow, or
+ * a laid-out scene skipped for a frame. Either flashed on every fold and drop
+ * and read as the window flickering. Call it before the key, and the function
+ * it returns after the motion has landed.
+ */
+async function lookHolds(page, label) {
+  await page.evaluate(() => {
+    const seen = []
+    let on = true
+    const tick = () => {
+      if (!on) return
+      for (const composer of document.querySelectorAll(".desktop-composer")) {
+        const style = getComputedStyle(composer)
+        if (style.backdropFilter === "none" || style.boxShadow === "none")
+          seen.push(`composer ${style.backdropFilter} / ${style.boxShadow}`)
+      }
+      for (const scene of document.querySelectorAll(
+        ".desktop-night-scene[data-scene-complete]",
+      ))
+        if (getComputedStyle(scene).contentVisibility === "hidden")
+          seen.push("a laid-out scene skipped")
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    window.__stressLook = () => {
+      on = false
+      return seen
+    }
+  })
+  return async (failures) => {
+    await page.waitForTimeout(700)
+    const seen = await page.evaluate(() => window.__stressLook?.() ?? [])
+    if (seen.length)
+      failures.push(
+        `${label}: a pane changed its look while it moved, in ${seen.length} frame(s), e.g. ${seen[0]}`,
+      )
+  }
+}
+
 async function sidebarParks(page, failures, open) {
   const read = () =>
     page.evaluate((selector) => {
@@ -950,6 +1522,101 @@ async function channelRunning(page, name, running, failures) {
       `channel ${name} pointed at ${running ? "stops" : "starts"} shimmering: ${JSON.stringify(pointed)}`,
     )
   await page.mouse.move(600, 400)
+}
+
+/**
+ * The pointer on a row's settings, beside its control, leaves the row its
+ * hover fill: the frame owns hover, so moving onto the action does not drop
+ * it. The fill at rest is read first; the hover fill is the one the control
+ * moves to under the pointer. Each is read once it stops changing. Answers
+ * whether there was a hover fill to compare.
+ */
+async function rowFillBesideItsSettings(page, row, name, failures) {
+  const control = row.locator(":scope > [data-size]")
+  const read = () =>
+    control.evaluate((it) => ({
+      fill: getComputedStyle(it).backgroundColor,
+      hovered: Boolean(
+        it.closest('[data-slot="sidebar-menu-item-row"]')?.matches(":hover"),
+      ),
+      animating: it
+        .getAnimations()
+        .some(
+          (animation) =>
+            ["running", "pending"].includes(animation.playState) &&
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        ),
+    }))
+  const settled = async () => {
+    let last = null
+    return (
+      (await waitFor(async () => {
+        const now = await read()
+        if (now.animating) {
+          last = null
+          return null
+        }
+        const same = last !== null && now.fill === last.fill
+        last = now
+        return same ? now : null
+      }, 5_000)) ??
+      last ??
+      (await read())
+    )
+  }
+  await page.mouse.move(600, 400)
+  const atRest = (await settled()).fill
+  await control.hover({ timeout: 10_000 })
+  // Waits past any transition delay for the fill to leave its rest.
+  if (!(await waitFor(async () => (await read()).fill !== atRest, 2_000))) {
+    // A selected row keeps one fill under the pointer and away from it, so
+    // there is nothing to tell apart.
+    log(
+      `channel ${name} has the same fill at rest and pointed at, so its hover was not compared`,
+    )
+    return false
+  }
+  let onControl = await settled()
+  // WebKit can drop :hover if a concurrent sidebar update shifts layout under
+  // the stationary pointer; re-hover the control once before taking the baseline.
+  if (!onControl.hovered || onControl.fill === atRest) {
+    await control.hover({ timeout: 10_000 })
+    await waitFor(async () => (await read()).fill !== atRest, 2_000)
+    onControl = await settled()
+  }
+  await row.locator("[data-channel-settings-open]").hover({ timeout: 10_000 })
+  const beside = await settled()
+  if (beside.fill !== onControl.fill)
+    failures.push(
+      `channel ${name} pointed at its settings loses the row's hover fill: ${beside.fill}, not ${onControl.fill}`,
+    )
+  return true
+}
+
+/**
+ * With two channels in the sidebar one is not selected, so its hover fill
+ * differs from its rest and can be weighed beside its settings. The columns
+ * layout's check: the tree draws channels as branches without these rows.
+ */
+async function channelRowsKeepHover(page, failures) {
+  const rows = page
+    .locator(`${css.sidebar} ${css.kitRowFrame}`)
+    .filter({ has: page.locator("[data-channel-settings-open]") })
+  const count = await rows.count()
+  if (count < 2) {
+    if (!(await page.locator(`${css.sidebar} [data-row="channel"]`).count()))
+      failures.push(`the sidebar shows ${count} channel rows with settings, not 2`)
+    return
+  }
+  let compared = false
+  for (let index = 0; index < count && !compared; index++) {
+    const row = rows.nth(index)
+    const name = (await row.locator(":scope > [data-size]").textContent())?.trim() ?? ""
+    compared = await rowFillBesideItsSettings(page, row, name, failures)
+  }
+  await page.mouse.move(600, 400)
+  if (!compared)
+    failures.push(`no channel row of ${count} has a hover fill apart from its rest fill`)
 }
 
 /**
@@ -1188,52 +1855,152 @@ function railLayout(page) {
  * stands in the corner beside the toggle, 8px past the toggle's mark with the
  * rail closed and 20px with it open (clear of the pill), moving only
  * between the two. Settled, the toggle (with the rail closed) stands on
- * Agents' icon column. Returns what it found wrong.
+ * Agents' icon column. The first pane's name, in the chat's titlebar, goes
+ * only between where it stood and where it lands, never past either: in the
+ * window's corner it stands still while its pane moves under it, rather than
+ * ride the pane's flight from under the window's controls and back.
+ * Returns what it found wrong.
  */
 function footerThroughToggle(page) {
-  return page.evaluate(async (toggleSelector) => {
-    const words = () =>
-      document.querySelector(".side-rail-studio .desktop-identity-words")
-    const toggle = document.querySelector(toggleSelector)
-    const mark = () => toggle.querySelector("svg").getBoundingClientRect()
-    const middle = (e) => {
-      const at = e.getBoundingClientRect()
-      return at.left + at.width / 2
-    }
-    const failures = []
-    if (!words()) failures.push(`no "nessa Studio" beside the rail's toggle`)
-    const seen = []
-    const started = performance.now()
-    toggle.click()
-    await new Promise((done) => {
-      const frame = () => {
-        if (words()) seen.push(words().getBoundingClientRect().left - mark().right)
-        if (performance.now() - started < 900) requestAnimationFrame(frame)
-        else done()
+  // The engine as Playwright launched it: every context's user agent claims
+  // Chrome on a Mac (`openPage`), so the page cannot tell WebKit by it.
+  const webkit = page.context().browser()?.browserType().name() === "webkit"
+  return page.evaluate(
+    async ([toggleSelector, webkit]) => {
+      const words = () =>
+        document.querySelector(".side-rail-studio .desktop-identity-words")
+      const name = () => document.querySelector(".split-panes-grid .workspace-pane-name")
+      const names = []
+      const toggle = document.querySelector(toggleSelector)
+      const mark = () => toggle.querySelector("svg").getBoundingClientRect()
+      const middle = (e) => {
+        const at = e.getBoundingClientRect()
+        return at.left + at.width / 2
       }
-      requestAnimationFrame(frame)
-    })
-    const off = seen.find((gap) => gap < 7.5 || gap > 20.5)
-    if (off !== undefined)
-      failures.push(
-        `"nessa Studio" stood ${off.toFixed(1)}px past the toggle's mark, not 8-20px`,
-      )
-    const want = toggle.getAttribute("aria-expanded") === "true" ? 20 : 8
-    const last = seen.at(-1)
-    if (last !== undefined && Math.abs(last - want) > 0.5)
-      failures.push(
-        `"nessa Studio" settled ${last.toFixed(1)}px past the toggle's mark, not ${want}px`,
-      )
-    const icon = document.querySelector(".agents-overview-entry svg")
-    if (toggle.getAttribute("aria-expanded") === "false" && icon) {
-      const apart = middle(toggle) - middle(icon)
-      if (Math.abs(apart) > 0.5)
+      const failures = []
+      if (!words()) failures.push(`no "nessa Studio" beside the rail's toggle`)
+      const seen = []
+      // Where the name stood before the toggle: a flight's first frame already
+      // draws the change.
+      const from = name()?.getBoundingClientRect().left
+      const started = performance.now()
+      toggle.click()
+      await new Promise((done) => {
+        const frame = () => {
+          if (words()) seen.push(words().getBoundingClientRect().left - mark().right)
+          if (name()) names.push(name().getBoundingClientRect().left)
+          if (performance.now() - started < 900) requestAnimationFrame(frame)
+          else done()
+        }
+        requestAnimationFrame(frame)
+      })
+      const off = seen.find((gap) => gap < 7.5 || gap > 20.5)
+      if (off !== undefined)
         failures.push(
-          `the closed rail's toggle is ${apart.toFixed(1)}px off Agents' icon`,
+          `"nessa Studio" stood ${off.toFixed(1)}px past the toggle's mark, not 8-20px`,
         )
-    }
-    return failures
-  }, css.sideRailToggle)
+      const want = toggle.getAttribute("aria-expanded") === "true" ? 20 : 8
+      const last = seen.at(-1)
+      if (last !== undefined && Math.abs(last - want) > 0.5)
+        failures.push(
+          `"nessa Studio" settled ${last.toFixed(1)}px past the toggle's mark, not ${want}px`,
+        )
+      if (from === undefined || !name())
+        failures.push("no pane name in the chat's titlebar")
+      const to = names.at(-1)
+      // Chromium holds the name within half a pixel. WebKit leaves a few
+      // (0.7, 1.3 and 2.5px seen in CI, never the same frame twice): the pane,
+      // its counter-scaled bar and the name each move on their own transform,
+      // and WebKit lands their sum a little off. Riding the pane's flight, as
+      // before this check, moves the name 32px or more.
+      const slack = webkit ? 4 : 1
+      const strayed = names.find(
+        (left) => left < Math.min(from, to) - slack || left > Math.max(from, to) + slack,
+      )
+      if (strayed !== undefined)
+        failures.push(
+          `the pane's name went to ${strayed.toFixed(1)}px, outside ${from.toFixed(1)}-${to.toFixed(1)}px, as the rail toggled (every frame: ${names.map((left) => left.toFixed(1)).join(" ")})`,
+        )
+      // Agents' icon is on screen only with the sidebar open.
+      const icon = document.querySelector(
+        '.workspace-window[data-sidebar="open"] .agents-overview-entry svg',
+      )
+      if (toggle.getAttribute("aria-expanded") === "false" && icon) {
+        const apart = middle(toggle) - middle(icon)
+        if (Math.abs(apart) > 0.5)
+          failures.push(
+            `the closed rail's toggle is ${apart.toFixed(1)}px off Agents' icon`,
+          )
+      }
+      return failures
+    },
+    [css.sideRailToggle, webkit],
+  )
+}
+
+/**
+ * With the sidebar and the session list folded, the chat's pane stands alone
+ * in the window's corner and its title stands past the window's controls.
+ * Closing and opening the rail moves the pane under it; the title stays
+ * where it is, every frame (`footerThroughToggle`), and the columns go back
+ * as they were.
+ */
+async function titleWithThePanesAlone(page, failures) {
+  const columns = () =>
+    page.evaluate((workspace) => {
+      const at = document.querySelector(workspace)
+      return { sidebar: at?.dataset.sidebar, list: at?.dataset.list }
+    }, css.workspace)
+  const before = await columns()
+  if (before.sidebar === "open") await page.keyboard.press(keys.toggleSidebar)
+  if (before.list === "open") await page.keyboard.press(keys.toggleSessionList)
+  const alone = await waitFor(
+    () =>
+      page.evaluate(
+        (workspace) =>
+          document.querySelector(workspace)?.hasAttribute("data-panes-alone"),
+        css.workspace,
+      ),
+    5_000,
+  )
+  if (!alone) {
+    failures.push(
+      `folding the side columns left the panes not alone: ${JSON.stringify(await columns())}`,
+    )
+    return
+  }
+  // Let the folds land before the rail moves the pane again.
+  await page.waitForTimeout(900)
+  const name = (left) => `${left?.toFixed(1)}px`
+  const where = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector(".split-panes-grid .workspace-pane-name")
+          ?.getBoundingClientRect().left,
+    )
+  const start = await where()
+  for (const open of [false, true]) {
+    failures.push(
+      ...(await footerThroughToggle(page)).map((failure) => `panes alone: ${failure}`),
+    )
+    const now = await where()
+    if (start === undefined || now === undefined || Math.abs(now - start) > 0.5)
+      failures.push(
+        `with the panes alone and the rail ${open ? "open" : "closed"}, the chat's title stands at ${name(now)}, not ${name(start)}`,
+      )
+  }
+  if (before.sidebar === "open") await page.keyboard.press(keys.toggleSidebar)
+  if (before.list === "open") await page.keyboard.press(keys.toggleSessionList)
+  if (
+    !(await waitFor(async () => {
+      const now = await columns()
+      return now.sidebar === before.sidebar && now.list === before.list
+    }, 5_000))
+  )
+    failures.push(
+      `the side columns did not open back: ${JSON.stringify(await columns())}`,
+    )
 }
 
 /** The row of the conversation `conversationId` in the window's list. */
@@ -1475,6 +2242,275 @@ function carried(view, seen, text) {
  * behind a failure is followed to the turn that carries it on. `seen` are the
  * turns from before the send, left out of what a failure lists.
  */
+/**
+ * Whether the gateway was built with terminals; a failure naming how to
+ * build it when not (`scripts/terminal/ghostty.sh`).
+ */
+/**
+ * ⌘\ offers terminals: the open one by its name, under the terminal glyph,
+ * chats under their agent's tile, and a new terminal, which opens beside.
+ * The new one is ended from its own pane, leaving `opened`'s in front.
+ */
+async function opensBeside(run, opened, name, listed, failures) {
+  const page = run.page
+  await page
+    .locator(`.workspace-terminal-pane${css.focusedPane} .workspace-pane-title`)
+    .click()
+  const panes = await page.locator(css.pane).count()
+  await page.keyboard.press(keys.openBeside)
+  const dialog = page.getByRole("dialog", { name: "Open beside" })
+  if (
+    !(await dialog.waitFor({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("⌘\\ beside a terminal opened no Open beside picker")
+    return
+  }
+  const terminalRow = dialog.getByRole("option", { name: new RegExp(`^${name}`) })
+  if (!(await terminalRow.count()))
+    failures.push(`the Open beside picker does not offer the terminal "${name}"`)
+  else if (!(await terminalRow.locator("svg").count()))
+    failures.push("the Open beside picker's terminal row has no icon")
+  if (!(await dialog.locator('[role="option"] .workspace-agent-tile').count()))
+    failures.push("the Open beside picker shows no agent tile on its chats")
+  const fresh = dialog.getByRole("option", { name: /^New terminal in #/ })
+  if (!(await fresh.count())) {
+    failures.push("the Open beside picker offers no New terminal")
+    await page.keyboard.press(keys.escape)
+    return
+  }
+  await fresh.click()
+  const made = await waitFor(async () => {
+    const now = await run.client.terminals.list()
+    return now.find(
+      (each) =>
+        each.kind === "shell" &&
+        each.terminalId !== opened.terminalId &&
+        !listed.some((old) => old.terminalId === each.terminalId),
+    )
+  }, 10_000)
+  if (!made) {
+    failures.push("New terminal in the Open beside picker opened no terminal")
+    return
+  }
+  if (
+    !(await waitFor(
+      async () => (await page.locator(css.pane).count()) === panes + 1,
+      5_000,
+    ))
+  )
+    failures.push("New terminal in the Open beside picker did not open a pane beside")
+  const beside = page.locator(`.workspace-terminal-pane${css.focusedPane}`)
+  if ((await beside.locator(".workspace-pane-title").innerText()) === name)
+    failures.push("the new terminal did not take the focus beside")
+  await beside.getByRole("button", { name: "End Terminal" }).click()
+  if (
+    !(await waitFor(async () => (await page.locator(css.pane).count()) === panes, 5_000))
+  )
+    failures.push("ending the terminal opened beside left its pane")
+}
+
+/**
+ * A watched Run that ended stays open, its box no taller than what it
+ * printed; the bar's chevron folds the output away and brings it back.
+ */
+async function foldsItsOutput(block, failures, shot) {
+  const output = block.locator("[data-run-output]")
+  const fold = block.locator("[data-run-fold]")
+  if (!(await output.count())) {
+    failures.push("a Run that ended while watched folded its output away")
+    return
+  }
+  const fitted = await waitFor(async () => {
+    const [box, grid] = await Promise.all([
+      output.boundingBox(),
+      output.locator('[data-slot="terminal-grid"]').boundingBox(),
+    ])
+    return box && grid && box.height < grid.height
+  }, 5_000)
+  if (!fitted) failures.push("an ended Run's box keeps the blank rows under its output")
+  await shot?.("open")
+  await fold.click()
+  if (
+    !(await waitFor(async () => (await output.count()) === 0, 3_000)) ||
+    (await fold.getAttribute("aria-expanded")) !== "false"
+  )
+    failures.push("the Run bar's chevron did not fold the output away")
+  await shot?.("folded")
+  await fold.click()
+  if (!(await waitFor(async () => (await output.count()) === 1, 3_000)))
+    failures.push("the Run bar's chevron did not bring the output back")
+}
+
+async function terminalsBuilt(run, failures) {
+  try {
+    await run.client.terminals.list()
+    return true
+  } catch (error) {
+    failures.push(
+      `the gateway has no terminals (${error.code ?? error.message}; it logged ${JSON.stringify(terminalLog(run))}): build it with eval "$(scripts/terminal/ghostty.sh)" && cargo build -p nessa-server --features nessa-server/terminals`,
+    )
+    return false
+  }
+}
+
+/** What the gateway logged about terminals, last few lines: why one is unavailable. */
+function terminalLog(run) {
+  return run.stack.gateway
+    .log()
+    .split("\n")
+    .filter((line) => /terminal|pty/i.test(line))
+    .slice(-4)
+}
+
+/**
+ * Whether the terminal in `grid` reflows to its pane: with the window made
+ * narrower, the grid draws at full size (no scale) and holds fewer columns,
+ * which only a resize of the terminal itself gives. A pane that never took
+ * the terminal's size scales it down instead.
+ */
+async function reflowsToItsPane(page, grid, failures) {
+  const look = () =>
+    grid.evaluate((element) => ({
+      width: element.getBoundingClientRect().width,
+      scaled: getComputedStyle(element).transform !== "none",
+    }))
+  const settled = await waitFor(
+    async () => (await look()).width > 0 && !(await look()).scaled,
+    5_000,
+  )
+  if (!settled) {
+    failures.push("the terminal opened scaled down: its pane never took its size")
+    return
+  }
+  const before = await look()
+  const size = page.viewportSize()
+  if (!size) return
+  await page.setViewportSize({ width: size.width - 320, height: size.height })
+  try {
+    const reflowed = await waitFor(async () => {
+      const now = await look()
+      return !now.scaled && now.width < before.width - 100 ? now : null
+    }, 5_000)
+    if (!reflowed)
+      failures.push(
+        `a narrower window did not reflow the terminal (${JSON.stringify({ before, after: await look() })})`,
+      )
+  } finally {
+    await page.setViewportSize(size)
+  }
+}
+
+/**
+ * Opens a second shell with ⌘J (it takes the focused pane), then clicks the
+ * first terminal's row: the pane shows the first terminal again, `word` and
+ * all, with no click inside it. The second shell is ended through the
+ * gateway after. Whether the pane came back.
+ */
+async function switchesBack(run, grid, row, listed, opened, word) {
+  const page = run.page
+  await page.keyboard.press(keys.newTerminal)
+  const second = await waitFor(async () => {
+    const now = await run.client.terminals.list()
+    return now.find(
+      (each) =>
+        each.kind === "shell" &&
+        each.terminalId !== opened.terminalId &&
+        !listed.some((old) => old.terminalId === each.terminalId),
+    )
+  }, 10_000)
+  const away = await waitFor(
+    async () => !(await gridRows(grid)).some((each) => each.trim() === word),
+    10_000,
+  )
+  await row.click()
+  const back = await waitFor(
+    async () => (await gridRows(grid)).some((each) => each.trim() === word),
+    10_000,
+  )
+  if (second) await run.client.terminals.close(second.terminalId).catch(() => {})
+  return Boolean(second && away && back)
+}
+
+/** Opens Settings › Terminal, where a person turns resume on and names programs. */
+async function openTerminalSettings(page) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page
+    .locator(css.settingsCategory, { hasText: "Terminal" })
+    .click({ timeout: 10_000 })
+  await page
+    .locator(selectorFor.settingRow("terminal-resume"))
+    .waitFor({ timeout: 10_000 })
+}
+
+/** Back to the workspace from Settings. */
+async function leaveTerminalSettings(page) {
+  if (!(await page.$(css.settings))) return
+  await page.getByRole("button", { name: names.leaveSettings }).first().click()
+  await page.waitForSelector(css.settings, { state: "detached", timeout: 10_000 })
+}
+
+/**
+ * Opens a terminal with ⌘J and types `command` into it, as a person does;
+ * the gateway's entry for it once `shown` is on its screen, else undefined.
+ */
+async function runInNewTerminal(run, command, shown) {
+  const page = run.page
+  const listed = await run.client.terminals.list()
+  await page.keyboard.press(keys.newTerminal)
+  const grid = page.locator(
+    `.workspace-terminal-pane${css.focusedPane} [data-slot="terminal-grid"]`,
+  )
+  if (
+    !(await grid.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    ))
+  )
+    return undefined
+  const opened = await waitFor(async () => {
+    const now = await run.client.terminals.list()
+    return now.find(
+      (each) =>
+        each.kind === "shell" &&
+        !listed.some((old) => old.terminalId === each.terminalId),
+    )
+  }, 10_000)
+  if (!opened) return undefined
+  await grid.click()
+  await page.keyboard.type(command)
+  await page.keyboard.press(keys.enter)
+  const ran = await waitFor(
+    async () => (await gridRows(grid)).some((row) => row.trim() === shown),
+    15_000,
+  )
+  return ran ? opened : undefined
+}
+
+/** A terminal grid's rows as text, top to bottom. */
+async function gridRows(grid) {
+  return grid
+    .locator('[data-slot="terminal-row"]')
+    .evaluateAll((rows) => rows.map((row) => row.textContent ?? ""))
+    .catch(() => [])
+}
+
+/** Shows the main conversation in the focused pane again, after a step put a terminal there. */
+async function showMainAgain(run, failures) {
+  const row = run.page.locator(selectorFor.sessionListRowFor(run.main.id))
+  await row.click({ timeout: 10_000 }).catch(() => {})
+  const shown = await dock(run.page)
+    .locator("textarea")
+    .waitFor({ timeout: 10_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!shown) failures.push("the main conversation did not show again after the terminal")
+}
+
 async function settled(run, conversationId, seen, text, status, failures, seconds = 60) {
   const end = Date.now() + seconds * 1000
   let view
@@ -1670,6 +2706,120 @@ async function pickAccess(page, mode) {
   if (!restored) throw new Error("the access menu did not restore focus to its control")
 }
 
+/**
+ * The session's own permission mode a scenario turn says it ran at
+ * (`SAYS.ranAt`), fixed when the turn began; undefined when it said none.
+ */
+function ranAt(turn) {
+  const said = (turn?.parts ?? [])
+    .filter((part) => part.kind === "text")
+    .map((part) => part.text)
+    .join("")
+  const at = said.lastIndexOf(SAYS.ranAt)
+  return at < 0 ? undefined : said.slice(at + SAYS.ranAt.length).trim()
+}
+
+/**
+ * The red card's whole round, once the chat's agent offers {@link ACCESS}:
+ * the agent asks, the card says Nessa's words, Approve raises the access and
+ * only then answers, and the card lists what was allowed.
+ */
+async function approveAccess(run, step, conversationId, named, failures) {
+  const title = await titleOf(run, conversationId)
+  await openStressConversation(run.page, conversationId, title)
+  const asking = prompt(run, STRESS.requestAccess, step)
+  await run.client.conversation.submit(
+    run.client.conversation.prepare(conversationId, asking),
+  )
+  const { view: asked, turn: askingTurn } = await settled(
+    run,
+    conversationId,
+    new Set(named?.messages.map((each) => each.executionId) ?? []),
+    asking,
+    "completed",
+    failures,
+  )
+  if (failures.length) return
+  const rowAsk = async () => {
+    const { conversations } = await run.client.conversation.list({})
+    return conversations.find((each) => each.conversationId === conversationId)?.ask
+  }
+  const ask = await waitFor(rowAsk, 15_000)
+  if (!ask?.access) {
+    failures.push(`the list row carries ${JSON.stringify(ask)}, not an access request`)
+    return
+  }
+  if (
+    ask.access.mode !== ACCESS.access ||
+    ask.access.grants.length !== 3 ||
+    ask.question !== "Allow auto approval in this chat?" ||
+    ask.choices.map((each) => each.label).join("|") !== `${STRESS.approved}|Not now` ||
+    ask.recommended !== 1 ||
+    ask.reason !== ACCESS.reason
+  )
+    failures.push(`the row's access request is ${JSON.stringify(ask)}`)
+  const card = run.page.locator(`[data-access-request="${ACCESS.access}"]`)
+  if (
+    !(await card
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false))
+  ) {
+    failures.push("the chat does not draw the red access card")
+    return
+  }
+  if (!(await card.getByText(ask.question).count()))
+    failures.push("the access card does not say Nessa's question")
+  if (!(await card.getByText(ACCESS.reason).count()))
+    failures.push("the access card does not say the agent's reason")
+  if (await card.locator("[data-slot=access-request-grants]").count())
+    failures.push("the access card lists what is allowed before it is approved")
+  if ((await run.client.conversation.read(conversationId)).approvalMode !== "ask")
+    failures.push("asking for access changed the chat's access")
+  await card.getByRole("button", { name: STRESS.approved, exact: true }).click()
+  if (!(await accessIs(run, conversationId, ACCESS.access)))
+    failures.push("Approve did not raise the chat to the access asked for")
+  const { turn: answered } = await settled(
+    run,
+    conversationId,
+    new Set(asked?.messages.map((each) => each.executionId) ?? []),
+    STRESS.approved,
+    "completed",
+    failures,
+  )
+  // The agent's session says the permission mode each turn began at: the
+  // Approve turn must begin at the raised one, not the Ask the asking turn
+  // ran at. That is fixed when the answer went, whenever it is read.
+  const before = ranAt(askingTurn)
+  const after = ranAt(answered)
+  if (!before || !after)
+    failures.push(
+      `the scenario did not say the mode its turns ran at (${before}, ${after})`,
+    )
+  else if (after === before)
+    failures.push(
+      `the Approve turn ran at ${after}, the mode the chat asked at: the answer went before the access changed`,
+    )
+  await expectShown(run.page, `${SAYS.approvedAccess}${STRESS.approved}`, failures)
+  const listed = card.locator("[data-slot=access-request-grants] li")
+  const lines = await waitFor(async () => {
+    const shown = await listed.allTextContents()
+    return shown.length === 3 ? shown : null
+  }, 15_000)
+  if (!lines || lines.join("|") !== ask.access.grants.join("|"))
+    failures.push(
+      `the approved card lists ${JSON.stringify(lines)}, not ${JSON.stringify(ask.access.grants)}; it says ${JSON.stringify(await card.textContent().catch(() => null))}`,
+    )
+  if (await card.getByRole("button").count())
+    failures.push("the approved card still offers a choice")
+  if (
+    await waitFor(async () => (await rowAsk()) === undefined, 15_000).then(
+      (cleared) => !cleared,
+    )
+  )
+    failures.push("the list row still carries the approved access request")
+}
+
 /** Waits for the gateway to say the conversation runs at `mode`. */
 const accessIs = (run, conversationId, mode, ms = 20_000) =>
   waitFor(async () => {
@@ -1735,6 +2885,26 @@ async function startedBeside(run, client, step, n, failures) {
     "completed",
     failures,
   )
+}
+
+/**
+ * Every turn-origin audit record the gateway has written
+ * (`turn_origin_audit.rs`): one per attempt at a send.
+ */
+function turnOrigins(run) {
+  const audit = join(
+    run.stack.gateway.directory,
+    "ci",
+    "instances",
+    INSTANCE,
+    "conversations",
+    "audit",
+    "turn-origins",
+  )
+  if (!existsSync(audit)) return []
+  return readdirSync(audit)
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => JSON.parse(readFileSync(join(audit, name), "utf8")))
 }
 
 /**
@@ -1818,27 +2988,576 @@ function otherAgent(agent) {
   return agent === "claude" ? "codex" : "claude"
 }
 
-/** Picks `model` in a composer's picker: its provider's tab, then the model. */
-async function pickModel(page, picker, model) {
-  await picker.click()
+/**
+ * Puts the window back in Advanced with no picks, however the `appMode`
+ * step ended, so the steps after it find the model chip in the row: closes
+ * any menu or picker left open, leaves Settings, and announces the stored
+ * settings as another window would.
+ */
+async function restoreAdvanced(page, failures) {
+  // Escape only while something is open: in the workspace it means something
+  // else. The picker's first Escape may only clear its search.
+  const open = () => page.locator(`${css.modelPicker}, [role="menu"]`).count()
+  for (let presses = 0; presses < 4 && (await open()); presses++) {
+    await page.keyboard.press(keys.escape).catch(() => {})
+    await waitFor(async () => (await open()) === 0, 1_000)
+  }
+  await leaveTerminalSettings(page).catch(() => {})
   await page
-    .locator(css.modelProviderTab)
-    .filter({ hasText: providerName(model.provider) })
-    .first()
-    .click()
-  await page
-    .locator(css.modelOption)
-    .filter({ hasText: model.displayName })
-    .first()
-    .click()
+    .evaluate((key) => {
+      localStorage.setItem(key, JSON.stringify({ mode: "advanced", picks: {} }))
+      window.dispatchEvent(new StorageEvent("storage", { key }))
+    }, storage.appMode)
+    .catch(() => {})
+  const back = await waitFor(
+    async () =>
+      (await page.locator(css.modelPicker).count()) === 0 &&
+      (await dock(page).locator(`${css.modelChip}:visible`).count()) === 1,
+    5_000,
+  )
+  if (!back) failures.push("after the appMode step the model chip is not back in the row")
 }
 
-/** A catalog provider's tab in the picker, as the window names it (`composer-options.ts`). */
-function providerName(provider) {
-  return (
-    { anthropic: "Anthropic", openai: "OpenAI", opencode: "OpenCode" }[provider] ??
-    provider
+/** Opens Settings › Advanced, which opens on its Mode tab. */
+async function openModeSettings(page) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.advanced }).click()
+  await page.locator(css.settingsTab, { hasText: "Mode" }).click()
+  await page.locator(selectorFor.settingRow("advanced-mode")).waitFor({ timeout: 10_000 })
+}
+
+async function appModeStep(run, step, failures) {
+  const page = run.page
+  const modeSwitch = page.locator(
+    `${selectorFor.settingRow("advanced-mode")} [role="switch"]`,
   )
+  const simplifiedFeature = page.locator(
+    `${selectorFor.appFeature("simplified-composer")} [role="switch"]`,
+  )
+  const terminalFeature = page.locator(
+    `${selectorFor.appFeature("terminal-settings")} [role="switch"]`,
+  )
+  const terminalListed = () =>
+    page.locator(css.settingsCategory, { hasText: /^Terminal$/ }).count()
+  const stored = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? "null"),
+      storage.appMode,
+    )
+  const storedIs = async (expected, when) => {
+    const same = await waitFor(
+      async () => JSON.stringify(await stored()) === JSON.stringify(expected),
+      5_000,
+    )
+    if (!same)
+      failures.push(
+        `${when}, the window keeps ${JSON.stringify(await stored())}, not ${JSON.stringify(expected)}`,
+      )
+  }
+  const chipShown = () => dock(page).locator(`${css.modelChip}:visible`).count()
+  const more = () => dock(page).locator(css.composerMore)
+  const shieldShown = () =>
+    dock(page).locator(`${composerControls.access}:visible`).count()
+  // The model and access are in the row (`true`) or folded under + (`false`).
+  const rowShows = async (inRow, when) => {
+    const settled = await waitFor(
+      async () =>
+        (await chipShown()) === (inRow ? 1 : 0) &&
+        (await more().count()) === (inRow ? 0 : 1) &&
+        (await shieldShown()) === (inRow ? 1 : 0) &&
+        (await dock(page).locator(`${css.composerFast}:visible`).count()) ===
+          (inRow ? 1 : 0),
+      5_000,
+    )
+    if (!settled)
+      failures.push(
+        `${when}, the composer shows ${await chipShown()} model chip(s), ${await shieldShown()} shield(s) and ${await more().count()} +, not the model and access ${inRow ? "in its row" : "under +"}`,
+      )
+  }
+  const shoot = (label) =>
+    run.evidence
+      ? page
+          .screenshot({ path: join(run.evidence, `app-mode-${run.engine}-${label}.png`) })
+          .catch(() => {})
+      : Promise.resolve()
+
+  // The run's window starts in Advanced (`lib/browser.mjs`).
+  await openModeSettings(page)
+  if ((await modeSwitch.getAttribute("aria-checked")) !== "true")
+    failures.push("Advanced › Mode does not show the run's window in Advanced mode")
+  if ((await terminalListed()) !== 1)
+    failures.push("Advanced does not list Terminal in Settings")
+  await modeSwitch.click()
+  if (!(await waitFor(async () => (await simplifiedFeature.count()) === 0, 5_000)))
+    failures.push("Simple still lists the features to choose")
+  if (!(await waitFor(async () => (await terminalListed()) === 0, 5_000)))
+    failures.push("Simple still lists Terminal in Settings")
+  await storedIs({ mode: "simple", picks: {} }, "turned to Simple")
+  await shoot("settings-simple")
+  await leaveTerminalSettings(page)
+  await rowShows(false, "in Simple")
+  await shoot("composer-simple")
+
+  // Under +, the same picker: the model picked there runs the next message.
+  const before = await readWithReviews(run.client, run.main.id)
+  const current = catalog.models.find((model) => model.modelId === before.runtime?.model)
+  const target =
+    current &&
+    catalog.models.find(
+      (model) => model.provider === current.provider && model.modelId !== current.modelId,
+    )
+  if (!target)
+    throw new CannotRun("no second catalog model in this conversation's provider")
+  // A model change from the switch to Ask before this step can still be
+  // settling; Model is disabled only while it is in flight.
+  await more().click()
+  const modelItem = page.getByRole("menuitem", { name: /^Model/ })
+  if (
+    !(await modelItem.waitFor({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("Simple's + offers no Model")
+    return
+  }
+  const items = await page.getByRole("menuitem").allTextContents()
+  if (
+    !items[0]?.startsWith("Attach files") ||
+    !items[1]?.startsWith("Model") ||
+    !items[2]?.startsWith("Access")
+  )
+    failures.push(
+      `Simple's + offers ${JSON.stringify(items)}, not Attach files, Model and Access`,
+    )
+  await shoot("more-menu")
+  // Access, a submenu of +, checks what the conversation runs at: this step
+  // runs from Ask (`stress-plan.mjs`).
+  const accessItem = page.getByRole("menuitem", { name: /^Access/ })
+  await accessItem.hover()
+  await accessItem.press("ArrowRight").catch(() => {})
+  const askItem = page.getByRole(...composerControls.accessItem.ask)
+  const checked = await askItem.waitFor({ timeout: 5_000 }).then(
+    () => askItem.getAttribute("aria-checked"),
+    () => null,
+  )
+  if (checked !== "true")
+    failures.push(
+      `Access under + does not check Ask for approval (aria-checked ${checked}), the conversation's access`,
+    )
+  await shoot("more-access")
+  // Back to +'s own items, with the submenu closed.
+  await page.keyboard.press("ArrowLeft").catch(() => {})
+  const enabled = await waitFor(
+    async () => (await modelItem.getAttribute("aria-disabled")) !== "true",
+    10_000,
+  )
+  if (!enabled) {
+    failures.push("Model under + stayed disabled: a model change never settled")
+    return
+  }
+  await modelItem.click()
+  if (
+    !(await page
+      .locator(css.modelPicker)
+      .waitFor({ timeout: 5_000 })
+      .then(
+        () => true,
+        () => false,
+      ))
+  ) {
+    failures.push("Model under + did not open the model picker")
+    return
+  }
+  await page.locator(css.modelSearch).fill(target.displayName)
+  await page
+    .locator(css.modelOption)
+    .filter({
+      has: page
+        .locator(css.modelOptionLabel)
+        .getByText(target.displayName, { exact: true }),
+    })
+    .locator(css.modelOptionLabel)
+    .click()
+  // Staged until the next send; put back if the step ends before it.
+  run.appModeStaged = current
+  if (
+    !(await waitFor(
+      async () => (await page.locator(css.modelPicker).count()) === 0,
+      5_000,
+    ))
+  )
+    failures.push("picking a model under + left the picker open")
+  if (
+    !(await waitFor(
+      () =>
+        page.evaluate(
+          (more) => document.activeElement?.matches(more) === true,
+          css.composerMore,
+        ),
+      5_000,
+    ))
+  )
+    failures.push("closing the picker opened from + did not hand focus back to +")
+  const text = prompt(run, STRESS.model, step)
+  const seen = await send(run, run.main.id, text, failures)
+  run.appModeStaged = undefined
+  const confirmed = await waitFor(async () => {
+    const view = await readWithReviews(run.client, run.main.id)
+    return view.runtime?.model === target.modelId && !view.modelChange ? view : null
+  }, 15_000)
+  if (!confirmed)
+    failures.push(`a model picked under + did not run on ${target.displayName}`)
+  await settled(run, run.main.id, seen, text, "completed", failures)
+  await expectShown(page, `${SAYS.model}${target.modelId}`, failures)
+  await composerSaysNothing(page, "in Simple", failures)
+
+  // Advanced again: the features are listed, and Simplified composer folds the row.
+  await openModeSettings(page)
+  await modeSwitch.click()
+  if (
+    !(await simplifiedFeature.waitFor({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("Advanced mode lists no Simplified composer")
+    return
+  }
+  if ((await simplifiedFeature.getAttribute("aria-checked")) !== "false")
+    failures.push("Advanced simplifies the composer before anyone turned it on")
+  if ((await terminalFeature.getAttribute("aria-checked")) !== "true")
+    failures.push("Advanced does not show Terminal settings until turned off")
+  if (!(await waitFor(async () => (await terminalListed()) === 1, 5_000)))
+    failures.push("Advanced again does not list Terminal in Settings")
+  await simplifiedFeature.click()
+  await storedIs(
+    { mode: "advanced", picks: { "simplified-composer": true } },
+    "with the composer simplified",
+  )
+  await shoot("settings-advanced-picked")
+  await leaveTerminalSettings(page)
+  await rowShows(false, "in Advanced with the composer simplified")
+  await openModeSettings(page)
+  await simplifiedFeature.click()
+  await storedIs({ mode: "advanced", picks: {} }, "with the composer whole again")
+  await leaveTerminalSettings(page)
+  await rowShows(true, "back in Advanced")
+  if (run.evidence)
+    writeFileSync(
+      join(run.evidence, `app-mode-${run.engine ?? "window"}-${step.index}.json`),
+      JSON.stringify(
+        {
+          before: current.modelId,
+          after: target.modelId,
+          menu: items,
+          confirmed: confirmed?.runtime,
+        },
+        null,
+        2,
+      ),
+    )
+}
+
+/** The `picker` step's work, with the stars cleared around it by the step. */
+async function pickerStep(run, step, failures) {
+  const page = run.page
+  const chip = dock(page).locator(css.modelChip)
+  if (!(await waitFor(async () => !(await chip.isDisabled()), 10_000))) {
+    failures.push("the established conversation's model chip is disabled")
+    return
+  }
+  const before = await readWithReviews(run.client, run.main.id)
+  const current = catalog.models.find((model) => model.modelId === before.runtime?.model)
+  const bars = (model) =>
+    (model.reasoning?.effortLevels ?? []).filter((level) => level !== "none")
+  const target =
+    current &&
+    catalog.models.find(
+      (model) =>
+        model.provider === current.provider &&
+        model.modelId !== current.modelId &&
+        bars(model).length >= 2,
+    )
+  if (!target)
+    throw new CannotRun(
+      "no second catalog model with levels in this conversation's provider",
+    )
+  // The chat goes to Auto where its model offers it. A target not offered at
+  // Auto on this platform (only Ask is verified for every model) takes the
+  // chat to Ask in the same change, and the shield says so; one offered at
+  // Auto keeps it.
+  const { agents } = await run.client.agents.list()
+  const offered = (modelId) =>
+    agents
+      .flatMap((agent) => agent.models)
+      .find((model) => model.modelId === modelId)
+      ?.approvalModes?.map((choice) => choice.id) ?? ["ask"]
+  const startMode = offered(current.modelId).includes("auto") ? "auto" : "ask"
+  if (before.approvalMode !== startMode) {
+    await pickAccess(page, startMode)
+    if (!(await accessIs(run, run.main.id, startMode))) {
+      failures.push(`the chat did not come to ${startMode} before the model change`)
+      return
+    }
+  }
+  const endMode = offered(target.modelId).includes(startMode) ? startMode : "ask"
+  const row = () =>
+    page.locator(css.modelOption).filter({
+      has: page
+        .locator(css.modelOptionLabel)
+        .getByText(target.displayName, { exact: true }),
+    })
+  const opened = () => page.locator(css.modelPicker).waitFor({ timeout: 5_000 })
+  const closed = () =>
+    page
+      .locator(css.modelPicker)
+      .waitFor({ state: "detached", timeout: 5_000 })
+      .then(() => true)
+      .catch(() => false)
+  const star = async () => {
+    const button = row().locator(css.modelStar)
+    await row().hover()
+    await button.click()
+    if ((await button.getAttribute("aria-pressed")) !== "true")
+      failures.push(`${target.displayName}'s star is not on once pressed`)
+  }
+
+  // A star, then the picker opens on Starred with the model listed once.
+  await chip.click()
+  await opened()
+  await page.locator(css.modelSearch).fill(target.displayName)
+  await star()
+  await page.locator(css.modelSearch).fill("")
+  await page.keyboard.press(keys.escape)
+  if (!(await closed())) failures.push("Escape did not close the model picker")
+  await chip.click()
+  await opened()
+  const onStarred = await page
+    .locator(`${css.modelRail}[data-filter="starred"]`)
+    .getAttribute("aria-current")
+  if (onStarred !== "true")
+    failures.push("with a star, the picker did not open on Starred")
+  if ((await row().count()) !== 1)
+    failures.push(`Starred does not list ${target.displayName} once`)
+  if (run.evidence)
+    await page
+      .locator(css.modelPicker)
+      .screenshot({ path: join(run.evidence, `picker-${run.engine}-starred.png`) })
+      .catch(() => {})
+
+  if ((await row().getAttribute("aria-disabled")) === "true")
+    throw new CannotRun(`${target.displayName} cannot be chosen in this conversation`)
+  // A sideways swipe over the row moves its level one step, and the picker
+  // stays open. Fingers moving right (a negative deltaX) light one bar more.
+  const lit = () => row().locator(`${css.modelBar}[data-lit]`).count()
+  const total = await row().locator(css.modelBar).count()
+  const litBefore = await lit()
+  const up = litBefore < total
+  await row().hover()
+  // What the page received, for the failure message: each wheel's sideways
+  // distance, unit, and time.
+  await page.evaluate(() => {
+    const seen = []
+    window.__pickerWheels = seen
+    window.addEventListener(
+      "wheel",
+      (event) =>
+        seen.push([
+          event.deltaX,
+          event.deltaY,
+          event.deltaMode,
+          Math.round(event.timeStamp),
+        ]),
+      { capture: true, passive: true },
+    )
+  })
+  // A swipe is a run of small moves less than 160 ms apart (the kit's
+  // gesture gap); a pause longer than that starts a new swipe. Checking the
+  // bars between moves takes longer than that, so one probe move learns how
+  // far a move reaches in this engine, and after a pause that ends it, one
+  // burst carries just past one step (44 px).
+  const sign = up ? -1 : 1
+  await page.mouse.wheel(sign * 16, 0)
+  const reach = Math.abs(
+    await page.evaluate(() => window.__pickerWheels.at(-1)?.[0] ?? 0),
+  )
+  await page.waitForTimeout(400)
+  const moves = reach > 0 ? Math.floor(44 / reach) + 1 : 0
+  await Promise.all(Array.from({ length: moves }, () => page.mouse.wheel(sign * 16, 0)))
+  const litAfter = litBefore + (up ? 1 : -1)
+  if (!(await waitFor(async () => (await lit()) === litAfter, 5_000)))
+    failures.push(
+      `a sideways swipe left ${await lit()} of ${target.displayName}'s bars lit, not ${litAfter} (wheels seen [dx, dy, mode, ms]: ${await page.evaluate(() => JSON.stringify(window.__pickerWheels))})`,
+    )
+  if ((await page.locator(css.modelPicker).count()) === 0)
+    failures.push("a sideways swipe closed the model picker")
+
+  // One press of a bar: that model at that level, and the picker stays open
+  // so another level can be tried. A second bar moves the level again; the
+  // model's name then closes the picker and keeps the level last pressed.
+  const barLevel = async (bar) =>
+    (await bar.getAttribute("aria-label"))?.split(", ").at(-1)
+  const chipSays = (level) => `Change model, currently ${target.displayName}, ${level}`
+  const chipBecomes = (label) =>
+    waitFor(async () => (await chip.getAttribute("aria-label")) === label, 5_000)
+  const tried = row().locator(css.modelBar).last()
+  const triedLevel = await barLevel(tried)
+  await tried.click()
+  if (!(await chipBecomes(chipSays(triedLevel))))
+    failures.push(
+      `a bar at ${triedLevel} left the chip "${await chip.getAttribute("aria-label")}"`,
+    )
+  if ((await page.locator(css.modelPicker).count()) === 0)
+    failures.push("a bar closed the model picker")
+  if ((await row().getAttribute("aria-selected")) !== "true")
+    failures.push(`after a bar, ${target.displayName}'s row is not the one chosen`)
+  // The first bar, a level below the last (every model here has two or
+  // more), so this check cannot pass on the first press alone. With every
+  // bar lit it is a plain level, not the toggle that turns thinking off.
+  const bar = row().locator(css.modelBar).first()
+  const level = await barLevel(bar)
+  await bar.click()
+  const named = chipSays(level)
+  if (!(await chipBecomes(named)))
+    failures.push(
+      `a second bar left the chip "${await chip.getAttribute("aria-label")}", not "${named}"`,
+    )
+  if ((await page.locator(css.modelPicker).count()) === 0)
+    failures.push("a second bar closed the model picker")
+  if (run.evidence)
+    await page
+      .locator(css.modelPicker)
+      .screenshot({ path: join(run.evidence, `picker-${run.engine}-bar-kept-open.png`) })
+      .catch(() => {})
+  await row().locator(css.modelOptionLabel).click()
+  if (!(await closed())) failures.push("the model's name left the model picker open")
+  if (!(await chipBecomes(named)))
+    failures.push(
+      `the model's name left the chip "${await chip.getAttribute("aria-label")}", not "${named}"`,
+    )
+  const fast = dock(page).locator(css.composerFast)
+  if ((await fast.isDisabled()) === target.fastMode)
+    failures.push(
+      `Fast is${target.fastMode ? " not" : ""} offered for ${target.displayName}`,
+    )
+
+  // The next message runs on it, and the chip still names that level.
+  const text = prompt(run, STRESS.model, step)
+  const seen = await send(run, run.main.id, text, failures)
+  const confirmed = await waitFor(async () => {
+    const view = await readWithReviews(run.client, run.main.id)
+    return view.runtime?.model === target.modelId && !view.modelChange ? view : null
+  }, 15_000)
+  if (!confirmed) failures.push(`sending did not run on ${target.displayName}`)
+  await settled(run, run.main.id, seen, text, "completed", failures)
+  await expectShown(page, `${SAYS.model}${target.modelId}`, failures)
+  const access = (await readWithReviews(run.client, run.main.id)).approvalMode
+  if (access !== endMode)
+    failures.push(
+      `after the change to ${target.displayName} the chat runs at ${access}, not ${endMode}`,
+    )
+  const stepped =
+    endMode !== startMode
+      ? `Access is now Ask for approval. This model doesn’t offer ${startMode === "auto" ? "Auto approval" : "Full access"} here.`
+      : undefined
+  // The shield says it, as its tooltip; the composer has no line for it.
+  const noticeText = () =>
+    dock(page)
+      .locator(composerControls.access)
+      .getAttribute("data-tooltip")
+      .then((text) => text ?? "")
+      .catch(() => "")
+  if (stepped && !(await waitFor(async () => (await noticeText()) === stepped, 10_000)))
+    failures.push(`the shield did not say the chat moved to Ask: "${await noticeText()}"`)
+  if (!stepped && (await noticeText()).includes("Access is now"))
+    failures.push(
+      `the shield says access moved though it was kept: "${await noticeText()}"`,
+    )
+  await composerSaysNothing(page, "after a model change", failures)
+  if (
+    (await dock(page)
+      .locator(composerControls.access)
+      .getAttribute("data-access-mode")) !== composerControls.accessValue[endMode]
+  )
+    failures.push(`the shield does not show ${endMode} after the model change`)
+  if (run.evidence && stepped)
+    await dock(page)
+      .screenshot({ path: join(run.evidence, `picker-${run.engine}-stepped.png`) })
+      .catch(() => {})
+  if ((await chip.getAttribute("aria-label")) !== named)
+    failures.push(
+      `after the send the chip says "${await chip.getAttribute("aria-label")}"`,
+    )
+
+  // The star off again, so later runs open where the model is. On Starred
+  // the model stays as its star comes off, shown unstarred, so a slip can be
+  // undone there; it leaves the next time Starred is shown.
+  await chip.click()
+  await opened()
+  const starButton = () => row().locator(css.modelStar)
+  const starIs = async (pressed, when) => {
+    if (
+      !(await waitFor(
+        async () => (await starButton().getAttribute("aria-pressed")) === pressed,
+        5_000,
+      ))
+    )
+      failures.push(
+        `${when}, ${target.displayName}'s star is ${pressed === "true" ? "off" : "on"}`,
+      )
+  }
+  await row().hover()
+  await starButton().click()
+  await starIs("false", "unstarred on Starred")
+  if ((await row().count()) !== 1)
+    failures.push(`unstarred, ${target.displayName} left Starred at once`)
+  else if (!(await starButton().isVisible()))
+    failures.push(`unstarred on Starred, ${target.displayName}'s hollow star is hidden`)
+  const starredCount = await page
+    .locator(`${css.modelRail}[data-filter="starred"]`)
+    .textContent()
+  if (!/\D0\s*$/.test(starredCount ?? ""))
+    failures.push(`unstarred, Starred still counts "${starredCount}"`)
+  if (run.evidence)
+    await page
+      .locator(css.modelPicker)
+      .screenshot({ path: join(run.evidence, `picker-${run.engine}-unstarred-kept.png`) })
+      .catch(() => {})
+  // Starred again where it stayed, then off for good.
+  await starButton().click()
+  await starIs("true", "starred again on Starred")
+  await starButton().click()
+  await starIs("false", "unstarred a second time")
+  await page.keyboard.press(keys.escape)
+  if (!(await closed())) failures.push("Escape did not close the model picker")
+  await chip.click()
+  await opened()
+  await page.locator(`${css.modelRail}[data-filter="starred"]`).click()
+  if ((await row().count()) !== 0)
+    failures.push(`reopened, Starred still lists ${target.displayName}`)
+  await page.keyboard.press(keys.escape)
+  if (!(await closed())) failures.push("Escape did not close the model picker")
+  if (run.evidence)
+    writeFileSync(
+      join(run.evidence, `picker-${run.engine ?? "window"}-${step.index}.json`),
+      JSON.stringify(
+        {
+          before: current.modelId,
+          after: target.modelId,
+          level,
+          access: { before: startMode, after: endMode },
+          confirmed: confirmed?.runtime,
+        },
+        null,
+        2,
+      ),
+    )
+}
+
+/** Picks `model` in a composer's or a new channel's picker, by its exact name. */
+async function pickModel(page, picker, model) {
+  await selectStressModel(page, picker, model.displayName)
 }
 
 /**
@@ -1852,7 +3571,7 @@ function providerName(provider) {
 async function makeChannel(
   run,
   failures,
-  { name, folder, refusedFolder, notes, resource, dropped, model },
+  { name, folder, refusedFolder, notes, resource, dropped, model, coordinator = true },
 ) {
   const { page } = run
   const pick = (kind, value) =>
@@ -1912,38 +3631,21 @@ async function makeChannel(
   } else {
     await flow.getByRole("button", { name: "Make one for me" }).click()
   }
-  if (!(await asking("placement"))) return null
-  // Both choices must remain independent, and Local must not allocate a VM.
-  const coordinatorLocation = flow.getByLabel("Main agent location")
-  const workerLocation = flow.getByLabel("New threads location")
-  // Boat is offered only while it is connected. A run without a connected
-  // Boat (no keys, or a gateway that cannot say) skips these choices rather
-  // than failing on Boat's setup.
-  const boat = await boatProbe(run.client)
-  if (!boat.ready)
-    log(`${name}: Boat is ${boat.state}, so its placement choices are skipped`)
-  else {
-    const offered = await waitFor(
-      () =>
-        coordinatorLocation
-          .locator('option[value="boat"]')
-          .evaluate((option) => !option.disabled),
-      5_000,
-    )
-    if (!offered)
-      failures.push("Boat is connected, yet the placement step does not offer it")
-    else {
-      await coordinatorLocation.selectOption("boat")
-      if ((await workerLocation.inputValue()) !== "local")
-        failures.push("changing coordinator placement also changed worker placement")
-      await coordinatorLocation.selectOption("local")
-      await workerLocation.selectOption("boat")
-      if ((await coordinatorLocation.inputValue()) !== "local")
-        failures.push("changing worker placement also changed coordinator placement")
-      await workerLocation.selectOption("local")
-    }
-  }
-  await photograph(`${name}-3-placement`)
+  if (!(await asking("coordinator"))) return null
+  // Every agent runs on this machine (ADR 1417): the flow asks no location,
+  // and says nothing about clouds.
+  if (
+    (await flow.getByLabel("Main agent location").count()) ||
+    (await flow.getByLabel("New threads location").count()) ||
+    (await flow.locator("[data-cloud-connect]").count())
+  )
+    failures.push("the new channel flow still asks where its agents run")
+  // On unless asked off; either way it can be switched later in settings.
+  const coordinatorChoice = flow.locator("[data-new-channel-coordinator]")
+  if ((await coordinatorChoice.inputValue()) !== "on")
+    failures.push("a new channel's coordinator is not on until it is turned off")
+  if (!coordinator) await coordinatorChoice.selectOption("off")
+  await photograph(`${name}-3-coordinator`)
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press(keys.enter)
   if (!(await asking("model"))) return null
@@ -2004,15 +3706,15 @@ async function makeChannel(
   const { channels } = await run.client.channels.list()
   const listed = channels.find((channel) => channel.name === name)
   if (!listed) failures.push(`the gateway does not list the channel ${name}`)
-  if (
-    listed &&
-    (listed.coordinatorPlacement !== "local" ||
-      listed.threadPlacement !== "local" ||
-      !listed.coordinatorConversationId)
-  )
+  if (listed && listed.coordinatorOn !== coordinator)
     failures.push(
-      `the channel ${name} did not retain its Local placements and main identity`,
+      `the channel ${name} was made with its coordinator ${listed.coordinatorOn ? "on" : "off"}`,
     )
+  if (listed && !listed.coordinatorConversationId)
+    failures.push(`the channel ${name} did not retain its main identity`)
+  // Every channel runs here (ADR 1417): the listing names no place at all.
+  if (listed && ("coordinatorPlacement" in listed || "threadPlacement" in listed))
+    failures.push(`the channel ${name} is still listed with a placement`)
   return listed ?? null
 }
 
@@ -2208,102 +3910,6 @@ async function awaitThread(run, step, parentId, failures, extra = "") {
   )
     failures.push("a report followed the reply the agent already took with subscribe")
   return found[1]
-}
-
-/**
- * A chat started from the window in a channel whose threads use the pool,
- * while a worker serves it. Its agent runs on that worker, so it is told the
- * channel's name and notes, and neither the channel's folder nor the files
- * attached to it: both are this gateway's paths, which it could not open.
- * Checked at rest here, while the worker serves, as in `pool`.
- */
-async function pooledChannelChat(run, step, failures) {
-  const name = `stress-pooled-r${step.index}-s${run.knobs.seed}`
-  const notes = `Notes for ${name}.`
-  const attached = mkdtempSync(join(run.stack.scratch, "pooled-"))
-  writeFileSync(join(attached, "brief.md"), "# Brief\n")
-  const resource = realpathSync(join(attached, "brief.md"))
-  const channel = await run.client.channels.create({
-    requestId: name,
-    name,
-    agent: run.stack.agent,
-    model: run.stack.profile.model,
-    notes,
-    resources: [resource],
-    threadPlacement: "pool",
-  })
-  const text = prompt(run, STRESS.channel, step, ` ${name}`)
-  try {
-    const conversationId = await run.exclusive(async () => {
-      // The sidebar lists the channel once the window reads the index again;
-      // a vault sealed by the linking restart asks to be unlocked first.
-      await run.page.reload()
-      await unlockRequestedVault(run.client, run.page)
-      await run.page
-        .locator(`${css.sidebar} nav`)
-        .getByText(name, { exact: true })
-        .first()
-        .click({ timeout: 15_000 })
-      await run.page.keyboard.press(keys.newSession)
-      const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
-      await home.locator(css.field).waitFor({ timeout: 15_000 })
-      await home.locator(css.field).fill(text)
-      await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
-      return waitFor(() => selectedStressConversation(run.page, text), 30_000)
-    })
-    if (!conversationId) {
-      failures.push(`the chat started in ${name} was never listed`)
-      return
-    }
-    const { view } = await settled(
-      run,
-      conversationId,
-      new Set(),
-      text,
-      "completed",
-      failures,
-    )
-    if (view?.lease?.environment !== "peer")
-      failures.push(
-        `the chat in ${name} runs on ${view?.lease?.environment}, not a worker`,
-      )
-    const reply = (view?.messages.find((each) => each.userText === text)?.parts ?? [])
-      .filter((part) => part.kind === "text")
-      .map((part) => part.text)
-      .join("")
-    if (!reply.startsWith(SAYS.channel))
-      failures.push(
-        `the agent in ${name} did not say where it works: ${fold(reply.slice(0, 300))}`,
-      )
-    // Every agent says where it works, which must not be the channel's
-    // folder here; only Claude's reply also says its system prompt, so only
-    // there can the notes and the attached file be checked.
-    const told = run.stack.agent === "claude"
-    for (const path of told ? [channel.folder, resource] : [channel.folder])
-      if (reply.includes(path))
-        failures.push(`the agent on a worker was told this gateway's path ${path}`)
-    if (told && !reply.includes(notes))
-      failures.push(`the agent in ${name} was not told the channel's notes`)
-    failures.push(...(await atRest(run, [conversationId])))
-  } finally {
-    // Its threads go back here, as in `place`: once the workers stop, a new
-    // thread on the pool would have nowhere to run.
-    await run.client.channels
-      .setPlacement({
-        requestId: `${name}-back`,
-        channelId: channel.channelId,
-        coordinatorPlacement: "local",
-        threadPlacement: "local",
-      })
-      .catch((error) => failures.push(`${name} did not go back here: ${explain(error)}`))
-    // Back to the default channel: the chat above left its list showing.
-    await run.page
-      .locator(`${css.sidebar} nav`)
-      .getByText("Conversations", { exact: true })
-      .first()
-      .click({ timeout: 10_000 })
-      .catch(() => {})
-  }
 }
 
 /**
@@ -2950,173 +4556,288 @@ async function unusedNativeContext(run, step, failures) {
   })
 }
 
-const steps = {
-  async vmBackground(run, step, failures) {
-    const original = run.main
-    const id = randomUUID()
-    const setup = `${STRESS.reply} VM background ${step.index}`
-    // Boat makes the VM but its answer is lost: the opening is refused, and
-    // the next one asks Boat again with the same key and gets that same VM
-    // back instead of leaving the thread with none or making a second one.
-    writeFileSync(join(run.stack.vmFixture.root, `lose-next-create-${id}`), "lose")
-    const create = () =>
-      run.client.conversation
-        .create({
-          conversationId: id,
-          agent: run.stack.agent,
-          environment: "boat:thread",
-        })
-        .then(
-          () => null,
-          (error) => error,
-        )
-    if (!(await create()))
-      failures.push("a conversation whose VM creation was lost was not refused")
-    const retried = await create()
-    if (retried)
-      failures.push(`the opening after a lost VM creation failed: ${retried.message}`)
-    await run.client.conversation.submit(run.client.conversation.prepare(id, setup))
-    await settled(run, id, new Set(), setup, "completed", failures)
-    const made = run.stack.vmFixture
-      .events()
-      .filter((event) => event.thread === id)
-      .map((event) => event.kind)
-    if (
-      made
-        .filter((kind) => kind.startsWith("create"))
-        .slice(0, 3)
-        .join(",") !== "created,create_lost,create_replayed" ||
-      made.filter((kind) => kind === "created").length !== 1
+/** The enrolled-peer example (`read_only_sync`), built beside the gateway. */
+function peerExampleBin() {
+  const bin = join(repoRoot, "target/debug/examples/read_only_sync")
+  if (!existsSync(bin))
+    throw new Error(
+      "the peer example is not built (cargo build -p nessa-client-core --example read_only_sync)",
     )
-      failures.push(
-        `a lost VM creation was not finished by the next opening: ${made.join(", ")}`,
-      )
-    run.checked.push(id)
-    run.main = { id, title: await titleOf(run, id) }
-    await openStressConversation(run.page, id, run.main.title)
-    run.backgroundPrefix = STRESS.vmBackground
-    let launchIndex = -1
-    let leaseEvidence = null
-    run.backgroundRunning = async (task, initialLease) => {
-      if (
-        !(await waitFor(
-          async () =>
-            (launchIndex = run.stack.vmFixture
-              .events()
-              .findIndex(
-                (event) => event.thread === id && event.kind === "background",
-              )) >= 0,
-          20000,
-        ))
-      ) {
-        failures.push("the admitted VM command never reached its workspace runtime")
-        return
-      }
-      await sleep((PARK_IDLE_SECONDS + 1) * 1000)
-      const all = run.stack.vmFixture.events()
-      const events = all.filter((event) => event.thread === id)
-      if (events.filter((event) => event.kind === "background").length !== 1)
-        failures.push(
-          "the VM task did not dispatch exactly once through its workspace runtime",
-        )
-      if (
-        all
-          .slice(launchIndex + 1)
-          .some((event) => event.thread === id && event.kind === "rested")
-      )
-        failures.push(
-          "the VM rested while its background command was still running past idle",
-        )
-      const held = await run.client.conversation.read(id)
-      leaseEvidence = { initial: initialLease, afterIdle: held.lease }
-      if (
-        held.lease?.state !== "live" ||
-        held.lease.environment !== "boat" ||
-        held.lease.revision !== initialLease?.revision
-      )
-        failures.push(
-          "the cloud agent parked or changed its lease while its background task was running",
-        )
-      if (
-        !held.tools.some(
-          (tool) =>
-            tool.toolId === task.toolId &&
-            tool.executionId === task.executionId &&
-            tool.status === "running",
-        )
-      )
-        failures.push("the VM background row did not stay running past idle")
-      writeFileSync(join(run.stack.vmFixture.root, id, "finish-background"), "release")
-    }
+  return bin
+}
+
+/**
+ * The app server runner (`app_server`), built beside the gateway. Building
+ * it inside the run would block this process for minutes, and the followers
+ * sharing it would fall behind every stream they hold.
+ */
+function appServerExampleBin() {
+  const bin = join(repoRoot, "target/debug/examples/app_server")
+  if (!existsSync(bin))
+    throw new Error(
+      "the app server example is not built (cargo build -p nessa-app-package --example app_server)",
+    )
+  return bin
+}
+
+/**
+ * `@nessa/client` bundled for the app's server, in a process of its own.
+ * Vite's build runs on the thread that calls it, and in this process that
+ * holds up every stream the followers keep: a subscription answered while
+ * it ran is held by the gateway and lost by the follower, which then asks
+ * for it again and is refused as a duplicate.
+ */
+async function bundleAppClientApart(outFile) {
+  const script = join(repoRoot, "scripts/desktop/app-client-bundle.mjs")
+  const child = spawn(process.execPath, [script, outFile], {
+    cwd: repoRoot,
+    stdio: ["ignore", "ignore", "pipe"],
+  })
+  let said = ""
+  child.stderr.on("data", (chunk) => {
+    said += chunk
+  })
+  const code = await new Promise((resolve, reject) => {
+    child.once("error", reject)
+    child.once("exit", resolve)
+  })
+  if (code !== 0) throw new Error(`bundling the app client failed (${code}): ${said}`)
+}
+
+/** The last JSON object `read_only_sync` wrote. Diagnostics stay on stderr. */
+function peerOutcome(text) {
+  const lines = text.trim().split("\n")
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (!lines[index].startsWith("{")) continue
     try {
-      await steps.background(run, step, failures)
-      const view = await run.client.conversation.read(id)
-      if (
-        !view.tools.some((tool) =>
-          tool.details?.includes(join(run.stack.vmFixture.root, id)),
-        )
-      )
-        failures.push(
-          "the VM background command did not run in its admitted VM working directory",
-        )
-      if (
-        !(await waitFor(
-          async () =>
-            launchIndex >= 0 &&
-            run.stack.vmFixture
-              .events()
-              .slice(launchIndex + 1)
-              .some((event) => event.thread === id && event.kind === "rested"),
-          30000,
-        ))
-      )
-        failures.push("the completed VM background task did not permit idle rest")
-      // Boat fails the rested VM's next opening. Sent from the composer, the
-      // message is shown not sent, and the workspace records why, as one of
-      // the causes a person acts on. Send Again then opens the VM and the
-      // message goes through. A read of the rested conversation would open
-      // its VM itself, so its turns are the ones read before it rested.
-      const after = `${STRESS.reply} VM open fails ${step.index}`
-      const seen = new Set(view.messages.map((each) => each.executionId))
-      writeFileSync(join(run.stack.vmFixture.root, id, "fail-next-open"), "fail")
-      await send(run, id, after, failures, seen)
-      const unsent = run.page.locator("[data-send-failure]")
-      if (!(await waitFor(async () => (await unsent.count()) === 1, 60_000)))
-        failures.push("a send whose VM could not be opened was not shown as not sent")
-      else if (!(await unsent.textContent())?.includes("Error sending"))
-        failures.push(
-          `a send whose VM could not be opened says ${JSON.stringify(await unsent.textContent())}`,
-        )
-      if (
-        !run.stack.vmFixture
-          .events()
-          .some(
-            (event) =>
-              event.thread === id &&
-              event.kind === "open_refused" &&
-              event.cause === "provider_failed" &&
-              event.failure === "provider",
-          )
-      )
-        failures.push("a failed VM opening was not recorded with its cause")
-      if ((await unsent.count()) === 1) {
-        await unsent.getByRole("button", { name: "Send Again" }).click()
-        await settled(run, id, seen, after, "completed", failures)
-        if (!(await waitFor(async () => (await unsent.count()) === 0, 10_000)))
-          failures.push("the message sent again still shows as not sent")
-      }
-      if (run.evidence)
-        writeView(run.evidence, `views/vm-background-${run.engine}-${step.index}.json`, {
-          lease: leaseEvidence,
-          events: run.stack.vmFixture.events().filter((event) => event.thread === id),
-        })
-    } finally {
-      run.backgroundPrefix = null
-      run.backgroundRunning = null
-      run.main = original
-      await openStressConversation(run.page, original.id, original.title)
+      return JSON.parse(lines[index])
+    } catch {
+      return null
     }
-  },
+  }
+  return null
+}
+
+/** Run one peer-example command. `input` is the enrollment code for `pair`. */
+function peerExample(args, input) {
+  const result = spawnSync(peerExampleBin(), args, {
+    input,
+    encoding: "utf8",
+    timeout: 60_000,
+  })
+  return {
+    status: result.status,
+    outcome: peerOutcome(result.stdout ?? ""),
+    stderr: (result.stderr ?? "").trim(),
+    error: result.error,
+  }
+}
+
+/**
+ * Enroll a peer gateway against `invitationId` with `code`, approving the
+ * claimed key while `pair` holds the invitation. The credential id is the
+ * one `status` names once the enrollment is active.
+ */
+async function enrollPeer(run, profile, code, invitationId) {
+  const child = spawn(peerExampleBin(), ["pair", profile, "peer"], {
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+  let stdout = ""
+  let stderr = ""
+  child.stdout.setEncoding("utf8")
+  child.stderr.setEncoding("utf8")
+  child.stdout.on("data", (chunk) => {
+    stdout += chunk
+  })
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk
+  })
+  child.stdin.end(`${code}\n`)
+  const exited = new Promise((resolve) => {
+    child.once("exit", (status) => resolve(status))
+  })
+  const streamsClosed = Promise.all([
+    new Promise((resolve) => child.stdout.on("close", resolve)),
+    new Promise((resolve) => child.stderr.on("close", resolve)),
+  ])
+  try {
+    const deviceKey = await waitFor(async () => {
+      try {
+        return (await run.client.pairing.status(invitationId)).claimedDeviceKey ?? false
+      } catch {
+        return false
+      }
+    }, 30_000)
+    if (!deviceKey)
+      throw new Error(
+        `the peer never claimed its invitation: ${stderr.trim() || stdout.trim()}`,
+      )
+    const approved = await run.client.pairing.approve(invitationId, deviceKey)
+    if (approved.activationStopped)
+      throw new Error(
+        `the peer's approval stopped ${approved.activationStopped}: ${approved.status.phase}`,
+      )
+    const status = await Promise.race([exited, sleep(30_000).then(() => "timeout")])
+    if (status === "timeout")
+      throw new Error(`the peer's enrollment did not finish: ${stderr.trim()}`)
+    await streamsClosed
+    let enrollment = peerOutcome(stdout)?.enrollment
+    for (let tries = 0; enrollment?.phase !== "active" && tries < 40; tries += 1) {
+      await sleep(250)
+      const read = peerExample(["status", profile])
+      enrollment = read.outcome?.enrollment ?? enrollment
+      if (tries === 39 && enrollment?.phase !== "active")
+        throw new Error(
+          `the peer did not become active (${enrollment?.phase ?? "no status"}): ${read.stderr || stderr.trim()}`,
+        )
+    }
+    if (!enrollment?.credentialId)
+      throw new Error(
+        `the peer enrollment named no credential: ${JSON.stringify(enrollment)}`,
+      )
+    return enrollment
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
+    await exited
+  }
+}
+
+/** How long the connecting splash may take to fade once the window lists. */
+const SPLASH_LEAVE_MS = 2_000
+
+/**
+ * The `launch` step's first look after a reload while the gateway starts:
+ * the splash is up and on top at the window's centre, nothing of the empty
+ * workspace shows through, and no unlock dialog asked yet. A sentence when
+ * one of those fails; null when all hold.
+ */
+async function connectingSplash(page) {
+  const shown = await page
+    .locator(css.connectingSplash)
+    .waitFor({ timeout: LAUNCH_STARTING_MS })
+    .then(() => true)
+    .catch(() => false)
+  if (!shown)
+    return "the window showed no connecting splash while the gateway was starting"
+  const look = await page.evaluate(
+    ([splashSelector, vaultSelector]) => {
+      const splash = document.querySelector(splashSelector)
+      const centre = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
+      const corner = document.elementFromPoint(innerWidth - 4, innerHeight - 4)
+      return {
+        on: Boolean(
+          splash &&
+          centre &&
+          splash.contains(centre) &&
+          corner &&
+          splash.contains(corner),
+        ),
+        word: splash?.textContent?.trim() ?? "",
+        vault: document.querySelectorAll(vaultSelector).length,
+        empty: [...document.querySelectorAll("body *")].some(
+          (node) =>
+            node.childElementCount === 0 &&
+            node.textContent?.trim() === "No sessions yet" &&
+            !splash?.contains(node) &&
+            (() => {
+              const box = node.getBoundingClientRect()
+              const top = document.elementFromPoint(
+                box.x + box.width / 2,
+                box.y + box.height / 2,
+              )
+              return Boolean(top && node.contains(top))
+            })(),
+        ),
+      }
+    },
+    [css.connectingSplash, css.vaultDialog],
+  )
+  if (!look.on)
+    return "the connecting splash did not cover the window while the gateway was starting"
+  if (!look.word.includes("Connecting"))
+    return `the connecting splash said ${JSON.stringify(look.word)}, not "Connecting"`
+  if (look.empty)
+    return "the empty workspace showed through while the gateway was starting"
+  if (look.vault > 0) return "the unlock dialog opened before the gateway was up"
+  return null
+}
+
+/**
+ * The `launch` step's slow launch: the host's startup outlasts its hold of
+ * the window's read, so the window is refused as still starting. True when
+ * the window stayed uncovered and listed the main conversation once up.
+ */
+async function slowLaunch(run, failures) {
+  const page = run.page
+  const removeKey = () =>
+    page.evaluate((key) => sessionStorage.removeItem(key), STARTING.key)
+  await page.evaluate(
+    ([key, hold]) => sessionStorage.setItem(key, String(hold)),
+    [STARTING.key, SLOW_LAUNCH_HOLD_MS],
+  )
+  let covered
+  let refused
+  let splashed
+  try {
+    await page.reload()
+    // Wait until the host has refused at least once as still starting.
+    const passed = await page
+      .waitForFunction(() => window.__fakeHostStillStarting > 0, null, {
+        timeout: SLOW_LAUNCH_HOLD_MS + LAUNCH_STARTING_MS,
+      })
+      .then(() => true)
+      .catch(() => false)
+    refused = passed
+    // And a little after: the refusal has reached the window by now.
+    covered = await page
+      .locator(css.startupScreen)
+      .waitFor({ timeout: LAUNCH_STARTING_MS })
+      .then(() => true)
+      .catch(() => false)
+    // Refused as still starting is no failure: the splash stays up.
+    splashed = (await page.locator(css.connectingSplash).count()) > 0
+  } finally {
+    await removeKey().catch(() => removeKey().catch(() => {}))
+  }
+  if (!refused) {
+    failures.push("the slow launch's startup never outlasted the host's hold")
+    return false
+  }
+  if (covered) {
+    failures.push(
+      "the window showed the startup screen for a startup still running past the host's hold",
+    )
+    return false
+  }
+  if (!splashed) {
+    failures.push(
+      "the connecting splash lifted while the host still said the gateway was starting",
+    )
+    return false
+  }
+  const listed = await page
+    .locator(selectorFor.sessionListRowFor(run.main.id))
+    .waitFor({ timeout: LAUNCH_LISTED_MS })
+    .then(() => true)
+    .catch(() => false)
+  if (!listed) {
+    failures.push(
+      `after a slow launch the window did not list the main conversation within ${LAUNCH_LISTED_MS}ms of the gateway being up`,
+    )
+    return false
+  }
+  if ((await page.locator(css.startupScreen).count()) > 0) {
+    failures.push("the startup screen covers the window after a slow launch was up")
+    return false
+  }
+  return true
+}
+
+const unsignedSwitch = (...args) => steps.unsignedSwitchBody(...args)
+const failedModelControl = (...args) => steps.failedControlBody(...args)
+const stuckModelControl = (...args) => steps.stuckControlBody(...args)
+
+const steps = {
   async background(run, step, failures) {
     const text = prompt(run, run.backgroundPrefix ?? STRESS.background, step)
     const seen = await send(run, run.main.id, text, failures)
@@ -3213,6 +4934,109 @@ const steps = {
         JSON.stringify(result, null, 2),
       )
   },
+  /**
+   * A chat the grantor shared, opened in this window from the follower's
+   * cache. The transcript is the cache's. A message typed here is refused
+   * and is not on the grantor. Unshare takes the row off the list.
+   */
+  async sharedChat(run, step, failures) {
+    const grantor = await startGrantor(run)
+    const enrolled = {}
+    let linked = false
+    try {
+      linked = true
+      await setWindowLinking(run, true)
+      const opened = await grantSharedChat(run, grantor, step, enrolled)
+      // The chat is in the default channel. A step before this one can leave
+      // the list on another channel, or fold the list, and the row is then
+      // not visible there.
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      if ((await run.page.locator(css.workspace).getAttribute("data-list")) !== "open")
+        await run.page.keyboard.press(keys.toggleSessionList)
+      const columns = await run.page.locator(css.sessionList).count()
+      const listedRow = run.page.locator(
+        columns
+          ? selectorFor.sessionListRowFor(opened.id)
+          : selectorFor.stressTreeSessionFor(opened.id),
+        { hasText: opened.title },
+      )
+      const shown = await listedRow.waitFor({ state: "visible", timeout: 60_000 }).then(
+        () => true,
+        () => false,
+      )
+      if (!shown)
+        throw new Error(`the granted chat never appeared in the window (${opened.id})`)
+      await openStressConversation(run.page, opened.id, opened.title)
+      const transcript = await waitFor(
+        async () => (await run.page.locator(".workspace-transcript").count()) === 1,
+        10_000,
+      )
+      if (!transcript) failures.push("the granted chat opened no transcript")
+      const copied = await waitFor(async () => {
+        const text = await run.page.locator(".workspace-transcript").innerText()
+        return text.includes("hello from the grantor") ? text : null
+      }, 15_000)
+      if (!copied) failures.push("the granted chat did not show what the grantor said")
+      const followerView = await run.client.conversation.read(opened.id)
+      const said = (view) =>
+        (view.messages ?? []).map((message) => message.userText).filter((text) => text)
+      const followerSaid = said(followerView)
+      const grantorSaid = said(await grantor.client.conversation.read(opened.id))
+      const prefix = JSON.stringify(grantorSaid.slice(0, followerSaid.length))
+      if (
+        !followerSaid.includes("hello from the grantor") ||
+        JSON.stringify(followerSaid) !== prefix
+      )
+        failures.push(
+          `the copied transcript ${JSON.stringify(followerSaid)} is not the grantor's ${JSON.stringify(grantorSaid)}`,
+        )
+      const note = `a note composed on the follower ${step.index}`
+      const box = dock(run.page).locator("textarea")
+      await box.fill(note)
+      await dock(run.page)
+        .getByRole(...composerControls.send)
+        .click()
+      const refused = await waitFor(async () => {
+        const banner = run.page.locator("[data-send-failure], [data-unsent]")
+        if ((await banner.count()) < 1) return null
+        return banner.first().innerText()
+      }, 15_000)
+      // The transcript says it under the message (`Couldn't send`). The
+      // overview card carries the gateway code. Either is the refusal.
+      if (
+        !refused ||
+        (!refused.includes("capabilities_refused") && !/couldn.t send/i.test(refused))
+      )
+        failures.push(
+          `the follower's send was ${JSON.stringify(refused)}, not capabilities_refused`,
+        )
+      const grantorView = await grantor.client.conversation.read(opened.id)
+      if (JSON.stringify(grantorView).includes(note))
+        failures.push("the follower's note was written on the grantor")
+      await grantor.client.conversation.unshare(opened.id, opened.credentialId)
+      const gone = await waitFor(
+        async () => (await sessionRow(run.page, opened.id).count()) === 0,
+        60_000,
+      )
+      if (!gone) failures.push("unshare left the granted chat in the window")
+      await openStressConversation(run.page, run.main.id, run.main.title)
+    } finally {
+      if (enrolled.peerKey)
+        await run.client.peer.forget({ peerKey: enrolled.peerKey }).catch((error) => {
+          failures.push(`the grantor was not forgotten: ${error.message ?? error}`)
+        })
+      if (linked)
+        await setWindowLinking(run, false).catch((error) => {
+          failures.push(`linking was not turned back off: ${error.message ?? error}`)
+        })
+      await grantor.close()
+    }
+  },
   async model(run, step, failures) {
     const picker = dock(run.page).locator(css.modelChip)
     // A mode switch just before this step can still be settling. The picker
@@ -3256,8 +5080,16 @@ const steps = {
         path: join(run.evidence, `model-${run.engine}-picker.png`),
         scale: "css",
       })
-    const options = run.page.locator(css.modelOption)
-    await options.filter({ hasText: target.displayName }).first().click()
+    await run.page.locator(css.modelSearch).fill(target.displayName)
+    await run.page
+      .locator(css.modelOption)
+      .filter({
+        has: run.page
+          .locator(css.modelOptionLabel)
+          .getByText(target.displayName, { exact: true }),
+      })
+      .locator(css.modelOptionLabel)
+      .click()
     // Picking only stages the model: the picker shows it, and the gateway is
     // asked for nothing until the next message is sent.
     if (
@@ -3331,6 +5163,54 @@ const steps = {
         ),
       )
   },
+  /**
+   * The model and thinking picker: a star lists a model under Starred, where
+   * the picker then opens; one press of a bar stages that model at that
+   * level, which the chip names, and keeps the picker open for another
+   * level, while the model's name closes it; Fast beside the chip
+   * is offered only for a model that has it; and the next message runs on
+   * the model chosen. The star is taken off again: on Starred the row stays,
+   * unstarred, until Starred is next shown.
+   */
+  async picker(run, step, failures) {
+    await clearStarredModels(run.page)
+    try {
+      await pickerStep(run, step, failures)
+    } finally {
+      await clearStarredModels(run.page).catch(() => {})
+    }
+  },
+  /**
+   * App modes, switched where a person does: Settings › Advanced › Mode.
+   * Simple hides Terminal from Settings and simplifies the composer: the
+   * model, Fast and access are under +, whose Model opens the same picker
+   * and whose Access checks the conversation's access; the model picked
+   * there runs the next message, and focus is back on + once it closes.
+   * Advanced again lists Terminal and the features, and turning "Simplified
+   * composer" on folds the row there too, until it is turned off. The window
+   * ends in Advanced with no picks, as it started, and what is stored says
+   * so at each step.
+   */
+  async appMode(run, step, failures) {
+    try {
+      await appModeStep(run, step, failures)
+    } finally {
+      await restoreAdvanced(run.page, failures)
+      // A model picked under + and never sent stays staged; the steps after
+      // this one start from the conversation's model, so it is put back.
+      if (run.appModeStaged) {
+        const model = run.appModeStaged
+        run.appModeStaged = undefined
+        failures.push("the appMode step ended with a model picked under + and never sent")
+        await selectStressModel(
+          run.page,
+          dock(run.page).locator(css.modelChip),
+          model.displayName,
+        ).catch(() => {})
+      }
+    }
+  },
+
   async reply(run, step, failures, sendBy) {
     const text = prompt(run, STRESS.reply, step, step.extra ?? "")
     const seen = await send(
@@ -3347,8 +5227,8 @@ const steps = {
     // given first; the person's own message is the text they sent.
     const echoed = turn?.retried ? "[" : text
     await expectShown(run.page, `${SAYS.echo}${echoed}`, failures)
-    if ((await run.page.locator(css.sendFailure).count()) > 0)
-      failures.push("the composer shows a send failure")
+    if ((await run.page.locator(`${css.sendFailure}, ${css.unsent}`).count()) > 0)
+      failures.push("the window shows a send failure")
     // The message after a sign-in refusal supersedes it (ADR 501).
     if (
       step.after === "signIn" &&
@@ -3419,6 +5299,18 @@ const steps = {
 
   async stream(run, step, failures) {
     const text = prompt(run, STRESS.stream, step)
+    // Every task the window runs for 50 ms or more while the reply streams.
+    await run.page.evaluate(() => {
+      window.__stressLongTasks = []
+      window.__stressLongObserver?.disconnect()
+      window.__stressLongObserver = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries())
+          window.__stressLongTasks.push(entry.duration)
+      })
+      if (PerformanceObserver.supportedEntryTypes?.includes("longtask"))
+        window.__stressLongObserver.observe({ type: "longtask" })
+      else window.__stressLongTasks = null
+    })
     const seen = await send(run, run.main.id, text, failures)
     const last = streamWord(STREAM_WORDS - 1).trim()
     // Live: the reply's newest words are drawn while the turn still runs,
@@ -3427,6 +5319,15 @@ const steps = {
       failures.push(`while streaming, the window never showed the newest words (${last})`)
     else if ((await pageText(run.page)).includes(fold(SAYS.streamEnd)))
       failures.push("the newest words were drawn only after the turn ended")
+    const long = await run.page.evaluate(() => {
+      window.__stressLongObserver?.disconnect()
+      return window.__stressLongTasks
+    })
+    if (!long) console.log(`stream: long tasks are not measured in ${run.engine}`)
+    else
+      console.log(
+        `stream: ${long.length} tasks of 50 ms or more while ${STREAM_WORDS} words streamed, longest ${Math.round(Math.max(0, ...long))} ms, ${Math.round(long.reduce((sum, each) => sum + each, 0))} ms in all`,
+      )
     // The sidebar closed and opened again draws the same reply, not an
     // emptied one.
     await run.page.keyboard.press(keys.toggleSidebar)
@@ -3852,12 +5753,11 @@ const steps = {
     const view = await run.client.conversation.read(run.main.id)
     const environment = view.lease?.environment
     const name = run.stack.agent === "codex" ? "Codex" : "Claude"
-    // ADR 501: Claude refused in a Boat VM mints a sign-in for Boat; any other
-    // run is offered this computer's own sign-in.
-    const label =
-      run.stack.agent === "claude" && environment === "boat"
-        ? "Authenticate"
-        : `Sign in to ${name}`
+    // Every gateway runs only its own agents (ADR 1417): the run was here,
+    // and this computer's own sign-in is what is offered.
+    if (environment !== undefined && environment !== "here")
+      failures.push(`the refused run's lease says it ran on ${environment}, not here`)
+    const label = `Sign in to ${name}`
     await expectShown(run.page, "Your login expired", failures)
     const button = run.page.locator(".provider-sign-in button")
     const said = await button
@@ -3877,9 +5777,10 @@ const steps = {
       if (!(await stopShown(run.page)))
         failures.push("Send did not turn into Stop while the turn ran")
       await pickAccess(run.page, step.to)
-      // A change the running turn holds back says nothing: the shield shows
-      // the choice at once and the composer adds no line about it (Saurav
-      // asked for the "Access changes when the agent stops." line to go).
+      // A change made mid-turn says nothing: the shield shows the choice at
+      // once, the gateway takes it while the turn runs (the `raise` step
+      // checks the turn's next call is decided at it), and the composer adds
+      // no line about it.
       const chosen = await waitFor(
         async () =>
           (await dock(run.page)
@@ -3889,19 +5790,10 @@ const steps = {
         5_000,
       )
       if (!chosen) failures.push("the shield did not show the choice while the turn ran")
-      let said = null
       for (const _ of Array.from({ length: 6 })) {
-        const notices = await dock(run.page)
-          .locator(composerControls.notice)
-          .allInnerTexts()
-          .catch(() => [])
-        if (notices.length) said = notices
+        await composerSaysNothing(run.page, "of the mid-turn access change", failures)
         await run.page.waitForTimeout(250)
       }
-      if (said)
-        failures.push(
-          `the composer spoke of the held access change: ${JSON.stringify(said)}`,
-        )
       if (run.evidence && !run.accessHintShot) {
         run.accessHintShot = true
         await dock(run.page)
@@ -3923,6 +5815,86 @@ const steps = {
       failures.push(
         `the shield shows ${shield}, not ${composerControls.accessValue[step.to]}`,
       )
+    run.mode = step.to
+  },
+
+  async raise(run, step, failures) {
+    if (!(await accessIs(run, run.main.id, step.from)))
+      failures.push(`the raise does not start at ${step.from}`)
+    const recordingBefore = readFileSync(run.stack.acpRecording, "utf8")
+    const text = prompt(run, STRESS.raise, step)
+    const seen = await send(run, run.main.id, text, failures)
+    const first = `Raise 1 of ${RAISE_REVIEWS}`
+    const asked = await untilTurn(
+      run,
+      run.main.id,
+      { text },
+      (_turn, current) => current.permissions.some((each) => each.title === first),
+      30,
+    )
+    if (!asked.view?.permissions?.some((each) => each.title === first)) {
+      failures.push("the raise turn did not ask its first review")
+      return
+    }
+    if (!(await card(run.page)))
+      failures.push("no card for the review open when access was raised")
+    // Raised while the turn waits on that card, as a person does who meant
+    // to give it full access and is asked anyway.
+    await pickAccess(run.page, step.to)
+    if (!(await accessIs(run, run.main.id, step.to)))
+      failures.push(`the gateway did not run the chat at ${step.to} after the raise`)
+    // The review open at the raise is allowed by it; none after it is asked,
+    // so the turn ends with nobody clicking anything.
+    const { turn, view } = await settled(
+      run,
+      run.main.id,
+      seen,
+      text,
+      "completed",
+      failures,
+    )
+    const said = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+    for (let n = 1; n <= RAISE_REVIEWS; n += 1)
+      if (!said.includes(`Raised ${n}.`))
+        failures.push(
+          `review ${n} of the raise turn was not allowed: ${JSON.stringify(said.slice(-120))}`,
+        )
+    if (!said.includes(SAYS.raised)) failures.push("the raise turn did not finish")
+    // On the agent's wire: the mode change went while the turn waited on its
+    // first review, that review was answered after it, and nothing more was
+    // asked (the turn runs fast once allowed, so a read of the view cannot
+    // tell this apart from a change held until the turn ended).
+    const wire = raisedTurn(
+      recordingBefore,
+      readFileSync(run.stack.acpRecording, "utf8"),
+      text,
+    )
+    if (!wire) failures.push("the raise turn's prompt is not in the agent's recording")
+    else {
+      if (!wire.modeChanged)
+        failures.push(
+          "the raise reached the agent only after its turn, not while it waited",
+        )
+      if (!wire.answeredAfterChange)
+        failures.push(
+          "the review open at the raise was answered before the agent took it",
+        )
+      if (wire.asked !== 1)
+        failures.push(
+          `the raised turn asked ${wire.asked} reviews, not only the one open at the raise`,
+        )
+    }
+    if (view?.permissions?.length)
+      failures.push(`${view.permissions.length} reviews still open after the raise`)
+    if (await card(run.page, 1_000))
+      failures.push("an approval card is still shown after the raise")
+    await expectShown(run.page, SAYS.raised, failures)
+    const shield = await dock(run.page)
+      .locator(composerControls.access)
+      .getAttribute("data-access-mode")
+      .catch(() => null)
+    if (shield !== composerControls.accessValue[step.to])
+      failures.push(`the shield shows ${shield} after the raise, not ${step.to}`)
     run.mode = step.to
   },
 
@@ -3970,14 +5942,15 @@ const steps = {
     const notice = await waitFor(
       async () =>
         (
-          await dock(run.page)
-            .locator(composerControls.notice)
-            .innerText()
-            .catch(() => "")
+          (await dock(run.page)
+            .locator(composerControls.access)
+            .getAttribute("data-tooltip")
+            .catch(() => "")) ?? ""
         ).includes("This model doesn’t offer that access."),
       10_000,
     )
-    if (!notice) failures.push("the window did not explain the unavailable access choice")
+    if (!notice) failures.push("the shield did not explain the unavailable access choice")
+    await composerSaysNothing(run.page, "of the unavailable access choice", failures)
     const after = await readWithReviews(run.client, run.main.id)
     if (
       before.approvalMode !== "ask" ||
@@ -4174,6 +6147,143 @@ const steps = {
     if (failures.length === 0) await steps.reply(run, step, failures)
   },
 
+  async touchId(run, step, failures) {
+    const touchId = run.stack.vault.touchId
+    const dialog = run.page.locator('[data-vault-dialog="unlock"]')
+    const remember = dialog.getByLabel("Use Touch ID to unlock next time", {
+      exact: true,
+    })
+    const useTouchId = dialog.getByRole("button", { name: "Use Touch ID", exact: true })
+    const state = async () => (await run.client.vault.status()).state
+    // Sealed, then Accounts opened: its rows ask for the vault, as a launch does.
+    const leaveSettings = async () => {
+      if (await run.page.$(css.settings)) await closeSettings(run.page)
+    }
+    const lockedAccounts = async () => {
+      await leaveSettings()
+      // A gateway restarted by an earlier step ends the app's vault session;
+      // a status read reconnects it, as the app does, before the lock.
+      await run.stack.vault.command({ operation: "status" })
+      const lock = await run.stack.vault.command({ operation: "lock" })
+      if (!lock.ok) throw new Error(`the vault would not lock: ${JSON.stringify(lock)}`)
+      await openAccounts(run.page)
+    }
+    await run.exclusive(async () => {
+      touchId.available = true
+      touchId.saved = null
+      touchId.answer = "pass"
+      touchId.prompts = 0
+      try {
+        // 1. Offered, ticked, on the typed unlock; the accepted passphrase is kept.
+        await lockedAccounts()
+        await dialog.waitFor()
+        if (!(await remember.isChecked()))
+          failures.push("the unlock dialog did not offer Touch ID ticked")
+        if (run.evidence)
+          await run.page
+            .getByRole("dialog", { name: "Unlock Nessa", exact: true })
+            .screenshot({ path: join(run.evidence, `touch-id-offer-${run.engine}.png`) })
+            .catch(() => {})
+        await dialog.getByLabel("Passphrase", { exact: true }).fill(VAULT_PASSPHRASE)
+        await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
+        await dialog.waitFor({ state: "hidden" })
+        if (touchId.saved !== VAULT_PASSPHRASE)
+          failures.push("the passphrase was not kept for Touch ID after a ticked unlock")
+        const toggle = run.page
+          .locator(selectorFor.settingRow("vault-touch-id"))
+          .getByRole("switch")
+        await toggle.waitFor()
+        if ((await toggle.getAttribute("aria-checked")) !== "true")
+          failures.push("Settings does not show Touch ID on after it was kept")
+
+        // 2. The next unlock is a fingerprint alone: nothing typed.
+        await lockedAccounts()
+        for (const until = Date.now() + 15_000; Date.now() < until;) {
+          if ((await state()) === "unlocked" && !(await dialog.isVisible())) break
+          await run.page.waitForTimeout(100)
+        }
+        if ((await state()) !== "unlocked")
+          failures.push("a passing fingerprint did not unlock the vault")
+        if (await dialog.isVisible())
+          failures.push("the unlock dialog stayed open after a passing fingerprint")
+        if (touchId.prompts !== 1)
+          failures.push(`the fingerprint was asked ${touchId.prompts} times, not once`)
+
+        // 3. A dismissed prompt leaves the form, and its button asks again.
+        touchId.answer = "cancel"
+        await lockedAccounts()
+        // The button shows, resting, while the prompt is up; it wakes after.
+        await useTouchId.waitFor()
+        await run.page
+          .waitForFunction(
+            (button) => button && !button.disabled,
+            await useTouchId.elementHandle(),
+            { timeout: 10_000 },
+          )
+          .catch(() =>
+            failures.push("after a dismissed prompt, Use Touch ID rests disabled"),
+          )
+        if ((await dialog.getByRole("alert").count()) !== 0)
+          failures.push("a dismissed Touch ID prompt was shown as a failure")
+        if (touchId.prompts !== 2)
+          failures.push("a dismissed prompt was asked again on its own")
+        touchId.answer = "pass"
+        await useTouchId.click()
+        await dialog.waitFor({ state: "hidden" })
+        if ((await state()) !== "unlocked")
+          failures.push("Use Touch ID after a dismissed prompt did not unlock")
+
+        // 4. Changed fingerprints drop the copy and say so; typing keeps it again.
+        touchId.answer = "changed"
+        await lockedAccounts()
+        await dialog
+          .getByRole("alert")
+          .filter({ hasText: "Your fingerprints changed" })
+          .waitFor()
+        if (touchId.saved !== null)
+          failures.push("changed fingerprints left the passphrase kept")
+        await remember.waitFor()
+        await dialog.getByLabel("Passphrase", { exact: true }).fill(VAULT_PASSPHRASE)
+        await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
+        await dialog.waitFor({ state: "hidden" })
+        if (touchId.saved !== VAULT_PASSPHRASE)
+          failures.push("unlocking again after changed fingerprints did not keep it")
+
+        // 5. Settings turns it off, and the switch then rests.
+        if ((await toggle.getAttribute("aria-checked")) !== "true")
+          failures.push("Settings did not read Touch ID on again after the dialog")
+        await toggle.click()
+        await run.page
+          .locator(
+            `${selectorFor.settingRow("vault-touch-id")} [role="switch"][aria-checked="false"]`,
+          )
+          .waitFor()
+        if (touchId.saved !== null)
+          failures.push("turning Touch ID off kept the passphrase")
+        if (!(await toggle.isDisabled()))
+          failures.push(
+            "with nothing kept, the Touch ID switch can be turned on from Settings",
+          )
+        if (run.evidence)
+          await run.page
+            .locator(selectorFor.settingRow("vault-touch-id"))
+            .screenshot({
+              path: join(run.evidence, `touch-id-settings-${run.engine}.png`),
+            })
+            .catch(() => {})
+      } finally {
+        touchId.available = false
+        touchId.saved = null
+        touchId.answer = "pass"
+        if ((await state()) !== "unlocked") await run.stack.vault.unlock()
+        // A dialog left open by a failure above is dismissed first.
+        if (await dialog.isVisible()) await run.page.keyboard.press("Escape")
+        await leaveSettings()
+      }
+    })
+    if (failures.length === 0) await steps.reply(run, step, failures)
+  },
+
   async mcp(run, step, failures) {
     const name = `stress-mcp-r${step.index}-s${run.knobs.seed}`
     const variable = "STRESS_TOKEN"
@@ -4272,6 +6382,463 @@ const steps = {
       if (stored()) failures.push(`config.json still holds ${name} after Remove`)
       await closeSettings(page)
     })
+    // The gateway still answers the conversation, in the window.
+    if (failures.length === 0) await steps.reply(run, step, failures)
+  },
+
+  /**
+   * A Cloud Box made, slept, woken and deleted from Settings › Gateways
+   * (#1427), on the stand-in cloud this machine runs (`cloud-box-host.mjs`).
+   * The stand-in loses the first create's answer after making the VM: the
+   * window asks for the same box again, and the one VM is enrolled. The box's
+   * own gateway, started by the real bootstrap helper, is then connected over
+   * its app tunnel with the desktop credential the box made. Sleep is refused
+   * while a terminal runs on the box, whoever opened it, and taken once it
+   * has ended; Wake starts the box's gateway again at the tunnel's new
+   * address; Delete VM removes the VM and its row.
+   */
+  async cloudbox(run, step, failures) {
+    const root = run.stack.cloudBoxHost
+    if (!root) {
+      failures.push("the stack was started without the stand-in cloud")
+      return
+    }
+    // The box keeps conversations and serves terminals as the check's own
+    // gateway does.
+    const config = JSON.parse(readFileSync(stackConfigPath(run), "utf8"))
+    seedBoxConfig(root, config.agents)
+    const page = run.page
+    const box = () => page.locator("[data-cloud-box]")
+    const status = () =>
+      box()
+        .getAttribute("data-gateway-status")
+        .catch(() => null)
+    const detail = async () =>
+      (await box()
+        .textContent()
+        .catch(() => "")) ?? ""
+    const settingsText = async () =>
+      fold(
+        await page
+          .locator(css.settings)
+          .innerText()
+          .catch(() => ""),
+      )
+    const address = async () =>
+      /ws:\/\/127\.0\.0\.1:\d+/.exec(await detail())?.[0] ?? null
+    const action = (name) => box().getByRole("button", { name, exact: true })
+    const shot = (name) =>
+      run.evidence
+        ? page
+            .screenshot({ path: join(run.evidence, `cloudbox-${name}.png`) })
+            .catch(() => {})
+        : undefined
+    let client = null
+    let terminal = null
+    // While the box is put to sleep or deleted, the window's own socket to
+    // it drops and is tried again until the row stops asking: refusals at
+    // that one address, during that one action, are what stopping a gateway
+    // looks like. Taken back once the step ends, so a window still dialing a
+    // deleted box afterwards fails the console check.
+    const expectedRefusals = []
+    const expectRefusals = (url) => {
+      const entry = {
+        text: new RegExp(
+          `^WebSocket connection to '${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/session' failed: .*net::ERR_CONNECTION_REFUSED$`,
+        ),
+        url: /.*/,
+      }
+      harmlessConsole.push(entry)
+      expectedRefusals.push(entry)
+    }
+    try {
+      await run.exclusive(async () => {
+        await openGateways(page)
+        if ((await box().count()) !== 0) {
+          failures.push("a Cloud Box row was there before one was made")
+          return
+        }
+        loseNextCreate(root)
+        await page.getByLabel("Cloud Box name").fill("Stress box")
+        await page.getByLabel("Cloud provider").selectOption("boat")
+        await page.getByRole("button", { name: "Create Cloud Box", exact: true }).click()
+        if (!(await waitFor(async () => (await status()) === "connected", 120_000))) {
+          failures.push(
+            `the new Cloud Box is ${await status()}: ${await detail()} (${boxEvents(root).join("; ")})`,
+          )
+          return
+        }
+        await shot("connected")
+      })
+      if (failures.length) return
+      const vms = boxVms(root)
+      const vm = vms[0]
+      const events = boxEvents(root)
+      if (vms.length !== 1)
+        failures.push(`the stand-in cloud holds ${vms.length} VMs: ${vms.join(", ")}`)
+      if (
+        events[0] !== `create ${vm} lost` ||
+        !events.includes(`create ${vm}`) ||
+        events.filter((line) => line.startsWith("create ")).length !== 2
+      )
+        failures.push(
+          `a lost create was not asked for again as the same box: ${events.join("; ")}`,
+        )
+      const first = await address()
+      if (!first) {
+        failures.push(`the row names no box address: ${await detail()}`)
+        return
+      }
+      // The box's own gateway, reached the way the window reaches it.
+      client = await connectBox(first, boxCredential(root, vm))
+      terminal = await client.terminals.open({
+        requestId: `cloudbox-${randomUUID()}`,
+        cols: 80,
+        rows: 24,
+      })
+      await run.exclusive(async () => {
+        await openGateways(page)
+        // Busy: a terminal runs on the box, opened by another session.
+        await action("Sleep").click()
+        const refused = await waitFor(
+          async () => (await settingsText()).includes("This Cloud Box is still at work"),
+          15_000,
+        )
+        await sleep(1_000)
+        if (boxEvents(root).some((line) => line === `stop ${vm}`))
+          failures.push("Sleep stopped the box while a terminal ran there")
+        if ((await status()) !== "connected" || !boxGatewayRunning(root, vm))
+          failures.push(`a refused Sleep left the box ${await status()}`)
+        if (!refused)
+          failures.push(
+            `the refused Sleep did not say why: ${(await settingsText()).slice(0, 600)}`,
+          )
+        await shot("busy")
+      })
+      if (failures.length) return
+      await client.terminals.close(terminal.terminalId)
+      terminal = null
+      await Promise.resolve(client.close()).catch(() => {})
+      client = null
+      await run.exclusive(async () => {
+        await openGateways(page)
+        expectRefusals(first)
+        await action("Sleep").click()
+        const slept = await waitFor(
+          async () =>
+            (await status()) === "disconnected" &&
+            boxEvents(root).includes(`stop ${vm}`) &&
+            !boxGatewayRunning(root, vm),
+          60_000,
+        )
+        if (!slept)
+          failures.push(
+            `an idle box did not sleep: ${await status()}, ${boxEvents(root).join("; ")}`,
+          )
+        await shot("sleeping")
+        if (!slept) return
+        await action("Wake").click()
+        const woke = await waitFor(
+          async () => (await status()) === "connected" && boxGatewayRunning(root, vm),
+          120_000,
+        )
+        const second = await address()
+        if (!woke)
+          failures.push(`the box did not wake: ${await status()}: ${await detail()}`)
+        else if (!second || second === first)
+          failures.push(`the woken box kept its old address ${first} (now ${second})`)
+        await shot("woken")
+        if (second) expectRefusals(second)
+        await action("Delete VM").click()
+        const deleted = await waitFor(
+          async () =>
+            (await box().count()) === 0 &&
+            boxVms(root).length === 0 &&
+            boxEvents(root).includes(`remove ${vm}`),
+          60_000,
+        )
+        if (!deleted)
+          failures.push(
+            `Delete VM left ${await box().count()} rows and VMs ${boxVms(root).join(", ")}: ${(await settingsText()).slice(0, 600)} (${boxEvents(root).join("; ")})`,
+          )
+        if (boxGatewayRunning(root, vm))
+          failures.push("the deleted box's gateway still runs")
+        await closeSettings(page)
+      })
+    } finally {
+      if (terminal) await client?.terminals.close(terminal.terminalId).catch(() => {})
+      await Promise.resolve(client?.close()).catch(() => {})
+      for (const entry of expectedRefusals)
+        harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
+    }
+  },
+
+  /**
+   * Sign in with Boat, the one way Boat is connected (no token field):
+   * Settings › Accounts › Boat opens Boat in the browser (a popup here); a
+   * Cancel on Boat's page is said on the row; a sign-in comes back to the
+   * gateway's loopback callback, which exchanges the code with PKCE and
+   * saves the connection. The row then names the account, and a channel's
+   * Where it runs offers Create a box…, which opens Settings › Gateways; the access token
+   * renews through Boat on later reads; no token reaches the page or the
+   * log; Disconnect revokes the sign-in in Boat.
+   */
+  async boatSignIn(run, step, failures) {
+    const boat = run.stack.boat
+    if (!boat) {
+      failures.push("the stack was started without the fake Boat")
+      return
+    }
+    const row = run.page.locator(css.boat)
+    const state = () => row.getAttribute("data-boat-state").catch(() => null)
+    const shot = (name) =>
+      run.evidence
+        ? run.page
+            .screenshot({ path: join(run.evidence, `boat-${name}.png`) })
+            .catch(() => {})
+        : undefined
+    // One click on Sign in with Boat, and Boat's page in the browser.
+    // One click on Sign in with Boat, and Boat's page in the browser. The
+    // window here stands in for the app, whose link to Boat is a navigation
+    // the host hands to the system browser (src-tauri/src/links.rs): that
+    // hand-off is played here by taking the link's click, and the page is
+    // opened in a page of its own, as that browser would.
+    const signIn = async () => {
+      await run.page.evaluate((base) => {
+        window.__boatHanded = null
+        const click = HTMLAnchorElement.prototype.click
+        window.__boatClick = click
+        HTMLAnchorElement.prototype.click = function () {
+          if (this.href.startsWith(base)) window.__boatHanded = this.href
+          else click.call(this)
+        }
+      }, boat.base)
+      try {
+        await row.getByRole("button", { name: names.boatSignIn }).click()
+        await unlockVault(run.page)
+        let url = null
+        await waitFor(
+          async () => (url = await run.page.evaluate(() => window.__boatHanded)),
+          30_000,
+        )
+        if (!url) return "no page was opened"
+        const page = await run.page.context().newPage()
+        try {
+          await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 })
+          return await page.locator("h1").textContent({ timeout: 30_000 })
+        } catch (error) {
+          return `the browser failed: ${error.message}`
+        } finally {
+          await page.close().catch(() => {})
+        }
+      } finally {
+        await run.page
+          .evaluate(() => {
+            HTMLAnchorElement.prototype.click = window.__boatClick
+          })
+          .catch(() => {})
+      }
+    }
+    await run.exclusive(async () => {
+      const needsUnlock = (await run.client.vault.status()).state === "locked"
+      await openAccounts(run.page)
+      if (needsUnlock) await run.page.locator('[data-vault-dialog="unlock"]').waitFor()
+      await unlockVault(run.page, { expectedContainer: "[data-settings-layers]" })
+      if (!(await waitFor(async () => (await state()) === "disconnected", 30_000))) {
+        failures.push(`Boat was ${await state()} before Sign in with Boat`)
+        return
+      }
+      if ((await row.locator("input").count()) > 0)
+        failures.push("the Boat row offers a field, though signing in is the only way")
+      await shot("signed-out")
+      // Cancel on Boat's page: nothing is saved, and the row says so.
+      boat.deny()
+      const cancelled = await signIn()
+      if (cancelled !== "Nessa could not connect to Boat")
+        failures.push(
+          `after Cancel on Boat the browser says ${JSON.stringify(cancelled)}`,
+        )
+      if (
+        !(await waitFor(
+          async () =>
+            (await row.textContent()).includes("Sign-in was cancelled on Boat."),
+          15_000,
+        ))
+      )
+        failures.push(
+          `the row does not say the sign-in was cancelled: ${await row.textContent()}`,
+        )
+      await shot("cancelled")
+      // Approved: the browser comes back, and the row names the account.
+      const said = await signIn()
+      if (said !== "Nessa is connected to Boat")
+        failures.push(`after approving, the browser says ${JSON.stringify(said)}`)
+      const connected = await waitFor(
+        async () =>
+          (await state()) === "connected" &&
+          (await row.textContent()).includes(`Connected as ${FAKE_BOAT_LOGIN}`),
+        30_000,
+      )
+      if (!connected) {
+        failures.push(
+          `the row is ${await state()} after Boat approved: ${await row.textContent()}`,
+        )
+        return
+      }
+      await shot("connected")
+      await closeSettings(run.page)
+      // Signed in, a channel's Where it runs offers a box: Create a box…
+      // leaves the sheet for Settings › Gateways, where one is made.
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText(MAIN_CHANNEL, { exact: true })
+        .first()
+        .hover({ timeout: 15_000 })
+      await run.page
+        .locator(
+          `${css.channelSettingsOpen}[data-channel-settings-open="gateway-conversations"]`,
+        )
+        .click({ timeout: 10_000 })
+      const sheet = run.page.locator(css.channelSettingsDialog)
+      await sheet
+        .locator('[data-channel-settings-tab="where"]')
+        .click({ timeout: 10_000 })
+      await sheet.locator('[data-channel-place="cloud"]').click({ timeout: 10_000 })
+      await sheet.locator('[data-channel-boat="connected"]').waitFor({ timeout: 10_000 })
+      // The cloud rows grow open: shoot once they stand at full height.
+      await run.page
+        .waitForFunction(
+          () => {
+            const cloud = document.querySelector(".channel-settings-cloud[data-open]")
+            const rows = cloud?.firstElementChild
+            return !!rows && rows.clientHeight >= rows.scrollHeight
+          },
+          null,
+          { timeout: 5_000 },
+        )
+        .catch(() => {})
+      await shot("where-it-runs")
+      await sheet
+        .locator('[data-channel-box-action="create"]')
+        .click({ timeout: 10_000 })
+        .catch(() => failures.push("signed in to Boat, Where it runs offered no box"))
+      await sheet.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {
+        failures.push("Create a box… left the channel's sheet open")
+      })
+      const gateways = run.page.locator(css.settingsTab, { hasText: "Gateways" })
+      const landed = await waitFor(
+        async () =>
+          (await gateways.getAttribute("aria-selected").catch(() => null)) === "true",
+        10_000,
+      )
+      if (!landed) failures.push("Create a box… did not open Settings › Gateways")
+      await shot("create-a-box")
+      await closeSettings(run.page)
+    })
+    if (failures.length) return
+    // A new account: signing in made `nessa` and set it to the posture
+    // Nessa admits, from Boat's default, which Nessa would refuse.
+    const made = boat.nessa()
+    if (boat.calls.createEnvironment !== 1 || boat.calls.updateEnvironment !== 1)
+      failures.push(
+        `a new account's sign-in made ${boat.calls.createEnvironment} and set ${boat.calls.updateEnvironment} environments`,
+      )
+    if (!made?.passAgentsCredentials || made.passGithub || made.passSecrets)
+      failures.push(`the nessa environment it made is ${JSON.stringify(made)}`)
+    const asked = boat.lastAuthorize() ?? {}
+    if (asked.code_challenge_method !== "S256" || !asked.code_challenge)
+      failures.push("the sign-in did not ask Boat with a PKCE S256 challenge")
+    if (
+      !String(asked.scope ?? "")
+        .split(" ")
+        .includes("account.read")
+    )
+      failures.push(`the sign-in asked for scopes ${JSON.stringify(asked.scope)}`)
+    // The access token lasts a minute: reads renew it, and each renewed one works.
+    const renewedBefore = boat.calls.refresh
+    for (let read = 0; read < 2; read++) {
+      const status = await run.client.boat.status()
+      if (
+        status.state !== "connected" ||
+        status.via !== "signIn" ||
+        status.login !== FAKE_BOAT_LOGIN
+      )
+        failures.push(`a read after sign-in says ${JSON.stringify(status)}`)
+    }
+    if (boat.calls.refresh < renewedBefore + 2)
+      failures.push(
+        `two reads of a due sign-in renewed it ${boat.calls.refresh - renewedBefore} times`,
+      )
+    const log = run.stack.gateway.log()
+    const page = await run.page.content()
+    for (const token of boat.issued)
+      if (log.includes(token) || page.includes(token)) {
+        failures.push("a Boat token reached the gateway log or the page")
+        break
+      }
+    if (failures.length) return
+    await run.exclusive(async () => {
+      await openAccounts(run.page)
+      await row.getByRole("button", { name: names.boatDisconnect }).click()
+      await unlockVault(run.page)
+      if (!(await waitFor(async () => (await state()) === "disconnected", 30_000)))
+        failures.push(`the row is ${await state()} after Disconnect`)
+      await closeSettings(run.page)
+    })
+    if (boat.calls.revoke < 1 || boat.live() !== 0)
+      failures.push(
+        `Disconnect left ${boat.live()} live Boat refresh tokens (${boat.calls.revoke} revokes)`,
+      )
+    if (failures.length) return
+    // An account that already has `nessa`: Nessa never changes it. In the
+    // admitted posture it is used as it is; in any other the sign-in fails
+    // and says why, and the grant is revoked. The browser here is a plain
+    // fetch that follows Boat's redirect to the gateway, as a browser does.
+    const approve = async () => {
+      const started = await run.client.boat.signIn()
+      const url = started.signIn?.url
+      if (!url) return started
+      await fetch(url).catch(() => {})
+      let status = started
+      await waitFor(
+        async () => (status = await run.client.boat.status()).signIn?.state !== "waiting",
+        30_000,
+      )
+      return status
+    }
+    const settings = {
+      create: boat.calls.createEnvironment,
+      update: boat.calls.updateEnvironment,
+    }
+    boat.environment({ passGithub: true })
+    const refused = await approve()
+    if (
+      refused.state !== "disconnected" ||
+      refused.signIn?.cause !== "boat_environment_blocks_credentials"
+    )
+      failures.push(
+        `an existing nessa that passes GitHub ended the sign-in ${JSON.stringify(refused)}`,
+      )
+    if (!boat.nessa()?.passGithub)
+      failures.push("Nessa changed an existing nessa environment")
+    if (boat.live() !== 0)
+      failures.push("a refused sign-in left its refresh token live in Boat")
+    boat.environment({})
+    const kept = await approve()
+    if (kept.state !== "connected" || kept.login !== FAKE_BOAT_LOGIN)
+      failures.push(
+        `an existing admitted nessa ended the sign-in ${JSON.stringify(kept)}`,
+      )
+    if (
+      boat.calls.createEnvironment !== settings.create ||
+      boat.calls.updateEnvironment !== settings.update
+    )
+      failures.push("signing in to an account that has nessa made or changed one")
+    if (
+      (await run.client.boat.disconnect()).state !== "disconnected" ||
+      boat.live() !== 0
+    )
+      failures.push("Disconnect after the second sign-in left it connected in Boat")
     // The gateway still answers the conversation, in the window.
     if (failures.length === 0) await steps.reply(run, step, failures)
   },
@@ -4484,214 +7051,6 @@ const steps = {
     }
   },
 
-  async login(run, step, failures) {
-    const agent = run.stack.agent
-    const login = `sk-stress-login-r${step.index}-s${run.knobs.seed}`
-    const shot = (name) =>
-      run.evidence
-        ? run.page
-            .screenshot({ path: join(run.evidence, `login-${name}.png`) })
-            .catch(() => {})
-        : undefined
-    const row = run.page.locator(`[data-saved-login="${agent}"]`)
-    // The login, once saved, is removed again whatever happens after.
-    try {
-      await steps.loginOnWorker(run, step, failures, { agent, login, row, shot })
-    } finally {
-      try {
-        await run.stack.vault.unlock()
-        await run.client.logins.remove(agent)
-      } catch (error) {
-        failures.push(`the saved login could not be removed again: ${error.message}`)
-      }
-    }
-    if (failures.length === 0) await steps.reply(run, step, failures)
-  },
-
-  async loginOnWorker(run, step, failures, { agent, login, row, shot }) {
-    const variable = LOGIN_VARIABLES[agent]
-    const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
-    // Saved in Settings, as a person pastes it.
-    await run.exclusive(async () => {
-      const needsUnlock = (await run.client.vault.status()).state === "locked"
-      await openAccounts(run.page)
-      if (needsUnlock) await run.page.locator('[data-vault-dialog="unlock"]').waitFor()
-      await unlockVault(run.page, { expectedContainer: "[data-settings-layers]" })
-      await row.locator(`[data-saved-login-input="${agent}"]`).fill(login)
-      await row.locator(`[data-saved-login-save="${agent}"]`).click()
-      await unlockVault(run.page)
-      const saved = await row
-        .locator('[data-saved-login-state="saved"]')
-        .waitFor({ timeout: 15_000 })
-        .then(() => true)
-        .catch(() => false)
-      if (!saved) failures.push("the saved-login row does not say the login is saved")
-      else await shot("saved")
-      if ((await row.locator(`[data-saved-login-input="${agent}"]`).inputValue()) !== "")
-        failures.push("the saved-login row kept the login in its field after saving")
-      if ((await run.page.locator("[data-settings-layers]").innerText()).includes(login))
-        failures.push("Settings shows the saved login")
-      await closeSettings(run.page)
-    })
-    if (failures.length) return
-    const status = await run.client.logins.status()
-    if (!status.logins.find((each) => each.agent === agent)?.saved)
-      failures.push(`the gateway does not report ${agent}'s login saved`)
-    if (JSON.stringify(status).includes(login))
-      failures.push("logins.status answered with the login")
-    // A worker whose owner lets it take logins, each launch of the agent
-    // there recording what its login variable held, one line each.
-    const linked = await run.exclusive(async () => {
-      await openLinkedDevices(run.page)
-      const on = await switchLinking(run, true, failures)
-      if (on) await closeSettings(run.page)
-      return on
-    })
-    if (!linked) return
-    // Linking restarts the gateway, which locks its vault: unlocked again,
-    // so the switched-off worker is refused by the policy, not the lock.
-    await run.stack.vault.unlock()
-    const launches = join(tmpdir(), `nessa-stress-logins-${randomUUID()}.txt`)
-    writeFileSync(launches, "")
-    const seen = () => readFileSync(launches, "utf8").split("\n").slice(0, -1)
-    let worker
-    let owner
-    try {
-      owner = await connectClient(run.stack.gateway, INSTANCE, "owner")
-      const launch = scriptedLaunch(agent, {
-        scenario: run.stack.scenario,
-        nativeContext: run.stack.nativeContext,
-        model: run.stack.profile.model,
-      })
-      const recording = [
-        "/bin/sh",
-        "-c",
-        `printf '%s\\n' "\${${variable}-}" >> '${launches}'; exec "$@"`,
-        "sh",
-        ...launch.command.argv,
-      ]
-      worker = await startWorker({
-        owner,
-        address: run.nativeAddress,
-        agent,
-        launch: { ...launch, command: { ...launch.command, argv: recording } },
-        label: `login${step.index}`,
-        logins: true,
-        connected: async (name) =>
-          (await offers(run, (environments) => environments.includes(name))).includes(
-            name,
-          ),
-      })
-      const talk = async (label) => {
-        const before = seen().length
-        const conversationId = randomUUID()
-        await run.client.conversation.create({
-          conversationId,
-          agent,
-          environment: worker.name,
-        })
-        const text = prompt(run, STRESS.reply, step, ` login ${label}`)
-        await run.client.conversation.submit(
-          run.client.conversation.prepare(conversationId, text),
-        )
-        const { view } = await settled(
-          run,
-          conversationId,
-          new Set(),
-          text,
-          "completed",
-          failures,
-        )
-        if (view?.lease?.host !== worker.name)
-          failures.push(`its lease runs on ${view?.lease?.host}, not ${worker.name}`)
-        if (failures.length === 0) failures.push(...(await atRest(run, [conversationId])))
-        return seen().slice(before)
-      }
-      // Off: the worker takes logins, but its switch is not on.
-      const off = await talk("off")
-      if (off.length === 0 || off.some((line) => line !== ""))
-        failures.push(
-          `with the switch off the agent's launches held ${JSON.stringify(off.map((line) => `${line.length} bytes`))}`,
-        )
-      if (failures.length) return
-      // On, from the worker's own page in Devices.
-      const id = worker.name.slice("peer:".length)
-      await run.exclusive(async () => {
-        const page = run.page
-        await setSideRail(page, true, failures)
-        if (failures.length) return
-        await page.locator('[data-rail-item="devices"]').click()
-        const tile = page.locator(`[data-devices-worker="${id}"]`)
-        await tile.waitFor({ timeout: 15_000 })
-        await tile.click()
-        const fact = page.locator('[data-devices-page="worker"] [data-device-logins]')
-        await fact.waitFor({ timeout: 5_000 })
-        await fact.getByRole("switch").click()
-        await unlockVault(page)
-        const on = await waitFor(
-          async () => (await fact.getAttribute("data-device-logins")) === "on",
-          15_000,
-        )
-        if (!on) failures.push("the worker's saved-logins switch did not turn on")
-        else await shot("device-on")
-        await page.locator('[data-devices-action="back"]').click()
-        await page.locator('[data-rail-item="agents"]').click()
-        await setSideRail(page, false, failures)
-      })
-      if (failures.length) return
-      if (!(await run.client.logins.status()).devicesOn.includes(worker.name))
-        failures.push("the gateway does not report the worker switched on")
-      const on = await talk("on")
-      if (on.length === 0 || on.some((line) => line !== login))
-        failures.push(
-          `with the switch on the agent's launches held ${JSON.stringify(on.map((line) => (line === login ? "the login" : `${line.length} other bytes`)))}`,
-        )
-      // Withheld and then sent, each recorded, and no record or log holds
-      // the login itself.
-      const audit = join(namespace, "conversations", "audit", "logins")
-      const records = existsSync(audit)
-        ? readdirSync(audit).map((name) => readFileSync(join(audit, name), "utf8"))
-        : []
-      const handed = records
-        .map((text) => JSON.parse(text))
-        .filter((record) => record.details?.environment === worker.name)
-      if (
-        !handed.some(
-          (record) =>
-            record.phase === "withheld" && record.details.reason === "not_allowed",
-        )
-      )
-        failures.push(
-          `no record says the policy withheld the login from the switched-off worker: ${JSON.stringify(handed)}`,
-        )
-      if (!handed.some((record) => record.phase === "sent"))
-        failures.push("no record says the login was sent to the switched-on worker")
-      if (records.some((text) => text.includes(login)))
-        failures.push("a saved-login record holds the login")
-      if (run.stack.gateway.log().includes(login) || worker.log().includes(login))
-        failures.push("a log holds the saved login")
-    } finally {
-      if (worker) {
-        if (run.evidence)
-          writeFileSync(join(run.evidence, `worker-${worker.label}.log`), worker.log())
-        await worker.close()
-      }
-      owner?.close()
-      rmSync(launches, { force: true })
-      // The switch the step turned on is off again.
-      try {
-        await run.stack.vault.unlock()
-        if (worker?.name) await run.client.logins.setDevice(worker.name, false)
-      } catch (error) {
-        failures.push(`the worker's switch could not be turned off: ${error.message}`)
-      }
-      await run.exclusive(async () => {
-        await openLinkedDevices(run.page)
-        if (await switchLinking(run, false, failures)) await closeSettings(run.page)
-      })
-    }
-  },
-
   async voice(run, step, failures) {
     const realtime = run.stack.realtime
     if (!realtime) {
@@ -4708,17 +7067,34 @@ const steps = {
     const row = run.page.locator('[data-setting="voice"]')
     const pane = dock(run.page)
     const talk = pane.getByRole("button", { name: "Talk", exact: true })
+    const asked = run.page.locator('[data-voice-key="dialog"]')
+    const tab = pane.locator(".voice-tab")
+    const phase = () =>
+      run.page
+        .locator(".voice-dock")
+        .getAttribute("data-phase", { timeout: 1_000 })
+        .catch(() => null)
+    const before = realtime.calls()
     await run.exclusive(async () => {
-      // With no key saved, the refused call offers to add one where it was
-      // refused, instead of sending the person to Settings.
+      // With no key saved, Talk asks for the key straight away: no call is
+      // shown first and then taken back (the window asked the gateway
+      // before Talk was pressed). Any call UI that appears, even for a
+      // frame, is caught by a watcher set before the press.
+      await run.page.evaluate(() => {
+        window.__voiceShown = false
+        window.__voiceWatch?.disconnect()
+        window.__voiceWatch = new MutationObserver(() => {
+          if (document.querySelector(".voice-dock")) window.__voiceShown = true
+        })
+        window.__voiceWatch.observe(document.body, { childList: true, subtree: true })
+      })
       await talk.click({ timeout: 10_000 })
-      const notice = run.page.locator('.voice-dock[data-phase="failed"]')
-      const add = notice.locator('[data-voice-key="add"]')
-      // A locked Nessa (after a restart) offers Unlock in place, and then
-      // starts the call it was asked for.
-      const unlock = notice.locator('[data-voice-fix="unlock"]')
+      // A locked Nessa (after a restart) cannot say whether a key is saved,
+      // so the call is tried, refused, and offers Unlock in place; unlocked,
+      // Talk goes on as first asked, and asks for the key.
+      const unlock = run.page.locator('.voice-dock [data-voice-fix="unlock"]')
       await Promise.race([
-        add.waitFor({ timeout: 15_000 }),
+        asked.waitFor({ timeout: 15_000 }),
         unlock.waitFor({ timeout: 15_000 }),
       ]).catch(() => {})
       if (await unlock.isVisible()) {
@@ -4728,21 +7104,26 @@ const steps = {
           .locator('[data-vault-dialog="unlock"]')
           .waitFor({ timeout: 10_000 })
         await unlockVault(run.page)
+        await run.page.evaluate(() => (window.__voiceShown = false))
       }
       if (
-        !(await add.waitFor({ timeout: 15_000 }).then(
+        !(await asked.waitFor({ timeout: 15_000 }).then(
           () => true,
           () => false,
         ))
       ) {
-        failures.push("a call refused for want of a key does not offer to add one")
+        failures.push("Talk with no key saved does not ask for the key")
         return
       }
-      if (/Settings ›/.test((await notice.textContent()) ?? ""))
-        failures.push("the missing-key notice still sends the person to Settings")
-      await shot("key-missing")
-      await add.click()
-      const asked = run.page.locator('[data-voice-key="dialog"]')
+      if (await run.page.evaluate(() => window.__voiceShown))
+        failures.push("Talk with no key saved showed a call before asking for the key")
+      if (realtime.calls() !== before)
+        failures.push("Talk with no key saved opened a call before the key was saved")
+      // The dialog says why it asks, and that saving starts the call.
+      const said = (await asked.textContent()) ?? ""
+      if (!/OpenAI/.test(said) || !/Save and talk/.test(said))
+        failures.push(`the key dialog does not ask for the key to talk: "${said}"`)
+      await shot("key-asked")
       await asked.locator('[data-voice-key="input"]').fill(realtime.key)
       await asked.locator('[data-voice-key="save"]').click()
       const unlocking = run.page.locator('[data-vault-dialog="unlock"]')
@@ -4757,14 +7138,18 @@ const steps = {
           () => false,
         ))
       )
-        failures.push("the key dialog stayed open after Save")
+        failures.push("the key dialog stayed open after Save and talk")
+      await run.page.evaluate(() => window.__voiceWatch?.disconnect())
+      // Saving the key started the call it was asked for.
       if (
-        !(await notice.waitFor({ state: "hidden", timeout: 5_000 }).then(
-          () => true,
-          () => false,
+        !(await waitFor(
+          async () => realtime.open() && (await phase()) === "listening",
+          15_000,
         ))
       )
-        failures.push("the missing-key notice stayed after the key was saved")
+        failures.push(`Save and talk did not open a call (phase ${await phase()})`)
+      if (realtime.calls() !== before + 1)
+        failures.push(`Save and talk opened ${realtime.calls() - before} calls, not one`)
       // Settings says the key is saved, in one word, with no field to type in.
       await openAccounts(run.page)
       const saved = await run.page
@@ -4781,71 +7166,38 @@ const steps = {
     if (failures.length) return
     if (!(await run.client.voice.status()).keySaved)
       failures.push("the gateway does not report the voice key saved")
-    const rim = run.page.locator(".workspace-dock .voice-rim")
-    const phase = () =>
-      run.page
-        .locator(".voice-dock")
-        .getAttribute("data-phase", { timeout: 1_000 })
-        .catch(() => null)
-    const before = realtime.calls()
-    await talk.click({ timeout: 10_000 })
-    if (
-      !(await waitFor(
-        async () => realtime.open() && (await phase()) === "listening",
-        15_000,
-      ))
-    ) {
-      failures.push(`Talk did not open a call (phase ${await phase()})`)
+    if (!(await waitFor(async () => (await phase()) === "listening", 10_000))) {
+      failures.push(`the call is ${await phase()} after Settings closed, not listening`)
       return
     }
-    if (realtime.calls() !== before + 1)
-      failures.push(`Talk opened ${realtime.calls() - before} calls, not one`)
-    // The call is a glow on the composer's edge: its canvas lies over the
-    // composer's card and lights the page just outside it. No orb is left.
-    if ((await rim.count()) !== 1) failures.push("the call shows no glow on the composer")
+    // The call is a tab on the composer and a light behind it: the composer
+    // keeps its own controls, with the voice button only pressed.
+    const glow = run.page.locator(".workspace-dock .voice-glow")
+    if ((await glow.count()) !== 1)
+      failures.push("the call shows no light behind the composer")
     else {
-      const boxes = await rim.evaluate((canvas) => {
-        const card = canvas
-          .closest(".workspace-dock")
-          ?.querySelector("form.desktop-composer")
-          ?.getBoundingClientRect()
-        const over = canvas.getBoundingClientRect()
-        const edges = (box) =>
-          box ? [box.left, box.top, box.right, box.bottom].map(Math.round) : null
-        return { rim: canvas.dataset.rim, over: edges(over), card: edges(card) }
-      })
-      // Chromium can always run the shader: a still ring there is a glow
-      // that failed to start. Elsewhere the canvas may not be drawn at all.
-      if (boxes.rim === "plain" && run.engine === "chromium")
-        failures.push("the call's glow fell back to the still ring")
-      if (
-        boxes.rim !== "plain" &&
-        !(
-          boxes.card &&
-          boxes.over[0] < boxes.card[0] &&
-          boxes.over[1] <= boxes.card[1] &&
-          boxes.over[2] > boxes.card[2] &&
-          boxes.over[3] >= boxes.card[3]
-        )
+      const agent = await run.page.locator(".voice-dock").getAttribute("data-agent")
+      if (!agent || agent === "none")
+        failures.push("the call's light does not take the chat's agent's colour")
+      // Behind, not over: the light is under the composer's card.
+      const behind = await glow.evaluate(
+        (light) => Number.parseInt(getComputedStyle(light).zIndex, 10) < 0,
       )
-        failures.push(
-          `the call's glow ${JSON.stringify(boxes.over)} does not reach around the composer ${JSON.stringify(boxes.card)}`,
-        )
-      // Lit is read off the screen: the strip of page just left of the card
-      // looks different with the glow than with it taken away, and the same
-      // twice without it, so nothing else there is moving.
+      if (!behind) failures.push("the call's light is drawn over the composer")
+      // Lit is read off the screen: the strip of page beside the card looks
+      // different with the light than with it taken away, and the same twice
+      // without it, so nothing else there is moving.
       const lit = await waitFor(async () => {
-        if ((await rim.getAttribute("data-rim")) === "plain") return true
         const card = await pane.locator("form.desktop-composer").boundingBox()
         if (!card) return false
         const clip = {
-          x: Math.round(card.x) - 6,
+          x: Math.max(0, Math.round(card.x) - 12),
           y: Math.round(card.y + card.height / 2) - 10,
-          width: 5,
+          width: 8,
           height: 20,
         }
         const hide = await run.page.addStyleTag({
-          content: ".voice-rim { visibility: hidden !important; }",
+          content: ".voice-glow { visibility: hidden !important; }",
         })
         const without = await run.page.screenshot({ clip })
         const again = await run.page.screenshot({ clip })
@@ -4853,15 +7205,50 @@ const steps = {
         const withGlow = await run.page.screenshot({ clip })
         return without.equals(again) && !withGlow.equals(without)
       }, 5_000)
-      if (!lit) failures.push("the call's glow lights nothing beside the composer")
+      if (!lit) failures.push("the call's light lights nothing beside the composer")
     }
-    if ((await run.page.locator(".voice-orb").count()) > 0)
-      failures.push("the call still shows the orb")
-    for (const name of ["Mute voice", "Mute microphone", "End call"])
-      if (!(await pane.getByRole("button", { name, exact: true }).isVisible()))
-        failures.push(`the composer shows no ${name} button during the call`)
+    if ((await run.page.locator(".voice-orb, .voice-rim").count()) > 0)
+      failures.push("the call still shows the orb or the composer's rim")
+    for (const name of ["Mute voice", "Mute microphone", "Pause call", "End call"])
+      if (!(await tab.getByRole("button", { name, exact: true }).isVisible()))
+        failures.push(`the call's tab shows no ${name} button`)
+    const composerForm = pane.locator("form.desktop-composer")
+    if (
+      (await composerForm
+        .getByRole("button", { name: "End call", exact: true })
+        .count()) > 0
+    )
+      failures.push("the composer still holds the call's switches")
     if ((await talk.count()) > 0) failures.push("Talk is still offered during the call")
+    if (
+      (await composerForm
+        .locator('.desktop-voice-start[aria-pressed="true"]')
+        .count()) !== 1
+    )
+      failures.push("the composer's voice button is not shown pressed during the call")
     await expectShown(run.page, "Listening", failures)
+    // The tab sits on the composer: its foot meets the card's top edge, and
+    // it is narrower than the card by the card's corners.
+    const fit = await tab.evaluate((element) => {
+      const card = element
+        .closest(".workspace-dock")
+        ?.querySelector("form.desktop-composer")
+        ?.getBoundingClientRect()
+      const box = element.getBoundingClientRect()
+      return card
+        ? {
+            gap: Math.round(card.top - box.bottom),
+            inside: box.left > card.left && box.right < card.right,
+            width: box.width,
+          }
+        : null
+    })
+    if (!fit) failures.push("the call's tab has no composer under it")
+    else {
+      if (Math.abs(fit.gap) > 2)
+        failures.push(`the call's tab stands ${fit.gap}px off the composer`)
+      if (!fit.inside) failures.push("the call's tab is wider than the composer")
+    }
     await shot("listening")
     // The gateway asked for the call as the coordinator, with both tools.
     const session = realtime.minted.at(-1)?.session
@@ -4886,7 +7273,22 @@ const steps = {
       `Um, please ${STRESS.reply} reply r${step.index} voice s${run.knobs.seed}`,
     )
     run.sent.set(run.main.id, (run.sent.get(run.main.id) ?? 0) + 1)
-    await settled(run, run.main.id, seen, text, "completed", failures)
+    const { turn: spoken } = await settled(
+      run,
+      run.main.id,
+      seen,
+      text,
+      "completed",
+      failures,
+    )
+    // Said aloud through the voice panel: the turn's origin says both.
+    if (spoken) {
+      const origin = turnOrigins(run).find(
+        (record) => record.target?.executionId === spoken.executionId,
+      )
+      if (origin?.sentFrom?.spoken !== true || origin?.sentFrom?.client !== "nessa-panel")
+        failures.push(`the spoken turn's origin record is ${JSON.stringify(origin)}`)
+    }
     await expectShown(run.page, `${SAYS.echo}${text}`, failures)
     const handed = await waitFor(
       () => realtime.told().some((told) => told === `Agent reply:\n${SAYS.echo}${text}`),
@@ -4902,52 +7304,61 @@ const steps = {
       )
     await shot("answered")
 
-    // Words said or heard stay on one line however long they run: the
-    // newest are kept, the older run off the line's start, and short words
-    // sit centred. Measured on a copy of the line with words put in it, in
-    // the dock's own layout, since the call speaks for a moment only.
-    const lines = await run.page.evaluate(() => {
-      const line = document.querySelector(".voice-dock .voice-bubble")
-      if (!line) return null
-      const measure = (text) => {
-        const copy = line.cloneNode(true)
-        copy.setAttribute("data-running", "")
-        copy.querySelector(".voice-bubble-words").textContent = text
-        line.after(copy)
-        const box = copy.getBoundingClientRect()
-        const words = copy.querySelector(".voice-bubble-words").getBoundingClientRect()
-        const one = parseFloat(getComputedStyle(copy).lineHeight)
-        copy.remove()
-        return {
-          lines: box.height / one,
-          left: words.left - box.left,
-          right: box.right - words.right,
-        }
-      }
-      return {
-        long: measure(
-          "I can pass along anything you ask, whether it is code analysis, file checks or project digging, straight to the agent, and I will tell you what it says once it is done. ".repeat(
-            3,
+    // The tab holds what was said, a few lines at a time, and never changes
+    // width; opened, the same tab is taller and holds the whole call.
+    const words = tab.locator(".voice-tab-words")
+    const measure = () =>
+      tab.evaluate((element) => ({
+        width: element.getBoundingClientRect().width,
+        words:
+          element.querySelector(".voice-tab-words")?.getBoundingClientRect().height ?? 0,
+        lines: element.querySelectorAll(".voice-tab-line").length,
+      }))
+    if (
+      !(await waitFor(
+        async () =>
+          /voice/.test(
+            (await words
+              .locator('.voice-tab-line[data-who="person"]')
+              .last()
+              .textContent()
+              .catch(() => "")) ?? "",
           ),
-        ),
-        short: measure("Sure, one moment."),
-      }
-    })
-    if (!lines) failures.push("the call shows no line above the composer")
-    else {
-      if (lines.long.lines > 1.2 || lines.short.lines > 1.2)
-        failures.push(
-          `words on the call's line take ${lines.long.lines.toFixed(1)} lines when long and ${lines.short.lines.toFixed(1)} when short, not one`,
-        )
-      if (Math.abs(lines.long.right) > 1 || lines.long.left > -50)
-        failures.push(
-          `long words on the call's line do not keep their end in view (start ${Math.round(lines.long.left)}px, end ${Math.round(lines.long.right)}px inside the line)`,
-        )
-      if (lines.short.left < 0 || Math.abs(lines.short.left - lines.short.right) > 2)
-        failures.push(
-          `short words on the call's line are not centred (${Math.round(lines.short.left)}px before, ${Math.round(lines.short.right)}px after)`,
-        )
-    }
+        10_000,
+      ))
+    )
+      failures.push("the call's tab does not show what the person said")
+    const closed = await measure()
+    if (fit && Math.abs(closed.width - fit.width) > 1)
+      failures.push(
+        `the call's tab changed width as words came (${fit.width}px, then ${closed.width}px)`,
+      )
+    if (closed.lines > 3)
+      failures.push(`the closed tab shows ${closed.lines} lines, not three at most`)
+    await tab.getByRole("button", { name: "Show transcript", exact: true }).click()
+    const opened = await waitFor(
+      async () => (await measure()).words > closed.words + 40,
+      3_000,
+    )
+    const open = await measure()
+    if (!opened) failures.push("Show transcript did not open the call's tab")
+    if (Math.abs(open.width - closed.width) > 1)
+      failures.push(
+        `opening the call's tab changed its width (${closed.width}px, then ${open.width}px)`,
+      )
+    if (!(await words.locator(".voice-tab-who", { hasText: "You" }).first().isVisible()))
+      failures.push("the open tab does not say who said each line")
+    await shot("transcript")
+    await tab.getByRole("button", { name: "Hide transcript", exact: true }).click()
+    if (
+      !(await waitFor(
+        async () => Math.abs((await measure()).words - closed.words) < 1,
+        3_000,
+      ))
+    )
+      failures.push(
+        "Hide transcript did not bring the call's tab back to its closed height",
+      )
 
     // Muting the microphone throws away what it half heard.
     const clears = () =>
@@ -5031,7 +7442,7 @@ const steps = {
       const beside = await waitFor(
         async () =>
           (await run.page.locator(css.pane).count()) === 2 &&
-          (await run.page.locator(`${css.focusedPane} .voice-rim`).count()) === 0,
+          (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 0,
         10_000,
       )
       if (!beside)
@@ -5041,7 +7452,7 @@ const steps = {
         if (
           !(await waitFor(
             async () =>
-              (await run.page.locator(`${css.focusedPane} .voice-rim`).count()) === 1,
+              (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 1,
             5_000,
           ))
         )
@@ -5059,7 +7470,7 @@ const steps = {
           !(await waitFor(
             async () =>
               (await run.page.locator(css.pane).count()) === 1 &&
-              (await run.page.locator(`${css.focusedPane} .voice-rim`).count()) === 1,
+              (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 1,
             10_000,
           ))
         )
@@ -5097,11 +7508,86 @@ const steps = {
         .catch(() =>
           failures.push("unmuting the voice on the pill did not reach the call"),
         )
+      // Pause on the pill hangs up with the provider and keeps the call: the
+      // pill stays, saying so, and the composer offers Resume. Resume opens a
+      // new provider call, handed what was said before the pause.
+      const callsBeforePause = realtime.calls()
+      await face.getByRole("button", { name: "Pause call", exact: true }).click()
+      if (!(await waitFor(() => !realtime.open(), 5_000)))
+        failures.push("Pause on the pill left the provider's call open")
+      if (!(await pillSays("Paused")))
+        failures.push("the paused call's pill does not say Paused")
+      else if (run.evidence)
+        await pill.screenshot({
+          path: join(run.evidence, "voice-pill-paused.png"),
+          omitBackground: true,
+        })
+      if (
+        !(await pane
+          .getByRole("button", { name: "Resume call", exact: true })
+          .waitFor({ timeout: 5_000 })
+          .then(() => true)
+          .catch(() => false))
+      )
+        failures.push(
+          "the composer does not offer Resume for the call paused on the pill",
+        )
+      const toldBeforeResume = realtime.told().length
+      await face.getByRole("button", { name: "Resume call", exact: true }).click()
+      if (
+        !(await waitFor(
+          () => realtime.open() && realtime.calls() === callsBeforePause + 1,
+          10_000,
+        ))
+      )
+        failures.push(
+          `Resume on the pill opened ${realtime.calls() - callsBeforePause} calls, not one`,
+        )
+      if (!(await pillSays("Listening")))
+        failures.push("the resumed call's pill does not say Listening")
+      const recapped = await waitFor(
+        () =>
+          realtime
+            .told()
+            .slice(toldBeforeResume)
+            .some(
+              (told) =>
+                told.startsWith("The person paused this call") &&
+                told.includes(`reply r${step.index} voice s${run.knobs.seed}`),
+            ),
+        5_000,
+      )
+      if (!recapped)
+        failures.push("the resumed call was not handed what was said before the pause")
     }
     // Back in the window, the composer has the switches and the pill goes.
     await front(true)
     if (!(await waitFor(async () => (await face.count()) === 0, 5_000)))
       failures.push("the pill stays while the window with the call is in front")
+    // Pause and Resume in the composer do the same as on the pill; the line
+    // above the composer says the call is paused.
+    const callsBeforeComposerPause = realtime.calls()
+    await pane.getByRole("button", { name: "Pause call", exact: true }).click()
+    if (
+      !(await waitFor(
+        async () => !realtime.open() && (await phase()) === "paused",
+        5_000,
+      ))
+    )
+      failures.push(`Pause in the composer left the call ${await phase()}`)
+    await expectShown(run.page, "Paused", failures, 5_000)
+    await shot("paused")
+    await pane.getByRole("button", { name: "Resume call", exact: true }).click()
+    if (
+      !(await waitFor(
+        async () =>
+          realtime.open() &&
+          realtime.calls() === callsBeforeComposerPause + 1 &&
+          (await phase()) === "listening",
+        10_000,
+      ))
+    )
+      failures.push(`Resume in the composer left the call ${await phase()}`)
     // The person opens another chat while they talk. The call goes on: its
     // chat is in no pane now, so its switches float on the pill though the
     // window is still in front, and the call still hears its chat. What is
@@ -5188,7 +7674,7 @@ const steps = {
       if (
         !(await waitFor(
           async () =>
-            (await run.page.locator(`${css.focusedPane} .voice-rim`).count()) === 1 &&
+            (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 1 &&
             (await face.count()) === 0,
           10_000,
         ))
@@ -5228,7 +7714,7 @@ const steps = {
           async () =>
             realtime.calls() === calls + 1 &&
             realtime.open() &&
-            (await run.page.locator(`${css.focusedPane} .voice-rim`).count()) === 1 &&
+            (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 1 &&
             (await phase()) === "listening",
           15_000,
         ))
@@ -5291,7 +7777,7 @@ const steps = {
             async () =>
               realtime.calls() === dropped + 1 &&
               realtime.open() &&
-              (await run.page.locator(`${css.focusedPane} .voice-rim`).count()) === 1 &&
+              (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 1 &&
               (await phase()) === "listening",
             15_000,
           ))
@@ -5397,6 +7883,87 @@ const steps = {
     if (!realtime.received.some((event) => event.type === "response.create"))
       failures.push("the voice was never asked to speak")
 
+    // A new chat's home offers Talk: the first thing said starts the chat,
+    // and the call goes on in the conversation that takes the home's place.
+    await run.page.keyboard.press(keys.newSession)
+    const newHome = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
+    const homeTalk = newHome.getByRole("button", { name: "Talk", exact: true })
+    // Home has its own selection: the fixture model, as the `fresh` step picks it.
+    await newHome
+      .locator(css.field)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {})
+    const newModel = catalog.models.find((row) => row.modelId === run.stack.profile.model)
+    await selectStressModel(
+      run.page,
+      newHome.locator(css.modelChip),
+      newModel.displayName,
+    )
+    if (
+      !(await homeTalk
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false))
+    )
+      failures.push("a new chat's home offers no Talk")
+    else {
+      const focusedPhase = () =>
+        run.page
+          .locator(`${css.focusedPane} .voice-dock`)
+          .getAttribute("data-phase", { timeout: 1_000 })
+          .catch(() => null)
+      const callsBeforeNew = realtime.calls()
+      await homeTalk.click()
+      if (
+        !(await waitFor(
+          async () =>
+            realtime.open() &&
+            realtime.calls() === callsBeforeNew + 1 &&
+            (await focusedPhase()) === "listening",
+          15_000,
+        ))
+      )
+        failures.push(
+          `Talk on a new chat's home did not open a call (phase ${await focusedPhase()})`,
+        )
+      else {
+        await shot("new-chat-listening")
+        const first = prompt(run, `Please ${STRESS.reply}`, step, " voice new chat")
+        realtime.say(first)
+        await expectShown(run.page, `${SAYS.echo}${first}`, failures)
+        if (
+          !(await waitFor(
+            async () =>
+              (await run.page.locator(`${css.focusedPane} ${css.paneHome}`).count()) ===
+                0 &&
+              (await run.page.locator(`${css.focusedPane} .voice-glow`).count()) === 1,
+            10_000,
+          ))
+        )
+          failures.push(
+            "what was said on a new chat's home did not start the chat with the call in it",
+          )
+        if (
+          !(await waitFor(
+            () => realtime.told().includes(`Agent reply:\n${SAYS.echo}${first}`),
+            15_000,
+          ))
+        )
+          failures.push(
+            "the reply in the chat started by voice was not handed to the voice",
+          )
+        await shot("new-chat-started")
+      }
+      await run.page
+        .locator(css.focusedPane)
+        .getByRole("button", { name: "End call", exact: true })
+        .click({ timeout: 5_000 })
+        .catch(() => {})
+      if (!(await waitFor(() => !realtime.open(), 10_000)))
+        failures.push("End call left the call in the chat started by voice open")
+    }
+    await openStressConversation(run.page, run.main.id, run.main.title)
+
     // The key never left the gateway's vault: not in its log, nor its audit.
     if (run.stack.gateway.log().includes(realtime.key))
       failures.push("the gateway logged the voice key")
@@ -5415,6 +7982,24 @@ const steps = {
       (await run.client.conversation.list({})).conversations
         .map((each) => each.conversationId)
         .sort()
+    // A conversation an older build placed on another computer: talked to
+    // here first, so it has history to keep readable.
+    const stranded = randomUUID()
+    const strandedText = prompt(run, STRESS.reply, step, " stranded")
+    try {
+      await run.client.conversation.create({
+        conversationId: stranded,
+        agent: run.stack.agent,
+      })
+      await run.client.conversation.submit(
+        run.client.conversation.prepare(stranded, strandedText),
+      )
+    } catch (error) {
+      failures.push(`the conversation to strand was refused: ${explain(error)}`)
+      return
+    }
+    await settled(run, stranded, new Set(), strandedText, "completed", failures)
+    if (failures.length) return
     await run.exclusive(async () => {
       const before = await listed()
       const path = metadataFile(run.stack.gateway.directory)
@@ -5423,19 +8008,22 @@ const steps = {
         const count = failures.length
         const old = run.client
         run.restarts += 1
-        let earlier
         await run.stack.gateway.restart("SIGTERM", async () => {
           older = asOlderBuild(path)
-          // And every place record as the two files an older build kept.
-          earlier = asEarlierPlaces(conversationsOf(run))
+          // And the main conversation's place as an older build kept it:
+          // this build writes no place record, and reads that one as here.
+          asOlderHere(conversationsOf(run), run.main.id)
+          // And one of them as an older build placed it: on a paired
+          // worker, which no build runs now (ADR 1417).
+          strandOnWorker(conversationsOf(run), stranded)
         })
         old.close()
         run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
-        log(
-          `upgrade: restarted on a version ${older} file and ${earlier.length} older place files`,
-        )
-        if (!earlier.includes(run.main.id))
-          failures.push("the main conversation had no place record to turn back")
+        log(`upgrade: restarted on a version ${older} file and an older place record`)
+        if (older === CURRENT_METADATA_VERSION)
+          failures.push(
+            "the conversation metadata could not be downgraded without losing its app namespace",
+          )
         const version = schemaVersion(path)
         if (version !== CURRENT_METADATA_VERSION)
           failures.push(
@@ -5446,6 +8034,7 @@ const steps = {
           failures.push(
             `the upgraded gateway lists ${after.length} conversations, not the ${before.length} it did`,
           )
+        failures.push(...(await strandedStaysReadable(run, step, stranded, strandedText)))
         // The upgraded gateway still answers the conversation, in the
         // window: that answer comes over the window's new connection, so
         // the refused connections while it was down are the restart's.
@@ -5474,8 +8063,13 @@ const steps = {
       await page.evaluate((key) => sessionStorage.setItem(key, "1"), STARTING.key)
       let covered
       let askedWhileStarting
+      let splash
       try {
         await page.reload()
+        // Meanwhile the window shows its quiet splash over everything: no
+        // empty workspace ("No sessions yet") and no unlock dialog, which
+        // would ask a gateway that is not there yet.
+        splash = await connectingSplash(page)
         // Whatever the window shows meanwhile, it is never the startup
         // screen: the gateway did not fail, it is starting.
         covered = await page
@@ -5502,6 +8096,10 @@ const steps = {
         failures.push("the window did not ask for the gateway while it was starting")
         return
       }
+      if (splash) {
+        failures.push(splash)
+        return
+      }
       const started = Date.now()
       const listed = await page
         .locator(selectorFor.sessionListRowFor(run.main.id))
@@ -5515,10 +8113,25 @@ const steps = {
         return
       }
       log(`launch: listed ${Date.now() - started}ms after the gateway was up`)
+      const lifted = await page
+        .locator(css.connectingSplash)
+        .waitFor({ state: "detached", timeout: SPLASH_LEAVE_MS })
+        .then(() => true)
+        .catch(() => false)
+      if (!lifted) {
+        failures.push("the connecting splash still covers the window after it listed")
+        return
+      }
       if ((await page.locator(css.startupScreen).count()) > 0) {
         failures.push("the startup screen covers the window after the gateway was up")
         return
       }
+      // A slow launch: startup runs past the host's hold of the window's
+      // read (a busy Mac took 26.7 s against the 15 s hold). The host refuses
+      // the read as still starting, which is no failure: the window must not
+      // cover itself with "couldn't start", and lists the conversation once
+      // the gateway is up. The hold is shortened for this launch only.
+      if (!(await slowLaunch(run, failures))) return
       await unlockRequestedVault(run.client, page)
       await openStressConversation(page, run.main.id, run.main.title)
     })
@@ -5643,6 +8256,8 @@ const steps = {
           ))
       )
         failures.push(`the panel does not show ${JSON.stringify(echo)}`)
+      await panelComposerControls(page, failures)
+      await panelDetailsSheet(page, failures)
       // A chat archived from Messages leaves a row card with its avatar,
       // and the card's Undo brings it back, in the list and the gateway.
       const conversationId = randomUUID()
@@ -5770,10 +8385,139 @@ const steps = {
         }
       }
       await studioWithTheCorner(run.page, failures)
+      await titleWithThePanesAlone(run.page, failures)
       // Turned off with the rail open: the rail goes, and back from Settings
       // the titlebar's controls start where the lights end again.
       await setSideRail(run.page, false, failures)
       await aroundTheLights(run.page, "off", failures)
+    })
+  },
+
+  async zoom(run, step, failures) {
+    await run.exclusive(async () => {
+      const page = run.page
+      const size = page.viewportSize()
+      if (!size) throw new Error("the window has no viewport to zoom")
+      // The sidebar open, as a person sizing it up has it.
+      const folded = await page.evaluate(
+        (workspace) => document.querySelector(workspace)?.dataset.sidebar !== "open",
+        css.workspace,
+      )
+      if (folded) await page.keyboard.press(keys.toggleSidebar)
+      await sidebarOnTheRow(page, "at 100%", failures)
+      const start = await zoomNow(page)
+      // Never zoomed, or back at 100% after an earlier zoom step.
+      if (start.root !== "1" || (start.stored !== null && start.stored !== "1"))
+        failures.push(`the window started zoomed: ${JSON.stringify(start)}`)
+      const rest = (await railLayout(page)).at
+      // Zoomed to `zoom` by its key: the host is asked for it once, the root
+      // says it once the host has, and it is remembered.
+      const zoomed = async (key, zoom, asked) => {
+        await page.keyboard.press(key)
+        const want = { root: String(zoom), stored: String(zoom), asked }
+        const came = await waitFor(
+          async () => JSON.stringify(await zoomNow(page)) === JSON.stringify(want),
+          5_000,
+        )
+        if (!came)
+          failures.push(
+            `${key}: the zoom is ${JSON.stringify(await zoomNow(page))}, not ${JSON.stringify(want)}`,
+          )
+        // The page as the webview lays it out at that zoom: the same window,
+        // that many times fewer of the page's own pixels across and down.
+        await page.setViewportSize({
+          width: Math.round(size.width / zoom),
+          height: Math.round(size.height / zoom),
+        })
+        return came
+      }
+      try {
+        const [, up, upAgain] = windowZoom.steps.filter(
+          (each) => each >= windowZoom.default,
+        )
+        if (!(await zoomed(keys.zoomIn, up, [...start.asked, up]))) return
+        if (!(await zoomed(keys.zoomIn, upAgain, [...start.asked, up, upAgain]))) return
+        await zoomedWindowHolds(page, upAgain, failures)
+        await sidebarOnTheRow(page, `at ${upAgain * 100}%`, failures)
+        // The workspace still takes a message at that zoom.
+        await steps.reply(run, step, failures)
+        if (failures.length) return
+        // Remembered: a launch asks the host for it again, and for nothing else.
+        await page.reload()
+        await page
+          .locator(selectorFor.sessionListRowFor(run.main.id))
+          .waitFor({ timeout: 30_000 })
+        await unlockRequestedVault(run.client, run.page)
+        await openStressConversation(run.page, run.main.id, run.main.title)
+        const relaunched = { root: String(upAgain), stored: String(upAgain) }
+        const again = await waitFor(async () => {
+          const now = await zoomNow(page)
+          return (
+            now.root === relaunched.root &&
+            now.stored === relaunched.stored &&
+            now.asked.join() === String(upAgain)
+          )
+        }, 10_000)
+        if (!again)
+          failures.push(
+            `after a reload the zoom is ${JSON.stringify(await zoomNow(page))}, not ${upAgain} asked of the host once`,
+          )
+        await zoomedWindowHolds(page, upAgain, failures)
+        if (!(await zoomed(keys.zoomOut, up, [upAgain, up]))) return
+        if (
+          !(await zoomed(keys.zoomReset, windowZoom.default, [
+            upAgain,
+            up,
+            windowZoom.default,
+          ]))
+        )
+          return
+        await sidebarOnTheRow(page, "back at 100%", failures)
+        const back = (await railLayout(page)).at
+        if (Math.abs(back.control - rest.control) > 0.5)
+          failures.push(
+            `back at 100% the titlebar's first control starts at ${back.control}, not ${rest.control}`,
+          )
+        // Settings holds the workspace's keys back while it is open, and
+        // lets the window's zoom by.
+        const asked = [upAgain, up, windowZoom.default]
+        await page.keyboard.press(keys.settings)
+        await page.locator(css.settings).waitFor({ timeout: 5_000 })
+        const inSettings =
+          (await zoomed(keys.zoomIn, up, [...asked, up])) &&
+          (await zoomed(keys.zoomReset, windowZoom.default, [
+            ...asked,
+            up,
+            windowZoom.default,
+          ]))
+        await closeSettings(page)
+        if (!inSettings) return
+        // ⌘0 is the zoom's now; the Agents overview answers to ⇧⌘A.
+        await page.keyboard.press(keys.overview)
+        const content = () =>
+          page.evaluate(
+            (workspace) => document.querySelector(workspace)?.dataset.content,
+            css.workspace,
+          )
+        if (!(await waitFor(async () => (await content()) === "agents", 5_000)))
+          failures.push(
+            `⇧⌘A did not open the Agents overview (content ${await content()})`,
+          )
+        // Escape goes back to the panes; with one group shown alone the
+        // first shows every group again and the next leaves.
+        await page.keyboard.press("Escape")
+        if (!(await waitFor(async () => (await content()) !== "agents", 1_000)))
+          await page.keyboard.press("Escape")
+        if (!(await waitFor(async () => (await content()) !== "agents", 5_000)))
+          failures.push("Escape, pressed twice, did not leave the Agents overview")
+      } finally {
+        // Whatever failed, the next step gets the window at 100% and full size.
+        await page.setViewportSize(size)
+        const end = await zoomNow(page)
+        if (end.root !== "1" || (end.stored !== null && end.stored !== "1"))
+          await page.keyboard.press(keys.zoomReset)
+        if (folded) await page.keyboard.press(keys.toggleSidebar)
+      }
     })
   },
 
@@ -5854,10 +8598,29 @@ const steps = {
       }
       // The host opens the setup window for that ask; this page is that
       // window, over the same gateway, as the real host builds it. Both
-      // agents are ready, so a click on either is a choice.
-      const page = await setupWindow(run, (page) =>
-        agentsProbe(page, () => ({ claude: "ready", codex: "ready" })),
-      )
+      // agents are ready, so a click on either is a choice. The vault is
+      // locked first, as after a restart: onboarding still asks for no
+      // passphrase (`setupWindow` refuses a vault dialog).
+      // Through the native vault session that owns it, as the app would. A
+      // gateway restarted by an earlier step ends that session; a status
+      // read reconnects it, as the app does, before the lock.
+      await run.stack.vault.command({ operation: "status" })
+      const lock = await run.stack.vault.command({ operation: "lock" })
+      if (!lock.ok) throw new Error(`the vault would not lock: ${JSON.stringify(lock)}`)
+      let page
+      try {
+        page = await setupWindow(run, (page) =>
+          agentsProbe(page, () => ({ claude: "ready", codex: "ready" })),
+        )
+      } finally {
+        // An unlock that fails is its own failure, never in place of what
+        // the window did.
+        await run.stack.vault
+          .unlock()
+          .catch((error) =>
+            failures.push(`the vault did not unlock again: ${error.message}`),
+          )
+      }
       try {
         const heading = (name) => page.getByRole("heading", { name, exact: true })
         const button = (name) => page.getByRole("button", { name, exact: true })
@@ -5926,457 +8689,30 @@ const steps = {
     if (failures.length === 0) await steps.reply(run, step, failures)
   },
 
-  async pool(run, step, failures) {
-    // Workers dial the gateway's native listener, which is off in this run
-    // until a step turns it on: a person does it in Settings, here as in
-    // the `linking` step, and turns it off again once the workers are gone.
-    const linked = await run.exclusive(async () => {
-      await openLinkedDevices(run.page)
-      const on = await switchLinking(run, true, failures)
-      if (on) await closeSettings(run.page)
-      return on
-    })
-    if (!linked) return
-    const workers = []
-    let owner
-    try {
-      // Pairing is the owner's: the panel's credential cannot approve.
-      owner = await connectClient(run.stack.gateway, INSTANCE, "owner")
-      const launch = scriptedLaunch(run.stack.agent, {
-        scenario: run.stack.scenario,
-        nativeContext: run.stack.nativeContext,
-        model: run.stack.profile.model,
-      })
-      for (const label of ["a", "b"])
-        workers.push(
-          await startWorker({
-            owner,
-            address: run.nativeAddress,
-            agent: run.stack.agent,
-            launch,
-            label: `${label}${step.index}`,
-            connected: async (name) =>
-              (await offers(run, (environments) => environments.includes(name))).includes(
-                name,
-              ),
-          }),
-        )
-      const offered = await offers(run, (environments) =>
-        workers.every((each) => environments.includes(each.name)),
-      )
-      if (computers(offered)[0] !== POOL) {
-        failures.push(
-          `the gateway offers ${JSON.stringify(offered)}, not ${POOL} before both workers`,
-        )
-        return
-      }
-      // Devices › Thread order: with nothing ordered the lowest key would
-      // win a tie, so the person leaves that one out and the new
-      // conversation must go to the other.
-      const [leftOut] = [...workers].sort((x, y) => (x.name < y.name ? -1 : 1))
-      const ordered = await run.exclusive(() =>
-        setPoolInclusion(run, leftOut.name, false, failures),
-      )
-      if (!ordered) return
-      const conversationId = randomUUID()
-      await run.client.conversation.create({
-        conversationId,
-        agent: run.stack.agent,
-        environment: POOL,
-      })
-      const first = prompt(run, STRESS.reply, step, " pool")
-      await run.client.conversation.submit(
-        run.client.conversation.prepare(conversationId, first),
-      )
-      const { view: before } = await settled(
-        run,
-        conversationId,
-        new Set(),
-        first,
-        "completed",
-        failures,
-      )
-      if (failures.length) return
-      const bound = bindingOf(run, conversationId)
-      const from = workers.find((each) => each.name === bound?.worker)
-      const to = workers.find((each) => each !== from)
-      if (!from || !bound.context) {
-        failures.push(
-          `the pool conversation is bound as ${JSON.stringify(bound)}, not to a worker with its context`,
-        )
-        return
-      }
-      if (before.lease?.environment !== "peer" || before.lease?.host !== from.name)
-        failures.push(`its lease runs on ${before.lease?.host}, not ${from.name}`)
-      if (from === leftOut)
-        failures.push(`the pool chose ${from.name}, which the person left out`)
-      // An older build kept where it runs in two files: a placement and a
-      // binding. Turned back into them, the gateway reads it from those
-      // until it moves.
-      const conversations = conversationsOf(run)
-      asEarlierPlaces(conversations, conversationId)
-      if (existsSync(join(conversations, "places", `${conversationId}.json`)))
-        failures.push("the place record was not turned back into an older build's files")
-      // Let back in, it is where the conversation moves once its worker drains.
-      const back = await run.exclusive(() =>
-        setPoolInclusion(run, leftOut.name, true, failures),
-      )
-      if (!back) return
-      // A person opens it and writes in it: it stays on the worker it is bound to.
-      await openStressConversation(
-        run.page,
-        conversationId,
-        await titleOf(run, conversationId),
-      )
-      await expectShown(run.page, await placeOf(from), failures)
-      const stays = prompt(run, STRESS.reply, step, " pool stays")
-      const kept = await send(
-        run,
-        conversationId,
-        stays,
-        failures,
-        new Set(before.messages.map((each) => each.executionId)),
-      )
-      const { view: still } = await settled(
-        run,
-        conversationId,
-        kept,
-        stays,
-        "completed",
-        failures,
-      )
-      await expectShown(run.page, `${SAYS.echo}${stays}`, failures)
-      if (JSON.stringify(bindingOf(run, conversationId)) !== JSON.stringify(bound))
-        failures.push(
-          `a message moved the conversation off its serving worker: ${JSON.stringify(bindingOf(run, conversationId))}`,
-        )
-      // Nothing changed, so nothing was written: it is still read from the
-      // older build's files.
-      if (existsSync(join(conversations, "places", `${conversationId}.json`)))
-        failures.push(
-          "a message that did not move the conversation wrote its place record",
-        )
-      if (failures.length) return
-      // Its worker is stopped the way a container runtime stops it: it
-      // drains, ends its lease, and exits on its own.
-      const drainedAt = Date.now()
-      if (!(await from.stop("SIGTERM", 30_000))) {
-        failures.push(`worker ${from.label} did not drain and exit within 30 s`)
-        return
-      }
-      if (from.process.exitCode !== 0)
-        failures.push(
-          `worker ${from.label} exited ${from.process.exitCode ?? from.process.signalCode} after draining`,
-        )
-      log(`pool: worker ${from.label} drained in ${Date.now() - drainedAt} ms`)
-      const left = await offers(
-        run,
-        (environments) =>
-          !environments.includes(from.name) && environments.includes(to.name),
-      )
-      if (!left || computers(left)[0] !== POOL)
-        failures.push(`after the drain the gateway offers ${JSON.stringify(left)}`)
-      // The gateway's view of it, once the drain's end of its lease is
-      // there. A view asked while the gateway closes the agent that lease
-      // ran is refused, as a read across a restart is; the next one is not.
-      const lease = await waitFor(async () => {
-        try {
-          const { lease } = await followedOnce(run, conversationId)
-          return lease?.state === "ended" ? lease : null
-        } catch (error) {
-          log(`view ${conversationId}: ${explain(error)}`)
-          return null
-        }
-      }, 30_000)
-      if (
-        lease?.state !== "ended" ||
-        lease.cause !== "stopped" ||
-        lease.host !== from.name
-      )
-        failures.push(`the drained lease is ${JSON.stringify(lease)}, not ended stopped`)
-      // The next message moves it: another worker, a new provider context.
-      const moves = prompt(run, STRESS.reply, step, " pool moves")
-      const moved = await send(
-        run,
-        conversationId,
-        moves,
-        failures,
-        new Set(still?.messages.map((each) => each.executionId)),
-      )
-      const { view: after } = await settled(
-        run,
-        conversationId,
-        moved,
-        moves,
-        "completed",
-        failures,
-      )
-      const rebound = bindingOf(run, conversationId)
-      if (rebound?.worker !== to.name)
-        failures.push(`after the drain it is bound to ${rebound?.worker}, not ${to.name}`)
-      // The move is its record's first change: written as one record, and
-      // as the older build's binding too, so a build put back follows it.
-      if (!existsSync(join(conversations, "places", `${conversationId}.json`)))
-        failures.push("the move wrote no place record")
-      const earlier = JSON.parse(
-        readFileSync(join(conversations, "bindings", `${conversationId}.json`), "utf8"),
-      )
-      if (earlier.worker !== to.name)
-        failures.push(`the older build's binding names ${earlier.worker}, not ${to.name}`)
-      if (!rebound?.context || rebound.context === bound.context)
-        failures.push(
-          `after the move its provider context is ${rebound?.context}, not a new one`,
-        )
-      if (failures.length) return
-      await expectShown(run.page, `${SAYS.echo}${moves}`, failures)
-      await expectShown(run.page, await placeOf(to), failures)
-      if (after?.lease?.state !== "live" || after.lease.host !== to.name)
-        failures.push(
-          `after the move its lease is ${after?.lease?.state} on ${after?.lease?.host}`,
-        )
-      // With no worker serving, the gateway refuses to read it
-      // (`environment_not_configured`), so it is checked at rest here, while
-      // one serves, and not in `run.checked` for the run's own rest check.
-      failures.push(...(await atRest(run, [conversationId])))
-      // A channel whose threads use the pool: its agent runs on the worker
-      // and is told the channel and its notes, never a path of this gateway.
-      await pooledChannelChat(run, step, failures)
-      const stopped = Date.now()
-      if (!(await to.stop("SIGTERM", 30_000)))
-        failures.push(`worker ${to.label} did not drain and exit within 30 s`)
-      else if (to.process.exitCode !== 0)
-        failures.push(
-          `worker ${to.label} exited ${to.process.exitCode ?? to.process.signalCode} after draining`,
-        )
-      log(`pool: worker ${to.label} drained in ${Date.now() - stopped} ms`)
-      await openStressConversation(run.page, run.main.id, run.main.title)
-    } finally {
-      // Nothing the step started outlives it, whatever went wrong.
-      for (const each of workers) {
-        if (run.evidence)
-          writeFileSync(join(run.evidence, `worker-${each.label}.log`), each.log())
-        await each.close()
-      }
-      owner?.close()
-      await run.exclusive(async () => {
-        await openLinkedDevices(run.page)
-        if (await switchLinking(run, false, failures)) await closeSettings(run.page)
-      })
-    }
-  },
-
-  async place(run, step, failures) {
-    // A channel's new threads run on one named computer, chosen in its
-    // settings from the computers connected now. Workers dial the native
-    // listener, off until a step turns it on, as in `pool`.
-    const linked = await run.exclusive(async () => {
-      await openLinkedDevices(run.page)
-      const on = await switchLinking(run, true, failures)
-      if (on) await closeSettings(run.page)
-      return on
-    })
-    if (!linked) return
-    let worker
-    let owner
-    let channel
-    try {
-      owner = await connectClient(run.stack.gateway, INSTANCE, "owner")
-      worker = await startWorker({
-        owner,
-        address: run.nativeAddress,
-        agent: run.stack.agent,
-        launch: scriptedLaunch(run.stack.agent, {
-          scenario: run.stack.scenario,
-          nativeContext: run.stack.nativeContext,
-          model: run.stack.profile.model,
-        }),
-        label: `p${step.index}`,
-        connected: async (name) =>
-          (await offers(run, (environments) => environments.includes(name))).includes(
-            name,
-          ),
-      })
-      channel = await run.client.channels.create({
-        requestId: `stress-place-r${step.index}-s${run.knobs.seed}`,
-        name: `stress-place-r${step.index}-s${run.knobs.seed}`,
-        agent: run.stack.agent,
-        model: run.stack.profile.model,
-      })
-      // A computer the gateway cannot reach now is refused, and nothing
-      // changes.
-      const absent = `peer:${"0".repeat(64)}`
-      const refused = await run.client.channels
-        .setPlacement({
-          requestId: `stress-place-absent-${channel.channelId}`,
-          channelId: channel.channelId,
-          coordinatorPlacement: "local",
-          threadPlacement: absent,
-        })
-        .then(
-          () => "accepted",
-          (error) => error.code,
-        )
-      if (refused !== "channel_place_unavailable")
-        failures.push(`a channel naming a computer not connected answered ${refused}`)
-      // The person chooses it in the channel's settings: Computer, then
-      // the worker from the computers listed.
-      await run.exclusive(async () => {
-        // The sidebar lists the channel once the window reads the index
-        // again; a reload reads it now.
-        try {
-          await run.page.reload()
-          // Linking restarted the gateway, which sealed its vault: the
-          // reloaded window asks for it, as a person would be asked.
-          await unlockRequestedVault(run.client, run.page)
-          const named = run.page
-            .locator(`${css.sidebar} nav`)
-            .getByText(channel.name, { exact: true })
-            .first()
-          await named.hover({ timeout: 15_000 })
-          await run.page
-            .locator(
-              `${css.channelSettingsOpen}[data-channel-settings-open="${channel.channelId}"]`,
-            )
-            .click()
-          await chooseComputer()
-        } catch (error) {
-          if (run.evidence)
-            await run.page.screenshot({
-              path: join(run.evidence, `place-${run.engine}-failed.png`),
-            })
-          failures.push(
-            `choosing the computer in the channel settings: ${explain(error)}`,
-          )
-        } finally {
-          // Closed whatever happened, menu first: nothing after this step
-          // can reach the window past an open dialog.
-          const dialog = run.page.locator(css.channelSettingsDialog)
-          for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
-            await run.page.keyboard.press(keys.escape)
-            await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
-          }
-        }
-      })
-      async function chooseComputer() {
-        const control = run.page
-          .locator(css.channelSettingsDialog)
-          .locator(`[data-channel-placement="${channel.channelId}"]`)
-        const row = control.locator('[data-placement-row="threads"]')
-        // Each connected computer is listed in the row's menu (#1340).
-        await pickChoice(run.page, row, worker.name)
-        const shown = await waitFor(
-          async () =>
-            (await control.getAttribute("data-thread-placement")) === worker.name,
-          10_000,
-        )
-        if (!shown)
-          failures.push(`the channel settings do not show new threads on ${worker.name}`)
-        if (run.evidence)
-          await run.page.screenshot({
-            path: join(run.evidence, `place-${run.engine}-${channel.channelId}.png`),
-          })
-      }
-      const { channels } = await run.client.channels.list()
-      const listed = channels.find((each) => each.channelId === channel.channelId)
-      if (
-        listed?.threadPlacement !== worker.name ||
-        listed.coordinatorPlacement !== "local"
-      )
-        failures.push(
-          `the channel runs ${listed?.coordinatorPlacement} / ${listed?.threadPlacement}, not local / ${worker.name}`,
-        )
-      if (failures.length) return
-      // A new chat started in it from the window, as a person would (the
-      // channel chosen, ⌘N, typed and sent), runs on that computer, and
-      // the window says so above its transcript.
-      const text = prompt(run, STRESS.reply, step, " place")
-      const conversationId = await run.exclusive(async () => {
-        await run.page
-          .locator(`${css.sidebar} nav`)
-          .getByText(channel.name, { exact: true })
-          .first()
-          .click({ timeout: 10_000 })
-        await run.page.keyboard.press(keys.newSession)
-        const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
-        await home.locator(css.field).waitFor({ timeout: 15_000 })
-        await home.locator(css.field).fill(text)
-        await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
-        return waitFor(() => selectedStressConversation(run.page, text), 30_000)
-      })
-      if (!conversationId) {
-        failures.push(`the chat started in ${channel.name} was never listed`)
-        return
-      }
-      const { view } = await settled(
-        run,
-        conversationId,
-        new Set(),
-        text,
-        "completed",
-        failures,
-      )
-      const { conversations } = await run.client.conversation.list({})
-      const summary = conversations.find((each) => each.conversationId === conversationId)
-      if (summary?.channelId !== channel.channelId)
-        failures.push(
-          `the chat started in ${channel.name} is in ${summary?.channelId ?? "no channel"}`,
-        )
-      if (view?.lease?.environment !== "peer" || view.lease.host !== worker.name)
-        failures.push(
-          `a thread in a channel on ${worker.name} runs on ${view?.lease?.environment} ${view?.lease?.host}`,
-        )
-      const said = run.page.locator(`${css.focusedPane} [data-workspace-place="peer"]`)
-      if (!(await waitFor(async () => (await said.count()) > 0, 10_000)))
-        failures.push(`the window does not say the chat runs on ${worker.name}`)
-      else if (run.evidence)
-        await run.page.screenshot({
-          path: join(run.evidence, `place-${run.engine}-chat.png`),
-        })
-      // Checked at rest while its computer serves: with none, the gateway
-      // refuses to read it, as in `pool`.
-      failures.push(...(await atRest(run, [conversationId])))
-    } finally {
-      if (channel)
-        await run.client.channels
-          .setPlacement({
-            requestId: `stress-place-back-${channel.channelId}`,
-            channelId: channel.channelId,
-            coordinatorPlacement: "local",
-            threadPlacement: "local",
-          })
-          .catch((error) =>
-            failures.push(`the channel did not go back here: ${explain(error)}`),
-          )
-      if (worker) {
-        if (run.evidence)
-          writeFileSync(join(run.evidence, `worker-${worker.label}.log`), worker.log())
-        await worker.close()
-      }
-      owner?.close()
-      await run.exclusive(async () => {
-        await openLinkedDevices(run.page)
-        if (await switchLinking(run, false, failures)) await closeSettings(run.page)
-      })
-      // Back to the main conversation, in the default channel: the chat
-      // above left the session list showing the step's channel.
-      await run.page
-        .locator(`${css.sidebar} nav`)
-        .getByText("Conversations", { exact: true })
-        .first()
-        .click({ timeout: 10_000 })
-        .catch(() => {})
-      await openStressConversation(run.page, run.main.id, run.main.title)
-    }
-  },
-
   async gatewayPairing(run, step, failures) {
-    // The worker entry enables the same native listener; its invitation is
-    // cancelled by its own page before this distinct PeerRead entry starts.
-    if (!(await run.exclusive(() => reachFromDevices(run, failures)))) return
+    // A gateway invitation needs the native listener, off in this run until
+    // a person turns it on in Settings › Linked devices; it goes off again
+    // once both choices are cancelled.
+    const linked = await run.exclusive(async () => {
+      await openLinkedDevices(run.page)
+      const on = await switchLinking(run, true, failures)
+      if (on) await closeSettings(run.page)
+      return on
+    })
+    if (!linked) return
     const page = run.page
     await setSideRail(page, true, failures)
     if (failures.length) return
     await page.locator(selectorFor.railItem("devices")).click()
+    await page.locator(css.devicesAddAction).click()
+    const kinds = await page
+      .locator("[data-devices-add]")
+      .evaluateAll((each) =>
+        each.map((button) => button.getAttribute("data-devices-add")),
+      )
+    if (JSON.stringify(kinds) !== JSON.stringify(["gateway", "phone", "cloud"]))
+      failures.push(`Add device offers ${JSON.stringify(kinds)}`)
+    await page.locator(css.devicesBackAction).click()
     for (const samePerson of [false, true]) {
       await page.locator(css.devicesAddAction).click()
       await page.locator(css.devicesGatewayTile).click()
@@ -6398,588 +8734,17 @@ const steps = {
         .waitFor({ state: "hidden" })
       await page.getByRole("button", { name: "Back", exact: true }).click()
     }
-    // The in-place phone page exposes the existing native-linking switch;
-    // opening Accounts on the way through Settings would ask for the vault.
-    await page.locator(css.devicesAddAction).click()
-    await page.locator(css.devicesPhoneTile).click()
-    await run.exclusive(async () => {
-      await switchLinking(run, false, failures)
-    })
-    await page.locator(css.devicesBackAction).click()
     await page.locator(selectorFor.railItem("agents")).click()
     await setSideRail(page, false, failures)
+    await run.exclusive(async () => {
+      await openLinkedDevices(page)
+      if (await switchLinking(run, false, failures)) await closeSettings(page)
+    })
     await openStressConversation(page, run.main.id, run.main.title)
     const text = `${STRESS.reply}gateway-pairing-${step.index}`
     const seen = await send(run, run.main.id, text, failures)
     await settled(run, run.main.id, seen, text, "completed", failures)
   },
-  async devices(run, step, failures) {
-    // A worker dials the native listener, off until a step turns it on:
-    // here Add a computer does, as a person with linking off would.
-    const linked = await run.exclusive(() => reachFromDevices(run, failures))
-    if (!linked) return
-    // With evidence asked for, each page is photographed as it is checked.
-    const photograph = (label) =>
-      run.evidence
-        ? run.page
-            .screenshot({
-              path: join(run.evidence, `devices-${run.engine}-${label}.png`),
-            })
-            .catch(() => {})
-        : Promise.resolve()
-    let worker
-    let owner
-    try {
-      owner = await connectClient(run.stack.gateway, INSTANCE, "owner")
-      worker = await startWorker({
-        owner,
-        address: run.nativeAddress,
-        agent: run.stack.agent,
-        launch: scriptedLaunch(run.stack.agent, {
-          scenario: run.stack.scenario,
-          nativeContext: run.stack.nativeContext,
-        }),
-        label: `devices${step.index}`,
-        connected: async (name) =>
-          (await offers(run, (environments) => environments.includes(name))).includes(
-            name,
-          ),
-      })
-      const id = worker.name.slice("peer:".length)
-      // The gateway's list names the worker with the machine it reported
-      // over its lease link, as the window reads it.
-      const listed = await waitFor(async () => {
-        const { workers } = await run.client.devices.list()
-        const found = workers.find((each) => each.environment === worker.name)
-        return found?.state === "online" && found.machine ? found : null
-      }, 30_000)
-      if (!listed) {
-        failures.push(`devices.list never named ${worker.name} online with its machine`)
-        return
-      }
-      if (
-        !(listed.machine.cpus > 0 && listed.machine.memoryTotalBytes > 0) ||
-        !listed.machine.disks?.length ||
-        listed.machine.diskTotalBytes !==
-          Math.min(
-            Number.MAX_SAFE_INTEGER,
-            listed.machine.disks.reduce((sum, disk) => sum + disk.totalBytes, 0),
-          )
-      )
-        failures.push(`the worker reported ${JSON.stringify(listed.machine)}`)
-      // Each page follows the last; together they name the worker once.
-      const pages = []
-      for (let after; pages.length < 1_024;) {
-        const page = await run.client.devices.list(after)
-        pages.push(page)
-        if (!page.next) break
-        after = page.next
-      }
-      const named = pages.flatMap((page) => page.workers).map((each) => each.environment)
-      if (named.filter((name) => name === worker.name).length !== 1)
-        failures.push(`devices.list pages name the worker ${JSON.stringify(named)}`)
-      await run.exclusive(async () => {
-        const page = run.page
-        await setSideRail(page, true, failures)
-        if (failures.length) return
-        await page.locator('[data-rail-item="devices"]').click()
-        const tile = page.locator(`[data-devices-worker="${id}"]`)
-        if (
-          !(await waitFor(
-            async () => (await page.$("[data-devices-hub]")) !== null,
-            10_000,
-          ))
-        )
-          failures.push("the Devices view drew no hub card")
-        // Its cards run under the bottom-left corner, so it draws no "nessa Studio".
-        if ((await page.locator(".side-rail-studio").count()) !== 0)
-          failures.push(`the Devices view still draws "nessa Studio" in its corner`)
-        // Its titlebar's free room moves the window, as over a chat.
-        const drags = await page.evaluate(() => {
-          const space = document.querySelector(".workspace-titlebar-space")
-          if (!space) return false
-          const box = space.getBoundingClientRect()
-          const hit = document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          )
-          return hit?.closest("[data-tauri-drag-region]") !== null && hit !== null
-        })
-        if (!drags) failures.push("the Devices titlebar does not move the window")
-        for (const stat of ["CPU", "Memory", "Disk"])
-          if (
-            (await page
-              .locator(`[data-devices-hub] [data-devices-stat="${stat}"]`)
-              .count()) !== 1
-          )
-            failures.push(`the hub card has no ${stat}`)
-        const online = await waitFor(async () => {
-          const text = (await tile.count()) ? await tile.innerText() : ""
-          return text.includes(listed.machine.hostname) &&
-            text.includes("Online") &&
-            text.includes("CPU")
-            ? text
-            : null
-        }, 15_000)
-        if (!online) {
-          failures.push(
-            `the worker's tile reads ${JSON.stringify(await tile.allInnerTexts())}`,
-          )
-          return
-        }
-        await photograph("list")
-        // The filled action's words stand out from its fill.
-        const ink = await page
-          .locator('[data-devices-action="add"]')
-          .evaluate((button) => {
-            const style = getComputedStyle(button)
-            return { fill: style.backgroundColor, ink: style.color }
-          })
-        if (ink.fill === ink.ink)
-          failures.push(`Add device is drawn ${ink.ink} on ${ink.fill}`)
-        // Its own page: its load, never the agents it runs.
-        await tile.click()
-        const detail = page.locator('[data-devices-page="worker"]')
-        await detail.waitFor({ timeout: 5_000 })
-        for (const stat of ["Agents", "CPU", "Memory", "Disk"])
-          if ((await detail.locator(`[data-devices-stat="${stat}"]`).count()) !== 1)
-            failures.push(`the worker's page has no ${stat}`)
-        const volumes = await detail
-          .locator("[data-devices-disks] .devices-stat-label")
-          .allInnerTexts()
-        const reported = listed.machine.disks.map((disk) => disk.mount)
-        if (
-          JSON.stringify(volumes) !== JSON.stringify(reported.length > 1 ? reported : [])
-        )
-          failures.push(`the worker's page names disks ${JSON.stringify(volumes)}`)
-        if ((await detail.innerText()).includes("Running here"))
-          failures.push("the worker's page lists what runs there")
-        await photograph("worker")
-        await detail.locator('[data-devices-action="back"]').click()
-        // One list: the computer and the cloud side by side, no sections.
-        const list = page.locator("[data-devices-list]")
-        await list.waitFor({ timeout: 5_000 })
-        if (
-          (await list.locator(`[data-devices-worker="${id}"]`).count()) !== 1 ||
-          (await list.locator("[data-devices-cloud]").count()) !== 1
-        )
-          failures.push("the worker and the cloud are not in one list")
-        if (
-          (await list
-            .locator("[data-devices-cloud] [data-slot=device-figure]")
-            .getAttribute("data-kind")) !== "boat"
-        )
-          failures.push("Boat's tile is not drawn as a boat")
-        // One title with nothing under it, one Add device, and Boat's state
-        // said once, in one word.
-        // The kit's PageHeader, in the same place as Settings' title.
-        const header = await page.evaluate(() => {
-          const head = document.querySelector(
-            '[data-devices-page="list"] > [data-slot="page-header"]',
-          )
-          return head
-            ? {
-                next: head.nextElementSibling?.tagName ?? null,
-                size: getComputedStyle(head.querySelector("h1")).fontSize,
-              }
-            : null
-        })
-        if (!header) failures.push("Devices does not start with the page header")
-        else if (header.next === "P")
-          failures.push("the Devices title still has a line under it")
-        if ((await page.locator('[data-devices-action^="add"]').count()) !== 1)
-          failures.push("Devices offers Add device more than once")
-        const boatSays = await list.locator("[data-devices-cloud]").innerText()
-        if (/Offline/.test(boatSays) && /Not connected/.test(boatSays))
-          failures.push(`Boat's tile says its state twice: ${boatSays}`)
-        // The `ssh` step's suggestions are a section of their own, under it.
-        const headings = await page
-          .locator(
-            '[data-devices-page="list"] h2:not(#devices-hub-name):not(#devices-suggestions-title)',
-          )
-          .allInnerTexts()
-        if (headings.length) failures.push(`Devices splits its list: ${headings}`)
-        // Boat is managed on its own page, not sent to Settings.
-        if (
-          (await page.locator('[data-devices-page="list"]').innerText()).includes(
-            "Settings ›",
-          )
-        )
-          failures.push("Devices still sends Boat to Settings")
-        await list.locator("[data-devices-cloud]").click()
-        const cloud = page.locator('[data-devices-page="cloud"]')
-        await cloud.waitFor({ timeout: 5_000 })
-        // It says where Boat stands, and offers the one thing to do about it:
-        // unlock while the vault is locked, else a live token field.
-        const settled = await waitFor(async () => {
-          const word = await cloud
-            .locator("[data-devices-cloud-state]")
-            .getAttribute("data-devices-cloud-state")
-          if (word === "Unavailable") return word
-          if (word === "Locked")
-            return (await cloud
-              .locator('[data-boat-action="unlock"]')
-              .isEnabled({ timeout: 500 })
-              .catch(() => false))
-              ? word
-              : null
-          if (word === "Connected" || word === "Not connected")
-            return (await cloud
-              .locator('input[type="password"]')
-              .isEnabled({ timeout: 500 })
-              .catch(() => false))
-              ? word
-              : null
-          return null
-        }, 10_000)
-        if (!settled)
-          failures.push(
-            `Boat's page reads ${await cloud.locator("[data-devices-cloud-state]").innerText()} without its action`,
-          )
-        // Boat is drawn as a boat, on its tile and its page, and floats only
-        // while connected.
-        const boat = await cloud
-          .locator("[data-slot=device-figure]")
-          .evaluate((figure) => ({
-            kind: figure.getAttribute("data-kind"),
-            afloat: figure.hasAttribute("data-afloat"),
-          }))
-        if (boat.kind !== "boat" || boat.afloat !== (settled === "Connected"))
-          failures.push(`Boat's page draws ${JSON.stringify(boat)} while ${settled}`)
-        await photograph("cloud")
-        await cloud.locator('[data-devices-action="back"]').click()
-        // Add device offers each kind; a computer gets a code and the two commands that use it.
-        await page.locator('[data-devices-action="add"]').click()
-        const kinds = await page
-          .locator("[data-devices-add]")
-          .evaluateAll((each) =>
-            each.map((button) => button.getAttribute("data-devices-add")),
-          )
-        if (
-          JSON.stringify(kinds) !==
-          JSON.stringify(["computer", "gateway", "phone", "cloud"])
-        )
-          failures.push(`Add device offers ${JSON.stringify(kinds)}`)
-        // A phone pairs right here: Settings' rows, drawn as cards on Devices,
-        // and the code's modal on top of the page, giving focus back on Escape.
-        await page.locator('[data-devices-add="phone"]').click()
-        const phone = page.locator('[data-devices-page="add-phone"]')
-        await phone.waitFor({ timeout: 5_000 })
-        const pair = phone.locator(selectorFor.linkedAction("pair"))
-        if (
-          !(await waitFor(
-            async () => (await pair.count()) === 1 && (await pair.isEnabled()),
-            10_000,
-          ))
-        )
-          failures.push("Add a phone offers no live Pair a device")
-        else {
-          const card = await phone
-            .locator('[data-slot="settings-group-card"]')
-            .first()
-            .evaluate((node) => {
-              const style = getComputedStyle(node)
-              return {
-                fill: style.backgroundColor,
-                radius: parseFloat(style.borderTopLeftRadius),
-              }
-            })
-            .catch(() => null)
-          // Its rows are drawn as Settings draws them: flat on the page, as
-          // rows with hairlines, not a card (the kit's flat SettingsGroup).
-          if (!card || card.fill !== "rgba(0, 0, 0, 0)" || card.radius !== 0)
-            failures.push(
-              `Add a phone draws its rows in a card, not flat as Settings does: ${JSON.stringify(card)}`,
-            )
-          await photograph("phone")
-          await pair.click()
-          const dialog = page.locator(css.pairingDialog)
-          const code = await waitFor(
-            async () => (await dialog.locator(css.pairingCode).count()) > 0,
-            10_000,
-          )
-          if (!code) failures.push("Add a phone's Pair a device opened no code")
-          else {
-            const onTop = await dialog.evaluate((node) => {
-              const box = node.getBoundingClientRect()
-              const hit = document.elementFromPoint(
-                box.left + box.width / 2,
-                box.top + box.height / 2,
-              )
-              return hit !== null && node.contains(hit)
-            })
-            if (!onTop) failures.push("the pairing modal is drawn under the Devices page")
-            await photograph("phone-code")
-            await page.keyboard.press("Escape")
-            await dialog
-              .waitFor({ state: "detached", timeout: 10_000 })
-              .catch(() =>
-                failures.push("Escape did not close the pairing modal on Devices"),
-              )
-            const focusedIn = () =>
-              page.evaluate(() => ({
-                page:
-                  document.activeElement
-                    ?.closest("[data-devices-page]")
-                    ?.getAttribute("data-devices-page") ?? null,
-                tag: document.activeElement?.tagName ?? null,
-                text: document.activeElement?.textContent?.slice(0, 40) ?? null,
-              }))
-            const back = await waitFor(
-              async () => ((await focusedIn()).page === "add-phone" ? true : null),
-              2_000,
-            )
-            const focused = back ? "add-phone" : JSON.stringify(await focusedIn())
-            if (focused !== "add-phone")
-              failures.push(
-                `closing the pairing modal left focus on ${focused ?? "the body"}`,
-              )
-            // Leave no code open: cancel it from its row.
-            await phone.locator(selectorFor.linkedAction("cancel")).click()
-            await pair
-              .waitFor({ timeout: 10_000 })
-              .catch(() =>
-                failures.push("Pair a device was not offered again after cancelling"),
-              )
-          }
-        }
-        await phone.locator('[data-devices-action="back"]').click()
-        await page.locator('[data-devices-action="add"]').click()
-        await page.locator('[data-devices-add="computer"]').click()
-        const add = page.locator('[data-devices-page="add"]')
-        const shown = await waitFor(
-          async () => (await add.locator("[data-devices-command]").count()) === 2,
-          10_000,
-        )
-        const lines = await add.locator("[data-devices-command] code").allInnerTexts()
-        if (
-          !shown ||
-          !lines[0]?.startsWith("nessa env enroll ") ||
-          !lines[1]?.startsWith("nessa env dial ")
-        )
-          failures.push(`Add a computer shows ${JSON.stringify(lines)}`)
-        await photograph("add")
-        await add.locator('[data-devices-action="back"]').click()
-      })
-      if (failures.length) return
-      // Stopped, it stays listed, offline, with when it was last seen.
-      if (!(await worker.stop("SIGTERM", 30_000)))
-        failures.push(`worker ${worker.label} did not drain and exit within 30 s`)
-      await run.exclusive(async () => {
-        const page = run.page
-        const tile = page.locator(`[data-devices-worker="${id}"]`)
-        const offline = await waitFor(async () => {
-          const text = (await tile.count()) ? await tile.innerText() : ""
-          return text.includes("Offline") && text.includes("Last seen") ? text : null
-        }, 15_000)
-        if (!offline)
-          failures.push(
-            `the stopped worker's tile reads ${JSON.stringify(await tile.allInnerTexts())}`,
-          )
-        await photograph("offline")
-        await page.locator('[data-rail-item="agents"]').click()
-        await setSideRail(page, false, failures)
-      })
-    } finally {
-      if (worker) {
-        if (run.evidence)
-          writeFileSync(join(run.evidence, `worker-${worker.label}.log`), worker.log())
-        await worker.close()
-      }
-      owner?.close()
-      await run.exclusive(async () => {
-        await openLinkedDevices(run.page)
-        if (await switchLinking(run, false, failures)) await closeSettings(run.page)
-      })
-    }
-  },
-
-  async ssh(run, step, failures) {
-    const gateway = run.stack.gateway
-    const config = join(gateway.directory, "ci", "instances", INSTANCE, "config.json")
-    const sshConfig = join(gateway.directory, "home", ".ssh", "config")
-    const pid = gateway.server.pid
-    const photograph = (label) =>
-      run.evidence
-        ? run.page
-            .screenshot({ path: join(run.evidence, `ssh-${run.engine}-${label}.png`) })
-            .catch(() => {})
-        : Promise.resolve()
-    // The person's SSH configuration, read as Devices is opened, naming
-    // machines no earlier run of this step connected.
-    const hosts = nextSshHosts()
-    const { reachable: SSH_REACHABLE, unreachable: SSH_UNREACHABLE } = hosts
-    writeSshConfig(join(gateway.directory, "home"), hosts)
-    try {
-      const { suggested } = await run.client.devices.sshHosts()
-      const names = suggested.map((each) => each.host)
-      if (JSON.stringify(names) !== JSON.stringify([SSH_REACHABLE, SSH_UNREACHABLE]))
-        failures.push(`the gateway suggests ${JSON.stringify(names)}`)
-      const reachable = suggested.find((each) => each.host === SSH_REACHABLE)
-      if (
-        reachable?.hostName !== "10.0.0.7" ||
-        reachable.user !== "builder" ||
-        reachable.port !== 2222
-      )
-        failures.push(`${SSH_REACHABLE} is suggested as ${JSON.stringify(reachable)}`)
-      if (failures.length) return
-      const conversationId = randomUUID()
-      await run.exclusive(async () => {
-        const page = run.page
-        await setSideRail(page, true, failures)
-        if (failures.length) return
-        await page.locator('[data-rail-item="devices"]').click()
-        const pills = page.locator("[data-devices-suggested]")
-        if (!(await waitFor(async () => (await pills.count()) === 2, 15_000))) {
-          failures.push(
-            `Devices suggests ${JSON.stringify(await pills.allInnerTexts())}, not two machines`,
-          )
-          return
-        }
-        const pill = (host) => page.locator(`[data-devices-suggested="${host}"]`)
-        if (!(await pill(SSH_REACHABLE).innerText()).includes("builder@10.0.0.7"))
-          failures.push(
-            `${SSH_REACHABLE}'s pill reads ${await pill(SSH_REACHABLE).innerText()}`,
-          )
-        // Connect shows on hover; a machine nothing reaches says so and can be tried again.
-        await pill(SSH_UNREACHABLE).hover()
-        await pill(SSH_UNREACHABLE).locator('[data-devices-action="connect"]').click()
-        const failed = await waitFor(
-          async () =>
-            (await pill(SSH_UNREACHABLE).getAttribute("data-state")) === "failed" &&
-            (await pill(SSH_UNREACHABLE).innerText()).includes("Try again"),
-          30_000,
-        )
-        if (!failed)
-          failures.push(
-            `an unreachable machine's pill reads ${await pill(SSH_UNREACHABLE).innerText()}`,
-          )
-        // Its words stand out from its fill, as Add device's do.
-        const ink = await pill(SSH_UNREACHABLE)
-          .locator('[data-devices-action="connect"]')
-          .evaluate((button) => {
-            const style = getComputedStyle(button)
-            return { fill: style.backgroundColor, ink: style.color }
-          })
-        if (ink.fill === ink.ink)
-          failures.push(`Try again is drawn ${ink.ink} on ${ink.fill}`)
-        await photograph("suggested")
-        // Connecting installs this build there, saves it and restarts the
-        // gateway in place; the machine moves from the pills to the list.
-        await run.restartConsole.during(run.opened, async () => {
-          const before = failures.length
-          const old = run.client
-          run.restarts += 1
-          await pill(SSH_REACHABLE).hover()
-          await pill(SSH_REACHABLE).locator('[data-devices-action="connect"]').click()
-          const tile = page.locator(`[data-devices-ssh="${SSH_REACHABLE}"]`)
-          const listed = await waitFor(
-            async () =>
-              (await tile.count()) === 1 && (await pill(SSH_REACHABLE).count()) === 0,
-            180_000,
-          )
-          if (!listed)
-            failures.push(
-              `after Connect, ${SSH_REACHABLE}'s pill reads ${JSON.stringify(await pill(SSH_REACHABLE).allInnerTexts())}`,
-            )
-          else if (!(await tile.innerText()).includes(`SSH · ${SSH_REACHABLE}`))
-            failures.push(`${SSH_REACHABLE}'s tile reads ${await tile.innerText()}`)
-          old.close()
-          run.client = await connectClient(gateway, INSTANCE, "panel")
-          const saved = JSON.parse(readFileSync(config, "utf8")).sshHosts
-          if (!saved?.includes(SSH_REACHABLE))
-            failures.push(`config.json holds sshHosts ${JSON.stringify(saved)}`)
-          if (gateway.server.pid !== pid || gateway.server.exitCode !== null)
-            failures.push("the gateway did not start again in the same process")
-          return failures.length === before
-        })
-        if (failures.length) return
-        // The restarted gateway keeps no word of the failed try: the pill
-        // offers Connect again rather than holding an old answer.
-        if (
-          !(await waitFor(
-            async () =>
-              (await pill(SSH_UNREACHABLE).getAttribute("data-state")) === "idle",
-            15_000,
-          ))
-        )
-          failures.push(
-            `after the restart, ${SSH_UNREACHABLE}'s pill reads ${await pill(SSH_UNREACHABLE).innerText()}`,
-          )
-        const offered = await offers(run, (environments) =>
-          environments.includes(SSH_REACHABLE),
-        )
-        if (!offered.includes(SSH_REACHABLE))
-          failures.push(
-            `the gateway offers ${JSON.stringify(offered)}, not ${SSH_REACHABLE}`,
-          )
-        // The star makes it where new chats run, for every client.
-        const holder = page.locator(".devices-tile-holder", {
-          has: page.locator(`[data-devices-ssh="${SSH_REACHABLE}"]`),
-        })
-        await holder.hover()
-        const star = page.locator(`[data-devices-default="${SSH_REACHABLE}"]`)
-        await star.click()
-        if (
-          !(await waitFor(
-            async () => (await star.getAttribute("data-chosen")) !== null,
-            10_000,
-          ))
-        )
-          failures.push(`${SSH_REACHABLE}'s star is not chosen once pressed`)
-        await photograph("default")
-        const chosen = await waitFor(async () => {
-          const { defaultEnvironment } = await run.client.agents.list()
-          return defaultEnvironment === SSH_REACHABLE ? defaultEnvironment : null
-        }, 10_000)
-        if (!chosen) failures.push(`agents.list names no default ${SSH_REACHABLE}`)
-        if ((await run.client.devices.list()).defaultEnvironment !== SSH_REACHABLE)
-          failures.push(`devices.list names no default ${SSH_REACHABLE}`)
-        if (JSON.parse(readFileSync(config, "utf8")).defaultEnvironment !== SSH_REACHABLE)
-          failures.push("config.json keeps no default device")
-        // A chat that names no place runs there.
-        await run.client.conversation.create({ conversationId, agent: run.stack.agent })
-        run.checked.push(conversationId)
-        const text = prompt(run, STRESS.reply, step, " ssh")
-        await run.client.conversation.submit(
-          run.client.conversation.prepare(conversationId, text),
-        )
-        const leased = await waitFor(async () => {
-          const view = await readWithReviews(run.client, conversationId).catch(() => null)
-          return view?.lease?.host === SSH_REACHABLE ? view.lease : null
-        }, 120_000)
-        if (!leased) {
-          const view = await readWithReviews(run.client, conversationId).catch(() => null)
-          failures.push(
-            `a chat with no place has lease ${JSON.stringify(view?.lease)}, not on ${SSH_REACHABLE}`,
-          )
-        }
-        // Back to the hub: its star, and a new chat stays here again.
-        await page.locator('[data-devices-default="hub"]').click()
-        const back = await waitFor(async () => {
-          const { defaultEnvironment } = await run.client.agents.list()
-          return defaultEnvironment === undefined
-        }, 10_000)
-        if (!back) failures.push("the hub's star did not take the default back")
-        await page.locator('[data-rail-item="agents"]').click()
-        await setSideRail(page, false, failures)
-      })
-      if (failures.length) return
-      await settled(
-        run,
-        conversationId,
-        new Set(),
-        prompt(run, STRESS.reply, step, " ssh"),
-        "completed",
-        failures,
-        120,
-      )
-    } finally {
-      rmSync(sshConfig, { force: true })
-      await run.client.devices.setDefault(null).catch(() => {})
-    }
-  },
-
   async tunnel(run, step, failures) {
     const directory = tunnelDirectory(run)
     const on = await run.exclusive(async () => {
@@ -6991,99 +8756,49 @@ const steps = {
     })
     // Its own function, so a check that ends it early still turns it off.
     const throughTunnel = async () => {
-      let worker
-      let owner
-      try {
-        const { address } = await run.client.pairing.tunnel()
-        const kept = keptTunnel(directory)
-        if (!address || !kept) {
-          failures.push(
-            `the ready tunnel is at ${address} with ${JSON.stringify(kept)} kept`,
-          )
-          return
-        }
-        // The gateway stops and starts again; cloudflared does not.
-        await run.exclusive(() =>
-          run.restartConsole.during(run.opened, async () => {
-            const before = failures.length
-            const old = run.client
-            run.restarts += 1
-            await run.stack.gateway.restart("SIGTERM")
-            old.close()
-            run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
-            const again = await waitFor(async () => {
-              const read = await run.client.pairing.tunnel()
-              return read.status === "ready" ? read : null
-            }, 60_000)
-            if (again?.address !== address)
-              failures.push(
-                `after a restart the tunnel is at ${again?.address}, not ${address}`,
-              )
-            const after = keptTunnel(directory)
-            if (after?.pid !== kept.pid || !alive(kept.pid))
-              failures.push(
-                `the restarted gateway did not take cloudflared ${kept.pid} back: ${JSON.stringify(after)}`,
-              )
-            if (!(await run.restartConsole.readable(10_000)))
-              failures.push(
-                "the window did not regain a readable session after tunnel restart",
-              )
-            return failures.length === before
-          }),
+      const { address } = await run.client.pairing.tunnel()
+      const kept = keptTunnel(directory)
+      if (!address || !kept) {
+        failures.push(
+          `the ready tunnel is at ${address} with ${JSON.stringify(kept)} kept`,
         )
-        if (failures.length) return
-        // A paired machine that cannot reach the gateway directly dials it
-        // through the tunnel.
-        const through = tunnelConnections(directory)
-        owner = await connectClient(run.stack.gateway, INSTANCE, "owner")
-        worker = await startWorker({
-          owner,
-          address: run.nativeAddress,
-          agent: run.stack.agent,
-          launch: scriptedLaunch(run.stack.agent, {
-            scenario: run.stack.scenario,
-            nativeContext: run.stack.nativeContext,
-          }),
-          label: `t${step.index}`,
-          tunnel: { address: UNREACHABLE, origin: address },
-          connected: async (name) =>
-            (await offers(run, (environments) => environments.includes(name))).includes(
-              name,
-            ),
-        })
-        if (tunnelConnections(directory) <= through)
-          failures.push("the worker connected, but not through the tunnel")
-        const conversationId = randomUUID()
-        await run.client.conversation.create({
-          conversationId,
-          agent: run.stack.agent,
-          environment: worker.name,
-        })
-        const text = prompt(run, STRESS.reply, step, " tunnel")
-        await run.client.conversation.submit(
-          run.client.conversation.prepare(conversationId, text),
-        )
-        const { view } = await settled(
-          run,
-          conversationId,
-          new Set(),
-          text,
-          "completed",
-          failures,
-        )
-        if (view?.lease?.host !== worker.name)
-          failures.push(`its lease runs on ${view?.lease?.host}, not ${worker.name}`)
-        // Read at rest while its worker serves: the run's own rest check
-        // comes after the worker is gone.
-        if (failures.length === 0) failures.push(...(await atRest(run, [conversationId])))
-      } finally {
-        if (worker) {
-          if (run.evidence)
-            writeFileSync(join(run.evidence, `worker-${worker.label}.log`), worker.log())
-          await worker.close()
-        }
-        owner?.close()
+        return
       }
+      // The gateway stops and starts again; cloudflared does not.
+      await run.exclusive(() =>
+        run.restartConsole.during(run.opened, async () => {
+          const before = failures.length
+          const old = run.client
+          run.restarts += 1
+          await run.stack.gateway.restart("SIGTERM")
+          old.close()
+          run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+          const again = await waitFor(async () => {
+            const read = await run.client.pairing.tunnel()
+            return read.status === "ready" ? read : null
+          }, 60_000)
+          if (again?.address !== address)
+            failures.push(
+              `after a restart the tunnel is at ${again?.address}, not ${address}`,
+            )
+          const after = keptTunnel(directory)
+          if (after?.pid !== kept.pid || !alive(kept.pid))
+            failures.push(
+              `the restarted gateway did not take cloudflared ${kept.pid} back: ${JSON.stringify(after)}`,
+            )
+          if (!(await run.restartConsole.readable(10_000)))
+            failures.push(
+              "the window did not regain a readable session after tunnel restart",
+            )
+          return failures.length === before
+        }),
+      )
+      if (failures.length) return
+      // Every gateway runs only its own agents now (ADR 1417): no paired
+      // worker dials in, and what the tunnel admits — a paired phone's
+      // product session, nothing else — is held by the listener's own
+      // tests. Here the kept tunnel is the news, read at rest.
+      if (failures.length === 0) failures.push(...(await atRest(run, [run.main.id])))
     }
     // Off again, whatever happened: the tunnel's program ends with it.
     // A throw from the check still turns the tunnel off first: left on, the
@@ -7245,8 +8960,10 @@ const steps = {
     if (failures.length) return
     // ⌘B hides the sidebar, which makes room for a pane beside; ⌘-click on a
     // row in the session list then opens it there, focused. The page is a Mac's.
+    const folded = await lookHolds(run.page, "folding the sidebar")
     await run.page.keyboard.press(keys.toggleSidebar)
     await sidebarParks(run.page, failures, false)
+    await folded(failures)
     await run.page
       .locator(selectorFor.sessionListRowFor(conversationId), {
         hasText: await titleOf(run, conversationId),
@@ -7324,6 +9041,7 @@ const steps = {
     )
     if (failures.length) return
     // ⌘W closes the focused pane: the one beside.
+    const closed = await lookHolds(run.page, "closing the pane beside")
     await run.page.keyboard.press(keys.closePane)
     if (
       !(await waitFor(
@@ -7334,19 +9052,24 @@ const steps = {
       failures.push("⌘W did not close the pane beside")
       return
     }
+    await closed(failures)
     // A new session beside names itself: alone, a home is its greeting;
     // beside another pane every pane says what it is (UI audit #27).
     await homeBesideNamed(run.page, failures)
     await noHistoryButtons(run.page, failures, "the window")
     if (failures.length) return
+    const unfolded = await lookHolds(run.page, "opening the sidebar")
     await run.page.keyboard.press(keys.toggleSidebar)
     await sidebarParks(run.page, failures, true)
+    await unfolded(failures)
     await channelShowsList(run.page, failures)
     if (failures.length) return
-    // The main conversation is the pane left. Not opened from its row: the
-    // row beside it quotes the window, the main conversation's title with it.
-    // Asked from the main conversation's composer: it is the whole window now,
-    // the session list shown again by the channel.
+    // Conversations opens at its coordinator, so the main chat is opened
+    // again, by its id: the row beside it quotes the window, the main
+    // conversation's title with it. Asked from the main conversation's
+    // composer: it is the whole window now, the session list shown again by
+    // the channel.
+    await openStressConversation(run.page, run.main.id, run.main.title)
     await windowRead(
       run,
       run.main.id,
@@ -7477,6 +9200,131 @@ const steps = {
       closes.some((record) => record.severity !== "destructive")
     )
       failures.push(`the window-control audit holds ${JSON.stringify(closes)}`)
+  },
+
+  async peer(run, step, failures) {
+    // The owner sees the result in the window. The note and the turn are
+    // sent by the paired gateway, on its own credential, after the owner
+    // grants comment and drive. The composer's Send would be the owner.
+    const note = `peer note ${step.index}`
+    const drive = `${STRESS.reply} peer drive ${step.index}`
+    const conversationId = randomUUID()
+    const root = mkdtempSync(join(tmpdir(), "nessa-stress-peer-"))
+    let linked = false
+    try {
+      linked = await run.exclusive(async () => {
+        await openLinkedDevices(run.page)
+        const on = await switchLinking(run, true, failures)
+        if (on) await closeSettings(run.page)
+        return on
+      })
+      if (!linked || failures.length) return
+      await run.client.conversation.create({
+        conversationId,
+        agent: run.stack.agent,
+      })
+      run.checked.push(conversationId)
+      const stateRoot = join(root, "state")
+      const cache = join(root, "cache")
+      mkdirSync(stateRoot, { mode: 0o700 })
+      mkdirSync(cache, { mode: 0o700 })
+      const profile = join(root, "profile.json")
+      writeFileSync(
+        profile,
+        JSON.stringify({
+          stateRoot,
+          stateDirectory: "device",
+          cache,
+          gatewayAddress: run.nativeAddress,
+        }),
+        { mode: 0o600 },
+      )
+      const { code, status } = await run.client.pairing.create({ enrollee: "gateway" })
+      const enrollment = await enrollPeer(run, profile, code, status.invitationId)
+      await run.client.conversation.share(conversationId, enrollment.credentialId, [
+        "read",
+        "comment",
+      ])
+      await run.client.conversation.share(
+        conversationId,
+        enrollment.credentialId,
+        ["read", "comment", "drive"],
+        { preset: "read_only_tools" },
+      )
+      const commented = peerExample(["comment", profile, conversationId, note])
+      if (!commented.outcome?.successful)
+        failures.push(
+          `the peer's note was refused: ${commented.outcome?.refusal ?? commented.stderr ?? commented.error?.message ?? commented.status}`,
+        )
+      const driven = peerExample(["drive", profile, conversationId, drive])
+      if (!driven.outcome?.successful)
+        failures.push(
+          `the peer's turn was refused: ${driven.outcome?.refusal ?? driven.stderr ?? driven.error?.message ?? driven.status}`,
+        )
+      if (failures.length) return
+      await settled(run, conversationId, new Set(), drive, "completed", failures)
+      const view = await run.client.conversation.read(conversationId)
+      const saved = view.notes.find((each) => each.text === note)
+      if (saved?.author.kind !== "grant")
+        failures.push(
+          `the gateway's view does not show the peer's note as a grant: ${JSON.stringify(saved?.author ?? null)}`,
+        )
+      await run.exclusive(async () => {
+        await openStressConversation(
+          run.page,
+          conversationId,
+          await titleOf(run, conversationId),
+        )
+        await expectShown(run.page, note, failures)
+        await expectShown(run.page, drive, failures)
+        if ((await run.page.locator('[data-note-author="grant"]').count()) < 1)
+          failures.push("the window does not show the peer's note as a grant")
+        if (run.evidence)
+          await run.page
+            .screenshot({
+              path: join(run.evidence, `peer-${step.index}.png`),
+              scale: "css",
+            })
+            .catch(() => {})
+      })
+      const uses = join(
+        run.stack.gateway.directory,
+        "ci",
+        "instances",
+        INSTANCE,
+        "access-grants",
+        "grant-uses",
+      )
+      const records = existsSync(uses)
+        ? readdirSync(uses).map((name) =>
+            JSON.parse(readFileSync(join(uses, name), "utf8")),
+          )
+        : []
+      const mine = records.filter(
+        (record) => record.target?.conversationId === conversationId,
+      )
+      for (const action of ["conversation.comment", "conversation.drive"]) {
+        const recorded = mine.find((record) => record.target?.action === action)
+        if (!recorded?.grant?.principalId?.startsWith("gateway:"))
+          failures.push(
+            `the grant record for ${action} does not name the peer: ${JSON.stringify(recorded ?? null)}`,
+          )
+      }
+      log(
+        `peer ${enrollment.credentialId} commented and drove ${conversationId} at epoch ${enrollment.accessEpoch}`,
+      )
+    } catch (error) {
+      failures.push(`a granted peer could not comment and drive: ${error.message}`)
+    } finally {
+      if (linked) {
+        await run.exclusive(async () => {
+          await openStressConversation(run.page, run.main.id, run.main.title)
+          await openLinkedDevices(run.page)
+          if (await switchLinking(run, false, failures)) await closeSettings(run.page)
+        })
+      }
+      rmSync(root, { recursive: true, force: true })
+    }
   },
 
   async webhook(run, step, failures) {
@@ -7658,7 +9506,6 @@ const steps = {
           )
         if (!existsSync(made.folder))
           failures.push(`the made folder ${made.folder} is not there`)
-        await channelRuntimeSettings(run, made, failures)
         const talked = await talkInChannel(
           run,
           step,
@@ -7667,6 +9514,7 @@ const steps = {
           notes,
           dropped.map(({ path }) => path),
         )
+        await run.exclusive(() => channelRowsKeepHover(run.page, failures))
         // A thread its agent makes naming where it runs stays in the
         // channel.
         const thread =
@@ -7681,10 +9529,8 @@ const steps = {
         }
         // Forked from its row, the fork stays in the channel. (That it runs
         // where its source runs, not where the channel moved, is held by
-        // the gateway's fork tests: nothing runs on Boat in this run.)
+        // the gateway's fork tests.)
         if (talked) await forkInChannel(run, made, talked, failures)
-        // Talked to, its run location changes from its settings.
-        await channelPlacementSettings(run, made, failures)
       }
       // Made in a folder chosen in the host's picker.
       const there = await makeChannel(run, failures, {
@@ -7758,9 +9604,9 @@ const steps = {
           failures.push("the new window conversation did not use the exact fixture model")
         await expectShown(run.page, `${SAYS.echo}${text}`, failures)
       }
-      // Answered or not, a send the window took and then failed says so in
-      // its composer, with the code it was refused with.
-      const refused = run.page.locator(css.sendFailure)
+      // Answered or not, a send the window took and then failed says so
+      // under its message.
+      const refused = run.page.locator(`${css.sendFailure}, ${css.unsent}`)
       if ((await refused.count()) > 0)
         failures.push(
           `the first message of a new conversation failed: ${fold(await refused.first().innerText())}`,
@@ -7898,6 +9744,244 @@ const steps = {
     )
   },
 
+  async ask(run, step, failures) {
+    const conversationId = randomUUID()
+    run.checked.push(conversationId)
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    // Named by a first turn, so the notice has a title to say.
+    const naming = prompt(run, STRESS.reply, step, " ask")
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, naming),
+    )
+    const { view: named } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    const title = await titleOf(run, conversationId)
+    const shown = await run.page
+      .locator(`${selectorFor.sessionListRowFor(run.main.id)}[aria-selected=true]`)
+      .count()
+    const asking = prompt(run, STRESS.ask, step)
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, asking),
+    )
+    const { view: asked } = await settled(
+      run,
+      conversationId,
+      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      asking,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    const rowAsk = async () => {
+      const { conversations } = await run.client.conversation.list({})
+      return conversations.find((each) => each.conversationId === conversationId)?.ask
+    }
+    const ask = await waitFor(rowAsk, 15_000)
+    if (!ask) {
+      failures.push("the list row does not carry the agent's ask")
+      return
+    }
+    if (
+      ask.question !== ASK.question ||
+      ask.choices.map((each) => each.label).join("|") !==
+        ASK.choices.map((each) => each.label).join("|") ||
+      ask.recommended !== ASK.recommended ||
+      ask.reason !== ASK.reason
+    )
+      failures.push(`the row's ask is ${JSON.stringify(ask)}, not what the agent asked`)
+    // The row waits on the person, though the window does not follow it.
+    const waiting = await run.page
+      .locator(
+        `.workspace-list [data-list-group="needs-you"] [data-session-row="${conversationId}"]`,
+      )
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!waiting)
+      failures.push("the asked conversation's row does not wait on the person")
+    const notice = await waitFor(async () => {
+      const notices = await hostNotices(run.page)
+      return (
+        notices?.up.find(
+          (each) =>
+            each.conversationId === conversationId &&
+            each.executionId === ask.askId &&
+            each.permissionId === "owner-ask",
+        ) ?? null
+      )
+    }, 30_000)
+    if (!notice) {
+      failures.push("no notice was posted for the agent's ask")
+      return
+    }
+    if (notice.title !== ASK.question)
+      failures.push(
+        `the ask's notice says ${JSON.stringify(notice.title)}, not the question`,
+      )
+    if (notice.body !== title)
+      failures.push(
+        `the ask's notice names ${JSON.stringify(notice.body)}, not the conversation ${JSON.stringify(title)}`,
+      )
+    // Nothing was taken from the person: the window shows what it showed.
+    const still = await run.page
+      .locator(`${selectorFor.sessionListRowFor(run.main.id)}[aria-selected=true]`)
+      .count()
+    if (still !== shown)
+      failures.push("the window left the conversation it showed when the agent asked")
+    const listening = await run.page.evaluate(
+      (id) => window.__fakeHostOpenNotice?.(id) ?? 0,
+      conversationId,
+    )
+    if (listening !== 1)
+      failures.push(`${listening} windows listened for an opened notice, not 1`)
+    const card = run.page.locator(`[data-owner-ask="${ask.askId}"]`)
+    const drawn = await card
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!drawn) {
+      failures.push("opening the ask's notice did not bring up its card")
+      return
+    }
+    // The chat only says a decision waits: the question and what the agent
+    // suggests. Deciding happens in Decisions, which Decide opens on it.
+    const suggestion = ASK.choices[ASK.recommended].label
+    if (!(await card.getByText(ASK.question).count()))
+      failures.push("the chat's decision pointer does not say the question")
+    if (!(await card.getByText(`suggests ${suggestion}`, { exact: false }).count()))
+      failures.push("the chat's decision pointer does not say what the agent suggests")
+    await card.locator("[data-owner-ask-decide]").click()
+    const view = run.page.locator(`[data-decisions-view]`)
+    const decide = view.locator(`[data-decisions-decide="${ask.askId}"]`)
+    const opened = await decide
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!opened) {
+      failures.push("Decide did not open Decisions on the chat's decision")
+      return
+    }
+    // Measured, not seen: the side column keeps one left edge, and Decide
+    // stays inside the window at the run's size and at a small one.
+    await measureDecisions(run.page, ask.askId, "at the run's size", failures)
+    const size = run.page.viewportSize()
+    if (size) {
+      await run.page.setViewportSize({ width: 720, height: 560 })
+      await sleep(300)
+      await measureDecisions(run.page, ask.askId, "at 720×560", failures)
+      await run.page.setViewportSize(size)
+      await sleep(300)
+    }
+    const marked = decide.locator(
+      `[data-decisions-choice="${suggestion}"] [data-decisions-suggested]`,
+    )
+    if (
+      (await decide.locator("[data-decisions-suggested]").count()) !== 1 ||
+      !(await marked.count())
+    )
+      failures.push("Decisions does not mark the one suggested choice")
+    const brief = view.locator(`[data-decisions-brief="${ask.askId}"]`)
+    if (
+      !(await brief
+        .locator("[data-decisions-reason]")
+        .getByText(ASK.reason, { exact: false })
+        .count())
+    )
+      failures.push("the brief does not say why the agent suggests its choice")
+    for (const choice of ASK.choices)
+      if (!(await brief.getByText(choice.consequence).count()))
+        failures.push(`the brief does not say what ${JSON.stringify(choice.label)} does`)
+    // The person picks the other choice; nothing goes until Decide.
+    const other = ASK.choices.find((_, index) => index !== ASK.recommended).label
+    await decide.locator(`[data-decisions-choice="${other}"]`).click()
+    await sleep(300)
+    if ((await rowAsk())?.askId !== ask.askId)
+      failures.push("picking a choice in Decisions answered before Decide")
+    await decide.locator("[data-decisions-send]").click()
+    await settled(
+      run,
+      conversationId,
+      new Set(asked?.messages.map((each) => each.executionId) ?? []),
+      other,
+      "completed",
+      failures,
+    )
+    await expectShown(run.page, `${SAYS.answered}${other}`, failures)
+    const gone = await card
+      .waitFor({ state: "detached", timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!gone) failures.push("the ask's card stayed after the person answered")
+    // Decisions moves past what was answered: nothing of it is offered again.
+    const offeredAgain = await view
+      .locator(`[data-decisions-decide="${ask.askId}"]`)
+      .waitFor({ state: "detached", timeout: 15_000 })
+      .then(() => false)
+      .catch(() => true)
+    if (offeredAgain)
+      failures.push("Decisions still offers the decision the person answered")
+    await run.page.keyboard.press("Escape")
+    await view.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {
+      failures.push("Escape did not close Decisions")
+    })
+    if (
+      await waitFor(async () => (await rowAsk()) === undefined, 15_000).then(
+        (cleared) => !cleared,
+      )
+    )
+      failures.push("the list row still carries the ask the person answered")
+    await noticeTakenBack(run, notice, "answered with a choice", failures)
+    await openStressConversation(run.page, run.main.id, run.main.title)
+  },
+
+  async accessRequest(run, step, failures) {
+    const { agents } = await run.client.agents.list()
+    const conversationId = randomUUID()
+    run.checked.push(conversationId)
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    const naming = prompt(run, STRESS.reply, step, " access")
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, naming),
+    )
+    const { view: named } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    // Auto is what the agent asks for. The stress stack's agent offers it;
+    // one that does not would check nothing here, so that is a failure, not
+    // a pass.
+    const offered =
+      agents
+        .flatMap((agent) => agent.models)
+        .find((model) => model.modelId === named?.model)
+        ?.approvalModes?.map((choice) => choice.id) ?? []
+    if (!offered.includes(ACCESS.access)) {
+      failures.push(
+        `${named?.model} offers no ${ACCESS.access}, so the access request was not checked`,
+      )
+      return
+    }
+    try {
+      await approveAccess(run, step, conversationId, named, failures)
+    } finally {
+      // Leave the chat as other steps expect it, however this one ended.
+      await run.client.conversation.setApprovalMode(conversationId, "ask").catch(() => {})
+      await openStressConversation(run.page, run.main.id, run.main.title)
+    }
+  },
+
   async park(run, step, failures) {
     const conversationId = randomUUID()
     const first = prompt(run, STRESS.reply, step, " park")
@@ -7957,6 +10041,531 @@ const steps = {
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 
+  /**
+   * How agents talk, set in the default channel's settings (the Nessa
+   * level): Threads take the person's own words, saved only on Save. A chat
+   * started after it is told those words; the main chat, started before,
+   * keeps Nessa's plain style, so its agent is not restarted by the change.
+   * Only Claude's reply says its system prompt, so only there are the words
+   * checked in what the agent was told.
+   */
+  async style(run, step, failures) {
+    const marker = `Style marker r${step.index} s${run.knobs.seed}: answer in one line.`
+    const told = run.stack.agent === "claude"
+    const close = async () => {
+      const dialog = run.page.locator(css.channelSettingsDialog)
+      for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
+        await run.page.keyboard.press(keys.escape)
+        await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
+      }
+    }
+    try {
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText(MAIN_CHANNEL, { exact: true })
+        .first()
+        .hover({ timeout: 15_000 })
+      await run.page
+        .locator(
+          `${css.channelSettingsOpen}[data-channel-settings-open="gateway-conversations"]`,
+        )
+        .click({ timeout: 10_000 })
+      const dialog = run.page.locator(css.channelSettingsDialog)
+      // One sheet of one size on every page: moving between pages never
+      // moves its edges.
+      const box = async () => JSON.stringify(await dialog.boundingBox())
+      // Pictures of the sheet for evidence, once its motion has settled.
+      const shot = async (name, target = dialog) => {
+        if (!run.evidence) return
+        await sleep(300)
+        await target
+          .screenshot({ path: join(run.evidence, `style-${run.engine}-${name}.png`) })
+          .catch((error) => log(`${name} screenshot: ${error.message.split("\n")[0]}`))
+      }
+      await where(dialog, failures, shot)
+      const whereBox = await box()
+      await dialog
+        .locator('[data-channel-settings-tab="talk"]')
+        .click({ timeout: 10_000 })
+      const control = dialog.locator('[data-reply-style="nessa"]')
+      const threads = control.locator('[data-reply-style-role="thread"]')
+      await threads.locator("[data-choice-trigger]:enabled").waitFor({ timeout: 10_000 })
+      if ((await box()) !== whereBox)
+        failures.push(
+          `the settings sheet changed size between pages: ${whereBox} -> ${await box()}`,
+        )
+      // A role not on your own words has nothing to view.
+      if ((await control.locator('[data-reply-style-view="thread"]').count()) > 0)
+        failures.push("Threads offered View before it had words of its own")
+      // Your own opens the writer, apart from the row, with the caret in its
+      // field; Escape closes it, keeps nothing, and hands focus back to the
+      // row's menu (the menu item that opened it is gone by then).
+      const writer = run.page.locator('[data-reply-style-writer="thread"]')
+      const field = writer.locator('[data-reply-style-text="thread"]')
+      const focused = (target) =>
+        target.evaluate((element) => element === element.ownerDocument.activeElement)
+      const holdsFocus = (target, what) =>
+        waitFor(() => focused(target).catch(() => false), 5_000).then((held) => {
+          if (!held) failures.push(what)
+        })
+      await pickChoice(run.page, threads, "custom")
+      await writer.waitFor({ timeout: 10_000 })
+      await holdsFocus(field, "the writer opened without the caret in its field")
+      await run.page.keyboard.type("Never saved.")
+      await run.page.keyboard.press(keys.escape)
+      await writer.waitFor({ state: "detached", timeout: 5_000 })
+      await holdsFocus(
+        threads.locator("[data-choice-trigger]"),
+        "closing the writer left focus off the Threads menu",
+      )
+      if ((await run.client.replyStyle.read()).nessa.thread !== undefined)
+        failures.push("closing the writer with Escape saved a style")
+      await pickChoice(run.page, threads, "custom")
+      await writer.locator('[data-reply-style-text="thread"]').fill(`  ${marker}  `)
+      await shot("writer", writer)
+      // Choosing "Your own" saves nothing until Save.
+      const before = await run.client.replyStyle.read()
+      if (before.nessa.thread?.mode === "custom")
+        failures.push("choosing Your own saved before Save was pressed")
+      await writer.locator('[data-reply-style-save="thread"]').click({ timeout: 10_000 })
+      await writer.waitFor({ state: "detached", timeout: 10_000 })
+      const saved = await waitFor(async () => {
+        const read = await run.client.replyStyle.read()
+        return (
+          read.effective.thread.mode === "custom" && read.effective.thread.text === marker
+        )
+      }, 10_000)
+      if (!saved)
+        failures.push("the gateway never read back the Threads style as saved, trimmed")
+      // Saved, the row is "Your own" with View, which opens the words saved.
+      const shown = await waitFor(
+        async () =>
+          (await threads.locator("[data-choice-trigger]").getAttribute("data-choice")) ===
+          "custom",
+        10_000,
+      )
+      if (!shown) failures.push("the Threads row never showed Your own after Save")
+      // View, from the keyboard: the writer opens on the words saved, and
+      // Escape hands focus back to View.
+      const view = control.locator('[data-reply-style-view="thread"]')
+      await view.focus({ timeout: 10_000 })
+      await run.page.keyboard.press("Enter")
+      await holdsFocus(field, "View opened the writer without the caret in its field")
+      const viewed = await field.inputValue({ timeout: 10_000 })
+      if (viewed !== marker)
+        failures.push(
+          `View opened the writer on ${JSON.stringify(viewed)}, not the words saved`,
+        )
+      await run.page.keyboard.press(keys.escape)
+      await writer.waitFor({ state: "detached", timeout: 5_000 })
+      await holdsFocus(view, "closing the writer from View left focus off View")
+      await shot("talk")
+    } finally {
+      await close()
+    }
+    // A new chat in the default channel is told the words.
+    const text = prompt(run, STRESS.channel, step, " styled")
+    await run.page.keyboard.press(keys.newSession)
+    const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
+    await home.locator(css.field).waitFor({ timeout: 15_000 })
+    await home.locator(css.field).fill(text)
+    await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+    const conversationId = await waitFor(
+      () => selectedStressConversation(run.page, text),
+      30_000,
+    )
+    if (!conversationId) {
+      failures.push("the chat started after the style change was never listed")
+    } else {
+      run.checked.push(conversationId)
+      const { view } = await settled(
+        run,
+        conversationId,
+        new Set(),
+        text,
+        "completed",
+        failures,
+      )
+      const reply = (view?.messages.find((each) => each.userText === text)?.parts ?? [])
+        .filter((part) => part.kind === "text")
+        .map((part) => part.text)
+        .join("")
+      if (told && !reply.includes(marker))
+        failures.push(
+          `the new chat was not told the Threads style: ${fold(reply.slice(0, 300))}`,
+        )
+      if (told && reply.includes("How to write to the person:"))
+        failures.push("the new chat was told Nessa's plain style beside the person's own")
+    }
+    // The main chat started before: it keeps the plain style it began with.
+    await openStressConversation(run.page, run.main.id, run.main.title)
+    const again = prompt(run, STRESS.channel, step, " kept")
+    const seen = await send(run, run.main.id, again, failures)
+    const { view } = await settled(run, run.main.id, seen, again, "completed", failures)
+    const kept = (view?.messages.find((each) => each.userText === again)?.parts ?? [])
+      .filter((part) => part.kind === "text")
+      .map((part) => part.text)
+      .join("")
+    if (told && kept.includes(marker))
+      failures.push("a chat started before the change was told the new style")
+    if (told && !kept.includes("How to write to the person:"))
+      failures.push(
+        `the main chat lost the plain style it began with: ${fold(kept.slice(0, 300))}`,
+      )
+    // Back to Nessa's plain style, as nothing chosen, for the steps after.
+    const reset = await run.client.replyStyle.set("thread", undefined)
+    if (reset.nessa.thread !== undefined || reset.effective.thread.mode !== "plain")
+      failures.push(
+        `clearing the Threads style read back ${JSON.stringify(reset.nessa.thread)}`,
+      )
+  },
+
+  /**
+   * A channel's coordinator, switched in its settings at any time. Made with
+   * it on, the channel's first chat is its coordinator, and (said only in
+   * Claude's reply) it is told its job. Off, the channel keeps that chat but
+   * no longer opens at it: a new chat there is an ordinary thread, told no
+   * job. On again, it is the same coordinator chat, pinned as the first row of
+   * the channel's list above newer threads. A channel made with it
+   * off says so, and still names the main chat it would have.
+   */
+  async coordinator(run, step, failures) {
+    const told = run.stack.agent === "claude"
+    const job = "You are this channel's coordinator."
+    const replyTo = (view, text) =>
+      (view?.messages.find((each) => each.userText === text)?.parts ?? [])
+        .filter((part) => part.kind === "text")
+        .map((part) => part.text)
+        .join("")
+    const listedNow = async (channelId) =>
+      (await run.client.channels.list()).channels.find(
+        (each) => each.channelId === channelId,
+      )
+    const dialog = run.page.locator(css.channelSettingsDialog)
+    const close = async () => {
+      for (let tries = 0; tries < 3 && (await dialog.count()) > 0; tries += 1) {
+        await run.page.keyboard.press(keys.escape)
+        await dialog.waitFor({ state: "detached", timeout: 2_000 }).catch(() => {})
+      }
+    }
+    const switchTo = async (made, on) => {
+      try {
+        await run.page
+          .locator(`${css.sidebar} nav`)
+          .getByText(made.name, { exact: true })
+          .first()
+          .hover({ timeout: 15_000 })
+        // The window names Conversations by its own id, a made channel by the gateway's.
+        const shown = made.windowId ?? made.channelId
+        await run.page
+          .locator(`${css.channelSettingsOpen}[data-channel-settings-open="${shown}"]`)
+          .click({ timeout: 10_000 })
+        const control = dialog.locator(`[data-channel-coordinator="${shown}"]`)
+        await control
+          .locator("[data-choice-trigger]:enabled")
+          .waitFor({ timeout: 10_000 })
+        await pickChoice(run.page, control, on ? "on" : "off")
+        const switched = await waitFor(
+          async () => (await control.getAttribute("data-coordinator-on")) === String(on),
+          10_000,
+        )
+        if (!switched)
+          failures.push(
+            `the channel settings never showed the coordinator ${on ? "on" : "off"}`,
+          )
+        if (run.evidence)
+          await run.page.screenshot({
+            path: join(
+              run.evidence,
+              `coordinator-${run.engine}-${made.windowId ? "conversations-" : ""}${on ? "on" : "off"}.png`,
+            ),
+          })
+      } finally {
+        await close()
+      }
+      const now = await waitFor(async () => {
+        const listed = await listedNow(made.channelId)
+        return listed?.coordinatorOn === on ? listed : null
+      }, 10_000)
+      if (!now)
+        failures.push(`the gateway never listed the coordinator ${on ? "on" : "off"}`)
+      else if (now.coordinatorConversationId !== made.coordinatorConversationId)
+        failures.push(
+          `switching the coordinator ${on ? "on" : "off"} changed its chat from ${made.coordinatorConversationId} to ${now.coordinatorConversationId}`,
+        )
+      return now
+    }
+    // The list's first row, and its group, while the channel is shown.
+    const pinnedCheck = async (made, on) => {
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText(made.name, { exact: true })
+        .first()
+        .click({ timeout: 15_000 })
+      const top = async () => {
+        const row = run.page.locator("[data-list-group] [data-session-row]").first()
+        if ((await row.count()) === 0) return null
+        return {
+          id: await row.getAttribute("data-session-row"),
+          group: await row.evaluate((node) =>
+            node.closest("[data-list-group]")?.getAttribute("data-list-group"),
+          ),
+        }
+      }
+      const pinned = await waitFor(async () => {
+        const first = await top()
+        const at =
+          first?.id === made.coordinatorConversationId && first.group === "coordinator"
+        return at === on ? first : null
+      }, 10_000)
+      if (!pinned)
+        failures.push(
+          on
+            ? `the coordinator is not the list's first row, in its own group: ${JSON.stringify(await top())}`
+            : `the list still pins the coordinator while it is off`,
+        )
+    }
+    try {
+      const made = await makeChannel(run, failures, {
+        name: `stress-coord-r${step.index}-s${run.knobs.seed}`,
+      })
+      if (made) {
+        // Before a word is said the coordinator is already the list's first
+        // row, under its own label, and opening it goes to its chat: from an
+        // ordinary new session, back to the coordinator's first message.
+        const start = run.page.locator(
+          `[data-list-group="coordinator"] [data-coordinator-start="${made.coordinatorConversationId}"]`,
+        )
+        const offered = await waitFor(
+          async () =>
+            (await start.count()) === 1 &&
+            (await run.page
+              .locator("[data-list-group]")
+              .first()
+              .getAttribute("data-list-group")) === "coordinator",
+          10_000,
+        )
+        if (!offered)
+          failures.push(
+            "a channel with a coordinator does not list it first before its first message",
+          )
+        else {
+          // Made with it on, the channel opened at its coordinator's chat:
+          // read here, before anything below opens it again.
+          const opened = await waitFor(
+            async () => (await start.getAttribute("aria-selected")) === "true",
+            5_000,
+          )
+          if (!opened)
+            failures.push(
+              "a channel made with a coordinator did not open at its coordinator's chat",
+            )
+          await run.page.keyboard.press(keys.newSession)
+          const left = await waitFor(
+            async () => (await start.getAttribute("aria-selected")) === "false",
+            5_000,
+          )
+          if (!left)
+            failures.push(
+              "a new session did not take the pane from the coordinator's chat",
+            )
+          else {
+            await start.click({ timeout: 10_000 })
+            const back = await waitFor(
+              async () => (await start.getAttribute("aria-selected")) === "true",
+              5_000,
+            )
+            if (!back) failures.push("the coordinator's row did not open its chat")
+          }
+          if (run.evidence)
+            await run.page.screenshot({
+              path: join(run.evidence, `coordinator-${run.engine}-start.png`),
+            })
+        }
+        // Made with it on, the channel opens at its coordinator's chat.
+        const first = await talkInChannel(run, step, made, failures)
+        // Its own row then, in the same place; the offer to start it is gone.
+        if (first && (await start.count()) > 0)
+          failures.push(
+            "the coordinator is still offered to start after its first message",
+          )
+        if (first && first !== made.coordinatorConversationId)
+          failures.push(
+            `the first chat in a channel with a coordinator is ${first}, not its coordinator ${made.coordinatorConversationId}`,
+          )
+        if (first && told) {
+          const view = await run.client.conversation.read(first)
+          const reply = (view?.messages ?? [])
+            .flatMap((each) => each.parts ?? [])
+            .filter((part) => part.kind === "text")
+            .map((part) => part.text)
+            .join("")
+          if (!reply.includes(job))
+            failures.push(
+              `the coordinator was not told its job: ${fold(reply.slice(0, 300))}`,
+            )
+        }
+        // Off: a new chat in the channel is an ordinary thread, told no job.
+        if (await switchTo(made, false)) {
+          const text = prompt(run, STRESS.channel, step, " without a coordinator")
+          await run.page.keyboard.press(keys.newSession)
+          const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
+          await home.locator(css.field).waitFor({ timeout: 15_000 })
+          await home.locator(css.field).fill(text)
+          await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+          const thread = await waitFor(
+            () => selectedStressConversation(run.page, text),
+            30_000,
+          )
+          if (!thread)
+            failures.push("the chat started with the coordinator off was never listed")
+          else {
+            run.checked.push(thread)
+            if (thread === made.coordinatorConversationId)
+              failures.push(
+                "a new chat with the coordinator off opened the coordinator's chat",
+              )
+            const { view } = await settled(
+              run,
+              thread,
+              new Set(),
+              text,
+              "completed",
+              failures,
+            )
+            const { conversations } = await run.client.conversation.list({})
+            const summary = conversations.find((each) => each.conversationId === thread)
+            if (summary?.channelId !== made.channelId)
+              failures.push(
+                `the chat started with the coordinator off is in ${summary?.channelId ?? "no channel"}`,
+              )
+            if (told && replyTo(view, text).includes(job))
+              failures.push(
+                "a thread started with the coordinator off was told the coordinator's job",
+              )
+          }
+          // Off, it is an ordinary row: no Coordinator group in the list.
+          await pinnedCheck(made, false)
+          // On again: the same coordinator chat, which still answers.
+          if (await switchTo(made, true)) {
+            // Pinned at the top of the list, above the newer thread.
+            await pinnedCheck(made, true)
+            await openStressConversation(run.page, made.coordinatorConversationId)
+            const again = prompt(run, STRESS.channel, step, " coordinator again")
+            const seen = await send(run, made.coordinatorConversationId, again, failures)
+            await settled(
+              run,
+              made.coordinatorConversationId,
+              seen,
+              again,
+              "completed",
+              failures,
+            )
+          }
+        }
+      }
+      // Made with it off: it says so and still names the chat it would have.
+      const quiet = await makeChannel(run, failures, {
+        name: `stress-quiet-r${step.index}-s${run.knobs.seed}`,
+        coordinator: false,
+      })
+      if (quiet && !quiet.coordinatorConversationId)
+        failures.push(
+          "a channel made without a coordinator names no main chat to turn on",
+        )
+      // The built-in Conversations channel has the person's own coordinator,
+      // on from the start: listed first before a word is said, told its job
+      // once started, and switched off and on in its settings as a made
+      // channel's is, keeping the same chat. Chats already there stay
+      // ordinary threads below it.
+      const builtIn = await listedNow("default")
+      if (!builtIn?.coordinatorOn || !builtIn.coordinatorConversationId)
+        failures.push(
+          `Conversations is listed without its coordinator on: ${JSON.stringify(builtIn)}`,
+        )
+      else {
+        const conversations = {
+          ...builtIn,
+          windowId: "gateway-conversations",
+        }
+        const main = conversations.coordinatorConversationId
+        await run.page
+          .locator(`${css.sidebar} nav`)
+          .getByText("Conversations", { exact: true })
+          .first()
+          .click({ timeout: 15_000 })
+        const begun = run.page.locator(
+          `[data-list-group="coordinator"] [data-session-row="${main}"]`,
+        )
+        const start = run.page.locator(
+          `[data-list-group="coordinator"] [data-coordinator-start="${main}"]`,
+        )
+        const offered = await waitFor(
+          async () =>
+            ((await start.count()) === 1 || (await begun.count()) > 0) &&
+            (await run.page
+              .locator("[data-list-group]")
+              .first()
+              .getAttribute("data-list-group")) === "coordinator",
+          10_000,
+        )
+        if (!offered) failures.push("Conversations does not list its coordinator first")
+        if (run.evidence)
+          await run.page.screenshot({
+            path: join(run.evidence, `coordinator-${run.engine}-conversations.png`),
+          })
+        // Earlier chats there are still threads, below the coordinator.
+        const { conversations: listed } = await run.client.conversation.list({})
+        const own = listed.find((each) => each.conversationId === run.main.id)
+        if (run.main.id === main || (own && own.channelId !== undefined))
+          failures.push(
+            "the run's own chat in Conversations is no longer an ordinary thread",
+          )
+        if ((await start.count()) === 1) {
+          await start.click({ timeout: 10_000 })
+          const text = prompt(run, STRESS.channel, step, " Conversations coordinator")
+          const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
+          await home.locator(css.field).waitFor({ timeout: 15_000 })
+          await home.locator(css.field).fill(text)
+          await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+          const opened = await waitFor(
+            () => selectedStressConversation(run.page, text),
+            30_000,
+          )
+          if (opened !== main)
+            failures.push(
+              `the first message to Conversations' coordinator went to ${opened}, not ${main}`,
+            )
+          else {
+            run.checked.push(main)
+            const { view } = await settled(
+              run,
+              main,
+              new Set(),
+              text,
+              "completed",
+              failures,
+            )
+            if (told && !replyTo(view, text).includes(job))
+              failures.push("Conversations' coordinator was not told its job")
+          }
+        }
+        if (await switchTo(conversations, false)) {
+          await pinnedCheck(conversations, false)
+          if (await switchTo(conversations, true)) await pinnedCheck(conversations, true)
+        }
+      }
+    } finally {
+      await run.page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      await openStressConversation(run.page, run.main.id, run.main.title)
+    }
+  },
+
   async huddle(run, step, failures) {
     const conversationId = randomUUID()
     run.failureConversationId = conversationId
@@ -8001,6 +10610,79 @@ const steps = {
         },
       )
     })
+  },
+
+  async provenance(run, step, failures) {
+    // A thread the parent did not create: the parent's close of it is refused.
+    const strangerId = randomUUID()
+    await run.client.conversation.create({
+      conversationId: strangerId,
+      agent: run.stack.agent,
+    })
+    run.checked.push(strangerId)
+    const text = prompt(
+      run,
+      STRESS.provenance,
+      step,
+      ` args:${JSON.stringify({ threadId: strangerId })} :args`,
+    )
+    const seen = await send(run, run.main.id, text, failures)
+    const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
+    if (!turn) return
+    const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
+    const found = new RegExp(
+      `${SAYS.provenance}([0-9a-f-]{36}) \\| (.*?) \\| (.*?) \\| (.*)`,
+      "s",
+    ).exec(said)
+    if (!found) {
+      failures.push(
+        `the provenance turn did not say what happened: ${said.slice(0, 200)}`,
+      )
+      return
+    }
+    const [, childId, refused, closing, reply] = found
+    run.checked.push(childId)
+    // The thread read the message back to the person's exact words: the turn
+    // the check typed, not the parent agent's relay of it, sent from the
+    // window, which signs in with a token on this computer.
+    if (!reply.includes(`${SAYS.origin}person on computer: ${text}`))
+      failures.push(
+        `the thread did not follow its message back to the person's words: ${reply.slice(0, 200)}`,
+      )
+    // Asked for, the person's earlier words in the main chat come with it:
+    // each the person's, none the turn the chain starts at.
+    const before = reply.split(SAYS.earlier)[1]
+    let earlier
+    try {
+      earlier = before === "${chain.earlier}" ? [] : JSON.parse(before)
+    } catch {
+      earlier = null
+    }
+    if (
+      !Array.isArray(earlier) ||
+      earlier.some((each) => each.origin !== "person" || each.said === text)
+    )
+      failures.push(
+        `the thread's read of the person's earlier words was wrong: ${before?.slice(0, 200)}`,
+      )
+    else log(`provenance earlier ${earlier.length}`)
+    if (!refused.startsWith("not_your_thread"))
+      failures.push(
+        `closing a thread the parent did not create was not refused: ${refused}`,
+      )
+    if (closing !== "true")
+      failures.push(`the parent's close of its own thread answered closing ${closing}`)
+    // The closed thread's agent is parked; the stranger, never closed, is not.
+    const parked = await waitFor(async () => {
+      const lease = (await followedOnce(run, childId)).lease
+      return lease?.state === "ended" && lease?.cause === "idle" ? lease : null
+    }, 45_000)
+    if (!parked) {
+      const lease = (await followedOnce(run, childId)).lease
+      failures.push(
+        `the thread its parent closed was not parked: its lease is ${lease?.state ?? "missing"}`,
+      )
+    }
   },
 
   async close(run, step, failures) {
@@ -8203,6 +10885,333 @@ const steps = {
    * asked for. The window draws a line at the switch, and the fork opens
    * on the copied turns and a line after them.
    */
+  /**
+   * A switch to an agent that is not signed in where the conversation runs:
+   * the harness answers its session/new with "authentication required"
+   * (`--refusals`), as Codex on a VM with no saved login does. The send is
+   * refused before anything reaches either agent, the picker says why in
+   * words (not a bare model_change_not_applied) and the composer nothing, the picker goes back to the
+   * conversation's own model, no switch is recorded, and the next message
+   * runs on the agent it was on.
+   */
+  async unsigned(run, step, failures) {
+    try {
+      await unsignedSwitch(run, step, failures)
+    } finally {
+      // The steps after read the main conversation in the window.
+      await openStressConversation(run.page, run.main.id, run.main.title)
+    }
+  },
+  async unsignedSwitchBody(run, step, failures) {
+    const other = otherAgent(run.stack.agent)
+    const target = catalog.models.find((model) => model.modelId === MODELS[other])
+    if (!target) throw new CannotRun(`the catalog has no ${MODELS[other]}`)
+    const conversationId = randomUUID()
+    const first = prompt(run, STRESS.reply, step, " unsigned")
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    run.checked.push(conversationId)
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, first),
+    )
+    const { view: before } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      first,
+      "completed",
+      failures,
+    )
+    if (failures.length || !before) return
+    await openStressConversation(
+      run.page,
+      conversationId,
+      await titleOf(run, conversationId),
+    )
+    const picker = dock(run.page).locator(css.modelChip)
+    const own = catalog.models.find((model) => model.modelId === before.model)
+    if (!own) throw new CannotRun(`the catalog has no ${before.model}`)
+    const refusal = join(run.stack.refusals, `${other}.session-new`)
+    writeFileSync(refusal, "")
+    try {
+      await pickModel(run.page, picker, target)
+      const refused = prompt(run, STRESS.reply, step, " refused switch")
+      await send(run, conversationId, refused, failures)
+      const pickerSays = () =>
+        dock(run.page)
+          .locator(composerControls.pickerNote)
+          .getAttribute("data-tooltip")
+          .then((text) => text ?? "")
+          .catch(() => "")
+      const said = await waitFor(
+        async () => (await pickerSays()).includes(composerControls.signInRequired),
+        30_000,
+      )
+      await composerSaysNothing(run.page, "of the refused switch", failures)
+      if (run.evidence)
+        await dock(run.page)
+          .locator(".desktop-composer")
+          .screenshot({ path: join(run.evidence, `unsigned-${run.engine}.png`) })
+          .catch(() => {})
+      if (!said) {
+        failures.push(
+          `the picker did not say the agent isn't signed in: ${JSON.stringify(await pickerSays())}`,
+        )
+      }
+      if (run.evidence)
+        await run.page.screenshot({
+          path: join(run.evidence, `unsigned-${run.engine}.png`),
+          scale: "css",
+        })
+      if (
+        !(await waitFor(
+          async () =>
+            (await picker.getAttribute("aria-label"))?.includes(own.displayName),
+          5_000,
+        ))
+      )
+        failures.push("the picker did not go back to the conversation's own model")
+      const view = await run.client.conversation.read(conversationId)
+      if (view.model !== before.model || view.handoffs.length)
+        failures.push("a switch the agent could not open was recorded")
+      if (view.messages.some((each) => each.userText === refused))
+        failures.push("the message sent with the refused switch reached an agent")
+    } finally {
+      rmSync(refusal, { force: true })
+    }
+    const after = prompt(run, STRESS.reply, step, " after refused switch")
+    const seen = await send(run, conversationId, after, failures)
+    const { turn } = await settled(
+      run,
+      conversationId,
+      seen,
+      after,
+      "completed",
+      failures,
+    )
+    if (turn && turn.model && turn.model !== before.model)
+      failures.push(`the next message ran on ${turn.model}, not ${before.model}`)
+  },
+  /**
+   * A model change the agent fails while a turn runs: the harness answers
+   * its set_config_option with an internal error (`--refusals`), which ends
+   * the agent's worker and the turn with it, as Claude's adapter did for a
+   * real person. The change is settled without anyone asking again: nothing
+   * stays pending, the composer says nothing of it, the turn is not
+   * left at work with a Stop that stops nothing, and the next message
+   * completes.
+   */
+  async failedControl(run, step, failures) {
+    try {
+      await failedModelControl(run, step, failures)
+    } finally {
+      // The steps after read the main conversation in the window.
+      await openStressConversation(run.page, run.main.id, run.main.title)
+    }
+  },
+  async failedControlBody(run, step, failures) {
+    const conversationId = randomUUID()
+    const first = prompt(run, STRESS.reply, step, " control")
+    await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+    run.checked.push(conversationId)
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(conversationId, first),
+    )
+    const { view: before } = await settled(
+      run,
+      conversationId,
+      new Set(),
+      first,
+      "completed",
+      failures,
+    )
+    if (failures.length || !before) return
+    const current = catalog.models.find(
+      (model) => model.modelId === before.runtime?.model,
+    )
+    const target =
+      current &&
+      catalog.models.find(
+        (model) =>
+          model.provider === current.provider && model.modelId !== current.modelId,
+      )
+    if (!target)
+      throw new CannotRun("no second catalog model in this conversation's provider")
+    await openStressConversation(
+      run.page,
+      conversationId,
+      await titleOf(run, conversationId),
+    )
+    // Watched as a follower does, which opens and recovers nothing (a read
+    // would: an opening read settles a pending change itself, and would
+    // hide a gateway that never settles it on its own).
+    // A follower subscribes again from its last cursor when its view ends
+    // (the agent it followed was retired), as the product protocol says.
+    let latest = null
+    let cursor
+    let following = null
+    const follow = async () => {
+      following = await run.client.subscriptions.view(
+        conversationId,
+        {
+          view: (frame) => {
+            latest = frame.view
+            cursor = frame.cursor
+          },
+          ended: () => {
+            following = null
+          },
+        },
+        cursor ? { after: cursor } : {},
+      )
+    }
+    await follow()
+    const held = prompt(run, STRESS.pause, step, " control")
+    await send(run, conversationId, held, failures)
+    if (!(await stopShown(run.page)))
+      failures.push("Send did not turn into Stop while the turn ran")
+    const refusal = join(run.stack.refusals, `${run.stack.agent}.model`)
+    writeFileSync(refusal, "")
+    let answer
+    try {
+      answer = await run.client.conversation
+        .setModel(conversationId, target.modelId)
+        .then(
+          () => "applied",
+          (error) => error.code ?? error.message,
+        )
+    } finally {
+      rmSync(refusal, { force: true })
+    }
+    if (answer === "applied")
+      failures.push("a model control the agent failed was answered as applied")
+    const unsettled = (view) =>
+      view.modelChange || view.messages.some((each) => !ended(each))
+    const quiet = await waitFor(async () => {
+      if (!following) await follow().catch(() => {})
+      return latest && !unsettled(latest) ? latest : null
+    }, 90_000).finally(() => following?.close())
+    if (!quiet) {
+      const view = latest ?? { messages: [] }
+      failures.push(
+        `after a failed model control the conversation stayed unsettled: ${JSON.stringify(
+          {
+            modelChange: view.modelChange,
+            turns: view.messages.map((each) => each.status),
+          },
+        )}`,
+      )
+      return
+    }
+    await composerSaysNothing(run.page, "after a failed model control", failures)
+    if (run.evidence)
+      writeFileSync(
+        join(run.evidence, `failed-control-${run.engine ?? "window"}-${step.index}.json`),
+        JSON.stringify(
+          { answer, before: current.modelId, after: quiet.runtime?.model },
+          null,
+          2,
+        ),
+      )
+    const after = prompt(run, STRESS.reply, step, " after failed control")
+    const seen = await send(run, conversationId, after, failures)
+    await settled(run, conversationId, seen, after, "completed", failures)
+    if (failures.length) return
+    await stuckModelControl(run, step, conversationId, target, failures)
+  },
+  /**
+   * The same failed control, but the agent cannot be opened again to settle
+   * it either (its `session/resume` fails too), as a person's Boat chat was
+   * left: the gateway holds the change unconfirmed, and only a send can
+   * settle it. The window must not wait for a settle nobody asks for: the
+   * composer says nothing, Send is offered, and once the agent can open
+   * again the person's next message settles the change and completes.
+   */
+  async stuckControlBody(run, step, conversationId, target, failures) {
+    const control = join(run.stack.refusals, `${run.stack.agent}.model`)
+    const resume = join(run.stack.refusals, `${run.stack.agent}.session-resume`)
+    const held = prompt(run, STRESS.pause, step, " stuck control")
+    await send(run, conversationId, held, failures)
+    if (!(await stopShown(run.page)))
+      failures.push("Send did not turn into Stop while the turn ran")
+    writeFileSync(control, "")
+    writeFileSync(resume, "")
+    try {
+      const answer = await run.client.conversation
+        .setModel(conversationId, target.modelId)
+        .then(
+          () => "applied",
+          (error) => error.code ?? error.message,
+        )
+      rmSync(control, { force: true })
+      if (answer === "applied")
+        failures.push("a model control the agent failed was answered as applied")
+      const stuck = await waitFor(async () => {
+        const view = await run.client.conversation.read(conversationId).catch(() => null)
+        return view?.modelChange?.status === "recovery_required" &&
+          view.messages.every((each) => ended(each))
+          ? view
+          : null
+      }, 60_000)
+      if (!stuck) {
+        failures.push("the change the agent could not settle was not left unconfirmed")
+        return
+      }
+      const box = dock(run.page).locator("textarea")
+      await box.fill(prompt(run, STRESS.reply, step, " while unconfirmed"))
+      const offered = await waitFor(
+        async () =>
+          await dock(run.page)
+            .getByRole(...composerControls.send)
+            .isEnabled()
+            .catch(() => false),
+        10_000,
+      )
+      if (!offered)
+        failures.push(
+          "Send was held while the gateway waited for a send to settle the change",
+        )
+      await composerSaysNothing(run.page, "while the change was unconfirmed", failures)
+      const warns = await dock(run.page)
+        .locator(composerControls.pickerNote)
+        .getAttribute("data-attention")
+        .catch(() => null)
+      if (warns !== "warning")
+        failures.push("the picker did not mark the change it will check on the next send")
+      if (run.evidence)
+        await dock(run.page)
+          .screenshot({ path: join(run.evidence, `stuck-control-${run.engine}.png`) })
+          .catch(() => {})
+      await box.fill("")
+    } finally {
+      rmSync(control, { force: true })
+      rmSync(resume, { force: true })
+    }
+    const next = prompt(run, STRESS.reply, step, " after stuck control")
+    // Read before Send: the picker shows the settled model once the send settles it.
+    const shown = await dock(run.page)
+      .locator(css.modelChip)
+      .getAttribute("aria-label")
+      .catch(() => null)
+    const seen = await send(run, conversationId, next, failures)
+    const { view, turn } = await settled(
+      run,
+      conversationId,
+      seen,
+      next,
+      "completed",
+      failures,
+    )
+    const ran = catalog.models.find((model) => model.modelId === turn?.model)
+    if (ran && shown && !shown.includes(ran.displayName))
+      failures.push(
+        `the picker showed "${shown}" and the message ran on ${ran.displayName}`,
+      )
+    if (view?.modelChange)
+      failures.push(
+        `the send did not settle the unconfirmed change: ${JSON.stringify(view.modelChange)}`,
+      )
+    await composerSaysNothing(run.page, "after the send settled the change", failures)
+  },
   async handoff(run, step, failures) {
     const other = otherAgent(run.stack.agent)
     const target = catalog.models.find((model) => model.modelId === MODELS[other])
@@ -8600,6 +11609,601 @@ const steps = {
       })
   },
 
+  async telemetry(run, step, failures) {
+    const collector = run.stack.collector
+    if (!collector) {
+      failures.push("the stack was started without the fake OpenTelemetry collector")
+      return
+    }
+    const text = prompt(run, STRESS.reply, step, " telemetry")
+    const seen = await send(run, run.main.id, text, failures)
+    const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
+    if (!turn) return
+    // Where it came from is audit: written before the turn was admitted.
+    const origin = turnOrigins(run).find(
+      (record) =>
+        record.target?.conversationId === run.main.id &&
+        record.target?.executionId === turn.executionId,
+    )
+    if (
+      origin?.kind !== "conversation_turn_origin" ||
+      origin.origin?.kind !== "person" ||
+      origin.sentFrom?.client !== "nessa-panel" ||
+      origin.sentFrom?.spoken !== false
+    )
+      failures.push(`the typed turn's origin record is ${JSON.stringify(origin)}`)
+    // What happened to it is telemetry: the turn's span, ended when the agent
+    // finished it, reaches the collector within the exporter's batch delay.
+    // (`nessa.turn.dispatched` is told only for a turn that waited in the
+    // queue; this one ran at once.)
+    const exported = await waitFor(
+      () =>
+        collector.holds(
+          run.main.id,
+          turn.executionId,
+          "nessa.turn",
+          "nessa.turn.admitted",
+          "completed",
+        ),
+      20_000,
+    )
+    if (!exported)
+      failures.push(
+        `the collector got ${collector.exports()} exports, none telling turn ${turn.executionId} admitted and completed`,
+      )
+    // The SDK's own span of the agent's turn, told inside the turn's span:
+    // in its trace, with the turn's span as its parent.
+    const turnIds = otelIds(`${run.main.id}/${turn.executionId}`, "turn")
+    const agentSpan = await waitFor(
+      () =>
+        collector
+          .spans()
+          .some(
+            (span) =>
+              span.name.startsWith("invoke_agent") &&
+              span.traceId === turnIds.traceId &&
+              span.parentSpanId === turnIds.spanId,
+          ),
+      20_000,
+    )
+    if (!agentSpan)
+      failures.push(
+        `no exported invoke_agent span sits under turn ${turn.executionId}'s span`,
+      )
+    if (!collector.holds("nessa.origin.kind", "person", "nessa-panel"))
+      failures.push("no exported turn says it came from a person through nessa-panel")
+    // Ids, kinds and counts only: never what anyone wrote.
+    if (collector.anyHolds(text))
+      failures.push("an export holds the words of the message")
+  },
+
+  async appCredentials(run, step, failures) {
+    const base = `stress-c${step.index}-s${run.knobs.seed}`
+    const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
+    const auditDir = join(namespace, "conversations", "audit", "apps")
+    const audit = () =>
+      (existsSync(auditDir) ? readdirSync(auditDir) : []).map((name) =>
+        JSON.parse(readFileSync(join(auditDir, name), "utf8")),
+      )
+    // The starter, asking for `capabilities`, installed by the owner as
+    // Settings does once its dialog is answered Install.
+    const install = async (appId, capabilities) => {
+      const made = await run.client.apps.starter(appId, "1.0.0")
+      const manifest = JSON.parse(Buffer.from(made.package.manifest, "base64").toString())
+      manifest.requestedCapabilities = capabilities
+      const pkg = {
+        ...made.package,
+        manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+      }
+      const review = await run.client.apps.review(pkg)
+      await run.client.apps.install(pkg, review.digest, randomUUID())
+      return review
+    }
+    // The gateway's code, through any client error that wraps it.
+    const refusal = (promise) =>
+      promise.then(
+        () => "allowed",
+        (error) => {
+          const said = []
+          for (let each = error; each; each = each.cause)
+            said.push(each.code ?? each.message ?? String(each))
+          return said.join(" · ")
+        },
+      )
+    const appId = `${base}-full`
+    const review = await install(appId, ["send", "stop", "list", "read", "create"])
+    if (review.requestedCapabilities.join() !== "list,read,create,stop,send")
+      failures.push(`the review names ${review.requestedCapabilities} in its fixed order`)
+    const issued = await run.client.apps.issueCredential(appId, randomUUID())
+    if (issued.capabilities.join() !== "list,read,create,stop,send")
+      failures.push(`the credential holds ${issued.capabilities}, not what was requested`)
+    if (
+      !audit().some(
+        (record) =>
+          record.kind === "app_credential" &&
+          record.appId === appId &&
+          record.phase === "issued",
+      )
+    )
+      failures.push("the apps audit has no issued credential record")
+
+    const app = await connectApp(run.stack.gateway, INSTANCE, issued.credential)
+    try {
+      const principal = app.productSession.principalId
+      if (!principal.startsWith("app:"))
+        failures.push(`the app signed in as ${principal}, not as an app of its own`)
+      const theirs = await app.conversation.list({})
+      if (theirs.conversations.some((row) => row.conversationId === run.main.id))
+        failures.push("the app lists the owner's conversation")
+      const read = await refusal(app.conversation.read(run.main.id))
+      if (read === "allowed") failures.push("the app read the owner's conversation")
+      // Nor can it act on the owner's chat with ids it learned elsewhere:
+      // stop the owner's turn, message the chat, or ask after a message.
+      const { executionTargets } = await import("@nessa/client")
+      const [target] = executionTargets(await run.client.conversation.read(run.main.id))
+      for (const [what, attempt] of [
+        ["stop", () => app.conversation.stop(target)],
+        [
+          "send",
+          () =>
+            app.conversation.submit(
+              app.conversation.prepare(run.main.id, "an app writing in the owner's chat"),
+            ),
+        ],
+        [
+          "messageStatus",
+          () => app.conversation.messageStatus(run.main.id, randomUUID()),
+        ],
+      ]) {
+        if (!target && what === "stop") continue
+        // Refused the way reading it is, not for some other reason (a
+        // finished turn, say) that would pass whether or not it may.
+        // The gateway's own code is the last in the chain.
+        const code = (said) => said.split(" · ").at(-1)
+        const answer = await refusal(attempt())
+        if (code(answer) !== code(read))
+          failures.push(
+            `the app's ${what} on the owner's chat was ${answer}, not ${read}`,
+          )
+      }
+
+      // Its own conversation: started in auto, never full, and it runs.
+      const own = randomUUID()
+      const full = await refusal(
+        app.conversation.create({ conversationId: randomUUID(), approvalMode: "full" }),
+      )
+      if (!/forbidden/.test(full))
+        failures.push(`a full-access chat by the app was ${full}, not forbidden`)
+      // Not swept by the rest check: the owner cannot read it.
+      await app.conversation.create({ conversationId: own, agent: run.stack.agent })
+      const text = prompt(run, STRESS.reply, step, " from an app")
+      await app.conversation.submit(app.conversation.prepare(own, text))
+      await settled({ ...run, client: app }, own, new Set(), text, "completed", failures)
+      const view = await app.conversation.read(own)
+      if (view.approvalMode !== "auto")
+        failures.push(`the app's chat started in ${view.approvalMode}, not auto`)
+      const listed = await app.conversation.list({})
+      if (!listed.conversations.some((row) => row.conversationId === own))
+        failures.push("the app does not list the conversation it started")
+      const owners = await run.client.conversation.list({})
+      if (owners.conversations.some((row) => row.conversationId === own))
+        failures.push("the owner's list shows the app's own conversation")
+
+      // Outside its capabilities: refused, whatever the client asks.
+      for (const [what, attempt] of [
+        ["apps.installed", () => app.apps.installed()],
+        ["conversation.rename", () => app.conversation.rename(own, "renamed")],
+        ["conversation.delete", () => app.conversation.delete(own)],
+      ]) {
+        const answer = await refusal(attempt())
+        if (!/forbidden/.test(answer))
+          failures.push(`the app's ${what} was ${answer}, not forbidden`)
+      }
+
+      // A second app holding only list cannot create.
+      const listOnly = `${base}-list`
+      await install(listOnly, ["list"])
+      const narrow = await run.client.apps.issueCredential(listOnly, randomUUID())
+      const lister = await connectApp(run.stack.gateway, INSTANCE, narrow.credential)
+      try {
+        await lister.conversation.list({})
+        const created = await refusal(
+          lister.conversation.create({ conversationId: randomUUID() }),
+        )
+        if (!/forbidden/.test(created))
+          failures.push(`a list-only app's create was ${created}, not forbidden`)
+        if (
+          (await lister.conversation.list({})).conversations.some(
+            (row) => row.conversationId === own,
+          )
+        )
+          failures.push("one app lists another app's conversation")
+      } finally {
+        lister.close()
+        await run.client.apps.uninstall(listOnly, randomUUID())
+      }
+
+      // Uninstalling revokes: the open session ends, and the credential
+      // signs in no more.
+      await run.client.apps.uninstall(appId, randomUUID())
+      const after = await refusal(app.conversation.list({}))
+      if (after === "allowed")
+        failures.push("an uninstalled app's open session still lists")
+      const again = await refusal(
+        connectApp(run.stack.gateway, INSTANCE, issued.credential).then((client) =>
+          client.close(),
+        ),
+      )
+      if (again === "allowed")
+        failures.push("an uninstalled app's credential still signs in")
+      if (
+        !audit().some(
+          (record) =>
+            record.kind === "app_credential" &&
+            record.appId === appId &&
+            record.phase === "revoked",
+        )
+      )
+        failures.push("the apps audit has no revoked credential record")
+    } finally {
+      app.close()
+    }
+  },
+
+  async dynamicApps(run, step, failures) {
+    const appId = `stress-d${step.index}-s${run.knobs.seed}`
+    const page = run.page
+    // Made in Settings as a person makes one: a Node server, then Install.
+    let confirm
+    let handed
+    await run.exclusive(async () => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+      await page.locator("[data-create-app-id]:enabled").waitFor({ timeout: 10_000 })
+      await pickChoice(page, page.locator('[data-setting="create-app"]'), "node")
+      const asked = await page.evaluate(() => window.__fakeHostAppConfirms.length)
+      await page.evaluate(() => window.__fakeHostAppAnswers.push(true))
+      await page.locator("[data-create-app-id]").fill(appId)
+      await page.locator("[data-create-app]").click({ timeout: 10_000 })
+      confirm = await waitFor(
+        () => page.evaluate((from) => window.__fakeHostAppConfirms[from] ?? null, asked),
+        10_000,
+      )
+      if (!confirm) {
+        const said = await page
+          .locator("[data-installed-apps-said]")
+          .textContent({ timeout: 2_000 })
+          .catch(() => "nothing")
+        failures.push(`Create asked no Install dialog; Settings said ${said}`)
+      }
+      // Installed, the gateway issues its credential and the host keeps it.
+      handed = await waitFor(
+        () =>
+          page.evaluate(
+            (id) => window.__fakeHostAppCredentials.find((each) => each.appId === id),
+            appId,
+          ),
+        15_000,
+      )
+      await closeSettings(page)
+    })
+    // The host reads what the dialog says from the package itself.
+    if (confirm?.appId !== appId || typeof confirm?.package?.manifest !== "string")
+      failures.push(`the Install dialog was asked ${JSON.stringify(confirm)}`)
+    if (!handed?.credential) {
+      failures.push("the host was never handed the dynamic app's credential")
+      return
+    }
+    if (!(handed.expiresAt > Date.now() / 1000 + 300 * 24 * 60 * 60))
+      failures.push(`the host was handed a credential ending at ${handed.expiresAt}`)
+    const { package: pkg, review } = await run.client.apps.read(appId)
+    if (review.server?.runtime !== "node" || review.server?.entry !== "server/main.mjs")
+      failures.push(`the installed app's review names ${JSON.stringify(review.server)}`)
+
+    // Its server, run as its app host runs it: Nessa's client beside its
+    // files, the kept credential, and where the gateway publishes itself.
+    const work = mkdtempSync(join(tmpdir(), "nessa-dynamic-app-"))
+    const folder = join(work, appId)
+    mkdirSync(folder)
+    writeFileSync(join(work, "package.json"), JSON.stringify(pkg))
+    writeFileSync(
+      join(folder, "credential.json"),
+      JSON.stringify({
+        credential: handed.credential,
+        stage: "ci",
+        dataDir: run.stack.gateway.directory,
+        instance: INSTANCE,
+        expiresAt: handed.expiresAt,
+      }),
+      { mode: 0o600 },
+    )
+    await bundleAppClientApart(join(work, "app-client.mjs"))
+    const server = spawn(
+      appServerExampleBin(),
+      [
+        "--package",
+        join(work, "package.json"),
+        "--folder",
+        folder,
+        "--client",
+        join(work, "app-client.mjs"),
+      ],
+      { cwd: work, stdio: ["pipe", "pipe", "inherit"] },
+    )
+    const ended = new Promise((resolve) => server.once("exit", resolve))
+    let origin
+    let token
+    try {
+      const started = await Promise.race([
+        new Promise((resolve) =>
+          server.stdout.once("data", (chunk) => resolve(String(chunk))),
+        ),
+        ended.then(() => null),
+        sleep(60_000).then(() => null),
+      ])
+      if (!started) {
+        failures.push(
+          `the app's server did not start: ${readFileSync(join(folder, "server.log"), "utf8").slice(-2000)}`,
+        )
+        return
+      }
+      ;({ origin, token } = JSON.parse(started))
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+        failures.push(`the app's server answers at ${origin}, not on loopback`)
+      const call = (path, init = {}, as = token) =>
+        fetch(origin + path, {
+          ...init,
+          headers: { "content-type": "application/json", "x-nessa-app-token": as },
+        })
+      // Only its own page, which holds this launch's token, may use it.
+      for (const as of ["", "0".repeat(64)]) {
+        const refused = await call("/chats", {}, as)
+        if (refused.status !== 401)
+          failures.push(`the app's server answered ${refused.status} without its token`)
+      }
+      // It answers at once and signs in to Nessa beside that: 503 until in.
+      const signedIn = await waitFor(
+        async () => ((await call("/chats")).status === 200 ? true : null),
+        30_000,
+      )
+      if (!signedIn) {
+        failures.push(
+          `the app's server never signed in: ${readFileSync(join(folder, "server.log"), "utf8").slice(-2000)}`,
+        )
+        return
+      }
+      const text = prompt(run, STRESS.reply, step, " from a dynamic app")
+      const made = await call("/chats", {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      })
+      const answer = await made.json()
+      if (!made.ok || typeof answer.id !== "string") {
+        failures.push(
+          `the app's server could not start a chat: ${JSON.stringify(answer)}`,
+        )
+        return
+      }
+      // The chat runs in Nessa as the app's own: it follows it as the app.
+      const app = await connectApp(run.stack.gateway, INSTANCE, handed.credential)
+      try {
+        await settled(
+          { ...run, client: app },
+          answer.id,
+          new Set(),
+          text,
+          "completed",
+          failures,
+        )
+      } finally {
+        app.close()
+      }
+      const listed = await (await call("/chats")).json()
+      if (!Array.isArray(listed) || !listed.some((chat) => chat.id === answer.id))
+        failures.push(`the app's server lists ${JSON.stringify(listed)}, not its chat`)
+      if (Array.isArray(listed) && listed.some((chat) => chat.id === run.main.id))
+        failures.push("the app's server lists the owner's conversation")
+      const owners = await run.client.conversation.list({})
+      if (owners.conversations.some((row) => row.conversationId === answer.id))
+        failures.push("the owner's list shows the dynamic app's chat")
+    } finally {
+      // Its host ending closes its stdin, and the server ends with it.
+      server.stdin.end()
+      const gone = await Promise.race([
+        ended.then(() => true),
+        sleep(10_000).then(() => false),
+      ])
+      if (!gone) {
+        failures.push("the app's server outlived its host")
+        server.kill("SIGKILL")
+      }
+      // Ended, not just its runner: nothing answers on its port any more.
+      if (origin) {
+        const still = await fetch(`${origin}/.nessa-ready`).then(
+          () => true,
+          () => false,
+        )
+        if (still)
+          failures.push(`something still answers at ${origin} after the app ended`)
+      }
+      await run.client.apps.uninstall(appId, randomUUID()).catch(() => undefined)
+      rmSync(work, { recursive: true, force: true })
+    }
+  },
+
+  async apps(run, step, failures) {
+    const appId = `stress-r${step.index}-s${run.knobs.seed}`
+    const kept = `${appId}-kept`
+    const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
+    const auditDir = join(namespace, "conversations", "audit", "apps")
+    const audit = () =>
+      (existsSync(auditDir) ? readdirSync(auditDir) : []).map((name) =>
+        JSON.parse(readFileSync(join(auditDir, name), "utf8")),
+      )
+    const installedIds = async () =>
+      (await run.client.apps.installed()).map((app) => app.appId)
+    const page = run.page
+    // Create one app, answering the system's Install dialog with `answer`;
+    // gives the digest that dialog named.
+    const create = async (id, answer) => {
+      const asked = await page.evaluate(() => window.__fakeHostAppConfirms.length)
+      await page.evaluate((yes) => window.__fakeHostAppAnswers.push(yes), answer)
+      await page.locator("[data-create-app-id]").fill(id)
+      await page.locator("[data-create-app]").click({ timeout: 10_000 })
+      const confirm = await waitFor(
+        () => page.evaluate((from) => window.__fakeHostAppConfirms[from] ?? null, asked),
+        10_000,
+      )
+      if (confirm?.appId !== id)
+        failures.push(`the system's dialog was asked ${JSON.stringify(confirm)}`)
+      return confirm?.digest
+    }
+    await run.exclusive(async () => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+      await page.locator("[data-create-app-id]:enabled").waitFor({ timeout: 10_000 })
+
+      // Cancel: the dialog names the package, and nothing is installed or
+      // written. Settings draws no app.
+      const before = audit().length
+      const digest = await create(appId, false)
+      if (!/^[0-9a-f]{64}$/.test(digest ?? ""))
+        failures.push(`the system's dialog names no package digest: ${digest}`)
+      await page
+        .locator("[data-create-app]:enabled")
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("Create never came back after Cancel"))
+      if ((await page.locator(`${css.settings} iframe`).count()) > 0)
+        failures.push("Settings draws the app it installs")
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `apps-${run.engine}-settings.png`),
+        })
+      if ((await installedIds()).includes(appId))
+        failures.push("Cancel in the system's dialog still installed the app")
+      if (audit().length !== before)
+        failures.push("Cancel in the system's dialog wrote an apps audit record")
+
+      // Install: exactly the package the dialog named is kept.
+      if ((await create(appId, true)) !== digest)
+        failures.push("the starter's digest changed between two asks")
+      await page
+        .locator(`[data-installed-app="${appId}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the installed app was never listed"))
+      const read = await run.client.apps.read(appId).catch(() => undefined)
+      if (read?.review.digest !== digest)
+        failures.push(
+          `the gateway kept ${read?.review.digest}, not the reviewed ${digest}`,
+        )
+      const installs = audit().filter(
+        (record) => record.kind === "app_install" && record.appId === appId,
+      )
+      for (const phase of ["requested", "installed"])
+        if (!installs.some((record) => record.phase === phase))
+          failures.push(`the apps audit has no ${phase} install record`)
+      // Installed, it is an app of its own: the host places its launcher.
+      const placed = await waitFor(
+        () =>
+          page.evaluate(
+            (id) => window.__fakeHostAppPlaced.find((each) => each.appId === id),
+            appId,
+          ),
+        10_000,
+      )
+      if (placed?.digest !== digest)
+        failures.push(`the host was asked to place ${JSON.stringify(placed)}`)
+      await create(kept, true)
+      await page
+        .locator(`[data-installed-app="${kept}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the second installed app was never listed"))
+
+      // Open: the host is handed the package the gateway read back.
+      await page.locator(`[data-installed-app-open="${appId}"]`).click()
+      const opened = await waitFor(
+        () =>
+          page.evaluate(
+            (id) => window.__fakeHostAppOpens.find((each) => each.appId === id),
+            appId,
+          ),
+        10_000,
+      )
+      if (opened?.digest !== digest)
+        failures.push(`the host was asked to open ${JSON.stringify(opened)}`)
+      await page
+        .locator(`[data-installed-app-running][data-installed-app="${appId}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the open app's row never said it was running"))
+
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `apps-${run.engine}-running.png`),
+        })
+
+      // Stop ends it. Its own process is the host's: the Linux native smoke
+      // runs nessa-app-host itself.
+      await page.locator(`[data-installed-app-stop="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app-open="${appId}"]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the stopped app's row still says it is running"))
+
+      // Uninstall removes it, and only it.
+      await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+      await page
+        .locator(`[data-installed-app="${appId}"]`)
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .catch(() => failures.push("the uninstalled app is still listed"))
+      const left = await installedIds()
+      if (left.includes(appId))
+        failures.push("the gateway still holds the uninstalled app")
+      if (!left.includes(kept)) failures.push("uninstalling one app removed the other")
+      const removed = await waitFor(
+        () =>
+          page.evaluate((id) => window.__fakeHostAppRemoved.includes(id) || null, appId),
+        10_000,
+      )
+      if (!removed) failures.push("the uninstalled app's launcher was never removed")
+      if (
+        !audit().some(
+          (record) =>
+            record.kind === "app_uninstall" &&
+            record.appId === appId &&
+            record.phase === "uninstalled",
+        )
+      )
+        failures.push("the apps audit has no uninstalled record")
+      // The other app is uninstalled from another client: its launcher goes
+      // the next time Settings reads the list.
+      await closeSettings(page)
+      await run.client.apps.uninstall(kept, randomUUID())
+      await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: names.installedApps }).click()
+      await page
+        .locator(`[data-installed-app="${kept}"]`)
+        .waitFor({ state: "detached", timeout: 10_000 })
+        .catch(() => failures.push("the app uninstalled elsewhere is still listed"))
+      const orphan = await waitFor(
+        () =>
+          page.evaluate((id) => window.__fakeHostAppRemoved.includes(id) || null, kept),
+        10_000,
+      )
+      if (!orphan)
+        failures.push("the launcher of an app uninstalled elsewhere was never removed")
+      await closeSettings(page)
+    })
+  },
+
   async trace(run, step, failures) {
     const text = prompt(run, STRESS.trace, step)
     const seen = await send(run, run.main.id, text, failures)
@@ -8891,9 +12495,10 @@ const steps = {
   },
 
   /**
-   * The composer's row: attach and the model's short name at its start; at
-   * its end the access and thinking choices, a hairline, then what acts. No
-   * project is offered there, and nothing stands under the card.
+   * The composer's row: attach, the model's short name with its thinking
+   * level, and Fast at its start; at its end the access choice, a hairline,
+   * then what acts. No project is offered there, and nothing stands under
+   * the card.
    */
   async composer(run, step, failures) {
     await run.exclusive(async () => {
@@ -8903,7 +12508,9 @@ const steps = {
       await row.waitFor({ timeout: 10_000 })
       // The chip draws the model's short name; its whole name stays its label.
       const model = await row.locator(".desktop-chip-model").evaluate((chip) => ({
-        drawn: JSON.parse(getComputedStyle(chip, "::after").content || '""'),
+        drawn:
+          chip.querySelector('[data-slot="model-level-picker-trigger-label"]')
+            ?.textContent ?? "",
         label: chip.getAttribute("aria-label") ?? "",
       }))
       if (model.drawn === "" || /^(Claude|OpenAI)\s/.test(model.drawn))
@@ -8914,32 +12521,33 @@ const steps = {
         )
       if ((await dock.locator('[aria-label^="Project"]').count()) > 0)
         failures.push("the composer still offers a project")
-      // Left to right at the row's end: thinking, the hairline, Send.
+      // Left to right: the model, Fast beside it, then at the row's end
+      // access, the hairline, Send.
       const edges = await row.evaluate((element) => {
         const left = (selector) =>
           element.querySelector(selector)?.getBoundingClientRect().left ?? null
         return {
-          thinking: left(".desktop-chip-thinking"),
+          model: left(".desktop-chip-model"),
+          fast: left(".desktop-composer-fast"),
+          access: left('[data-slot="composer-access-mode"]'),
           divider: left(".desktop-composer-divider"),
           send: left(".desktop-send"),
         }
       })
-      if (!(
-        edges.thinking !== null &&
-        edges.divider !== null &&
-        edges.send !== null &&
-        edges.thinking < edges.divider &&
-        edges.divider < edges.send
-      ))
+      const order = ["model", "fast", "access", "divider", "send"]
+      if (
+        order.some((part) => edges[part] === null) ||
+        order.some((part, at) => at > 0 && edges[order[at - 1]] >= edges[part])
+      )
         failures.push(
-          `the row's end is not thinking, hairline, Send: ${JSON.stringify(edges)}`,
+          `the row is not model, Fast, access, hairline, Send: ${JSON.stringify(edges)}`,
         )
       // Nothing under the card: the dock ends with the composer.
       const under = await dock.evaluate((element) => {
         const card = element.querySelector("form.desktop-composer")
         return card?.nextElementSibling?.className ?? null
       })
-      if (under !== null && !String(under).includes("voice-rim"))
+      if (under !== null)
         failures.push(`something stands under the composer: ${JSON.stringify(under)}`)
       if (run.evidence)
         await dock.screenshot({
@@ -9274,25 +12882,542 @@ const steps = {
         path: join(run.evidence, `attach-${run.engine}-${step.index}-sent.png`),
       })
   },
+  async terminal(run, step, failures) {
+    if (!(await terminalsBuilt(run, failures))) return
+    await run.exclusive(async () => {
+      const page = run.page
+      const word = `stress-terminal-r${step.index}-s${run.knobs.seed}`
+      const listed = await run.client.terminals.list()
+      // The main chat in front, so ⌘J opens in its (default) channel and not
+      // in one an earlier step left in front.
+      await showMainAgain(run, failures)
+      const warned = []
+      const onConsole = (message) => {
+        if (/terminal/i.test(message.text())) warned.push(message.text())
+      }
+      page.on("console", onConsole)
+      // ⌘J opens a shell in the channel in front, in the focused pane.
+      await page.keyboard.press(keys.newTerminal)
+      const pane = page.locator(`.workspace-terminal-pane${css.focusedPane}`)
+      const grid = pane.locator('[data-slot="terminal-grid"]')
+      const shown = await grid.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      )
+      page.off("console", onConsole)
+      if (!shown) {
+        failures.push(
+          `⌘J showed no terminal in the focused pane${warned.length ? `: ${warned.join(" | ")}` : ""}; the gateway said ${JSON.stringify(terminalLog(run))}`,
+        )
+        return
+      }
+      const opened = await waitFor(async () => {
+        const now = await run.client.terminals.list()
+        return now.find(
+          (each) =>
+            each.kind === "shell" &&
+            !listed.some((old) => old.terminalId === each.terminalId),
+        )
+      }, 10_000)
+      if (!opened) {
+        failures.push("the gateway does not list the terminal ⌘J opened")
+        return
+      }
+      // The pane sizes the terminal before anyone clicks it: a narrower
+      // window reflows the shell to the pane, never shrinks its text.
+      await reflowsToItsPane(page, grid, failures)
+      // A real shell: what is typed runs, and its output is a row of its own.
+      await grid.click()
+      await page.keyboard.type(`echo ${word}`)
+      await page.keyboard.press(keys.enter)
+      const ran = await waitFor(
+        async () => (await gridRows(grid)).some((row) => row.trim() === word),
+        15_000,
+      )
+      if (!ran)
+        failures.push(
+          `the terminal never printed ${word}: ${JSON.stringify((await gridRows(grid)).filter((row) => row.trim()).slice(-4))}`,
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `terminal-${run.engine}-${step.index}.png`),
+        })
+      // Listed in the channel's session list, with no path on the row.
+      const row = page.locator(`[data-terminal-row="${opened.terminalId}"]`)
+      if (
+        !(await row.waitFor({ timeout: 5_000 }).then(
+          () => true,
+          () => false,
+        ))
+      )
+        failures.push("the session list has no row for the terminal")
+      else if ((await row.innerText()).includes(opened.folder))
+        failures.push("the terminal's session row shows its folder")
+      // Switching: a second ⌘J shell takes the pane; the first one's row
+      // brings it back, its own output showing without a click in the pane.
+      if (!(await switchesBack(run, grid, row, listed, opened, word)))
+        failures.push(
+          `the first terminal's row did not show its own output in the pane: ${JSON.stringify((await gridRows(grid)).filter((each) => each.trim()).slice(-3))}`,
+        )
+      // The details popover names its folder and shell.
+      await pane.getByRole("button", { name: "Terminal Details" }).click()
+      const details = page.locator(".workspace-terminal-details")
+      const said = await details.waitFor({ timeout: 5_000 }).then(
+        () => details.innerText(),
+        () => "",
+      )
+      for (const part of ["Runs on", opened.folder, opened.shell])
+        if (!said.includes(part))
+          failures.push(`the terminal's details do not say ${part}`)
+      await page.keyboard.press(keys.escape)
+      // Renamed from its row: the gateway keeps the name and the row and the
+      // pane's title show it.
+      const name = `stress shell ${step.index}`
+      await row.hover()
+      // The row's buttons are hover chrome, hidden from the accessibility tree.
+      await row.locator(`button[aria-label="Rename ${opened.title}"]`).click()
+      const field = row.getByRole("textbox", { name: "Terminal name" })
+      await field.fill(name)
+      await field.press(keys.enter)
+      const renamed = await waitFor(async () => {
+        const now = await run.client.terminals.list()
+        return now.find((each) => each.terminalId === opened.terminalId)?.title === name
+      }, 5_000)
+      if (!renamed) failures.push("the gateway did not keep the terminal's new name")
+      else if (
+        !(await waitFor(
+          async () =>
+            (await row.innerText()).includes(name) &&
+            (await pane.locator(".workspace-pane-title").innerText()) === name,
+          5_000,
+        ))
+      )
+        failures.push("the terminal's row or pane does not show its new name")
+      await opensBeside(run, opened, name, listed, failures)
+      // The pane's × ends it: the gateway lists it no more, nor does the window.
+      await pane.getByRole("button", { name: "End Terminal" }).click()
+      const ended = await waitFor(async () => {
+        const now = await run.client.terminals.list()
+        return !now.some((each) => each.terminalId === opened.terminalId)
+      }, 10_000)
+      if (!ended)
+        failures.push("the terminal is still listed after its pane's × ended it")
+      if (
+        !(await row.waitFor({ state: "detached", timeout: 5_000 }).then(
+          () => true,
+          () => false,
+        ))
+      )
+        failures.push("the session list still shows the ended terminal")
+      await showMainAgain(run, failures)
+    })
+  },
+  async resume(run, step, failures) {
+    if (!(await terminalsBuilt(run, failures))) return
+    await run.exclusive(async () => {
+      const page = run.page
+      const word = `stress-resume-r${step.index}-s${run.knobs.seed}`
+      // The probe reports itself (OSC 7577) and waits; a second name for it
+      // that no rule allows reports the same way.
+      const probe = join(
+        repoRoot,
+        "verification/desktop/scripts/fixtures/resume-probe.sh",
+      )
+      const aside = mkdtempSync(join(tmpdir(), "nessa-resume-"))
+      const other = join(aside, "other-probe.sh")
+      symlinkSync(probe, other)
+      try {
+        // 1. Settings › Terminal: resume on, and a rule allowing the probe.
+        await openTerminalSettings(page)
+        const toggle = page.locator(
+          `${selectorFor.settingRow("terminal-resume")} [role='switch']`,
+        )
+        await toggle.waitFor({ timeout: 10_000 })
+        if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click()
+        await page.locator("[data-terminal-resume-program]").fill("resume-probe.sh")
+        await page.locator("[data-terminal-resume-add-button]").click()
+        const ruled = await waitFor(async () => {
+          const kept = await run.client.terminals.resumeSettings()
+          return (
+            kept.settings.enabled &&
+            kept.settings.rules.some(
+              (rule) => rule.program === "resume-probe.sh" && rule.action === "allow",
+            )
+          )
+        }, 10_000)
+        if (!ruled) {
+          failures.push(
+            "Settings › Terminal did not keep resume on with the probe allowed",
+          )
+          return
+        }
+        if (
+          !(await page
+            .locator('[data-terminal-resume-rule="resume-probe.sh"]')
+            .waitFor({ timeout: 5_000 })
+            .then(
+              () => true,
+              () => false,
+            ))
+        )
+          failures.push("Settings › Terminal does not list the rule it kept")
+        await leaveTerminalSettings(page)
+
+        // 2. Two terminals, each running a program that asks to come back.
+        await showMainAgain(run, failures)
+        const allowed = await runInNewTerminal(
+          run,
+          `${probe} kept ${word}`,
+          `kept ${word}`,
+        )
+        const refused = await runInNewTerminal(
+          run,
+          `${other} kept ${word}-other`,
+          `kept ${word}-other`,
+        )
+        if (!allowed || !refused) {
+          failures.push(
+            `a probe never ran in its terminal: ${JSON.stringify({ allowed: !!allowed, refused: !!refused })}`,
+          )
+          return
+        }
+        const reported = await waitFor(async () => {
+          const now = await run.client.terminals.list()
+          const command = (id) =>
+            now.find((each) => each.terminalId === id)?.resumeCommand
+          return (
+            command(allowed.terminalId)?.includes(`resume-probe.sh resumed ${word}`) &&
+            command(refused.terminalId)?.includes(`other-probe.sh resumed ${word}-other`)
+          )
+        }, 15_000)
+        if (!reported) {
+          failures.push(
+            `the gateway did not take both probes' reports: ${JSON.stringify(
+              (await run.client.terminals.list()).map((each) => [
+                each.title,
+                each.resumeCommand ?? null,
+              ]),
+            )}`,
+          )
+          return
+        }
+        // Settings lists both, and says only the allowed one comes back.
+        await openTerminalSettings(page)
+        for (const [terminal, back] of [
+          [allowed, "true"],
+          [refused, "false"],
+        ]) {
+          const row = page.locator(`[data-terminal-resume-kept="${terminal.terminalId}"]`)
+          const said = await waitFor(
+            async () =>
+              (await row
+                .getAttribute("data-terminal-resume-comes-back")
+                .catch(() => null)) === back,
+            10_000,
+          )
+          if (!said)
+            failures.push(
+              `Settings › Terminal does not say the ${back === "true" ? "allowed" : "other"} probe ${back === "true" ? "comes back" : "stays gone"}`,
+            )
+        }
+        await leaveTerminalSettings(page)
+
+        // 3. The gateway restarts: only the allowed probe is back, by the
+        // same id, started again as it asked.
+        await run.restartConsole.during(run.opened, async () => {
+          const before = failures.length
+          const old = run.client
+          run.restarts += 1
+          await run.stack.gateway.restart("SIGTERM")
+          old.close()
+          run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+          const back = await waitFor(async () => {
+            const now = await run.client.terminals.list()
+            return now.find(
+              (each) =>
+                each.terminalId === allowed.terminalId && each.resumedAtMs !== undefined,
+            )
+          }, 30_000)
+          const listed = await run.client.terminals.list()
+          if (!back)
+            failures.push(
+              `the allowed probe's terminal is not back after the restart: ${JSON.stringify(listed.map((each) => each.terminalId))}`,
+            )
+          if (listed.some((each) => each.terminalId === refused.terminalId))
+            failures.push("a program no rule allows came back after the restart")
+          const kept = await run.client.terminals.resumeSettings()
+          if (kept.saved.some((saved) => saved.terminalId === refused.terminalId))
+            failures.push("the program no rule allows is still kept after the restart")
+          if (!back) return failures.length === before
+          if (!(await run.restartConsole.readable(30_000)))
+            failures.push("the window did not come back after the restart")
+          // Its row shows it, running the probe again.
+          const row = page.locator(`[data-terminal-row="${allowed.terminalId}"]`)
+          await row.click({ timeout: 15_000 }).catch(() => {})
+          const grid = page.locator(
+            `.workspace-terminal-pane${css.focusedPane} [data-slot="terminal-grid"]`,
+          )
+          const resumed = await waitFor(
+            async () =>
+              (await gridRows(grid)).some((each) => each.trim() === `resumed ${word}`),
+            20_000,
+          )
+          if (!resumed)
+            failures.push(
+              `the resumed terminal does not show its program running again: ${JSON.stringify((await gridRows(grid)).filter((each) => each.trim()).slice(-4))}`,
+            )
+          // Started again, the probe reports again: it would come back again.
+          const again = await waitFor(async () => {
+            const now = await run.client.terminals.resumeSettings()
+            return now.saved.find(
+              (saved) => saved.terminalId === allowed.terminalId && saved.comesBack,
+            )
+          }, 15_000)
+          if (!again) failures.push("the resumed probe's new report was not kept")
+          // 4. Ending its terminal forgets it.
+          await page
+            .locator(`.workspace-terminal-pane${css.focusedPane}`)
+            .getByRole("button", { name: "End Terminal" })
+            .click({ timeout: 10_000 })
+            .catch(() => run.client.terminals.close(allowed.terminalId))
+          const forgotten = await waitFor(async () => {
+            const now = await run.client.terminals.resumeSettings()
+            return !now.saved.some((saved) => saved.terminalId === allowed.terminalId)
+          }, 10_000)
+          if (!forgotten)
+            failures.push("ending the resumed terminal did not forget its program")
+          return failures.length === before
+        })
+      } finally {
+        // 5. Resume off again, in Settings, as the person leaves it. After
+        // the restart the page reads the settings anew: until they arrive
+        // (the row's `data-terminal-resume`) or while a save is under way,
+        // the switch reads off or is disabled, so a click then is lost.
+        // Press it only once it shows the gateway's "on", until that is off.
+        await openTerminalSettings(page).catch(() => {})
+        const row = page.locator(selectorFor.settingRow("terminal-resume"))
+        const toggle = row.locator("[role='switch']")
+        const off = await waitFor(async () => {
+          if (!(await run.client.terminals.resumeSettings()).settings.enabled) return true
+          const shown = await row.getAttribute("data-terminal-resume").catch(() => null)
+          const pressable =
+            (await toggle.getAttribute("aria-checked").catch(() => null)) === "true" &&
+            (await toggle.isEnabled().catch(() => false))
+          if (shown === "true" && pressable) await toggle.click().catch(() => {})
+          return false
+        }, 15_000)
+        if (!off) failures.push("Settings › Terminal did not turn resume off")
+        await leaveTerminalSettings(page).catch(() => {})
+        for (const each of await run.client.terminals.list().catch(() => []))
+          if (each.title.includes("probe") || each.resumeCommand)
+            await run.client.terminals.close(each.terminalId).catch(() => {})
+        rmSync(aside, { recursive: true, force: true })
+        await showMainAgain(run, failures)
+      }
+    })
+  },
+  async run(run, step, failures) {
+    if (!(await terminalsBuilt(run, failures))) return
+    const asked = prompt(run, STRESS.runBlock, step)
+    const seen = await send(run, run.main.id, asked, failures)
+    const { turn } = await settled(run, run.main.id, seen, asked, "completed", failures)
+    if (!turn) return
+    await run.exclusive(async () => {
+      const page = run.page
+      const message = page
+        .locator('.workspace-message[data-role="agent"]')
+        .filter({ hasText: `${SAYS.runBlock}${asked}` })
+      const blocks = message.locator("[data-run-block]")
+      if (!(await waitFor(async () => (await blocks.count()) === 2, 15_000))) {
+        failures.push(`the reply drew ${await blocks.count()} Run blocks, not 2`)
+        return
+      }
+      const [prints, waits] = [blocks.nth(0), blocks.nth(1)]
+      // Run: the output shows under the block, then its exit and time.
+      await prints.locator("[data-run-button]").click()
+      const finished = await waitFor(
+        async () => (await prints.getAttribute("data-run-state")) === "exited",
+        20_000,
+      )
+      if (!finished) {
+        failures.push(
+          `the first Run never ended: it reads ${await prints.getAttribute("data-run-state")}, its bar says ${JSON.stringify(
+            await prints
+              .locator(".workspace-run-bar")
+              .innerText()
+              .catch(() => null),
+          )}`,
+        )
+        return
+      }
+      const grid = prints.locator('[data-slot="terminal-grid"]')
+      const printed = await waitFor(
+        async () => (await gridRows(grid)).some((row) => row.trim() === RUN_PRINTS),
+        10_000,
+      )
+      if (!printed)
+        failures.push(
+          `Run's output does not show ${RUN_PRINTS}: ${JSON.stringify((await gridRows(grid)).filter((row) => row.trim()))}`,
+        )
+      // Scrolling the chat over the output scrolls the chat, not its history.
+      await grid.hover()
+      await run.page.mouse.wheel(0, -400)
+      await run.page.waitForTimeout(300)
+      if (await prints.locator('[data-slot="terminal-scrolled"]').count())
+        failures.push("scrolling the chat over Run's output scrolled the output back")
+      // As typed in a terminal: the prompt, then the command, above its output.
+      // A long prompt wraps the command onto the next row, so the rows above
+      // the output are read as one run of text.
+      const rows = await gridRows(grid)
+      const printedAt = rows.findIndex((row) => row.trim() === RUN_PRINTS)
+      const above = rows.slice(0, Math.max(printedAt, 0)).join("").trimEnd()
+      const prompted =
+        above.endsWith(RUN_COMMAND) &&
+        above.slice(0, -RUN_COMMAND.length).trim().length > 0
+      if (printedAt < 0 || !prompted)
+        failures.push(
+          `Run's output does not show the command after a prompt above what it printed: ${JSON.stringify(rows.filter((row) => row.trim()))}`,
+        )
+      const status = prints.locator("[data-run-exit]")
+      const words = (await status.count()) ? await status.innerText() : ""
+      if (!/^exit 0 · \d/.test(words))
+        failures.push(`the finished Run says ${JSON.stringify(words)}`)
+      const runs = (await run.client.terminals.list()).filter(
+        (each) => each.kind === "run" && each.conversationId === run.main.id,
+      )
+      if (!runs.some((each) => each.state === "exited" && each.exitStatus === 0))
+        failures.push("the gateway does not list the finished run as exited 0")
+      if (!(await prints.locator("[data-run-button]").innerText()).includes("Run again"))
+        failures.push("a finished Run does not offer Run again")
+      // The box stops at the last printed row, and the bar folds it away.
+      await foldsItsOutput(
+        prints,
+        failures,
+        run.evidence
+          ? (state) =>
+              message.screenshot({
+                path: join(run.evidence, `run-${run.engine}-${step.index}-${state}.png`),
+              })
+          : undefined,
+      )
+      if (run.evidence)
+        await message.screenshot({
+          path: join(run.evidence, `run-${run.engine}-${step.index}.png`),
+        })
+      // The console fence runs its $ line only, and the stop icon interrupts it.
+      await waits.locator("[data-run-button]").click()
+      const running = await waitFor(
+        async () => (await waits.getAttribute("data-run-state")) === "running",
+        15_000,
+      )
+      if (!running) failures.push("the console fence's Run never started")
+      else {
+        await waits.getByRole("button", { name: "Stop" }).click()
+        const stopped = await waitFor(
+          async () => (await waits.getAttribute("data-run-state")) === "exited",
+          10_000,
+        )
+        const exit = stopped
+          ? await waits.locator("[data-run-exit]").getAttribute("data-run-exit")
+          : ""
+        if (!stopped) failures.push("Stop did not end the console fence's run")
+        else if (exit === "0") failures.push("a stopped run says it exited 0")
+      }
+      // Run again starts a new run under the same block; the terminal icon opens it in a pane.
+      await prints.locator("[data-run-button]").click()
+      const again = await waitFor(async () => {
+        const now = (await run.client.terminals.list()).filter(
+          (each) => each.kind === "run" && each.conversationId === run.main.id,
+        )
+        return now.length === runs.length + 2
+      }, 15_000)
+      if (!again) failures.push("Run again did not start a new run")
+      // Beside the chat: the chat stays in its own pane.
+      const panesBefore = await page.locator(css.pane).count()
+      await prints.getByRole("button", { name: "Open Beside" }).click()
+      const pane = page.locator(".workspace-terminal-pane")
+      if (
+        !(await pane
+          .first()
+          .waitFor({ timeout: 5_000 })
+          .then(
+            () => true,
+            () => false,
+          ))
+      )
+        failures.push("the Run's terminal icon opened no pane")
+      else {
+        if ((await page.locator(css.pane).count()) !== panesBefore + 1)
+          failures.push("the Run's terminal icon took the chat's pane, not one beside it")
+        if (await prints.locator("[data-run-output]").count())
+          failures.push("the Run still draws its output inline while a pane shows it")
+        if (run.evidence)
+          await page.screenshot({
+            path: join(run.evidence, `run-${run.engine}-${step.index}-beside.png`),
+          })
+        const close = pane.first().getByRole("button", { name: /^(Close|End Terminal)$/ })
+        await close.click()
+      }
+      // Leave no runs behind.
+      for (const each of await run.client.terminals.list())
+        if (each.kind === "run" && each.conversationId === run.main.id)
+          await run.client.terminals.close(each.terminalId).catch(() => {})
+      await showMainAgain(run, failures)
+    })
+  },
   async table(run, step, failures) {
-    const text = prompt(run, STRESS.table, step)
+    // The answer repeats the question, so it names this chat by its id: the
+    // window draws that id as the chat's pill.
+    const asked = prompt(run, STRESS.table, step)
+    const text = `${asked} for ${run.main.id}`
+    const message = run.page
+      .locator('.workspace-message[data-role="agent"]')
+      .filter({ hasText: `${SAYS.table}${asked}` })
+    const tables = message.locator('[data-slot="markdown-table"]')
     const seen = await send(run, run.main.id, text, failures)
+    // Words (the kit's ReplyMarkdown) parses each finished block once, so a
+    // block that has finished is never drawn again while the rest streams.
+    // The turn holds after its tables; while it holds, every cell of the
+    // first table is marked, and each must be the same element once the
+    // code, the diagram and the maths have arrived. (Only the fade-in spans
+    // inside a cell go when the reply stops streaming.)
+    const midStream = await waitFor(
+      async () =>
+        (await tables.count()) === 2 &&
+        (await message.locator('[data-slot="mermaid-diagram"]').count()) === 0,
+      TABLE_HOLD_MS + 15_000,
+    )
+    if (!midStream)
+      failures.push("the window never drew the two tables before the rest of the answer")
+    else
+      await tables.first().evaluate((table) => {
+        for (const cell of table.querySelectorAll("th, td")) cell.dataset.stressSeen = "1"
+      })
     const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
     if (!turn) return
     // The gateway keeps the answer as it streamed: every line, in order, once.
     const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
-    const expected = `${SAYS.table}${text}\n\n${[...TABLE_LINES, "", ...CODE_LINES]
+    const expected = `${SAYS.table}${text}\n\n${[
+      ...TABLE_LINES,
+      "",
+      ...CODE_LINES,
+      "",
+      ...MATH_LINES,
+    ]
       .map((line) => `${line}\n`)
       .join("")}`
     if (said.trimEnd() !== expected.trimEnd())
       failures.push(`the table answer came back as ${JSON.stringify(said.slice(0, 120))}`)
-    // The list previews the answer as prose: a table's pipes and dashes are
-    // left out (UI audit #3).
+    // The list previews the answer as prose: a table's pipes and dashes and
+    // the code are left out (UI audit #3); the maths line is prose and stays.
     let listed
     const previewed = await waitFor(async () => {
       const { conversations } = await run.client.conversation.list({})
       listed = conversations.find((each) => each.conversationId === run.main.id)
-      return listed?.preview === `${SAYS.table}${text}`.trim()
+      return (
+        listed?.preview ===
+        [`${SAYS.table}${text}`.trim(), ...MATH_LINES.filter(Boolean)].join(" ")
+      )
     }, 10_000)
     if (!previewed)
       failures.push(
@@ -9301,10 +13426,6 @@ const steps = {
     // The window draws both tables in the agent's message, and draws them
     // whole: no word split across lines, the narrow table inside the reply,
     // the wide one scrolling in its own panel with its hidden side faded.
-    const message = run.page
-      .locator('.workspace-message[data-role="agent"]')
-      .filter({ hasText: `${SAYS.table}${text}` })
-    const tables = message.locator('[data-slot="markdown-table"]')
     // Both tables whole: the last cell streamed is drawn, and the window has
     // finished revealing the answer (no word still in its fade-in span), so
     // every column has its final width.
@@ -9322,8 +13443,55 @@ const steps = {
       )
       return
     }
+    // The reply is drawn by Words, not react-markdown; the first table was
+    // kept as it streamed; and the maths streamed last is drawn with KaTeX
+    // from the TeX Words read, inline and as one display block, with no
+    // dollar sign left in the reply's prose.
+    const read = () =>
+      message.evaluate(
+        (element, id) => ({
+          reply: element.querySelectorAll('[data-slot="reply-markdown"]').length,
+          reactMarkdown: element.querySelectorAll('[data-slot="message-markdown"]')
+            .length,
+          redrawn:
+            element
+              .querySelector('[data-slot="markdown-table"]')
+              ?.querySelectorAll(":is(th, td):not([data-stress-seen])").length ?? -1,
+          inline: element.querySelectorAll(".katex:not(.katex-display .katex)").length,
+          display: element.querySelectorAll(".katex-display").length,
+          dollars: [...element.querySelectorAll('[data-slot="reply-markdown"] > p')]
+            .map((paragraph) => paragraph.textContent)
+            .filter((line) => line.includes("$")),
+          pill: element.querySelectorAll(`[data-chat-pill="${id}"]`).length,
+        }),
+        run.main.id,
+      )
+    // KaTeX loads lazily, so the formulas may show as TeX for a moment.
+    let words = await read()
+    await waitFor(async () => {
+      words = await read()
+      return words.inline === 2 && words.display === 1
+    }, 10_000)
+    if (words.reply !== 1 || words.reactMarkdown !== 0)
+      failures.push(
+        `the answer is drawn by ${words.reply} ReplyMarkdown and ${words.reactMarkdown} MessageMarkdown, not Words alone`,
+      )
+    if (midStream && words.redrawn)
+      failures.push(
+        `${words.redrawn} cells of the first table were drawn again while the rest of the answer streamed`,
+      )
+    if (words.pill !== 1)
+      failures.push(`the answer drew ${words.pill} pills for this chat's id, not 1`)
+    if (words.inline !== 2 || words.display !== 1 || words.dollars.length)
+      failures.push(
+        `the answer's maths drew ${words.inline} inline and ${words.display} display formulas, with ${JSON.stringify(words.dollars)} left as text`,
+      )
+    if (run.evidence)
+      await message.screenshot({
+        path: join(run.evidence, `table-reply-${run.engine}-${step.index}.png`),
+      })
     // Short runs each table holds, which a squeezed column used to split.
-    const words = [
+    const cut = [
       ["Price", "$16.99", "CAD", "$150"],
       ["Runtime", "Format", "Projectionist"],
     ]
@@ -9355,7 +13523,7 @@ const steps = {
           }
         },
       )
-    }, words)
+    }, cut)
     // Each table shows its data rows once, as streamed: a table's lines less
     // its heading and delimiter.
     const rows = TABLE_LINES.join("\n")
@@ -9385,7 +13553,7 @@ const steps = {
         const rgba = color.match(/rgba\([^)]*,\s*([\d.]+)\s*\)/)
         return rgba ? Number(rgba[1]) : 1
       }
-      const prose = element.querySelector('[data-slot="message-markdown"] > p')
+      const prose = element.querySelector('[data-slot="reply-markdown"] > p')
       const table = element.querySelector('[data-slot="markdown-table"]')
       const before = table.previousElementSibling
       const cells = table.querySelectorAll("tbody td")
@@ -9523,7 +13691,44 @@ const steps = {
     await port.evaluate((each) => each.scrollTo({ left: each.scrollWidth }))
     if (!(await faded(true, false)))
       failures.push("scrolled to its end, the wide table did not fade its left side")
+    await codeBlocksShowTheirCode(message, failures)
     await codeStaysDark(run.page, message, failures)
+  },
+
+  async swipe(run, step, failures) {
+    await run.exclusive(async () => {
+      const page = run.page
+      // An answer with a table wider than the reply: its panel scrolls
+      // sideways, and a swipe over it scrolls it.
+      const text = prompt(run, STRESS.table, step)
+      const seen = await send(run, run.main.id, text, failures)
+      const { turn } = await settled(run, run.main.id, seen, text, "completed", failures)
+      if (!turn) return
+      const message = page
+        .locator('.workspace-message[data-role="agent"]')
+        .filter({ hasText: `${SAYS.table}${text}` })
+      const port = message
+        .locator('[data-slot="markdown-table"]')
+        .nth(1)
+        .locator('[data-slot="table-container"]')
+      if (!(await waitFor(async () => (await port.count()) === 1, 15_000))) {
+        failures.push("the wide table to swipe over was not drawn")
+        return
+      }
+      // The wide code block must have drawn its line before a swipe over it
+      // can say anything about who took the swipe.
+      await codeBlocksShowTheirCode(message, failures)
+      if (failures.length) return
+      await setSideRail(page, true, failures)
+      if (failures.length) return
+      try {
+        const code = message.locator('[data-slot="code-block"]').nth(1)
+        await sidewaysSwipes(run, step, message, port, code, failures)
+      } finally {
+        // Back as the other steps expect it, whatever failed: the rail off.
+        await setSideRail(page, false, failures)
+      }
+    })
   },
 
   async long(run, step, failures) {
@@ -9781,18 +13986,24 @@ const MENU_ROW = 30
 async function modelTilesSquare(run, row, failures) {
   const page = run.page
   await row.locator(".desktop-chip-model").click({ timeout: 10_000 })
-  const tiles = page.locator(
-    '[data-slot="searchable-listbox-option"] .desktop-provider-mark',
-  )
+  await page.locator(css.modelPicker).waitFor({ timeout: 5_000 })
+  // Every model, not only the provider the picker opens on.
+  await page.locator(`${css.modelRail}[data-filter="all"]`).click()
+  const tiles = page.locator(`${css.modelOption} [data-slot="model-level-picker-mark"]`)
   await tiles.first().waitFor({ timeout: 5_000 })
   const boxes = await tiles.evaluateAll((all) =>
     all.map((tile) => {
       const box = tile.getBoundingClientRect()
-      const slot = tile.parentElement?.getBoundingClientRect()
+      const row = tile.closest('[role="option"]')?.getBoundingClientRect()
       return {
         width: Math.round(box.width * 10) / 10,
         height: Math.round(box.height * 10) / 10,
-        fits: !!slot && box.left >= slot.left - 0.5 && box.right <= slot.right + 0.5,
+        fits:
+          !!row &&
+          box.top >= row.top - 0.5 &&
+          box.bottom <= row.bottom + 0.5 &&
+          box.left >= row.left - 0.5 &&
+          box.right <= row.right + 0.5,
       }
     }),
   )
@@ -9801,22 +14012,19 @@ async function modelTilesSquare(run, row, failures) {
       failures.push(
         `a model row's provider tile is ${box.width}x${box.height}px, not a square of 12px or more`,
       )
-    else if (!box.fits)
-      failures.push("a model row's provider tile spills out of its icon slot")
+    else if (!box.fits) failures.push("a model row's provider tile spills out of its row")
   if (run.evidence)
     await page
-      .locator('[data-slot="searchable-listbox-option"]')
-      .first()
-      .locator("xpath=ancestor::*[@role='listbox'][1]")
+      .locator(css.modelPicker)
       .screenshot({ path: join(run.evidence, `composer-${run.engine}-models.png`) })
       .catch(() => {})
   await page.keyboard.press(keys.escape)
-  const closed = await tiles
-    .first()
+  const closed = await page
+    .locator(css.modelPicker)
     .waitFor({ state: "detached", timeout: 5_000 })
     .then(() => true)
     .catch(() => false)
-  if (!closed) failures.push("Escape did not close the model menu")
+  if (!closed) failures.push("Escape did not close the model picker")
   return closed
 }
 
@@ -9843,10 +14051,7 @@ async function stackedComposersFold(run, failures) {
           key: pane.dataset.paneKey,
           focused: pane.hasAttribute("data-pane-focused"),
           running: form?.hasAttribute("data-running") ?? false,
-          // A notice keeps the line: there is something to read.
-          empty:
-            (form?.hasAttribute("data-empty") ?? false) &&
-            !form.querySelector(":scope > .desktop-composer-notice"),
+          empty: form?.hasAttribute("data-empty") ?? false,
           width: Math.round(box?.width ?? 0),
           height: Math.round(box?.height ?? 0),
           circle: wake ? getComputedStyle(wake).display !== "none" : false,
@@ -10254,9 +14459,43 @@ async function homeBesideNamed(page, failures) {
         await home.locator(".workspace-pane-title").allTextContents(),
       )}`,
     )
-  await page.keyboard.press(keys.closePane)
-  if (!(await waitFor(async () => (await page.locator(css.pane).count()) === 1, 10_000)))
-    failures.push("⌘W did not close the new session beside")
+  // A third pane changes the arrangement while this home's scene is already
+  // drawn: it stays drawn on every frame of the change.
+  const scene = page.locator(`${css.paneHome} .desktop-night-scene[data-scene-complete]`)
+  if (!(await waitFor(async () => (await scene.count()) === 1, 5_000))) {
+    failures.push("the new session beside never finished drawing its scene")
+    return
+  }
+  const split = await lookHolds(page, "a third pane beside a drawn scene")
+  await page.keyboard.press(keys.newSessionBeside)
+  if (
+    !(await waitFor(async () => (await page.locator(css.pane).count()) === 3, 10_000))
+  ) {
+    failures.push(
+      `another session beside left ${await page.locator(css.pane).count()} panes, not 3`,
+    )
+    return
+  }
+  await split(failures)
+  // Close both homes: the focused new one, then the first, focused by a click.
+  for (const left of [2, 1]) {
+    const focused = page.locator(css.focusedPane)
+    if ((await focused.locator(css.paneHome).count()) !== 1)
+      await page
+        .locator(css.paneHome)
+        .first()
+        .click({ position: { x: 20, y: 120 } })
+    await page.keyboard.press(keys.closePane)
+    if (
+      !(await waitFor(
+        async () => (await page.locator(css.pane).count()) === left,
+        10_000,
+      ))
+    ) {
+      failures.push(`⌘W left ${await page.locator(css.pane).count()} panes, not ${left}`)
+      return
+    }
+  }
 }
 
 /**
@@ -10432,6 +14671,203 @@ async function panelWindow(run) {
   return page
 }
 
+/** How long the model's name waits under a resting pointer (styles.css). */
+const MODEL_NAME_WAIT_MS = 2_000
+/** What an Agent downloads row may say beside the agent's name. */
+const DOWNLOAD_WORDS = new Set(["Installed", "Downloading", "Download", "Retry"])
+
+/**
+ * The panel composer's two quiet controls. The model's name shows only after
+ * the pointer rests on its mark for two seconds, and goes when it leaves. The
+ * + tray grows out of + (its transform origin is the button's centre), its
+ * Agent downloads page is rows of a name and one word with nothing printed
+ * around them, and on close it shrinks back, unnamed, and is gone.
+ */
+async function panelComposerControls(page, failures) {
+  const mark = page.locator(css.panelModelMark).first()
+  const name = page.locator(css.panelModelName).first()
+  if ((await mark.count()) === 0 || (await name.count()) === 0) {
+    failures.push("the panel composer draws no model mark with its name")
+  } else {
+    const opacity = () => name.evaluate((node) => Number(getComputedStyle(node).opacity))
+    await page.mouse.move(1, 1)
+    await mark.hover()
+    const hovered = Date.now()
+    await sleep(MODEL_NAME_WAIT_MS / 3)
+    if ((await opacity()) > 0.01)
+      failures.push(
+        `the model's name shows ${Date.now() - hovered} ms into a hover, before its ${MODEL_NAME_WAIT_MS} ms wait`,
+      )
+    if (
+      !(await waitFor(async () => (await opacity()) >= 0.99, MODEL_NAME_WAIT_MS + 3_000))
+    )
+      failures.push("the model's name never showed under a resting pointer")
+    // It goes at once: no wait on the way out, only the short fade.
+    await page.mouse.move(1, 1)
+    if (!(await waitFor(async () => (await opacity()) < 1, 300)))
+      failures.push("the model's name waited after the pointer left its mark")
+    if (!(await waitFor(async () => (await opacity()) <= 0.01, 1_000)))
+      failures.push("the model's name stayed after the pointer left its mark")
+  }
+
+  const plus = page.locator(css.panelPlus).first()
+  await plus.click()
+  const tray = page.locator(css.panelTray)
+  if (
+    !(await tray.waitFor({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("+ opened no tray")
+    // Whatever opened instead must not cover the panel for the steps after.
+    await page.keyboard.press("Escape")
+    return
+  }
+  // Once its entrance has played, where it grew from: the origin as the
+  // browser resolved it, in the page, against +'s centre.
+  await sleep(400)
+  const grown = await page.evaluate(
+    ([traySelector, plusSelector]) => {
+      const tray = document.querySelector(traySelector)
+      const plus = document.querySelector(plusSelector)
+      if (!tray || !plus) return null
+      const style = getComputedStyle(tray)
+      const [x, y] = style.transformOrigin.split(" ").map(parseFloat)
+      const box = tray.getBoundingClientRect()
+      const button = plus.getBoundingClientRect()
+      return {
+        animation: style.animationName,
+        dx: Math.round(box.left + x - (button.left + button.width / 2)),
+        dy: Math.round(box.top + y - (button.top + button.height / 2)),
+      }
+    },
+    [css.panelTray, css.panelPlus],
+  )
+  if (!grown) failures.push("the tray or + went while the tray was open")
+  else {
+    if (!grown.animation.includes("nessa-composer-tray-rise"))
+      failures.push(`the tray opens without growing: animation ${grown.animation}`)
+    if (Math.abs(grown.dx) > 2 || Math.abs(grown.dy) > 2)
+      failures.push(
+        `the tray grows from ${grown.dx},${grown.dy} px off +'s centre, not from +`,
+      )
+  }
+
+  const downloads = tray.getByRole("button", { name: /^Agent downloads/ })
+  if ((await downloads.count()) === 0) {
+    failures.push("the tray offers no Agent downloads")
+  } else {
+    await downloads.click()
+    // Settled: rows, or the one line that says they could not be read.
+    const section = tray.getByRole("region", { name: "Agent downloads" })
+    const settledPage = await waitFor(async () => {
+      const text = await section.innerText().catch(() => "")
+      return text !== "" && !text.includes("Checking")
+    }, 15_000)
+    if (!settledPage) failures.push("Agent downloads still says Checking after 15 s")
+    const shown = await tray.innerText()
+    for (const extra of [
+      "Download only",
+      "account is still required",
+      "verifying",
+      "Archive size",
+      "Check downloads",
+    ])
+      if (shown.includes(extra))
+        failures.push(`Agent downloads still prints ${JSON.stringify(extra)}`)
+    const rows = await tray.locator(css.agentDownloadRow).evaluateAll((all) =>
+      all.map((row) => ({
+        name: row.firstElementChild?.textContent ?? "",
+        word: (row.lastElementChild?.textContent ?? "").trim(),
+      })),
+    )
+    if (rows.length === 0 && !shown.includes("Check again"))
+      failures.push(`Agent downloads lists no agent: ${JSON.stringify(shown)}`)
+    for (const row of rows)
+      if (!DOWNLOAD_WORDS.has(row.word))
+        failures.push(
+          `Agent downloads says ${JSON.stringify(row.word)} beside ${row.name}, not one word`,
+        )
+    // Escape steps back to the first page, then closes.
+    await page.keyboard.press("Escape")
+  }
+  await page.evaluate(() => {
+    window.__trayLeft = false
+    const observer = new MutationObserver(() => {
+      if (document.querySelector(".nessa-composer-tray[data-leaving]")) {
+        window.__trayLeft = true
+        observer.disconnect()
+      }
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
+  await page.keyboard.press("Escape")
+  const gone = await waitFor(
+    () => page.evaluate(() => !document.querySelector(".nessa-composer-tray")),
+    2_000,
+  )
+  if (!gone) failures.push("the tray is still drawn a second after it closed")
+  if (!(await page.evaluate(() => window.__trayLeft)))
+    failures.push("the tray vanished on close instead of shrinking back into +")
+  if (
+    !(await plus.evaluate(
+      (node) =>
+        document.activeElement === node && node.getAttribute("aria-expanded") === "false",
+    ))
+  )
+    failures.push("closing the tray with Escape did not hand focus back to +")
+}
+
+/**
+ * The chat's Details sheet, opened from its tab's menu: what the chat runs on
+ * and where, and no Approvals group (the composer owns the approval mode).
+ */
+async function panelDetailsSheet(page, failures) {
+  // The selected tab's dot: its menu holds View details.
+  const target = page.locator(css.panelActiveTab).first()
+  await target.click({ button: "right" })
+  const item = page.getByRole("menuitem", { name: "View details" })
+  if (
+    !(await item.waitFor({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("the chat's tab menu offers no View details")
+    await page.keyboard.press("Escape")
+    return
+  }
+  await item.click()
+  const sheet = page.getByRole("dialog", { name: "Conversation details" })
+  if (
+    !(await sheet.waitFor({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    failures.push("View details opened no Details sheet")
+    return
+  }
+  const groups = await sheet.locator("section > h3").allInnerTexts()
+  if (!groups.includes("Model"))
+    failures.push(`the Details sheet has no Model group: ${JSON.stringify(groups)}`)
+  if (groups.includes("Approvals"))
+    failures.push("the Details sheet still has an Approvals group")
+  const text = await sheet.innerText()
+  for (const gone of ["Tool calls", "Deny a request", "Answer later", "Native hooks"])
+    if (text.includes(gone))
+      failures.push(`the Details sheet still says ${JSON.stringify(gone)}`)
+  await sheet.getByRole("button", { name: "Done" }).click()
+  if (
+    !(await sheet.waitFor({ state: "detached", timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    ))
+  )
+    failures.push("Done left the Details sheet open")
+}
+
 /** Waits until the panel's strip leads with `title`, the selected tab's name. */
 async function panelNamed(page, title, failures) {
   const named = await waitFor(
@@ -10504,8 +14940,10 @@ async function setupWindow(run, prepare) {
   // Onboarding does not ask for the vault on its own (#1340), locked or not:
   // nothing in it needs protected data, so no unlock dialog is drawn.
   await page.waitForTimeout(1500)
-  if ((await page.locator("[data-vault-dialog]").count()) !== 0)
+  if ((await page.locator("[data-vault-dialog]").count()) !== 0) {
+    await page.close()
     throw new Error("the setup window opened a vault dialog on its own")
+  }
   return page
 }
 
@@ -10555,11 +14993,72 @@ async function welcomedAtOnce(page, failures) {
  * its boxes' fills. The page's appearance is put back after, whatever the
  * check found.
  */
+/**
+ * The code each fenced block in a `table` answer holds, in order, read from
+ * the lines the scripted agent streams (`CODE_LINES`): Mermaid is a diagram,
+ * not a block.
+ */
+function fencedCode() {
+  const fences = []
+  let open = null
+  for (const line of CODE_LINES) {
+    if (line.startsWith("```")) {
+      if (open === null) open = { language: line.slice(3), lines: [] }
+      else {
+        if (open.language !== "mermaid") fences.push(open.lines.join("\n"))
+        open = null
+      }
+    } else if (open !== null) open.lines.push(line)
+  }
+  return fences
+}
+
+/**
+ * Every code block in the answer shows its own code and takes room. The
+ * highlighter draws its lines inside a shadow root, so a block whose engine
+ * never drew stays an empty, zero-height `<pre>` that every check reading
+ * the block's box or colour would pass.
+ */
+async function codeBlocksShowTheirCode(message, failures) {
+  const want = fencedCode()
+  const read = () =>
+    message.evaluate((element) =>
+      [...element.querySelectorAll('[data-slot="code-block"]')].map((block) => ({
+        text: [...block.querySelectorAll("*")]
+          .map((each) => each.shadowRoot?.textContent ?? "")
+          .join(""),
+        height: block.getBoundingClientRect().height,
+      })),
+    )
+  const shows = (blocks) =>
+    blocks.length === want.length &&
+    blocks.every(
+      (block, index) =>
+        block.height > 0 &&
+        want[index].split("\n").every((line) => block.text.includes(line)),
+    )
+  if (await waitFor(async () => shows(await read()), 20_000)) return
+  const blocks = await read()
+  if (blocks.length !== want.length)
+    failures.push(`the answer has ${blocks.length} code blocks, not ${want.length}`)
+  for (const [index, block] of blocks.entries()) {
+    const missing = (want[index] ?? "")
+      .split("\n")
+      .filter((line) => !block.text.includes(line))
+    if (missing.length > 0 || block.height <= 0)
+      failures.push(
+        `code block ${index + 1} does not show its code (${Math.round(block.height)} px high, missing ${JSON.stringify(missing)})`,
+      )
+  }
+}
+
 async function codeStaysDark(page, message, failures) {
-  const block = message.locator('[data-slot="code-block"]')
+  // The first block, with its one short line; the second is the wide one.
+  const blocks = message.locator('[data-slot="code-block"]')
+  const block = blocks.first()
   const diagram = message.locator('[data-slot="mermaid-diagram"] svg')
   const drawn = await waitFor(
-    async () => (await block.count()) === 1 && (await diagram.count()) >= 1,
+    async () => (await blocks.count()) === 2 && (await diagram.count()) >= 1,
     20_000,
   )
   if (!drawn) {
@@ -11218,6 +15717,39 @@ async function githubReadAgent(run, step, failures) {
 }
 
 /** Leaves Settings: Esc does not close it; its back control returns to the app. */
+/** Settings › Connections › Gateways. */
+async function openGateways(page) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.connections }).click()
+  const tab = page.locator(css.settingsTab, { hasText: "Gateways" })
+  await tab.waitFor()
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click()
+}
+
+/** The check's own gateway's `config.json`. */
+function stackConfigPath(run) {
+  return join(run.stack.gateway.directory, "ci", "instances", INSTANCE, "config.json")
+}
+
+/**
+ * A client on a Cloud Box's gateway at `url`, signed in with the desktop
+ * credential the box made, as the window's registry connects to it.
+ */
+async function connectBox(url, credential) {
+  const { register } = await import("tsx/esm/api")
+  register()
+  const { NessaClient } = await import("@nessa/client")
+  return NessaClient.connect({
+    stage: "ci",
+    url,
+    role: "surface",
+    surface: { kind: "panel", instance: `cloudbox-${randomUUID()}` },
+    client: { id: "nessa-stress-cloudbox", version: "0.1.0", platform: "node" },
+    profile: "product",
+    auth: { credential },
+  })
+}
+
 async function closeSettings(page) {
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.waitForSelector(css.settings, { state: "detached", timeout: 10_000 })
@@ -11333,6 +15865,16 @@ async function pairFromWindow(run, failures) {
   const again = await codeIn().catch(() => "")
   if (again !== code)
     failures.push(`Show code showed ${JSON.stringify(again)}, not the open code`)
+  if (failures.length !== before) return false
+  // A device enters the code the way the phone does, is approved in this
+  // modal, ends paired, and is revoked again from the list.
+  if (!(await phonePairs(run, code, failures))) return false
+  // A second code is cancelled from its modal.
+  await page.locator(selectorFor.linkedAction("pair")).click()
+  await dialog
+    .locator(css.pairingCode)
+    .waitFor({ timeout: 10_000 })
+    .catch(() => failures.push("Pair a device opened no second code"))
   await dialog.locator(selectorFor.linkedAction("cancel")).click()
   await dialog
     .waitFor({ state: "detached", timeout: 10_000 })
@@ -11345,125 +15887,336 @@ async function pairFromWindow(run, failures) {
 }
 
 /**
- * Turns native linking on from Devices › Add a computer, with linking off:
- * its "Let other computers reach it" button, which starts the gateway again
- * in the same process. The page then makes a code, the button is gone, the
- * run's client is connected again, and config.json holds linking on. Leaves
- * the side rail closed. Called with nothing else in flight
- * (`run.exclusive`).
+ * Pair a real device with the open `code`, the way the phone does: the
+ * native client (`read_only_sync pair`, the device class an owner's phone
+ * code accepts) redeems it on the native port, its key shows in the modal,
+ * and Approve there makes it active. The client must read its own active
+ * status, which is where a phone holding an older wire contract failed while
+ * the window already listed it. Approve keeps its primary fill on hover. The
+ * device is then listed as the owner's phone, Pair a device stays offered
+ * through the tab's quiet polls, and Revoke drops it with a "Revoked." that a
+ * later poll clears. Resolves whether all of that held. The modal is closed
+ * and nothing is left open.
  */
-/**
- * Devices › Thread order, as a person uses it: the side rail's Devices,
- * Thread order, then the computer's switch. Done once the gateway's own
- * read of the pool says `environment` is let in or left out; the window is
- * left on the main conversation.
- */
-async function setPoolInclusion(run, environment, included, failures) {
-  const page = run.page
-  await setSideRail(page, true, failures)
-  if (failures.length) return false
-  await page.locator('[data-rail-item="devices"]').click()
-  await page.locator('[data-devices-action="pool"]').click({ timeout: 15_000 })
-  const row = page.locator(`[data-devices-pool-row="${environment}"]`)
-  if (!(await waitFor(async () => (await row.count()) === 1, 10_000))) {
-    failures.push(`Thread order lists no row for ${environment}`)
-    return false
-  }
-  if ((await row.getAttribute("data-included")) !== String(!included))
-    failures.push(`${environment} is already ${included ? "in" : "left out"}`)
-  await page.locator(`[data-devices-pool-include="${environment}"]`).click()
-  const saved = await waitFor(async () => {
-    const pool = await run.client.devices.pool()
-    return pool.defaultPreference.excluded.includes(environment) === !included
-      ? pool
-      : null
-  }, 10_000)
-  if (!saved) {
-    failures.push(`the pool never saved ${environment} ${included ? "in" : "left out"}`)
-    return false
-  }
-  if (
-    !(await waitFor(
-      async () => (await row.getAttribute("data-included")) === String(included),
-      5_000,
-    ))
+async function phonePairs(run, code, failures) {
+  const { page } = run
+  const before = failures.length
+  const dialog = page.locator(css.pairingDialog)
+  const root = mkdtempSync(join(tmpdir(), "nessa-stress-phone-"))
+  const stateRoot = join(root, "state")
+  const cache = join(root, "cache")
+  mkdirSync(stateRoot, { mode: 0o700 })
+  mkdirSync(cache, { mode: 0o700 })
+  const profile = join(root, "profile.json")
+  writeFileSync(
+    profile,
+    JSON.stringify({
+      stateRoot,
+      stateDirectory: "device",
+      cache,
+      gatewayAddress: run.nativeAddress,
+    }),
+    { mode: 0o600 },
   )
-    failures.push(`Thread order still draws ${environment} as it was`)
-  if (run.evidence)
-    await page
-      .screenshot({
-        path: join(
-          run.evidence,
-          `pool-order-${run.engine}-${included ? "in" : "out"}.png`,
-        ),
-      })
-      .catch(() => {})
-  await page.locator('[data-devices-action="back"]').click()
-  // Back to the chats, and the rail off again as the run had it.
-  await page.locator('[data-rail-item="agents"]').click()
-  await setSideRail(page, false, failures)
-  await openStressConversation(run.page, run.main.id, run.main.title)
-  return failures.length === 0
+  const child = spawn(peerExampleBin(), ["pair", profile], {
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+  let stdout = ""
+  let stderr = ""
+  child.stdout.setEncoding("utf8")
+  child.stderr.setEncoding("utf8")
+  child.stdout.on("data", (chunk) => (stdout += chunk))
+  child.stderr.on("data", (chunk) => (stderr += chunk))
+  const exited = new Promise((resolve) => child.once("exit", resolve))
+  child.stdin.end(`${code}\n`)
+  try {
+    const approve = dialog.locator(selectorFor.linkedAction("approve"))
+    const claimed = await approve
+      .waitFor({ timeout: 30_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!claimed) {
+      failures.push(
+        `the device's key never showed in the pairing modal: ${stderr.trim() || stdout.trim()}`,
+      )
+      return false
+    }
+    if (await approve.isDisabled()) failures.push("Approve was drawn disabled")
+    // Hovered, Approve keeps a primary fill under its dark label: it must
+    // not take the plain button's faint hover, which Deny shows.
+    // Both are read once their fill has stopped moving: mid-transition, any
+    // two buttons can differ.
+    const deny = dialog.locator(selectorFor.linkedAction("deny"))
+    await deny.hover()
+    const plain = await restingFill(deny)
+    await approve.hover()
+    const fill = await restingFill(approve)
+    if (fill === plain)
+      failures.push(`hovered Approve has the plain button's fill ${plain}`)
+    if (run.evidence)
+      await page
+        .screenshot({ path: join(run.evidence, `pairing-${run.engine}-approve.png`) })
+        .catch(() => {})
+    await approve.click()
+    const status = await Promise.race([exited, sleep(30_000).then(() => "timeout")])
+    let enrollment = peerOutcome(stdout)?.enrollment
+    if (status === "timeout")
+      failures.push(`the device's pairing did not finish: ${stderr.trim()}`)
+    else {
+      // `pair` can return once its claim is confirmed, before the approval
+      // has activated it: ask the device again until it reads itself active.
+      let read = { stderr: "" }
+      for (let tries = 0; enrollment?.phase !== "active" && tries < 40; tries += 1) {
+        if (tries > 0) await sleep(250)
+        read = peerExample(["status", profile])
+        enrollment = read.outcome?.enrollment ?? enrollment
+      }
+      if (enrollment?.phase !== "active")
+        failures.push(
+          `the device did not read itself paired (exit ${status}, ${enrollment?.phase ?? "no status"}): ${read.stderr || stderr.trim()}`,
+        )
+    }
+    if (failures.length !== before) return false
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    const row = page.locator(
+      `${css.linked} [data-credential="${enrollment.credentialId}"]`,
+    )
+    const listed = await row
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!listed) {
+      failures.push("the paired device was not listed under Your devices")
+      return false
+    }
+    if (!(await row.innerText()).includes(OWNER_PHONE_LABEL))
+      failures.push(
+        `the paired device is not listed as ${JSON.stringify(OWNER_PHONE_LABEL)}`,
+      )
+    if (!(await pairOfferedThroughPolls(run, failures))) return false
+    await row.locator(selectorFor.linkedAction("revoke")).click()
+    await row.locator(selectorFor.linkedAction("confirm-revoke")).click()
+    await row
+      .waitFor({ state: "detached", timeout: 15_000 })
+      .catch(() => failures.push("the revoked device stayed listed"))
+    const notice = page.locator(`${css.linked} [data-linked-notice]`)
+    const said = await waitFor(
+      async () =>
+        ((await notice.innerText().catch(() => "")) || "").startsWith("Revoked."),
+      5_000,
+    )
+    if (!said) failures.push("Revoke said nothing")
+    // The next quiet poll has read the list without it: the line goes.
+    const spent = await waitFor(async () => (await notice.count()) === 0, 15_000)
+    if (!spent)
+      failures.push(`"Revoked." stayed under the page after the list was read again`)
+    return failures.length === before
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
+    await exited
+    rmSync(root, { recursive: true, force: true })
+  }
 }
 
-async function reachFromDevices(run, failures) {
-  const gateway = run.stack.gateway
-  const config = join(gateway.directory, "ci", "instances", INSTANCE, "config.json")
-  const pid = gateway.server.pid
-  const page = run.page
-  await setSideRail(page, true, failures)
-  if (failures.length) return false
-  await page.locator('[data-rail-item="devices"]').click()
-  await page.locator('[data-devices-action="add"]').click()
-  await page.locator('[data-devices-add="computer"]').click()
-  const add = page.locator('[data-devices-page="add"]')
-  const reach = add.locator('[data-devices-action="reach"]')
-  if (!(await waitFor(async () => (await reach.count()) === 1, 10_000))) {
-    failures.push("Add a computer offers no way to let others reach the hub")
+/** A button's background once two reads 200 ms apart agree. */
+async function restingFill(button) {
+  const read = () => button.evaluate((node) => getComputedStyle(node).backgroundColor)
+  let last = await read()
+  for (let tries = 0; tries < 20; tries++) {
+    await sleep(200)
+    const now = await read()
+    if (now === last) return now
+    last = now
+  }
+  return last
+}
+
+/** How the window lists a phone paired with a code from the window. */
+const OWNER_PHONE_LABEL = "Your phone · full access"
+
+/**
+ * Pair a device stays offered while the tab sits: its quiet poll, every few
+ * seconds, is not a request the person waits on, so it does not grey the
+ * button out. Sampled across more than one poll.
+ */
+async function pairOfferedThroughPolls(run, failures) {
+  const pair = run.page.locator(selectorFor.linkedAction("pair"))
+  const offered = await pair
+    .waitFor({ timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!offered) {
+    failures.push("Pair a device was not offered once the device was paired")
     return false
   }
-  // The way to turn linking on sits with the code it lets the hub make.
-  if (
-    (await add
-      .locator("section", {
-        has: page.locator("h2", { hasText: "On the computer, run" }),
-      })
-      .locator('[data-devices-action="reach"]')
-      .count()) !== 1
-  )
-    failures.push("Let other computers reach it is not beside the code")
+  const end = Date.now() + 9_000
+  while (Date.now() < end) {
+    if (await pair.isDisabled()) {
+      failures.push("Pair a device greyed out while the tab only polled")
+      return false
+    }
+    await sleep(100)
+  }
+  return true
+}
+
+/** A second gateway that owns the chat this window will open. Native is on. */
+async function startGrantor(run) {
+  const port = await freePort()
+  const listen = await freePort()
+  const address = `127.0.0.1:${listen}`
+  const launch = scriptedLaunch(run.stack.agent, { scenario: run.stack.scenario })
+  let gateway
+  try {
+    gateway = await startLocalGateway({
+      stage: "ci",
+      agent: run.stack.agent,
+      port,
+      instance: "shared-chat-grantor",
+      agentArgv: launch.command.argv,
+      stagedRuntime: launch.command.stagedRuntime,
+      semanticArgs: launch.command.semanticArgs,
+      model: launch.command.model,
+      mcpServers: [],
+      signedOut: true,
+      native: { enabled: true, listenAddress: address },
+    })
+    const client = await connectClient(gateway, "shared-chat-grantor", "panel")
+    return {
+      client,
+      address,
+      close: async () => {
+        client.close()
+        await gateway.stop()
+      },
+    }
+  } catch (error) {
+    await gateway?.stop()
+    throw error
+  }
+}
+
+/**
+ * Turn this window's gateway linking on or off, and reconnect the client.
+ * The restart is owned by the window: the browser's next conversation read
+ * is what says it came back, and that read is what keeps the connection
+ * refusal off the console check.
+ */
+async function setWindowLinking(run, enabled) {
+  // `during` reclassifies the restart's console lines and then resolves
+  // undefined. The window came back when this flag is set, which is the
+  // browser's next conversation read inside the observation.
   let held = false
   await run.restartConsole.during(run.opened, async () => {
-    const before = failures.length
-    const old = run.client
-    run.restarts += 1
-    await reach.click()
-    const made = await waitFor(
-      async () =>
-        (await reach.count()) === 0 &&
-        (await add.locator("[data-devices-command]").count()) === 2,
-      60_000,
-    )
-    if (!made)
-      failures.push(
-        `after reaching, Add a computer reads ${JSON.stringify(await add.innerText())}`,
-      )
-    old.close()
-    run.client = await connectClient(gateway, INSTANCE, "panel")
-    const saved = JSON.parse(readFileSync(config, "utf8")).native
-    if (saved?.enabled === false || saved?.listenAddress !== run.nativeListen)
-      failures.push(`config.json holds native ${JSON.stringify(saved)}`)
-    const { listening } = await run.client.devices.list()
-    if (listening === undefined) failures.push("devices.list names no listener")
-    if (gateway.server.pid !== pid || gateway.server.exitCode !== null)
-      failures.push("the gateway did not start again in the same process")
-    held = failures.length === before
-    return held
+    let result
+    for (let tries = 0; tries < 20; tries += 1) {
+      try {
+        result = await run.client.pairing.setLinking(enabled)
+        break
+      } catch (error) {
+        if (!String(error).includes("pairing_busy") || tries === 19) throw error
+        await sleep(500)
+      }
+    }
+    if (result.applies !== "restarting") {
+      held = true
+      return true
+    }
+    run.client.close()
+    if (!(await run.restartConsole.readable(60_000))) return false
+    run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+    held = true
+    return true
   })
-  await add.locator('[data-devices-action="back"]').click()
-  await page.locator('[data-rail-item="agents"]').click()
-  await setSideRail(page, false, failures)
-  return held
+  if (!held)
+    throw new Error(`the window did not come back with linking ${enabled ? "on" : "off"}`)
+}
+
+/**
+ * Share one renamed chat from `grantor` to this window's gateway, and wait
+ * until the window's list names it.
+ */
+function samePeerKey(left, right) {
+  return (
+    left?.length === right?.length && left.every((byte, index) => byte === right[index])
+  )
+}
+
+async function grantSharedChat(run, grantor, step, enrolled) {
+  const id = randomUUID()
+  const title = `Shared chat ${step.index}`
+  await grantor.client.conversation.create({
+    conversationId: id,
+    agent: run.stack.agent,
+  })
+  // A conversation nothing was said in has no summary, so a rename is not
+  // stored and the follower's row has no title. Say something, then name it,
+  // and wait until the grantor's list shows that title before the follower
+  // copies the catalogue.
+  await grantor.client.conversation.submit(
+    grantor.client.conversation.prepare(id, "hello from the grantor"),
+  )
+  const said = await waitFor(async () => {
+    const row = (await grantor.client.conversation.list({})).conversations.find(
+      (each) => each.conversationId === id && each.title,
+    )
+    return row ?? null
+  }, 30_000)
+  if (!said) throw new Error("the granted chat was never listed on the grantor")
+  await grantor.client.conversation.rename(id, title)
+  const named = await waitFor(async () => {
+    const row = (await grantor.client.conversation.list({})).conversations.find(
+      (each) => each.conversationId === id && each.title === title,
+    )
+    return row ?? null
+  }, 15_000)
+  if (!named) throw new Error("the grantor did not keep the shared chat's title")
+  const created = await grantor.client.pairing.create({ enrollee: "gateway" })
+  const joined = await run.client.peer.enroll({
+    address: grantor.address,
+    code: created.code,
+  })
+  enrolled.peerKey = joined.peerKey
+  let claimed
+  for (let tries = 0; tries < 40 && !claimed; tries += 1) {
+    claimed = (await grantor.client.pairing.status(created.status.invitationId))
+      .claimedDeviceKey
+    if (!claimed) await sleep(250)
+  }
+  if (!claimed) throw new Error("the follower never claimed the grantor's invitation")
+  const approved = await grantor.client.pairing.approve(
+    created.status.invitationId,
+    claimed,
+  )
+  if (approved.activationStopped)
+    throw new Error(`approving the follower stopped: ${approved.activationStopped}`)
+  const peer = await waitFor(async () => {
+    const found = (await run.client.peer.list()).items.find((item) =>
+      samePeerKey(item.peerKey, enrolled.peerKey),
+    )
+    return found?.phase === "active" && found.credentialId ? found : null
+  }, 45_000)
+  if (!peer?.credentialId) {
+    const found = (await run.client.peer.list()).items.find((item) =>
+      samePeerKey(item.peerKey, enrolled.peerKey),
+    )
+    throw new Error(
+      `the follower has no credential for the grantor (${found?.phase ?? "absent"})`,
+    )
+  }
+  await grantor.client.conversation.share(id, peer.credentialId, ["read"])
+  await run.client.peer.follow({
+    peerKey: peer.peerKey,
+    conversations: [id],
+    keepBytes: 268435456,
+  })
+  const listed = await waitFor(async () => {
+    const { conversations } = await run.client.conversation.list({})
+    return conversations.some((each) => each.conversationId === id) ? id : null
+  }, 45_000)
+  if (!listed) throw new Error("the granted chat never joined the follower's list")
+  return { id, title, credentialId: peer.credentialId }
 }
 
 /**
@@ -11543,9 +16296,6 @@ function fakeCloudflared(directory) {
   return program
 }
 
-/** A direct address that refuses at once, so a dial goes beyond it. */
-const UNREACHABLE = "127.0.0.1:9"
-
 /** The gateway's `<namespace>/tunnel`: the kept record and the program's log. */
 function tunnelDirectory(run) {
   return join(run.stack.gateway.directory, "ci", "instances", INSTANCE, "tunnel")
@@ -11560,17 +16310,6 @@ function keptTunnel(directory) {
     return Number.isInteger(record.os_pid) ? { pid: record.os_pid } : null
   } catch {
     return null
-  }
-}
-
-/** Connections the stand-in cloudflared has carried, as its log counts them. */
-function tunnelConnections(directory) {
-  try {
-    return readFileSync(join(directory, "cloudflared.log"), "utf8")
-      .split("\n")
-      .filter((line) => /^connection \d+$/.test(line)).length
-  } catch {
-    return 0
   }
 }
 
@@ -11624,39 +16363,55 @@ async function switchTunnel(run, enabled, failures) {
 }
 
 /**
- * The computers among what the gateway offers, in its order (the pool
- * first): SSH hosts an earlier step connected are offered before them.
+ * Writes conversation `id`'s place as an older build kept one placed on a
+ * paired worker: a `placements/<id>.json` naming that worker, and no record
+ * of this build's own.
  */
-const computers = (offered) => offered?.filter((name) => name.startsWith("peer:")) ?? []
-
-const offers = (run, holds) =>
-  waitFor(async () => {
-    const { environments } = await run.client.agents.list()
-    return holds(environments) ? environments : null
-  }, 30_000).then(
-    (environments) =>
-      environments ?? run.client.agents.list().then((each) => each.environments),
+function strandOnWorker(conversations, id) {
+  rmSync(join(conversations, "places", `${id}.json`), { force: true })
+  mkdirSync(join(conversations, "placements"), { recursive: true, mode: 0o700 })
+  writeFileSync(
+    join(conversations, "placements", `${id}.json`),
+    `${JSON.stringify({ schemaVersion: 1, host: `peer:${"ab".repeat(32)}` })}\n`,
+    { mode: 0o600 },
   )
+}
+
+/**
+ * What is wrong with a conversation an older build placed on another
+ * computer, read by this one: it must stay listed and readable, its message
+ * still there, and a new message must be refused environment_not_configured
+ * with nothing run (ADR 1417).
+ */
+async function strandedStaysReadable(run, step, id, text) {
+  const failures = []
+  const { conversations } = await run.client.conversation.list({})
+  if (!conversations.some((each) => each.conversationId === id))
+    failures.push("the conversation placed on a worker is no longer listed")
+  try {
+    const view = await run.client.conversation.read(id)
+    if (!view.messages.some((each) => each.userText === text))
+      failures.push("the conversation placed on a worker lost its history")
+  } catch (error) {
+    failures.push(`the conversation placed on a worker cannot be read: ${explain(error)}`)
+  }
+  const again = prompt(run, STRESS.reply, step, " stranded again")
+  const refused = await run.client.conversation
+    .submit(run.client.conversation.prepare(id, again))
+    .then(
+      () => null,
+      (error) => error,
+    )
+  if (refused?.code !== "environment_not_configured")
+    failures.push(
+      `a message to the conversation placed on a worker was ${refused ? `refused ${explain(refused)}` : "taken"}, not refused environment_not_configured`,
+    )
+  return failures
+}
 
 /** The gateway's conversations directory, where it keeps place records. */
 const conversationsOf = (run) =>
   join(run.stack.gateway.directory, "ci", "instances", INSTANCE, "conversations")
-
-/**
- * Which worker of the pool holds `conversationId` now, as the gateway keeps
- * it: its place record, `places/<id>.json`, or an older build's
- * `bindings/<id>.json`, as `{ worker, context }`. `null` when it has none.
- */
-function bindingOf(run, conversationId) {
-  const place = placeRecordOf(conversationsOf(run), conversationId)
-  return place?.worker ? { worker: place.worker, context: place.context } : null
-}
-
-/** What the window's heading names `worker` by, in the client's words. */
-async function placeOf(worker) {
-  const { environmentPlace } = await import("@nessa/client")
-  return environmentPlace(worker.name)
-}
 
 /**
  * The first view frame of `conversationId` from a view subscription, which
@@ -12049,6 +16804,67 @@ async function noticePosted(run, conversationId, failures, not = null) {
 }
 
 /** Waits for the host to take `notice` back once its review was `how`. */
+/**
+ * The Decisions view's layout contract, by its rects: the agent's line, the
+ * question and the first choice's radio start at one left edge (within a
+ * pixel), each choice's column in the brief is at least 120px wide, and
+ * Decide is inside the dialog and the window.
+ */
+async function measureDecisions(page, askId, when, failures) {
+  const read = await page.evaluate((id) => {
+    const column = document.querySelector(`[data-decisions-decide="${id}"]`)
+    const panel = column?.closest('[role="dialog"]')
+    const who = column?.querySelector(".decisions-view-who")
+    const question = column?.querySelector(".decisions-view-question")
+    const radio = column?.querySelector('input[type="radio"]')
+    const send = column?.querySelector("[data-decisions-send]")
+    const heads = [
+      ...(panel?.querySelectorAll("[data-decisions-options] thead th") ?? []),
+    ].slice(1)
+    if (!column || !panel || !who || !question || !radio || !send) return null
+    const textLeft = (element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return range.getBoundingClientRect().left
+    }
+    const box = (element) => element.getBoundingClientRect().toJSON()
+    return {
+      edges: [textLeft(who), textLeft(question), radio.getBoundingClientRect().left],
+      panel: box(panel),
+      send: box(send),
+      choiceWidths: heads.map((each) => each.getBoundingClientRect().width),
+      viewport: { width: innerWidth, height: innerHeight },
+    }
+  }, askId)
+  if (!read) {
+    failures.push(`Decisions ${when}: its decision column could not be measured`)
+    return
+  }
+  const [who, question, radio] = read.edges
+  if (Math.max(who, question, radio) - Math.min(who, question, radio) > 1)
+    failures.push(
+      `Decisions ${when}: the agent's line, question and radios start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
+    )
+  // A choice's column in the brief keeps room to read; a small window
+  // scrolls the table sideways instead of crushing it.
+  const narrowest = Math.min(...read.choiceWidths)
+  if (read.choiceWidths.length === 0 || narrowest < 120)
+    failures.push(
+      `Decisions ${when}: the brief's choice columns are ${read.choiceWidths.map((each) => Math.round(each)).join(", ")}px wide, under 120px`,
+    )
+  const { send, panel, viewport } = read
+  if (
+    send.left < panel.left ||
+    send.right > panel.right ||
+    send.top < 0 ||
+    send.bottom > viewport.height ||
+    send.right > viewport.width
+  )
+    failures.push(
+      `Decisions ${when}: Decide is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
+    )
+}
+
 async function noticeTakenBack(run, notice, how, failures) {
   const gone = await waitFor(async () => {
     const notices = await hostNotices(run.page)
@@ -12169,13 +16985,22 @@ async function startStack(options) {
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
-  // The `ssh` step's stand-in `ssh`, first on the gateway's PATH.
-  const fakeSsh = selected.some((step) => step.kind === "ssh")
-    ? writeFakeSsh(join(directory, "fake-ssh"))
-    : null
   const github = knobs.githubs > 0 ? await startFakeGithub() : null
+  // The `boatSignIn` step's Boat. Its access tokens last a minute, inside
+  // the gateway's five-minute renewal margin, so every read of the
+  // connection after sign-in renews it through the fake.
+  const boat = knobs.boatSignIns > 0 ? await startFakeBoat({ expiresIn: 60 }) : null
+  // The `cloudbox` step's cloud: each box a directory here, running the
+  // real bootstrap helper, this checkout's gateway and the tunnel stand-in.
+  const cloudBoxHost =
+    knobs.cloudBoxes > 0
+      ? prepareCloudBoxHost(directory, { cloudflared: fakeCloudflared(directory) })
+      : null
   // The `voice` step's realtime provider, on this machine.
   const realtime = knobs.voices > 0 ? await startFakeRealtime() : null
+  // The `telemetry` step's collector. With it the gateway exports for the
+  // whole run, so every other step also runs with telemetry on.
+  const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
   const environment = {
     ...(nativeContext ? { CLAUDE_CONFIG_DIR: nativeContext.baseline } : {}),
     ...(realtime
@@ -12189,19 +17014,18 @@ async function startStack(options) {
           NESSA_GITHUB_APP: github.app(join(directory, "github-app.json")),
         }
       : {}),
+    ...(boat ? { NESSA_BOAT_APP: boat.app(join(directory, "boat-app.json")) } : {}),
     // The `tunnel` step's cloudflared (debug builds only).
     NESSA_TUNNEL_PROGRAM: fakeCloudflared(directory),
-    ...(fakeSsh ? { PATH: `${fakeSsh.bin}:${process.env.PATH ?? ""}` } : {}),
+    // The `cloudbox` step's cloud, on this machine (debug builds only).
+    ...(cloudBoxHost ? { NESSA_CLOUD_BOX_HOST: cloudBoxHost } : {}),
   }
   let stack
   try {
-    const vmFixture = selected.some((step) => step.kind === "vmBackground")
-      ? await vmBackgroundFixture(directory, PARK_IDLE_SECONDS)
-      : null
-    Object.assign(environment, vmFixture?.environment)
     let restoreReport = null
+    const refusals = join(directory, "refusals")
+    mkdirSync(refusals, { recursive: true })
     stack = await startGatewayStack(options, INSTANCE, {
-      executable: vmFixture?.executable,
       vault: true,
       beforeListen:
         knobs.restores > 0
@@ -12237,6 +17061,9 @@ async function startStack(options) {
           : undefined,
       environment,
       servers,
+      telemetry: collector
+        ? { otel: { enabled: true, endpoint: collector.endpoint } }
+        : undefined,
       webhooks:
         knobs.webhooks > 0
           ? [
@@ -12252,11 +17079,16 @@ async function startStack(options) {
       nativeContext,
       model: profile.model,
       evidence: recordingDirectory,
-      limits: { agentIdleSeconds: knobs.parks > 0 || vmFixture ? PARK_IDLE_SECONDS : 0 },
+      limits: { agentIdleSeconds: knobs.parks > 0 ? PARK_IDLE_SECONDS : 0 },
+      // Where the `unsigned` and `failedControl` steps ask the scripted agents
+      // to refuse a call (`scripted-agent.mjs` `--refusals`).
+      refusals,
       // The agent a `handoff` step switches its conversation to.
       others: [
         ...new Set([
-          ...(knobs.handoffs > 0 ? [otherAgent(options.agent)] : []),
+          ...(knobs.handoffs > 0 || knobs.unsigned > 0
+            ? [otherAgent(options.agent)]
+            : []),
           ...(nativeContext && options.agent !== "claude" ? ["claude"] : []),
         ]),
       ],
@@ -12270,17 +17102,18 @@ async function startStack(options) {
     })
     const { agents } = await stack.client.agents.list()
     stack.profile = selectStressFixture(profile, agents)
-    stack.vmFixture = vmFixture
-    stack.fakeSsh = fakeSsh
+    stack.refusals = refusals
     // The PATH the gateway was started with: a step that changes it adds to
-    // this one, so what another step put there (the `ssh` step's stand-in)
-    // stays for the launches after it.
+    // this one.
     stack.gatewayPath = environment.PATH ?? process.env.PATH ?? ""
     stack.restore = restoreReport
   } catch (error) {
     await stack?.close()
     await github?.close()
+    await boat?.close()
     await realtime?.close()
+    await collector?.close()
+    if (cloudBoxHost) endBoxes(cloudBoxHost)
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
@@ -12290,7 +17123,11 @@ async function startStack(options) {
       await close()
     } finally {
       await github?.close()
+      await boat?.close()
       await realtime?.close()
+      await collector?.close()
+      // A box a failed step left running ends with the stack.
+      if (cloudBoxHost) endBoxes(cloudBoxHost)
       rmSync(directory, { recursive: true, force: true })
     }
   }
@@ -12302,7 +17139,10 @@ async function startStack(options) {
     nativeAddress,
     nativeListen,
     github,
+    boat,
+    cloudBoxHost,
     realtime,
+    collector,
     scenario,
     nativeContext,
     // Removed when the stack closes.
@@ -12337,11 +17177,14 @@ await main(
       // The packaged window's connect-src, plus the ports only this check
       // has: its own gateway's, and the fake voice provider the window's
       // scripted transport calls in place of WebRTC. A read the app's policy
-      // blocks fails here too (`paste`, `attach`).
+      // blocks fails here too (`paste`, `attach`). A Cloud Box's tunnel
+      // stand-in answers on a loopback port of its own over plain ws, where
+      // the app reaches a real box at a wss:// address its `https:` allows.
       const contentPolicy = appConnectPolicy([
         gateway.origin,
         `ws://${gateway.host}`,
         ...(stack.realtime ? [stack.realtime.socketOrigin] : []),
+        ...(stack.cloudBoxHost ? ["ws://127.0.0.1:*"] : []),
       ])
       const opened = await openPage(browser, {
         contentPolicy,
@@ -12362,6 +17205,7 @@ await main(
               credential: stack.credential,
               notices: true,
               starting: STARTING,
+              zoomSteps: windowZoom.steps,
             },
           ],
         ],

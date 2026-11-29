@@ -32,6 +32,18 @@ const phaseText: Record<PairingOwnerStatus["phase"], string> = {
   terminal: "Ended",
 }
 
+/** The port a gateway listens on when it says none. */
+export const NATIVE_PORT = 47650
+
+/**
+ * The port in the hub's `listening` address (`host:port`, `[v6]:port`);
+ * [`NATIVE_PORT`] when it says none.
+ */
+export function listeningPort(listening: string | undefined): number {
+  const port = Number(/:(\d{1,5})$/.exec(listening ?? "")?.[1])
+  return Number.isInteger(port) && port > 0 && port < 65_536 ? port : NATIVE_PORT
+}
+
 export function AddGateway({
   gateway,
   onBack,

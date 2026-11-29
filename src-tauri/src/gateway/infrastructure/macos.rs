@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 #[cfg(test)]
 use std::sync::Condvar;
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 use std::{
     collections::HashSet,
     fmt::{self, Display, Formatter},
@@ -79,6 +80,7 @@ impl Launchctl for NativeLaunchctl {
     fn health(&self, port: u16) -> Option<Health> {
         health(port)
     }
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn bootstrap(&self, domain: &str, plist: &Path) -> std::io::Result<Output> {
         bounded_output(
             Command::new("/bin/launchctl")
@@ -98,6 +100,7 @@ impl Launchctl for NativeLaunchctl {
     fn bootout(&self, service: &str) -> Result<(), String> {
         launchctl(&["bootout", service])
     }
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn signal(
         &self,
         service: &str,
@@ -1562,6 +1565,37 @@ impl StagePause {
     }
 }
 
+/// How long each step of a registration took, in the host's log: a launch
+/// that is slow to reach Ready says which step was slow (a 26.7 s launch on a
+/// busy Mac left no record of where its time went). Log only; nothing
+/// branches on it.
+struct StartupCheckClock {
+    started: std::time::Instant,
+    last: std::time::Instant,
+}
+
+impl StartupCheckClock {
+    fn start() -> Self {
+        let now = nessa_timer::clock::os::now();
+        Self {
+            started: now,
+            last: now,
+        }
+    }
+
+    fn step(&mut self, step: &'static str) {
+        let now = nessa_timer::clock::os::now();
+        tracing::info!(
+            target: "nessa.launch",
+            step,
+            step_ms = now.duration_since(self.last).as_millis() as u64,
+            since_start_ms = now.duration_since(self.started).as_millis() as u64,
+            "gateway registration step"
+        );
+        self.last = now;
+    }
+}
+
 fn register(
     host: &Launchd,
     runtime: &Path,
@@ -1595,11 +1629,14 @@ fn register(
     // Held through registration. An unpublished generation moves the lock into
     // the deferred launch, which keeps it until the accepted plan starts the
     // copy or the launch is dropped.
+    let mut clock = StartupCheckClock::start();
     let mut label_lock = HeldRegistration::lock(&lock_directory)?;
+    clock.step("label_lock");
     let uid = unsafe { libc::getuid() };
     let domain = format!("gui/{uid}");
     let service = format!("{domain}/{label}");
     let status = launchctl.status(&service)?;
+    clock.step("service_status");
     let loaded = status.loaded;
     let loaded_pid = status.pid;
     let process_identity_known = status.process_identity_known;
@@ -1644,7 +1681,9 @@ fn register(
         Some(data) => read_retirement_evidence(data)?,
         None => None,
     };
+    clock.step("definition");
     let running = if loaded { launchctl.health(port) } else { None };
+    clock.step("health");
     let pending = match (&running, installed_data.as_deref()) {
         (Some(Health::Managed(runtime)), Some(data)) => read_pending_retirement(data, runtime)?,
         _ => None,
@@ -1698,9 +1737,11 @@ fn register(
             .map_err(|error| error.to_string())?;
     let intent = GatewayReconciliationIntent::new(attempt.clone(), target.clone(), before.clone())
         .map_err(|error| error.to_string())?;
+    clock.step("classify");
     progress
         .intent_admitted(intent)
         .map_err(RegisterFailure::Audit)?;
+    clock.step("journal");
     if published {
         // The exact runtime is already published: this plan reuses it, and
         // its name says so in the journal. The full-tree check stays here, in
@@ -1771,6 +1812,7 @@ fn register(
                 running.pid,
                 port,
             );
+            clock.step("runtime_check");
             prune_planned(
                 progress,
                 &artifacts,
@@ -1782,6 +1824,7 @@ fn register(
                 ),
                 &gateway.audit_identity().map_err(RegisterFailure::Audit)?,
             )?;
+            clock.step("prune");
             return Ok(gateway);
         }
         ServiceState::ManagedStale(running) => {
@@ -2257,6 +2300,7 @@ fn service_matches(path: &Path, expected: &Value) -> bool {
     read_definition(path).is_ok_and(|actual| actual == *expected)
 }
 
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 fn convert_definition_to_xml(definition: &[u8]) -> Result<Vec<u8>, String> {
     let mut child = Command::new("/usr/bin/plutil")
         .args(["-convert", "xml1", "-o", "-", "--", "-"])
@@ -2285,6 +2329,7 @@ fn convert_definition_to_xml(definition: &[u8]) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 fn read_definition(path: &Path) -> Result<Value, String> {
     let output = Command::new("/usr/bin/plutil")
         .args(["-convert", "json", "-o", "-"])
@@ -2393,6 +2438,7 @@ pub(super) trait DisabledServiceStatus: Send + Sync {
 pub(super) struct LaunchctlDisabledServiceStatus;
 
 impl DisabledServiceStatus for LaunchctlDisabledServiceStatus {
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn is_disabled(&self, domain: &str, label: &str) -> Result<bool, String> {
         let output = bounded_output(
             Command::new("/bin/launchctl")

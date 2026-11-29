@@ -28,8 +28,13 @@
 //!
 //! `turn_timing` notes, on this machine only, how long a send waited for the
 //! first reply text. `nessa doctor` reads that file; nothing is sent.
+//!
+//! `shared_chat` reads a peer cache into `conversation.list` and
+//! `conversation.read` for the owner's own surface. The cache stays its own
+//! database. A write on that chat is refused here; the grantor is not called.
 
 mod admission;
+mod app_session;
 mod attachment;
 pub mod catalogue_read;
 mod event_sequence;
@@ -41,6 +46,7 @@ mod phone_endpoint;
 mod read_access;
 pub mod record_read;
 mod refusal_causes;
+pub mod shared_chat;
 mod socket;
 mod state;
 mod subscription;
@@ -53,21 +59,23 @@ pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
-pub use state::ConnectedEnvironments;
 pub use state::{InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings};
 
+mod agent37;
 mod boat;
 mod channel;
+mod cloud;
+mod cloud_boxes;
 mod conversation;
-mod device_setup;
 mod github;
-mod logins;
+mod installed_apps;
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;
 mod pairing;
 mod peers;
-mod pool;
+mod reply_style;
+mod terminal;
 mod voice;
 
 pub use github::GithubRoutes;

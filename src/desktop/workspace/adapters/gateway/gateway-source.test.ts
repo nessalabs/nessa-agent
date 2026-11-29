@@ -454,6 +454,110 @@ describe("the index and the list subscription", () => {
     ])
   })
 
+  it("an incomplete frame drops a shared chat its shared ids no longer name", async () => {
+    const { gateway, source, follow } = started()
+    gateway.rows.set(
+      conversationA,
+      row(conversationA, { updatedAtMs: 2, title: "Shared chat" }),
+    )
+    gateway.rows.set(conversationB, row(conversationB, { updatedAtMs: 1 }))
+    gateway.rows.set("c", row("c", { updatedAtMs: 3 }))
+    gateway.sharedConversationIds = [conversationA]
+    follow()
+    await source.index()
+    gateway.rows.delete(conversationA)
+    gateway.sharedConversationIds = []
+    gateway.listLimit = 1
+    gateway.publishList()
+    await flush()
+    const ids = (await source.index()).sessions.map((session) => session.id)
+    expect(ids).not.toContain(conversationA)
+    expect(ids).toContain(conversationB)
+  })
+
+  it("a row the list frame names stays when the finished walk does not return it", async () => {
+    const { gateway, source, follow } = started()
+    gateway.rows.set(
+      conversationA,
+      row(conversationA, { updatedAtMs: 2, title: "Shared chat" }),
+    )
+    gateway.rows.set(conversationB, row(conversationB, { updatedAtMs: 1 }))
+    gateway.listLimit = 1
+    follow()
+    await source.index()
+    gateway.once("observe", () =>
+      Promise.resolve({
+        conversations: [row(conversationB, { updatedAtMs: 1 })],
+        complete: true,
+      }),
+    )
+    gateway.publishList()
+    await flush()
+    expect((await source.index()).sessions.map((session) => session.id).sort()).toEqual([
+      conversationA,
+      conversationB,
+    ])
+  })
+
+  it("an older walk cannot remove a row a newer frame named", async () => {
+    const { gateway, source, follow } = started()
+    for (const id of [conversationA, conversationB])
+      gateway.rows.set(id, row(id, { updatedAtMs: id.charCodeAt(0) * 1_000 }))
+    gateway.listLimit = 1
+    gateway.observePageSize = 10
+    follow()
+    await source.index()
+    const held = deferred<void>()
+    let seen:
+      { conversations: { conversationId: string }[]; complete: boolean } | undefined
+    gateway.once("observe", async (normal) => {
+      seen = (await normal()) as {
+        conversations: { conversationId: string }[]
+        complete: boolean
+      }
+      await held.promise
+      return { ...seen, complete: true }
+    })
+    gateway.publishList()
+    await flush()
+    gateway.rows.set("d", row("d", { updatedAtMs: 1_000_000, title: "Shared chat" }))
+    gateway.publishList()
+    await flush()
+    held.resolve()
+    await flush()
+    expect((await source.index()).sessions.map((session) => session.id)).toContain("d")
+  })
+
+  it("a row a newer list frame names is shown while an older walk is still running", async () => {
+    const { gateway, source, updates, follow } = started()
+    for (const id of [conversationA, conversationB, "c"])
+      gateway.rows.set(id, row(id, { updatedAtMs: id.charCodeAt(0) * 1_000 }))
+    gateway.listLimit = 2
+    gateway.observePageSize = 10
+    follow()
+    await source.index()
+    const held = deferred<void>()
+    gateway.once("observe", (normal) => held.promise.then(normal))
+    gateway.publishList()
+    await flush()
+    updates.length = 0
+    gateway.rows.set("d", row("d", { updatedAtMs: 1_000_000, title: "Shared chat" }))
+    gateway.publishList()
+    await flush()
+    expect(updates).toContainEqual({
+      kind: "session",
+      session: expect.objectContaining({ id: "d", title: "Shared chat" }),
+    })
+    held.resolve()
+    await flush()
+    expect((await source.index()).sessions.map((session) => session.id).sort()).toEqual([
+      conversationA,
+      conversationB,
+      "c",
+      "d",
+    ])
+  })
+
   it("D18: frames that come while a walk is on its way give way to the newest, which walks once", async () => {
     const { gateway, source, follow } = started()
     for (const id of [conversationA, conversationB, "c"])
@@ -1606,6 +1710,9 @@ describe("a connection that could not be made says why (#419)", () => {
       reason: "not-ready",
     })
     await expect(
+      failing(new HostRefusalError("still-starting")).source.index(),
+    ).rejects.toMatchObject({ reason: "still-starting" })
+    await expect(
       failing(
         new HostRefusalError("wrong-stage", { bundle: "dev", requested: "prod" }),
       ).source.index(),
@@ -2621,6 +2728,84 @@ describe("writes", () => {
     ])
   })
 
+  it("W1: a first message on a cloud machine is followed while its creation waits, so each setup step can be said", async () => {
+    const { gateway, source, updates, follow, advance } = started()
+    follow()
+    await gateway.client.channels.create({
+      requestId: "made",
+      name: "cloud",
+      agent: "codex",
+      model: "gpt-5",
+    })
+    const channelId = gateway.channels[0].channel.channelId
+    const made = deferred<unknown>()
+    gateway.once("create", () => made.promise)
+    const sent = source.send({
+      sessionId: conversationS,
+      messageId: "m",
+      text: "Hello",
+      model: { provider: "openai", modelId: "gpt-5" },
+      initiator: "person",
+      start: { channelId, title: "Hello" },
+    })
+    await advance(timing.retryMs)
+    // Asked before its record was written: not there yet, and not gone.
+    expect(subscribesOf(gateway, conversationS)).toHaveLength(1)
+    expect(
+      updates.some(
+        (update) =>
+          update.kind === "session-removed" && update.sessionId === conversationS,
+      ),
+    ).toBe(false)
+    // Written: the next try follows it while the machine is still being made.
+    gateway.views.set(conversationS, view(conversationS))
+    await advance(timing.retryMs)
+    expect(subscribesOf(gateway, conversationS)).toHaveLength(2)
+    expect(transcriptsOf(updates, conversationS).length).toBeGreaterThan(0)
+    expect(gateway.count("send")).toBe(0)
+    made.resolve({ conversationId: conversationS })
+    await advance(0)
+    await sent
+    expect(gateway.count("send")).toBe(1)
+  })
+
+  it("W1: a first message whose creation failed after it was followed keeps its session, to send again", async () => {
+    const { gateway, source, updates, follow, advance } = started()
+    follow()
+    await gateway.client.channels.create({
+      requestId: "made",
+      name: "cloud",
+      agent: "codex",
+      model: "gpt-5",
+    })
+    const channelId = gateway.channels[0].channel.channelId
+    const made = deferred<unknown>()
+    gateway.once("create", () => made.promise)
+    const sent = source.send({
+      sessionId: conversationS,
+      messageId: "m",
+      text: "Hello",
+      model: { provider: "openai", modelId: "gpt-5" },
+      initiator: "person",
+      start: { channelId, title: "Hello" },
+    })
+    await advance(timing.retryMs)
+    expect(subscribesOf(gateway, conversationS)).toHaveLength(1)
+    made.reject(rpcCode("environment_unavailable"))
+    await expect(sent).rejects.toBeDefined()
+    await advance(timing.retryMs * 3)
+    expect(
+      updates.some(
+        (update) =>
+          update.kind === "session-removed" && update.sessionId === conversationS,
+      ),
+    ).toBe(false)
+    // Let go: not asked for again on every retry.
+    const asked = subscribesOf(gateway, conversationS).length
+    await advance(timing.retryMs * 3)
+    expect(subscribesOf(gateway, conversationS)).toHaveLength(asked)
+  })
+
   it("W2: a message sent again goes under its turn's id, so the gateway takes it once, as a command of its own", async () => {
     const { gateway, source } = started()
     gateway.views.set(conversationS, view(conversationS))
@@ -3024,11 +3209,11 @@ describe("writes", () => {
     await archiving
     await flush()
     expect(updates).toEqual([
-      { kind: "session-removed", sessionId: conversationA, revision: 2 },
       {
         kind: "session",
         session: expect.objectContaining({ id: conversationB, preview: "moved" }),
       },
+      { kind: "session-removed", sessionId: conversationA, revision: 2 },
     ])
     expect((await source.index()).sessions.map((session) => session.id)).toEqual([
       conversationB,

@@ -2,9 +2,9 @@
 //! answers the kept channel; a conversation is in one channel for its life;
 //! and a folder is checked, resolved, before agents may work in it.
 use super::*;
+use crate::application::PinnedStart;
 use crate::conversation_test_support::absolute;
-use crate::domain::{ChannelExecution, Place};
-use nessa_sdk::domain::agent_execution::leases::SshDestination;
+use crate::domain::{ReplyStyle, RoleStyles, StyleRole};
 
 fn store(directory: &Path) -> LocalChannelStore {
     let private = directory.join("conversations");
@@ -29,7 +29,6 @@ fn made(request_id: &str, name: &str, at: u64) -> Channel {
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("owner").unwrap(),
         ChannelParts {
-            execution: ChannelExecution::default(),
             name: ChannelName::new(name).unwrap(),
             folder: ChannelFolder {
                 path: path(&absolute("/work/repo")),
@@ -329,16 +328,31 @@ async fn erasing_a_coordinator_rotates_once_and_survives_reopen() {
 
 #[tokio::test]
 async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
-    for version in [1, 2, 3, 4, 5] {
+    for version in [1, 2, 3, 4, 5, 6, 7, 8] {
         let directory = tempfile::tempdir().unwrap();
         let private = directory.path().join("conversations");
         nessa_local_storage::create_directory(&private).unwrap();
         let path = private.join("channels.sqlite3");
         // Start from the actual old schema, rather than a second handwritten one.
         let current = DEFINITION;
-        let tables = current[..current.find("-- A replacement is recorded").unwrap()].to_owned();
+        // No older file can turn its coordinator off (v8). Dropped by line,
+        // so a checkout with CRLF line endings (Windows) drops it too.
+        let tables = current[..current.find("-- A replacement is recorded").unwrap()]
+            .lines()
+            .filter(|line| {
+                let line = line.trim_start();
+                version >= 8
+                    || (!line.starts_with("coordinator_on ")
+                        && !line.starts_with("-- Whether its coordinator is on"))
+            })
+            .map(|line| format!("{line}\n"))
+            .collect::<String>();
         // Before one named computer (v6), a channel held a kind of place only.
-        let tables = tables
+        // A v6 file is today's tables without how agents talk (v7).
+        let tables = if version >= 6 {
+            tables
+        } else {
+            tables
             .replace(
                 "    -- Where its main agent and its threads run: `local`, `boat`, `pool`, or\n    -- one computer by its place name (ChannelExecution reads them).\n",
                 "",
@@ -350,7 +364,8 @@ async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
             .replace(
                 "CHECK (length(thread_placement) BETWEEN 1 AND 253)",
                 "CHECK (thread_placement IN ('local', 'boat', 'pool'))",
-            );
+            )
+        };
         // Before the pool (v4), a thread could not run on "any computer".
         let tables = if version < 4 {
             tables.replace(", 'pool')", ")")
@@ -359,13 +374,46 @@ async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
         };
         // Before a main agent could move (v5), only an erasure retired one.
         let replacements = current[current.find("-- A replacement is recorded").unwrap()
-            ..current.find("PRAGMA user_version").unwrap()]
-            .replace(
+            ..current.find("-- How agents talk").unwrap()]
+            .to_owned();
+        let replacements = if version >= 6 {
+            replacements
+        } else {
+            replacements.replace(
                 "cause IN ('coordinator_conversation_erased', 'coordinator_moved')",
                 "cause = 'coordinator_conversation_erased'",
-            );
+            )
+        };
+        // A v7 file already keeps how agents talk, but no job (v8). No file
+        // before v9 keeps the default channel's coordinator.
+        let styles = if version >= 7 {
+            current[current.find("-- How agents talk").unwrap()
+                ..current
+                    .find("-- The default channel's coordinator, one for each owner")
+                    .unwrap()]
+                .lines()
+                .filter(|line| {
+                    let line = line.trim_start();
+                    version >= 8
+                        || (!line.starts_with("job TEXT")
+                            && !line.starts_with("-- The job its role")
+                            && !line.starts_with("-- as told:"))
+                })
+                .map(|line| format!("{line}\n"))
+                .collect::<String>()
+                .replace(
+                    "<= 4096),\n) STRICT, WITHOUT ROWID",
+                    if version >= 8 {
+                        "<= 4096),\n) STRICT, WITHOUT ROWID"
+                    } else {
+                        "<= 4096)\n) STRICT, WITHOUT ROWID"
+                    },
+                )
+        } else {
+            String::new()
+        };
         let old = if version >= 3 {
-            format!("{tables}{replacements}")
+            format!("{tables}{replacements}{styles}")
         } else if version == 1 {
             tables
                 .lines()
@@ -394,17 +442,29 @@ async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
                 params![main.to_string(), kept.id().as_str()],
             )
             .unwrap();
+        // A v7 coordinator was pinned with no job and keeps none: telling it
+        // one now would change its saved prompt.
+        if version == 7 {
+            connection
+                .execute(
+                    "INSERT INTO conversation_reply_styles (conversation, role, style, text) VALUES (?1, 'coordinator', 'plain', NULL)",
+                    params![main.to_string()],
+                )
+                .unwrap();
+        }
         drop(connection);
         let store = LocalChannelStore::open(&path).unwrap();
         let restored = store.get(kept.id()).await.unwrap().unwrap();
-        assert_eq!(*restored.execution(), ChannelExecution::default());
+        // A channel from before kept its main agent, so its coordinator is on.
+        assert!(restored.coordinator_on(), "version {version}");
         assert_eq!(restored.coordinator_id(), main);
         assert_eq!(
             store.channel_of(&main).await.unwrap(),
             Some(kept.id().clone())
         );
-        // Every older file takes threads on the pool, and a main agent on one
-        // named computer, once upgraded.
+        // A placement an older build wrote (the pool, one named computer) is
+        // kept in the file and ignored: the channel still reads, and its
+        // agents run here (ADR 1417).
         let pooled = LocalChannelStore::open(&path).unwrap();
         drop(pooled);
         let check = Connection::open(&path).unwrap();
@@ -423,11 +483,46 @@ async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
         drop(check);
         let store = LocalChannelStore::open(&path).unwrap();
         let upgraded = store.get(kept.id()).await.unwrap().unwrap();
-        assert_eq!(*upgraded.execution().threads(), Place::Pool);
+        assert_eq!(upgraded.coordinator_id(), main);
+        // An upgraded file keeps no style: every level inherits, and a
+        // conversation from before was started with none.
         assert_eq!(
-            *upgraded.execution().coordinator(),
-            Place::Host(SshDestination::new("devbox").unwrap())
+            store
+                .styles(kept.organization(), kept.owner(), Some(kept.id()))
+                .await
+                .unwrap(),
+            RoleStyles::default()
         );
+        // Every owner from before gets a coordinator in Conversations, on,
+        // the first time their channels are read; the channel's own main
+        // conversation is not it.
+        let default = store
+            .default_coordinator(kept.organization(), kept.owner())
+            .await
+            .unwrap();
+        assert!(default.coordinator_on(), "version {version}");
+        assert_ne!(default.coordinator_id(), main);
+        assert_eq!(
+            store
+                .default_coordinator_of(&default.coordinator_id())
+                .await
+                .unwrap(),
+            Some((kept.organization().clone(), kept.owner().clone()))
+        );
+        assert_eq!(store.default_coordinator_of(&main).await.unwrap(), None);
+        let pinned = store.pinned(&main).await.unwrap();
+        if version == 7 {
+            assert_eq!(
+                pinned,
+                Some(PinnedStart {
+                    role: StyleRole::Coordinator,
+                    style: ReplyStyle::Plain,
+                    job: None,
+                })
+            );
+        } else {
+            assert_eq!(pinned, None);
+        }
         store.forget(&main).await.unwrap();
         assert_ne!(
             store
@@ -442,68 +537,218 @@ async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
 }
 
 #[tokio::test]
-async fn moving_the_main_agent_names_a_fresh_main_chat_and_keeps_the_old_one_in_the_channel() {
+async fn a_coordinator_switched_off_keeps_its_chat_and_reads_back_after_a_reopen() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(directory.path());
-    let original = made("moves", "design", 1);
-    let first = original.coordinator_id();
+    let original = made("switch", "design", 1);
+    assert!(original.coordinator_on());
     store.create(original.clone()).await.unwrap();
-    store.place(&first, original.id()).await.unwrap();
-    // Only new threads move: the main chat stays the same one.
-    let threads = ChannelExecution::new(Place::Here, Place::CloudVm);
-    let changed = store
-        .set_execution(original.id(), threads.clone())
+    let off = store
+        .set_coordinator_on(original.id(), false)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(*changed.execution(), threads);
-    assert_eq!(changed.coordinator_id(), first);
-    // The main agent moves: a fresh main chat, the old one still in the channel.
-    let both = ChannelExecution::new(Place::CloudVm, Place::CloudVm);
-    let moved = store
-        .set_execution(original.id(), both.clone())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_ne!(moved.coordinator_id(), first);
-    assert_eq!(
-        store.channel_of(&first).await.unwrap(),
-        Some(original.id().clone())
-    );
-    // Forgetting the old main chat, now a thread, retires nothing more.
-    store.forget(&first).await.unwrap();
+    assert!(!off.coordinator_on());
+    assert_eq!(off.coordinator_id(), original.coordinator_id());
     drop(store);
     let reopened =
         LocalChannelStore::open(&directory.path().join("conversations/channels.sqlite3")).unwrap();
     let kept = reopened.get(original.id()).await.unwrap().unwrap();
-    assert_eq!(*kept.execution(), both);
-    assert_eq!(kept.coordinator_id(), moved.coordinator_id());
-    // Once the Boat main chat was made, moving back names yet another one.
-    reopened
-        .place(&moved.coordinator_id(), original.id())
-        .await
-        .unwrap();
-    let back = reopened
-        .set_execution(original.id(), ChannelExecution::default())
+    assert!(!kept.coordinator_on());
+    let on = reopened
+        .set_coordinator_on(original.id(), true)
         .await
         .unwrap()
         .unwrap();
-    assert_ne!(back.coordinator_id(), moved.coordinator_id());
-    assert_ne!(back.coordinator_id(), first);
-    // A main chat never made keeps its id when the main agent moves.
-    let fresh = made("unused", "quiet", 1);
-    reopened.create(fresh.clone()).await.unwrap();
-    let kept_id = reopened
-        .set_execution(fresh.id(), both.clone())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(kept_id.coordinator_id(), fresh.coordinator_id());
-    assert_eq!(*kept_id.execution(), both);
+    assert!(on.coordinator_on());
+    assert_eq!(on.coordinator_id(), original.coordinator_id());
     let missing = made("absent", "none", 1);
     assert!(reopened
-        .set_execution(missing.id(), both)
+        .set_coordinator_on(missing.id(), false)
         .await
         .unwrap()
         .is_none());
+}
+
+#[tokio::test]
+async fn a_default_coordinator_is_made_once_per_owner_and_its_switch_survives_a_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(directory.path());
+    let (organization, owner) = (
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+    );
+    let first = store
+        .default_coordinator(&organization, &owner)
+        .await
+        .unwrap();
+    assert!(first.coordinator_on());
+    assert_eq!(
+        store
+            .default_coordinator(&organization, &owner)
+            .await
+            .unwrap(),
+        first
+    );
+    let other = store
+        .default_coordinator(&organization, &PrincipalId::new("other").unwrap())
+        .await
+        .unwrap();
+    assert_ne!(other.coordinator_id(), first.coordinator_id());
+    let off = store
+        .set_default_coordinator_on(&organization, &owner, false)
+        .await
+        .unwrap();
+    assert_eq!(off.coordinator_id(), first.coordinator_id());
+    drop(store);
+    let reopened =
+        LocalChannelStore::open(&directory.path().join("conversations/channels.sqlite3")).unwrap();
+    let kept = reopened
+        .default_coordinator(&organization, &owner)
+        .await
+        .unwrap();
+    assert!(!kept.coordinator_on());
+    assert_eq!(kept.coordinator_id(), first.coordinator_id());
+    // Erased, it is replaced; the switch stays as it was.
+    reopened.forget(&first.coordinator_id()).await.unwrap();
+    let next = reopened
+        .default_coordinator(&organization, &owner)
+        .await
+        .unwrap();
+    assert_ne!(next.coordinator_id(), first.coordinator_id());
+    assert!(!next.coordinator_on());
+    assert_eq!(
+        reopened
+            .default_coordinator_of(&first.coordinator_id())
+            .await
+            .unwrap(),
+        None
+    );
+    // The replacement is kept: which one retired, which took its place, for
+    // whom, and why, readable after a reopen.
+    drop(reopened);
+    let check = Connection::open(directory.path().join("conversations/channels.sqlite3")).unwrap();
+    let kept: (String, String, String, String, String) = check
+        .query_row(
+            "SELECT retired, organization_id, owner_id, coordinator, cause FROM default_coordinator_replacements",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        kept,
+        (
+            first.coordinator_id().to_string(),
+            "org".to_owned(),
+            "owner".to_owned(),
+            next.coordinator_id().to_string(),
+            "coordinator_conversation_erased".to_owned(),
+        )
+    );
+}
+
+#[tokio::test]
+async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(directory.path());
+    let channel = made("styles", "design", 1);
+    store.create(channel.clone()).await.unwrap();
+    let organization = OrganizationId::new("org").unwrap();
+    let owner = PrincipalId::new("owner").unwrap();
+    let custom = ReplyStyle::custom("Answer in one line.").unwrap();
+    store
+        .set_style(
+            &organization,
+            &owner,
+            None,
+            StyleRole::Thread,
+            Some(custom.clone()),
+        )
+        .await
+        .unwrap();
+    store
+        .set_style(
+            &organization,
+            &owner,
+            Some(channel.id()),
+            StyleRole::Coordinator,
+            Some(ReplyStyle::Off),
+        )
+        .await
+        .unwrap();
+    // A second save of the same role replaces the first.
+    store
+        .set_style(
+            &organization,
+            &owner,
+            None,
+            StyleRole::Thread,
+            Some(ReplyStyle::Plain),
+        )
+        .await
+        .unwrap();
+    let reopened = LocalChannelStore::open(
+        &directory
+            .path()
+            .join("conversations")
+            .join("channels.sqlite3"),
+    )
+    .unwrap();
+    assert_eq!(
+        reopened.styles(&organization, &owner, None).await.unwrap(),
+        RoleStyles::default().with(StyleRole::Thread, Some(ReplyStyle::Plain))
+    );
+    assert_eq!(
+        reopened
+            .styles(&organization, &owner, Some(channel.id()))
+            .await
+            .unwrap(),
+        RoleStyles::default().with(StyleRole::Coordinator, Some(ReplyStyle::Off))
+    );
+    // Another owner sees none of it.
+    let other = PrincipalId::new("someone-else").unwrap();
+    assert_eq!(
+        reopened.styles(&organization, &other, None).await.unwrap(),
+        RoleStyles::default()
+    );
+    // Clearing inherits again.
+    reopened
+        .set_style(
+            &organization,
+            &owner,
+            Some(channel.id()),
+            StyleRole::Coordinator,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened
+            .styles(&organization, &owner, Some(channel.id()))
+            .await
+            .unwrap(),
+        RoleStyles::default()
+    );
+    // The first pin stays; a deleted conversation's pin goes.
+    let started = conversation();
+    let first = PinnedStart {
+        role: StyleRole::Coordinator,
+        style: custom.clone(),
+        job: Some("Run the work.".to_owned()),
+    };
+    reopened.pin(&started, first.clone()).await.unwrap();
+    reopened
+        .pin(
+            &started,
+            PinnedStart {
+                role: StyleRole::Thread,
+                style: ReplyStyle::Off,
+                job: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(reopened.pinned(&started).await.unwrap(), Some(first));
+    reopened.forget(&started).await.unwrap();
+    assert_eq!(reopened.pinned(&started).await.unwrap(), None);
 }

@@ -1,11 +1,30 @@
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { NessaClient } from "@nessa/client"
 import type { Stage } from "@nessa/client"
-import { boatClaudeSignIn } from "../provider-authentication/model/boat-sign-in"
-import { boatGateway, type BoatGateway } from "./settings/adapters/boat-gateway"
+import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
+import {
+  boatGateway,
+  openInBrowser,
+  type BoatGateway,
+} from "./settings/adapters/boat-gateway"
+import {
+  replyStyleGateway,
+  type ReplyStyleGateway,
+} from "./settings/adapters/reply-style-gateway"
+import {
+  installedAppsGateway,
+  type InstalledAppsGateway,
+} from "./installed-apps/adapters/installed-apps-gateway"
 import { devicesGateway, type DevicesClient, type DevicesGateway } from "./devices"
 import { gatewayVault, type VaultSource } from "../vault"
-import type { VaultApi, BoatApi } from "@nessa/client"
+import type {
+  Agent37Api,
+  CloudApi,
+  VaultApi,
+  BoatApi,
+  ReplyStyleApi,
+  AppsApi,
+} from "@nessa/client"
 /**
  * The desktop window's composition: every outside thing it talks to — the
  * workspace source, the clock, ids, the page's measure of the panes' room,
@@ -44,6 +63,7 @@ import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
   hostReviewNotices,
+  mergedNotices,
   openReviewEvent,
   waitingReviewNotices,
   type HostNotices,
@@ -59,19 +79,22 @@ import {
 import {
   voiceGateway,
   voiceKeyGateway,
+  watchedVoiceKey,
   type VoiceGateway,
   type VoiceClient,
-  type VoiceKeyGateway,
+  type WatchedVoiceKey,
 } from "./voice"
 import {
+  decisionSettingsGateway,
   githubGateway,
-  savedLoginsGateway,
-  type SavedLoginsClient,
-  type SavedLoginsGateway,
   linkedDevicesGateway,
   mcpServersGateway,
   nativeHooksGateway,
   permissionRulesGateway,
+  terminalResumeGateway,
+  type DecisionSettingsClient,
+  type DecisionSettingsGateway,
+  type TerminalResumeGateway,
   type GithubClient,
   type GithubGateway,
   type LinkedDevicesClient,
@@ -116,7 +139,22 @@ import {
   rememberedFilter,
   inMemorySharing,
   sharingGateway,
+  decisionsGateway,
+  sampleDecisions,
+  type DecisionSource,
+  type DecisionsClient,
   channelGateway,
+  terminalGateway,
+  type TerminalClient,
+  createGatewayRegistry,
+  LOCAL_GATEWAY_ID,
+  parseQualifiedId,
+  multiGatewaySource,
+  multiTerminalGateway,
+  multiChannelGateway,
+  remoteGatewayStore,
+  type RemoteClientConnector,
+  type RemoteGatewayStore,
   inMemoryChannels,
   windowPublisher,
   windowCommandInbox,
@@ -145,17 +183,27 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly devices: DevicesGateway | undefined
   /** Claude and Codex native-hook choices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly nativeHooks: NativeHooksGateway | undefined
+  /** Auto-pick, for Settings › Chat settings › Decisions; absent without a gateway. Provided by `main.tsx`. */
+  readonly decisionSettings: DecisionSettingsGateway | undefined
+  /** Terminal resume settings and kept programs, for Settings › Terminal; absent without a gateway. Provided by `main.tsx`. */
+  readonly terminalResume: TerminalResumeGateway | undefined
   /** Remembered permission rules, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly permissionRules: PermissionRulesGateway | undefined
   /** The gateway's GitHub sign-in, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly boat: BoatGateway | undefined
+  /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
+  readonly replyStyle: ReplyStyleGateway | undefined
+  /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
+  readonly installedApps: InstalledAppsGateway | undefined
+  readonly agent37: Agent37Gateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
-  /** The saved voice key, for Settings; absent without a gateway. */
-  readonly voiceKey: VoiceKeyGateway | undefined
-  /** The agents' saved logins, for Settings and Devices; absent without a gateway. */
-  readonly savedLogins: SavedLoginsGateway | undefined
+  /**
+   * The saved voice key: Settings manages it, and Talk asks for it before a
+   * call that would be refused without one. Absent without a gateway.
+   */
+  readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
   /**
    * How the window reads back a file a conversation holds — one its agent
@@ -170,6 +218,12 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * an empty list in place of a source it has not read. Provided by `main.tsx`.
    */
   readonly subagents: SubagentSource
+  /**
+   * Where Chat context reads a chat's decisions: the gateway's own, the
+   * sample's beside the sample workspace, and none beside a given source.
+   * Provided by `main.tsx`.
+   */
+  readonly decisions: DecisionSource | undefined
 }
 
 export function createDesktopDependencies(
@@ -177,10 +231,6 @@ export function createDesktopDependencies(
     workspace?: WorkspaceSource
     signInToProvider?: WorkspaceDependencies["signInToProvider"]
     providerLoginAvailable?: WorkspaceDependencies["providerLoginAvailable"]
-    /** The host's Claude sign-in minting for Boat VMs, where it has one (`main.tsx`). */
-    mintClaudeSignIn?: { available: () => Promise<boolean>; mint: () => Promise<string> }
-    /** A Boat sign-in beside a given `workspace`; the gateway's own is composed here. */
-    boatClaudeSignIn?: WorkspaceDependencies["boatClaudeSignIn"]
     /**
      * Connects to the gateway whose conversations the window shows, and whose
      * servers' apps it draws where `apps` are; ignored beside `workspace`.
@@ -220,8 +270,14 @@ export function createDesktopDependencies(
     reviewNotices?: HostNotices
     /** The system's pickers for a new channel's paths, where the host has them (`main.tsx`). */
     paths?: WorkspaceDependencies["paths"]
+    /** Opens a page, such as Sign in with Boat's, in the person's own browser (`main.tsx`). */
+    openInBrowser?: (url: string) => void
     /** Where channels are made, beside a given `workspace`; the gateway's own and the sample's are composed here. */
     channels?: WorkspaceDependencies["channels"]
+    /** Injectable storage for persisted remote gateways (tests). */
+    gatewayStore?: RemoteGatewayStore
+    /** Injectable connector for remote gateways (tests). */
+    connectRemote?: RemoteClientConnector
   } = {},
 ): DesktopDependencies {
   // The real clock and timers; tests pass their own. The clock is a steady
@@ -252,8 +308,69 @@ export function createDesktopDependencies(
     options.workspace === undefined && gateway
       ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
       : undefined
+  const localChannels = source
+    ? channelGateway({ connected: () => source.connected() })
+    : undefined
+  const localTerminals = source
+    ? terminalGateway({
+        connected: () => source.connected(),
+        followClient: source.followClient,
+        newId,
+      })
+    : undefined
+  const gatewayRegistry =
+    source && localChannels && localTerminals
+      ? createGatewayRegistry({
+          local: {
+            label: "This Mac",
+            url: "local",
+            workspace: source,
+            terminals: localTerminals,
+            channels: localChannels,
+          },
+          store: options.gatewayStore ?? remoteGatewayStore(),
+          now,
+          after,
+          newId,
+          imageBytes: {
+            bytes: async (url) => (await fetch(url)).blob(),
+            digest: sha256Digest,
+          },
+          connectRemote: options.connectRemote,
+          cloudBoxes: {
+            create: async (input) => {
+              const client = await source.connected()
+              const created = await client.cloud.boxes.create(input)
+              return {
+                boxId: created.cloudBox.boxId,
+                name: created.cloudBox.name,
+                cloud: created.cloudBox.cloud,
+                url: created.cloudBox.url,
+                credential: created.credential,
+              }
+            },
+            wake: async (boxId) => {
+              const client = await source.connected()
+              const woken = await client.cloud.boxes.wake(boxId)
+              return { url: woken.url }
+            },
+            sleep: async (boxId) => {
+              const client = await source.connected()
+              await client.cloud.boxes.sleep(boxId)
+            },
+            delete: async (boxId) => {
+              const client = await source.connected()
+              await client.cloud.boxes.delete(boxId)
+            },
+          },
+        })
+      : undefined
   const workspace =
-    options.workspace ?? source ?? samples ?? inMemorySource({ now, after })
+    options.workspace ??
+    (gatewayRegistry ? multiGatewaySource(gatewayRegistry) : undefined) ??
+    source ??
+    samples ??
+    inMemorySource({ now, after })
   // The clients the window publishes on: the changes asked of it arrive there.
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   const publisher = windowClients
@@ -266,6 +383,7 @@ export function createDesktopDependencies(
     : undefined
   return {
     workspace,
+    gatewayRegistry,
     agentInstallations: source
       ? gatewayAgentInstallations(
           () => source.connected().then((client) => client.agents),
@@ -276,17 +394,6 @@ export function createDesktopDependencies(
       : undefined,
     signInToProvider: options.signInToProvider,
     providerLoginAvailable: options.providerLoginAvailable,
-    // Minted by the host, kept by the gateway the window's conversations are on.
-    boatClaudeSignIn:
-      options.boatClaudeSignIn ??
-      (source && options.mintClaudeSignIn
-        ? boatClaudeSignIn({
-            available: options.mintClaudeSignIn.available,
-            mint: options.mintClaudeSignIn.mint,
-            save: async (token) =>
-              (await source.connected()).boat.saveClaudeSignIn({ token }),
-          })
-        : undefined),
     mcpServers: source
       ? mcpServersGateway({ connected: () => source.connected(), after })
       : undefined,
@@ -308,15 +415,30 @@ export function createDesktopDependencies(
     nativeHooks: source
       ? nativeHooksGateway({ connected: () => source.connected() })
       : undefined,
+    decisionSettings: source
+      ? decisionSettingsGateway({ connected: () => source.connected() })
+      : undefined,
+    terminalResume: source
+      ? terminalResumeGateway({ connected: () => source.connected() })
+      : undefined,
     permissionRules: source
       ? permissionRulesGateway({ connected: () => source.connected() })
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
-    boat: source ? boatGateway(() => source.connected()) : undefined,
+    boat: source
+      ? boatGateway(
+          () => source.connected(),
+          options.openInBrowser ?? openInBrowser(false),
+        )
+      : undefined,
+    replyStyle: source ? replyStyleGateway(() => source.connected()) : undefined,
+    installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
+    agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
-    voiceKey: source ? voiceKeyGateway(() => source.connected()) : undefined,
-    savedLogins: source ? savedLoginsGateway(() => source.connected()) : undefined,
+    voiceKey: source
+      ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
+      : undefined,
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.
     sharing: source
@@ -326,12 +448,14 @@ export function createDesktopDependencies(
         : options.sharing,
     // Channels are made on the gateway's own client; the sample makes them in
     // memory, and a window with neither offers no add button.
-    channels: source
-      ? channelGateway({ connected: () => source.connected() })
+    channels: gatewayRegistry
+      ? multiChannelGateway(gatewayRegistry)
       : samples
         ? inMemoryChannels({ add: (channel) => samples.addChannel(channel) })
         : options.channels,
     paths: options.paths,
+    // Terminals are the gateway's own; the sample has none.
+    terminals: gatewayRegistry ? multiTerminalGateway(gatewayRegistry) : undefined,
     // What the window shows, for the person's agents, and the changes they
     // ask of it: only a gateway has any.
     windowPublisher: publisher,
@@ -349,8 +473,22 @@ export function createDesktopDependencies(
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,
+    decisions: source
+      ? decisionsGateway({ connected: () => source.connected() })
+      : samples
+        ? sampleDecisions({ now })
+        : undefined,
     heldFiles: source
-      ? heldFileReader(() => source.connected().then((client) => client.attachments))
+      ? (sessionId, file, signal) => {
+          const { gatewayId, rawId } = parseQualifiedId(sessionId)
+          const read = heldFileReader(async () => {
+            if (gatewayId === LOCAL_GATEWAY_ID)
+              return (await source.connected()).attachments
+            if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
+            return gatewayRegistry.remoteAttachmentApi(gatewayId)
+          })
+          return read(rawId, file, signal)
+        }
       : // The sample's and a given source's sessions name no file anybody holds.
         async () => {
           throw new HeldFileReadError("not-held")
@@ -358,27 +496,41 @@ export function createDesktopDependencies(
   }
 }
 
-/** A gateway client the window can show conversations, draw apps, read held files, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
+/** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = { readonly sessionUrl?: string } & GatewayClient &
   DevicesClient &
   VoiceClient &
-  SavedLoginsClient &
-  GithubClient & { readonly vault: VaultApi; readonly boat: BoatApi } & McpServersClient &
+  GithubClient & {
+    readonly vault: VaultApi
+    readonly boat: BoatApi
+    readonly agent37: Agent37Api
+    readonly cloud: CloudApi
+    readonly replyStyle: ReplyStyleApi
+    readonly apps: AppsApi
+  } & McpServersClient &
   LinkedDevicesClient &
   NativeHooksClient &
+  DecisionSettingsClient &
   PermissionRulesClient &
   SharingClient &
+  DecisionsClient &
   WindowPublishClient &
-  WindowCommandClient & {
+  WindowCommandClient &
+  TerminalClient & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi
   }
 
-/** Notices for reviews that are waiting, replaced by each snapshot the gateway sends. */
-function reviewWaiting(
-  host: HostNotices | undefined,
-): (reviews: readonly WaitingReview[]) => void {
+/**
+ * Notices for reviews that are waiting, replaced by each snapshot the gateway
+ * sends, and for decisions agents asked, replaced by each list that changes
+ * them: one set of notices.
+ */
+function reviewWaiting(host: HostNotices | undefined): {
+  reviews: (reviews: readonly WaitingReview[]) => void
+  asks: (asks: readonly WaitingReview[]) => void
+} {
   const notices = host
     ? hostReviewNotices(host)
     : waitingReviewNotices(
@@ -387,7 +539,7 @@ function reviewWaiting(
         }),
       )
   bindWaitingReviewNotices(notices.showWaiting)
-  return notices.apply
+  return mergedNotices(notices.apply)
 }
 
 /**
@@ -404,19 +556,23 @@ function gatewayWorkspace(
   apps: AppsOptions | undefined,
   reviewNotices: HostNotices | undefined,
 ): GatewaySource<WindowGatewayClient> {
-  const onReviewWaiting = reviewWaiting(reviewNotices)
+  const waiting = reviewWaiting(reviewNotices)
+  const onReviewWaiting = waiting.reviews
+  const onAsksWaiting = waiting.asks
   // A pasted image's bytes are behind its object URL; Web Crypto names them.
   const imageBytes: ImageBytes = {
     bytes: async (url) => (await fetch(url)).blob(),
     digest: sha256Digest,
   }
-  if (!apps) return gatewaySource({ connect, clock, onReviewWaiting, imageBytes })
+  if (!apps)
+    return gatewaySource({ connect, clock, onReviewWaiting, onAsksWaiting, imageBytes })
   const mcpApps = (): Promise<McpAppsApi> =>
     source.connected().then((client) => client.mcpApps)
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
     connect,
     clock,
     onReviewWaiting,
+    onAsksWaiting,
     imageBytes,
     apps: gatewayApps({
       registry,

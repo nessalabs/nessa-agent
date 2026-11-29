@@ -26,6 +26,9 @@
 //! true of Codex specifically is here.
 //!
 //! Nothing here reads a secret. Every question is whether a credential exists.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 
 #[cfg(unix)]
 use crate::timer::clock;

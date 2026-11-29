@@ -19,9 +19,9 @@
 //! gateway that stopped mid-switch carries it on at the next opening, and
 //! settles it there.
 use super::{
-    load_conversation, supervised, ActionContext, AgentEnd, ConversationCaller, ConversationError,
-    ConversationId, ConversationService, McpAppInitiator, RequestedAgent, RequestedConversation,
-    Slot,
+    load_conversation, supervised, ActionContext, AgentEnd, AgentError, ConversationCaller,
+    ConversationError, ConversationId, ConversationService, McpAppInitiator, RequestedAgent,
+    RequestedConversation, Slot,
 };
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, ScheduleActor, SelectionChange,
@@ -139,10 +139,10 @@ impl ConversationService {
         if record.agent() == Some(agent) {
             return Err(ConversationError::InvalidInput);
         }
-        let place = self.agent_place(id).await?;
+        let place = self.agent_brief(id).await?;
         self.inner
             .agents
-            .resolve_model(agent, request.requested_model.as_str(), place.as_ref())
+            .resolve_model(agent, request.requested_model.as_str(), &place)
             .await?;
         // A turn running or waiting stays with the agent it was given to,
         // and so does one a restart or a failure left owed: it was saved
@@ -200,7 +200,18 @@ impl ConversationService {
         }
         let settled = self.settle_switch(id, pending, actor, None).await?;
         if settled.state == ConversationAgentSwitchState::NotApplied {
-            opened?;
+            // The requested agent could not open because it is not signed in
+            // where the conversation runs: said so, rather than a bare "not
+            // made", since only signing it in there changes the answer.
+            let live = opened?;
+            let failure = live
+                .opening_failure
+                .lock()
+                .expect("opening failure")
+                .clone();
+            if let Some(error @ AgentError::AuthenticationRequired { .. }) = failure {
+                return Err(ConversationError::Agent(error));
+            }
         }
         Ok(settled)
     }
@@ -474,12 +485,6 @@ impl ConversationService {
                     // it made, asked for as it was then. The source is not
                     // read again, so a source deleted, closed to the caller
                     // or moved to another model since cannot change it.
-                    let place = self
-                        .inner
-                        .environment
-                        .placement(&id)
-                        .await
-                        .map_err(target)?;
                     let channel = self.channel_id_of(&id).await.map_err(target)?;
                     return self
                         .create_command(
@@ -492,7 +497,7 @@ impl ConversationService {
                                 approval_mode: Some(existing.approval_mode()),
                                 environment: None,
                                 channel,
-                                fork: Some(place),
+                                fork: true,
                             },
                         )
                         .await;
@@ -525,13 +530,18 @@ impl ConversationService {
                     .map(|snapshot| snapshot.carried_history())
             })
             .unwrap_or_default();
-        let place = self
+        // A source an earlier build placed on another machine has its
+        // agent's session there: no fork of it can run here.
+        if self
             .inner
             .environment
-            .placement(&source)
+            .elsewhere(&source)
             .await
-            .map_err(target)?;
-        // A fork stays in its source's channel, as it stays on its host.
+            .map_err(target)?
+        {
+            return Err(target(ConversationError::EnvironmentNotConfigured));
+        }
+        // A fork stays in its source's channel.
         let channel = self.channel_id_of(&source).await.map_err(target)?;
         let actor = caller.actor().map_err(target)?;
         let at_ms = self.inner.clock.unix_milliseconds();
@@ -584,7 +594,7 @@ impl ConversationService {
                     approval_mode: Some(record.approval_mode()),
                     environment: None,
                     channel,
-                    fork: Some(place),
+                    fork: true,
                 },
             )
             .await;

@@ -26,7 +26,13 @@ path = "src/backup_plan_main.rs"
 name = "nessa-backup-restore"
 path = "src/backup_restore_main.rs"
 
+[features]
+# Terminals in the gateway (docs/design/terminals.md); needs the pinned Ghostty
+# library, named by PTY_RUNTIME_GHOSTTY_SOURCE (scripts/terminal/ghostty.sh).
+terminals = ["nessa-gateway/terminals"]
+
 [dependencies]
+nessa-timer = { path = "../nessa-timer" }
 # The request path this crate composes and starts.
 nessa-gateway = { path = "../nessa-gateway" }
 tempfile = "3"
@@ -37,9 +43,10 @@ nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
-nessa-env-serve = { path = "../nessa-env-serve" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
+# Turn and decision spans, sent only where config.json turns a sink on.
+nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }
 base64 = "0.22"
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
@@ -54,9 +61,11 @@ zeroize = "=1.9.0"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-types = { path = "../nessa-types" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
+getrandom = "0.3"
 serde = { version = "1", features = ["derive"] }
 # `raw_value` keeps each mcpServers entry's original JSON so a repeated
 # `env` name is still visible. Decoding the entry as a `Value` first would
@@ -78,7 +87,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "7501f6b2fda1212fa118698f1bbd599a28459eea" }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "89fec09eb27786d67fe71380f64c1070df4cf096" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their
@@ -91,7 +100,7 @@ nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 time = "0.3"
 # Online process tests drive the example's command entry point.
-nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
+nessa-client-core = { path = "../nessa-client-core", features = ["cli", "test-support"] }
 nessa-agent-install = { path = "../nessa-agent-install", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 # Actual native-session tests share the existing paired gateway process fixture.
@@ -100,7 +109,6 @@ nessa-device-client = { path = "../nessa-device-client" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
-nessa-env-serve = { path = "../nessa-env-serve", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }
 # Plants an unmarked session record. A production build of this crate does not
 # enable it.

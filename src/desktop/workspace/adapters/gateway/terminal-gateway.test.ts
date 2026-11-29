@@ -1,0 +1,255 @@
+import { describe, expect, it, vi } from "vitest"
+import { NessaConnectionClosedError } from "@nessa/client"
+import type { TerminalProtocolMessage } from "../../application/ports"
+import type { TerminalEntry } from "../../model/terminal"
+import { settle } from "../../testing"
+import { deferred, fakeGateway } from "./fake-gateway"
+import { terminalGateway, type TerminalClient } from "./terminal-gateway"
+
+/** Past every queued send: they wait in line, so a few microtasks are not enough. */
+const drained = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+function setup() {
+  const gateway = fakeGateway()
+  let next = 0
+  const source = terminalGateway({
+    connected: async () => gateway.client,
+    newId: () => `view-${++next}`,
+  })
+  return { gateway, source }
+}
+
+function reconnect(gateway: ReturnType<typeof fakeGateway>) {
+  gateway.setState({
+    status: "reconnecting",
+    attempt: 1,
+    error: new NessaConnectionClosedError(1006, "closed"),
+  })
+  gateway.setState({ status: "connected" })
+}
+
+describe("the gateway's terminals", () => {
+  it("are listed, then followed as they change, in the window's channel ids", async () => {
+    const { source } = setup()
+    const lists: (readonly TerminalEntry[])[] = []
+    source.follow((list) => lists.push(list))
+    await settle()
+    expect(lists.at(-1)).toEqual([])
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    await settle()
+    expect(lists.at(-1)?.map((terminal) => terminal.id)).toEqual([opened.id])
+    expect(opened.channelId).toBe("gateway-conversations")
+    await source.close(opened.id)
+    await settle()
+    expect(lists.at(-1)).toEqual([])
+  })
+
+  it("show a view only once it is measured, and route its output to it alone", async () => {
+    const { source } = setup()
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    const first = source.view(opened.id)
+    const second = source.view(opened.id)
+    const seen: TerminalProtocolMessage[] = []
+    const other: TerminalProtocolMessage[] = []
+    first.subscribe((message) => seen.push(message))
+    second.subscribe((message) => other.push(message))
+    await settle()
+    expect(seen).toEqual([])
+    first.fit({ cols: 40, rows: 5 })
+    await drained()
+    expect(seen.map((message) => message.type)).toEqual(["ready", "frame"])
+    expect(other).toEqual([])
+    first.input(new TextEncoder().encode("ls\r"))
+    await drained()
+    const rows = (seen.at(-1)?.rows ?? []) as { cells: [string][] }[]
+    expect(rows.map((row) => row.cells.map(([text]) => text).join(""))).toContain(
+      "ran: ls",
+    )
+    first.release()
+    second.release()
+  })
+
+  it("send keys in the order they were typed, though the gateway answers out of order", async () => {
+    const gateway = fakeGateway()
+    const arrived: string[] = []
+    // Like the gateway, each input lands when its own request runs: an
+    // earlier one can take longer than a later one.
+    let delay = 8
+    gateway.client.terminals.input = (_terminalId, bytes) =>
+      new Promise((resolve) =>
+        setTimeout(
+          () => {
+            arrived.push(new TextDecoder().decode(bytes))
+            resolve()
+          },
+          Math.max(0, delay--),
+        ),
+      )
+    const source = terminalGateway({
+      connected: async () => gateway.client,
+      newId: () => "view-1",
+    })
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    const view = source.view(opened.id)
+    for (const key of "echo s1\r") {
+      view.input(new TextEncoder().encode(key))
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(arrived.join("")).toBe("echo s1\r")
+    // Keys typed while one was on its way went together.
+    expect(arrived.length).toBeLessThan(8)
+    view.release()
+  })
+
+  it("attach every view again when the connection comes back", async () => {
+    const { gateway, source } = setup()
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    const view = source.view(opened.id)
+    const seen: TerminalProtocolMessage[] = []
+    view.subscribe((message) => seen.push(message))
+    view.fit({ cols: 40, rows: 5 })
+    await settle()
+    const before = seen.length
+    reconnect(gateway)
+    await settle()
+    expect(seen.length).toBeGreaterThan(before)
+    expect(seen.at(-2)?.type).toBe("ready")
+    view.release()
+  })
+
+  it("restores focus only to the last focused view after reconnect", async () => {
+    const { gateway, source } = setup()
+    const focus = vi.spyOn(gateway.client.terminals, "focus")
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    const first = source.view(opened.id)
+    const second = source.view(opened.id)
+    second.focus({ cols: 60, rows: 20 })
+    first.focus({ cols: 80, rows: 24 })
+    await drained()
+    focus.mockClear()
+
+    reconnect(gateway)
+    await settle()
+    expect(focus).toHaveBeenCalledExactlyOnceWith({
+      terminalId: opened.id,
+      viewId: "view-1",
+      cols: 80,
+      rows: 24,
+    })
+    first.release()
+    second.release()
+  })
+
+  it("attaches a first fit once when that fit also needs to bind the client", async () => {
+    const { gateway, source } = setup()
+    const fit = { cols: 80, rows: 24 }
+    const terminal = await gateway.client.terminals.open({ requestId: "r1", ...fit })
+    const attach = vi.spyOn(gateway.client.terminals, "attach")
+    const view = source.view(terminal.terminalId)
+    view.fit(fit)
+    await settle(20)
+    expect(attach).toHaveBeenCalledExactlyOnceWith({
+      terminalId: terminal.terminalId,
+      viewId: "view-1",
+      ...fit,
+    })
+    view.release()
+  })
+
+  it("attaches using the saved fit when the workspace adopts a client after a refused first fit", async () => {
+    const gateway = fakeGateway()
+    const fit = { cols: 80, rows: 24 }
+    const terminal = await gateway.client.terminals.open({ requestId: "r1", ...fit })
+    const attach = vi.spyOn(gateway.client.terminals, "attach")
+    const initial = deferred<TerminalClient>()
+    const connected = vi
+      .fn()
+      .mockReturnValueOnce(initial.promise)
+      .mockResolvedValue(gateway.client)
+    const followClient = vi
+      .fn<(adopt: (client: TerminalClient) => void) => () => void>()
+      .mockReturnValue(() => {})
+    const source = terminalGateway({ connected, followClient, newId: () => "view-1" })
+    const view = source.view(terminal.terminalId)
+    const output: string[] = []
+    view.subscribe((message) => output.push(message.type))
+    view.fit(fit)
+    await settle()
+    expect(connected).toHaveBeenCalledTimes(1)
+    initial.reject(new Error("unavailable"))
+    await settle(20)
+    expect(attach).not.toHaveBeenCalled()
+
+    followClient.mock.calls[0][0](gateway.client)
+    await settle(20)
+    expect(connected).toHaveBeenCalledTimes(1)
+    expect(attach).toHaveBeenCalledExactlyOnceWith({
+      terminalId: terminal.terminalId,
+      viewId: "view-1",
+      ...fit,
+    })
+    expect(output).toEqual(["ready", "frame"])
+    view.release()
+  })
+
+  it.each(["fit", "release"] as const)(
+    "orders a pane's %s behind a delayed restoration attach",
+    async (action) => {
+      const { gateway, source } = setup()
+      const initial = { cols: 80, rows: 24 }
+      const latest = { cols: 100, rows: 30 }
+      const opened = await source.open({ kind: "shell" }, "r1", initial)
+      const view = source.view(opened.id)
+      const focus = vi.spyOn(gateway.client.terminals, "focus")
+      view.focus(initial)
+      await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(1))
+      focus.mockClear()
+      const started = deferred<void>()
+      const acknowledge = deferred<void>()
+      const restoreAttach = gateway.client.terminals.attach
+      vi.spyOn(gateway.client.terminals, "attach").mockImplementationOnce(
+        async (params) => {
+          started.resolve()
+          await acknowledge.promise
+          await restoreAttach(params)
+        },
+      )
+      const fit = vi.spyOn(gateway.client.terminals, "fit")
+      const detach = vi.spyOn(gateway.client.terminals, "detach")
+      reconnect(gateway)
+      await started.promise
+      if (action === "fit") view.fit(latest)
+      else view.release()
+      await settle(20)
+      expect(fit).not.toHaveBeenCalled()
+      expect(detach).not.toHaveBeenCalled()
+
+      acknowledge.resolve()
+      await settle(20)
+      if (action === "fit") {
+        expect(focus).toHaveBeenCalledExactlyOnceWith({
+          terminalId: opened.id,
+          viewId: "view-1",
+          ...latest,
+        })
+        expect(fit).toHaveBeenCalledTimes(1)
+        view.release()
+      } else {
+        expect(detach).toHaveBeenCalledExactlyOnceWith(opened.id, "view-1")
+        expect(focus).not.toHaveBeenCalled()
+      }
+    },
+  )
+
+  it("say why a terminal did not open", async () => {
+    const { gateway, source } = setup()
+    gateway.client.terminals.open = () =>
+      Promise.reject(Object.assign(new Error("x"), { name: "NessaRpcError" }))
+    await expect(
+      source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
+    ).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+  })
+})

@@ -4,7 +4,7 @@
  * them, so a chord is named only where it works.
  */
 import type { Chord } from "../../../model/keyboard"
-import type { Binding } from "../../adapters/dom/shortcuts"
+import type { Binding } from "../../../adapters/key-bindings"
 import type { ShortcutCommand } from "../workspace-frame"
 
 const bind = (chord: Chord, command: ShortcutCommand): Binding<ShortcutCommand> => ({
@@ -25,6 +25,8 @@ export const workspaceShortcuts: readonly Binding<ShortcutCommand>[] = [
   bind({ code: "KeyB", command: true, alt: true }, "togglePanel"),
   bind({ code: "KeyN", command: true }, "newSession"),
   bind({ code: "KeyN", command: true, shift: true }, "newSessionBeside"),
+  // A shell in the channel in front, opened as a session opens.
+  bind({ code: "KeyJ", command: true }, "newTerminal"),
   // Splits the chat in front: a new session beside it.
   bind({ code: "KeyD", command: true }, "splitRight"),
   bind({ code: "KeyW", command: true }, "closePane"),
@@ -44,8 +46,9 @@ export const workspaceShortcuts: readonly Binding<ShortcutCommand>[] = [
   bind({ code: "ArrowRight", control: true, alt: true }, "moveRight"),
   bind({ code: "ArrowUp", control: true, alt: true }, "moveUp"),
   bind({ code: "ArrowDown", control: true, alt: true }, "moveDown"),
-  // The Agents overview, as its sidebar entry opens it: a place, so ⌘0 again keeps it.
-  bind({ code: "Digit0", command: true }, "showOverview"),
+  // The Agents overview, as its sidebar entry opens it: a place, so ⇧⌘A again
+  // keeps it. ⌘0 is the window's zoom back to 100% (`adapters/window-zoom.ts`).
+  bind({ code: "KeyA", command: true, shift: true }, "showOverview"),
 ]
 
 /** What each command is called where the keyboard is listed (Settings › Workspace › Keyboard). */
@@ -55,6 +58,7 @@ export const shortcutNames: Readonly<Record<ShortcutCommand, string>> = {
   togglePanel: "Show or hide the panel",
   newSession: "New session",
   newSessionBeside: "New session beside",
+  newTerminal: "New terminal",
   splitRight: "Split right",
   splitDown: "Split down",
   closePane: "Close pane",

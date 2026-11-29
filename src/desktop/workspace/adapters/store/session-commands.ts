@@ -50,6 +50,7 @@ import {
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
+import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -102,16 +103,18 @@ function deliver(
       )
       return "not-asked"
     }
-    const access = knownToSource(session) ? undefined : accessToStart(state, sessionId)
+    const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
-    if (access) dispatch(accessCaptured({ sessionId, mode: access }))
-    try {
-      await workspace.send({
+    if (starting?.by === "person")
+      dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    const ask = (access: AccessMode | undefined) =>
+      workspace.send({
         sessionId,
         initiator,
         messageId: message.id,
         text: messageText(message),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
+        ...(message.spoken ? { spoken: true as const } : {}),
         model,
         start: knownToSource(session)
           ? undefined
@@ -121,6 +124,20 @@ function deliver(
               ...(access ? { access } : {}),
             },
       })
+    try {
+      try {
+        await ask(starting?.mode)
+      } catch (error) {
+        // The window's starting access is a floor nobody picked: a model that
+        // does not offer it starts at the source's own default instead.
+        if (
+          starting?.by !== "window" ||
+          !(error instanceof WorkspaceSourceError) ||
+          error.diagnostic?.code !== "approval_mode_unavailable"
+        )
+          throw error
+        await ask(undefined)
+      }
       dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {
@@ -166,9 +183,12 @@ export function sendMessage({
   initiator,
   withImages = false,
   messageId,
+  spoken = false,
 }: {
   sessionId: string
   text: string
+  /** The person said it aloud (Talk) rather than typed it. */
+  spoken?: boolean
   /**
    * The message's id, when the caller follows the turn it starts (the turn's
    * execution id is the message's); otherwise a new one.
@@ -206,6 +226,7 @@ export function sendMessage({
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(images.length ? { localImages: images } : {}),
+      ...(spoken ? { spoken: true as const } : {}),
       delivery: { state: "sending" },
     }
     dispatch(messageSent({ sessionId, message, initiator }))
@@ -724,20 +745,6 @@ export const signInToProvider =
       throw new Error("Provider sign-in is unavailable on this host.")
     await dependencies.signInToProvider(provider)
   }
-
-/** Mint a Claude sign-in for Boat VMs and have the gateway keep it. Rejects
- * with the stage that failed (`BoatSignInFailure`). */
-export const signInForBoat =
-  (): WorkspaceCommand<Promise<void>> => async (_dispatch, _getState, dependencies) => {
-    if (!dependencies.boatClaudeSignIn)
-      throw new Error("Boat sign-in is unavailable on this host.")
-    await dependencies.boatClaudeSignIn.signIn()
-  }
-
-/** Whether a Boat sign-in can be offered, without starting one. */
-export const boatSignInAvailable =
-  (): WorkspaceCommand<Promise<boolean>> => async (_dispatch, _getState, dependencies) =>
-    (await dependencies.boatClaudeSignIn?.available()) ?? false
 
 /** Read the injected host's login capability without attempting a launch. */
 export const providerLoginAvailable =

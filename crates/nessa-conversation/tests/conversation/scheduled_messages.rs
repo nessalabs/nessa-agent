@@ -71,8 +71,8 @@ use crate::application::{
 };
 use crate::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, InMemoryStorage, MemoryRepository,
-    MemorySummaries, Provider, ProviderFactory, RecordingFileLinkAudit, TestClock,
-    DELETION_BUDGETS,
+    MemorySummaries, Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit,
+    TestClock, DELETION_BUDGETS,
 };
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
@@ -143,6 +143,7 @@ fn service_stored(
             mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
             attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing,
@@ -152,7 +153,6 @@ fn service_stored(
             message_commit_clock: crate::conversation_test_support::runtime_message_commit_clock(),
             clock,
             environment: crate::conversation_test_support::in_process_environment(),
-            tool_config: Default::default(),
         },
         ConversationLimits::default(),
         None,
@@ -670,6 +670,9 @@ impl ScheduledMessageStore for RecordingStore {
             }
         })
     }
+    fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
     fn status(&self, _: &str) -> ConversationFuture<'_, Option<String>> {
         let known = self.known_status.lock().unwrap().clone();
         if let Some(status) = known {
@@ -939,6 +942,9 @@ impl ScheduledMessageStore for NotifyOnDue {
         _: u64,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
+    }
+    fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
     }
     fn status(&self, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Err(ConversationError::Unavailable) })
@@ -2570,6 +2576,9 @@ impl ScheduledMessageStore for ScriptedSchedule {
     ) -> ConversationFuture<'_, bool> {
         store_error()
     }
+    fn continued_from(&self, _: &str, _: &str) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
     fn status(&self, _: &str) -> ConversationFuture<'_, Option<String>> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
@@ -4087,10 +4096,12 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
         entered: Notify::new(),
         release: Notify::new(),
     });
+    let acting = caller();
     let waiting = service.submit_command_permitted(
         commands.clone(),
         id.clone(),
-        caller(),
+        acting.clone(),
+        acting,
         Initiation::owner(),
         false,
         "held-command".into(),

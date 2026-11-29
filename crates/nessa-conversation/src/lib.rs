@@ -1,6 +1,6 @@
-// The one clock: outside tests, time is read only through crate::timer::clock
-// (clippy.toml names the calls it replaces; CODING_STANDARDS.md says why).
-#![cfg_attr(not(test), warn(clippy::disallowed_methods))]
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 //! Product conversations bind authenticated owners to one SDK Agent.
 //! `application -> domain` enforces access; `infrastructure -> application` stores metadata.
 //! The SDK owns execution, queueing, permissions, and provider cleanup.
@@ -41,7 +41,6 @@ pub mod attachments;
 pub mod desktop_runtime;
 pub mod device_pairing;
 pub mod domain;
-pub mod env;
 pub mod infrastructure;
 pub mod limit_log;
 pub mod mcp_servers;

@@ -458,13 +458,13 @@ pub trait MonotonicClock: Send + Sync {
     /// Wait between bounded retries. Test clocks may advance or coordinate
     /// deterministically instead of sleeping the process thread.
     fn wait(&self, duration: Duration) {
-        std::thread::sleep(duration);
+        nessa_timer::clock::os::sleep(duration);
     }
 
     /// Wait without holding a thread, for an async caller. Test clocks may
     /// advance instead of sleeping.
     fn pause(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(tokio::time::sleep(duration))
+        Box::pin(nessa_timer::clock::sleep(duration))
     }
 }
 
@@ -473,7 +473,7 @@ pub struct SystemMonotonicClock;
 
 impl MonotonicClock for SystemMonotonicClock {
     fn now(&self) -> Instant {
-        Instant::now()
+        nessa_timer::clock::os::now()
     }
 }
 

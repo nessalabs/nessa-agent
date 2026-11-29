@@ -86,14 +86,6 @@ pub enum ConversationErrorCode {
     EnvironmentNotConfigured,
     #[serde(rename = "environment_unavailable")]
     EnvironmentUnavailable,
-    #[serde(rename = "environment_version_mismatch")]
-    EnvironmentVersionMismatch,
-    #[serde(rename = "environment_platform_unsupported")]
-    EnvironmentPlatformUnsupported,
-    #[serde(rename = "environment_install_failed")]
-    EnvironmentInstallFailed,
-    #[serde(rename = "linked_file_unreachable")]
-    LinkedFileUnreachable,
     #[serde(rename = "model_unavailable")]
     ModelUnavailable,
     #[serde(rename = "approval_mode_unavailable")]
@@ -106,6 +98,8 @@ pub enum ConversationErrorCode {
     ModelChangeNotApplied,
     #[serde(rename = "model_change_uncertain")]
     ModelChangeUncertain,
+    #[serde(rename = "agent_sign_in_required")]
+    AgentSignInRequired,
     #[serde(rename = "approval_request_conflict")]
     ApprovalRequestConflict,
     #[serde(rename = "turn_running")]
@@ -227,16 +221,13 @@ impl ConversationErrorCode {
             Self::SandboxUnavailable => "sandbox_unavailable",
             Self::EnvironmentNotConfigured => "environment_not_configured",
             Self::EnvironmentUnavailable => "environment_unavailable",
-            Self::EnvironmentVersionMismatch => "environment_version_mismatch",
-            Self::EnvironmentPlatformUnsupported => "environment_platform_unsupported",
-            Self::EnvironmentInstallFailed => "environment_install_failed",
-            Self::LinkedFileUnreachable => "linked_file_unreachable",
             Self::ModelUnavailable => "model_unavailable",
             Self::ApprovalModeUnavailable => "approval_mode_unavailable",
             Self::ApprovalModeNotApplied => "approval_mode_not_applied",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",
             Self::ModelChangeNotApplied => "model_change_not_applied",
             Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::AgentSignInRequired => "agent_sign_in_required",
             Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::TurnRunning => "turn_running",
             Self::ConversationsNotConfigured => "conversations_not_configured",

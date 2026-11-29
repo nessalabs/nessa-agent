@@ -45,9 +45,9 @@
 //! The export sources that read the conversation context, its admission
 //! lock, and the committed-fence capture stay in nessa-server's `backup`
 //! module, as do the tests that drive a whole gateway namespace.
-// The one clock rule nessa-server holds (clippy.toml), kept here since this
-// code moved out of it.
-#![cfg_attr(not(test), warn(clippy::disallowed_methods))]
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod application;
 pub mod domain;

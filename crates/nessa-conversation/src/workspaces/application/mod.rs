@@ -1,11 +1,17 @@
-//! Allocation ordering and ports. The accepted task owns receipts through caller loss.
-mod runtime_settings;
+//! Cloud accounts and Cloud Boxes: ports and the ordering of their effects.
+mod boat_sign_in;
+mod cloud_boxes;
 mod workspaces;
-pub use runtime_settings::{
-    RuntimeAudit, RuntimeAuditEvent, RuntimeCaller, RuntimeChange, RuntimePublication,
-    RuntimeSettings,
+pub use boat_sign_in::{
+    BoatAuthorization, BoatSignIn, BoatTokens, CallbackPage, CallbackQuery, GrantFailure,
+    PendingCallback, RenewedBoatSettings, SignInCallbacks, SignInFailure, SignInState,
+    RENEW_MARGIN_MS, SIGN_IN_DEADLINE,
+};
+pub use cloud_boxes::{
+    ActiveWorkChecker, BoxFuture, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxBackend,
+    CloudBoxProvider, CloudBoxStore, CloudBoxes, ProvisionedCloudBox,
 };
 pub use workspaces::{
-    Assignments, Provider, RecoveryAudit, RecoveryEvent, RestCause, ServedCopy, Settings,
-    WorkspaceReceipt, WorkspaceRuntime, WorkspaceStream, Workspaces,
+    Agent37Enrollment, ChoiceCause, CloudChoice, Provider, RecoveryAudit, RecoveryEvent, RestCause,
+    Settings, WorkspaceReceipt, WorkspaceRuntime, Workspaces,
 };

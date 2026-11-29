@@ -65,8 +65,8 @@ use crate::{
     },
     conversation::{
         application::{
-            AgentPlace, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-            ConversationError, ConversationFuture, ProviderSessionEraser,
+            AgentBrief, AgentPlace, ConversationAgent, ConversationAgentFuture,
+            ConversationAgentSource, ConversationError, ConversationFuture, ProviderSessionEraser,
         },
         domain::ProviderSessionErasure,
     },
@@ -110,6 +110,10 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentOpenCodeWarmUp,
+    /// Where OpenCode's execution audit is also told as turn spans.
+    pub(super) telemetry: nessa_telemetry::Telemetry,
+    /// The clock every agent binding measures on (`ProviderDependencies`).
+    pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
 }
 
 struct Observation {
@@ -138,6 +142,8 @@ impl CurrentAgentResolver {
                 native_hooks: input.native_hooks,
                 permission_rules: input.permission_memory.clone(),
                 review_notices: input.permission_memory,
+                telemetry: input.telemetry,
+                agent_clock: input.agent_clock,
             },
             warm_up: input.warm_up,
             warm_up_resolving: Arc::new(AtomicUsize::new(0)),
@@ -770,6 +776,30 @@ impl ConversationAgentSource for CurrentAgentResolver {
             self.placed(place)
                 .resolve_placed(agent, model.to_owned(), mode),
         )
+    }
+
+    /// With a job or a style, the agent is built for this conversation
+    /// alone, as a placed one is: nothing composed without them is reused.
+    fn resolve_briefed<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        brief: &'a AgentBrief,
+    ) -> ConversationAgentFuture<'a> {
+        if brief.style.is_none() && brief.job.is_none() {
+            return match &brief.place {
+                None => self.resolve_for(agent, model, mode),
+                Some(place) => self.resolve_in(agent, model, mode, place),
+            };
+        }
+        let mut briefed = match &brief.place {
+            None => self.clone(),
+            Some(place) => self.placed(place),
+        };
+        briefed.config.role_job.clone_from(&brief.job);
+        briefed.config.reply_style.clone_from(&brief.style);
+        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode))
     }
 }
 

@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+nessa-timer = { path = "../nessa-timer" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 serde = { version = "1", features = ["derive"] }

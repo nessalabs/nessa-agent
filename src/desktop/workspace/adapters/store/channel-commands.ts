@@ -12,7 +12,7 @@
  * await store.dispatch(createChannel())
  * ```
  */
-import { channelFailure, type ChannelPlacement } from "../../application/ports"
+import { channelFailure } from "../../application/ports"
 import { canCreate, type ChannelDraft, type ChannelStep } from "../../model/channel-draft"
 import { defaultModel } from "../../model/workspace-index"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
@@ -45,11 +45,11 @@ const openingOf = (state: {
  * no model to start on. Where the window has pickers, the person's home
  * folder is asked for once, so the paths they pick read from `~`.
  */
-export function openChannelCreation(): WorkspaceCommand {
+export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
   return (dispatch, getState, { newId, paths }) => {
     const model = defaultModel()
     if (!model) return
-    dispatch(channelCreationOpened({ opening: newId(), model }))
+    dispatch(channelCreationOpened({ opening: newId(), model, gatewayId }))
     if (!paths || getState().workspace.channelMaking.home !== null) return
     void paths.home().then(
       (home) => {
@@ -171,21 +171,20 @@ export function watchChannelDrops({
 }
 
 /**
- * Changes where a made channel's agents run, from its settings. The index
- * takes the answer at once (a moved main agent names a fresh main chat) and
- * is read again so every list agrees. Answers whether it was changed; a
- * refusal throws its `ChannelCreationError` for the settings to word.
+ * Turns a made channel's coordinator on or off, from its settings. The index
+ * takes the answer at once and is read again so every list agrees. Answers
+ * whether it was changed; a refusal throws its `ChannelCreationError`.
  */
-export function setChannelPlacement({
+export function setChannelCoordinator({
   channelId,
-  placement,
+  on,
 }: {
   channelId: string
-  placement: ChannelPlacement
+  on: boolean
 }): WorkspaceCommand<Promise<boolean>> {
   return async (dispatch, _getState, { channels, newId }) => {
-    if (!channels?.setPlacement) return false
-    const channel = await channels.setPlacement(channelId, placement, newId())
+    if (!channels?.setCoordinator) return false
+    const channel = await channels.setCoordinator(channelId, on, newId())
     dispatch(channelPlaced({ channel }))
     void dispatch(loadWorkspace())
     return true

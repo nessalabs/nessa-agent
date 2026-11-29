@@ -35,7 +35,6 @@ import {
   findComposerModel,
 } from "../../../ui/catalogue-model-picker"
 import { DesktopIcon } from "../../../ui/icons"
-import { BoatTokenForm, useBoatConnection } from "../../../settings/ui/boat-row"
 import type { ChannelCreation } from "../../application/workspace-state"
 import {
   addChannelResources,
@@ -74,15 +73,13 @@ import {
   type ChannelStep,
 } from "../../model/channel-draft"
 import type { ModelRef } from "../../model/workspace-index"
-import { channelPlaceWords } from "../channel-place-words"
-import { useComputers } from "../channel-settings/computers"
 import "./new-channel.css"
 
 /** The question each step asks. */
 const questions: Record<ChannelStep, string> = {
   name: "What should this channel be called?",
   folder: "Where should its agents work?",
-  placement: "Where should this channel run?",
+  coordinator: "Should this channel have a coordinator?",
   model: "Which model should new conversations start on?",
   notes: "Anything every agent here should know?",
   resources: "Any files or folders agents here should have on hand?",
@@ -92,7 +89,7 @@ const questions: Record<ChannelStep, string> = {
 const composerHints: Record<ChannelStep, string> = {
   name: "Name the channel",
   folder: "Pick above, then press ↩",
-  placement: "Choose above, then press ↩",
+  coordinator: "Choose above, then press ↩",
   model: "Pick above, then press ↩",
   notes: "Notes for agents here, or ↩ to skip",
   resources: "Add or drop files, or create",
@@ -132,6 +129,9 @@ function NewChannel({ flow }: { flow: ChannelCreation }) {
   const { draft, asking, creating, failure } = flow
   const landing = flow.landing.length > 0
   const ready = canCreate(draft) && !creating && !landing
+  // The chord is heard by a listener set up once: it reads this.
+  const readyNow = useRef(ready)
+  readyNow.current = ready
   // Watched the whole time the flow is open, so a drop's paths are heard
   // even after the question moves on; only the files question is lit.
   const dropping = useDrops(!creating) && asking === "resources"
@@ -151,7 +151,7 @@ function NewChannel({ flow }: { flow: ChannelCreation }) {
       } else if (isCreateChord(event)) {
         event.preventDefault()
         event.stopPropagation()
-        void dispatch(createChannel())
+        if (readyNow.current) void dispatch(createChannel())
       }
     }
     window.addEventListener("keydown", onKeyDown, true)
@@ -407,11 +407,10 @@ function Answer({ step, draft }: { step: ChannelStep; draft: ChannelDraft }) {
           Called <em>#{draft.name.trim()}</em>
         </span>
       )
-    case "placement":
+    case "coordinator":
       return (
         <span>
-          Main agent: <em>{channelPlaceWords(draft.coordinatorPlacement)}</em> · New
-          threads: <em>{channelPlaceWords(draft.threadPlacement)}</em>
+          Coordinator <em>{draft.coordinator ? "on" : "off"}</em>
         </span>
       )
     case "folder":
@@ -466,7 +465,7 @@ function Asked({
       <p className="new-channel-question">{questions[step]}</p>
       {/* A Create on its way holds the draft as sent: nothing here changes it. */}
       <fieldset className="new-channel-answers" disabled={flow.creating}>
-        {step === "placement" ? <PlacementAnswer flow={flow} /> : null}
+        {step === "coordinator" ? <CoordinatorAnswer flow={flow} /> : null}
         {step === "folder" ? <FolderAnswer flow={flow} /> : null}
         {step === "model" ? <ModelAnswer flow={flow} /> : null}
         {step === "resources" ? <ResourcesAnswer flow={flow} /> : null}
@@ -560,7 +559,6 @@ function ModelAnswer({ flow }: { flow: ChannelCreation }) {
         <CatalogueModelPicker
           value={flow.draft.model}
           onChange={(model) => dispatch(draftChannel({ change: { model } }))}
-          side="bottom"
           className="new-channel-model"
         />
         <Button
@@ -638,14 +636,12 @@ function ResourcesAnswer({ flow }: { flow: ChannelCreation }) {
   )
 }
 
-function PlacementAnswer({ flow }: { flow: ChannelCreation }) {
+function CoordinatorAnswer({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
   const onKeyDown = useReturnAnswers()
-  // Boat is offered only once it is connected: a channel placed there before
-  // would refuse every message. Connecting it is offered right here.
-  const boat = useBoatConnection()
-  const boatReady = boat.status?.state === "connected"
-  const computers = useComputers()
+  // Every agent runs on this gateway's own machine (ADR 1417): the one choice
+  // left here is whether a coordinator starts threads and keeps you up to
+  // date. It can be turned on or off later in the channel's settings.
   return (
     <div
       className="new-channel-placement"
@@ -653,54 +649,23 @@ function PlacementAnswer({ flow }: { flow: ChannelCreation }) {
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      {(
-        [
-          ["coordinatorPlacement", "Main agent"],
-          ["threadPlacement", "New threads"],
-        ] as const
-      ).map(([key, label]) => (
-        <label key={key}>
-          {label}
-          <select
-            aria-label={`${label} location`}
-            value={flow.draft[key]}
-            disabled={flow.creating}
-            onChange={(event) => {
-              const value = event.target.value
-              if (
-                value === "local" ||
-                value === "boat" ||
-                value === "pool" ||
-                computers.some((computer) => computer.environment === value)
-              )
-                dispatch(draftChannel({ change: { [key]: value } }))
-            }}
-          >
-            <option value="local">Local</option>
-            <option value="boat" disabled={!boatReady}>
-              {boatReady ? "Boat" : "Boat (not connected)"}
-            </option>
-            <option value="pool">Any computer</option>
-            {computers.map((computer) => (
-              <option key={computer.environment} value={computer.environment}>
-                {computer.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-      <p>
-        Boat runs Claude or Codex in a cloud workspace using your connected subscriptions.
-        Keep your Nessa gateway online; local folders need an approved connection. New
-        channels use your default Boat VM lifetime; change it in channel settings to
-        override.
-      </p>
-      {boatReady || boat.unread ? null : (
-        <div className="settings-boat" data-boat-connect>
-          <BoatTokenForm connection={boat} />
-          {boat.error && <p role="alert">{boat.error}</p>}
-        </div>
-      )}
+      <label>
+        Coordinator
+        <select
+          aria-label="Coordinator"
+          data-new-channel-coordinator=""
+          value={flow.draft.coordinator ? "on" : "off"}
+          disabled={flow.creating}
+          onChange={(event) =>
+            dispatch(
+              draftChannel({ change: { coordinator: event.target.value === "on" } }),
+            )
+          }
+        >
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
     </div>
   )
 }

@@ -19,7 +19,11 @@ use nessa_auth::application::{
     ports::{AccessError, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential},
 };
 use nessa_auth::domain::AudienceId;
-use nessa_device_pairing::infrastructure::{ProtectedConnection, ProtectedSessions};
+use nessa_device_pairing::infrastructure::{
+    NativeConnectionError, PendingRecordCarrier, ProtectedConnection, ProtectedSessions,
+    RecordCarrier,
+};
+use nessa_protocol::pairing::wire::RecordCarrierOpen;
 use nessa_protocol::product::generated::product_event;
 use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
@@ -30,6 +34,7 @@ use std::{
     sync::Arc,
     task::{Context, Poll},
 };
+use tokio::runtime::Handle;
 
 /// Verifies a device credential id against the key a live native connection
 /// proved. The registry implements it; the product asks it.
@@ -56,6 +61,8 @@ pub trait DeviceCredentials: Send + Sync {
 pub struct NativeSessions {
     state: ProductRouteState,
     proof: Arc<DeviceProof>,
+    #[cfg(feature = "test-support")]
+    record_page_pair: bool,
 }
 impl NativeSessions {
     /// Serve native product sessions with the composed product state and the
@@ -64,7 +71,18 @@ impl NativeSessions {
         Self {
             state,
             proof: Arc::new(DeviceProof(credentials)),
+            #[cfg(feature = "test-support")]
+            record_page_pair: false,
         }
+    }
+}
+#[cfg(feature = "test-support")]
+impl NativeSessions {
+    /// Let the private pair fixture spend two Page reads on one connection.
+    #[doc(hidden)]
+    pub fn with_record_page_pair_for_test(mut self) -> Self {
+        self.record_page_pair = true;
+        self
     }
 }
 impl ProtectedSessions for NativeSessions {
@@ -77,6 +95,26 @@ impl ProtectedSessions for NativeSessions {
         Box::pin(async move {
             serve_session(NativeSocket::new(connection), state, proof.as_ref()).await;
         })
+    }
+}
+
+impl RecordCarrier for NativeSessions {
+    fn serve(
+        &self,
+        runtime: &Handle,
+        selection: PendingRecordCarrier<'_>,
+        opening: RecordCarrierOpen,
+    ) -> Result<(), NativeConnectionError> {
+        let proof = selection.device_proof().clone();
+        let verifier = ProvedKey {
+            credentials: self.proof.0.as_ref(),
+            proof: &proof,
+        };
+        #[cfg(feature = "test-support")]
+        let pair = self.record_page_pair;
+        #[cfg(not(feature = "test-support"))]
+        let pair = false;
+        super::record_read::probe::serve(runtime, &self.state, &verifier, selection, opening, pair)
     }
 }
 

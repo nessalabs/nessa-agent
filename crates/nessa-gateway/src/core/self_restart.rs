@@ -21,6 +21,9 @@
 //! itself. An exec that fails ends the run as a serve failure: non-zero, so
 //! a managed gateway is started again by launchd and a standalone one says
 //! why it ended.
+// Not yet behind a process port: on the burn-down list in
+// scripts/workspace-lints.test.mjs, which only shrinks.
+#![allow(clippy::disallowed_types)]
 use std::{
     future::Future,
     sync::{Arc, Mutex},

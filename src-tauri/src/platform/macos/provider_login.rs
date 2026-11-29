@@ -1,3 +1,6 @@
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use std::{process::Child, time::Duration};
 
 use crate::provider_authentication::{LoginFailure, Provider, ProviderLogin};
@@ -12,16 +15,7 @@ impl ProviderLogin for MacosProviderLogin {
     fn open(&self, provider: Provider) -> Result<(), LoginFailure> {
         open(provider)
     }
-    fn mints_claude_sign_in(&self) -> bool {
-        true
-    }
-    fn mint_claude_sign_in(&self) -> Result<String, LoginFailure> {
-        super::claude_sign_in::mint(MINT_TIMEOUT)
-    }
 }
-
-/// Long enough to sign in, with a second factor, in a browser opened cold.
-const MINT_TIMEOUT: Duration = Duration::from_secs(600);
 
 fn script(provider: Provider) -> &'static str {
     // Only this closed provider enum chooses terminal syntax, never external text.
@@ -54,9 +48,7 @@ fn open(provider: Provider) -> Result<(), LoginFailure> {
 }
 
 fn wait_for_login(child: &mut Child, timeout: Duration) -> Result<(), LoginFailure> {
-    use std::{thread, time::Instant};
-
-    let deadline = Instant::now() + timeout;
+    let deadline = nessa_timer::clock::os::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -66,7 +58,9 @@ fn wait_for_login(child: &mut Child, timeout: Duration) -> Result<(), LoginFailu
                     Err(LoginFailure::LaunchFailed)
                 }
             }
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            Ok(None) if nessa_timer::clock::os::now() < deadline => {
+                nessa_timer::clock::os::sleep(Duration::from_millis(20))
+            }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();

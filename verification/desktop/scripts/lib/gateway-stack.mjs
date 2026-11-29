@@ -92,7 +92,7 @@ const recorder = join(repoRoot, "scripts/mcp-test-server/acp-recorder.mjs")
  */
 export function scriptedLaunch(
   agent,
-  { tool, scenario, evidence, nativeContext, model = MODELS[agent] } = {},
+  { tool, scenario, evidence, nativeContext, refusals, model = MODELS[agent] } = {},
 ) {
   if (!scenario && !tool) throw new Error("a scripted launch names a tool or a scenario")
   const script = join(repoRoot, "scripts/mcp-test-server/scripted-agent.mjs")
@@ -112,6 +112,9 @@ export function scriptedLaunch(
       realpathSync(nativeContext.workspace),
     )
   }
+  // What the check asks the agent to refuse while the run goes on
+  // (`scripted-agent.mjs` `--refusals`).
+  if (refusals) semanticArgs.push("--refusals", refusals)
   let stagedRuntime = [script]
   let mcp = { command: process.execPath, args: [serverScript] }
   if (evidence) {
@@ -166,9 +169,11 @@ export async function startGatewayStack(
     scenario,
     evidence,
     nativeContext,
+    refusals,
     limits,
     native,
     webhooks,
+    telemetry,
     environment,
     servers = [],
     beforeListen,
@@ -187,6 +192,7 @@ export async function startGatewayStack(
           scenario,
           evidence,
           nativeContext,
+          refusals,
           model,
         })
       : null
@@ -199,6 +205,7 @@ export async function startGatewayStack(
         tool: scripted,
         scenario,
         nativeContext,
+        refusals,
       })
       return [
         other,
@@ -237,6 +244,7 @@ export async function startGatewayStack(
     limits,
     native,
     webhooks,
+    telemetry,
     environment,
     runtimes,
     evidence,
@@ -338,6 +346,25 @@ export async function connectClient(gateway, instance, as = "owner") {
           ? panelCredential(gateway)
           : readFileSync(gateway.token, "utf8").trim(),
     },
+  })
+}
+
+/**
+ * Connects to `gateway` as an installed app, with the `credential` the owner
+ * issued it (`apps.issueCredential`), the way an app's own code would.
+ */
+export async function connectApp(gateway, instance, credential) {
+  const { register } = await import("tsx/esm/api")
+  register()
+  const { NessaClient } = await import("@nessa/client")
+  return NessaClient.connect({
+    stage: "ci",
+    url: gateway.url.replace(/^http/, "ws"),
+    role: "surface",
+    surface: { kind: "panel", instance: `${instance}-app` },
+    client: { id: `${instance}-app`, version: "0.1.0", platform: "node" },
+    profile: "product",
+    auth: { credential },
   })
 }
 
