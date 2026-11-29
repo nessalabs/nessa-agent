@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 import { RELEASE_TARGETS, releaseBundles } from "./release-assets.mjs"
+import { checkLinuxBuildPrerequisites } from "./workflow-prerequisites.mjs"
 
 test("local-auth integration harness is locked to its declared tools", () => {
   const manifest = JSON.parse(
@@ -242,27 +243,247 @@ test("native Linux verification matches the release distribution and retains smo
   }
 })
 
+function assertLinuxBuildPrerequisites(workflow, name) {
+  const normalized = workflow.replaceAll("\r\n", "\n")
+  const jobs = workflowJobs(normalized)
+  assert.ok(jobs.length > 0, `${name} has an unsupported jobs mapping`)
+  checkLinuxBuildPrerequisites(jobs, name)
+}
+
 test("every Linux build installs the one list of host build dependencies", () => {
-  const install = "bash scripts/desktop/install-linux-build-deps.sh"
   for (const name of readdirSync(".github/workflows").filter((file) =>
     /\.ya?ml$/.test(file),
   )) {
+    const workflow = readFileSync(`.github/workflows/${name}`, "utf8")
     // Continuation lines joined, so a package list below `apt-get install \`
     // is on the same line as the command that installs it.
-    const workflow = readFileSync(`.github/workflows/${name}`, "utf8").replace(
-      /\\\r?\n\s*/g,
-      " ",
-    )
     // A development package installed by hand is a second list of what the
     // host builds against.
     assert.doesNotMatch(
-      workflow,
+      workflow.replace(/\\\r?\n\s*/g, " "),
       /apt-get install[^\n]*-dev\b/,
       `${name} installs its own list`,
     )
-    if (/pnpm app:build|check-desktop\.mjs|desktop:smoke/.test(workflow))
-      assert.ok(workflow.includes(install), `${name} builds the host without the list`)
+    for (const newline of ["\n", "\r\n"])
+      assertLinuxBuildPrerequisites(workflow.replace(/\r?\n/g, newline), name)
   }
+})
+
+test("the host dependency gate exempts known non-Linux runners and guarded steps", () => {
+  const guard = "runner.os != 'Linux'"
+  const expression = `\${{ ${guard} }}`
+  const mac = `jobs:
+  package:
+    runs-on: "macos-15" # Hosted runner.
+    steps:
+      - run: pnpm app:build
+`
+  const mixed = `jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: \${{ matrix.os }}
+    steps:
+      - run: echo setup
+      -
+        run: node scripts/check-desktop.mjs
+        if: ${expression}
+`
+  for (const fixture of [
+    mac,
+    mac.replace('"macos-15"', "windows-11-arm"),
+    mixed,
+    mixed.replace("      -\n", "      - # The guard belongs to this step.\n"),
+    mixed.replace(expression, `"${expression}" # Elsewhere`),
+    mixed.replace(expression, `'${guard.replaceAll("'", "''")}' # Elsewhere`),
+    mixed.replace(expression, `${guard} # Elsewhere`),
+  ])
+    for (const newline of ["\n", "\r\n"])
+      assertLinuxBuildPrerequisites(fixture.replaceAll("\n", newline), "fixture.yml")
+})
+
+test("Linux-capable builds need their own earlier dependency step", () => {
+  const mixed = `    strategy:
+      matrix:
+        include:
+          - runner: macos-latest
+          - runner: ubuntu-latest
+    runs-on: \${{ matrix.runner }}`
+  const installer = "run: bash scripts/desktop/install-linux-build-deps.sh"
+  const build = "run: pnpm app:build"
+  const workflow = (runner, steps, sibling = "") => `jobs:
+  package:
+${runner}
+    steps:
+${steps.map((step) => `      - ${step}`).join("\n")}
+${sibling}`
+  const linux = "    runs-on: ubuntu-latest"
+  for (const [scenario, fixture] of [
+    ["Linux", workflow(linux, [build])],
+    ["explicit pnpm run", workflow(linux, ["run: pnpm run app:build"])],
+    ["quoted script argument", workflow(linux, ["run: pnpm run 'app:build'"])],
+    ["redirected build", workflow(linux, ["run: pnpm app:build>/tmp/build.log"])],
+    ["subshell build", workflow(linux, ["run: (pnpm app:build)"])],
+    ["relative native check", workflow(linux, ["run: node ./scripts/check-desktop.mjs"])],
+    [
+      "real build following heredoc",
+      workflow(linux, [
+        "run: |\n          cat <<EOF\n          data\n          EOF\n          pnpm app:build",
+      ]),
+    ],
+    [
+      "wrapped native check",
+      workflow(linux, ["run: xvfb-run --auto-servernum node scripts/check-desktop.mjs"]),
+    ],
+    [
+      "continued shell indentation",
+      workflow(linux, ["run: |\n          pnpm\\\n            app:build"]),
+    ],
+    [
+      "folded Linux build",
+      workflow(linux, ["run: >\n          pnpm\n          app:build"]),
+    ],
+    [
+      "multiline Linux build",
+      workflow(linux, ["run: |\n          pnpm \\\n            app:build"]),
+    ],
+    [
+      "quoted Linux build with a continued word",
+      workflow(linux, ['run: "pnpm app:\\\n          build"']),
+    ],
+    ["mixed", workflow(mixed, [build])],
+    ["unresolved runner", workflow("    runs-on: \${{ inputs.runner }}", [build])],
+    ["ambiguous labels", workflow("    runs-on: [self-hosted, macos-latest]", [build])],
+    ["unknown macOS-like label", workflow("    runs-on: macos-9999", [build])],
+    ["unknown Windows-like label", workflow("    runs-on: windows-9999", [build])],
+    ["missing runner", workflow("", [build])],
+    ["late installer", workflow(linux, [build, installer])],
+    [
+      "commented installer",
+      workflow(linux, [`run: echo setup\n        # ${installer}`, build]),
+    ],
+    [
+      "installer excludes Linux",
+      workflow(mixed, [`${installer}\n        if: runner.os != 'Linux'`, build]),
+    ],
+    [
+      "skipped installer with a spaced key",
+      workflow(linux, [`${installer}\n        if : \${{ false }}`, build]),
+    ],
+    [
+      "continued installer condition excludes Linux",
+      workflow(mixed, [
+        `${installer}\n        if: runner.os == 'Linux'\n          && false`,
+        build,
+      ]),
+    ],
+    [
+      "continued build condition includes Linux",
+      workflow(mixed, [`${build}\n        if: runner.os != 'Linux'\n          || true`]),
+    ],
+    [
+      "continued macOS-looking runner is unresolved",
+      workflow("    runs-on: macos-latest\n      custom-runner", [build]),
+    ],
+    [
+      "guard on another step",
+      workflow(mixed, ["run: echo ok\n        if: runner.os != 'Linux'", build]),
+    ],
+    [
+      "guard on another step with a bare dash between them",
+      workflow(mixed, [
+        "run: echo ok\n        if: runner.os != 'Linux'",
+        `\n        ${build}`,
+      ]).replace("- \n", "-\n"),
+    ],
+    [
+      "installer in another job",
+      workflow(
+        linux,
+        [build],
+        `  "_Setup": # A sibling's dependencies are not inherited.
+    runs-on: ubuntu-latest
+    steps:
+      - ${installer}`,
+      ),
+    ],
+  ])
+    assert.throws(
+      () => assertLinuxBuildPrerequisites(fixture, "fixture.yml"),
+      { message: "fixture.yml:package builds the host without the list" },
+      scenario,
+    )
+
+  assertLinuxBuildPrerequisites(workflow(linux, [installer, build]), "fixture.yml")
+  assertLinuxBuildPrerequisites(
+    "name: Compare desktop:smoke outputs\n" +
+      workflow(linux, ['run: echo "pnpm app:build; pnpm desktop:smoke"']),
+    "fixture.yml",
+  )
+  assertLinuxBuildPrerequisites(
+    workflow(linux, [installer.replace("run: ", "run: >-\n          "), build]),
+    "fixture.yml",
+  )
+  assertLinuxBuildPrerequisites(
+    workflow(linux, [
+      installer.replace("run: bash ", "run: |\n          bash \\\n            "),
+      build,
+    ]),
+    "fixture.yml",
+  )
+  assertLinuxBuildPrerequisites(
+    workflow(linux, [
+      "run: |\n          cat <<'EOF'\n          pnpm app:build\n          EOF",
+    ]),
+    "fixture.yml",
+  )
+  assert.throws(
+    () =>
+      assertLinuxBuildPrerequisites(
+        workflow(linux, [`${installer}\n        ? if\n        : \${{ false }}`, build]),
+        "fixture.yml",
+      ),
+    /unsupported or duplicate field/,
+  )
+  assert.throws(
+    () =>
+      assertLinuxBuildPrerequisites(
+        workflow(linux, [build]).replace(
+          /steps:[\s\S]*/,
+          "steps: [{ run: pnpm app:build }]",
+        ),
+        "fixture.yml",
+      ),
+    /unsupported steps list/,
+  )
+  assertLinuxBuildPrerequisites(
+    workflow(linux, [
+      "name: Prepare pnpm app:build artifacts\n        run: mkdir -p dist",
+      `${installer} # Use the shared list.`,
+      build,
+    ]),
+    "fixture.yml",
+  )
+  assertLinuxBuildPrerequisites(
+    workflow(mixed, [`${installer}\n        if: runner.os == 'Linux'`, build]),
+    "fixture.yml",
+  )
+  assert.throws(
+    () =>
+      assertLinuxBuildPrerequisites(
+        workflow(
+          "    runs-on: macos-latest",
+          ["run: echo ok"],
+          `  _Build: &build_job
+    runs-on: ubuntu-latest
+    steps:
+      - ${build}`,
+        ),
+        "fixture.yml",
+      ),
+    { message: "fixture.yml:package has an unsupported job boundary" },
+  )
 })
 
 /**
@@ -275,16 +496,20 @@ test("every Linux build installs the one list of host build dependencies", () =>
  * `_hidden` into the previous job, and a missing timeout on them passes.
  */
 function workflowJobs(workflow) {
-  const jobsAt = workflow.search(/\njobs:\r?\n/)
-  if (jobsAt === -1) return []
+  const jobsAt = /^jobs:[ \t]*(?:#[^\r\n]*)?\r?\n/m.exec(workflow)
+  if (!jobsAt) return []
   // `on:` uses the same two-space keys (`push:`, `pull_request:`). Jobs are
   // only what follows `jobs:`.
-  const jobs = workflow.slice(jobsAt)
-  const headers = [...jobs.matchAll(/\n  ([A-Za-z_][A-Za-z0-9_-]*):\r?\n/g)]
+  const jobs = workflow.slice(jobsAt.index + jobsAt[0].length).split(/^(?=[^\s#])/m)[0]
+  const headers = [
+    ...jobs.matchAll(
+      /^ {2}(["']?)([A-Za-z_][A-Za-z0-9_-]*)\1:[ \t]*(?:#[^\r\n]*)?\r?$/gm,
+    ),
+  ]
   return headers.map((header, index) => {
-    const start = header.index + 1
-    const end = index + 1 < headers.length ? headers[index + 1].index + 1 : jobs.length
-    return [header[1], jobs.slice(start, end)]
+    const start = header.index
+    const end = headers[index + 1]?.index ?? jobs.length
+    return [header[2], jobs.slice(start, end)]
   })
 }
 
