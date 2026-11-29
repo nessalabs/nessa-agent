@@ -1,0 +1,116 @@
+name: Scratch macOS 109 startup observation
+
+on:
+  push:
+    branches: [ci/scratch/nessa-109-hosted]
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    runs-on: macos-26
+    timeout-minutes: 95
+    env:
+      PRODUCT_SOURCE: 440bfa355ddd6aaf7c6c18f427e9296169914fb9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require a fresh hosted arm64 Aqua session
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 ]]
+          uid="$(id -u)"
+          [[ "$uid" != 0 && "$uid" == "$(stat -f '%u' /dev/console)" ]]
+          launchctl print "gui/$uid" >/dev/null
+          for path in "$HOME/.nessa" "/Applications/Nessa.app" "$HOME/Library/LaunchAgents/so.nessa.gateway.ci.plist" "$HOME/Library/Application Support/Nessa/gateway-runtimes/so.nessa.gateway.ci"; do
+            if [[ -e "$path" || -L "$path" ]]; then
+              echo "::error::Fresh Nessa state preflight refused"
+              exit 1
+            fi
+          done
+          if launchctl print "gui/$uid/so.nessa.gateway.ci" >/dev/null 2>&1; then
+            echo "::error::CI LaunchAgent is already present"
+            exit 1
+          fi
+          sw_vers
+          printf 'architecture=arm64 aqua_console_owned=true image=%s\n' "${ImageVersion:-unknown}"
+          cp scripts/desktop/nessa-109-collect.py "$RUNNER_TEMP/nessa-109-collect.py"
+          swiftc scripts/desktop/nessa-109-aqua.swift -o "$RUNNER_TEMP/nessa-109-aqua"
+          "$RUNNER_TEMP/nessa-109-aqua" probe
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          persist-credentials: false
+      - name: Prove exact clean measurement source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PRODUCT_SOURCE" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          printf 'product_source=%s stage=ci trace_patch=false\n' "$PRODUCT_SOURCE"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: ./.github/actions/pnpm-install
+        with:
+          save: "false"
+      - name: Build only the exact local ad-hoc app
+        timeout-minutes: 85
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+          CARGO_TARGET_DIR: ${{ runner.temp }}/nessa-109-target
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD --
+          rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY NESSA_RUNTIME_SIGNING_IDENTITY; do
+            if [[ -n "${!name:-}" ]]; then
+              echo "::error::Signing or notarization input unexpectedly present"
+              exit 1
+            fi
+          done
+          echo "Starting uninstrumented arm64 release-profile app-only build"
+          build_log="$RUNNER_TEMP/nessa-109-private-build.log"
+          (umask 077; : >"$build_log")
+          if pnpm app:build --stage ci --bundles app \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}' >"$build_log" 2>&1; then
+            echo "bundle_build_and_verifier=passed"
+          else
+            status="$?"
+            python3 - "$build_log" <<'PY'
+          import pathlib, re, sys
+          data = pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          for label, pattern in {
+              "disk_full": r"No space left on device",
+              "process_killed": r"signal: 9|SIGKILL",
+              "dependency_download": r"failed to download|Could not resolve host",
+              "codesign": r"failed to sign|code object is not signed|errSecInternalComponent",
+              "rust_compile": r"could not compile",
+              "bundle_verify": r"bundle is absent|fingerprint mismatch",
+          }.items():
+              if re.search(pattern, data, re.I):
+                  print(f"build_failure_category={label}")
+          for code in sorted(set(re.findall(r"\berror\[(E\d{4})\]", data)))[:10]:
+              print(f"rust_error_code={code}")
+          PY
+            echo "::error::App-only bundle build failed (exit $status); no raw log published"
+            exit "$status"
+          fi
+      - name: Measure Nessa window, gateway Ready, and onboarding
+        timeout-minutes: 3
+        env:
+          NESSA_109_ALLOW: "1"
+          CARGO_TARGET_DIR: ${{ runner.temp }}/nessa-109-target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/nessa-109-collect.py" \
+            "$CARGO_TARGET_DIR/release/bundle/macos/Nessa.app" \
+            --observe-agents --aqua "$RUNNER_TEMP/nessa-109-aqua"
