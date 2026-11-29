@@ -348,9 +348,13 @@ impl NoteRecord {
     }
 
     /// Whether this note answers `principal`'s request `request`: one note
-    /// per principal and request in a conversation.
+    /// per principal and request in a conversation. A note the host marked
+    /// answers no request: its mark names it, so a client's request can
+    /// never meet it, whatever id the client chose.
     pub fn answers(&self, principal: &str, request: &str) -> bool {
-        self.actor.principal_id() == principal && self.actor.request_id() == request
+        self.mark.is_none()
+            && self.actor.principal_id() == principal
+            && self.actor.request_id() == request
     }
 
     /// Whether `request` is this note sent again: the same text and
@@ -422,8 +426,7 @@ pub(super) fn admit(
         if let Some(recorded) = snapshot.note_marked(mark) {
             return Ok(NoteAdmission::Recorded(recorded.clone()));
         }
-    }
-    if let Some(recorded) = snapshot
+    } else if let Some(recorded) = snapshot
         .notes
         .iter()
         .find(|note| note.answers(request.actor.principal_id(), request.actor.request_id()))
@@ -648,7 +651,8 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
             return Err(corrupt("a retirement gives a reason the note cannot have"));
         }
         if !ids.insert(note.id.as_str())
-            || !requests.insert((note.actor.principal_id(), note.actor.request_id()))
+            || (note.mark.is_none()
+                && !requests.insert((note.actor.principal_id(), note.actor.request_id())))
             || note.mark.as_ref().is_some_and(|mark| !marks.insert(mark))
         {
             return Err(corrupt("two notes share an id or a request"));

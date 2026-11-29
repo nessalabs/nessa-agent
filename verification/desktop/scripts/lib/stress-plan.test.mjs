@@ -270,6 +270,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         usageLimits: "0",
         signIns: "0",
         issues: "0",
+        issueDeliveries: "0",
       },
       {},
     ),
@@ -319,7 +320,9 @@ test("issue comment delivery runs once by default and does not reshuffle a seed"
     [3],
   )
   assert.deepEqual(
-    deliveries({ issueDeliveries: "2", issueComments: "24" }).map((step) => step.comments),
+    deliveries({ issueDeliveries: "2", issueComments: "24" }).map(
+      (step) => step.comments,
+    ),
     [24, 24],
   )
   assert.equal(deliveries({ issueDeliveries: "0" }).length, 0)

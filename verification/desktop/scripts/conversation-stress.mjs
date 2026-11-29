@@ -10645,7 +10645,11 @@ const steps = {
       const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
       failures.push(
         `the comments did not settle in one lead: ${JSON.stringify({
-          old: inOld.map((note) => [markerOf(note), note.deliveryState, note.retiredReason]),
+          old: inOld.map((note) => [
+            markerOf(note),
+            note.deliveryState,
+            note.retiredReason,
+          ]),
           next: inNext.map((note) => [markerOf(note), note.deliveryState]),
         })}`,
       )
@@ -10719,11 +10723,15 @@ const steps = {
       60_000,
     )
     if (!waitingNote) {
-      failures.push("the comment before the crash never reached the lead after the restart")
+      failures.push(
+        "the comment before the crash never reached the lead after the restart",
+      )
       return
     }
     const afterCrash = prompt(run, STRESS.issueNotes, step, " crash")
-    await run.client.conversation.submit(run.client.conversation.prepare(next, afterCrash))
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(next, afterCrash),
+    )
     const { view: crashView } = await settled(
       run,
       next,
@@ -10745,7 +10753,12 @@ const steps = {
       )
 
     // A question on the issue is a Decision the issue points at.
-    const asking = prompt(run, STRESS.issueAsk, step, ` args:${JSON.stringify({ issueId })} :args`)
+    const asking = prompt(
+      run,
+      STRESS.issueAsk,
+      step,
+      ` args:${JSON.stringify({ issueId })} :args`,
+    )
     await run.client.conversation.submit(run.client.conversation.prepare(next, asking))
     const { view: askView, turn: askTurn } = await settled(
       run,
@@ -10780,7 +10793,10 @@ const steps = {
     run.deleted.add(next)
     await run.client.conversation.delete(next)
     const freed = `ic-${tag}-freed`
-    await issueCall(run, "issue.comment", { issue: issueId, body: `${freed} after delete` })
+    await issueCall(run, "issue.comment", {
+      issue: issueId,
+      body: `${freed} after delete`,
+    })
     const ended = await waitFor(async () => {
       const read = await issueCall(run, "issue.read", { issue: issueId })
       return !read.issue.lead && read.issue.status === "todo"

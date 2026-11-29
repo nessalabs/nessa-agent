@@ -1127,8 +1127,14 @@ export function stressScenario({
               issueId: "${prompt.arguments.issueId}",
               question: "Ship the Safari fix first?",
               choices: [
-                { label: "Safari first", consequence: "The Safari export is fixed first." },
-                { label: "Firefox first", consequence: "The Firefox upload is fixed first." },
+                {
+                  label: "Safari first",
+                  consequence: "The Safari export is fixed first.",
+                },
+                {
+                  label: "Firefox first",
+                  consequence: "The Firefox upload is fixed first.",
+                },
               ],
               recommended: 0,
               reason: "Most reports come from Safari.",
