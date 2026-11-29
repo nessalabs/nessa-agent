@@ -20,6 +20,8 @@ use nessa_issues::domain::{
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
 use serde::de::DeserializeOwned;
 
 /// Why a request was not carried out, before it is told as a code.
@@ -308,19 +310,60 @@ impl Call<'_> {
             return Err(Refused::Invalid);
         }
         let params: wire::IssueCommentParams = self.params()?;
+        let issue = issue_ref(&params.issue)?;
+        let body = CommentBody::new(&params.body).map_err(|_| Refused::Invalid)?;
         let entry = self
             .service
             .comment(
                 self.owner.clone(),
                 self.author.clone(),
-                issue_ref(&params.issue)?,
-                CommentBody::new(&params.body).map_err(|_| Refused::Invalid)?,
+                issue.clone(),
+                body.clone(),
                 params.intent.map(intent).unwrap_or_default(),
             )
             .await?;
+        self.tell_lead(issue, &body).await;
         json(&wire::IssueCommentResult {
             entry: wire_entry(&entry),
         })
+    }
+
+    /// Hand the person's comment to the issue's lead thread with its next
+    /// turn, as a note: it starts no turn of its own. The timeline already
+    /// holds the comment, so a note that cannot be left is only logged.
+    async fn tell_lead(&self, issue: IssueRef, body: &CommentBody) {
+        let Some(conversations) = self.state.conversation.service.as_ref() else {
+            return;
+        };
+        let Ok(read) = self.service.read(self.owner.clone(), issue).await else {
+            return;
+        };
+        let Some(lead) = read.issue.lead.as_ref() else {
+            return;
+        };
+        let Ok(conversation) = super::conversation::conversation_id(lead.thread.as_str()) else {
+            return;
+        };
+        let text = format!(
+            "Your person commented on issue #{} \"{}\" ({}):\n\n{}",
+            read.issue.number.get(),
+            read.issue.title.as_str(),
+            read.issue.id.as_str(),
+            body.as_str()
+        );
+        let caller = super::conversation::caller(self.session, self.frame.id.clone());
+        if let Err(error) = conversations
+            .leave_note(
+                conversation,
+                caller,
+                Initiator::Owner,
+                text,
+                NoteDelivery::NextTurn,
+            )
+            .await
+        {
+            tracing::warn!(?error, "an issue comment did not reach its lead thread");
+        }
     }
 
     async fn link_external(&self) -> Answer {
@@ -482,7 +525,7 @@ fn wire_assignment(assignment: &Assignment) -> wire::IssueAssignment {
     }
 }
 
-pub(crate) fn wire_issue(issue: &Issue) -> wire::Issue {
+pub fn wire_issue(issue: &Issue) -> wire::Issue {
     wire::Issue {
         issue_id: issue.id.as_str().to_owned(),
         number: u64::from(issue.number.get()),
@@ -572,7 +615,7 @@ fn wire_event(event: &IssueEvent) -> wire::IssueEvent {
     out
 }
 
-pub(crate) fn wire_entry(entry: &Entry) -> wire::IssueEntry {
+pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
     let mut out = wire::IssueEntry {
         entry_id: entry.id.as_str().to_owned(),
         at: millis(entry.at),

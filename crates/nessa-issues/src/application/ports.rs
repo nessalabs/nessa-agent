@@ -100,6 +100,8 @@ pub enum ThreadAction {
     Post,
     /// Move the issue's status.
     Move,
+    /// Open a sub-issue under it, for its owner to hand out.
+    Split,
 }
 
 /// The facts Cedar decides a thread's write from.

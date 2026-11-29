@@ -364,3 +364,81 @@ async fn a_comment_by_the_person_is_appended() {
     // A comment does not move the version: threads writing from it stay current.
     assert_eq!(read.issue.version, 0);
 }
+
+#[tokio::test]
+async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
+    let (_directory, service) = service();
+    let parent = service
+        .create(owner(), person(), create(Some("lead")))
+        .await
+        .unwrap();
+    service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(parent.id.clone()),
+            parent.version,
+            PersonChange::AddHelper(thread("helper")),
+        )
+        .await
+        .unwrap();
+    let split = |by: &str| {
+        service.thread_split(
+            thread(by),
+            IssueRef::Id(parent.id.clone()),
+            Title::new("Safari only").unwrap(),
+            Description::default(),
+            Priority::Low,
+        )
+    };
+    assert!(matches!(
+        split("helper").await,
+        Err(IssueError::NotPermitted { .. })
+    ));
+    assert!(matches!(split("stranger").await, Err(IssueError::NotFound)));
+    let child = split("lead").await.unwrap();
+    assert_eq!(child.parent, Some(parent.id.clone()));
+    assert_eq!(child.project, parent.project);
+    assert_eq!(child.status, Status::Todo);
+    assert!(child.lead.is_none());
+    assert_eq!(child.created_by, Actor::Thread(thread("lead")));
+    // The owner sees it among their own issues.
+    let read = service.read(owner(), IssueRef::Id(child.id)).await.unwrap();
+    assert_eq!(read.issue.title.as_str(), "Safari only");
+}
+
+#[tokio::test]
+async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
+    let (_directory, service) = service();
+    let issue = service
+        .create(owner(), person(), create(Some("lead")))
+        .await
+        .unwrap();
+    for n in 0..3 {
+        service
+            .thread_post(
+                thread("lead"),
+                IssueRef::Id(issue.id.clone()),
+                body(&format!("update {n}")),
+                Intent::Update,
+                None,
+            )
+            .await
+            .unwrap();
+    }
+    let read = service
+        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), 2)
+        .await
+        .unwrap();
+    assert_eq!(read.entries.len(), 2);
+    assert!(matches!(
+        &read.entries[1].kind,
+        EntryKind::Comment { body, .. } if body.as_str() == "update 2"
+    ));
+    assert!(matches!(
+        service
+            .thread_read(thread("stranger"), IssueRef::Id(issue.id), 2)
+            .await,
+        Err(IssueError::NotFound)
+    ));
+}

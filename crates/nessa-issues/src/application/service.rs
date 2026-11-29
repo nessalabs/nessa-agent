@@ -354,6 +354,56 @@ impl IssuesService {
         Ok(entry)
     }
 
+    /// An issue a thread is on, with its newest `limit` entries.
+    pub async fn thread_read(
+        &self,
+        thread: ThreadId,
+        issue: IssueRef,
+        limit: usize,
+    ) -> Result<IssueRead, IssueError> {
+        let (owner, issue) = self.thread_issue(&thread, &issue).await?;
+        let mut entries = self
+            .store
+            .entries(owner, issue.id.clone(), None, MAX_ENTRIES)
+            .await?;
+        let skip = entries.len().saturating_sub(limit);
+        entries.drain(..skip);
+        Ok(IssueRead { issue, entries })
+    }
+
+    /// The lead opens a sub-issue under an issue it leads. It opens in Todo
+    /// with nobody on it, in the parent's project, for the owner to hand out.
+    pub async fn thread_split(
+        &self,
+        thread: ThreadId,
+        parent: IssueRef,
+        title: Title,
+        description: Description,
+        priority: Priority,
+    ) -> Result<Issue, IssueError> {
+        let (owner, parent) = self.thread_issue(&thread, &parent).await?;
+        self.permitted(ThreadFacts {
+            action: ThreadAction::Split,
+            role: parent.role_of(&thread),
+            closed: parent.status.is_closed(),
+        })?;
+        self.create(
+            owner,
+            Actor::Thread(thread),
+            CreateIssue {
+                project: parent.project.clone(),
+                title,
+                description,
+                priority,
+                labels: Labels::default(),
+                parent: Some(IssueRef::Id(parent.id)),
+                external: Vec::new(),
+                lead: None,
+            },
+        )
+        .await
+    }
+
     /// A thread moves an issue's status, based on the version it read.
     pub async fn thread_move(
         &self,

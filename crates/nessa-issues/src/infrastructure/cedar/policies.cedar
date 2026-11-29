@@ -12,3 +12,9 @@ when { context.onIssue && !context.closed };
 @id("issue.thread.move")
 permit(principal, action == Action::"move", resource)
 when { context.role == "lead" && !context.closed };
+
+// Only the lead splits an open issue into sub-issues. A sub-issue opens with
+// nobody on it: who works it is the person's choice.
+@id("issue.thread.split")
+permit(principal, action == Action::"split", resource)
+when { context.role == "lead" && !context.closed };

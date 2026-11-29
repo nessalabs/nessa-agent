@@ -1,6 +1,6 @@
 entity Thread;
 entity Issue;
-action "post", "move" appliesTo {
+action "post", "move", "split" appliesTo {
     principal: Thread,
     resource: Issue,
     context: {

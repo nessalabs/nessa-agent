@@ -51,6 +51,7 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
         let action = match facts.action {
             ThreadAction::Post => "Action::\"post\"",
             ThreadAction::Move => "Action::\"move\"",
+            ThreadAction::Split => "Action::\"split\"",
         };
         let context = json!({
             "onIssue": facts.role.is_some(),
@@ -129,6 +130,21 @@ mod tests {
             ThreadAction::Move,
             Some(Role::Helper),
             false
+        )));
+        assert!(permitted(&decide(
+            ThreadAction::Split,
+            Some(Role::Lead),
+            false
+        )));
+        assert!(!permitted(&decide(
+            ThreadAction::Split,
+            Some(Role::Helper),
+            false
+        )));
+        assert!(!permitted(&decide(
+            ThreadAction::Split,
+            Some(Role::Lead),
+            true
         )));
     }
 
