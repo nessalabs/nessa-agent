@@ -5,13 +5,16 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "23260d2080e56fa105c596cc0e71e323cf7e04a3"
+sourceRevision: "f3af1fdee3a21ef617df0604e78ba9156dc61c9e"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/startup.rs"
+  - "src-tauri/src/startup/install.rs"
+  - "src-tauri/src/platform/macos/install.rs"
   - "src-tauri/src/main.rs"
   - "src/main.tsx"
   - "src/startup/ui/startup-refused.tsx"
+  - "src/startup/ui/install-required.tsx"
   - "index.html"
   - "src/startup/ui/startup-refused.test.ts"
 diagramLinks: {}
@@ -32,7 +35,7 @@ modelCheck:
 ---
 # launch and choose the first surface
 
-When someone opens the packaged Mac app directly from the disk image, or macOS translocates it, Nessa tells them to quit, drag the app into Applications, and open it from there. The host publishes a typed install refusal before composing product dependencies or reconciling the gateway. The panel offers Quit because restarting the same copy cannot help.
+When someone opens the packaged Mac app directly from the disk image, or macOS translocates it, Nessa displays a short install prompt with Cancel and Move to Applications. The host publishes a typed install refusal before composing product dependencies or reconciling the gateway. Cancel closes the disk-image copy; restarting the same copy cannot help.
 
 Otherwise, the native host assembles the dependencies required to start Nessa. If that fails, it opens a refusal screen with retry or quit instead of continuing with a partly assembled app.
 
@@ -42,8 +45,11 @@ A ready host can still have a starting or failed gateway. Tray, sizing and short
 stateDiagram-v2
     [*] --> CheckingLaunch: Launch native app
     CheckingLaunch --> InstallRequired: Packaged Mac app opened from a disk image or translocated
-    InstallRequired --> Exited: Quit
+    InstallRequired --> Exited: Cancel
     InstallRequired --> InstallRequired: Reopen or app link
+    InstallRequired --> CopyingApp: Move to Applications
+    CopyingApp --> InstallResult: Copy or receipt settles
+    InstallResult --> Exited: Quit the image copy
     CheckingLaunch --> Composing: Normal launch
     Composing --> Refused: Required dependency refused
     Refused --> Composing: Try again / restart app
@@ -60,6 +66,20 @@ stateDiagram-v2
         Panel mounts its own session lifecycle.
     end note
 ```
+
+## Copying Nessa to Applications
+
+The panel asks for the copy only after a click and does not pass a source or destination path. The host uses its running bundle and the fixed Applications target. It does not replace an existing item, grant itself extra permissions, launch the new copy, or change the gateway during copying.
+
+| Before and event | What the host can say afterward |
+| --- | --- |
+| Install prompt shown; no click, or Cancel | Nothing was installed. Cancel closes the copy on the disk image. |
+| A copy is in flight; a second request arrives | The first attempt is the only copy in progress in this app. |
+| Intent receipt could not be saved, copy failed before publish, or destination was occupied | This attempt did not install the app. An existing destination is left alone. |
+| Copy published and the outcome receipt was saved | Nessa is in Applications. Open that copy separately. |
+| The destination, temporary cleanup, or final receipt was not confirmed | The app does not claim success or start another copy; check Applications. |
+
+The copy requires a read-only source and stages into the account’s private macOS temporary directory on the same filesystem as Applications. It publishes with a no-replace rename. If copying fails, the prompt tells the person to drag Nessa into Applications in Finder. An interrupted process can leave an unpublished private temporary directory; an intent without an outcome does not prove that the copy landed. No abandoned attempt is automatically replayed. The private receipt pair records the observed source and fixed destination, the install button as initiator, and the copy outcome when it is known.
 
 ## Further reading
 
