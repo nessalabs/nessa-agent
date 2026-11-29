@@ -154,16 +154,8 @@ impl PreparedNative {
         self.gateway.bind_fence_capture(capture);
     }
 
-    /// Enable the normally unmounted record carrier in the private fixture.
-    #[cfg(test)]
-    pub(super) fn with_record_carrier(mut self) -> Self {
-        self.record_carrier = true;
-        self
-    }
-
     #[cfg(test)]
     pub(super) fn with_record_page_pair(mut self) -> Self {
-        self.record_carrier = true;
         self.record_page_pair = true;
         self
     }
@@ -279,7 +271,7 @@ pub(super) async fn prepare(
             relay: config.relay.clone(),
             advertised_address: config.advertised_address,
             bound_socket: None,
-            record_carrier: false,
+            record_carrier: config.record_carrier,
             #[cfg(test)]
             record_page_pair: false,
             #[cfg(unix)]

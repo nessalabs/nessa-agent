@@ -3,9 +3,9 @@
 The lab uses the workspace's single Sync Engine pin
 `341c9b844257403bb297f27d7ed9aecbe93e4406` (Sync Engine #121) and the same typed
 scope as an ordinary Product read. A supplied scope is a selector, not a grant.
-The typed native v1 carrier is compiled but unmounted in ordinary gateway
-composition; no stock client switches to it. The private fixtures use the same
-mount seam, not another selector.
+The typed native carrier is off by default. An explicitly configured test or
+development gateway can mount it with `native.recordCarrier: true`. The fixtures
+exercise that same startup path. No stock client switches to this carrier.
 
 The existing `read_only_online` fixture already starts a gateway with the
 real listener, relay, credential registry, receiver authority, Cedar and SDK
@@ -119,9 +119,9 @@ about to be published with the expected cursor and payload.
 | Checkpoint is durable | A new session reopens the same cache | Resume at the committed checkpoint without replaying the retained prefix. | The direct and relay restart case, and the separate Swift relay verifier's reopened SQLite contents. |
 
 The opt-in Swift verification exports are not part of the stock ABI. The
-normal gateway and installed app do not select this pilot. The shipped
-Product flows in the Sync state atlas and the desktop gateway pairing and
-linked-devices flows are unchanged; this pilot is reachable only in its native lab.
+default gateway leaves the carrier off and the installed app does not select it.
+The shipped Product flows in the Sync state atlas and the desktop gateway
+pairing and linked-devices flows are unchanged.
 
 
 ## Issued owner over an explicit carrier
