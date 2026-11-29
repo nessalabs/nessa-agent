@@ -20,6 +20,13 @@ MayCheck == ~Terminal(view) /\ view.state # "Closing" /\
 Authoritative == Terminal(view) \/ ConfirmedFailure \/ view.state = "Closing"
 Surface == IF Authoritative THEN view.state ELSE transport
 Accept(snapshot) == IF snapshot.revision > view.revision THEN snapshot ELSE view
+FailureMessage == IF ConfirmedFailure
+                  THEN IF MayMove THEN "Retry" ELSE "Finder"
+                  ELSE "Other"
+RetryAnnounced == FailureMessage' = "Retry" /\ FailureMessage # "Retry"
+RetainedFailureReconnect ==
+    ConfirmedFailure /\ transport # "Connected" /\ transport' = "Connected" /\
+    sample.revision = view.revision
 
 Init ==
     /\ host \in {Snapshot("Idle", 0), Snapshot("Failed", 2)}
@@ -78,7 +85,7 @@ StartObservation ==
 DeliverObservation ==
     /\ sample # None
     /\ view' = Accept(sample)
-    /\ transport' = "Connected"
+    /\ transport' = IF sample.revision >= view.revision THEN "Connected" ELSE transport
     /\ sample' = None
     /\ UNCHANGED <<host, requested, wire, worker>>
 
@@ -130,13 +137,14 @@ DropWorker ==
     /\ UNCHANGED <<view, transport, requested, wire, sample>>
 
 Next == ClickMove \/ DelayedPriorMove \/ ReceiveMove \/ DeliverMove \/ LoseMove \/
-        ControlledCancel \/ StartObservation \/ DeliverObservation \/ LoseObservation \/
+        ControlledCancel \/ StartObservation \/ LoseObservation \/
         IntentAcknowledged \/ IntentUnavailable \/ Copy \/
         OutcomeAcknowledged \/ OutcomeUnavailable \/ DropWorker
 
 Violations(event) ==
     {
-        rule \in {"admission", "intent", "active-close", "closed-delivery", "check", "projection"}:
+        rule \in {"admission", "intent", "active-close", "closed-delivery", "check", "projection",
+                 "stale-reconnect", "retry-repeat", "retry-silent"}:
           CASE rule = "admission" ->
                  worker = "None" /\ worker' = "Admitted" /\
                  Actionable(host) /\ WireRevision # host.revision
@@ -148,12 +156,22 @@ Violations(event) ==
             [] rule = "check" ->
                  event = "Check" /\ <<host', requested', wire', worker'>> # <<host, requested, wire, worker>>
             [] rule = "projection" -> view'.revision < view.revision
+            [] rule = "stale-reconnect" ->
+                 event = "Observation" /\ ConfirmedFailure /\ sample.revision < view.revision /\
+                 transport # "Connected" /\ transport' = "Connected"
+            [] rule = "retry-repeat" ->
+                 event = "Observation" /\ sample.revision = view.revision /\
+                 FailureMessage = "Retry" /\ RetryAnnounced
+            [] rule = "retry-silent" ->
+                 event = "Observation" /\ RetainedFailureReconnect /\ ~RetryAnnounced
        }
 
 Step ==
     /\ violations = {}
     /\ \/ /\ CheckStatus
           /\ violations' = Violations("Check")
+       \/ /\ DeliverObservation
+          /\ violations' = Violations("Observation")
        \/ /\ Next
           /\ violations' = Violations("Other")
 
@@ -171,6 +189,10 @@ UnansweredCanRecover ==
 
 TerminalRemainsVisible == Authoritative => Surface = view.state
 FailureRetainsExit == ConfirmedFailure => Surface = "Failed" /\ MayCancel
+FailedRetryCueMatchesMove == (FailureMessage = "Retry") = (ConfirmedFailure /\ MayMove)
+StaleObservationCannotReconnect == "stale-reconnect" \notin violations
+ReadyCueDoesNotRepeat == "retry-repeat" \notin violations
+RetainedFailureReconnectAnnounces == "retry-silent" \notin violations
 AdmittedWorkCanRecheck == view.state = "Copying" => MayCheck /\ ~MayMove /\ ~MayCancel
 
 InstalledRequiresAcknowledgement == host.state = "Installed" => worker = "Acknowledged"

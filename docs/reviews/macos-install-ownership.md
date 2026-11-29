@@ -193,3 +193,37 @@ announce when the first actionable Idle snapshot makes Move available. It
 does not focus the newly available command; a separate Tab can reach it,
 and an old Check activation still cannot trigger it. The production focus
 probe checks both the readiness text and the absence of automatic focus.
+
+## Failed retry after a replacement read
+
+The renderer derives the retained Failed heading and live-region text from the
+same readiness decision as Move. An older reply cannot reconnect the retained
+snapshot. A current reply at the same Failed revision can reconnect it, and a
+duplicate then leaves the text unchanged. The move command and native admission
+are unchanged.
+
+At source `24632eaf2462dbd70531ed4447000eec8bb2f5fd`, the 320 × 320
+production fixture held in Chromium and WebKit: both recorded one live-region
+change over the fresh reply and heartbeat, no Move autofocus or copy on release
+of the held Check key, and one explicit retry at revision 2. Reverting the text
+projection while keeping freshness restored Finder guidance and zero retry
+announcements in both engines. With the freshness guard absent, both engines
+offered Move after the lower revision. These are browser DOM assertions, not a
+VoiceOver or signed acceptance run.
+
+On 2026-11-29, canonical TLC 1.7.4 held 19 rules over 1,604 states, with the same
+one-admission bound and no fairness. All 18 screen-model controls broke their
+expected rule. The four new controls retained Finder while Move was actionable,
+reconnected retained Failed revision 2 from Copying revision 1, repeated the cue
+on a same-revision heartbeat, and suppressed the cue when the retained Failed
+revision reconnected. The raw spec and config SHA-256 are
+`b784642ec2449c7d700d971b8086a548c4e9507760dfe0acc093df438e96e3bf` and
+`c036398659ca3bec6b2555be9ed59c1d4e2f41c67cf770b3455ddd599c09559f`.
+The [screen chart](../state/services/host/startup/observe-the-app-install.md)
+stores the canonical combined digest and exact checkpoint. The commands are the
+scoped model and probe commands above, plus:
+
+```sh
+node verification/desktop/scripts/load-fallback.mjs --mode prod --engine chromium,webkit
+pnpm exec vitest run src/startup
+```

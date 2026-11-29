@@ -1,5 +1,29 @@
 export const probes = [
   [
+    "Keep Finder guidance when the failed copy is actionable again",
+    "FailedRetryCueMatchesMove",
+    'THEN IF MayMove THEN "Retry" ELSE "Finder"',
+    'THEN "Finder"',
+  ],
+  [
+    "Reconnect on an observation older than the retained failure",
+    "StaleObservationCannotReconnect",
+    'IF sample.revision >= view.revision THEN "Connected" ELSE transport',
+    '"Connected"',
+  ],
+  [
+    "Repeat the retry cue whenever the ready prompt is rendered",
+    "ReadyCueDoesNotRepeat",
+    'FailureMessage\' = "Retry" /\\ FailureMessage # "Retry"',
+    'FailureMessage\' = "Retry"',
+  ],
+  [
+    "Announce retry initially but not after the retained failure reconnects",
+    "RetainedFailureReconnectAnnounces",
+    'FailureMessage\' = "Retry" /\\ FailureMessage # "Retry"',
+    'FailureMessage\' = "Retry" /\\ FailureMessage # "Retry" /\\ ~ConfirmedFailure',
+  ],
+  [
     "Reuse the pressed Check control as Move",
     "CheckReleaseCannotMove",
     'pressed = "Move" /\\ shown = "Move"',
