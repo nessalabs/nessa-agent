@@ -53,7 +53,6 @@ fn store() -> (tempfile::TempDir, LocalIssueStore) {
     (directory, store)
 }
 
-
 #[tokio::test]
 async fn numbers_count_per_owner_and_an_issue_reads_back_whole() {
     let (_directory, store) = store();
