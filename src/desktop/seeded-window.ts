@@ -49,7 +49,7 @@ export function seededWindow(search: string): SeededWindow {
       }),
       now,
       issues: sampleIssues(now, {
-        projectId: "load-desktop",
+        projectIds: ["load-desktop"],
         count: issueCount(new URLSearchParams(search).get("issues")),
       }),
     }

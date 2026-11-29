@@ -26,14 +26,15 @@ export async function moveCard(
 ): Promise<"sent" | "refused" | "not-movable"> {
   const { project, gateway, copy, dispatch, newId } = context
   const before = copy()
-  if (!canMove(before, move.issueId)) return "not-movable"
-  const card = before.held[move.issueId]!
+  const card = Object.hasOwn(before.held, move.issueId) ? before.held[move.issueId] : undefined
+  if (!card || !canMove(before, move.issueId)) return "not-movable"
   const decided = boardMove(
     { status: card.status, mirror: context.tracked && card.parentId === undefined },
     move.to,
   )
   if (typeof decided === "string") return "refused"
-  if (decided.kind === "pickThread" && move.threadId === undefined) return "refused"
+  const threadId = move.threadId
+  if (decided.kind === "pickThread" && threadId === undefined) return "refused"
   const requestId = newId()
   dispatch(
     issuesActions.moveSent({ project, issueId: move.issueId, requestId, to: move.to }),
@@ -48,7 +49,7 @@ export async function moveCard(
       answer = gateway.handOff({ ...base, threadId: null })
       break
     case "pickThread":
-      answer = gateway.handOff({ ...base, threadId: move.threadId! })
+      answer = gateway.handOff({ ...base, threadId: threadId ?? null })
       break
   }
   try {

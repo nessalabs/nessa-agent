@@ -72,7 +72,7 @@ export function cardFromIssue(issue: Issue, held: IssueCard | undefined): IssueC
 const idle: IssuesCopy = emptyCopy<IssueCard, IssueDetailData>()
 
 function copyOf(state: IssuesState, project: string): IssuesCopy {
-  return Object.hasOwn(state.projects, project) ? state.projects[project]! : idle
+  return (Object.hasOwn(state.projects, project) ? state.projects[project] : undefined) ?? idle
 }
 
 type At<T> = PayloadAction<T & { project: string }>

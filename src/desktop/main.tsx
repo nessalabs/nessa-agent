@@ -5,6 +5,7 @@ import { openInBrowser } from "./settings/adapters/boat-gateway"
 import { ReplyStyleProvider } from "./settings/ui/reply-style-control"
 import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-tab"
 import { DevicesProvider } from "./devices"
+import { IssuesProvider } from "./issues"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
 import { nativeAgentApiKeys } from "../onboarding/adapters/agent-api-key"
@@ -347,6 +348,11 @@ function DesktopRoot() {
                       <GatewayRegistryProvider registry={dependencies.gatewayRegistry}>
                         <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
                           <DevicesProvider gateway={dependencies.devices}>
+                          <IssuesProvider
+                            source={dependencies.issues}
+                            timers={dependencies.issueTimers}
+                            newId={dependencies.newId}
+                          >
                             <ClipboardProvider write={writeClipboardText}>
                               <SiteIconProvider render={faviconSiteIcon}>
                                 <HeldFilesProvider
@@ -443,6 +449,7 @@ function DesktopRoot() {
                                 </HeldFilesProvider>
                               </SiteIconProvider>
                             </ClipboardProvider>
+                          </IssuesProvider>
                           </DevicesProvider>
                         </LinkedDevicesProvider>
                       </GatewayRegistryProvider>

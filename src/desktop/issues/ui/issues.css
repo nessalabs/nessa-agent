@@ -1,0 +1,584 @@
+/*
+ * The Issues layout. Calm and flat: status is a thin ring, words carry the
+ * rest. No pills, no badges, no yellow. Status colours are the layout's own
+ * four (slate, indigo, magenta, green); everything else is the window's ink.
+ */
+.issues-view,
+.issues-panes {
+  --issues-todo: oklch(0.62 0.02 250);
+  --issues-working: oklch(0.58 0.15 265);
+  --issues-review: oklch(0.56 0.16 315);
+  --issues-done: oklch(0.56 0.12 150);
+  --issues-line: var(--desktop-rim);
+  --issues-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root.dark .issues-view,
+:root.dark .issues-panes {
+  --issues-todo: oklch(0.74 0.02 250);
+  --issues-working: oklch(0.74 0.13 268);
+  --issues-review: oklch(0.74 0.14 318);
+  --issues-done: oklch(0.76 0.11 150);
+}
+
+.issues-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding-top: var(--desktop-page-top);
+  color: var(--foreground);
+}
+
+.issues-view-empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.issues-header {
+  padding-inline: 20px;
+}
+
+.issues-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.issues-status {
+  display: flex;
+  gap: 12px;
+  min-height: 20px;
+  padding: 4px 20px 8px;
+  font-size: var(--desktop-text-footnote);
+  color: var(--desktop-muted);
+}
+
+.issues-notice {
+  color: var(--desktop-ink-2);
+}
+
+.issues-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ——— Status rings ——— */
+
+.issues-column-ring {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.3px solid var(--desktop-faint);
+  box-sizing: border-box;
+}
+
+.issues-column-ring[data-status="backlog"] {
+  border-style: dashed;
+}
+
+.issues-column-ring[data-status="todo"] {
+  border-color: var(--issues-todo);
+}
+
+.issues-column-ring[data-status="working"] {
+  border-color: color-mix(in oklab, var(--issues-working) 35%, transparent);
+  border-top-color: var(--issues-working);
+  border-right-color: var(--issues-working);
+  background: radial-gradient(circle, var(--issues-working) 0 1.6px, transparent 2px);
+}
+
+.issues-column-ring[data-status="review"] {
+  border-color: var(--issues-review);
+  background: radial-gradient(
+    circle,
+    transparent 0 1.4px,
+    var(--issues-review) 1.6px 2.8px,
+    transparent 3px
+  );
+}
+
+.issues-column-ring[data-status="done"] {
+  border-color: var(--issues-done);
+  background: var(--issues-done);
+}
+
+/* ——— Board ——— */
+
+.issues-board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(184px, 1fr));
+  gap: 12px;
+  padding: 0 20px 16px;
+}
+
+.issues-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
+  transition: background-color var(--desktop-fast) ease;
+}
+
+.issues-column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+  color: var(--desktop-ink-2);
+}
+
+.issues-column-count {
+  color: var(--desktop-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.issues-column-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 6px 6px;
+}
+
+/* A column that will not take the card being dragged says so, quietly. */
+.issues-column-list[data-refusing] {
+  opacity: 0.55;
+}
+
+.issue-card {
+  box-sizing: border-box;
+  height: calc(84px - 6px);
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: var(--desktop-card-rim);
+  cursor: default;
+  transition:
+    box-shadow var(--desktop-fast) ease,
+    transform var(--desktop-medium) var(--issues-ease);
+}
+
+.issue-card:hover {
+  box-shadow:
+    var(--desktop-card-rim),
+    0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.issue-card:active:not([data-disabled]) {
+  transform: scale(0.98);
+}
+
+.issue-card:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.issue-card-face {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  min-width: 0;
+}
+
+.issue-card-face[data-pending],
+.issues-list-row[data-pending] {
+  opacity: 0.6;
+}
+
+.issue-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--desktop-text-body);
+  line-height: 1.35;
+}
+
+.issue-number {
+  margin-right: 6px;
+  color: var(--desktop-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--desktop-text-footnote);
+  color: var(--desktop-muted);
+}
+
+.issue-lead {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.issue-lead-none {
+  color: var(--desktop-faint);
+}
+
+.issue-lead-name {
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-lead-state {
+  flex: none;
+  color: var(--desktop-faint);
+}
+
+.issue-lead[data-lead="waiting"] .issue-lead-state {
+  color: var(--desktop-ink-2);
+  font-weight: 500;
+}
+
+.issue-avatar {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.issue-card-counts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  color: var(--desktop-faint);
+}
+
+.issue-reference {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ——— List ——— */
+
+.issues-list {
+  flex: 1;
+  min-height: 0;
+  outline: none;
+}
+
+.issues-list:focus-visible .issues-list-row[data-active] {
+  box-shadow: inset 2px 0 0 var(--issues-working);
+}
+
+.issues-list-rows {
+  height: 100%;
+}
+
+.issues-list-group,
+.issues-list-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--issues-line);
+}
+
+.issues-list-group {
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+  color: var(--desktop-ink-2);
+  background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
+}
+
+.issues-list-row {
+  font-size: var(--desktop-text-body);
+  cursor: default;
+}
+
+/* No hover fill on rows: the list is read many times a day. */
+.issues-list-row[data-active] {
+  background: var(--desktop-selected);
+}
+
+.issues-list-row .issue-number {
+  width: 44px;
+  margin: 0;
+}
+
+.issues-list-row .issue-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issues-list-labels {
+  flex: none;
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-footnote);
+  white-space: pre;
+}
+
+.issues-list-row .issue-lead-name {
+  width: 160px;
+  flex: none;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+/* ——— Page and peek ——— */
+
+.issues-page-bar,
+.issues-back {
+  padding: 0 12px 8px;
+}
+
+.issues-panes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.issues-panes > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.issues-back {
+  padding-top: calc(var(--desktop-titlebar-height, 0px) + 4px);
+}
+
+.issues-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 40px;
+}
+
+.issues-page .issue-detail {
+  max-width: var(--desktop-page-width);
+  margin: 0 auto;
+}
+
+.issues-peek-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.issue-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.issue-detail-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.issue-detail-title {
+  margin: 0;
+  font-size: var(--desktop-text-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.issue-detail-props {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  row-gap: 6px;
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+}
+
+.issue-detail-props > div {
+  display: contents;
+}
+
+.issue-detail-props dt {
+  color: var(--desktop-muted);
+}
+
+.issue-detail-props dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  text-transform: none;
+}
+
+.issue-detail-quiet,
+.issue-detail-gone {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.issue-detail-description {
+  font-size: var(--desktop-text-read);
+  line-height: 1.55;
+}
+
+.issue-threads {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.issue-thread {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  text-align: left;
+  transition:
+    background-color var(--desktop-fast) ease,
+    transform var(--desktop-fast) var(--issues-ease);
+}
+
+.issue-thread:hover {
+  background: var(--desktop-hover);
+}
+
+.issue-thread:active {
+  transform: scale(0.98);
+}
+
+.issue-thread:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.issue-thread-role {
+  margin-left: auto;
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-footnote);
+}
+
+.issues-thread-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.issue-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--issues-line);
+}
+
+.issue-event-line {
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+  color: var(--desktop-muted);
+}
+
+.issue-event-line strong,
+.issue-comment strong {
+  font-weight: 500;
+  color: var(--desktop-ink-2);
+}
+
+.issue-entry-intent,
+.issue-entry-time {
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-footnote);
+}
+
+.issue-entry-intent {
+  text-transform: capitalize;
+}
+
+.issue-comment-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  box-shadow: var(--desktop-card-rim);
+  transition: box-shadow var(--desktop-fast) ease;
+}
+
+.issue-comment-box:focus-within {
+  box-shadow:
+    var(--desktop-card-rim),
+    0 0 0 1.5px var(--desktop-focus-ring);
+}
+
+.issue-comment-box textarea {
+  min-height: 56px;
+  resize: vertical;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--desktop-text-body);
+}
+
+.issue-comment-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.issue-comment-problem {
+  margin-right: auto;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.issues-new textarea {
+  width: 100%;
+  min-height: 120px;
+  box-sizing: border-box;
+}
+
+/* Less motion: nothing scales. */
+:root[data-motion="reduced"] .issue-card,
+:root[data-motion="reduced"] .issue-thread {
+  transition: none;
+}
+
+:root[data-motion="reduced"] .issue-card:active,
+:root[data-motion="reduced"] .issue-thread:active {
+  transform: none;
+}

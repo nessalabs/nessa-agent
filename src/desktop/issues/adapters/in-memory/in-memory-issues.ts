@@ -165,10 +165,11 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       )
       .sort((a, b) => a.issue.changeSeq - b.issue.changeSeq)
       .slice(0, 64)
-    if (past.length === 0) return
+    const last = past.at(-1)
+    if (!last) return
     const frame: IssueChangesFrame = {
       after: { incarnation: sub.incarnation, changeSeq: sub.cursor },
-      cursor: { incarnation: sub.incarnation, changeSeq: past.at(-1)!.issue.changeSeq },
+      cursor: { incarnation: sub.incarnation, changeSeq: last.issue.changeSeq },
       issues: past.map(card),
     }
     sub.cursor = frame.cursor.changeSeq
@@ -345,9 +346,10 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
           .sort((a, b) => a.issue.number - b.issue.number)
         const issues = all.slice(0, 256).map(card)
         const complete = all.length <= 256
-        return complete
-          ? { issues, complete }
-          : { issues, complete, cursor: { number: issues.at(-1)!.number } }
+        const last = issues.at(-1)
+        return complete || !last
+          ? { issues, complete: true }
+          : { issues, complete, cursor: { number: last.number } }
       })
     },
 
@@ -463,7 +465,8 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
           kind: "comment",
           body,
         } as Omit<IssueEntry, "entryId" | "at">)
-        const entry = stored.entries.at(-1)!
+        const entry = stored.entries.at(-1)
+        if (!entry) throw new Error("the comment was not kept")
         return { entryId: entry.entryId, issueId: stored.issue.issueId, at: entry.at }
       })
     },

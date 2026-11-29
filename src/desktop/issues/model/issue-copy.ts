@@ -277,8 +277,8 @@ export function moveSent<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   move: { issueId: string; requestId: string; to: string },
 ): ProjectCopy<C, D> {
-  if (!canMove(copy, move.issueId)) return copy
-  const card = copy.held[move.issueId]!
+  const card = Object.hasOwn(copy.held, move.issueId) ? copy.held[move.issueId] : undefined
+  if (!card || !canMove(copy, move.issueId)) return copy
   return {
     ...copy,
     pending: {
@@ -317,9 +317,10 @@ export function shownStatus<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   card: C,
 ): string {
-  return Object.hasOwn(copy.pending, card.issueId)
-    ? copy.pending[card.issueId]!.to
-    : card.status
+  const pending = Object.hasOwn(copy.pending, card.issueId)
+    ? copy.pending[card.issueId]
+    : undefined
+  return pending ? pending.to : card.status
 }
 
 /** A peek or issue page opened on an issue. */
@@ -352,8 +353,8 @@ export function detailNeedsRead<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   issueId: string,
 ): number | undefined {
-  if (!Object.hasOwn(copy.details, issueId) || copy.phase === "ended") return undefined
-  const detail = copy.details[issueId]!
+  const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
+  if (!detail || copy.phase === "ended") return undefined
   const card = Object.hasOwn(copy.held, issueId) ? copy.held[issueId] : undefined
   const at = card?.changeSeq ?? 0
   if (detail.changeSeq === 0 && detail.requested === 0) return Math.max(at, 1)
@@ -365,9 +366,8 @@ export function detailReadSent<C extends CardShape, D>(
   issueId: string,
   at: number,
 ): ProjectCopy<C, D> {
-  if (!Object.hasOwn(copy.details, issueId)) return copy
-  const detail = copy.details[issueId]!
-  if (at <= detail.requested) return copy
+  const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
+  if (!detail || at <= detail.requested) return copy
   return {
     ...copy,
     details: { ...copy.details, [issueId]: { ...detail, requested: at } },
@@ -380,9 +380,9 @@ export function detailRead<C extends CardShape, D>(
   answer: { feed: number; card: C; data: D },
 ): ProjectCopy<C, D> {
   const id = answer.card.issueId
-  if (answer.feed !== copy.feed || !Object.hasOwn(copy.details, id)) return copy
+  const detail = Object.hasOwn(copy.details, id) ? copy.details[id] : undefined
+  if (answer.feed !== copy.feed || !detail) return copy
   if (copy.phase === "replacing" || copy.phase === "ended") return copy
-  const detail = copy.details[id]!
   const held = keepNewer(copy.held, [answer.card])
   if (answer.card.changeSeq <= detail.changeSeq) return { ...copy, held }
   return {
@@ -400,8 +400,8 @@ export function detailReadFailed<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   issueId: string,
 ): ProjectCopy<C, D> {
-  if (!Object.hasOwn(copy.details, issueId)) return copy
-  const detail = copy.details[issueId]!
+  const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
+  if (!detail) return copy
   return {
     ...copy,
     details: { ...copy.details, [issueId]: { ...detail, requested: detail.changeSeq } },

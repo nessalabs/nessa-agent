@@ -1,5 +1,6 @@
 /**
- * The sample window's issues: a handful in the Gateway project, each at a
+ * The sample window's issues: a handful in each of its projects named
+ * (Gateway and desktop-app by default), each at a
  * different place on the board, some led by the sample's threads. With
  * `count`, that many more for the seeded window's scale checks
  * (`?seeded&issues=10000`), spread over the columns.
@@ -63,16 +64,17 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
     gateway.seed({
       projectId,
       title: `Seeded issue ${i + 1}`,
-      status: columns[i % columns.length]!,
+      status: columns[i % columns.length] ?? "backlog",
     })
   }
 }
 
 export function sampleIssues(
   now: () => number,
-  options: { projectId?: string; count?: number } = {},
+  options: { projectIds?: readonly string[]; count?: number } = {},
 ): IssuesSource & { readonly store: InMemoryIssues } {
   const store = inMemoryIssues({ now })
-  seedIssues(store, options.projectId ?? "gateway", options.count)
+  for (const projectId of options.projectIds ?? ["gateway", "desktop-app"])
+    seedIssues(store, projectId, options.count)
   return { store, gateway: (gatewayId) => (gatewayId === "local" ? store : undefined) }
 }

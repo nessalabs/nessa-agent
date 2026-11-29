@@ -128,7 +128,7 @@ import {
   unreadSubagentSource,
   type SubagentSource,
 } from "./subagents"
-import type { IssuesSource } from "./issues/application/ports"
+import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
 import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 import {
@@ -233,6 +233,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * the sample. Absent beside a given source. Provided by `main.tsx`.
    */
   readonly issues: IssuesSource | undefined
+  /** The Issues layout's clock and timers: the window's own. */
+  readonly issueTimers: IssuesTimers
 }
 
 export function createDesktopDependencies(
@@ -489,6 +491,7 @@ export function createDesktopDependencies(
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,
+    issueTimers: { now, after },
     issues:
       options.issues ??
       (source

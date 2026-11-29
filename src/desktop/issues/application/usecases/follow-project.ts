@@ -74,7 +74,7 @@ export function followProject(context: FollowContext): ProjectFollower {
 
   function reopen() {
     if (stopped || cancelWait) return
-    const delay = reopenDelays[Math.min(tries, reopenDelays.length - 1)]!
+    const delay = reopenDelays[Math.min(tries, reopenDelays.length - 1)] ?? 10_000
     tries += 1
     cancelWait = timers.after(delay, () => {
       cancelWait = undefined
