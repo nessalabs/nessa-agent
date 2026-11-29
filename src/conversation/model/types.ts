@@ -139,6 +139,8 @@ export type CommandFailure =
   | "attachment-cleanup-unavailable"
   | "conversation-not-found"
   | "conversation-capacity"
+  /** An installed app is at what it may keep or have running. */
+  | "app-limit-reached"
   | "agent-not-configured"
   | "agent-unsupported"
   | "model-unavailable"

@@ -245,6 +245,8 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "The gateway has no such channel, so the conversation was not started. The message is back in the draft; start it in another channel."
     case "conversation-capacity":
       return "The gateway has too many conversations open to take this one. The message is back in the draft; close a conversation or try again shortly."
+    case "app-limit-reached":
+      return "This app already has as many conversations as it may keep or run, so the message was not sent. It is back in the draft; stop or delete some of the app's conversations in Settings › Apps, then try again."
     case "conversation-state-unreadable":
       return "Nessa cannot read this conversation's saved state, so the message was not sent. It is back in the draft; start a new conversation to send it."
     case "source-gone":
