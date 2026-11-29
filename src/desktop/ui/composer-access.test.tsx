@@ -10,13 +10,20 @@ import { Composer, type ComposerAccess } from "./composer"
 
 let host: HTMLDivElement
 
+const appModeKey = "nessa.desktop.app-mode"
+
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // The shield is in the row only where the composer is not simplified.
+  localStorage.setItem(appModeKey, JSON.stringify({ mode: "advanced", picks: {} }))
   host = document.createElement("div")
   document.body.append(host)
 })
 
-afterEach(() => host.remove())
+afterEach(() => {
+  host.remove()
+  localStorage.removeItem(appModeKey)
+})
 
 async function shown(access: ComposerAccess | undefined) {
   const root = createRoot(host)

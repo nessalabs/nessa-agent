@@ -132,6 +132,7 @@ export function channelFrom(wire: WireChannel): Channel {
     return {
       ...gatewayChannel,
       folder: wire.folder,
+      access: wire.approvalMode,
       ...(wire.coordinatorConversationId ? coordinator : {}),
     }
   const model =
@@ -144,6 +145,7 @@ export function channelFrom(wire: WireChannel): Channel {
     topic: "",
     folder: wire.folder,
     ...coordinator,
+    access: wire.approvalMode,
     ...(model ? { defaults: { model, access: wire.approvalMode } } : {}),
   }
 }

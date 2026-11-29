@@ -83,14 +83,18 @@ export type AccessChoice =
 /** Every session begins asking, as the gateway's create does when told nothing. */
 export const defaultAccess: AccessMode = "ask"
 
-/** What the shield shows: the choice while it is the newer word, else the source's mode. */
+/**
+ * What the shield shows: the choice while it is the newer word, else the
+ * source's mode, else what the session starts at (`starting`).
+ */
 export function shownAccess(
   source: SessionAccess | undefined,
   choice: AccessChoice | undefined,
+  starting: AccessMode = defaultAccess,
 ): AccessMode {
   if (choice?.state === "changing") return choice.next ?? choice.mode
   if (choice && choice.state !== "refused") return choice.mode
-  return source?.mode ?? defaultAccess
+  return source?.mode ?? starting
 }
 
 /**

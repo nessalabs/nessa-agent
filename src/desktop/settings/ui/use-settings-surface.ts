@@ -26,9 +26,12 @@ import { useWindowWidth } from "../../adapters/window-width"
 import { chosen, drawn, fitted, type SideColumn } from "../../model/side-column"
 import type { DesktopThemeId } from "../../model/theme"
 import { focusInFront, performanceFocusClock } from "../../workspace"
+import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
 import {
+  categoryFeature,
   firstTabOf,
+  settingsCategories,
   searchSettings,
   settingsTab,
   showsTabs,
@@ -67,6 +70,8 @@ export interface SettingsSurfaceModel {
   sidebarAction: string
   sidebarShortcut: string
   category: SettingsCategoryId
+  /** The categories the sidebar lists: those the app's mode shows. */
+  categories: readonly (typeof settingsCategories)[number][]
   chooseCategory: (id: SettingsCategoryId) => void
   tab: SettingsTabId
   tabs: readonly SettingsTab[]
@@ -131,9 +136,24 @@ export function useSettingsSurface({
   // Settings is a dialog itself: its own reveal is not under one.
   const peek = useEdgePeek(!sidebarOpen, sidebarOpen, rootRef)
   const revealed = peek.shown && !peek.handingOff
-  const [category, setCategory] = useState<SettingsCategoryId>(() =>
+  const [chosenCategory, setCategory] = useState<SettingsCategoryId>(() =>
     openedOn ? settingsTab(openedOn).category : "appearance",
   )
+  // A category the app's mode hides is listed nowhere (`categoryFeature`);
+  // asked for anyway — opened on, or hidden while shown — Appearance shows.
+  const featureSettings = useFeatureSettings()
+  const shows = useCallback(
+    (id: SettingsCategoryId) => {
+      const feature = categoryFeature(id)
+      return feature === undefined || featureOn(featureSettings, feature)
+    },
+    [featureSettings],
+  )
+  const categories = useMemo(
+    () => settingsCategories.filter((each) => shows(each.id)),
+    [shows],
+  )
+  const category = shows(chosenCategory) ? chosenCategory : "appearance"
   // The tab last shown in each category, kept while Settings is open.
   const [chosenTabs, setChosenTabs] = useState<
     Partial<Record<SettingsCategoryId, SettingsTabId>>
@@ -155,7 +175,7 @@ export function useSettingsSurface({
   const tabs = tabsOf(category)
   const tabsShown = showsTabs(category)
   const tab = chosenTabs[category] ?? firstTabOf(category)
-  const results = useMemo(() => searchSettings(query), [query])
+  const results = useMemo(() => searchSettings(query, shows), [query, shows])
 
   // Focus comes in on opening and goes back on closing: to what opened
   // Settings, or — gone meanwhile — to what is in front (`focusInFront`).
@@ -318,6 +338,7 @@ export function useSettingsSurface({
     sidebarAction,
     sidebarShortcut: chordLabel(sidebarChord, isMac),
     category,
+    categories,
     chooseCategory: setCategory,
     tab,
     tabs,
