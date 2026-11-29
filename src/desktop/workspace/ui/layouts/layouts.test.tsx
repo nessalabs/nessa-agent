@@ -60,6 +60,11 @@ let host: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // Advanced, so the composer shows its model chip (`app-mode`); Simple's + is `composer.test.tsx`'s.
+  localStorage.setItem(
+    "nessa.desktop.app-mode",
+    JSON.stringify({ mode: "advanced", picks: {} }),
+  )
   class Observer {
     observe() {}
     unobserve() {}
@@ -581,7 +586,7 @@ describe("the Agents entry is not marked on the open's own paint", () => {
   })
 })
 
-describe("⌘0 and the sidebar's Agents entry always open the overview, with nothing to turn on", () => {
+describe("⇧⌘A and the sidebar's Agents entry always open the overview, with nothing to turn on", () => {
   for (const [name, Layout] of [
     ["three columns", ThreeColumns],
     ["sessions in the sidebar", SessionsInSidebar],

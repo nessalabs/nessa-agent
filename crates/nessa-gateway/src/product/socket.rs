@@ -11,8 +11,8 @@ use crate::browser_session::application::{
 };
 use crate::browser_session::domain::value_objects::RemovalReason;
 use crate::conversation::application::{
-    access_refusal, AccessDecision, ConversationAdmissionToken, RecordReadLease,
-    ReviewNoticeAuditFailure, WindowCommand, WindowSlot,
+    access_refusal, AccessDecision, RecordReadLease, ReviewNoticeAuditFailure, ReviewNoticeClaim,
+    WindowCommand, WindowSlot,
 };
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
@@ -32,7 +32,7 @@ use nessa_auth::application::ports::{
     SessionEvidence, VerifiedCredential,
 };
 use nessa_auth::application::session::{
-    AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession,
+    AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
 };
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
@@ -145,7 +145,7 @@ where
         receive_authentication(&mut socket, &state, &nonce, deadline, proof).await
     })
     .await;
-    let (request_id, session, handshake) = match authenticated {
+    let (request_id, entered, handshake) = match authenticated {
         Ok(Ok(value)) => value,
         Ok(Err((request_id, code))) => {
             if code != "handshake_timeout" {
@@ -172,6 +172,13 @@ where
         }
     };
 
+    let session = match entered {
+        Entered::Person(session) => session,
+        Entered::App(app) => {
+            super::app_session::serve(socket, state, *app, request_id, handshake.client_id).await;
+            return;
+        }
+    };
     let (session, snapshot) = match current_identity(&state, &session).await {
         Ok(current) => current,
         Err(error) => {
@@ -197,7 +204,7 @@ where
         return;
     }
 
-    run_authenticated(socket, state, session).await;
+    serve_authenticated(socket, state, session, handshake.client_id.into()).await;
 }
 
 /// Surface and client id a successful handshake named. Neither grants
@@ -306,7 +313,7 @@ async fn receive_authentication<S, P>(
     nonce: &str,
     deadline: Instant,
     proof: &P,
-) -> Result<(String, AuthenticatedSession, RecordedHandshake), (String, &'static str)>
+) -> Result<(String, Entered, RecordedHandshake), (String, &'static str)>
 where
     S: Stream<Item = Result<Message, Error>> + Unpin,
     P: SessionProof<S>,
@@ -401,7 +408,7 @@ where
                 ));
             }
         };
-        return Ok((frame.id, identity, handshake));
+        return Ok((frame.id, Entered::Person(identity), handshake));
     }
     let evidence = CredentialEvidence::new(params.credential.into_bytes())
         .map_err(|_| (frame.id.clone(), "unauthorized"))?;
@@ -413,21 +420,32 @@ where
         clock: state.clock.as_ref(),
     }
     .execute(&evidence, &state.audience)
-    .await
-    .map_err(|error| {
-        (
-            frame.id.clone(),
-            if retryable_access_error(error) {
-                "temporarily_unavailable"
-            } else {
-                "unauthorized"
-            },
-        )
-    })?;
+    .await;
+    let session = match session {
+        Ok(session) => Entered::Person(session),
+        // The ordinary verifier never accepts an app's credential. Only
+        // when it refuses one is the same evidence asked as an app's.
+        Err(error) if !retryable_access_error(error) => {
+            match super::app_session::authenticate(state, &evidence).await {
+                Some(Ok(app)) => Entered::App(Box::new(app)),
+                Some(Err(app_error)) if retryable_access_error(app_error) => {
+                    return Err((frame.id, "temporarily_unavailable"));
+                }
+                _ => return Err((frame.id, "unauthorized")),
+            }
+        }
+        Err(_) => return Err((frame.id, "temporarily_unavailable")),
+    };
     if clock::now() >= deadline {
         return Err((frame.id, "handshake_timeout"));
     }
     Ok((frame.id, session, handshake))
+}
+
+/// Who a handshake signed in: a person's surface, or an installed app.
+enum Entered {
+    Person(AuthenticatedSession),
+    App(Box<ScopedAppSession>),
 }
 
 fn credential_admin_code(error: CredentialAdminError) -> &'static str {
@@ -586,11 +604,14 @@ struct QueuedResponse {
 }
 
 /// What a request on one connection may act through: its window's place
-/// and its place among the person's terminals.
+/// and its place among the person's terminals, and the client it says it is.
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     window: Option<&'a WindowSlot>,
     terminals: Option<&'a crate::terminal::TerminalLink>,
+    /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
+    /// claimed, never proof, and kept with each send it makes.
+    client: Option<&'a str>,
 }
 
 enum WireResponse {
@@ -924,10 +945,22 @@ type RefreshCheck<'a> = Pin<
     >,
 >;
 
-async fn run_authenticated<S>(
+/// An authenticated connection from a client its tests name `test-client`.
+#[cfg(test)]
+async fn run_authenticated<S>(socket: S, state: ProductRouteState, session: AuthenticatedSession)
+where
+    S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
+{
+    serve_authenticated(socket, state, session, "test-client".into()).await;
+}
+
+/// Serve an authenticated connection from `client`, the id its handshake
+/// named, until it closes.
+async fn serve_authenticated<S>(
     socket: S,
     mut state: ProductRouteState,
     session: AuthenticatedSession,
+    client: Arc<str>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -965,6 +998,10 @@ async fn run_authenticated<S>(
     // A registry revision is global, but each refresh wakes only this socket's
     // publisher. Share changes keep their shared visibility notification.
     let (review_authority, authority_updates) = watch::channel(session.auth_revision());
+    // An opaque name for this socket in its notice failure logs, so two
+    // failures can be told apart as one socket or two. It is random and named
+    // nowhere else, so it says nothing about who is connected.
+    let connection = Uuid::new_v4();
     // A waiting review is a snapshot on the ordinary lane. Abort this before
     // the lane's sender is dropped: the task holds one, and the writer
     // finishes only when every sender is gone.
@@ -1107,11 +1144,15 @@ async fn run_authenticated<S>(
                 notice_task = None;
                 let reason = match outcome {
                     Ok(Err(failure)) => {
-                        tracing::error!(?failure, "review snapshot publication failed");
+                        tracing::error!(
+                            %connection,
+                            ?failure,
+                            "review snapshot publication failed"
+                        );
                         failure.close_reason()
                     }
                     Ok(Ok(())) | Err(_) => {
-                        tracing::error!("review snapshot publisher ended unexpectedly");
+                        tracing::error!(%connection, "review snapshot publisher ended unexpectedly");
                         SessionCloseReason::TemporaryUnavailable
                     }
                 };
@@ -1403,6 +1444,7 @@ async fn run_authenticated<S>(
         let request_session = session.clone();
         let request_window = std::sync::Arc::downgrade(&window);
         let request_terminals = std::sync::Arc::downgrade(&terminals);
+        let request_client = client.clone();
         let task = tokio::spawn(async move {
             if matches!(class, ResponseClass::Record) {
                 let (request, permit) = admitted.into_parts();
@@ -1432,6 +1474,7 @@ async fn run_authenticated<S>(
                     Places {
                         window: window.as_deref().and_then(Option::as_ref),
                         terminals: terminals.as_deref().and_then(Option::as_ref),
+                        client: Some(&request_client),
                     },
                 )
                 .await;
@@ -1577,14 +1620,56 @@ async fn forward_terminal_signals(
 enum ReviewNoticePublicationFailure {
     Audit(ReviewNoticeAuditFailure),
     Authority(AccessError),
-    Unstable,
+    /// Every selection pass was thrown away; each entry says which check
+    /// threw that pass away, in order.
+    Unstable(SpentSelectionPasses),
+}
+
+/// Most selection passes one publication may throw away before it closes the
+/// socket. Each pass writes audit records, so the bound keeps a socket whose
+/// access never settles from writing them without end.
+const MAX_SELECTION_PASSES: usize = 3;
+
+/// The check that threw a selection pass away. It names the check only, never
+/// a conversation, review, principal or revision, so it can be logged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SelectionDiscard {
+    /// Two audited reviews were selected under different authority revisions.
+    MixedAuthorityRevisions,
+    /// The session's authority revision moved after the reviews were selected.
+    AuthorityMoved,
+    /// Two reviews of one conversation were selected with different claims.
+    ClaimsDisagreed,
+    /// A selected review's claim no longer names the current conversation row.
+    ClaimChanged,
+    /// The board's visibility moved, or a counter was spent, during selection.
+    VisibilityMoved,
+}
+
+/// The checks that threw away each pass of one publication, in order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct SpentSelectionPasses([Option<SelectionDiscard>; MAX_SELECTION_PASSES]);
+
+impl SpentSelectionPasses {
+    fn spent(&self) -> usize {
+        self.0.iter().filter(|pass| pass.is_some()).count()
+    }
+
+    fn exhausted(&self) -> bool {
+        self.spent() == MAX_SELECTION_PASSES
+    }
+
+    fn discard(&mut self, reason: SelectionDiscard) {
+        let spent = self.spent();
+        self.0[spent] = Some(reason);
+    }
 }
 
 impl ReviewNoticePublicationFailure {
     fn close_reason(self) -> SessionCloseReason {
         match self {
             Self::Authority(error) => close_reason(error),
-            Self::Audit(_) | Self::Unstable => SessionCloseReason::TemporaryUnavailable,
+            Self::Audit(_) | Self::Unstable(_) => SessionCloseReason::TemporaryUnavailable,
         }
     }
 }
@@ -1604,11 +1689,10 @@ async fn forward_review_notices(
     // board can change during every audit, and closing every socket for it
     // dropped clients mid-command. A pass the board alone outdated is
     // published, less what settled meanwhile.
-    const MAX_SELECTION_PASSES: usize = 3;
-    let mut selection_passes = 0;
+    let mut passes = SpentSelectionPasses::default();
     'snapshots: loop {
-        if selection_passes == MAX_SELECTION_PASSES {
-            return Err(ReviewNoticePublicationFailure::Unstable);
+        if passes.exhausted() {
+            return Err(ReviewNoticePublicationFailure::Unstable(passes));
         }
         let (generation, reviews) = board.current();
         let visibility = board.visibility();
@@ -1617,7 +1701,7 @@ async fn forward_review_notices(
         drop(authority_updates.borrow_and_update());
         let mut visible = Vec::with_capacity(reviews.len());
         let mut selected_revision = None;
-        let mut admitted_tokens: Vec<ConversationAdmissionToken> = Vec::new();
+        let mut admitted_claims: Vec<ReviewNoticeClaim> = Vec::new();
         for review in reviews {
             let selection = super::read_access::may_see_review(&state, &session, &review)
                 .await
@@ -1628,11 +1712,11 @@ async fn forward_review_notices(
                 ReviewNoticeVisibility::Audited(selection) => {
                     let revision = selection.authority_revision();
                     if selected_revision.is_some_and(|earlier| earlier != revision) {
-                        selection_passes += 1;
+                        passes.discard(SelectionDiscard::MixedAuthorityRevisions);
                         continue 'snapshots;
                     }
                     selected_revision = Some(revision);
-                    admitted_tokens.push(selection.metadata_token().clone());
+                    admitted_claims.push(selection.metadata_claim().clone());
                     if matches!(selection.decision(), AccessDecision::Allow { .. }) {
                         visible.push(review);
                     }
@@ -1648,34 +1732,34 @@ async fn forward_review_notices(
             .await
             .map_err(ReviewNoticePublicationFailure::Authority)?;
             if current.revision != revision {
-                selection_passes += 1;
+                passes.discard(SelectionDiscard::AuthorityMoved);
                 continue 'snapshots;
             }
-            // The token was read with the row Cedar saw. It still has to name
+            // The claim was read with the row Cedar saw. It still has to name
             // that row at this authority snapshot. The board is checked after
             // this await; checking it before would admit a candidate the board
-            // drops while the token read waits.
+            // drops while the claim read waits.
             let Some(metadata) = state.reads.review_metadata.as_ref() else {
                 return Err(ReviewNoticePublicationFailure::Audit(
                     ReviewNoticeAuditFailure::Unavailable,
                 ));
             };
             let mut by_conversation = HashMap::new();
-            for token in &admitted_tokens {
+            for claim in &admitted_claims {
                 if by_conversation
-                    .insert(token.conversation_id().clone(), token)
-                    .is_some_and(|earlier| earlier != token)
+                    .insert(claim.conversation_id().clone(), claim)
+                    .is_some_and(|earlier| earlier != claim)
                 {
-                    selection_passes += 1;
+                    passes.discard(SelectionDiscard::ClaimsDisagreed);
                     continue 'snapshots;
                 }
             }
-            for token in by_conversation.values() {
-                let current_token = metadata.admission_current(token).await.map_err(|_| {
+            for claim in by_conversation.values() {
+                let current_claim = metadata.review_claim_current(claim).await.map_err(|_| {
                     ReviewNoticePublicationFailure::Audit(ReviewNoticeAuditFailure::Unavailable)
                 })?;
-                if !current_token {
-                    selection_passes += 1;
+                if !current_claim {
+                    passes.discard(SelectionDiscard::ClaimChanged);
                     continue 'snapshots;
                 }
             }
@@ -1686,7 +1770,7 @@ async fn forward_review_notices(
                     && generation != u64::MAX
                     && visibility != u64::MAX;
                 if !board_moved {
-                    selection_passes += 1;
+                    passes.discard(SelectionDiscard::VisibilityMoved);
                     continue 'snapshots;
                 }
                 // Only the board moved, with the same access: this selection
@@ -1740,7 +1824,7 @@ async fn forward_review_notices(
         if send.send(queued).await.is_err() {
             break;
         }
-        selection_passes = 0;
+        passes = SpentSelectionPasses::default();
         tokio::select! {
             () = board.wait_after(generation) => {}
             () = board.wait_for_visibility(visibility) => {}
@@ -2132,6 +2216,32 @@ impl From<nessa_protocol::product::generated::NativeHooksAgent>
     }
 }
 
+/// What runs on this gateway now, whoever started it (`server.activity`).
+/// A gateway that keeps no conversations, or serves no terminals, has none
+/// of them running.
+async fn server_activity(
+    state: &ProductRouteState,
+) -> nessa_protocol::product::generated::ServerActivityResult {
+    let conversations = match state.conversation.service.as_ref() {
+        Some(service) => service.activity().await,
+        None => crate::conversation::application::GatewayActivity {
+            running_conversations: 0,
+            background_commands: 0,
+        },
+    };
+    let open_terminals = state
+        .terminals
+        .hub
+        .as_ref()
+        .map_or(0, |hub| hub.open_count());
+    nessa_protocol::product::generated::ServerActivityResult {
+        busy: conversations.busy() || open_terminals > 0,
+        running_conversations: conversations.running_conversations as u64,
+        background_commands: conversations.background_commands as u64,
+        open_terminals: open_terminals as u64,
+    }
+}
+
 async fn dispatch_authorized(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -2151,7 +2261,10 @@ async fn dispatch_authorized(
         | ProductMethod::TerminalInput
         | ProductMethod::TerminalHistory
         | ProductMethod::TerminalClose
-        | ProductMethod::TerminalRename => {
+        | ProductMethod::TerminalRename
+        | ProductMethod::TerminalResumeSettings
+        | ProductMethod::TerminalSetResumeSettings
+        | ProductMethod::TerminalForgetSaved => {
             super::terminal::dispatch(state, session, frame, places.terminals).await
         }
         ProductMethod::WorkspacePublish => super::workspace::publish(window, frame),
@@ -2187,6 +2300,16 @@ async fn dispatch_authorized(
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
+        }
+        ProductMethod::AppsStarter
+        | ProductMethod::AppsReview
+        | ProductMethod::AppsInstall
+        | ProductMethod::AppsInstalled
+        | ProductMethod::AppsRead
+        | ProductMethod::AppsUninstall
+        | ProductMethod::AppsIssueCredential
+        | ProductMethod::AppsRevokeCredentials => {
+            super::installed_apps::dispatch(state, session, frame).await
         }
         // Every other `conversation.` method. On a socket the record reads and
         // the subscriptions are served before this stage and never reach it.
@@ -2234,7 +2357,8 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationFork => {
-            super::conversation::dispatch(state, session, frame, initiation).await
+            super::conversation::dispatch_from(state, session, frame, initiation, places.client)
+                .await
         }
         ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
         ProductMethod::AttachmentBegin => super::attachment::dispatch(state, session, frame).await,
@@ -2270,9 +2394,11 @@ async fn dispatch_authorized(
         | ProductMethod::CloudBoxesDelete => {
             super::cloud_boxes::dispatch(state, session, frame).await
         }
-        ProductMethod::BoatStatus | ProductMethod::BoatSave | ProductMethod::BoatDisconnect => {
-            super::boat::dispatch(state, session, frame).await
-        }
+        ProductMethod::BoatStatus
+        | ProductMethod::BoatSave
+        | ProductMethod::BoatSignIn
+        | ProductMethod::BoatCancelSignIn
+        | ProductMethod::BoatDisconnect => super::boat::dispatch(state, session, frame).await,
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
         | ProductMethod::VaultUnlock
@@ -2283,15 +2409,6 @@ async fn dispatch_authorized(
         | ProductMethod::GithubConnect
         | ProductMethod::GithubCancel
         | ProductMethod::GithubDisconnect => super::github::dispatch(state, session, frame).await,
-        ProductMethod::LoginsStatus
-        | ProductMethod::LoginsSave
-        | ProductMethod::LoginsRemove
-        | ProductMethod::LoginsChatgptSignIn
-        | ProductMethod::LoginsChatgptCancel
-        | ProductMethod::LoginsChatgptUse
-        | ProductMethod::LoginsChatgptRemove => {
-            super::logins::dispatch(state, session, frame).await
-        }
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
@@ -2331,6 +2448,12 @@ async fn dispatch_authorized(
                     tunnel: tunnel.map(String::from),
                 },
             )
+        }
+        ProductMethod::ServerActivity => {
+            if frame.params != json!({}) {
+                return failure(&frame.id, "invalid_request");
+            }
+            success(&frame.id, &server_activity(state).await)
         }
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             super::reply_style::dispatch(state, session, frame).await
@@ -2729,7 +2852,7 @@ async fn send_error<S: Sink<Message> + Unpin>(
     send(write_timeout, socket, failure(request_id, code)).await
 }
 
-async fn send<S: Sink<Message> + Unpin>(
+pub(super) async fn send<S: Sink<Message> + Unpin>(
     write_timeout: Duration,
     socket: &mut S,
     message: OutgoingMessage,
@@ -2856,11 +2979,11 @@ pub(super) fn close_reason(error: AccessError) -> SessionCloseReason {
     }
 }
 
-fn retryable_access_error(error: AccessError) -> bool {
+pub(super) fn retryable_access_error(error: AccessError) -> bool {
     matches!(error, AccessError::Unavailable | AccessError::StaleRevision)
 }
 
-async fn close_session<S: Sink<Message> + Unpin>(
+pub(super) async fn close_session<S: Sink<Message> + Unpin>(
     write_timeout: Duration,
     socket: &mut S,
     reason: SessionCloseReason,
@@ -3139,8 +3262,8 @@ mod tests {
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
-    mod logins_tests {
-        include!("../../tests/product/socket/logins.rs");
+    mod installed_apps_tests {
+        include!("../../tests/product/socket/installed_apps.rs");
     }
 
     mod voice_tests {
@@ -3357,6 +3480,7 @@ mod tests {
 
     fn repository_of(rows: Vec<Conversation>) -> Arc<MemoryRepository> {
         let repository = MemoryRepository::default();
+        *repository.catalogue_incarnation.lock().unwrap() = "socket-test-catalogue".into();
         {
             let mut records = repository.records.lock().unwrap();
             for conversation in rows {
@@ -4908,6 +5032,57 @@ mod tests {
         );
         status.send_replace(TunnelStatus::Failed(TunnelFailure::NotReady));
         assert_eq!(reach(&state).await, json!({ "tunnel": null }));
+    }
+
+    /// `server.activity` answers for the whole gateway, so it is the owner's
+    /// alone: a member holding `credential.manage` is refused by Cedar, and
+    /// an administrator on a gateway that keeps no conversations and serves
+    /// no terminals hears that nothing runs.
+    #[tokio::test]
+    async fn activity_is_the_administrators_and_counts_the_whole_gateway() {
+        assert_eq!(
+            action_for_method("server.activity"),
+            Some("credential.manage")
+        );
+        let (state, authority) = fixture(MembershipRole::Member);
+        *authority
+            .snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+            MembershipRole::Member,
+            MembershipStatus::Active,
+            &["server.read", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
+        assert!(!ok);
+        assert_eq!(answer["code"], "forbidden");
+
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority
+            .snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &["server.read", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        let (ok, answer) = mcp_servers_call(&state, &session, "server.activity", json!({})).await;
+        assert!(ok, "{answer}");
+        assert_eq!(
+            answer,
+            json!({
+                "busy": false,
+                "runningConversations": 0,
+                "backgroundCommands": 0,
+                "openTerminals": 0
+            })
+        );
+        let (ok, answer) =
+            mcp_servers_call(&state, &session, "server.activity", json!({"all": true})).await;
+        assert!(!ok);
+        assert_eq!(answer["code"], "invalid_request");
     }
 
     /// `devices.list` answers the hub's machine, in the protocol's words,

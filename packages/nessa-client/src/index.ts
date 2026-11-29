@@ -247,6 +247,18 @@ export {
   type GithubCode,
   type GithubConnection,
 } from "./generated/product.js"
+export { type CheckedAppPackage } from "./presentation/apps-api.js"
+export {
+  AppsErrorCode,
+  AppCapability,
+  type AppPackage,
+  type AppPackageAsset,
+  type AppReview,
+  AppServerRuntime,
+  type AppServer,
+  type AppsIssueCredentialResult,
+  type InstalledApp,
+} from "./generated/product.js"
 export { type VoiceApi } from "./presentation/voice-api.js"
 export {
   NessaVoiceError,
@@ -259,22 +271,6 @@ export {
   VoiceTransport,
   type VoiceCall,
   type VoiceStatus,
-} from "./generated/product.js"
-export { type LoginsApi } from "./presentation/logins-api.js"
-export {
-  NessaLoginsError,
-  LoginsRefusalCode,
-  type LoginsMethod,
-} from "./application/logins-error.js"
-export {
-  ChatgptSignInEnd,
-  LoginAgent,
-  LoginsErrorCode,
-  type ChatgptAccount,
-  type ChatgptLogins,
-  type ChatgptSignIn,
-  type LoginsStatus,
-  type SavedLogin,
 } from "./generated/product.js"
 export { type PairingApi } from "./presentation/pairing-api.js"
 export {
@@ -539,6 +535,10 @@ export type {
   TerminalOpenParams,
   TerminalOutput,
   TerminalProgramStatus,
+  TerminalResumeRule,
+  TerminalResumeSettings,
+  TerminalResumeState,
+  TerminalSavedProgram,
   TerminalSummary,
   TerminalViewParams,
 } from "./generated/product.js"
@@ -571,6 +571,7 @@ export type { BoatApi } from "./presentation/boat-api.js"
 export {
   BoatErrorCode,
   type BoatStatus,
+  type BoatSignInState,
   type Agent37Status,
   type Agent37SaveParams,
   type Cloud,

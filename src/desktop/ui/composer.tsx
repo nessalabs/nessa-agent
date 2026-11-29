@@ -1,11 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import {
   ComposerAccessMode,
+  ComposerAccessModeIcon,
+  composerAccessModeLabels,
   type ComposerAccessModeValue,
 } from "@nessa-ui/react/composer-access-mode"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { ModelFastMode } from "@nessa-ui/react/model-capability-controls"
+import { useFeature } from "../app-mode"
 import { pastedFiles } from "../adapters/pasted-files"
+import { shortModelName } from "../model/composer-options"
 import type { DraftImage } from "../workspace/model/draft-images"
 import { defaultThinkingLevel } from "../model/composer-options"
 import { nextPageMode } from "../model/page-mode"
@@ -18,6 +22,18 @@ import { ComposerSpoken } from "./composer-spoken"
 import { DesktopIcon } from "./icons"
 import { IconButton } from "./icon-button"
 import { tooltip } from "./tooltip"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "./menu"
 
 const noImages: readonly DraftImage[] = []
 
@@ -75,22 +91,14 @@ export interface ComposerImages {
 
 /**
  * A voice call from the composer, owned outside (`voice/ui/composer-voice.ts`):
- * the button that starts one, and while one talks to this conversation
- * (`active`) its speaker and microphone switches, Pause or Resume, and End,
- * in place of the voice button.
+ * the button that starts one. While one talks to this conversation
+ * (`active`) the button stays, pressed, and the call's own switches are on
+ * the call's tab above the composer (`voice/ui/voice-dock.tsx`): the
+ * composer is the same composer during a call.
  */
 export interface ComposerVoice {
   readonly active: boolean
   readonly start: () => void
-  readonly end: () => void
-  /** Hung up with the provider and kept: Resume reconnects it. */
-  readonly paused: boolean
-  readonly pause: () => void
-  readonly resume: () => void
-  readonly microphoneOn: boolean
-  readonly speakerOn: boolean
-  readonly setMicrophone: (on: boolean) => void
-  readonly setSpeaker: (on: boolean) => void
 }
 
 /**
@@ -189,8 +197,27 @@ export function Composer({
   const [thinking, setThinking] = useState(defaultThinkingLevel)
 
   const [fast, setFast] = useState(false)
+  // Simplified (Simple's, and Advanced's where the person picks it), the row
+  // holds only + and what sends: the model and access are under + (`app-mode`).
+  const simplified = useFeature("simplified-composer")
+  const [pickerOpen, setPickerOpen] = useState(false)
   const warning = [modelNote, access?.note, attached?.note].find(
     (note) => note?.tone === "warning",
+  )
+
+  const picker = (
+    <ComposerModelPicker
+      disabled={modelDisabled}
+      value={shown}
+      onModelChange={onModelChange}
+      thinking={thinking}
+      onThinkingChange={setThinking}
+      fast={{ pressed: fast, onPressedChange: setFast }}
+      className="desktop-chip desktop-chip-model"
+      // Held here in both modes, so a mode change never leaves it open unseen.
+      open={pickerOpen}
+      onOpenChange={setPickerOpen}
+    />
   )
 
   return (
@@ -279,66 +306,88 @@ export function Composer({
         </div>
         <div className="desktop-composer-row">
           <div className="desktop-composer-controls">
-            {attached ? (
-              <AttachButton onFiles={attached.onPaste} note={attached.note} />
-            ) : null}
-            <span
-              className="desktop-tip-anchor"
-              {...said(modelNote)}
-              {...tooltip(
-                modelNote?.text ??
-                  (onModelChange
-                    ? "Model and thinking"
-                    : "Thinking. Start a new conversation to choose another model"),
-                { side: "above" },
-              )}
-            >
-              <ComposerModelPicker
-                disabled={modelDisabled}
-                value={shown}
-                onModelChange={onModelChange}
-                thinking={thinking}
-                onThinkingChange={setThinking}
-                fast={{ pressed: fast, onPressedChange: setFast }}
-                className="desktop-chip desktop-chip-model"
-              />
-            </span>
-            <span
-              className="desktop-tip-anchor"
-              {...tooltip(model?.fastMode ? "Fast mode" : "This model has no Fast mode", {
-                side: "above",
-              })}
-            >
-              {/* Fast is remembered while switching models, but only on for one that has it. */}
-              <ModelFastMode
-                pressed={fast && model?.fastMode === true}
-                onPressedChange={setFast}
-                disabled={!model?.fastMode}
-                className="desktop-chip desktop-composer-fast"
-              />
-            </span>
+            {!simplified ? (
+              <>
+                {attached ? (
+                  <AttachButton onFiles={attached.onPaste} note={attached.note} />
+                ) : null}
+                <span
+                  className="desktop-tip-anchor"
+                  {...said(modelNote)}
+                  {...tooltip(
+                    modelNote?.text ??
+                      (onModelChange
+                        ? "Model and thinking"
+                        : "Thinking. Start a new conversation to choose another model"),
+                    { side: "above" },
+                  )}
+                >
+                  {picker}
+                </span>
+                <span
+                  className="desktop-tip-anchor"
+                  {...tooltip(
+                    model?.fastMode ? "Fast mode" : "This model has no Fast mode",
+                    { side: "above" },
+                  )}
+                >
+                  {/* Fast is remembered while switching models, but only on for one that has it. */}
+                  <ModelFastMode
+                    pressed={fast && model?.fastMode === true}
+                    onPressedChange={setFast}
+                    disabled={!model?.fastMode}
+                    className="desktop-chip desktop-composer-fast"
+                  />
+                </span>
+              </>
+            ) : (
+              <>
+                <MoreMenu
+                  attach={attached}
+                  model={model ? shortModelName(model) : undefined}
+                  modelDisabled={modelDisabled}
+                  modelNote={
+                    modelNote ??
+                    (onModelChange
+                      ? undefined
+                      : {
+                          tone: "neutral",
+                          text: "Thinking. Start a new conversation to choose another model",
+                        })
+                  }
+                  onModel={() => setPickerOpen(true)}
+                  access={access}
+                />
+                {/* Opened from +; its chip is not shown, and focus goes back to +. */}
+                <span hidden>{picker}</span>
+              </>
+            )}
           </div>
           <div className="desktop-composer-controls">
-            <ComposerAccessMode
-              value={access?.value ?? "ask-approval"}
-              onValueChange={access?.onChange}
-              // Its menu ends where the composer ends, not past it.
-              alignTo={formRef}
-              disabled={!access}
-              className="desktop-chip"
-              contentClassName="desktop-popover"
-              // The window's own tooltip names it; no second, system one.
-              title=""
-              {...said(access?.note)}
-              {...tooltip(
-                access?.note?.text ?? (access ? "Access" : "Chat isn’t connected yet"),
-                {
-                  side: "above",
-                },
-              )}
-            />
-            {/* Settings to its left, what acts to its right. */}
-            <span className="desktop-composer-divider" aria-hidden="true" />
+            {simplified ? null : (
+              <ComposerAccessMode
+                value={access?.value ?? "ask-approval"}
+                onValueChange={access?.onChange}
+                // Its menu ends where the composer ends, not past it.
+                alignTo={formRef}
+                disabled={!access}
+                className="desktop-chip"
+                contentClassName="desktop-popover"
+                // The window's own tooltip names it; no second, system one.
+                title=""
+                {...said(access?.note)}
+                {...tooltip(
+                  access?.note?.text ?? (access ? "Access" : "Chat isn’t connected yet"),
+                  {
+                    side: "above",
+                  },
+                )}
+              />
+            )}
+            {/* Settings to its left, what acts to its right; simplified, none are here. */}
+            {simplified ? null : (
+              <span className="desktop-composer-divider" aria-hidden="true" />
+            )}
             {voice ? <VoiceControls voice={voice} /> : null}
             {onStop ? (
               <button
@@ -408,68 +457,58 @@ function said(note: ComposerNote | undefined) {
   }
 }
 
-/** The voice button, or a call's speaker, microphone, pause and end. */
+/** The voice button: Talk, or pressed while a call talks to this chat. */
 function VoiceControls({ voice }: { voice: ComposerVoice }) {
-  if (!voice.active)
-    return (
-      <IconButton
-        key="voice"
-        icon="voice"
-        label="Talk"
-        tooltipSide="above"
-        className="desktop-voice-start"
-        onClick={voice.start}
-      />
-    )
-  return (
-    <>
-      <IconButton
-        key="speaker"
-        icon={voice.speakerOn ? "speaker" : "speakerOff"}
-        label={voice.speakerOn ? "Mute voice" : "Unmute voice"}
-        tooltipSide="above"
-        className="desktop-voice-toggle"
-        aria-pressed={voice.speakerOn}
-        onClick={() => voice.setSpeaker(!voice.speakerOn)}
-      />
-      <IconButton
-        key="microphone"
-        icon={voice.microphoneOn ? "microphone" : "microphoneOff"}
-        label={voice.microphoneOn ? "Mute microphone" : "Unmute microphone"}
-        tooltipSide="above"
-        className="desktop-voice-toggle"
-        aria-pressed={voice.microphoneOn}
-        onClick={() => voice.setMicrophone(!voice.microphoneOn)}
-      />
-      <IconButton
-        key="pause"
-        icon={voice.paused ? "resume" : "pause"}
-        label={voice.paused ? "Resume call" : "Pause call"}
-        tooltipSide="above"
-        className="desktop-voice-toggle"
-        aria-pressed={voice.paused}
-        onClick={voice.paused ? voice.resume : voice.pause}
-      />
-      <button
-        key="end"
-        type="button"
-        className="desktop-voice-end"
-        aria-label="End call"
-        {...tooltip("End call", { side: "above" })}
-        onClick={voice.end}
-      >
-        <DesktopIcon name="endCall" />
-        <span>End</span>
-      </button>
-    </>
+  return voice.active ? (
+    <IconButton
+      key="voice"
+      icon="voice"
+      label="In a call"
+      tooltipSide="above"
+      className="desktop-voice-start"
+      aria-pressed
+      aria-disabled
+      data-active=""
+    />
+  ) : (
+    <IconButton
+      key="voice"
+      icon="voice"
+      label="Talk"
+      tooltipSide="above"
+      className="desktop-voice-start"
+      onClick={voice.start}
+    />
   )
 }
 
 /**
- * The composer's Attach button: opens the system's file picker and offers
- * every file picked to `onFiles`, as a paste of them would be. The input is
- * emptied after each pick, so picking the same file again is a pick too.
+ * The system's file picker, behind a hidden input: `pick` opens it and every
+ * file picked is offered to `onFiles`, as a paste of them would be. The input
+ * is emptied after each pick, so picking the same file again is a pick too.
  */
+function useFilePicker(onFiles: ((files: File[]) => void) | undefined) {
+  const input = useRef<HTMLInputElement>(null)
+  const element = onFiles ? (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      hidden
+      aria-hidden="true"
+      tabIndex={-1}
+      className="desktop-composer-attach-input"
+      onChange={(event) => {
+        const files = Array.from(event.currentTarget.files ?? [])
+        event.currentTarget.value = ""
+        if (files.length) onFiles(files)
+      }}
+    />
+  ) : null
+  return { element, pick: () => input.current?.click() }
+}
+
+/** The composer's Attach button: opens the system's file picker. */
 function AttachButton({
   onFiles,
   note,
@@ -477,33 +516,123 @@ function AttachButton({
   onFiles: (files: File[]) => void
   note?: ComposerNote
 }) {
-  const input = useRef<HTMLInputElement>(null)
+  const files = useFilePicker(onFiles)
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        aria-hidden="true"
-        tabIndex={-1}
-        className="desktop-composer-attach-input"
-        onChange={(event) => {
-          const files = Array.from(event.currentTarget.files ?? [])
-          event.currentTarget.value = ""
-          if (files.length) onFiles(files)
-        }}
-      />
+      {files.element}
       <button
         type="button"
         className="desktop-chip desktop-composer-attach"
         aria-label="Attach files"
         {...said(note)}
         {...tooltip(note?.text ?? "Attach files", { side: "above" })}
-        onClick={() => input.current?.click()}
+        onClick={files.pick}
       >
         <DesktopIcon name="attach" />
       </button>
+    </>
+  )
+}
+
+/** Access as + offers it, in the shield's order. */
+const accessModes = [
+  "ask-approval",
+  "auto-approval",
+  "full-access",
+] as const satisfies readonly ComposerAccessModeValue[]
+
+/**
+ * Simple's +: what the row leaves out, in a menu — attach files, the
+ * model, which opens the same picker the model's chip opens, and access. Each item says
+ * its own note, and + says them all (its tooltip, and the dot of a warning),
+ * since the controls they belong to are not in the row.
+ */
+function MoreMenu({
+  attach,
+  model,
+  modelDisabled,
+  modelNote,
+  onModel,
+  access,
+}: {
+  attach: ComposerImages | undefined
+  /** The model's short name, where the catalogue lists it. */
+  model: string | undefined
+  modelDisabled: boolean
+  modelNote: ComposerNote | undefined
+  onModel: () => void
+  /** The session's access; without it, Access is shown and can't be chosen yet. */
+  access: ComposerAccess | undefined
+}) {
+  const files = useFilePicker(attach?.onPaste)
+  const notes = [attach?.note, modelNote, access?.note].filter(
+    (each) => each !== undefined,
+  )
+  const note: ComposerNote | undefined = notes.length
+    ? {
+        tone: notes.some((each) => each.tone === "warning") ? "warning" : "neutral",
+        text: notes.map((each) => each.text).join("\n"),
+      }
+    : undefined
+  const accessShown = access?.value ?? "ask-approval"
+  return (
+    <>
+      {files.element}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="desktop-chip desktop-composer-more"
+            aria-label="More"
+            {...said(note)}
+            {...tooltip(
+              note?.text ??
+                (attach ? "Attach files, model and access" : "Model and access"),
+              {
+                side: "above",
+              },
+            )}
+          >
+            <DesktopIcon name="add" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" sideOffset={6}>
+          {attach ? (
+            <MenuItem onSelect={files.pick} {...said(attach.note)}>
+              <DesktopIcon name="file" />
+              Attach files
+            </MenuItem>
+          ) : null}
+          <MenuItem disabled={modelDisabled} onSelect={onModel} {...said(modelNote)}>
+            <DesktopIcon name="thinking" />
+            Model
+            {model ? <MenuShortcut>{model}</MenuShortcut> : null}
+          </MenuItem>
+          <MenuSub>
+            <MenuSubTrigger disabled={!access} {...said(access?.note)}>
+              <ComposerAccessModeIcon value={accessShown} />
+              Access
+              <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
+            </MenuSubTrigger>
+            <MenuSubContent sideOffset={4}>
+              <MenuRadioGroup
+                value={accessShown}
+                onValueChange={(next) => {
+                  const mode = accessModes.find((each) => each === next)
+                  if (mode && mode !== accessShown) access?.onChange(mode)
+                }}
+              >
+                {accessModes.map((mode) => (
+                  <MenuRadioItem key={mode} value={mode} data-access={mode}>
+                    <ComposerAccessModeIcon value={mode} />
+                    {composerAccessModeLabels[mode]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   )
 }

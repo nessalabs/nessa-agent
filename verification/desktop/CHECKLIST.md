@@ -242,7 +242,7 @@ and WebKit, both layouts, 1440 × 900 and 1000 × 700:
   not run — check that release by hand in the app.
 - [ ] **A lost pointer ends the press and the drag**: a move and a release
   over a zone after it start and drop nothing. _Check:_ `drag.mjs` (`lost-capture-then-move`).
-- [ ] **Any change while carrying cancels at once** — a resize, ⌘W, ⌘0 (and
+- [ ] **Any change while carrying cancels at once** — a resize, ⌘W, ⇧⌘A (and
   every other command key, the store changing, Settings): nothing is left
   lifted right after, every pane stays inside the window every frame, nothing
   is painted under the controls, and the release drops nothing. _Check:_
@@ -399,7 +399,7 @@ Experimental turns it on; the rail stands beside the workspace in
   the toggle. Devices draws it in the same place, and the toggle does not move.
   _Check:_ `columns.mjs --only shell-chrome,rail-corner` (Chromium and
   WebKit, both layouts; coding standards gate 17).
-- [ ] **Under an item's full view the workspace takes no keys**: ⌘B, ⌘0 and
+- [ ] **Under an item's full view the workspace takes no keys**: ⌘B, ⇧⌘A and
   ⌥⌘S change nothing behind it. Its opaque view covers the workspace from the
   rail's edge to the window's other edges, top included. The titlebar stays
   above that view: its free room is the window's drag region, and its one
@@ -457,6 +457,11 @@ _ADR 238 › Focus follows the focused pane_; keys in
   flight. _Check:_ `focus.mjs` (`focus-fast-frames`).
 - [ ] **Closing ⌘K without a pick, or Settings, gives focus back** to what
   opened it. _Check:_ `focus.mjs` (`focus-panes`).
+- [ ] **A channel's "Your own" writer takes the caret and gives focus back.**
+  Choosing Your own, or View, opens the writer with the caret in its field.
+  Escape closes it and saves nothing. Focus returns to the row's menu when the
+  writer came from the menu (its item is gone by then), and to View when it
+  came from View. _Check:_ `conversation-stress.mjs --only style`.
 - [ ] **Replacing a workspace layout retires queued focus settlement**: deliver
   all held callbacks after the old workspace unmounts (at least one must have
   been queued); they enqueue zero new frame
@@ -502,9 +507,9 @@ deferred rows have all mounted. The sampling order is in
 _ADR 238 › What fills the content region_ (the overview is workspace state).
 
 - [ ] **It is always offered**: on a fresh profile, with nothing stored, the
-  sidebar shows "Agents" (and no separate Needs you or Running rows) and ⌘0
+  sidebar shows "Agents" (and no separate Needs you or Running rows) and ⇧⌘A
   opens it. _Check:_ `smoke.mjs` (`overview`); unit test `layouts.test.tsx`.
-- [ ] **⌘0 and the sidebar's Agents entry open it; asked again, it stays.**
+- [ ] **⇧⌘A and the sidebar's Agents entry open it; asked again, it stays.**
   _Check:_ `focus.mjs` (`focus-overview`), `smoke.mjs` (`overview`).
 - [ ] **The keyboard walks its items; ⌘↩ allows, ⌘⌫ denies, ⌘R replies**, and
   the caret stays in the overview after an answer. _Check:_ `focus.mjs`
@@ -566,9 +571,9 @@ _ADR 238 › What fills the content region_ (the overview is workspace state).
   (`focus-answers-overview`, `focus-answers-card`); unit tests `walk.test.ts`,
   `overview.test.tsx`, `approval-request.test.tsx`, `composer.test.tsx`.
 - [ ] **Escape, or anywhere else chosen, goes back to the panes** with the
-  caret in the focused pane's composer — Escape straight after ⌘0 too, before
+  caret in the focused pane's composer — Escape straight after ⇧⌘A too, before
   the keyboard has landed on a row. _Check:_ `focus.mjs` (`focus-overview`,
-  "⌘0 then Escape at once").
+  "⇧⌘A then Escape at once").
 - [ ] **⌘R keeps the keyboard in the reply pill**: straight after ↓, with
   the words typed at once, every key lands in the pill of the row ↓ went to;
   sending, which moves the row from Needs you to Working and draws its pill
@@ -650,7 +655,7 @@ scripts drive the sample plugin the sample workspace registers
   caret back in the chat's composer.
   _Check:_ `widgets.mjs --only card-panel-window`.
 - [ ] **The window is left as the overview is, with ⌘W its own**: its close,
-  ⌘W (no pane beneath it closes), a session chosen; ⌘0 from it opens the
+  ⌘W (no pane beneath it closes), a session chosen; ⇧⌘A from it opens the
   overview. _ADR 326 › Places._ _Check:_ `widgets.mjs --only window-left`.
 - [ ] **Escape steps back in a view first, and the caret stays in the widget**:
   a detail open in the panel or the window is closed by Escape, the caret falls
@@ -1130,6 +1135,31 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   not an image is refused with why, in that pane's header (issue #320).
   _Check:_ `responsive.mjs --only header-picture`, and `safe-area.mjs`.
 
+## Decisions
+
+- [ ] **A chat only points at its decision; Decisions is where it is
+  decided.** The chat says who waits, the question and what the agent
+  suggests, and Decide opens Decisions on it. Picking a choice sends
+  nothing; Decide sends the label as the person's message, and Decisions
+  moves to the next and never offers the answered one again. Escape closes
+  it. _Check:_ `conversation-stress.mjs` step `ask`.
+- [ ] **The brief shows only what the agent gave.** Situation only with a
+  summary; options compared on the facts some choice has; Undo only when it
+  differs; what the agent would do after the options. _Check:_
+  `decisions-view.test.tsx`, `waiting-decisions.test.ts`.
+- [ ] **Accept all ticks only easy-to-undo suggestions.** A can't-undo one
+  is shown in the destructive ink and left for the person. _Check:_
+  `decisions-view.test.tsx`.
+- [ ] **One left edge, readable columns, Decide in reach.** In Chromium and
+  WebKit, at the run's size and at 720×560: the agent's line, the question
+  and the first radio start within 1px of each other; each choice's column in
+  the brief is at least 120px wide (the table scrolls sideways instead); Decide
+  sits inside the dialog and the window. _Check:_ `conversation-stress.mjs`
+  step `ask` (`measureDecisions`), also run alone in WebKit in CI. Rule:
+  [Browser verification for UI](../../CODING_STANDARDS.md#browser-verification-for-ui).
+- [ ] **Auto-pick stays in reach while deciding.** Its countdown and Wait for
+  me show under the choices in Decisions. _Check:_ `decisions-view.test.tsx`.
+
 ## Settings
 
 - [ ] **Live GitHub events are opt-in on the existing account.**
@@ -1554,8 +1584,26 @@ _ADR 238 › Decision_, last paragraph ("Motion animates transform and opacity o
 - [ ] **At a small window (960 × 600) nothing is clipped or under the
   controls**, overview and Settings included. _Check:_
   `safe-area.mjs --sizes 960x600`.
-- [ ] **Browser zoom / larger text** does not break the titlebar row.
-  _Check:_ manual (⌘+ twice in the app).
+- [ ] **The app zooms its own page: ⌘= (or ⌘+) and ⌘- step it, ⌘0 puts it
+  back to 100%.** The steps are `src/host/window-zoom.json` (80% to 150%), the
+  one list the page steps through and the host takes. The host is asked for
+  each zoom once, and again at launch for the one remembered
+  (`nessa.desktop.zoom`); the root says a zoom (`data-zoom`, `--desktop-zoom`)
+  only once the host has applied it. Nothing runs past the window's edge at
+  any step, and the titlebar's first control stays clear of the traffic
+  lights, whose room in the page's pixels is divided by the zoom. In a
+  browser the keys are the browser's: the window binds none of them.
+  _Check:_ `pnpm test:e2e:stress -- --only zoom`; `adapters/window-zoom.test.tsx`;
+  `styles.test.ts` (the lights' room). The traffic lights on the zoomed row
+  are `src-tauri/tests/traffic_lights.rs` (macOS). _Manual, in the app:_ ⌘=
+  three times, then ⌘- back down to 80%: the traffic lights stay on the
+  titlebar row's centre at every step, and the window cannot be dragged
+  narrower than its layout holds.
+- [ ] **Every sidebar row is the one row.** The workspace's channels, Agents
+  entry, section labels and the sessions under a channel, and Settings' navigation, take their
+  height, icon and type from `--desktop-row-*` (`styles.css`): 32px tall,
+  16px icons, 14px words. _Check:_ `styles.test.ts`;
+  `pnpm test:e2e:stress -- --only zoom` (the rows as drawn, at 100% and zoomed).
 
 ## WebKit parity
 
@@ -1844,6 +1892,13 @@ says why where the conversations would be.
   the same checks measure its height and bottom against the viewport (within
   1 px), keeping the tray at its foot without scanning test utilities into the
   production CSS (#929).
+- [ ] **A channel's Where it runs offers Create a box… once Boat is signed
+  in, and it leads to Settings › Gateways.** _Check:_
+  `conversation-stress.mjs` (`boatSignIn`) signs in to Boat, opens the main
+  channel's sheet, picks Cloud box and waits for the Box row; pressing Create
+  a box… must close the sheet and leave Settings open with its Gateways tab
+  selected, where Create Cloud Box lives. Before sign-in, or with Agent37
+  chosen, there is no Box row.
 
 ## Restored local tab lifetimes
 
@@ -2288,25 +2343,21 @@ use.
 `share-dialog.mjs` opens the dev server's page with `?gateway` against a
 scripted product session that lists one conversation already shared Drive
 with one linked device, and answers `conversation.shares` a page at a time,
-`.share`, `.unshare`, `credential.list` and `agents.list` (four command hosts). It runs
+`.share`, `.unshare`, `credential.list` and `agents.list`. It runs
 in Chromium and WebKit. The rules are the gateway's; the dialog's order is
 the table in `docs/design/read-grants.md` › "Dialog state and order".
 
 - [ ] **Share… on a session's menu opens one dialog for it, focus inside,
   each grant said in words.** _Check:_ `share-dialog.mjs` (`open`). The title
-  names the session; the existing grant reads "Drive · Read-only tools,
-  commands on devbox".
+  names the session; the existing grant reads "Drive · Read-only tools".
 - [ ] **A Drive grant is sent as the wire takes it, and listed as the
   gateway reads it back.** _Check:_ `drive`. One `conversation.share` with
-  `{ preset: "no_shell", commandHosts: ["devbox", "ci-runner"] }` and a
-  request id and `expectedPolicyRevision` 0 (a first grant); the count reads
-  "2 of 16"; the notice says "Shared."; the
-  notes say what a policy does not stop (unasked calls, hosts named and
-  allowed or nowhere, Ask mode / hooks off / not OpenCode).
-- [ ] **The hosts keep their own bound however full the tool patterns are.**
-  _Check:_ `budget`. Both pattern lists full (16 and 16): "4 of 16", Share
-  able to send; nothing sent. A host past the byte bound stays unavailable
-  in `share-dialog.test.tsx`.
+  `{ preset: "no_shell" }` and a request id and `expectedPolicyRevision` 0
+  (a first grant), and no host list offered (every gateway runs only its
+  own agents, ADR 1417); the notice says "Shared."; the new grant reads
+  "Drive · No shell"; the notes say what a policy does not stop.
+- [ ] **Full tool patterns can still be sent.** _Check:_ `budget`. Both
+  pattern lists full (16 and 16), Share able to send; nothing sent.
 - [ ] **A refusal is said in words, never a wire code.** _Check:_ `refusal`,
   and every step's scan for codes.
 - [ ] **While a change is on its way, and the read after it, the form,
@@ -2362,16 +2413,15 @@ the table in `docs/design/read-grants.md` › "Dialog state and order".
   _Check:_ `conversation-stress.mjs` (`window`: the chat surface reaches the
   window's right edge after many tabs and steps).
 
-## Session rows: hover, menu, rename, delete, swipe
+## Session rows: hover, menu, rename, delete, no swipe
 
 - [ ] **Pinning a session closes its menu without painting a detached copy at
   the top-left.** Row-moving actions dismiss immediately when their anchor can
   move; `session-rows.mjs` samples every closing frame in Chromium and WebKit.
 
 `session-rows.mjs` runs against the dev server's in-memory workspace, in the
-session list (`session-list.tsx`, `session-row-actions.tsx`). The swipe is
-nessa_ui's `SwipeRow`, with the mouse drag and the context menu left to the
-row.
+session list (`session-list.tsx`, `session-row-actions.tsx`). A row takes no
+swipe: the mouse drag is the drag to a pane and the context menu is the row's.
 
 - [ ] **Under the pointer, Archive and More take the time's place.**
   _Check:_ `hover`. Away from the row its time shows and no button does;
@@ -2388,20 +2438,13 @@ row.
 - [ ] **A sideways swipe moves no side column.** A two-finger swipe over the
   chat, the sidebar or the session list leaves the sidebar, the list, the rail
   and the right panel as they were, open or folded; one over a session row
-  only moves the row. _Check:_ `conversation-stress` step `swipe`.
-- [ ] **Two fingers left uncover Archive and Delete, as Mail's rows do.**
-  _Check:_ `swipe`. A mouse drag does not slide the row (it is the drag to a
-  pane) and right-click opens the row's own menu; a swipe rests the row open,
-  slid aside, with Archive and Delete, and opens nothing; Delete asks
-  "Confirm" in place, then removes the row; a long swipe archives. On a Mac
-  trackpad by hand: the swipe follows the fingers and a flick rests open,
-  never archives. The mouse check waits for the published prepared ghost and
-  then its carrying mark before release, and keeps the captured row identity:
-  an unprepared flick is a click, which can retarget a live unselected-row
-  locator. The original 10/11 run and lightweight wrong-row trace failed;
-  anchoring alone exposed two no-open failures (4/5). The private prepared
-  check and exact restoration held 5/5; omitting readiness failed 4/5, while
-  omitting the anchor with readiness held 5/5 (not a negative control).
+  moves nothing either. _Check:_ `conversation-stress` step `swipe`.
+- [ ] **A row takes no swipe.** _Check:_ `swipe`. Two fingers left, a long
+  swipe left, and right: the row stays where it is, no Archive or Delete is
+  uncovered, nothing opens and nothing is archived. A mouse drag does not
+  slide the row (it is the drag to a pane) and right-click opens the row's own
+  menu. The mouse check waits for the published prepared ghost and then its
+  carrying mark before release: an unprepared flick is a click.
 
 ## A record the chat could not read
 
@@ -2623,8 +2666,8 @@ vault dialog blocking the main conversation click.
 
 - [ ] **Every agent runs on this gateway's own machine (ADR 1417).** No composer
   offers Run on, no channel is made or set up with a location, and Settings has
-  no auto-stop for VMs, no thread order and no device switches for saved
-  logins. A conversation an older build placed on another computer stays listed
+  no auto-stop for VMs, no thread order and no saved logins or ChatGPT
+  accounts. A conversation an older build placed on another computer stays listed
   and readable, and a new message to it is refused `environment_not_configured`.
   _Check:_ the conversation stress `channel` step (no location question, no
   placement in the listing) and `upgrade` step (the stranded conversation).

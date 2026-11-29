@@ -1827,6 +1827,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             text,
             attachments,
             ...(uploads.length ? { uploads } : {}),
+            ...(message.spoken ? { spoken: true } : {}),
             mode: "queued",
           })
         } catch (error) {
@@ -2271,7 +2272,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const { turn, settled } = inTurn(listing, async () => {
           const source = rows.get(sessionId)
           if (source && !rows.has(conversationId) && !takenOut(conversationId)) {
-            const at = Date.now()
+            const at = clock.now()
             rows.set(conversationId, {
               ...source,
               conversationId,
@@ -2721,8 +2722,6 @@ function reasonFor(
     case ConversationErrorCode.ConversationsNotConfigured:
     case ConversationErrorCode.ChannelNotFound:
     case ConversationErrorCode.EnvironmentNotConfigured:
-    case ConversationErrorCode.EnvironmentVersionMismatch:
-    case ConversationErrorCode.EnvironmentPlatformUnsupported:
     case ConversationErrorCode.ModelUnavailable:
     case ConversationErrorCode.ImageInputUnsupported:
     case ConversationErrorCode.ApprovalModeUnavailable:
@@ -2760,7 +2759,6 @@ function reasonFor(
     case ConversationErrorCode.AgentStartupDeadline:
     case ConversationErrorCode.SandboxUnavailable:
     case ConversationErrorCode.EnvironmentUnavailable:
-    case ConversationErrorCode.EnvironmentInstallFailed:
     case ConversationErrorCode.AgentOperationFailed:
     case ConversationErrorCode.AttachmentNotFound:
     case ConversationErrorCode.AttachmentUnavailable:

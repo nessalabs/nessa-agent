@@ -22,6 +22,11 @@
       "grant": "server.read",
       "lane": "requests"
     },
+    "server.activity": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "credential.issue": {
       "params": "CredentialIssueParams",
       "grant": "credential.manage",
@@ -312,6 +317,46 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "apps.starter": {
+      "params": "AppsStarterParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.review": {
+      "params": "AppsReviewParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.install": {
+      "params": "AppsInstallParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.installed": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.read": {
+      "params": "AppsReadParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.uninstall": {
+      "params": "AppsUninstallParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.issueCredential": {
+      "params": "AppsIssueCredentialParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "apps.revokeCredentials": {
+      "params": "AppsRevokeCredentialsParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "phone.endpoint": {
       "params": "PhoneEndpointParams",
       "grant": "server.read",
@@ -592,6 +637,16 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "boat.signIn": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "boat.cancelSignIn": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "boat.disconnect": {
       "params": null,
       "grant": "credential.manage",
@@ -662,41 +717,6 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
-    "logins.status": {
-      "params": null,
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
-    "logins.save": {
-      "params": "LoginsSaveParams",
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
-    "logins.remove": {
-      "params": "LoginsRemoveParams",
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
-    "logins.chatgptSignIn": {
-      "params": "LoginsChatgptSignInParams",
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
-    "logins.chatgptCancel": {
-      "params": null,
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
-    "logins.chatgptUse": {
-      "params": "LoginsChatgptUseParams",
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
-    "logins.chatgptRemove": {
-      "params": "LoginsChatgptRemoveParams",
-      "grant": "credential.manage",
-      "lane": "requests"
-    },
     "voice.status": {
       "params": null,
       "grant": "credential.manage",
@@ -764,6 +784,21 @@
     },
     "terminal.rename": {
       "params": "TerminalRenameParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "terminal.resumeSettings": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "terminal.setResumeSettings": {
+      "params": "TerminalResumeSettings",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "terminal.forgetSaved": {
+      "params": "TerminalForgetSavedParams",
       "grant": "credential.manage",
       "lane": "requests"
     }

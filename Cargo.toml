@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
   "crates/nessa-vault","crates/nessa-mcp", "crates/nessa-server", "crates/nessa-protocol", "crates/nessa-client-core", "crates/nessa-device-client", "crates/nessa-auth", "crates/nessa-agent-credentials", "crates/nessa-local-storage", "crates/nessa-local-database", "crates/nessa-gateway-endpoint", "crates/nessa-sdk", "crates/nessa-images", "crates/nessa-timer", "crates/nessa-types", "crates/nessa-projection", "crates/nessa-agent-install", "crates/nessa-attachments", "crates/nessa-peer-gateways", "crates/nessa-mcp-authorization", "crates/nessa-webhooks", "crates/nessa-device-pairing",
-    "crates/nessa-backup", "crates/nessa-conversation", "crates/nessa-gateway", "src-tauri"]
+    "crates/nessa-backup", "crates/nessa-app-package", "crates/nessa-telemetry", "crates/nessa-conversation", "crates/nessa-gateway", "src-tauri"]
 
 [workspace.dependencies]
 nessa-sync = { git = "https://github.com/nessalabs/sync-engine", rev = "341c9b844257403bb297f27d7ed9aecbe93e4406", default-features = false, features = ["transport"] }
@@ -22,10 +22,12 @@ dbg_macro = "warn"
 # A stub that compiles and panics the first time it is reached.
 todo = "warn"
 unimplemented = "warn"
-# Off here; the crates that hold the one-clock rule turn it on in their lib.rs
-# outside their tests (clippy.toml lists the calls), since this table cannot
-# hold a rule for some crates only.
+# Off here; every crate root turns both on outside its tests (clippy.toml lists
+# the clock calls and the process types), since a lint level in this table also
+# binds tests, which may read the real clock and start real processes.
+# scripts/workspace-lints.test.mjs checks every root does.
 disallowed_methods = "allow"
+disallowed_types = "allow"
 # A future bound to `_` is dropped without running; the work silently never happens.
 let_underscore_future = "warn"
 

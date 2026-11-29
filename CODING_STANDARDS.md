@@ -674,6 +674,37 @@ and `PanickingProbe`. That is what let the readiness endpoint be tested for
 origin refusal, concurrent coalescing, and a probe that panics, without a real
 keychain anywhere near it.
 
+### What the lints refuse
+
+Two of these seams are checked by lint, so an agent hears about a breach in its
+own `cargo clippy` or `pnpm lint` run rather than in review:
+
+- **The clock.** Rust code reads the time and waits for it only through
+  `nessa_timer::clock` (which of its clocks to use is under
+  [SDK API documentation](#sdk-api-documentation));
+  `clippy.toml`'s `disallowed-methods` lists the calls it replaces —
+  `Instant::now`, `Instant::elapsed`, `SystemTime::now`, `thread::sleep`,
+  tokio's `sleep`, `sleep_until` and `Instant::now`, and chrono's and time's
+  `now`. TypeScript under `src` and `packages` takes a clock as a parameter or
+  from `useClock()`; the `nessa/one-clock` ESLint rule refuses `Date.now` and
+  `performance.now` (called, or handed on as a clock), `Date()` and
+  `new Date()` outside the clock adapters, composition and tests that
+  `eslint.config.js` lists.
+- **Subprocesses.** `std::process::Command`, `std::process::Child` and tokio's
+  two are `disallowed-types`: a process is started and held only by a process
+  adapter, an infrastructure module implementing a port its caller owns.
+
+Every crate root turns both lints on outside its tests
+(`#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]`),
+and `scripts/workspace-lints.test.mjs` checks that each root does and names
+every module allowed to opt out: `nessa_timer::clock`, the process adapters,
+and a burn-down list of older code not yet behind a port. That list only
+shrinks. Code that needs the clock or a process takes the port; it does not
+join the list. The test fails on an opt-out anywhere else, on one written on a
+module that declares child modules (it would cover them too, so an adapter's
+`#[allow]` goes on the items that spawn), and on an `#[allow]` of a whole
+group that holds these lints (`clippy::style`, `clippy::all`, `warnings`).
+
 ### What composition means in the desktop host
 
 "Injected from composition" needs an answer in `src-tauri`, which has no server
@@ -900,14 +931,15 @@ real external progress. Test real adapter
 and cross-process exclusion where promised, and keep test controls out of public
 SDK configuration.
 
-Gateway code reads the time and waits for it in one place: an injected
+Code in every crate reads the time and waits for it in one place: an injected
 `Timer` where a test drives the deadline by hand, otherwise
-`crate::timer::clock` (`nessa_timer::clock`). `clock::now`, `clock::sleep` and
+`nessa_timer::clock` (`crate::timer::clock` in the gateway). `clock::now`, `clock::sleep` and
 `clock::sleep_until` are the runtime's clock, so a paused test moves every
 deadline the code measures; `clock::os` is the operating system's clock for a
 thread no runtime drives; `clock::wall_now` is for timestamps, never for
 measuring a wait. Do not call `Instant::now`, `SystemTime::now`,
-`tokio::time::sleep` or `std::thread::sleep` directly.
+`tokio::time::sleep` or `std::thread::sleep` directly; clippy refuses them
+([what the lints refuse](#what-the-lints-refuse)).
 
 ### Session persistence checks
 

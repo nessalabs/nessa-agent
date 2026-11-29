@@ -24,6 +24,19 @@ export {
   type CallPress,
 } from "./call-pill"
 export {
+  confirmAppInstall,
+  handInstalledAppCredential,
+  installedAppHasCredential,
+  keepOnlyInstalledApps,
+  onInstalledAppsChanged,
+  openInstalledApp,
+  placeInstalledApp,
+  removeInstalledApp,
+  runningInstalledApps,
+  stopInstalledApp,
+  type HostAppPackage,
+} from "./window"
+export {
   dragCallPill,
   onCallPillPicture,
   onCallPillPress,
@@ -93,6 +106,7 @@ export {
   type NotSavedReason,
   revealSetupWindow,
   sandboxSchemeRegistered,
+  setDesktopZoom,
   setFrosted,
   startResizeFromLeftEdge,
   windowSize,

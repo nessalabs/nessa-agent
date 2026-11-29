@@ -34,6 +34,7 @@ import {
   type Subscription,
   type SubscriptionEnd,
   type TerminalApi,
+  type TerminalResumeSettings,
   type TerminalSummary,
   type ViewSubscriptionHandlers,
   type WorkspaceAnswerParams,
@@ -57,6 +58,7 @@ export type FakeGatewayClient = {
   readonly agent37: import("@nessa/client").Agent37Api
   readonly cloud: import("@nessa/client").CloudApi
   readonly replyStyle: import("@nessa/client").ReplyStyleApi
+  readonly apps: import("@nessa/client").AppsApi
 } & GatewayClient &
   WindowPublishClient &
   WindowCommandClient &
@@ -698,6 +700,10 @@ export function fakeGateway(
       save: async () => {
         throw new Error("Boat provisioning is unavailable in this fixture")
       },
+      signIn: async () => {
+        throw new Error("Boat sign-in is unavailable in this fixture")
+      },
+      cancelSignIn: async () => ({ state: "disconnected" as const }),
       disconnect: async () => ({ state: "disconnected" as const }),
     },
     agent37: {
@@ -708,6 +714,7 @@ export function fakeGateway(
       disconnect: async () => ({ state: "disconnected" as const }),
     },
     replyStyle: fakeReplyStyle(),
+    apps: fakeApps(),
     cloud: {
       read: async () => ({ cloud: "boat" as const }),
       choose: async (cloud) => {
@@ -1199,6 +1206,68 @@ export function fakeGateway(
  * How agents talk, kept in memory as the gateway keeps it: each level's own
  * choice per role, and what a role gets where nothing is chosen.
  */
+/**
+ * Installed apps, kept in memory: a starter is one page, its "digest" a
+ * label of its id and version. The real gateway verifies and hashes.
+ */
+function fakeApps(): import("@nessa/client").AppsApi {
+  type Checked = import("@nessa/client").CheckedAppPackage
+  const installed = new Map<string, Checked>()
+  const checked = (appId: string, packageVersion: string): Checked => ({
+    package: {
+      manifest: btoa(JSON.stringify({ appId, packageVersion })),
+      assets: [{ path: "index.html", bytes: btoa(`<!doctype html><h1>${appId}</h1>`) }],
+    },
+    review: {
+      appId,
+      packageVersion,
+      entrypoint: "index.html",
+      assetCount: 1,
+      digest: `fake-${appId}-${packageVersion}`.padEnd(64, "0"),
+      requestedCapabilities: [],
+    },
+  })
+  const unpack = (pkg: Checked["package"]): Checked => {
+    const { appId, packageVersion } = JSON.parse(atob(pkg.manifest)) as {
+      appId: string
+      packageVersion: string
+    }
+    return checked(appId, packageVersion)
+  }
+  return {
+    trusted: async () => [],
+    untrust: async () => false,
+    starter: async (appId, packageVersion) => checked(appId, packageVersion),
+    review: async (pkg) => unpack(pkg).review,
+    install: async (pkg, reviewedDigest) => {
+      const app = unpack(pkg)
+      if (app.review.digest !== reviewedDigest) throw new Error("app_review_stale")
+      installed.set(app.review.appId, app)
+      return { appId: app.review.appId, packageVersion: app.review.packageVersion }
+    },
+    installed: async () =>
+      [...installed.values()]
+        .map(({ review }) => ({
+          appId: review.appId,
+          packageVersion: review.packageVersion,
+        }))
+        .sort((a, b) => a.appId.localeCompare(b.appId)),
+    read: async (appId) => {
+      const app = installed.get(appId)
+      if (!app) throw new Error("app_not_installed")
+      return app
+    },
+    uninstall: async (appId) => {
+      if (!installed.delete(appId)) throw new Error("app_not_installed")
+    },
+    // A starter asks for nothing, so it has nothing to sign in for.
+    issueCredential: async (appId) => {
+      throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
+    },
+    revokeCredentials: async () => 0,
+  }
+}
+
 function fakeReplyStyle(): import("@nessa/client").ReplyStyleApi {
   type Roles = import("@nessa/client").ReplyStyleRoles
   type Choice = import("@nessa/client").ReplyStyleChoice
@@ -1241,6 +1310,7 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
     { lines: string[]; typed: string; views: Map<string, number> }
   >()
   let next = 0
+  let resume: TerminalResumeSettings = { enabled: false, rules: [] }
   const listed = () => publish("terminal.listed", { terminals: [...terminals] })
   const paint = (terminalId: string, viewId: string, cols: number, rows: number) => {
     const screen = screens.get(terminalId)
@@ -1347,5 +1417,13 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
       listed()
       return Promise.resolve()
     },
+    // Resume settings kept as the gateway keeps them; it keeps no programs.
+    resumeSettings: () => Promise.resolve({ settings: { ...resume }, saved: [] }),
+    setResumeSettings: (settings) => {
+      resume = { enabled: settings.enabled, rules: [...settings.rules] }
+      return Promise.resolve({ settings: { ...resume }, saved: [] })
+    },
+    forgetSaved: () =>
+      Promise.reject(new NessaRpcError("terminal_not_found", "No such kept program")),
   }
 }

@@ -21,7 +21,7 @@ use std::{
     task::Poll,
     time::Duration,
 };
-use tokio::{runtime::Handle, sync::Mutex, time::sleep};
+use tokio::{runtime::Handle, sync::Mutex};
 
 pub(crate) struct AttachmentLease {
     state: Mutex<AttachmentState>,
@@ -437,7 +437,7 @@ impl Drop for AttachmentLease {
                 if let Err(error) = report.into_result() {
                     tracing::warn!(%error, "retaining session storage lease until attachment cleanup is confirmed");
                 }
-                sleep(backoff).await;
+                nessa_timer::clock::sleep(backoff).await;
                 backoff = backoff.saturating_mul(2).min(Duration::from_secs(5));
             }
             // Releasing the owned resources releases this last protective lease clone.

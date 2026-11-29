@@ -176,7 +176,7 @@ mod agent_switches;
 mod model_changes;
 mod owner_phone_policy;
 pub use metadata_target::ConversationMetadataReader;
-pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken};
+pub use ports::{ConversationAdmissionSnapshot, ConversationAdmissionToken, ReviewNoticeClaim};
 mod passive_read;
 mod permission_rules;
 pub use passive_read::AdmittedCatalogueRead;
@@ -186,6 +186,7 @@ mod provider_sessions;
 mod record_read;
 mod retries;
 mod review_notice_audit;
+pub(crate) mod turn_telemetry;
 pub use review_notice_audit::{
     ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
     ReviewNoticeAuditor, ReviewNoticeClock, ReviewNoticeSleep,
@@ -280,10 +281,11 @@ pub use ports::{
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark,
-    UnfinishedTurns, WaitingAutoPick,
+    ListedConversations, ObservationCursor, ObservedConversations, RuntimeReadiness, SentFrom,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
 };
+pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
     ProviderSessionEraser, ProviderSessionErasers, ProviderSessionHandler,
 };
@@ -298,22 +300,22 @@ pub use service::{
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    DECISION_TARGET, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL,
+    EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
     ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, DeletionsLeft, FailureBackoff, FolderRefusal,
-    HistoryGeneration, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource,
-    PendingReport, PinnedStart, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
-    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
-    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
-    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
-    ScheduledMessageStore, SelectionChange, SelectionRequest, SubmissionMode, ThreadReport,
-    ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
-    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
+    ConversationLimits, ConversationService, DefaultChannel, DeletionsLeft, FailureBackoff,
+    FolderRefusal, GatewayActivity, HistoryGeneration, McpAppCall, McpAppContextUpdate,
+    McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart, PlanToken,
+    PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate,
+    QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore,
+    ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft,
+    ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore,
+    SelectionChange, SelectionRequest, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
+    UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS,
+    MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
@@ -356,6 +358,10 @@ mod attachment_tests;
 mod linked_file_tests;
 
 #[cfg(test)]
+#[path = "../../tests/conversation/turn_origin_records.rs"]
+mod turn_origin_record_tests;
+
+#[cfg(test)]
 #[path = "../../tests/conversation/listing.rs"]
 mod listing_tests;
 
@@ -373,3 +379,9 @@ pub use input_files::{InputFileAudit, InputFileStage};
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use input_files::{LocalInputFile, LocalInputFilePlacement};
 pub mod background_tasks;
+
+mod directory_grants;
+pub use directory_grants::{
+    DirectoryCommand, DirectoryDenialReason, DirectoryOperation, DirectoryPolicyAnswer,
+    DirectoryPolicyError, DirectoryPolicyEvaluator,
+};

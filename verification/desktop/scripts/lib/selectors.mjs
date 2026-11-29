@@ -173,9 +173,15 @@ export const css = {
   panelTabs: '.nessa-chrome [data-slot="chat-tabs"]', // the panel's tab strip; data-variant="dots"
   panelCurrent: '.nessa-chrome [data-slot="chat-tabs-current"]', // the selected tab's name, leading the strip
   panelDot: '.nessa-chrome [data-slot="chat-tab-dot"]', // one page dot per tab; its [data-active] tab is the bar
+  panelActiveTab: '.nessa-chrome [data-slot="chat-tab"][data-active]', // the selected tab; its menu holds View details
   panelMessages: '[data-slot="chat-tabs-messages"]', // the strip's trailing Messages button
   panelListRow: "[data-slot=conversation-history-item]", // a row of the panel's Messages list
   panelComposer: '.nessa-panel [data-slot="chat-composer-editor"]', // the panel composer's editor
+  panelPlus: ".nessa-panel [data-composer-tray-trigger]", // the composer's +, opening its tray
+  panelTray: '.nessa-panel .nessa-composer-tray[role="dialog"]', // the + tray while open (a closed one leaves unnamed)
+  panelModelMark: ".nessa-panel .nessa-model-hint button", // the composer's model mark, the picker's trigger
+  panelModelName: '.nessa-panel [data-slot="model-hint"]', // the model's name drawn above its mark after a wait
+  agentDownloadRow: "[data-agent-download]", // one agent's row in Agent downloads: its name and one word
   sentBubble: '[data-slot="chat-bubble"][data-tone="sent"]', // a message the person sent, drawn in the chat accent
   undoCard: '[data-slot="undo-card"]', // the row card an archive leaves, with Undo
   randomAvatar: '[data-slot="random-avatar"]', // a conversation's painted avatar
@@ -225,7 +231,7 @@ export const css = {
   messageAuthor: ".workspace-message-author", // class: which app wrote it, above its bubble
   bubble: ".workspace-bubble", // class: a message of the person's
 
-  // Agents overview (always offered: the sidebar's entry and ⌘0)
+  // Agents overview (always offered: the sidebar's entry and ⇧⌘A)
   overviewEntry: ".workspace-sidebar .agents-overview-entry", // class: the sidebar's "Agents"
   overview: ".agents-overview", // class
   overviewItem: "[data-overview-item]",
@@ -283,6 +289,7 @@ export const css = {
   modelStar: '[data-slot="model-level-picker-star"]', // a row's star, aria-pressed
   modelPickerFast: '[data-slot="model-level-picker-fast"]', // Fast beside search
   composerFast: ".desktop-composer-fast", // class: Fast beside the composer's model chip
+  composerMore: ".desktop-composer-more", // class: Simple's + in the composer's row, a menu with Attach files and Model (`MoreMenu`)
   // The line where a conversation's agent ran on in a new session
   // (src/desktop/workspace/ui/transcript/message.tsx); data-handoff is switch or fork
   handoffLine: '[data-role="handoff"]',
@@ -324,6 +331,7 @@ export const css = {
   // Settings › Connections › Linked devices (src/desktop/settings/ui/linked-devices-tab.tsx)
   githubLive: "[data-github-live]",
   githubLiveHelp: "[data-github-live] button[popovertarget]",
+  boat: '[data-setting="boat"]', // Settings › Accounts' Boat row; data-boat-state: reading | unread | locked | disconnected | connected; data-boat-sign-in="waiting" while the browser is out
   github: '[data-setting="github"]', // Settings › Accounts' GitHub row; data-github-state: absent | reading | unread | signed-out | connecting | connected
   githubAvatar: '[data-setting="github"] [data-slot="contact-avatar"]', // the signed-in account's picture (an img once composed), or its initial
   githubStatus: ".settings-github-status", // "Connected", where the actions show under the pointer or focus
@@ -353,7 +361,7 @@ export const css = {
   shareTargets: "[data-share-targets]", // the device cards
   shareRole: "[data-share-role]", // the role's segmented control
   sharePresets: "[data-share-presets]", // the Drive tool policy's cards
-  shareHosts: "[data-share-hosts]", // the Drive grant's host list
+  shareHosts: "[data-share-hosts]", // a Drive grant's host list, which no dialog draws any more (ADR 1417)
   shareNotes: "[data-share-notes]", // what a tool policy does not stop
   shareEmpty: '[data-share-targets="none"]', // the one line drawn when no device is linked
   shareLinkDevice: '[data-share-action="link-device"]', // that line's link to Settings › Linked devices
@@ -418,6 +426,7 @@ export const localLifetimeRoles = {
 export const selectorFor = {
   /** A row in the open Settings tab, by its catalogue id. */
   settingRow: (id) => `#settings-panel [data-setting="${id}"]`,
+  appFeature: (id) => `#settings-panel [data-feature="${id}"]`, // a feature's row under Advanced › Mode, listed only in Advanced
   railItem: (id) => `[data-rail-item="${id}"]`, // a place on the side rail: agents, notes, …
   appFrameIn: (place) => `[data-app-frame="${place}"]`, // the app's frame in one place: inline, panel, window
   fixtureControl: (name) => `[data-fixture="${name}"]`, // a control inside the fixture app's own document
@@ -500,6 +509,7 @@ export const storage = {
   sideRail: "nessa.desktop.side-rail", // "on" offers the side rail (Advanced › Experimental)
   overviewFilter: "nessa.desktop.workspace.overview-filter", // the Agents overview's filter, as JSON (`remembered-filter.ts`)
   starredModels: "nessa.desktop.starred-models", // the model picker's stars, as JSON (`starred-models-preference.ts`)
+  appMode: "nessa.desktop.app-mode", // Simple or Advanced and the features picked, as JSON (`app-mode-preference.ts`)
 }
 
 /** The number each overview filter choice shows and answers to (`choiceKey`). */
@@ -574,7 +584,11 @@ export const keys = {
   focusNext: "Meta+Shift+BracketRight",
   moveLeft: "Control+Alt+ArrowLeft",
   moveRight: "Control+Alt+ArrowRight",
-  overview: "Meta+Digit0",
+  overview: "Meta+Shift+KeyA",
+  // The window's zoom, where its host zooms it (`adapters/window-zoom.ts`).
+  zoomIn: "Meta+Equal",
+  zoomOut: "Meta+Minus",
+  zoomReset: "Meta+Digit0",
   settings: "Meta+Comma",
   allow: "Meta+Enter",
   /** ⌘↩ as its two keys, for holding it down (`keyboard.down` repeats). */
@@ -624,8 +638,13 @@ export const names = {
   connections: "Connections",
   integrations: "MCP servers",
   linkedDevices: "Linked devices",
+  /** Settings' category and tab holding the installed apps. */
+  workspaceSettings: "Workspace",
+  installedApps: "Apps",
   /** Settings › Connections' tab holding the GitHub sign-in, and its row's buttons. */
   accounts: "Accounts",
+  boatSignIn: "Sign in with Boat",
+  boatDisconnect: "Disconnect",
   githubConnect: "Connect…",
   githubDisconnect: "Disconnect",
   /** Settings' category and tab holding remembered rules and the apps always allowed. */

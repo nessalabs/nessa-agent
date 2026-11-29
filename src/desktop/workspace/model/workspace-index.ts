@@ -45,6 +45,11 @@ export interface Channel {
    * a new session starts on the window's default model and access.
    */
   readonly defaults?: { readonly model: ModelRef; readonly access: AccessMode }
+  /**
+   * The access a new session in it starts at, where the source says, whether
+   * or not the catalogue lists its model (`defaults` needs both).
+   */
+  readonly access?: AccessMode
 }
 
 /**

@@ -1,4 +1,5 @@
 import { Agent37Row } from "./agent37-row"
+import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
 import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
@@ -15,7 +16,14 @@ import { version as appVersion } from "../../../../package.json"
 import { desktopThemes } from "../../model/theme"
 import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
+import { labelOf } from "../../adapters/key-bindings"
 import { useMotionPreference } from "../../adapters/motion-preference"
+import {
+  useZoomAvailable,
+  zoomNames,
+  zoomShortcuts,
+  type ZoomCommand,
+} from "../../adapters/window-zoom"
 import {
   useBesidePreference,
   useDriftPreference,
@@ -52,14 +60,21 @@ import {
 } from "./settings-controls"
 import { GithubRow } from "./github-row"
 import { VoiceKeyRow } from "./voice-key-row"
-import { SavedLoginsGroup } from "./saved-logins"
 import { IntegrationsTab } from "./integrations-tab"
 import { LinkedDevicesTab } from "./linked-devices-tab"
 import { GatewaysTab } from "./gateways-tab"
 import { DecisionSettingsRows } from "./decision-settings-rows"
+import { TerminalResumeRows } from "./terminal-resume-rows"
 import { NativeHooksRows } from "./native-hooks-rows"
 import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
 import { ReviewNoticeRows } from "./review-notice-rows"
+import {
+  appFeatures,
+  changeFeatures,
+  featureOn,
+  useFeatureSettings,
+  type AppFeature,
+} from "../../app-mode"
 
 /**
  * What each tab shows. Every setting shown is real and remembered: theme,
@@ -82,12 +97,15 @@ export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
   sessions: SessionsTab,
   keyboard: KeyboardTab,
   decisions: DecisionSettingsRows,
+  "terminal-resume": TerminalResumeRows,
+  "installed-apps": InstalledAppsTab,
   accounts: AccountsTab,
   integrations: IntegrationsTab,
   devices: LinkedDevicesTab,
   gateways: GatewaysTab,
   access: AccessTab,
   "native-hooks": NativeHooksRows,
+  mode: ModeTab,
   experimental: ExperimentalTab,
   setup: SetupTab,
   about: AboutTab,
@@ -271,6 +289,7 @@ function SessionsTab() {
  * (`workspaceShortcuts`), so what Settings lists is what the keys do.
  */
 function KeyboardTab() {
+  const zooms = useZoomAvailable()
   return (
     <>
       <Group title="Window">
@@ -282,6 +301,18 @@ function KeyboardTab() {
             </kbd>
           }
         />
+        {/* The zoom's keys, where the window zooms itself: in a browser they are the browser's. */}
+        {zooms
+          ? (Object.keys(zoomNames) as ZoomCommand[]).map((command) => (
+              <ItemRow
+                key={command}
+                label={zoomNames[command]}
+                control={
+                  <kbd className="settings-kbd">{labelOf(zoomShortcuts, command)}</kbd>
+                }
+              />
+            ))
+          : null}
       </Group>
       <Group title="Panes and sessions">
         {workspaceShortcuts.map((binding) => (
@@ -318,7 +349,6 @@ function AccountsTab() {
         </Row>
         <TouchIdRow />
       </Group>
-      <SavedLoginsGroup />
     </>
   )
 }
@@ -354,6 +384,50 @@ function AccessTab() {
 }
 
 /* ——— Advanced ——— */
+
+/**
+ * The app's mode. Simple shows a fixed set of features and offers no
+ * choice; Advanced lists every feature with its own switch
+ * (`app-mode/model/app-mode.ts` owns the list and what each mode shows).
+ */
+function ModeTab() {
+  const settings = useFeatureSettings()
+  const advanced = settings.mode === "advanced"
+  return (
+    <>
+      <Group>
+        <Row id="advanced-mode">
+          <Toggle
+            checked={advanced}
+            onChange={(on) =>
+              changeFeatures({ kind: "mode", mode: on ? "advanced" : "simple" })
+            }
+          />
+        </Row>
+      </Group>
+      {advanced ? (
+        <Group title="Features">
+          {appFeatures.map((feature: AppFeature) => (
+            <ItemRow
+              key={feature.id}
+              label={feature.label}
+              detail={feature.detail}
+              data-feature={feature.id}
+              control={
+                <Toggle
+                  checked={featureOn(settings, feature.id)}
+                  onChange={(on) =>
+                    changeFeatures({ kind: "feature", id: feature.id, on })
+                  }
+                />
+              }
+            />
+          ))}
+        </Group>
+      ) : null}
+    </>
+  )
+}
 
 /** Previews of features not settled yet, each a switch. */
 function ExperimentalTab() {

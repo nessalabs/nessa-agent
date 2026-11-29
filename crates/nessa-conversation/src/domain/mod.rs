@@ -34,7 +34,7 @@ pub use scheduled_message::{
 pub use value_objects::{
     Capabilities, Capability, Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName,
     ChannelNotes, ChannelParts, ChannelPath, ChannelRefusal, ChannelRequest, ChannelResources,
-    Cloud, CommandHosts, ConversationDeletion, DeletionContradiction, OpenPlace, PaneContent,
+    Cloud, ConversationDeletion, DefaultCoordinator, DeletionContradiction, OpenPlace, PaneContent,
     PanePlace, ProviderSessionErasure, ProviderSessionLink, ReplyStyle, ReplyStyleSettings,
     RestCause, RoleStyles, Setting, SettingLevel, SettingsScope, ShareAccess, ShareAccessError,
     StyleRole, StyleText, ToolCall, ToolChoice, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules,
@@ -48,3 +48,6 @@ pub use value_objects::{
 #[cfg(test)]
 #[path = "../../tests/conversation/domain.rs"]
 mod tests;
+
+mod directory_grants;
+pub use directory_grants::*;

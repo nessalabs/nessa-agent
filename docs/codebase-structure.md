@@ -982,7 +982,7 @@ command store and deterministic SDK execution. See [external events](design/exte
 
 The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
 path: the product socket and its routes (`product`), admission, the HTTP server
-(`server`), the gateway's features (agents, devices, logins, webhooks, voice and
+(`server`), the gateway's features (agents, devices, webhooks, voice and
 the rest), and process infrastructure (`core`: logging, launch, shutdown).
 nessa-server is composition only: `composition/` reads configuration, wires the
 gateway to its stores and features and starts it, `bootstrap.rs` runs the
@@ -1454,6 +1454,16 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
   and window-size rules in the frontend jsdom gate;
   `verification/desktop/scripts/load-fallback.mjs` measures where it lands on
   a stage larger than the window, in WebKit and Chromium.
+  `xvfb-run --auto-servernum pnpm desktop:smoke --app-package` selects the
+  disposable installed-package fixture on the same Linux runner. The fixture
+  starts with no Nessa window, installs and reloads two packages through the
+  private store, then opens two Tauri surfaces from their verified bytes. It
+  requests Stop for the first surface after both render and waits for that
+  surface's native destruction event and removal from the window manager.
+  A missing or mismatched event fails the fixture. After Stop, the fixture
+  checks the first app is still installed, uninstalls its exact ID and reopens
+  the store. The second surface must still render and its stored bytes must
+  still match. The fixture executable is separate from the shipped host.
 - `scripts/desktop/stage.mjs` resolves one named stage for the Tauri command and its Vite child. Vite records the stage beside the assets it builds; `src-tauri/build.rs` resolves Tauri's effective base, platform, and `TAURI_CONFIG` layers and reads that record from the `build.frontendDist` Tauri will embed. It refuses a frontend whose stage differs from the host bundle stage, and the host accepts only an equal runtime `NESSA_STAGE` override.
 - `scripts/desktop/prepare.mjs` selects runtime preparation on macOS and Linux;
   Windows leaves it disabled.
@@ -1919,6 +1929,13 @@ root is acquired by `nessa-local-storage::PrivateDirectory::open_shared_root`;
 its locator ancestry stays caller trust, while root ownership and binding remain
 checked. Private delivery-copy tests live in
 `crates/nessa-sdk/tests/domain/agent_execution/uploaded_delivery.rs`.
+
+`crates/nessa-app-package/` validates held static app packages and owns the
+portable manifest contract. The JSON reader is in `infrastructure/manifest.rs`.
+`domain/static_package.rs` requires canonical asset paths, an exact declared
+HTML entrypoint, and matching byte counts and SHA-256 digests. The owned record
+uses the validated extension app identity from `nessa-types` and preserves the
+verified bytes. See the [package contract](../crates/nessa-app-package/README.md).
 
 `crates/nessa-attachments/` (crate `nessa-attachments`) owns the files a
 conversation uploads so its messages can refer to them. The HTTP upload route
@@ -2739,6 +2756,29 @@ from a frozen checkout; generated declarations remain build output, not hand-edi
 source. The phone publication lease, catalogue presence and held-file fetch are
 the retained repository this package exports. A product iOS application is not
 in this repository, and physical-device execution remains unverified.
+
+## Telemetry and turn origins
+
+[ADR 1491](adr/todo/1491-one-telemetry-dispatcher.md). `crates/nessa-telemetry/`
+knows nothing about Nessa: `domain/event.rs` is the generic `Event` (name,
+time, attributes, shape), `application/telemetry.rs` the one `Telemetry`
+dispatcher and `application/sink.rs` the `Sink` port, and
+`infrastructure/otel.rs` (feature `otel`) the OTLP/HTTP sink. Nessa's names
+for what is told live with what they describe: `nessa-conversation`'s
+`application/turn_telemetry.rs` (the `nessa.turn` span) and
+`application/service/decision_traces.rs` (the `decision` span), emitted by the
+submission path in `application/service.rs` and by
+`infrastructure/observed_audit.rs`, which wraps each agent's execution audit
+and emits only what was written. `infrastructure/gen_ai_telemetry.rs`
+forwards the SDK's GenAI spans inside each turn's span; `nessa-server`'s
+`composition/agent.rs` installs it per binding through
+`LocalTraceStore::set_exporter` when telemetry is on and the store does not
+capture content. Where each send came from is audit, not
+telemetry: `infrastructure/turn_origin_audit.rs` over the shared
+`infrastructure/evidence_record.rs`. `nessa-server`'s
+`composition/telemetry.rs` turns sinks on from `config.json` and flushes them
+at exit; the gateway socket passes its handshake client id to each send
+(`product/socket.rs` `Places::client`).
 
 ## Agent thread tools
 

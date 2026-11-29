@@ -25,7 +25,7 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     sync::{mpsc, Arc},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -75,7 +75,7 @@ where
     let outbound = async {
         let mut buffer = vec![0u8; TUNNEL_CHUNK];
         let mut ping =
-            tokio::time::interval_at(tokio::time::Instant::now() + TUNNEL_PING, TUNNEL_PING);
+            tokio::time::interval_at(nessa_timer::clock::now() + TUNNEL_PING, TUNNEL_PING);
         loop {
             tokio::select! {
                 read = from_socket.read(&mut buffer) => match read {
@@ -144,7 +144,7 @@ pub fn dial(
     secret: &TunnelSecret,
     timeout: Duration,
 ) -> IoResult<std::net::TcpStream> {
-    let deadline = Instant::now()
+    let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
     let address = address.clone();
@@ -164,7 +164,7 @@ pub fn dial(
                 }
             };
             runtime.block_on(async move {
-                let left = deadline.saturating_duration_since(Instant::now());
+                let left = deadline.saturating_duration_since(nessa_timer::clock::os::now());
                 let joined = tokio::time::timeout(left, open(&address, secret)).await;
                 let (websocket, ours, theirs) = match joined {
                     Ok(Ok(joined)) => joined,
@@ -265,14 +265,14 @@ pub fn published_address(
     timeout: Duration,
 ) -> IoResult<Option<TunnelAddress>> {
     use std::net::ToSocketAddrs;
-    let deadline = Instant::now()
+    let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
     let mut refused = None;
     let mut stream = None;
     for address in relay.as_str().to_socket_addrs()? {
         let left = deadline
-            .checked_duration_since(Instant::now())
+            .checked_duration_since(nessa_timer::clock::os::now())
             .filter(|left| !left.is_zero())
             .ok_or_else(|| Error::from(ErrorKind::TimedOut))?;
         match std::net::TcpStream::connect_timeout(&address, left) {
@@ -288,7 +288,7 @@ pub fn published_address(
     stream.set_nodelay(true)?;
     let bound = |stream: &std::net::TcpStream| -> IoResult<()> {
         let left = deadline
-            .checked_duration_since(Instant::now())
+            .checked_duration_since(nessa_timer::clock::os::now())
             .filter(|left| !left.is_zero())
             .ok_or_else(|| Error::from(ErrorKind::TimedOut))?;
         stream.set_read_timeout(Some(left))?;

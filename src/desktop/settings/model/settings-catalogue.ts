@@ -17,6 +17,7 @@
  * category it belongs to (`settings-catalogue.test.ts` holds them to that).
  */
 import type { WorkspaceLayoutId } from "../../model/workspace-layout"
+import type { AppFeatureId } from "../../app-mode/model/app-mode"
 
 export const settingsCategories = [
   {
@@ -35,6 +36,11 @@ export const settingsCategories = [
       { id: "layout", label: "Layout", keywords: "columns sidebar panes split" },
       { id: "sessions", label: "Sessions", keywords: "history archive conversations" },
       { id: "keyboard", label: "Keyboard", keywords: "shortcuts keys hotkeys" },
+      {
+        id: "installed-apps",
+        label: "Apps",
+        keywords: "app apps install static create review open stop uninstall remove",
+      },
     ],
   },
   {
@@ -45,6 +51,18 @@ export const settingsCategories = [
         id: "decisions",
         label: "Decisions",
         keywords: "auto-pick autopick ask questions choices recommended wait",
+      },
+    ],
+  },
+  {
+    id: "terminal",
+    label: "Terminal",
+    feature: "terminal-settings",
+    tabs: [
+      {
+        id: "terminal-resume",
+        label: "Resume",
+        keywords: "osc 7577 restart restore reopen programs claude nvim filter",
       },
     ],
   },
@@ -89,11 +107,17 @@ export const settingsCategories = [
     ],
   },
   {
-    // The home of previews of features not settled yet, and of first-run
-    // setup for whoever wants to see it again.
+    // The app's mode and the features Advanced lets a person choose, the
+    // home of previews of features not settled yet, and of first-run setup
+    // for whoever wants to see it again.
     id: "advanced",
     label: "Advanced",
     tabs: [
+      {
+        id: "mode",
+        label: "Mode",
+        keywords: "simple advanced mode features show hide composer model",
+      },
       {
         id: "experimental",
         label: "Experimental",
@@ -114,6 +138,11 @@ export const settingsCategories = [
 ] as const satisfies readonly {
   id: string
   label: string
+  /**
+   * The app feature that shows the category (`app-mode`): off, Settings
+   * lists it nowhere, not in the sidebar and not in search.
+   */
+  feature?: AppFeatureId
   tabs: readonly [SettingsTabShape, ...SettingsTabShape[]]
 }[]
 
@@ -237,6 +266,28 @@ export const settingsEntries = [
     label: "Pick after",
     keywords: "wait minutes hours",
   },
+  // Terminal › Resume
+  {
+    id: "terminal-resume",
+    tab: "terminal-resume",
+    label: "Resume programs after a restart",
+    detail: "Programs that support it come back in their terminal when Nessa restarts.",
+    keywords: "osc 7577 restore reopen restart",
+  },
+  {
+    id: "terminal-resume-programs",
+    tab: "terminal-resume",
+    label: "Programs",
+    keywords: "allow never rules filter name path folder flags arguments",
+  },
+  {
+    id: "terminal-resume-kept",
+    tab: "terminal-resume",
+    label: "Kept programs",
+    detail:
+      "What comes back at the next restart. Closing a terminal forgets its program.",
+    keywords: "saved records forget",
+  },
   // Connections › Accounts
   {
     id: "github",
@@ -254,18 +305,11 @@ export const settingsEntries = [
     keywords: "voice talk speak microphone openai realtime key",
   },
   {
-    id: "saved-logins",
-    tab: "accounts",
-    label: "Saved logins",
-    detail: "Sign agents in on your other computers with logins kept in Nessa's vault.",
-    keywords: "login sign in token api key claude codex opencode ssh boat devices sync",
-  },
-  {
     id: "boat",
     tab: "accounts",
     label: "Boat",
     detail: "Cloud workspaces using your connected agent subscriptions.",
-    keywords: "cloud vm compute workspace token chatgpt claude",
+    keywords: "cloud vm compute workspace sign in chatgpt claude",
   },
   {
     id: "agent37",
@@ -293,8 +337,7 @@ export const settingsEntries = [
     id: "vault-touch-id",
     tab: "accounts",
     label: "Unlock with Touch ID",
-    detail:
-      "Your fingerprint instead of your passphrase. Turn it on with “Use Touch ID” when you next unlock.",
+    detail: "Turn on when you next unlock.",
     keywords: "fingerprint biometric touch id unlock password passphrase keychain",
   },
   // Connections › MCP servers
@@ -329,6 +372,20 @@ export const settingsEntries = [
     keywords: "allow deny permission rule revoke project",
   },
   {
+    id: "installed-apps",
+    tab: "installed-apps",
+    label: "Installed apps",
+    detail: "Open, stop or uninstall your apps.",
+    keywords: "app apps installed open stop uninstall remove window",
+  },
+  {
+    id: "create-app",
+    tab: "installed-apps",
+    label: "Create an app",
+    detail: "Make a new app. It installs once you choose Install.",
+    keywords: "app create new starter install",
+  },
+  {
     id: "trusted-apps",
     tab: "access",
     label: "Apps you always allow",
@@ -358,6 +415,14 @@ export const settingsEntries = [
     tab: "native-hooks",
     label: "Codex hooks",
     keywords: "native hooks codex approve deny change tool call startup trust",
+  },
+  // Advanced › Mode
+  {
+    id: "advanced-mode",
+    tab: "mode",
+    label: "Advanced mode",
+    detail: "Choose which features the app shows. Off, it stays simple.",
+    keywords: "simple features show hide",
   },
   // Advanced › Experimental
   {
@@ -459,6 +524,12 @@ export function namesItsTab(id: SettingId): boolean {
   return entry.label === settingsTab(entry.tab).label
 }
 
+/** The app feature a category is shown by, if any; without one it always shows. */
+export function categoryFeature(id: SettingsCategoryId): AppFeatureId | undefined {
+  const category = settingsCategory(id)
+  return "feature" in category ? category.feature : undefined
+}
+
 /** Where a category's page opens before a tab has been chosen. */
 export function firstTabOf(category: SettingsCategoryId): SettingsTabId {
   return settingsCategory(category).tabs[0].id
@@ -521,7 +592,11 @@ function escape(term: string): string {
  * to the name of the category it sits in, which would make every setting
  * there a result.
  */
-export function searchSettings(query: string): SettingsMatch[] {
+export function searchSettings(
+  query: string,
+  /** Whether a category shows (`categoryFeature`); a hidden one is never a result. */
+  shows: (category: SettingsCategoryId) => boolean = () => true,
+): SettingsMatch[] {
   const terms = words(query)
   if (terms.length === 0) return []
   const found: { match: SettingsMatch; rank: number; order: number }[] = []
@@ -529,6 +604,7 @@ export function searchSettings(query: string): SettingsMatch[] {
     if (score !== undefined) found.push({ match, rank: score, order: found.length })
   }
   for (const category of settingsCategories) {
+    if (!shows(category.id)) continue
     const first = category.tabs[0]
     add(
       { category: category.id, tab: first.id, label: category.label, trail: "" },
@@ -546,6 +622,7 @@ export function searchSettings(query: string): SettingsMatch[] {
   for (const [id, entry] of settings) {
     const tab = settingsTab(entry.tab)
     const category = settingsCategory(tab.category)
+    if (!shows(category.id)) continue
     add(
       {
         category: category.id,

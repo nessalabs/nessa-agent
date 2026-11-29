@@ -1,7 +1,9 @@
 import { Agent37Provider } from "./settings/ui/agent37-row"
 import { TerminalSourceProvider } from "./workspace/ui/terminals/terminal-source"
 import { BoatProvider } from "./settings/ui/boat-row"
+import { openInBrowser } from "./settings/adapters/boat-gateway"
 import { ReplyStyleProvider } from "./settings/ui/reply-style-control"
+import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-tab"
 import { DevicesProvider } from "./devices"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
@@ -29,6 +31,7 @@ import {
   reviewNoticeAccess,
   syncReviewNotices,
   sandboxSchemeRegistered,
+  setDesktopZoom,
   signInToProvider,
   providerLoginAvailable,
   saveFile,
@@ -43,6 +46,7 @@ import { createDesktopDependencies } from "./dependencies"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
 import { hostGateway } from "./adapters/host-gateway"
+import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
 import { workspaceBackend, type WorkspaceBackend } from "./model/workspace-backend"
 import { seededWindow } from "./seeded-window"
 import {
@@ -53,8 +57,8 @@ import {
   McpServersProvider,
   NativeHooksProvider,
   DecisionSettingsProvider,
+  TerminalResumeProvider,
   PermissionRulesProvider,
-  SavedLoginsProvider,
   VoiceKeyProvider,
 } from "./settings"
 import { makeDesktopStore } from "./store"
@@ -77,12 +81,14 @@ import {
   openReviewEvent,
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
+import { followFeature } from "./app-mode"
 import {
   DecisionsProvider,
   followWorkspace,
   holdSession,
   loadWorkspace,
   openSession,
+  workspaceActions,
   type PathPicker,
 } from "./workspace"
 
@@ -139,6 +145,11 @@ function windowGateway(
       return undefined
   }
 }
+// The app zooms its own page with ⌘=, ⌘- and ⌘0. A
+// browser's zoom is the browser's, so there the window binds none of it.
+const windowZoom: WindowZoomHost | null = hasNativeHost()
+  ? { apply: setDesktopZoom }
+  : null
 // In the app on macOS and Linux, a waiting review is the system's notice,
 // which the host shows and takes back: the webview has no notifications of
 // its own there. Opening one brings this window forward on its conversation.
@@ -187,10 +198,10 @@ const dependencies = createDesktopDependencies({
   vault: hasNativeHost() ? nativeVault : undefined,
   signInToProvider,
   paths: channelPaths,
+  openInBrowser: openInBrowser(hasNativeHost()),
   providerLoginAvailable,
   // The window's navigation policy hands an http(s) address to the person's
   // browser and keeps the window where it is (src-tauri/src/links.rs).
-  openInBrowser: hasNativeHost() ? (url) => window.location.assign(url) : undefined,
   gateway,
   reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
   workspace: seeded?.workspace,
@@ -213,6 +224,13 @@ const agentSetup =
       }
     : undefined
 const store = makeDesktopStore(dependencies)
+// A simplified composer shows no access shield, so a chat started from it
+// begins at Auto approval rather than asking before every tool.
+followFeature("simplified-composer", (simplified) =>
+  store.dispatch(
+    workspaceActions.startingAccessSet({ mode: simplified ? "auto" : "ask" }),
+  ),
+)
 bindConversationTitles((conversationId) => {
   const sessions = store.getState().workspace.sessions
   if (!Object.hasOwn(sessions, conversationId)) return null
@@ -341,68 +359,81 @@ function DesktopRoot() {
                                         <DecisionSettingsProvider
                                           gateway={dependencies.decisionSettings}
                                         >
-                                          <PermissionRulesProvider
-                                            gateway={dependencies.permissionRules}
+                                          <TerminalResumeProvider
+                                            gateway={dependencies.terminalResume}
                                           >
-                                            <BoatProvider gateway={dependencies.boat}>
-                                              <ReplyStyleProvider
-                                                gateway={dependencies.replyStyle}
-                                              >
-                                                <Agent37Provider
-                                                  gateway={dependencies.agent37}
+                                            <PermissionRulesProvider
+                                              gateway={dependencies.permissionRules}
+                                            >
+                                              <BoatProvider gateway={dependencies.boat}>
+                                                <ReplyStyleProvider
+                                                  gateway={dependencies.replyStyle}
                                                 >
-                                                  <GithubProvider
-                                                    gateway={dependencies.github}
-                                                    avatar={githubAvatar}
+                                                  <InstalledAppsProvider
+                                                    gateway={dependencies.installedApps}
                                                   >
-                                                    <VoiceKeyProvider
-                                                      gateway={dependencies.voiceKey}
+                                                    <Agent37Provider
+                                                      gateway={dependencies.agent37}
                                                     >
-                                                      <SavedLoginsProvider
-                                                        gateway={dependencies.savedLogins}
+                                                      <GithubProvider
+                                                        gateway={dependencies.github}
+                                                        avatar={githubAvatar}
                                                       >
-                                                        <VoiceProvider
-                                                          controller={voice}
-                                                          title={(sessionId) => {
-                                                            const sessions =
-                                                              store.getState().workspace
-                                                                .sessions
-                                                            return Object.hasOwn(
-                                                              sessions,
-                                                              sessionId,
-                                                            )
-                                                              ? sessions[sessionId].title
-                                                              : null
-                                                          }}
-                                                          showChat={(sessionId) =>
-                                                            void store.dispatch(
-                                                              openSession({ sessionId }),
-                                                            )
-                                                          }
+                                                        <VoiceKeyProvider
+                                                          gateway={dependencies.voiceKey}
                                                         >
-                                                          {/* The window is dark only (desktop.html's
+                                                          <VoiceProvider
+                                                            controller={voice}
+                                                            keys={dependencies.voiceKey}
+                                                            title={(sessionId) => {
+                                                              const sessions =
+                                                                store.getState().workspace
+                                                                  .sessions
+                                                              return Object.hasOwn(
+                                                                sessions,
+                                                                sessionId,
+                                                              )
+                                                                ? sessions[sessionId]
+                                                                    .title
+                                                                : null
+                                                            }}
+                                                            showChat={(sessionId) =>
+                                                              void store.dispatch(
+                                                                openSession({
+                                                                  sessionId,
+                                                                }),
+                                                              )
+                                                            }
+                                                          >
+                                                            {/* The window is dark only (desktop.html's
                                                 `dark` class, the native window's Dark
                                                 theme), so code and diagrams are too,
                                                 whatever the OS appearance is. */}
-                                                          <CodeBlockProvider mode="dark">
-                                                            <DesktopWindow
-                                                              hostKind={host.kind}
-                                                              browserSurface={
-                                                                host.kind === "browser"
-                                                              }
-                                                              inspectable={
-                                                                import.meta.env.DEV
-                                                              }
-                                                            />
-                                                          </CodeBlockProvider>
-                                                        </VoiceProvider>
-                                                      </SavedLoginsProvider>
-                                                    </VoiceKeyProvider>
-                                                  </GithubProvider>
-                                                </Agent37Provider>
-                                              </ReplyStyleProvider>
-                                            </BoatProvider>
-                                          </PermissionRulesProvider>
+                                                            <CodeBlockProvider mode="dark">
+                                                              <WindowZoomProvider
+                                                                value={windowZoom}
+                                                              >
+                                                                <DesktopWindow
+                                                                  hostKind={host.kind}
+                                                                  browserSurface={
+                                                                    host.kind ===
+                                                                    "browser"
+                                                                  }
+                                                                  inspectable={
+                                                                    import.meta.env.DEV
+                                                                  }
+                                                                />
+                                                              </WindowZoomProvider>
+                                                            </CodeBlockProvider>
+                                                          </VoiceProvider>
+                                                        </VoiceKeyProvider>
+                                                      </GithubProvider>
+                                                    </Agent37Provider>
+                                                  </InstalledAppsProvider>
+                                                </ReplyStyleProvider>
+                                              </BoatProvider>
+                                            </PermissionRulesProvider>
+                                          </TerminalResumeProvider>
                                         </DecisionSettingsProvider>
                                       </NativeHooksProvider>
                                     </DecisionsProvider>

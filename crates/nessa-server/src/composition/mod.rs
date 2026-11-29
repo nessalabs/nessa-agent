@@ -43,6 +43,7 @@ pub(crate) use serving_restore::{
 
 pub use root::CompositionRoot;
 
+mod app_credentials;
 mod auth_command;
 mod credential_registry;
 #[cfg(unix)]
@@ -53,10 +54,10 @@ mod github_relay;
 #[cfg(unix)]
 mod github_tools;
 mod install_command;
+mod installed_apps;
 #[cfg(unix)]
 mod installed_launch;
 mod local_auth;
-mod logins;
 #[cfg(unix)]
 mod managed_adapter;
 #[cfg(unix)]
@@ -71,6 +72,8 @@ mod tunnel;
 mod voice;
 
 mod runtime_config;
+// Which sinks telemetry sends to, from config.json; flushed at exit.
+pub(crate) mod telemetry;
 
 mod agent;
 

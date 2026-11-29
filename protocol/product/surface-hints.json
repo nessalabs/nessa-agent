@@ -11,6 +11,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "server.activity": {
+    "readOnly": true,
+    "destructive": false
+  },
   "credential.issue": {
     "readOnly": false,
     "destructive": false
@@ -235,6 +239,22 @@
     "readOnly": false,
     "destructive": true
   },
+  "apps.starter": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.review": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.installed": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.read": {
+    "readOnly": true,
+    "destructive": false
+  },
   "phone.endpoint": {
     "readOnly": true,
     "destructive": false
@@ -423,6 +443,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "boat.signIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "boat.cancelSignIn": {
+    "readOnly": false,
+    "destructive": false
+  },
   "boat.disconnect": {
     "readOnly": false,
     "destructive": true
@@ -494,34 +522,6 @@
   "voice.startCall": {
     "readOnly": false,
     "destructive": false
-  },
-  "logins.status": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "logins.save": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "logins.remove": {
-    "readOnly": false,
-    "destructive": true
-  },
-  "logins.chatgptSignIn": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "logins.chatgptCancel": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "logins.chatgptUse": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "logins.chatgptRemove": {
-    "readOnly": false,
-    "destructive": true
   },
   "replyStyle.read": {
     "readOnly": true,

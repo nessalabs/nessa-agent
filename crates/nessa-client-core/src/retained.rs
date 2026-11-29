@@ -44,6 +44,8 @@
 //! are granted, so a withdrawal always applies and frees what it held.
 use crate::read_only_sync::application::device::asks_status;
 pub use crate::read_only_sync::application::device::PinnedStatus;
+#[cfg(feature = "test-support")]
+use crate::read_only_sync::application::driver::RecordRun;
 use crate::read_only_sync::application::driver::{
     run_catalogue, run_records, RecordDriverCause, RecordDriverError,
 };
@@ -53,6 +55,9 @@ use crate::read_only_sync::application::{
 };
 use crate::read_only_sync::domain::HELD_FILE_RANGE_BYTES;
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
 use crate::read_only_sync::infrastructure::gateway::{
     read_named, CatalogueReader, DeviceEvidence, GatewayConnection, Session,
 };
@@ -79,6 +84,8 @@ use nessa_sync::replication::{
     domain::{Id, Limits, Scope},
 };
 pub(crate) use relay::race;
+#[cfg(feature = "test-support")]
+pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, relay_leg, RelayRoute};
 use std::cell::Cell;
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
@@ -86,12 +93,16 @@ use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
 mod active;
 mod artifact;
 mod device;
 mod follow;
+#[cfg(feature = "test-support")]
+pub(crate) mod joined_status;
 mod owner;
 pub use follow::{
     FollowRule, FollowRuleError, LiveChoice, LiveFollow, FOLLOW_CONVERSATIONS, FOLLOW_KEEP_MAX,
@@ -112,6 +123,9 @@ pub use artifact::{
     ArtifactFetch, ArtifactFileStep, ArtifactFiles, ArtifactFreshness, ArtifactOpenError,
     ArtifactPartCleanup, ArtifactRequest, DiskArtifactFiles, ThreadPause,
 };
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use device::JoinedRecordCommitFixture;
 pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPurge};
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
@@ -538,7 +552,7 @@ pub fn dial_gateway(
     tunnel: Option<&TunnelAddress>,
     timeout: Duration,
 ) -> IoResult<TcpStream> {
-    let deadline = Instant::now()
+    let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
     // An address that is not `host:port` fails on every dial: said as such,
@@ -589,7 +603,7 @@ pub fn dial_gateway(
     };
     let address = address.to_owned();
     race(
-        move |left| connect_any(&address, Instant::now() + left),
+        move |left| connect_any(&address, nessa_timer::clock::os::now() + left),
         beyond,
         timeout,
         DIRECT_HEAD_START,
@@ -885,7 +899,7 @@ impl RetainedCache {
         let policy = self.policy.suffix_page();
         let limits = Limits::new(1, policy.max_payload_bytes(), policy.max_record_bytes())
             .map_err(|_| ReadFailure::Protocol)?;
-        run_records(
+        let result = run_records(
             scope,
             authorizer,
             source,
@@ -893,17 +907,26 @@ impl RetainedCache {
             limits,
             1,
             self.wall.as_ref(),
-        )
-        .map(|run| (run.downloaded, run.pages))
-        .map_err(|error| match error.cause {
-            RecordDriverCause::Cache(error) => cache_failure(&error),
-            RecordDriverCause::Core(SyncError::Store(_)) => self
-                .cache
-                .take_refusal()
-                .as_ref()
-                .map_or(ReadFailure::Cache, cache_failure),
-            RecordDriverCause::Core(_) => ReadFailure::Protocol,
-        })
+        );
+        self.record_fixture_result(result)
+    }
+
+    #[cfg(feature = "test-support")]
+    fn record_fixture_result(
+        &mut self,
+        result: Result<RecordRun, RecordDriverError>,
+    ) -> Result<(u64, usize), ReadFailure> {
+        result
+            .map(|run| (run.downloaded, run.pages))
+            .map_err(|error| match error.cause {
+                RecordDriverCause::Cache(error) => cache_failure(&error),
+                RecordDriverCause::Core(SyncError::Store(_)) => self
+                    .cache
+                    .take_refusal()
+                    .as_ref()
+                    .map_or(ReadFailure::Cache, cache_failure),
+                RecordDriverCause::Core(_) => ReadFailure::Protocol,
+            })
     }
 
     /// Open, or create, the cache at `path`, in a private directory that is

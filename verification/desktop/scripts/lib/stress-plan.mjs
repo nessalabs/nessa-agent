@@ -193,9 +193,17 @@ export const KNOBS = {
     default: 1,
     what: "gateway restarts onto conversation metadata turned back into an older build's file, which it upgrades and keeps, and onto every place record turned back into an older build's placement and binding files",
   },
+  zooms: {
+    default: 1,
+    what: "times the window is zoomed in twice with ⌘=, a message sent at that zoom, the window reloaded, then zoomed out with ⌘- and back to 100% with ⌘0: the host is asked for each zoom once and again at launch, the sidebar's rows and icons keep the one row's size, the titlebar's controls stay clear of the traffic lights, nothing runs past the window's edge, and ⇧⌘A still opens the Agents overview",
+  },
   terminals: {
     default: 1,
     what: "terminals opened with ⌘J in the channel in front: a real shell in the pane that runs what is typed, listed in the session list and by the gateway, its details naming its folder, ended by its pane's ×",
+  },
+  resumes: {
+    default: 1,
+    what: "programs in terminals kept across a gateway restart (OSC 7577): resume is turned on in Settings › Terminal with a rule allowing one program, two terminals report a program each, and after the restart only the allowed one is back in its terminal, by the same id, running again; closing it and turning resume off forget it",
   },
   runs: {
     default: 1,
@@ -204,6 +212,10 @@ export const KNOBS = {
   menus: {
     default: 1,
     what: "times the pane's ⋯ menu and the overview's filter are opened: rows lead with their icons, a chosen filter's check sits before its number, and a number picks it",
+  },
+  appModes: {
+    default: 1,
+    what: "Simple and Advanced switched in Settings › Advanced › Mode: Simple folds the model under the composer's +, a model picked there runs the next message, and Advanced's feature switch folds and unfolds it",
   },
   pickers: {
     default: 1,
@@ -215,7 +227,7 @@ export const KNOBS = {
   },
   menuPanels: {
     default: 1,
-    what: "times the menu-bar panel is opened over the run: its tabs are page dots after the chat's name, a message sent there wears the chat accent and its rim, and a chat archived from Messages leaves a row card whose Undo brings it back",
+    what: "times the menu-bar panel is opened over the run: its tabs are page dots after the chat's name, a message sent there wears the chat accent and its rim, the model's name shows only after a 2 s hover, the + tray grows out of + and its Agent downloads page is rows of a name and one word, the chat's Details sheet has no Approvals group, and a chat archived from Messages leaves a row card whose Undo brings it back",
   },
   passphrases: {
     default: 1,
@@ -224,6 +236,14 @@ export const KNOBS = {
   githubs: {
     default: 1,
     what: "times GitHub is connected through a fake GitHub, an agent reads through the broker without receiving the sign-in, then disconnected",
+  },
+  boatSignIns: {
+    default: 1,
+    what: "times Boat is connected by Sign in with Boat through a fake Boat (no token field): a Cancel on Boat's page said on the row, then a sign-in whose browser comes back to the gateway, the account named, its one-minute access token renewed on later reads, no token in the page or log, and Disconnect revoking it",
+  },
+  cloudBoxes: {
+    default: 1,
+    what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, and Delete VM",
   },
   voices: {
     default: 1,
@@ -259,19 +279,35 @@ export const KNOBS = {
   },
   swipes: {
     default: 1,
-    what: "times two-finger sideways swipes over the chat, the sidebar and the session list are checked to move no side column and not the right panel (all open, or the sidebars folded), while a wide table, a wide code block and a session row still take their own swipes",
+    what: "times two-finger sideways swipes over the chat, the sidebar and the session list are checked to move no side column and not the right panel (all open, or the sidebars folded), while a wide table and a wide code block still take their own swipes and a session row takes none",
   },
   styles: {
     default: 1,
-    what: "times Threads are given the person's own words in the default channel's settings (saved only on Save): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
+    what: "times the default channel's settings sheet is walked, one fixed size on every page: Where it runs ticks this machine and ticking Cloud box opens Provider and Boat's account or Agent37's key; then Threads are given the person's own words in the writer Your own opens (Cancel keeps nothing, saved only on Save, View shows them again): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
   },
   coordinators: {
     default: 1,
-    what: "times a channel is made with its coordinator on (the first chat is its coordinator, told its job), switched off in its settings (a new chat there is an ordinary thread), and on again (the same coordinator chat); and one is made with it off",
+    what: "times a channel is made with its coordinator on (the first chat is its coordinator, told its job), switched off in its settings (a new chat there is an ordinary thread), and on again (the same coordinator chat); and one is made with it off. Then the built-in Conversations channel: its own coordinator listed first, told its job, switched off and on in its settings",
   },
   asks: {
     default: 1,
     what: "times an agent asks its owner one decision in a conversation the window does not show: the row waits on the person, the host's notice says the question without the window moving, and the tapped choice is sent as the person's message, which takes the card and the notice away",
+  },
+  apps: {
+    default: 1,
+    what: "static apps made in Settings › Workspace › Apps: reviewed with a sandboxed preview, Cancel in the system's dialog installs nothing, Install keeps the exact reviewed package; opened in its own window with no network, stopped, then uninstalled while another app stays",
+  },
+  appCredentials: {
+    default: 1,
+    what: "installed apps that sign in with their own credential: the owner issues it after install with exactly the capabilities the package requests; the app connects with @nessa/client and sees, creates and runs only its own conversations, never the owner's; every method outside its capabilities is forbidden; uninstalling revokes it and its open session is closed",
+  },
+  dynamicApps: {
+    default: 1,
+    what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
+  },
+  telemetries: {
+    default: 1,
+    what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
   },
   raises: {
     default: 1,
@@ -385,6 +421,8 @@ export function plan(knobs, accessScenario = "full") {
   add(knobs.runs, () => ({ kind: "run" }))
   add(knobs.composers, () => ({ kind: "composer" }))
   add(knobs.githubs, () => ({ kind: "github" }))
+  add(knobs.boatSignIns, () => ({ kind: "boatSignIn" }))
+  add(knobs.cloudBoxes, () => ({ kind: "cloudbox" }))
   add(knobs.voices, () => ({ kind: "voice" }))
   add(knobs.passphrases, () => ({ kind: "passphrase" }))
   add(knobs.channels, () => ({ kind: "channel" }))
@@ -416,19 +454,37 @@ export function plan(knobs, accessScenario = "full") {
   add(knobs.accessRequests, () => ({ kind: "accessRequest" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.raises, () => ({ kind: "raise" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.resumes, () => ({ kind: "resume" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.telemetries, () => ({ kind: "telemetry" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.apps, () => ({ kind: "apps" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appCredentials, () => ({ kind: "appCredentials" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.zooms, () => ({ kind: "zoom" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.appModes, () => ({ kind: "appMode" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   // Preset checks keep their original model. Positive model changes (a
-  // `model` step, and a `picker` step's bar) follow that work, using Ask
-  // before their review; chaos keeps concurrent coverage.
+  // `model` step, a `picker` step's bar, and the model an `appMode` step picks
+  // under Simple's +) follow that work, using Ask before their review; chaos
+  // keeps concurrent coverage.
   // Handoffs come last of all (a refused one too): a switch stays in the metadata, and no older
   // build's file holds one, so the `upgrade` step runs before it.
   const last = (step) =>
     step.kind === "handoff" || step.kind === "unsigned"
       ? 2
-      : step.kind === "model" || step.kind === "picker" || step.kind === "failedControl"
+      : step.kind === "model" ||
+          step.kind === "picker" ||
+          step.kind === "appMode" ||
+          step.kind === "failedControl"
         ? 1
         : 0
   const sequence = [0, 1, 2].flatMap((rank) =>
@@ -452,10 +508,15 @@ export function plan(knobs, accessScenario = "full") {
       step.kind === "reviews" ||
       step.kind === "large" ||
       step.kind === "waitingRow" ||
-      step.kind === "model"
+      step.kind === "model" ||
+      step.kind === "appMode"
     ) {
-      // These are about cards being shown, so they run where the agent asks.
-      if (mode === "full" || (step.kind === "model" && mode !== "ask")) {
+      // These are about cards being shown, so they run where the agent asks;
+      // a model change runs from Ask, which every model offers.
+      if (
+        mode === "full" ||
+        ((step.kind === "model" || step.kind === "appMode") && mode !== "ask")
+      ) {
         out.push({ kind: "switch", from: mode, to: "ask", during: false })
         mode = "ask"
       }

@@ -1,7 +1,11 @@
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 // The release build is a menu bar app with no console window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_credentials;
+mod app_launchers;
 mod app_sandbox;
 mod attachments;
 mod call_pill;
@@ -15,6 +19,7 @@ mod gateway_endpoint;
 mod host;
 mod host_log;
 mod host_refusal;
+mod installed_apps;
 mod launch;
 mod linger;
 mod links;
@@ -45,10 +50,7 @@ mod updater;
 use composition::HostDependencies;
 use gateway::application::Gateway;
 use settings::SettingsStore;
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{sync::Mutex, time::Duration};
 
 use tauri::{Manager, WindowEvent};
 
@@ -125,6 +127,7 @@ fn main() {
             platform::set_frosted,
             platform::panel_size,
             platform::flush_compositor,
+            desktop_window::desktop_zoom,
             panel::finish_setup,
             panel::retry_setup_record,
             panel::chosen_agent,
@@ -168,6 +171,15 @@ fn main() {
             call_pill::call_pill_read,
             call_pill::call_pill_press,
             call_pill::call_pill_drag,
+            installed_apps::installed_app_confirm,
+            installed_apps::installed_app_place,
+            installed_apps::installed_app_credential,
+            installed_apps::installed_app_has_credential,
+            installed_apps::installed_app_open,
+            installed_apps::installed_app_stop,
+            installed_apps::installed_app_remove,
+            installed_apps::installed_app_running,
+            installed_apps::installed_app_keep_only,
         ])
         .setup(move |app| {
             if let Some(pill) = app.get_webview_window(call_pill::CALL_WINDOW) {
@@ -411,6 +423,13 @@ fn main() {
             if let tauri::RunEvent::Reopen { .. } = event {
                 desktop_window::open(app);
             }
+            // A `nessa://` link (Info.plist registers the scheme), such as
+            // Open Nessa on the page Boat's sign-in returns to, brings the
+            // desktop window forward. No link carries anything to act on.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { .. } = event {
+                desktop_window::open(app);
+            }
             if matches!(event, tauri::RunEvent::Exit) {
                 // One resolution, at the entry point. The decision itself takes
                 // what it needs as parameters and lives below.
@@ -520,7 +539,8 @@ fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>)
     if !settings.load().stop_agents_on_quit {
         return;
     }
-    if let Err(error) = gateway.stop_agents(Instant::now() + Duration::from_secs(5)) {
+    if let Err(error) = gateway.stop_agents(nessa_timer::clock::os::now() + Duration::from_secs(5))
+    {
         eprintln!("[nessa] could not request agent shutdown: {error}");
     }
 }

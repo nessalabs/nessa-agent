@@ -315,15 +315,17 @@
 .settings-nav-item {
   display: flex;
   width: 100%;
-  min-height: 32px;
+  /* The window's sidebar row (`styles.css`), on Settings' wider pad and gap. */
+  min-height: var(--desktop-row-height);
   align-items: center;
   gap: 10px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
   background: transparent;
   color: color-mix(in oklab, var(--foreground) 78%, transparent);
   font: inherit;
+  font-size: var(--desktop-row-text);
   text-align: left;
   cursor: default;
   user-select: none;
@@ -343,8 +345,8 @@
 }
 
 .settings-nav-icon {
-  width: 16px;
-  height: 16px;
+  width: var(--desktop-row-icon);
+  height: var(--desktop-row-icon);
   flex: none;
   color: var(--desktop-muted);
   transition: color 120ms ease;
@@ -795,15 +797,16 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   cursor: default;
   transition:
     background-color var(--desktop-fast) ease,
-    transform var(--desktop-fast) ease;
+    transform var(--desktop-medium) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
 .settings-button:hover:not(:disabled) {
   background: color-mix(in oklab, var(--foreground) 11%, transparent);
 }
 
+/* Pressed, it gives a little under the finger: the press was heard. */
 .settings-button:active:not(:disabled) {
-  transform: translateY(0.5px);
+  transform: scale(0.97);
 }
 
 .settings-button:disabled {
@@ -1596,43 +1599,8 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 .settings-boat-fields .settings-button {
   flex: none;
 }
-/* Codex's ChatGPT accounts, under its key: one line each, its actions at the end. */
-.settings-chatgpt {
-  display: grid;
-  gap: 8px;
-  padding-block-start: 6px;
-  border-block-start: 1px solid var(--border);
-}
-.settings-chatgpt-accounts {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.settings-chatgpt-accounts > li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-block-size: 32px;
-}
-.settings-chatgpt-email {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.settings-chatgpt-state,
-.settings-chatgpt-note {
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
-.settings-chatgpt-actions {
-  display: inline-flex;
-  gap: 6px;
-  margin-inline-start: auto;
-}
-.settings-chatgpt-waiting {
+/* While the browser is out: the line saying so, then its two buttons. */
+.settings-boat-waiting {
   display: grid;
   gap: 6px;
 }
@@ -1658,6 +1626,30 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 .settings-decisions-wait .settings-decisions-amount[aria-invalid="true"] {
   border-color: var(--destructive);
+}
+/* Terminal › Resume: a program rule's fields, under its row's name. */
+.settings-terminal-rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block-start: 6px;
+}
+.settings-terminal-rule-form .settings-terminal-rule-field {
+  flex: 1 1 140px;
+  min-inline-size: 0;
+  block-size: 32px;
+  padding-inline: 10px;
+  font-size: var(--desktop-text-body);
+  border-color: transparent;
+  background: var(--secondary);
+}
+.settings-terminal-rule-form .settings-terminal-rule-field[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+.settings-terminal-program {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
 }
 .settings-boat-select {
   width: auto;
@@ -1696,28 +1688,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   flex-direction: column;
 }
 
-/*
- * A channel's settings dialog: each part is a section under the dialog's
- * title, its words starting where the title's do, and a hairline between
- * one part and the next.
- */
-.channel-settings-section {
-  display: grid;
-  gap: 4px;
-  padding-block: 0;
-}
-
-.channel-settings-section + .channel-settings-section {
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--settings-hairline);
-}
-
-.channel-settings-section :is(.settings-row, [data-slot="settings-row"]) {
-  padding-inline: 0;
-  padding-block: 10px;
-}
-
 /* A row's choice in a menu (`ChoiceMenu`): the choice, then a chevron. */
 .choice-menu {
   gap: 6px;
@@ -1731,10 +1701,58 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   color: var(--desktop-muted, currentColor);
 }
 
-.channel-settings-heading {
-  margin: 0 0 8px;
+/* Apps: an app row's buttons side by side. */
+.settings-installed-app-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+.settings-app-tile {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--desktop-radius-sm);
+  background: var(--secondary);
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* An app's row arrives rather than appearing, whether the list has just been
+   read or Create made it: the row is where the person looks next. Only
+   opacity and transform move, and reduced motion keeps only the fade. */
+.settings-row[data-installed-app] {
+  transition:
+    opacity 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    transform 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+@starting-style {
+  .settings-row[data-installed-app] {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-row[data-installed-app] {
+    transition: opacity 200ms ease;
+  }
+  @starting-style {
+    .settings-row[data-installed-app] {
+      transform: none;
+    }
+  }
+}
+.settings-new-app-field {
+  inline-size: 100%;
+  max-inline-size: 280px;
+}
+
+/* How agents talk: "View" beside a role set to your own words, quiet as a link. */
+.settings-reply-style-view {
   color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-  font-weight: 500;
-  line-height: 1.4;
+}
+
+/* The writer for your own words: one roomy field. */
+.settings-style-writer-field {
+  inline-size: 100%;
+  min-block-size: 10rem;
+  resize: none;
 }

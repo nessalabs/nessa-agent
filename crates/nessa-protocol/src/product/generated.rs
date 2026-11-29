@@ -1066,6 +1066,8 @@ pub struct ConversationSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uploads: Option<Vec<UploadedFileAttachment>>,
     pub files: Vec<LinkedFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoken: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1375,8 +1377,6 @@ pub struct ConversationToolPolicy {
     pub allow: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deny: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command_hosts: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1824,6 +1824,212 @@ pub struct AppsUntrustParams {
 pub struct AppsUntrustResult {
     pub request_id: String,
     pub applied: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppPackageAsset {
+    pub path: String,
+    pub bytes: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppPackage {
+    pub manifest: String,
+    pub assets: Vec<AppPackageAsset>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppReview {
+    pub app_id: String,
+    pub package_version: String,
+    pub entrypoint: String,
+    pub asset_count: u64,
+    pub digest: String,
+    pub requested_capabilities: Vec<AppCapability>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<AppServer>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppServer {
+    pub entry: String,
+    pub runtime: AppServerRuntime,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppServerRuntime {
+    #[serde(rename = "node")]
+    Node,
+    #[serde(rename = "bun")]
+    Bun,
+}
+impl AppServerRuntime {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Node => "node",
+            Self::Bun => "bun",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppCapability {
+    #[serde(rename = "list")]
+    List,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "create")]
+    Create,
+    #[serde(rename = "subscribe")]
+    Subscribe,
+    #[serde(rename = "stop")]
+    Stop,
+    #[serde(rename = "send")]
+    Send,
+}
+impl AppCapability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::List => "list",
+            Self::Read => "read",
+            Self::Create => "create",
+            Self::Subscribe => "subscribe",
+            Self::Stop => "stop",
+            Self::Send => "send",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsStarterParams {
+    pub app_id: String,
+    pub package_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<AppServerRuntime>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsPackageResult {
+    pub package: AppPackage,
+    pub review: AppReview,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsReviewParams {
+    pub package: AppPackage,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsInstallParams {
+    pub request_id: String,
+    pub package: AppPackage,
+    pub reviewed_digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledApp {
+    pub app_id: String,
+    pub package_version: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsInstallResult {
+    pub request_id: String,
+    pub app: InstalledApp,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsInstalledResult {
+    pub apps: Vec<InstalledApp>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsReadParams {
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUninstallParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUninstallResult {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsIssueCredentialParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsIssueCredentialResult {
+    pub request_id: String,
+    pub app_id: String,
+    pub credential_id: String,
+    pub credential: String,
+    pub expires_at: u64,
+    pub capabilities: Vec<AppCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsRevokeCredentialsParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsRevokeCredentialsResult {
+    pub request_id: String,
+    pub app_id: String,
+    pub revoked: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppsErrorCode {
+    #[serde(rename = "apps_not_configured")]
+    AppsNotConfigured,
+    #[serde(rename = "app_package_invalid")]
+    AppPackageInvalid,
+    #[serde(rename = "app_package_too_large")]
+    AppPackageTooLarge,
+    #[serde(rename = "app_review_stale")]
+    AppReviewStale,
+    #[serde(rename = "app_already_installed")]
+    AppAlreadyInstalled,
+    #[serde(rename = "apps_limit_reached")]
+    AppsLimitReached,
+    #[serde(rename = "app_not_installed")]
+    AppNotInstalled,
+    #[serde(rename = "apps_storage_unavailable")]
+    AppsStorageUnavailable,
+    #[serde(rename = "apps_audit_unavailable")]
+    AppsAuditUnavailable,
+    #[serde(rename = "app_requests_nothing")]
+    AppRequestsNothing,
+    #[serde(rename = "app_credential_conflict")]
+    AppCredentialConflict,
+    #[serde(rename = "app_credentials_unavailable")]
+    AppCredentialsUnavailable,
+}
+impl AppsErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AppsNotConfigured => "apps_not_configured",
+            Self::AppPackageInvalid => "app_package_invalid",
+            Self::AppPackageTooLarge => "app_package_too_large",
+            Self::AppReviewStale => "app_review_stale",
+            Self::AppAlreadyInstalled => "app_already_installed",
+            Self::AppsLimitReached => "apps_limit_reached",
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppRequestsNothing => "app_requests_nothing",
+            Self::AppCredentialConflict => "app_credential_conflict",
+            Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+        }
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2806,6 +3012,14 @@ pub struct DevicesListResult {
     pub hub: Option<DeviceMachine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listening: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerActivityResult {
+    pub busy: bool,
+    pub running_conversations: u64,
+    pub background_commands: u64,
+    pub open_terminals: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4224,6 +4438,8 @@ pub enum BoatErrorCode {
     BoatProvisioningUncertain,
     #[serde(rename = "boat_cleanup_uncertain")]
     BoatCleanupUncertain,
+    #[serde(rename = "boat_sign_in_unavailable")]
+    BoatSignInUnavailable,
 }
 impl BoatErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4238,6 +4454,7 @@ impl BoatErrorCode {
             Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
             Self::BoatProvisioningUncertain => "boat_provisioning_uncertain",
             Self::BoatCleanupUncertain => "boat_cleanup_uncertain",
+            Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
         }
     }
 }
@@ -4249,6 +4466,23 @@ pub struct BoatStatus {
     pub environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in_available: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<BoatSignInState>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BoatSignInState {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4537,175 +4771,6 @@ pub struct ConversationWebhookResetResult {
     pub position: String,
     pub applied_at_ms: u64,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum LoginAgent {
-    #[serde(rename = "claude")]
-    Claude,
-    #[serde(rename = "codex")]
-    Codex,
-    #[serde(rename = "opencode")]
-    Opencode,
-}
-impl LoginAgent {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::Opencode => "opencode",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SavedLogin {
-    pub agent: LoginAgent,
-    pub saved: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsStatus {
-    pub logins: Vec<SavedLogin>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chatgpt: Option<ChatgptLogins>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsSaveParams {
-    pub agent: LoginAgent,
-    pub login: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsRemoveParams {
-    pub agent: LoginAgent,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatgptAccount {
-    pub id: String,
-    pub email: String,
-    pub in_use: bool,
-    pub needs_sign_in: bool,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ChatgptSignInEnd {
-    #[serde(rename = "signed_in")]
-    SignedIn,
-    #[serde(rename = "declined")]
-    Declined,
-    #[serde(rename = "incomplete")]
-    Incomplete,
-    #[serde(rename = "wrong_account")]
-    WrongAccount,
-    #[serde(rename = "exchange_failed")]
-    ExchangeFailed,
-    #[serde(rename = "invalid_identity")]
-    InvalidIdentity,
-    #[serde(rename = "plan_not_enabled")]
-    PlanNotEnabled,
-    #[serde(rename = "too_many_accounts")]
-    TooManyAccounts,
-    #[serde(rename = "not_saved")]
-    NotSaved,
-    #[serde(rename = "timed_out")]
-    TimedOut,
-    #[serde(rename = "cancelled")]
-    Cancelled,
-    #[serde(rename = "replaced")]
-    Replaced,
-    #[serde(rename = "listen_failed")]
-    ListenFailed,
-}
-impl ChatgptSignInEnd {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SignedIn => "signed_in",
-            Self::Declined => "declined",
-            Self::Incomplete => "incomplete",
-            Self::WrongAccount => "wrong_account",
-            Self::ExchangeFailed => "exchange_failed",
-            Self::InvalidIdentity => "invalid_identity",
-            Self::PlanNotEnabled => "plan_not_enabled",
-            Self::TooManyAccounts => "too_many_accounts",
-            Self::NotSaved => "not_saved",
-            Self::TimedOut => "timed_out",
-            Self::Cancelled => "cancelled",
-            Self::Replaced => "replaced",
-            Self::ListenFailed => "listen_failed",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatgptSignIn {
-    pub state: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attempt: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub authorize_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last: Option<ChatgptSignInEnd>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatgptLogins {
-    pub accounts: Vec<ChatgptAccount>,
-    pub sign_in: ChatgptSignIn,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsChatgptSignInParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account_id: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsChatgptUseParams {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub account_id: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LoginsChatgptRemoveParams {
-    pub account_id: String,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum LoginsErrorCode {
-    #[serde(rename = "logins_not_configured")]
-    LoginsNotConfigured,
-    #[serde(rename = "logins_storage_unavailable")]
-    LoginsStorageUnavailable,
-    #[serde(rename = "logins_audit_unavailable")]
-    LoginsAuditUnavailable,
-    #[serde(rename = "logins_change_unrecorded")]
-    LoginsChangeUnrecorded,
-    #[serde(rename = "logins_too_many_devices")]
-    LoginsTooManyDevices,
-    #[serde(rename = "logins_unknown_account")]
-    LoginsUnknownAccount,
-    #[serde(rename = "logins_chatgpt_not_configured")]
-    LoginsChatgptNotConfigured,
-    #[serde(rename = "vault_locked")]
-    VaultLocked,
-}
-impl LoginsErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::LoginsNotConfigured => "logins_not_configured",
-            Self::LoginsStorageUnavailable => "logins_storage_unavailable",
-            Self::LoginsAuditUnavailable => "logins_audit_unavailable",
-            Self::LoginsChangeUnrecorded => "logins_change_unrecorded",
-            Self::LoginsTooManyDevices => "logins_too_many_devices",
-            Self::LoginsUnknownAccount => "logins_unknown_account",
-            Self::LoginsChatgptNotConfigured => "logins_chatgpt_not_configured",
-            Self::VaultLocked => "vault_locked",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceStatus {
@@ -4929,6 +4994,10 @@ pub struct TerminalSummary {
     pub ended_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program_status: Option<TerminalProgramStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumed_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4999,6 +5068,45 @@ pub struct TerminalCloseParams {
 pub struct TerminalRenameParams {
     pub terminal_id: TerminalId,
     pub title: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeRule {
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeSettings {
+    pub enabled: bool,
+    pub rules: Vec<TerminalResumeRule>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSavedProgram {
+    pub terminal_id: TerminalId,
+    pub title: String,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub saved_at_ms: u64,
+    pub comes_back: bool,
+    pub open: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeState {
+    pub settings: TerminalResumeSettings,
+    pub saved: Vec<TerminalSavedProgram>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalForgetSavedParams {
+    pub terminal_id: TerminalId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5087,6 +5195,7 @@ pub mod product_method {
     pub const AUTH_SESSION: &str = "auth.session";
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
+    pub const SERVER_ACTIVITY: &str = "server.activity";
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
@@ -5146,6 +5255,14 @@ pub mod product_method {
     pub const MCP_SERVERS_REVOKE: &str = "mcpServers.revoke";
     pub const APPS_TRUSTED: &str = "apps.trusted";
     pub const APPS_UNTRUST: &str = "apps.untrust";
+    pub const APPS_STARTER: &str = "apps.starter";
+    pub const APPS_REVIEW: &str = "apps.review";
+    pub const APPS_INSTALL: &str = "apps.install";
+    pub const APPS_INSTALLED: &str = "apps.installed";
+    pub const APPS_READ: &str = "apps.read";
+    pub const APPS_UNINSTALL: &str = "apps.uninstall";
+    pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
+    pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
     pub const PHONE_ENDPOINT: &str = "phone.endpoint";
     pub const PHONE_AUTHORIZE: &str = "phone.authorize";
     pub const PHONE_STATUS: &str = "phone.status";
@@ -5202,6 +5319,8 @@ pub mod product_method {
     pub const VAULT_LOCK: &str = "vault.lock";
     pub const BOAT_STATUS: &str = "boat.status";
     pub const BOAT_SAVE: &str = "boat.save";
+    pub const BOAT_SIGN_IN: &str = "boat.signIn";
+    pub const BOAT_CANCEL_SIGN_IN: &str = "boat.cancelSignIn";
     pub const BOAT_DISCONNECT: &str = "boat.disconnect";
     pub const AGENT37_STATUS: &str = "agent37.status";
     pub const AGENT37_SAVE: &str = "agent37.save";
@@ -5216,13 +5335,6 @@ pub mod product_method {
     pub const CLOUD_BOXES_DELETE: &str = "cloud.boxes.delete";
     pub const CONVERSATION_WEBHOOK_CURSOR: &str = "conversation.webhook.cursor";
     pub const CONVERSATION_WEBHOOK_RESET: &str = "conversation.webhook.reset";
-    pub const LOGINS_STATUS: &str = "logins.status";
-    pub const LOGINS_SAVE: &str = "logins.save";
-    pub const LOGINS_REMOVE: &str = "logins.remove";
-    pub const LOGINS_CHATGPT_SIGN_IN: &str = "logins.chatgptSignIn";
-    pub const LOGINS_CHATGPT_CANCEL: &str = "logins.chatgptCancel";
-    pub const LOGINS_CHATGPT_USE: &str = "logins.chatgptUse";
-    pub const LOGINS_CHATGPT_REMOVE: &str = "logins.chatgptRemove";
     pub const VOICE_STATUS: &str = "voice.status";
     pub const VOICE_SAVE_KEY: &str = "voice.saveKey";
     pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
@@ -5237,6 +5349,9 @@ pub mod product_method {
     pub const TERMINAL_HISTORY: &str = "terminal.history";
     pub const TERMINAL_CLOSE: &str = "terminal.close";
     pub const TERMINAL_RENAME: &str = "terminal.rename";
+    pub const TERMINAL_RESUME_SETTINGS: &str = "terminal.resumeSettings";
+    pub const TERMINAL_SET_RESUME_SETTINGS: &str = "terminal.setResumeSettings";
+    pub const TERMINAL_FORGET_SAVED: &str = "terminal.forgetSaved";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -5432,7 +5547,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 152
+                items.len() <= 159
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -5460,6 +5575,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "auth.session",
     "server.health",
     "server.reach",
+    "server.activity",
     "credential.issue",
     "credential.list",
     "credential.revoke",
@@ -5518,6 +5634,14 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "mcpServers.revoke",
     "apps.trusted",
     "apps.untrust",
+    "apps.starter",
+    "apps.review",
+    "apps.install",
+    "apps.installed",
+    "apps.read",
+    "apps.uninstall",
+    "apps.issueCredential",
+    "apps.revokeCredentials",
     "phone.endpoint",
     "phone.authorize",
     "phone.status",
@@ -5574,6 +5698,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "vault.lock",
     "boat.status",
     "boat.save",
+    "boat.signIn",
+    "boat.cancelSignIn",
     "boat.disconnect",
     "agent37.status",
     "agent37.save",
@@ -5588,13 +5714,6 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "cloud.boxes.delete",
     "conversation.webhook.cursor",
     "conversation.webhook.reset",
-    "logins.status",
-    "logins.save",
-    "logins.remove",
-    "logins.chatgptSignIn",
-    "logins.chatgptCancel",
-    "logins.chatgptUse",
-    "logins.chatgptRemove",
     "voice.status",
     "voice.saveKey",
     "voice.forgetKey",
@@ -5609,6 +5728,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminal.history",
     "terminal.close",
     "terminal.rename",
+    "terminal.resumeSettings",
+    "terminal.setResumeSettings",
+    "terminal.forgetSaved",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -5681,6 +5803,8 @@ pub enum ProductMethod {
     ServerHealth,
     /// `server.reach`
     ServerReach,
+    /// `server.activity`
+    ServerActivity,
     /// `credential.issue`
     CredentialIssue,
     /// `credential.list`
@@ -5797,6 +5921,22 @@ pub enum ProductMethod {
     AppsTrusted,
     /// `apps.untrust`
     AppsUntrust,
+    /// `apps.starter`
+    AppsStarter,
+    /// `apps.review`
+    AppsReview,
+    /// `apps.install`
+    AppsInstall,
+    /// `apps.installed`
+    AppsInstalled,
+    /// `apps.read`
+    AppsRead,
+    /// `apps.uninstall`
+    AppsUninstall,
+    /// `apps.issueCredential`
+    AppsIssueCredential,
+    /// `apps.revokeCredentials`
+    AppsRevokeCredentials,
     /// `phone.endpoint`
     PhoneEndpoint,
     /// `phone.authorize`
@@ -5909,6 +6049,10 @@ pub enum ProductMethod {
     BoatStatus,
     /// `boat.save`
     BoatSave,
+    /// `boat.signIn`
+    BoatSignIn,
+    /// `boat.cancelSignIn`
+    BoatCancelSignIn,
     /// `boat.disconnect`
     BoatDisconnect,
     /// `agent37.status`
@@ -5937,20 +6081,6 @@ pub enum ProductMethod {
     ConversationWebhookCursor,
     /// `conversation.webhook.reset`
     ConversationWebhookReset,
-    /// `logins.status`
-    LoginsStatus,
-    /// `logins.save`
-    LoginsSave,
-    /// `logins.remove`
-    LoginsRemove,
-    /// `logins.chatgptSignIn`
-    LoginsChatgptSignIn,
-    /// `logins.chatgptCancel`
-    LoginsChatgptCancel,
-    /// `logins.chatgptUse`
-    LoginsChatgptUse,
-    /// `logins.chatgptRemove`
-    LoginsChatgptRemove,
     /// `voice.status`
     VoiceStatus,
     /// `voice.saveKey`
@@ -5979,6 +6109,12 @@ pub enum ProductMethod {
     TerminalClose,
     /// `terminal.rename`
     TerminalRename,
+    /// `terminal.resumeSettings`
+    TerminalResumeSettings,
+    /// `terminal.setResumeSettings`
+    TerminalSetResumeSettings,
+    /// `terminal.forgetSaved`
+    TerminalForgetSaved,
 }
 
 impl ProductMethod {
@@ -5988,6 +6124,7 @@ impl ProductMethod {
         ProductMethod::AuthSession,
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
+        ProductMethod::ServerActivity,
         ProductMethod::CredentialIssue,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
@@ -6046,6 +6183,14 @@ impl ProductMethod {
         ProductMethod::McpServersRevoke,
         ProductMethod::AppsTrusted,
         ProductMethod::AppsUntrust,
+        ProductMethod::AppsStarter,
+        ProductMethod::AppsReview,
+        ProductMethod::AppsInstall,
+        ProductMethod::AppsInstalled,
+        ProductMethod::AppsRead,
+        ProductMethod::AppsUninstall,
+        ProductMethod::AppsIssueCredential,
+        ProductMethod::AppsRevokeCredentials,
         ProductMethod::PhoneEndpoint,
         ProductMethod::PhoneAuthorize,
         ProductMethod::PhoneStatus,
@@ -6102,6 +6247,8 @@ impl ProductMethod {
         ProductMethod::VaultLock,
         ProductMethod::BoatStatus,
         ProductMethod::BoatSave,
+        ProductMethod::BoatSignIn,
+        ProductMethod::BoatCancelSignIn,
         ProductMethod::BoatDisconnect,
         ProductMethod::Agent37Status,
         ProductMethod::Agent37Save,
@@ -6116,13 +6263,6 @@ impl ProductMethod {
         ProductMethod::CloudBoxesDelete,
         ProductMethod::ConversationWebhookCursor,
         ProductMethod::ConversationWebhookReset,
-        ProductMethod::LoginsStatus,
-        ProductMethod::LoginsSave,
-        ProductMethod::LoginsRemove,
-        ProductMethod::LoginsChatgptSignIn,
-        ProductMethod::LoginsChatgptCancel,
-        ProductMethod::LoginsChatgptUse,
-        ProductMethod::LoginsChatgptRemove,
         ProductMethod::VoiceStatus,
         ProductMethod::VoiceSaveKey,
         ProductMethod::VoiceForgetKey,
@@ -6137,6 +6277,9 @@ impl ProductMethod {
         ProductMethod::TerminalHistory,
         ProductMethod::TerminalClose,
         ProductMethod::TerminalRename,
+        ProductMethod::TerminalResumeSettings,
+        ProductMethod::TerminalSetResumeSettings,
+        ProductMethod::TerminalForgetSaved,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -6147,6 +6290,7 @@ impl ProductMethod {
             "auth.session" => Some(ProductMethod::AuthSession),
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
+            "server.activity" => Some(ProductMethod::ServerActivity),
             "credential.issue" => Some(ProductMethod::CredentialIssue),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
@@ -6209,6 +6353,14 @@ impl ProductMethod {
             "mcpServers.revoke" => Some(ProductMethod::McpServersRevoke),
             "apps.trusted" => Some(ProductMethod::AppsTrusted),
             "apps.untrust" => Some(ProductMethod::AppsUntrust),
+            "apps.starter" => Some(ProductMethod::AppsStarter),
+            "apps.review" => Some(ProductMethod::AppsReview),
+            "apps.install" => Some(ProductMethod::AppsInstall),
+            "apps.installed" => Some(ProductMethod::AppsInstalled),
+            "apps.read" => Some(ProductMethod::AppsRead),
+            "apps.uninstall" => Some(ProductMethod::AppsUninstall),
+            "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
+            "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
             "phone.endpoint" => Some(ProductMethod::PhoneEndpoint),
             "phone.authorize" => Some(ProductMethod::PhoneAuthorize),
             "phone.status" => Some(ProductMethod::PhoneStatus),
@@ -6267,6 +6419,8 @@ impl ProductMethod {
             "vault.lock" => Some(ProductMethod::VaultLock),
             "boat.status" => Some(ProductMethod::BoatStatus),
             "boat.save" => Some(ProductMethod::BoatSave),
+            "boat.signIn" => Some(ProductMethod::BoatSignIn),
+            "boat.cancelSignIn" => Some(ProductMethod::BoatCancelSignIn),
             "boat.disconnect" => Some(ProductMethod::BoatDisconnect),
             "agent37.status" => Some(ProductMethod::Agent37Status),
             "agent37.save" => Some(ProductMethod::Agent37Save),
@@ -6281,13 +6435,6 @@ impl ProductMethod {
             "cloud.boxes.delete" => Some(ProductMethod::CloudBoxesDelete),
             "conversation.webhook.cursor" => Some(ProductMethod::ConversationWebhookCursor),
             "conversation.webhook.reset" => Some(ProductMethod::ConversationWebhookReset),
-            "logins.status" => Some(ProductMethod::LoginsStatus),
-            "logins.save" => Some(ProductMethod::LoginsSave),
-            "logins.remove" => Some(ProductMethod::LoginsRemove),
-            "logins.chatgptSignIn" => Some(ProductMethod::LoginsChatgptSignIn),
-            "logins.chatgptCancel" => Some(ProductMethod::LoginsChatgptCancel),
-            "logins.chatgptUse" => Some(ProductMethod::LoginsChatgptUse),
-            "logins.chatgptRemove" => Some(ProductMethod::LoginsChatgptRemove),
             "voice.status" => Some(ProductMethod::VoiceStatus),
             "voice.saveKey" => Some(ProductMethod::VoiceSaveKey),
             "voice.forgetKey" => Some(ProductMethod::VoiceForgetKey),
@@ -6302,6 +6449,9 @@ impl ProductMethod {
             "terminal.history" => Some(ProductMethod::TerminalHistory),
             "terminal.close" => Some(ProductMethod::TerminalClose),
             "terminal.rename" => Some(ProductMethod::TerminalRename),
+            "terminal.resumeSettings" => Some(ProductMethod::TerminalResumeSettings),
+            "terminal.setResumeSettings" => Some(ProductMethod::TerminalSetResumeSettings),
+            "terminal.forgetSaved" => Some(ProductMethod::TerminalForgetSaved),
             _ => None,
         }
     }
@@ -6313,6 +6463,7 @@ impl ProductMethod {
             ProductMethod::AuthSession => "auth.session",
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
+            ProductMethod::ServerActivity => "server.activity",
             ProductMethod::CredentialIssue => "credential.issue",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
@@ -6373,6 +6524,14 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => "mcpServers.revoke",
             ProductMethod::AppsTrusted => "apps.trusted",
             ProductMethod::AppsUntrust => "apps.untrust",
+            ProductMethod::AppsStarter => "apps.starter",
+            ProductMethod::AppsReview => "apps.review",
+            ProductMethod::AppsInstall => "apps.install",
+            ProductMethod::AppsInstalled => "apps.installed",
+            ProductMethod::AppsRead => "apps.read",
+            ProductMethod::AppsUninstall => "apps.uninstall",
+            ProductMethod::AppsIssueCredential => "apps.issueCredential",
+            ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
             ProductMethod::PhoneEndpoint => "phone.endpoint",
             ProductMethod::PhoneAuthorize => "phone.authorize",
             ProductMethod::PhoneStatus => "phone.status",
@@ -6429,6 +6588,8 @@ impl ProductMethod {
             ProductMethod::VaultLock => "vault.lock",
             ProductMethod::BoatStatus => "boat.status",
             ProductMethod::BoatSave => "boat.save",
+            ProductMethod::BoatSignIn => "boat.signIn",
+            ProductMethod::BoatCancelSignIn => "boat.cancelSignIn",
             ProductMethod::BoatDisconnect => "boat.disconnect",
             ProductMethod::Agent37Status => "agent37.status",
             ProductMethod::Agent37Save => "agent37.save",
@@ -6443,13 +6604,6 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => "cloud.boxes.delete",
             ProductMethod::ConversationWebhookCursor => "conversation.webhook.cursor",
             ProductMethod::ConversationWebhookReset => "conversation.webhook.reset",
-            ProductMethod::LoginsStatus => "logins.status",
-            ProductMethod::LoginsSave => "logins.save",
-            ProductMethod::LoginsRemove => "logins.remove",
-            ProductMethod::LoginsChatgptSignIn => "logins.chatgptSignIn",
-            ProductMethod::LoginsChatgptCancel => "logins.chatgptCancel",
-            ProductMethod::LoginsChatgptUse => "logins.chatgptUse",
-            ProductMethod::LoginsChatgptRemove => "logins.chatgptRemove",
             ProductMethod::VoiceStatus => "voice.status",
             ProductMethod::VoiceSaveKey => "voice.saveKey",
             ProductMethod::VoiceForgetKey => "voice.forgetKey",
@@ -6464,6 +6618,9 @@ impl ProductMethod {
             ProductMethod::TerminalHistory => "terminal.history",
             ProductMethod::TerminalClose => "terminal.close",
             ProductMethod::TerminalRename => "terminal.rename",
+            ProductMethod::TerminalResumeSettings => "terminal.resumeSettings",
+            ProductMethod::TerminalSetResumeSettings => "terminal.setResumeSettings",
+            ProductMethod::TerminalForgetSaved => "terminal.forgetSaved",
         }
     }
 
@@ -6475,6 +6632,7 @@ impl ProductMethod {
             ProductMethod::AuthSession => None,
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
+            ProductMethod::ServerActivity => Some("credential.manage"),
             ProductMethod::CredentialIssue => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
@@ -6533,6 +6691,14 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => Some("credential.manage"),
             ProductMethod::AppsTrusted => Some("credential.manage"),
             ProductMethod::AppsUntrust => Some("credential.manage"),
+            ProductMethod::AppsStarter => Some("credential.manage"),
+            ProductMethod::AppsReview => Some("credential.manage"),
+            ProductMethod::AppsInstall => Some("credential.manage"),
+            ProductMethod::AppsInstalled => Some("credential.manage"),
+            ProductMethod::AppsRead => Some("credential.manage"),
+            ProductMethod::AppsUninstall => Some("credential.manage"),
+            ProductMethod::AppsIssueCredential => Some("credential.manage"),
+            ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
             ProductMethod::PhoneEndpoint => Some("server.read"),
             ProductMethod::PhoneAuthorize => Some("credential.manage"),
             ProductMethod::PhoneStatus => Some("credential.manage"),
@@ -6589,6 +6755,8 @@ impl ProductMethod {
             ProductMethod::VaultLock => Some("credential.manage"),
             ProductMethod::BoatStatus => Some("credential.manage"),
             ProductMethod::BoatSave => Some("credential.manage"),
+            ProductMethod::BoatSignIn => Some("credential.manage"),
+            ProductMethod::BoatCancelSignIn => Some("credential.manage"),
             ProductMethod::BoatDisconnect => Some("credential.manage"),
             ProductMethod::Agent37Status => Some("credential.manage"),
             ProductMethod::Agent37Save => Some("credential.manage"),
@@ -6603,13 +6771,6 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => Some("credential.manage"),
             ProductMethod::ConversationWebhookCursor => Some("credential.manage"),
             ProductMethod::ConversationWebhookReset => Some("credential.manage"),
-            ProductMethod::LoginsStatus => Some("credential.manage"),
-            ProductMethod::LoginsSave => Some("credential.manage"),
-            ProductMethod::LoginsRemove => Some("credential.manage"),
-            ProductMethod::LoginsChatgptSignIn => Some("credential.manage"),
-            ProductMethod::LoginsChatgptCancel => Some("credential.manage"),
-            ProductMethod::LoginsChatgptUse => Some("credential.manage"),
-            ProductMethod::LoginsChatgptRemove => Some("credential.manage"),
             ProductMethod::VoiceStatus => Some("credential.manage"),
             ProductMethod::VoiceSaveKey => Some("credential.manage"),
             ProductMethod::VoiceForgetKey => Some("credential.manage"),
@@ -6624,6 +6785,9 @@ impl ProductMethod {
             ProductMethod::TerminalHistory => Some("credential.manage"),
             ProductMethod::TerminalClose => Some("credential.manage"),
             ProductMethod::TerminalRename => Some("credential.manage"),
+            ProductMethod::TerminalResumeSettings => Some("credential.manage"),
+            ProductMethod::TerminalSetResumeSettings => Some("credential.manage"),
+            ProductMethod::TerminalForgetSaved => Some("credential.manage"),
         }
     }
 
@@ -6634,6 +6798,7 @@ impl ProductMethod {
             ProductMethod::AuthSession => ProductLane::Requests,
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
+            ProductMethod::ServerActivity => ProductLane::Requests,
             ProductMethod::CredentialIssue => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
@@ -6692,6 +6857,14 @@ impl ProductMethod {
             ProductMethod::McpServersRevoke => ProductLane::Requests,
             ProductMethod::AppsTrusted => ProductLane::Requests,
             ProductMethod::AppsUntrust => ProductLane::Requests,
+            ProductMethod::AppsStarter => ProductLane::Requests,
+            ProductMethod::AppsReview => ProductLane::Requests,
+            ProductMethod::AppsInstall => ProductLane::Requests,
+            ProductMethod::AppsInstalled => ProductLane::Requests,
+            ProductMethod::AppsRead => ProductLane::Requests,
+            ProductMethod::AppsUninstall => ProductLane::Requests,
+            ProductMethod::AppsIssueCredential => ProductLane::Requests,
+            ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
             ProductMethod::PhoneEndpoint => ProductLane::Requests,
             ProductMethod::PhoneAuthorize => ProductLane::Requests,
             ProductMethod::PhoneStatus => ProductLane::Requests,
@@ -6748,6 +6921,8 @@ impl ProductMethod {
             ProductMethod::VaultLock => ProductLane::Requests,
             ProductMethod::BoatStatus => ProductLane::Requests,
             ProductMethod::BoatSave => ProductLane::Requests,
+            ProductMethod::BoatSignIn => ProductLane::Requests,
+            ProductMethod::BoatCancelSignIn => ProductLane::Requests,
             ProductMethod::BoatDisconnect => ProductLane::Requests,
             ProductMethod::Agent37Status => ProductLane::Requests,
             ProductMethod::Agent37Save => ProductLane::Requests,
@@ -6762,13 +6937,6 @@ impl ProductMethod {
             ProductMethod::CloudBoxesDelete => ProductLane::Requests,
             ProductMethod::ConversationWebhookCursor => ProductLane::Requests,
             ProductMethod::ConversationWebhookReset => ProductLane::Requests,
-            ProductMethod::LoginsStatus => ProductLane::Requests,
-            ProductMethod::LoginsSave => ProductLane::Requests,
-            ProductMethod::LoginsRemove => ProductLane::Requests,
-            ProductMethod::LoginsChatgptSignIn => ProductLane::Requests,
-            ProductMethod::LoginsChatgptCancel => ProductLane::Requests,
-            ProductMethod::LoginsChatgptUse => ProductLane::Requests,
-            ProductMethod::LoginsChatgptRemove => ProductLane::Requests,
             ProductMethod::VoiceStatus => ProductLane::Requests,
             ProductMethod::VoiceSaveKey => ProductLane::Requests,
             ProductMethod::VoiceForgetKey => ProductLane::Requests,
@@ -6783,6 +6951,9 @@ impl ProductMethod {
             ProductMethod::TerminalHistory => ProductLane::Requests,
             ProductMethod::TerminalClose => ProductLane::Requests,
             ProductMethod::TerminalRename => ProductLane::Requests,
+            ProductMethod::TerminalResumeSettings => ProductLane::Requests,
+            ProductMethod::TerminalSetResumeSettings => ProductLane::Requests,
+            ProductMethod::TerminalForgetSaved => ProductLane::Requests,
         }
     }
 
@@ -6803,6 +6974,10 @@ impl ProductMethod {
             },
             ProductMethod::ServerReach => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerReach,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ServerActivity => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ServerActivity,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
@@ -6999,6 +7174,31 @@ impl ProductMethod {
             ProductMethod::AppsUntrust => ProductParams::AppsUntrust(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AppsStarter => ProductParams::AppsStarter(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsReview => ProductParams::AppsReview(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsInstall => ProductParams::AppsInstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsInstalled => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AppsInstalled,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AppsRead => {
+                ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsIssueCredential => ProductParams::AppsIssueCredential(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsRevokeCredentials => ProductParams::AppsRevokeCredentials(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -7184,6 +7384,14 @@ impl ProductMethod {
             ProductMethod::BoatSave => {
                 ProductParams::BoatSave(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::BoatSignIn => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::BoatSignIn,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::BoatCancelSignIn => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::BoatCancelSignIn,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::BoatDisconnect => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::BoatDisconnect,
                 _ => return Err(ParamsRefused),
@@ -7231,29 +7439,6 @@ impl ProductMethod {
             ProductMethod::ConversationWebhookReset => ProductParams::ConversationWebhookReset(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::LoginsStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::LoginsStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::LoginsSave => ProductParams::LoginsSave(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsRemove => ProductParams::LoginsRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsChatgptSignIn => ProductParams::LoginsChatgptSignIn(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsChatgptCancel => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::LoginsChatgptCancel,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::LoginsChatgptUse => ProductParams::LoginsChatgptUse(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::LoginsChatgptRemove => ProductParams::LoginsChatgptRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
             ProductMethod::VoiceStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::VoiceStatus,
                 _ => return Err(ParamsRefused),
@@ -7299,6 +7484,16 @@ impl ProductMethod {
             ProductMethod::TerminalRename => ProductParams::TerminalRename(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::TerminalResumeSettings => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::TerminalResumeSettings,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::TerminalSetResumeSettings => ProductParams::TerminalSetResumeSettings(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::TerminalForgetSaved => ProductParams::TerminalForgetSaved(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -7313,6 +7508,7 @@ pub enum ProductParams {
     AuthSession,
     ServerHealth,
     ServerReach,
+    ServerActivity,
     CredentialIssue(CredentialIssueParams),
     CredentialList,
     CredentialRevoke(CredentialRevokeParams),
@@ -7371,6 +7567,14 @@ pub enum ProductParams {
     McpServersRevoke(McpServersRevokeParams),
     AppsTrusted,
     AppsUntrust(AppsUntrustParams),
+    AppsStarter(AppsStarterParams),
+    AppsReview(AppsReviewParams),
+    AppsInstall(AppsInstallParams),
+    AppsInstalled,
+    AppsRead(AppsReadParams),
+    AppsUninstall(AppsUninstallParams),
+    AppsIssueCredential(AppsIssueCredentialParams),
+    AppsRevokeCredentials(AppsRevokeCredentialsParams),
     PhoneEndpoint(PhoneEndpointParams),
     PhoneAuthorize(PhoneAuthorizeParams),
     PhoneStatus(PhoneStatusParams),
@@ -7427,6 +7631,8 @@ pub enum ProductParams {
     VaultLock,
     BoatStatus,
     BoatSave(BoatSaveParams),
+    BoatSignIn,
+    BoatCancelSignIn,
     BoatDisconnect,
     Agent37Status,
     Agent37Save(Agent37SaveParams),
@@ -7441,13 +7647,6 @@ pub enum ProductParams {
     CloudBoxesDelete(CloudBoxIdParams),
     ConversationWebhookCursor(ConversationWebhookCursorParams),
     ConversationWebhookReset(ConversationWebhookResetParams),
-    LoginsStatus,
-    LoginsSave(LoginsSaveParams),
-    LoginsRemove(LoginsRemoveParams),
-    LoginsChatgptSignIn(LoginsChatgptSignInParams),
-    LoginsChatgptCancel,
-    LoginsChatgptUse(LoginsChatgptUseParams),
-    LoginsChatgptRemove(LoginsChatgptRemoveParams),
     VoiceStatus,
     VoiceSaveKey(VoiceSaveKeyParams),
     VoiceForgetKey,
@@ -7462,6 +7661,9 @@ pub enum ProductParams {
     TerminalHistory(TerminalHistoryParams),
     TerminalClose(TerminalCloseParams),
     TerminalRename(TerminalRenameParams),
+    TerminalResumeSettings,
+    TerminalSetResumeSettings(TerminalResumeSettings),
+    TerminalForgetSaved(TerminalForgetSavedParams),
 }
 
 impl ProductParams {
@@ -7472,6 +7674,7 @@ impl ProductParams {
             ProductParams::AuthSession => ProductMethod::AuthSession,
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
+            ProductParams::ServerActivity => ProductMethod::ServerActivity,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
             ProductParams::CredentialList => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
@@ -7548,6 +7751,14 @@ impl ProductParams {
             ProductParams::McpServersRevoke(_) => ProductMethod::McpServersRevoke,
             ProductParams::AppsTrusted => ProductMethod::AppsTrusted,
             ProductParams::AppsUntrust(_) => ProductMethod::AppsUntrust,
+            ProductParams::AppsStarter(_) => ProductMethod::AppsStarter,
+            ProductParams::AppsReview(_) => ProductMethod::AppsReview,
+            ProductParams::AppsInstall(_) => ProductMethod::AppsInstall,
+            ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
+            ProductParams::AppsRead(_) => ProductMethod::AppsRead,
+            ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
+            ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
+            ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
             ProductParams::PhoneEndpoint(_) => ProductMethod::PhoneEndpoint,
             ProductParams::PhoneAuthorize(_) => ProductMethod::PhoneAuthorize,
             ProductParams::PhoneStatus(_) => ProductMethod::PhoneStatus,
@@ -7610,6 +7821,8 @@ impl ProductParams {
             ProductParams::VaultLock => ProductMethod::VaultLock,
             ProductParams::BoatStatus => ProductMethod::BoatStatus,
             ProductParams::BoatSave(_) => ProductMethod::BoatSave,
+            ProductParams::BoatSignIn => ProductMethod::BoatSignIn,
+            ProductParams::BoatCancelSignIn => ProductMethod::BoatCancelSignIn,
             ProductParams::BoatDisconnect => ProductMethod::BoatDisconnect,
             ProductParams::Agent37Status => ProductMethod::Agent37Status,
             ProductParams::Agent37Save(_) => ProductMethod::Agent37Save,
@@ -7624,13 +7837,6 @@ impl ProductParams {
             ProductParams::CloudBoxesDelete(_) => ProductMethod::CloudBoxesDelete,
             ProductParams::ConversationWebhookCursor(_) => ProductMethod::ConversationWebhookCursor,
             ProductParams::ConversationWebhookReset(_) => ProductMethod::ConversationWebhookReset,
-            ProductParams::LoginsStatus => ProductMethod::LoginsStatus,
-            ProductParams::LoginsSave(_) => ProductMethod::LoginsSave,
-            ProductParams::LoginsRemove(_) => ProductMethod::LoginsRemove,
-            ProductParams::LoginsChatgptSignIn(_) => ProductMethod::LoginsChatgptSignIn,
-            ProductParams::LoginsChatgptCancel => ProductMethod::LoginsChatgptCancel,
-            ProductParams::LoginsChatgptUse(_) => ProductMethod::LoginsChatgptUse,
-            ProductParams::LoginsChatgptRemove(_) => ProductMethod::LoginsChatgptRemove,
             ProductParams::VoiceStatus => ProductMethod::VoiceStatus,
             ProductParams::VoiceSaveKey(_) => ProductMethod::VoiceSaveKey,
             ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,
@@ -7645,6 +7851,9 @@ impl ProductParams {
             ProductParams::TerminalHistory(_) => ProductMethod::TerminalHistory,
             ProductParams::TerminalClose(_) => ProductMethod::TerminalClose,
             ProductParams::TerminalRename(_) => ProductMethod::TerminalRename,
+            ProductParams::TerminalResumeSettings => ProductMethod::TerminalResumeSettings,
+            ProductParams::TerminalSetResumeSettings(_) => ProductMethod::TerminalSetResumeSettings,
+            ProductParams::TerminalForgetSaved(_) => ProductMethod::TerminalForgetSaved,
         }
     }
 }

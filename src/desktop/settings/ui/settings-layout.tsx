@@ -17,7 +17,6 @@ import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
-  settingsCategories,
   settingsCategory,
   settingsResultKey,
   type SettingsCategoryId,
@@ -37,6 +36,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   appearance: "appearance",
   workspace: "workspace",
   chat: "chatSettings",
+  terminal: "terminal",
   connections: "connections",
   privacy: "privacy",
   advanced: "advanced",
@@ -64,6 +64,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     sidebarAction,
     sidebarShortcut,
     category,
+    categories,
     chooseCategory,
     tab,
     tabs,
@@ -211,7 +212,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
               </ul>
             ) : (
               <ul className="settings-nav">
-                {settingsCategories.map((item) => (
+                {categories.map((item) => (
                   <li key={item.id}>
                     <button
                       type="button"

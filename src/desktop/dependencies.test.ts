@@ -12,7 +12,6 @@ import type {
   AuthApi,
   GithubApi,
   VoiceApi,
-  LoginsApi,
   CredentialApi,
   McpAppsApi,
   McpServersApi,
@@ -40,7 +39,6 @@ const settingsParts = {
   auth: {} as AuthApi,
   github: {} as GithubApi,
   voice: {} as VoiceApi,
-  logins: {} as LoginsApi,
   vault: {} as import("@nessa/client").VaultApi,
   // The Devices page is not opened here.
   devices: {} as import("@nessa/client").DevicesApi,
@@ -48,6 +46,7 @@ const settingsParts = {
   agent37: {} as import("@nessa/client").Agent37Api,
   cloud: {} as import("@nessa/client").CloudApi,
   replyStyle: {} as import("@nessa/client").ReplyStyleApi,
+  apps: {} as import("@nessa/client").AppsApi,
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {} as AgentsApi,

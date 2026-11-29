@@ -41,10 +41,12 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("linking"), knobs.linkings)
   assert.equal(count("mcp"), knobs.mcpServers)
   assert.equal(count("rail"), knobs.rails)
+  assert.equal(count("zoom"), knobs.zooms)
   assert.equal(count("panel"), knobs.panels)
   assert.equal(count("menuPanel"), knobs.menuPanels)
   assert.equal(count("menu"), knobs.menus)
   assert.equal(count("composer"), knobs.composers)
+  assert.equal(count("appMode"), knobs.appModes)
   assert.equal(count("waitingRow"), knobs.waitingRows)
   assert.equal(count("stream"), knobs.streams)
   assert.equal(count("onboarding"), knobs.onboardings)
@@ -148,9 +150,14 @@ test("positive model steps retain default and raised counts, run last but for ha
         steps
           .slice(first)
           .every((step) =>
-            ["model", "picker", "failedControl", "handoff", "unsigned"].includes(
-              step.kind,
-            ),
+            [
+              "model",
+              "picker",
+              "appMode",
+              "failedControl",
+              "handoff",
+              "unsigned",
+            ].includes(step.kind),
           ),
       )
       let mode = "ask"
@@ -198,11 +205,20 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         menuPanels: "0",
         menus: "0",
         terminals: "0",
+        resumes: "0",
         runs: "0",
         composers: "0",
         pickers: "0",
+        appModes: "0",
         raises: "0",
+        telemetries: "0",
+        apps: "0",
+        appCredentials: "0",
+        zooms: "0",
+        dynamicApps: "0",
         githubs: "0",
+        boatSignIns: "0",
+        cloudBoxes: "0",
         voices: "0",
         passphrases: "0",
         channels: "0",

@@ -734,7 +734,7 @@ impl AcpConfig {
         .iter()
         .chain(self.execution_timeout.iter())
         .any(|duration| {
-            duration.is_zero() || tokio::time::Instant::now().checked_add(*duration).is_none()
+            duration.is_zero() || nessa_timer::clock::now().checked_add(*duration).is_none()
         }) || !(1..=4096).contains(&self.event_capacity)
             || !(1024..=16 * 1024 * 1024).contains(&self.max_frame_bytes)
             || !(1024..=16 * 1024 * 1024).contains(&self.max_incoming_frame_bytes)

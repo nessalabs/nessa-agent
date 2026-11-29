@@ -12,20 +12,32 @@
 //!
 //! The wall clock ([`wall_now`]) is for timestamps people read and records
 //! keep, never for measuring a wait.
-use std::time::{Duration, SystemTime};
+//!
+//! Without the `runtime` feature only [`wall_now`] and [`os`] are here: a crate
+//! with no async runtime still reads the time through this module.
+// This module is the clock: the only production code that calls what
+// clippy.toml's `disallowed-methods` lists.
+#![allow(clippy::disallowed_methods)]
+#[cfg(feature = "runtime")]
+use std::time::Duration;
+use std::time::SystemTime;
+#[cfg(feature = "runtime")]
 use tokio::time::{Instant, Sleep};
 
 /// The current moment on the runtime's clock.
+#[cfg(feature = "runtime")]
 pub fn now() -> Instant {
     Instant::now()
 }
 
 /// Resolves once `period` has passed on the runtime's clock.
+#[cfg(feature = "runtime")]
 pub fn sleep(period: Duration) -> Sleep {
     tokio::time::sleep(period)
 }
 
 /// Resolves once the runtime's clock reaches `deadline`.
+#[cfg(feature = "runtime")]
 pub fn sleep_until(deadline: Instant) -> Sleep {
     tokio::time::sleep_until(deadline)
 }

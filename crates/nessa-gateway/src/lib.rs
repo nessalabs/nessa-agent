@@ -1,8 +1,8 @@
 //! The Nessa gateway's request path: sockets, product routes, admission, and
 //! the gateway features they reach. `nessa-server` composes it and starts it.
-// The one clock: outside tests, time is read only through crate::timer::clock
-// (clippy.toml names the calls it replaces; CODING_STANDARDS.md says why).
-#![cfg_attr(not(test), warn(clippy::disallowed_methods))]
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod agent_warm_up;
 pub mod agents;
 pub mod app;
@@ -20,8 +20,8 @@ pub mod external_events;
 pub mod github;
 pub mod github_relay;
 pub mod health;
+pub mod installed_apps;
 pub mod limits;
-pub mod logins;
 pub mod mcp_servers;
 pub mod product;
 pub mod relay;

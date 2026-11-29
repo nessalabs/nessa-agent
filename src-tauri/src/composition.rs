@@ -173,6 +173,10 @@ pub struct HostDependencies {
     /// small window that shows it while its composer is out of view
     /// (`crate::call_pill`).
     pub call_pill: Arc<crate::call_pill::CallPill>,
+    /// Installed apps' launchers, which run each as an app of its own, and
+    /// the system's Install or Cancel before an install
+    /// (`crate::installed_apps`). None where no launcher folder resolves.
+    pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
 }
 
 impl HostDependencies {
@@ -211,6 +215,20 @@ impl HostDependencies {
             durable.claude.configuration_directory,
         )
         .map_err(|error| StartupRefusal::ServiceConfiguration(error.to_string()))?;
+        // A dynamic app's server finds this gateway as any Nessa client here
+        // does: from the endpoint it publishes under this data root.
+        let installed_apps = crate::installed_apps::native_installed_apps(
+            app,
+            &stage,
+            crate::installed_apps::GatewayPlace {
+                stage: service_configuration.stage().to_owned(),
+                data_dir: service_configuration
+                    .data_root()
+                    .to_str()
+                    .map(str::to_owned),
+                instance: service_configuration.instance().map(str::to_owned),
+            },
+        );
         let service_namespace = service_namespace(
             Some(service_configuration.data_root().to_path_buf()),
             service_configuration.stage(),
@@ -388,6 +406,7 @@ impl HostDependencies {
             review_notices: Arc::new(ReviewNotices::start(notice_center(app))),
             tray_geometry: crate::tray::tray_geometry(app),
             call_pill: crate::call_pill::call_pill(app),
+            installed_apps,
         })
     }
 }

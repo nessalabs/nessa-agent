@@ -616,7 +616,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=7aea78061bdde4fa1f600674e6f37fa951f162f3#7aea78061bdde4fa1f600674e6f37fa951f162f3"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=89fec09eb27786d67fe71380f64c1070df4cf096#89fec09eb27786d67fe71380f64c1070df4cf096"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -1244,6 +1244,7 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
  "curve25519-dalek-derive",
+ "digest",
  "fiat-crypto",
  "rand_core 0.6.4",
  "rustc_version",
@@ -1588,6 +1589,30 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "ed25519"
+version = "2.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+dependencies = [
+ "pkcs8",
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "serde",
+ "sha2",
+ "subtle",
+ "zeroize",
+]
 
 [[package]]
 name = "educe"
@@ -3663,6 +3688,7 @@ dependencies = [
  "async-io",
  "base64 0.22.1",
  "block2",
+ "fs2",
  "futures-lite",
  "getrandom 0.3.4",
  "gtk",
@@ -3670,8 +3696,11 @@ dependencies = [
  "libc",
  "minisign-verify",
  "nessa-agent-credentials",
+ "nessa-app-package",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
+ "nessa-timer",
+ "nessa-types",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -3700,6 +3729,23 @@ dependencies = [
  "window-vibrancy",
  "zbus",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-app-package"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "hex",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -3737,6 +3783,7 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "nessa-local-storage",
+ "nessa-types",
  "opaque-ke",
  "ring",
  "rustls",
@@ -3786,6 +3833,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-sdk",
  "nessa-sync",
+ "nessa-timer",
  "regex",
  "rustls",
  "rustls-platform-verifier",
@@ -3828,7 +3876,9 @@ dependencies = [
  "nessa-protocol",
  "nessa-sdk",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
+ "nessa-types",
  "nessa-vault",
  "regex",
  "reqwest 0.13.4",
@@ -3856,6 +3906,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sync",
+ "nessa-timer",
  "serde",
  "serde_json",
  "tempfile",
@@ -3912,6 +3963,7 @@ dependencies = [
  "fs2",
  "futures-util",
  "getrandom 0.3.4",
+ "hex",
  "hmac",
  "http-body-util",
  "image",
@@ -3921,6 +3973,7 @@ dependencies = [
  "mdns-sd",
  "nessa-agent-credentials",
  "nessa-agent-install",
+ "nessa-app-package",
  "nessa-attachments",
  "nessa-auth",
  "nessa-backup",
@@ -3939,17 +3992,14 @@ dependencies = [
  "nessa-sdk",
  "nessa-sync",
  "nessa-timer",
+ "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
  "pty-runtime",
  "pty-runtime-infrastructure",
  "rcgen",
  "regex",
  "reqwest 0.13.4",
- "ring",
  "rustls",
  "security-framework",
  "security-framework-sys",
@@ -3969,7 +4019,6 @@ dependencies = [
  "toml_edit 0.25.13+spec-1.1.0",
  "tower",
  "tracing",
- "tracing-opentelemetry",
  "tracing-subscriber",
  "tungstenite",
  "url",
@@ -3983,6 +4032,7 @@ name = "nessa-gateway-endpoint"
 version = "0.1.0"
 dependencies = [
  "nessa-local-storage",
+ "nessa-timer",
  "serde",
  "serde_json",
  "tempfile",
@@ -4031,6 +4081,7 @@ name = "nessa-mcp"
 version = "0.1.0"
 dependencies = [
  "nessa-local-storage",
+ "nessa-timer",
  "serde",
  "serde_json",
  "shepherd",
@@ -4183,7 +4234,9 @@ dependencies = [
  "nessa-protocol",
  "nessa-sdk",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
+ "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
  "reqwest 0.13.4",
@@ -4209,6 +4262,18 @@ name = "nessa-sync"
 version = "0.1.0"
 source = "git+https://github.com/nessalabs/sync-engine?rev=341c9b844257403bb297f27d7ed9aecbe93e4406#341c9b844257403bb297f27d7ed9aecbe93e4406"
 dependencies = [
+ "sha2",
+]
+
+[[package]]
+name = "nessa-telemetry"
+version = "0.1.0"
+dependencies = [
+ "nessa-timer",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rustls",
  "sha2",
 ]
 
@@ -4901,7 +4966,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -5099,6 +5164,16 @@ dependencies = [
  "atomic-waker",
  "fastrand",
  "futures-io",
+]
+
+[[package]]
+name = "pkcs8"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
+dependencies = [
+ "der",
+ "spki",
 ]
 
 [[package]]
@@ -6382,6 +6457,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+dependencies = [
+ "rand_core 0.6.4",
+]
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6513,6 +6597,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 dependencies = [
  "lock_api",
+]
+
+[[package]]
+name = "spki"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
+dependencies = [
+ "base64ct",
+ "der",
 ]
 
 [[package]]
@@ -7589,22 +7683,6 @@ dependencies = [
  "log",
  "once_cell",
  "tracing-core",
-]
-
-[[package]]
-name = "tracing-opentelemetry"
-version = "0.34.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a904802a1b902f43638b677ff2a650847e3b4404101b6c586d648e8c1e3e8fe"
-dependencies = [
- "js-sys",
- "opentelemetry",
- "smallvec",
- "tracing",
- "tracing-core",
- "tracing-log",
- "tracing-subscriber",
- "web-time",
 ]
 
 [[package]]
@@ -8960,13 +9038,15 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=7aea78061bdde4fa1f600674e6f37fa951f162f3#7aea78061bdde4fa1f600674e6f37fa951f162f3"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=89fec09eb27786d67fe71380f64c1070df4cf096#89fec09eb27786d67fe71380f64c1070df4cf096"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
  "boat_client",
+ "ed25519-dalek",
  "fs2",
  "futures-util",
+ "getrandom 0.2.16",
  "libc",
  "pty-runtime",
  "reqwest 0.12.28",

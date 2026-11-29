@@ -2,6 +2,9 @@
 //! Existing unsafe files are rejected, never silently repaired. The one exception
 //! is [`find_shared_read`]: an object only its owner can write, but others can
 //! read, may be tightened by a caller that records the change first (ADR 221).
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 use std::{
     ffi::{OsStr, OsString},
     fs::File,

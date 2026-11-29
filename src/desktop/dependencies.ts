@@ -1,10 +1,17 @@
-import { codexChatgptSignIn } from "../provider-authentication/model/chatgpt-sign-in"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
-import { boatGateway, type BoatGateway } from "./settings/adapters/boat-gateway"
+import {
+  boatGateway,
+  openInBrowser,
+  type BoatGateway,
+} from "./settings/adapters/boat-gateway"
 import {
   replyStyleGateway,
   type ReplyStyleGateway,
 } from "./settings/adapters/reply-style-gateway"
+import {
+  installedAppsGateway,
+  type InstalledAppsGateway,
+} from "./installed-apps/adapters/installed-apps-gateway"
 import { devicesGateway, type DevicesClient, type DevicesGateway } from "./devices"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
@@ -13,6 +20,7 @@ import type {
   VaultApi,
   BoatApi,
   ReplyStyleApi,
+  AppsApi,
 } from "@nessa/client"
 /**
  * The desktop window's composition: every outside thing it talks to — the
@@ -68,22 +76,22 @@ import {
 import {
   voiceGateway,
   voiceKeyGateway,
+  watchedVoiceKey,
   type VoiceGateway,
   type VoiceClient,
-  type VoiceKeyGateway,
+  type WatchedVoiceKey,
 } from "./voice"
 import {
   decisionSettingsGateway,
   githubGateway,
-  savedLoginsGateway,
-  type SavedLoginsClient,
-  type SavedLoginsGateway,
   linkedDevicesGateway,
   mcpServersGateway,
   nativeHooksGateway,
   permissionRulesGateway,
+  terminalResumeGateway,
   type DecisionSettingsClient,
   type DecisionSettingsGateway,
+  type TerminalResumeGateway,
   type GithubClient,
   type GithubGateway,
   type LinkedDevicesClient,
@@ -174,20 +182,25 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nativeHooks: NativeHooksGateway | undefined
   /** Auto-pick, for Settings › Chat settings › Decisions; absent without a gateway. Provided by `main.tsx`. */
   readonly decisionSettings: DecisionSettingsGateway | undefined
+  /** Terminal resume settings and kept programs, for Settings › Terminal; absent without a gateway. Provided by `main.tsx`. */
+  readonly terminalResume: TerminalResumeGateway | undefined
   /** Remembered permission rules, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly permissionRules: PermissionRulesGateway | undefined
   /** The gateway's GitHub sign-in, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly boat: BoatGateway | undefined
   /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
+  /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
+  readonly installedApps: InstalledAppsGateway | undefined
   readonly agent37: Agent37Gateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
-  /** The saved voice key, for Settings; absent without a gateway. */
-  readonly voiceKey: VoiceKeyGateway | undefined
-  /** The agents' saved logins, for Settings and Devices; absent without a gateway. */
-  readonly savedLogins: SavedLoginsGateway | undefined
+  /**
+   * The saved voice key: Settings manages it, and Talk asks for it before a
+   * call that would be refused without one. Absent without a gateway.
+   */
+  readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
   /**
    * How the window reads back a file a conversation holds — one its agent
@@ -215,8 +228,6 @@ export function createDesktopDependencies(
     workspace?: WorkspaceSource
     signInToProvider?: WorkspaceDependencies["signInToProvider"]
     providerLoginAvailable?: WorkspaceDependencies["providerLoginAvailable"]
-    /** Hands an address to the person's own browser, where the host can. */
-    openInBrowser?: (url: string) => void
     /**
      * Connects to the gateway whose conversations the window shows, and whose
      * servers' apps it draws where `apps` are; ignored beside `workspace`.
@@ -254,6 +265,8 @@ export function createDesktopDependencies(
     reviewNotices?: HostNotices
     /** The system's pickers for a new channel's paths, where the host has them (`main.tsx`). */
     paths?: WorkspaceDependencies["paths"]
+    /** Opens a page, such as Sign in with Boat's, in the person's own browser (`main.tsx`). */
+    openInBrowser?: (url: string) => void
     /** Where channels are made, beside a given `workspace`; the gateway's own and the sample's are composed here. */
     channels?: WorkspaceDependencies["channels"]
     /** Injectable storage for persisted remote gateways (tests). */
@@ -376,16 +389,6 @@ export function createDesktopDependencies(
       : undefined,
     signInToProvider: options.signInToProvider,
     providerLoginAvailable: options.providerLoginAvailable,
-    // A ChatGPT account for Codex on other computers, kept by the gateway.
-    codexChatgptSignIn: source
-      ? codexChatgptSignIn({
-          status: async () => (await (await source.connected()).logins.status()).chatgpt,
-          begin: async (accountId) =>
-            (await (await source.connected()).logins.chatgptSignIn(accountId)).chatgpt,
-          open: options.openInBrowser,
-          pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        })
-      : undefined,
     mcpServers: source
       ? mcpServersGateway({ connected: () => source.connected(), after })
       : undefined,
@@ -399,17 +402,27 @@ export function createDesktopDependencies(
     decisionSettings: source
       ? decisionSettingsGateway({ connected: () => source.connected() })
       : undefined,
+    terminalResume: source
+      ? terminalResumeGateway({ connected: () => source.connected() })
+      : undefined,
     permissionRules: source
       ? permissionRulesGateway({ connected: () => source.connected() })
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
-    boat: source ? boatGateway(() => source.connected()) : undefined,
+    boat: source
+      ? boatGateway(
+          () => source.connected(),
+          options.openInBrowser ?? openInBrowser(false),
+        )
+      : undefined,
     replyStyle: source ? replyStyleGateway(() => source.connected()) : undefined,
+    installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
-    voiceKey: source ? voiceKeyGateway(() => source.connected()) : undefined,
-    savedLogins: source ? savedLoginsGateway(() => source.connected()) : undefined,
+    voiceKey: source
+      ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
+      : undefined,
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.
     sharing: source
@@ -471,13 +484,13 @@ export function createDesktopDependencies(
 type WindowGatewayClient = GatewayClient &
   DevicesClient &
   VoiceClient &
-  SavedLoginsClient &
   GithubClient & {
     readonly vault: VaultApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
     readonly cloud: CloudApi
     readonly replyStyle: ReplyStyleApi
+    readonly apps: AppsApi
   } & McpServersClient &
   LinkedDevicesClient &
   NativeHooksClient &

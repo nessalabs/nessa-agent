@@ -53,20 +53,24 @@ describe("the settings catalogue", () => {
     })
   })
 
-  it("keeps experiments under Advanced, just before About", () => {
+  it("keeps the mode and experiments under Advanced, just before About", () => {
     const ids = settingsCategories.map((category) => category.id)
     expect(ids.slice(-2)).toEqual(["advanced", "about"])
-    expect(tabsOf("advanced").map((tab) => tab.id)).toEqual(["experimental", "setup"])
+    expect(tabsOf("advanced").map((tab) => tab.id)).toEqual([
+      "mode",
+      "experimental",
+      "setup",
+    ])
     expect(settingsTab("experimental")).toMatchObject({
       category: "advanced",
       label: "Experimental",
     })
-    // The previews on offer: subagents and the side rail.
+    // The mode switch, then the previews on offer: subagents and the side rail.
     expect(
       settingsEntries
         .filter((entry) => settingsTab(entry.tab).category === "advanced")
         .map((entry) => entry.id),
-    ).toEqual(["subagents-preview", "side-rail", "replay-onboarding"])
+    ).toEqual(["advanced-mode", "subagents-preview", "side-rail", "replay-onboarding"])
     expect(setting("replay-onboarding")).toMatchObject({
       tab: "setup",
       label: "Replay onboarding",
@@ -92,12 +96,14 @@ describe("the settings catalogue", () => {
       "appearance",
       "workspace",
       "chat",
+      "terminal",
       "connections",
       "privacy",
       "advanced",
       "about",
     ])
     expect(tabsOf("chat").map((tab) => tab.id)).toEqual(["decisions"])
+    expect(tabsOf("terminal").map((tab) => tab.id)).toEqual(["terminal-resume"])
     expect(tabsOf("connections").map((tab) => tab.id)).toEqual([
       // Accounts reads the vault: Connections does not open on it.
       "integrations",
@@ -118,6 +124,10 @@ describe("the settings catalogue", () => {
       trail: "Chat settings",
     })
     expect(searchSettings("pick after")[0]).toMatchObject({ setting: "auto-pick-after" })
+    // A category the app's mode hides is no result, nor is anything on it.
+    expect(searchSettings("terminal")[0]).toMatchObject({ category: "terminal" })
+    const hidden = searchSettings("terminal resume", (id) => id !== "terminal")
+    expect(hidden.some((match) => match.category === "terminal")).toBe(false)
   })
 
   it("knows a setting named like its tab, whose group needs no title on screen", () => {
@@ -217,13 +227,18 @@ describe("searchSettings", () => {
     expect(searchSettings("version")[0]).toMatchObject({ tab: "about", trail: "About" })
   })
 
-  it("finds Advanced › Experimental by its name and by what people call it", () => {
+  it("finds Advanced, its Mode, and Experimental by their names and by what people call them", () => {
     expect(searchSettings("advanced")[0]).toEqual({
       category: "advanced",
-      tab: "experimental",
+      tab: "mode",
       label: "Advanced",
       trail: "",
     })
+    for (const query of ["simple", "advanced mode"])
+      expect(
+        searchSettings(query).find((match) => match.setting === "advanced-mode"),
+        query,
+      ).toMatchObject({ category: "advanced", tab: "mode", trail: "Advanced › Mode" })
     for (const query of ["experimental", "labs", "preview"])
       expect(searchSettings(query)[0], query).toEqual({
         category: "advanced",

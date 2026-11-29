@@ -8,12 +8,17 @@ use crate::{
         infrastructure::{LocalChannelStore, ShepherdBackgroundTasks},
     },
     workspaces::{
-        application::{CloudBoxBackend, CloudBoxes, Workspaces},
+        application::{
+            BoatAuthorization, BoatSignIn, CloudBoxBackend, CloudBoxes, Provider,
+            RenewedBoatSettings, Settings, Workspaces,
+        },
         domain::Cloud,
         infrastructure::{
-            agent37_template, boat_image, Agent37Provider, Agent37VaultSettings, BoatProvider,
-            FileCloudBoxAudit, FileCloudBoxStore, FileCloudChoice, ProviderActiveWorkChecker,
-            SdkAgent37Enrollment, VaultSettings, WorkspaceCloudBoxProvider,
+            agent37_template, boat_cloud_box_image, boat_image, Agent37Provider,
+            Agent37VaultSettings, BoatApp, BoatOAuthHttps, BoatProvider, FileCloudBoxAudit,
+            FileCloudBoxStore, FileCloudChoice, LocalBoxHost, LocalBoxSettings, LoopbackCallbacks,
+            ProviderActiveWorkChecker, SdkAgent37Enrollment, VaultSettings,
+            WorkspaceCloudBoxProvider,
         },
     },
 };
@@ -46,8 +51,8 @@ use crate::{
         infrastructure::{
             CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableConversationCreationAudit,
             DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-            DurableConversationModeAudit, DurableDriveToolAudit, DurableMcpAppAudit,
-            DurableOwnershipAudit, DurableTrustedApps,
+            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
+            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -276,14 +281,20 @@ pub(super) async fn product_state(
     let vault = super::vault::compose(namespace);
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    // One store per agent's saved login, shared by everything that reads
-    // or writes it (issue #1260).
-    let login_stores = crate::logins::infrastructure::login_stores(&vault.vault);
     #[cfg(unix)]
     let (workspace_service, cloud_boxes_service) = {
-        let boat_settings = Arc::new(VaultSettings(vault.vault.clone()));
+        let boat_app = boat_app();
+        let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
+            .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
+        let vault_settings: Arc<dyn Settings> = Arc::new(VaultSettings(vault.vault.clone()));
+        // Every reader of the Boat connection goes through the renewal, so a
+        // Sign in with Boat grant is spent in one place only.
+        let boat_settings: Arc<dyn Settings> = match &boat_oauth {
+            Some(oauth) => Arc::new(RenewedBoatSettings::new(vault_settings, oauth.clone())),
+            None => vault_settings,
+        };
         let boat_provider = Arc::new(BoatProvider {
-            api_base: workspace_sdk::boat_client::ClientConfig::DEFAULT_BASE_PATH.into(),
+            api_base: boat_app.api_base(),
         });
         let agent37_settings = Arc::new(Agent37VaultSettings(vault.vault.clone()));
         let agent37_provider = Arc::new(Agent37Provider { endpoints: None });
@@ -301,14 +312,32 @@ pub(super) async fn product_state(
                     template: agent37_template(),
                 })),
         );
+        let workspaces = match boat_oauth {
+            Some(oauth) => {
+                let sign_in = Arc::new(BoatSignIn::new(
+                    oauth,
+                    Arc::new(LoopbackCallbacks),
+                    (*workspaces).clone(),
+                ));
+                Arc::new((*workspaces).clone().with_boat_sign_in(sign_in))
+            }
+            None => workspaces,
+        };
+        // Boat's machines make a Cloud Box's VM, unless a check stands in
+        // for them on this machine (`cloud_box_host`).
+        let (box_settings, box_provider): (Arc<dyn Settings>, Arc<dyn Provider>) =
+            match cloud_box_host() {
+                Some(host) => (Arc::new(LocalBoxSettings), Arc::new(host)),
+                None => (boat_settings.clone(), boat_provider.clone()),
+            };
         let cloud_boxes = Arc::new(CloudBoxes::new(
             vec![
                 CloudBoxBackend {
                     cloud: Cloud::Boat,
-                    settings: boat_settings,
+                    settings: box_settings,
                     provider: Arc::new(WorkspaceCloudBoxProvider::new(
-                        boat_provider.clone(),
-                        boat_image(),
+                        box_provider.clone(),
+                        boat_cloud_box_image(),
                     )),
                 },
                 CloudBoxBackend {
@@ -322,7 +351,7 @@ pub(super) async fn product_state(
             ],
             Arc::new(FileCloudBoxStore::new(namespace.join("cloud-boxes"))),
             Arc::new(ProviderActiveWorkChecker::new(vec![
-                (Cloud::Boat, boat_provider, boat_image()),
+                (Cloud::Boat, box_provider, boat_cloud_box_image()),
                 (Cloud::Agent37, agent37_provider, agent37_template()),
             ])),
             audit,
@@ -415,17 +444,14 @@ pub(super) async fn product_state(
     // and its use depends on the order.
     let packaged_agents = bundle.is_some();
     let limits = settings.limits()?;
+    let telemetry = super::telemetry::start(&settings.telemetry)?;
     // Who may locate, act on, read and share a conversation, decided once
     // for every command, passive read and share change (ADR 803 step 3).
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> =
         Arc::new(CedarConversationAccessPolicy::new().map_err(RunError::Agent)?);
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
-    // The agents' saved logins, in the same vault (issue #1260).
-    let login_changed: Arc<dyn Fn(nessa_protocol::agents::AgentId) + Send + Sync> =
-        Arc::new(|_| {});
-    let saved_logins =
-        super::logins::compose(namespace, vault.vault.clone(), login_stores, login_changed)?;
+    let apps = super::installed_apps::compose(namespace);
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
@@ -456,6 +482,7 @@ pub(super) async fn product_state(
                     access_policy: access_policy.clone(),
                     #[cfg(unix)]
                     github: github.as_ref().map(|github| github.connections.clone()),
+                    telemetry: telemetry.clone(),
                 },
             )
             .await?;
@@ -516,6 +543,17 @@ pub(super) async fn product_state(
     let admin = Arc::new(LocalAdmin {
         store: store.clone(),
         inventory: Some(inventory.clone()),
+    });
+    // Installed apps issue and revoke their own credentials in this same
+    // registry, and an app signs in against it.
+    let apps = apps.map(|apps| {
+        Arc::new(
+            apps.with_credentials(Arc::new(super::app_credentials::LocalAppCredentials {
+                store: store.clone(),
+                admin: admin.clone(),
+                policy: policy.clone(),
+            })),
+        )
     });
     let webhooks = super::webhooks::prepare(
         &settings,
@@ -595,19 +633,34 @@ pub(super) async fn product_state(
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }
-    product = product.with_logins(saved_logins);
+    if let Some(apps) = apps {
+        product = product.with_apps(apps);
+    }
     // Terminals (docs/design/terminals.md): the engine bootstrap prepared
     // before the async runtime, when this build and process have one. With
     // none, every `terminal.*` answers terminal_unavailable, list included,
     // so no window offers a terminal it cannot open.
     if let Some(engine) = crate::terminal::prepared_engine() {
-        product = product.with_terminals(
-            crate::terminal::TerminalHub::new(
-                Some(engine),
-                Arc::new(crate::terminal::SystemTerminalClock),
-            ),
-            Arc::new(crate::terminal::SystemTerminalHost),
+        // Programs that asked to come back (OSC 7577) are kept in
+        // `<namespace>/terminals`, readable by the person only, and the ones
+        // the person's rules allow are started again now, in terminals of
+        // the same ids, before any window lists them.
+        let hub = crate::terminal::TerminalHub::with_resume(
+            Some(engine),
+            Arc::new(crate::terminal::SystemTerminalClock),
+            Some(crate::terminal::ResumeParts {
+                store: Arc::new(crate::terminal::FileResumeStore::new(
+                    namespace.join("terminals"),
+                )),
+                processes: Arc::new(crate::terminal::SystemProcesses),
+            }),
         );
+        let host = Arc::new(crate::terminal::SystemTerminalHost);
+        let resumed = hub.resume_saved(host.as_ref());
+        if resumed > 0 {
+            tracing::info!(target: "nessa::terminal", resumed, "terminal programs resumed after restart");
+        }
+        product = product.with_terminals(hub, host);
     } else if let Some(reason) = crate::terminal::unprepared_reason() {
         tracing::warn!(reason, "terminals unavailable: pty runtime not built");
     }
@@ -868,6 +921,8 @@ struct ConversationSettings {
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
     github: Option<Arc<crate::github::application::GithubConnections>>,
+    /// Where turns and decisions are told, as config.json turns it on.
+    telemetry: nessa_telemetry::Telemetry,
 }
 
 #[cfg(not(unix))]
@@ -1211,6 +1266,7 @@ async fn conversations(
         agent_idle,
         access_policy,
         github,
+        telemetry,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1376,6 +1432,10 @@ async fn conversations(
     if packaged_agents {
         deferred.extend([AgentId::Claude, AgentId::Codex]);
     }
+    // One clock for every agent binding this server composes, including the
+    // ones a later model change switches to (`ProviderDependencies`).
+    let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
+        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new());
     let mut built = super::agent::providers(
         agents,
         &root,
@@ -1383,6 +1443,8 @@ async fn conversations(
         attachments.images.clone(),
         credentials.clone(),
         &deferred,
+        telemetry.clone(),
+        agent_clock.clone(),
     )?;
     let permission_memory = built.permission_memory.clone();
     // One warm-up per configured agent, because each runs its own runtime
@@ -1467,6 +1529,11 @@ async fn conversations(
         DurableConversationFileLinkAudit::new(root.join("audit").join("file-links"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
+    // Where each attempt at a send came from, written before it is admitted.
+    let turn_origin_audit = Arc::new(
+        DurableConversationTurnOriginAudit::new(root.join("audit").join("turn-origins"))
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    );
     let deletion_audit = Arc::new(
         DurableConversationDeletionAudit::new(root.join("audit").join("deletion"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
@@ -1510,6 +1577,8 @@ async fn conversations(
         native_hooks: built.native_hooks.clone(),
         permission_memory: permission_memory.clone(),
         warm_up: CurrentOpenCodeWarmUp::new(records.clone(), warm_up_audit.clone(), clock.clone()),
+        telemetry: telemetry.clone(),
+        agent_clock,
     }));
     let selected = resolver.default_agent()?;
     // The one registry of how each agent deletes its own record of a session:
@@ -1540,6 +1609,7 @@ async fn conversations(
         creation_audit,
         mode_audit,
         file_link_audit,
+        turn_origin_audit,
         deletion_audit,
         attachments: Some(attachments.conversations),
         summaries: metadata.clone(),
@@ -1586,6 +1656,7 @@ async fn conversations(
         ),
     };
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
+    service.bind_telemetry(telemetry);
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
@@ -1926,4 +1997,40 @@ mod tests;
 #[cfg(unix)]
 fn child_program() -> io::Result<PathBuf> {
     std::env::current_exe()
+}
+
+/// The stand-in cloud a debug build makes Cloud Boxes in when
+/// `NESSA_CLOUD_BOX_HOST` names its directory: how the stress check's
+/// `cloudbox` step runs a box on this machine. A release build never reads it.
+#[cfg(unix)]
+fn cloud_box_host() -> Option<LocalBoxHost> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var_os("NESSA_CLOUD_BOX_HOST").map(|root| LocalBoxHost::new(root.into()))
+}
+
+/// The Boat OAuth app this run signs in through: the released one, or the
+/// one `NESSA_BOAT_APP` names (a check's fake Boat on this machine). A file
+/// that cannot be read or does not describe an app is logged and the
+/// released app is used.
+#[cfg(unix)]
+fn boat_app() -> BoatApp {
+    let Some(path) = std::env::var_os("NESSA_BOAT_APP") else {
+        return BoatApp::released();
+    };
+    match std::fs::read(&path).map(|bytes| BoatApp::parse(&bytes)) {
+        Ok(Ok(app)) => app,
+        Ok(Err(problem)) => {
+            tracing::error!(
+                ?problem,
+                "NESSA_BOAT_APP does not describe a Boat app; using the released one"
+            );
+            BoatApp::released()
+        }
+        Err(error) => {
+            tracing::error!(%error, "NESSA_BOAT_APP could not be read; using the released one");
+            BoatApp::released()
+        }
+    }
 }

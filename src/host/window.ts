@@ -68,6 +68,7 @@ const HOST_EVENTS = {
   setupRecorded: "nessa://setup-recorded",
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
+  installedAppsChanged: "nessa://installed-apps-changed",
 } as const
 
 /** How many staged runtime files have finished `sync_all`.
@@ -277,6 +278,19 @@ export async function setFrosted(frosted: boolean) {
   if (!inTauri) return
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("set_frosted", { frosted })
+}
+
+/**
+ * Zooms the desktop window's page, as a browser zooms one, and moves what the
+ * host lines up with it (the traffic lights, the window's smallest size). The
+ * host takes only a step of `window-zoom.json` and refuses anything else. A
+ * browser has its own zoom, so this is never bound there
+ * (`src/desktop/main.tsx`).
+ */
+export async function setDesktopZoom(zoom: number): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("desktop_zoom", { zoom })
 }
 
 /**
@@ -1472,4 +1486,142 @@ export async function vaultBiometrics(request: {
   if (!inTauri) return undefined
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("vault_biometrics", { request })
+}
+
+/* ——— Installed apps ——— */
+
+/** A verified package as the host is handed it and hands it back. */
+export interface HostAppPackage {
+  readonly manifest: string
+  readonly assets: readonly { readonly path: string; readonly bytes: string }[]
+}
+
+/**
+ * Asks the person, in the system's own dialog, whether to install the app
+ * whose package digest they were shown, naming what it may do in Nessa
+ * (its requested capabilities). Answers false for Cancel, for a
+ * dismissal, and where there is no host to ask.
+ */
+export async function confirmAppInstall(
+  review: { readonly appId: string; readonly digest: string },
+  pkg: HostAppPackage,
+): Promise<boolean> {
+  if (!inTauri) return false
+  const { invoke } = await import("@tauri-apps/api/core")
+  // The host verifies the package and says what it does from its bytes.
+  return (
+    (await invoke<unknown>("installed_app_confirm", {
+      appId: review.appId,
+      package: pkg,
+      digest: review.digest,
+    })) === true
+  )
+}
+
+/**
+ * Writes `appId`'s launcher, so it is an app of its own in Applications or the
+ * menu. The host verifies `pkg` again and refuses one whose digest is not
+ * `digest`. Only the desktop window may ask.
+ */
+export async function placeInstalledApp(
+  appId: string,
+  pkg: HostAppPackage,
+  digest: string,
+): Promise<void> {
+  if (!inTauri) throw new Error("Apps install only in the desktop app")
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("installed_app_place", { appId, package: pkg, digest })
+}
+
+/**
+ * Opens `appId` as an app of its own, or brings it forward, placing its
+ * launcher first as `placeInstalledApp` does. Only the desktop window may ask.
+ */
+export async function openInstalledApp(
+  appId: string,
+  pkg: HostAppPackage,
+  digest: string,
+): Promise<void> {
+  if (!inTauri) throw new Error("Apps open only in the desktop app")
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("installed_app_open", { appId, package: pkg, digest })
+}
+
+/**
+ * Hands a dynamic app the credential the gateway issued it: the host keeps
+ * it in the app's launcher, readable only by this user, for its server to
+ * sign in with. Only the desktop window may ask.
+ */
+export async function handInstalledAppCredential(
+  appId: string,
+  credential: string,
+  expiresAt: number | undefined,
+): Promise<void> {
+  if (!inTauri) throw new Error("Apps install only in the desktop app")
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("installed_app_credential", {
+    appId,
+    credential,
+    expiresAt: expiresAt ?? null,
+  })
+}
+
+/**
+ * Whether `appId`'s launcher holds a credential for its server that still
+ * works for a month: Settings issues a new one on Open when not.
+ */
+export async function installedAppHasCredential(appId: string): Promise<boolean> {
+  if (!inTauri) return false
+  const { invoke } = await import("@tauri-apps/api/core")
+  return (await invoke<unknown>("installed_app_has_credential", { appId })) === true
+}
+
+/** Ends `appId`, if it is running. Only the desktop window may ask. */
+export async function stopInstalledApp(appId: string): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("installed_app_stop", { appId })
+}
+
+/** Removes `appId`'s launcher once it has stopped. Only the desktop window may ask. */
+export async function removeInstalledApp(appId: string): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("installed_app_remove", { appId })
+}
+
+/**
+ * Stops and removes every launcher whose app is not in `appIds`, the
+ * gateway's list read after the last change, so an uninstall that failed
+ * halfway or one made from another client leaves no app behind. Answers the
+ * apps removed. Only the desktop window may ask.
+ */
+export async function keepOnlyInstalledApps(
+  appIds: readonly string[],
+): Promise<readonly string[]> {
+  if (!inTauri) return []
+  const { invoke } = await import("@tauri-apps/api/core")
+  const answer = await invoke<unknown>("installed_app_keep_only", { appIds })
+  return Array.isArray(answer) && answer.every((id) => typeof id === "string")
+    ? (answer as string[])
+    : []
+}
+
+/** The apps running now, by id. */
+export async function runningInstalledApps(): Promise<readonly string[]> {
+  if (!inTauri) return []
+  const { invoke } = await import("@tauri-apps/api/core")
+  const answer = await invoke<unknown>("installed_app_running")
+  return Array.isArray(answer) && answer.every((id) => typeof id === "string")
+    ? (answer as string[])
+    : []
+}
+
+/** Calls `handler` whenever an app starts or stops. */
+export async function onInstalledAppsChanged(handler: () => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen(HOST_EVENTS.installedAppsChanged, () => handler(), {
+    target: { kind: "WebviewWindow", label: "desktop" },
+  })
 }

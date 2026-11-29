@@ -125,7 +125,7 @@ impl LocalProduct {
         {
             return Err(LocalProductError::InvalidCredential);
         }
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = nessa_timer::clock::os::now() + Duration::from_secs(10);
         let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))
             .map_err(|_| LocalProductError::Unreachable)?;
         stream
@@ -189,7 +189,7 @@ impl LocalProduct {
         loop {
             let remaining = self
                 .deadline
-                .checked_duration_since(Instant::now())
+                .checked_duration_since(nessa_timer::clock::os::now())
                 .filter(|v| !v.is_zero())
                 .ok_or(LocalProductError::TimedOut)?;
             self.socket
@@ -280,7 +280,7 @@ impl LocalProduct {
         params: Value,
         wait: Duration,
     ) -> Result<Reply, LocalProductError> {
-        self.deadline = Instant::now() + wait;
+        self.deadline = nessa_timer::clock::os::now() + wait;
         self.next_id += 1;
         let id = self.next_id.to_string();
         if self

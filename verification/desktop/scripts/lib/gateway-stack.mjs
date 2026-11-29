@@ -173,6 +173,7 @@ export async function startGatewayStack(
     limits,
     native,
     webhooks,
+    telemetry,
     environment,
     servers = [],
     beforeListen,
@@ -243,6 +244,7 @@ export async function startGatewayStack(
     limits,
     native,
     webhooks,
+    telemetry,
     environment,
     runtimes,
     evidence,
@@ -344,6 +346,25 @@ export async function connectClient(gateway, instance, as = "owner") {
           ? panelCredential(gateway)
           : readFileSync(gateway.token, "utf8").trim(),
     },
+  })
+}
+
+/**
+ * Connects to `gateway` as an installed app, with the `credential` the owner
+ * issued it (`apps.issueCredential`), the way an app's own code would.
+ */
+export async function connectApp(gateway, instance, credential) {
+  const { register } = await import("tsx/esm/api")
+  register()
+  const { NessaClient } = await import("@nessa/client")
+  return NessaClient.connect({
+    stage: "ci",
+    url: gateway.url.replace(/^http/, "ws"),
+    role: "surface",
+    surface: { kind: "panel", instance: `${instance}-app` },
+    client: { id: `${instance}-app`, version: "0.1.0", platform: "node" },
+    profile: "product",
+    auth: { credential },
   })
 }
 

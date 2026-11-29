@@ -1,3 +1,6 @@
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use crate::{
     gateway_endpoint::application::GatewayEndpointAccess,
     surface_credential::SurfaceCredentials,

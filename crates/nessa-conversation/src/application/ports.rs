@@ -3,7 +3,7 @@ use super::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
 };
@@ -12,7 +12,7 @@ use nessa_protocol::conversation::view::MAX_DECISIONS_KEPT;
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision};
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
-use std::{future::Future, pin::Pin};
+use std::{future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, ConversationError>> + Send + 'a>>;
@@ -52,14 +52,41 @@ impl ConversationAdmissionToken {
 pub struct ConversationAdmissionSnapshot {
     conversation: Conversation,
     token: ConversationAdmissionToken,
+    creation_revision: Option<NonZeroU64>,
 }
 
 impl ConversationAdmissionSnapshot {
-    pub fn new(conversation: Conversation, token: ConversationAdmissionToken) -> Self {
+    pub fn new(
+        conversation: Conversation,
+        token: ConversationAdmissionToken,
+        creation_revision: Option<NonZeroU64>,
+    ) -> Self {
         Self {
             conversation,
             token,
+            creation_revision,
         }
+    }
+
+    /// The exact resource facts used to select and audit an unpaired review.
+    /// The identity is stored with those facts; catalogue content churn does
+    /// not change it. No other admission uses this narrower proof.
+    pub fn review_claim(&self) -> Option<ReviewNoticeClaim> {
+        if self.token.incarnation.is_empty()
+            || self.token.conversation_id != *self.conversation.id()
+        {
+            return None;
+        }
+        let conversation = &self.conversation;
+        Some(ReviewNoticeClaim {
+            incarnation: self.token.incarnation.clone(),
+            conversation_id: conversation.id().clone(),
+            creation_revision: self.creation_revision?,
+            organization: conversation.organization().clone(),
+            owner: conversation.owner().clone(),
+            app_namespace: conversation.app_namespace().clone(),
+            deleted: conversation.deletion().is_some(),
+        })
     }
 
     pub fn conversation(&self) -> &Conversation {
@@ -72,6 +99,25 @@ impl ConversationAdmissionSnapshot {
 
     pub fn token(&self) -> &ConversationAdmissionToken {
         &self.token
+    }
+}
+
+/// Review-specific evidence for the checked resource and its stored identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewNoticeClaim {
+    incarnation: String,
+    conversation_id: ConversationId,
+    creation_revision: NonZeroU64,
+    organization: OrganizationId,
+    owner: PrincipalId,
+    app_namespace: AppNamespace,
+    deleted: bool,
+}
+
+impl ReviewNoticeClaim {
+    /// Conversation whose checked facts were selected.
+    pub fn conversation_id(&self) -> &ConversationId {
+        &self.conversation_id
     }
 }
 
@@ -264,7 +310,7 @@ pub trait ConversationRepository: Send + Sync {
     /// The conversation and its admission token from one read.
     ///
     /// Custom stores must take catalogue incarnation, conversation identity
-    /// and the row's monotonic `change_revision` together. A first tombstone
+    /// and the row's creation and monotonic change revisions together. A first tombstone
     /// advances that revision before inventory work. Replacing the catalogue
     /// changes the incarnation. There is no second policy check here.
     fn load_admission_snapshot(
@@ -649,6 +695,27 @@ pub struct SubmittedMessage {
     /// Files on this machine the message points the agent at, in attachment
     /// order. Nothing was uploaded for these.
     pub files: Vec<SubmittedFile>,
+    /// How the person's own client says it sent this, when a client sent
+    /// it. Recorded with the turn's origin, and nothing more: it decides
+    /// nothing, and is not part of what makes two sends the same message.
+    pub sent_from: Option<SentFrom>,
+}
+
+/// How a person's own client says it sent a message: which client, as the
+/// connection named itself when it signed in, and whether the words were
+/// spoken in a voice call rather than typed.
+///
+/// The connection claims both and nothing checks them: a client chooses its
+/// own name, and the credential, not this, is who sent it. They are kept as
+/// attribution in the turn's origin record, never as a reason to allow or
+/// refuse anything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentFrom {
+    /// The client id the connection gave at its handshake, such as
+    /// `nessa-browser`, `nessa-cli` or `nessa-mcp`.
+    pub client: String,
+    /// The words came from a voice call.
+    pub spoken: bool,
 }
 
 /// A path as a caller submitted it, before any of it has been checked.
@@ -768,6 +835,45 @@ pub trait ConversationFileLinkAudit: Send + Sync {
     }
 
     fn record(&self, record: ConversationFileLinkAuditRecord) -> ConversationFuture<'_, ()>;
+}
+
+/// Durable evidence of where one attempt at a submission came from,
+/// committed before the submission is admitted.
+///
+/// Like [`ConversationFileLinkAuditRecord`], it records intent: somebody, from
+/// here, asked for this turn. A submission refused after it leaves a record
+/// that is still true. It is keyed by the conversation, the submission and
+/// the attempt (`request_id`): one submission may be attempted from more than
+/// one client, such as a send the phone's outbox retries after the window
+/// gave up, and each attempt says where it came from. The attempt the agent
+/// took is the one whose request the execution audit's `queue_admitted`
+/// record names. Only an attempt the agent has not already seen is recorded.
+///
+/// `origin` is the turn's origin as [`TurnOrigin`](super::TurnOrigin) reads
+/// it from the facts the turn is saved with, read when it is submitted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConversationTurnOriginAuditRecord {
+    pub conversation_id: ConversationId,
+    pub organization_id: OrganizationId,
+    /// The submission.
+    pub execution_id: String,
+    /// The attempt at it.
+    pub request_id: String,
+    /// `None` when it could not be read: the registry it is read from was
+    /// unavailable. The initiator below is what it would have been read from.
+    pub origin: Option<super::TurnOrigin>,
+    /// What the person's client said about how it sent this, when one did.
+    pub sent_from: Option<SentFrom>,
+    pub initiator_principal_id: PrincipalId,
+    pub initiator_surface_id: String,
+    pub observed_at_ms: u64,
+}
+
+/// Commits turn-origin evidence before the submission is admitted.
+pub trait ConversationTurnOriginAudit: Send + Sync {
+    /// Commit `record`, or fail: a submission whose origin cannot be recorded
+    /// is refused.
+    fn record(&self, record: ConversationTurnOriginAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
 /// Why a conversation let go of the files uploaded into it.

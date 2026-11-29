@@ -1,13 +1,35 @@
-# Calls `clippy::disallowed_methods` names. The lint is off in the workspace
-# table and turned on by the crates that hold the rule, in their lib.rs and outside
-# their tests, so this list binds only there.
+# What `clippy::disallowed_methods` and `clippy::disallowed_types` name. The
+# workspace table leaves both off, and every crate root (each lib.rs, main.rs
+# and bin) turns them on outside its tests; scripts/workspace-lints.test.mjs
+# checks that every root does, and lists the only modules allowed to opt out:
+# nessa_timer::clock for the clock, and the process adapters for processes.
 disallowed-methods = [
-  # The one clock (CODING_STANDARDS.md): crate::timer::clock reads the time
-  # and waits for it, so a paused test moves every deadline the code measures.
-  { path = "std::time::Instant::now", reason = "read time through crate::timer::clock (clock::now, or clock::os::now off the runtime)" },
-  { path = "tokio::time::Instant::now", reason = "read time through crate::timer::clock::now" },
-  { path = "std::time::SystemTime::now", reason = "read the wall clock through crate::timer::clock::wall_now" },
-  { path = "tokio::time::sleep", reason = "wait through crate::timer::clock::sleep" },
-  { path = "tokio::time::sleep_until", reason = "wait through crate::timer::clock::sleep_until" },
-  { path = "std::thread::sleep", reason = "block through crate::timer::clock::os::sleep" },
+  # The one clock (CODING_STANDARDS.md): nessa_timer::clock reads the time and
+  # waits for it, so a paused test moves every deadline the code measures.
+  { path = "std::time::Instant::now", reason = "read time through nessa_timer::clock (clock::now, or clock::os::now off the runtime)" },
+  { path = "std::time::Instant::elapsed", reason = "measure through nessa_timer::clock: `clock::os::now() - started`" },
+  { path = "tokio::time::Instant::now", reason = "read time through nessa_timer::clock::now", allow-invalid = true },
+  { path = "std::time::SystemTime::now", reason = "read the wall clock through nessa_timer::clock::wall_now" },
+  { path = "std::time::SystemTime::elapsed", reason = "read the wall clock through nessa_timer::clock::wall_now" },
+  { path = "chrono::Utc::now", reason = "read the wall clock through nessa_timer::clock::wall_now", allow-invalid = true },
+  { path = "chrono::Local::now", reason = "read the wall clock through nessa_timer::clock::wall_now", allow-invalid = true },
+  { path = "time::OffsetDateTime::now_utc", reason = "read the wall clock through nessa_timer::clock::wall_now", allow-invalid = true },
+  { path = "time::OffsetDateTime::now_local", reason = "read the wall clock through nessa_timer::clock::wall_now", allow-invalid = true },
+  { path = "tokio::time::sleep", reason = "wait through nessa_timer::clock::sleep", allow-invalid = true },
+  { path = "tokio::time::sleep_until", reason = "wait through nessa_timer::clock::sleep_until", allow-invalid = true },
+  { path = "std::thread::sleep", reason = "block through nessa_timer::clock::os::sleep" },
+]
+
+# Seams at the process boundary (CODING_STANDARDS.md gate 9): a subprocess is
+# started and held only by a process adapter, an infrastructure module that
+# implements a port its caller owns, so a test can substitute the process. The
+# adapters allow this lint for their own code, and only they do: on the
+# module when it has no child modules, otherwise on the items that spawn.
+# `allow-invalid`: a crate that never enables tokio's `process` or `time`
+# cannot name those types, and has nothing to refuse.
+disallowed-types = [
+  { path = "std::process::Command", reason = "start processes through a port the caller owns; only a process adapter names Command" },
+  { path = "std::process::Child", reason = "hold a running process through a port the caller owns; only a process adapter names Child" },
+  { path = "tokio::process::Command", reason = "start processes through a port the caller owns; only a process adapter names Command", allow-invalid = true },
+  { path = "tokio::process::Child", reason = "hold a running process through a port the caller owns; only a process adapter names Child", allow-invalid = true },
 ]

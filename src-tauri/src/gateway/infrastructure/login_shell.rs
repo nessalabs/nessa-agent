@@ -79,6 +79,9 @@
 //! real machine exports what its owner expects. Its tests supply their own
 //! shells and their own profiles, including a real zsh with a real `.zshrc` and
 //! a real bash with a `.bashrc` its `.bash_profile` sources.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use super::super::application::{LoginShellError, LoginShellPath};
 use super::super::domain::value_objects::SearchPath;
 
@@ -407,7 +410,7 @@ mod unix {
                     .spawn()
             }
             .map_err(unavailable)?;
-            let deadline = (Instant::now() + self.deadline).min(until);
+            let deadline = (nessa_timer::clock::os::now() + self.deadline).min(until);
             let group = child.id() as i32;
             let mut output = child
                 .stdout
@@ -526,13 +529,13 @@ mod unix {
         /// is missing from it, and the whole thing is bounded by one [`BUDGET`],
         /// so a shell that is asked more is not a shell that waits longer.
         fn resolve(&self) -> Result<SearchPath, LoginShellError> {
-            let until = Instant::now() + self.budget;
+            let until = nessa_timer::clock::os::now() + self.budget;
             let plan = self.plan();
             let mut answers: Vec<(Probe, SearchPath)> = Vec::new();
             let mut failed: Vec<Probe> = Vec::new();
             let mut last = None;
             let mut attempt = |probe: Probe, answers: &mut Vec<(Probe, SearchPath)>| {
-                if Instant::now() >= until {
+                if nessa_timer::clock::os::now() >= until {
                     report_exhausted(probe);
                     failed.push(probe);
                     return false;
@@ -629,7 +632,7 @@ mod unix {
 
     /// What `channel` delivers before `deadline`.
     fn receive<T>(channel: &Receiver<T>, deadline: Instant) -> Result<T, RecvTimeoutError> {
-        channel.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        channel.recv_timeout(deadline.saturating_duration_since(nessa_timer::clock::os::now()))
     }
 
     /// The text between the first marker and the end marker that follows it.

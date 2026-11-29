@@ -53,7 +53,7 @@ pub(crate) fn race<T: Send + 'static>(
     head_start: Duration,
     stopped: &dyn Fn() -> bool,
 ) -> IoResult<T> {
-    let started = Instant::now();
+    let started = nessa_timer::clock::os::now();
     let deadline = started
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
@@ -68,7 +68,7 @@ pub(crate) fn race<T: Send + 'static>(
         if stopped() {
             return Err(Error::from(ErrorKind::ConnectionAborted));
         }
-        let now = Instant::now();
+        let now = nessa_timer::clock::os::now();
         if now >= deadline {
             return Err(failed(relay_error, direct_error));
         }
@@ -89,7 +89,7 @@ pub(crate) fn race<T: Send + 'static>(
                 match leg {
                     // A refused direct dial need not wait out the head start.
                     Leg::Direct => {
-                        relay_at = Instant::now();
+                        relay_at = nessa_timer::clock::os::now();
                         direct_error = Some(error);
                     }
                     // A slow direct dial may still connect.
@@ -134,12 +134,12 @@ fn spawn<T: Send + 'static>(
 /// resolver does; the race above bounds the caller. `Joined` returns the
 /// stream with the gateway's own bytes next on it.
 pub(super) fn relay_leg(route: &RelayRoute, timeout: Duration) -> IoResult<TcpStream> {
-    let deadline = Instant::now()
+    let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
     let left = || {
         deadline
-            .checked_duration_since(Instant::now())
+            .checked_duration_since(nessa_timer::clock::os::now())
             .filter(|left| !left.is_zero())
             .ok_or_else(|| Error::from(ErrorKind::TimedOut))
     };
@@ -167,7 +167,7 @@ pub(super) fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStrea
     let mut refused = None;
     for address in address.to_socket_addrs()? {
         let left = deadline
-            .checked_duration_since(Instant::now())
+            .checked_duration_since(nessa_timer::clock::os::now())
             .filter(|left| !left.is_zero())
             .ok_or_else(|| Error::from(ErrorKind::TimedOut))?;
         match TcpStream::connect_timeout(&address, left) {
@@ -176,6 +176,17 @@ pub(super) fn connect_any(address: &str, deadline: Instant) -> IoResult<TcpStrea
         }
     }
     Err(refused.unwrap_or_else(|| Error::from(ErrorKind::NotFound)))
+}
+
+// Transport adapter for the explicit enrolled-status fixture. Its future
+// owns just one numeric connection and moves the connected socket out once.
+#[cfg(feature = "test-support")]
+pub(crate) struct TokioJoinedDial;
+#[cfg(feature = "test-support")]
+impl super::joined_status::JoinedStatusDial for TokioJoinedDial {
+    fn dial(&self, address: std::net::SocketAddr) -> super::joined_status::JoinedDialFuture {
+        Box::pin(async move { tokio::net::TcpStream::connect(address).await?.into_std() })
+    }
 }
 
 #[cfg(test)]

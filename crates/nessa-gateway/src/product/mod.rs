@@ -34,6 +34,7 @@
 //! database. A write on that chat is refused here; the grantor is not called.
 
 mod admission;
+mod app_session;
 mod attachment;
 pub mod catalogue_read;
 mod event_sequence;
@@ -67,7 +68,7 @@ mod cloud;
 mod cloud_boxes;
 mod conversation;
 mod github;
-mod logins;
+mod installed_apps;
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;

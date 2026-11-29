@@ -254,8 +254,8 @@ pub struct MachineRoutes {
     pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
 }
 
-/// Credentials and accounts: credential admin, webhooks, GitHub, saved
-/// logins, voice and the vault.
+/// Credentials and accounts: credential admin, webhooks, GitHub, voice and
+/// the vault.
 #[derive(Clone, Default)]
 pub struct AccountRoutes {
     pub admin: Option<Arc<dyn CredentialAdmin>>,
@@ -263,12 +263,12 @@ pub struct AccountRoutes {
     /// The GitHub sign-in (`github.*`). `None` — no agents run here —
     /// answers `github_not_configured`.
     pub github: Option<Arc<super::GithubRoutes>>,
-    /// The saved logins (`logins.*`). `None` answers
-    /// `logins_not_configured`.
-    pub logins: Option<Arc<crate::logins::application::SavedLoginsService>>,
     /// The voice key and calls (`voice.*`). `None` answers
     /// `voice_not_configured`.
     pub voice: Option<Arc<crate::voice::application::VoiceCalls>>,
+    /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
+    /// `None` answers `apps_not_configured`.
+    pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
@@ -542,18 +542,18 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the saved logins the logins methods answer for.
-    pub fn with_logins(
-        mut self,
-        logins: Arc<crate::logins::application::SavedLoginsService>,
-    ) -> Self {
-        self.accounts.logins = Some(logins);
-        self
-    }
-
     /// Register the voice key and calls the voice methods answer for.
     pub fn with_voice(mut self, voice: Arc<crate::voice::application::VoiceCalls>) -> Self {
         self.accounts.voice = Some(voice);
+        self
+    }
+
+    /// Register the installed-app store the apps methods answer for.
+    pub fn with_apps(
+        mut self,
+        apps: Arc<crate::installed_apps::application::InstalledApps>,
+    ) -> Self {
+        self.accounts.apps = Some(apps);
         self
     }
 
