@@ -162,7 +162,7 @@ pub struct SystemClock;
 
 impl WallClock for SystemClock {
     fn now(&self) -> Option<u64> {
-        std::time::SystemTime::now()
+        nessa_timer::clock::wall_now()
             .duration_since(std::time::UNIX_EPOCH)
             .ok()
             .map(|since| since.as_secs())
@@ -382,7 +382,7 @@ impl InstalledApps {
                         seen = now;
                     }
                     drop(apps);
-                    thread::sleep(WATCH_EVERY);
+                    nessa_timer::clock::os::sleep(WATCH_EVERY);
                 }
             })
             .ok();

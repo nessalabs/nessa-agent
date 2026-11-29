@@ -23,6 +23,7 @@ required-features = ["cli"]
 name = "weak_link_measure"
 
 [dependencies]
+nessa-timer = { path = "../nessa-timer" }
 base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
 nessa-protocol = { path = "../nessa-protocol" }

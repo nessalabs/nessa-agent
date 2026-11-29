@@ -2,6 +2,7 @@ use crate::shell::{
     application::{record, Audit, Evidence, RunRequest, RunResult, Runner, Task},
     domain::{RunCause, StopCause},
 };
+use nessa_timer::clock;
 use shepherd::{
     EnvPolicy, GracePeriod, OutputMode, OutputSnapshot, OutputStream, ProcessId, ProcessSpec,
     ProcessSupervisor, TerminateOptions,
@@ -70,7 +71,7 @@ impl Runner for ShepherdRunner {
             let scope = supervisor.with_scope_options(vec![], opts, |scope| async move {
                 result.scope_id = Some(scope.id().get());
                 if let Some(cause) = *stop.borrow() { result.cause = RunCause::Stopped(cause); return (result, None); }
-                let deadline = tokio::time::Instant::now() + request.command.timeout();
+                let deadline = clock::now() + request.command.timeout();
                 let pid = match scope.spawn(spec).await { Ok(pid) => pid, Err(_) => return (result, None) };
                 result.process_id = Some(pid.get()); result.os_pid = supervisor.os_pid(pid);
                 let output = scope.take_output(pid);
@@ -82,7 +83,7 @@ impl Runner for ShepherdRunner {
                         biased;
                         _ = async { if stop.borrow().is_none() { let _ = stop.changed().await; } } => RunCause::Stopped(stop.borrow().unwrap_or(StopCause::ClientClosed)),
                         exit = scope.wait(pid) => match exit { Ok(exit) => { result.exit_code = exit.code; RunCause::Exited }, Err(_) => RunCause::WaitFailed },
-                        _ = tokio::time::sleep_until(deadline) => RunCause::Timeout,
+                        _ = clock::sleep_until(deadline) => RunCause::Timeout,
                     };
                 }
                 (result, output)
@@ -135,7 +136,7 @@ struct Collected {
 /// the last snapshot's are the totals. A stream still open at the deadline is
 /// reported as an output error rather than passed off as complete.
 async fn collect(mut read: impl FnMut() -> OutputSnapshot, wait: Duration) -> Collected {
-    let deadline = tokio::time::Instant::now() + wait;
+    let deadline = clock::now() + wait;
     let mut collected = Collected {
         stdout: Vec::new(),
         stderr: Vec::new(),
@@ -162,7 +163,7 @@ async fn collect(mut read: impl FnMut() -> OutputSnapshot, wait: Duration) -> Co
         if open.is_empty() {
             return collected;
         }
-        if tokio::time::Instant::now() >= deadline {
+        if clock::now() >= deadline {
             collected.errors.push(format!(
                 "{} still open {}ms after the command ended",
                 open.join(" and "),
@@ -170,7 +171,7 @@ async fn collect(mut read: impl FnMut() -> OutputSnapshot, wait: Duration) -> Co
             ));
             return collected;
         }
-        tokio::time::sleep(OUTPUT_POLL).await;
+        clock::sleep(OUTPUT_POLL).await;
     }
 }
 

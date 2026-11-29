@@ -2272,7 +2272,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         const { turn, settled } = inTurn(listing, async () => {
           const source = rows.get(sessionId)
           if (source && !rows.has(conversationId) && !takenOut(conversationId)) {
-            const at = Date.now()
+            const at = clock.now()
             rows.set(conversationId, {
               ...source,
               conversationId,

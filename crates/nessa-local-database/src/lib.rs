@@ -49,6 +49,9 @@
 //! cause. A version no step starts from is refused as above. Nothing reads
 //! an older shape: an upgrade brings the file to the current one first
 //! (docs/adr/todo/202-versioned-local-datasets.md, "Migrations").
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(feature = "encryption")]
 mod encryption;
 #[cfg(feature = "encryption")]

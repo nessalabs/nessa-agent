@@ -5,6 +5,6 @@
 //! `application` holds the evidence the owner's commands hand to audit.
 // The one clock rule nessa-server holds (clippy.toml), kept here since this
 // code moved out of it.
-#![cfg_attr(not(test), warn(clippy::disallowed_methods))]
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod application;
 pub mod infrastructure;

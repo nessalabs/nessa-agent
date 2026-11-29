@@ -5,6 +5,9 @@
 //! question whichever agent is asked, so it is answered once, here.
 //!
 //! Nothing here reads a secret. Every question is whether a credential exists.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 
 #[cfg(any(test, target_os = "macos", not(unix)))]
 use crate::timer::clock;

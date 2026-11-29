@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 
 /**
  * A preference remembered in this webview's storage and shared by every
@@ -21,6 +21,18 @@ import { useCallback, useEffect, useState } from "react"
 export interface StoredPreference<T> {
   /** The value and a way to choose another; every reader in the window follows. */
   usePreference(): readonly [T, (next: T) => void]
+  /**
+   * The value in force in this window, for a change worked out from it
+   * outside React: the last choice storage refused to keep, else what it holds.
+   */
+  current(): T
+  /** Chooses another value, as the hook's chooser does. */
+  choose(next: T): void
+  /**
+   * Calls `listener` with each value chosen from now on, in this window or
+   * the windows beside it, for a reader outside React. Returns the way to stop.
+   */
+  follow(listener: (value: T) => void): () => void
 }
 
 export function storedPreference<T>({
@@ -46,38 +58,49 @@ export function storedPreference<T>({
       return parse(null)
     }
   }
+  // A choice storage refused to keep, still in force in this window, so the
+  // next change is worked out from it rather than from what storage holds.
+  // A successful write, or another window's change, ends it.
+  let unkept: { readonly value: T } | undefined
+  const current = (): T => (unkept ? unkept.value : read())
+  if (typeof window !== "undefined")
+    window.addEventListener("storage", (change) => {
+      if (change.key === null || change.key === key) unkept = undefined
+    })
+
+  const choose = (next: T) => {
+    const stored = serialize(next)
+    try {
+      storage().setItem(key, stored)
+      unkept = undefined
+    } catch {
+      // Not remembered; the choice still applies to this window.
+      unkept = { value: parse(stored) }
+    }
+    window.dispatchEvent(new CustomEvent(event, { detail: stored }))
+  }
+
+  const follow = (listener: (value: T) => void) => {
+    const heard = (change: Event) => {
+      if (change instanceof StorageEvent && change.key !== null && change.key !== key)
+        return
+      // This window's own change carries its value, so it applies even
+      // where storage refused to keep it.
+      listener(change instanceof CustomEvent ? parse(change.detail) : read())
+    }
+    window.addEventListener(event, heard)
+    window.addEventListener("storage", heard)
+    return () => {
+      window.removeEventListener(event, heard)
+      window.removeEventListener("storage", heard)
+    }
+  }
 
   function usePreference() {
-    const [value, setValue] = useState<T>(read)
-
-    useEffect(() => {
-      const follow = (change: Event) => {
-        if (change instanceof StorageEvent && change.key !== null && change.key !== key)
-          return
-        // This window's own change carries its value, so it applies even
-        // where storage refused to keep it.
-        setValue(change instanceof CustomEvent ? parse(change.detail) : read())
-      }
-      window.addEventListener(event, follow)
-      window.addEventListener("storage", follow)
-      return () => {
-        window.removeEventListener(event, follow)
-        window.removeEventListener("storage", follow)
-      }
-    }, [])
-
-    const choose = useCallback((next: T) => {
-      const stored = serialize(next)
-      try {
-        storage().setItem(key, stored)
-      } catch {
-        // Not remembered; the choice still applies to this window.
-      }
-      window.dispatchEvent(new CustomEvent(event, { detail: stored }))
-    }, [])
-
+    const [value, setValue] = useState<T>(current)
+    useEffect(() => follow(setValue), [])
     return [value, choose] as const
   }
 
-  return { usePreference }
+  return { usePreference, current, choose, follow }
 }

@@ -3699,6 +3699,7 @@ dependencies = [
  "nessa-app-package",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
+ "nessa-timer",
  "nessa-types",
  "objc2",
  "objc2-app-kit",
@@ -3739,6 +3740,7 @@ dependencies = [
  "hex",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-timer",
  "nessa-types",
  "serde",
  "serde_json",
@@ -3831,6 +3833,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-sdk",
  "nessa-sync",
+ "nessa-timer",
  "regex",
  "rustls",
  "rustls-platform-verifier",
@@ -3903,6 +3906,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sync",
+ "nessa-timer",
  "serde",
  "serde_json",
  "tempfile",
@@ -4028,6 +4032,7 @@ name = "nessa-gateway-endpoint"
 version = "0.1.0"
 dependencies = [
  "nessa-local-storage",
+ "nessa-timer",
  "serde",
  "serde_json",
  "tempfile",
@@ -4076,6 +4081,7 @@ name = "nessa-mcp"
 version = "0.1.0"
 dependencies = [
  "nessa-local-storage",
+ "nessa-timer",
  "serde",
  "serde_json",
  "shepherd",
@@ -4263,6 +4269,7 @@ dependencies = [
 name = "nessa-telemetry"
 version = "0.1.0"
 dependencies = [
+ "nessa-timer",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",

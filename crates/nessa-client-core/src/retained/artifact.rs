@@ -189,7 +189,7 @@ fn wait_until(delay: Duration, ended: &dyn Fn() -> bool) -> Publication {
             phase = Publication::Fetching;
         } else {
             let slice = left.min(super::STOP_SLICE);
-            std::thread::sleep(slice);
+            nessa_timer::clock::os::sleep(slice);
             left = left.saturating_sub(slice);
         }
     }

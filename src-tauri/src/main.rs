@@ -1,3 +1,6 @@
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 // The release build is a menu bar app with no console window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -47,10 +50,7 @@ mod updater;
 use composition::HostDependencies;
 use gateway::application::Gateway;
 use settings::SettingsStore;
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{sync::Mutex, time::Duration};
 
 use tauri::{Manager, WindowEvent};
 
@@ -539,7 +539,8 @@ fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>)
     if !settings.load().stop_agents_on_quit {
         return;
     }
-    if let Err(error) = gateway.stop_agents(Instant::now() + Duration::from_secs(5)) {
+    if let Err(error) = gateway.stop_agents(nessa_timer::clock::os::now() + Duration::from_secs(5))
+    {
         eprintln!("[nessa] could not request agent shutdown: {error}");
     }
 }

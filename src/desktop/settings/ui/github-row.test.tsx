@@ -9,6 +9,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
 import type { GithubGateway } from "../adapters/github-gateway"
 import type { GithubOutcome, GithubView } from "../model/github"
 import { GithubProvider, GithubRow, type GithubAvatar } from "./github-row"
@@ -93,9 +94,11 @@ function fake(initial: GithubView) {
 async function show(gateway: GithubGateway | undefined, avatar?: GithubAvatar) {
   await act(async () =>
     root.render(
-      <GithubProvider gateway={gateway} avatar={avatar}>
-        <GithubRow />
-      </GithubProvider>,
+      <ClockProvider now={() => Date.now()} elapsed={() => performance.now()}>
+        <GithubProvider gateway={gateway} avatar={avatar}>
+          <GithubRow />
+        </GithubProvider>
+      </ClockProvider>,
     ),
   )
   await act(async () => {})

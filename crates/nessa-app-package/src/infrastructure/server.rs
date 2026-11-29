@@ -36,9 +36,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -191,11 +189,11 @@ pub struct SystemServerClock;
 
 impl ServerClock for SystemServerClock {
     fn now(&self) -> Instant {
-        Instant::now()
+        nessa_timer::clock::os::now()
     }
 
     fn pause(&self, pause: Duration) {
-        thread::sleep(pause);
+        nessa_timer::clock::os::sleep(pause);
     }
 }
 
@@ -266,66 +264,9 @@ impl ServerPorts {
     pub fn system() -> Self {
         Self {
             clock: Arc::new(SystemServerClock),
-            processes: Arc::new(SystemServerProcesses),
+            processes: Arc::new(super::server_process::SystemServerProcesses),
             ready: Arc::new(SystemReadyProbe),
         }
-    }
-}
-
-/// Programs started with [`Command`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SystemServerProcesses;
-
-impl ServerProcesses for SystemServerProcesses {
-    fn launch(&self, launch: ServerLaunch) -> Result<Box<dyn ServerProcess>, String> {
-        let errors = launch.log.try_clone().map_err(|error| error.to_string())?;
-        let mut command = Command::new(&launch.program);
-        // Nothing of Nessa's own environment reaches it but what is set here.
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("NESSA_") {
-                command.env_remove(name);
-            }
-        }
-        command
-            .arg(&launch.script)
-            .current_dir(&launch.dir)
-            .envs(launch.env)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::from(launch.log))
-            .stderr(Stdio::from(errors));
-        let mut child = command
-            .spawn()
-            .map_err(|error| format!("{}: {error}", launch.program.display()))?;
-        let stdin = child.stdin.take();
-        Ok(Box::new(SystemServerProcess { child, stdin }))
-    }
-}
-
-struct SystemServerProcess {
-    child: Child,
-    stdin: Option<ChildStdin>,
-}
-
-impl ServerProcess for SystemServerProcess {
-    fn running(&mut self) -> Result<bool, String> {
-        self.child
-            .try_wait()
-            .map(|status| status.is_none())
-            .map_err(|error| error.to_string())
-    }
-
-    fn close_input(&mut self) {
-        drop(self.stdin.take());
-    }
-
-    fn kill(&mut self) -> Result<(), String> {
-        let killed = self.child.kill().map_err(|error| error.to_string());
-        let waited = self
-            .child
-            .wait()
-            .map(|_| ())
-            .map_err(|error| error.to_string());
-        killed.and(waited)
     }
 }
 
@@ -763,11 +704,11 @@ mod tests {
             )
             .unwrap();
         };
-        thread::scope(|scope| {
+        std::thread::scope(|scope| {
             scope.spawn(|| serve(proof.clone()));
             assert!(answers_ready(&address, &proof));
         });
-        thread::scope(|scope| {
+        std::thread::scope(|scope| {
             scope.spawn(|| serve(ready_proof("another")));
             assert!(!answers_ready(&address, &proof));
         });
