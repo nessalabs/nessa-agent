@@ -18,7 +18,8 @@ import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import "./channel-settings.css"
 
 /**
- * Whether a made channel has a coordinator, switched at any time. Off keeps
+ * Whether a channel has a coordinator, switched at any time: a made one, or
+ * the default one, Conversations. Off keeps
  * its chat and its threads; the channel just opens without it. On again,
  * the same chat is its coordinator. Saves as it is chosen.
  */
@@ -134,8 +135,8 @@ export function ChannelSettingsButton({
 /**
  * A channel's settings: one sheet of a fixed size, a list of pages down its
  * side and the page beside it. The default channel's sheet sets the Nessa
- * level, which every channel follows unless it has its own, and has no
- * coordinator to switch.
+ * level, which every channel follows unless it has its own, and switches
+ * its own coordinator when its gateway keeps one.
  */
 function ChannelSettingsSheet({
   channelId,
@@ -152,8 +153,12 @@ function ChannelSettingsSheet({
 }) {
   const replyStyle = useReplyStyleGateway()
   const scope = gatewayChannelId(channelId)
+  // The default channel has a coordinator too, when its gateway keeps one.
+  const switchable = useWorkspaceSelector(
+    (state) => selectChannel(state, channelId)?.coordinatorOn !== undefined,
+  )
   const pages: Page[] = [
-    ...(scope === undefined ? [] : (["general"] as const)),
+    ...(scope === undefined && !switchable ? [] : (["general"] as const)),
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
   ]
