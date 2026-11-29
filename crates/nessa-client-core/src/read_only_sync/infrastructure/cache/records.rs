@@ -40,21 +40,26 @@ pub(crate) enum EarlierFold {
 /// The existing cache transaction about to publish durable record progress.
 #[cfg(feature = "joined-record-pilot")]
 #[doc(hidden)]
-pub enum RecordCommitIntent<'a> {
-    /// An authorized, validated record page.
-    Page(&'a CommitPlan),
-    /// A cold cache recording an authoritative empty head for this exact scope.
-    EmptyHead(&'a Scope),
-}
+pub struct RecordCommitIntent<'a>(&'a CommitPlan);
 
 #[cfg(feature = "joined-record-pilot")]
 impl RecordCommitIntent<'_> {
     pub(crate) fn scope(&self) -> &Scope {
-        match self {
-            Self::Page(plan) => plan.expected().scope(),
-            Self::EmptyHead(scope) => scope,
-        }
+        self.0.expected().scope()
     }
+
+    #[cfg(feature = "test-support")]
+    /// The exact page plan awaiting admission.
+    pub fn plan(&self) -> &CommitPlan {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CheckpointAccess {
+    Normal,
+    #[cfg(feature = "joined-record-pilot")]
+    Held,
 }
 
 struct LoadedTranscript {
@@ -190,6 +195,24 @@ impl ReadOnlyCache {
         policy: CachePolicy,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, CacheError> {
+        Self::open_with(path, policy, clock, nessa_local_database::open)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    pub(crate) fn open_current(
+        path: &Path,
+        policy: CachePolicy,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, CacheError> {
+        Self::open_with(path, policy, clock, nessa_local_database::open_current)
+    }
+
+    fn open_with(
+        path: &Path,
+        policy: CachePolicy,
+        clock: Arc<dyn Clock>,
+        open: impl FnOnce(&Path, &Schema) -> Result<Connection, OpenError>,
+    ) -> Result<Self, CacheError> {
         let limits = policy.suffix_page();
         if limits.max_records() > MAX_PAGE_RECORDS
             || limits.max_payload_bytes() > MAX_PAGE_PAYLOAD
@@ -198,7 +221,7 @@ impl ReadOnlyCache {
             return Err(CacheError::InvalidPolicy);
         }
         let schema = Schema::new(include_str!("schema.sql")).map_err(open_error)?;
-        let connection = nessa_local_database::open(path, &schema).map_err(open_error)?;
+        let connection = open(path, &schema).map_err(open_error)?;
         // A poller write and a local open share this file. Wait out a short
         // lock instead of treating the granted chat as missing.
         connection
@@ -311,16 +334,11 @@ impl ReadOnlyCache {
     }
 
     pub(crate) fn observe_head(&mut self, scope: &Scope, head: u64) -> Result<(), CacheError> {
-        self.observe_head_admitted(scope, head, || Ok(()))
+        self.refresh(scope)?;
+        self.observe_head_loaded(scope, head)
     }
 
-    fn observe_head_admitted<P>(
-        &mut self,
-        scope: &Scope,
-        head: u64,
-        admit: impl FnOnce() -> Result<P, CacheError>,
-    ) -> Result<(), CacheError> {
-        self.refresh(scope)?;
+    fn observe_head_loaded(&mut self, scope: &Scope, head: u64) -> Result<(), CacheError> {
         let loaded = self.loaded.as_mut().expect("refresh supplied a fold");
         let mut candidate = loaded.fold.transaction();
         candidate
@@ -356,10 +374,7 @@ impl ReadOnlyCache {
         };
         rows::save_progress(&transaction, &progress)?;
         rows::save_checkpoint(&transaction, scope, &checkpoint, self.policy)?;
-        let committed = {
-            let _permit = admit()?;
-            transaction.commit()
-        };
+        let committed = transaction.commit();
         if committed.is_err() {
             drop(candidate);
             self.loaded = None;
@@ -373,6 +388,14 @@ impl ReadOnlyCache {
     }
 
     fn refresh(&mut self, scope: &Scope) -> Result<(), CacheError> {
+        self.refresh_checkpoint(scope, CheckpointAccess::Normal)
+    }
+
+    fn refresh_checkpoint(
+        &mut self,
+        scope: &Scope,
+        access: CheckpointAccess,
+    ) -> Result<(), CacheError> {
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
@@ -382,6 +405,11 @@ impl ReadOnlyCache {
             return Err(CacheError::Fenced);
         }
         let saved = rows::progress(&transaction, scope)?;
+        if saved.is_none() && access != CheckpointAccess::Normal {
+            self.loaded = None;
+            return Err(CacheError::Stale);
+        }
+
         if let Some(progress) = &saved {
             if progress.scope != *scope {
                 return Err(CacheError::Scope {
@@ -402,7 +430,9 @@ impl ReadOnlyCache {
         let fold = match &saved {
             None => TranscriptFold::new(scope.clone()).map_err(transcript_error)?,
             Some(progress) => match rows::checkpoint(&transaction, scope, self.policy)? {
-                rows::CheckpointBody::Unreadable(error) if disposable_checkpoint(&error) => {
+                rows::CheckpointBody::Unreadable(error)
+                    if access == CheckpointAccess::Normal && disposable_checkpoint(&error) =>
+                {
                     drop(transaction);
                     return self.drop_cached_transcript(scope, progress);
                 }
@@ -412,7 +442,10 @@ impl ReadOnlyCache {
                         match TranscriptFold::restore(scope.clone(), progress.applied, &checkpoint)
                         {
                             Ok(fold) => fold,
-                            Err(error) if disposable_checkpoint(&error) => {
+                            Err(error)
+                                if access == CheckpointAccess::Normal
+                                    && disposable_checkpoint(&error) =>
+                            {
                                 drop(transaction);
                                 return self.drop_cached_transcript(scope, progress);
                             }
@@ -443,7 +476,7 @@ impl ReadOnlyCache {
     }
 
     fn apply_plan(&mut self, plan: CommitPlan) -> Result<(), CacheError> {
-        self.apply_plan_admitted(plan, |_| Ok(()))
+        self.apply_plan_admitted(plan, CheckpointAccess::Normal, |_| Ok(()))
     }
 
     // The cache retains the only transaction. An admission callback can
@@ -451,6 +484,7 @@ impl ReadOnlyCache {
     fn apply_plan_admitted<P>(
         &mut self,
         plan: CommitPlan,
+        access: CheckpointAccess,
         admit: impl FnOnce(&CommitPlan) -> Result<P, CacheError>,
     ) -> Result<(), CacheError> {
         let scope = plan.expected().scope();
@@ -461,7 +495,7 @@ impl ReadOnlyCache {
             .as_ref()
             .is_none_or(|loaded| loaded.fold.scope() != scope)
         {
-            self.refresh(scope)?;
+            self.refresh_checkpoint(scope, access)?;
         }
         let loaded = self.loaded.as_mut().expect("refresh supplied a fold");
         let transaction = self
@@ -626,14 +660,29 @@ where
     F: FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError>,
 {
     fn load(&mut self, scope: &Scope) -> Result<Option<Checkpoint>, StoreError> {
-        self.cache.load(scope)
+        self.cache.refusal = None;
+        self.cache
+            .refresh_checkpoint(scope, CheckpointAccess::Held)
+            .map_err(|error| self.cache.remember_refusal(error))?;
+        let progress = self
+            .cache
+            .loaded
+            .as_ref()
+            .and_then(|loaded| loaded.progress.as_ref())
+            .expect("held refresh requires progress");
+        Ok(Some(Checkpoint::new(
+            progress.scope.clone(),
+            progress.downloaded,
+        )))
     }
 
     fn apply(&mut self, plan: CommitPlan) -> Result<(), StoreError> {
         self.cache.refusal = None;
         let admit = self.admit.take().ok_or(StoreError::Failed)?;
         self.cache
-            .apply_plan_admitted(plan, |staged| admit(RecordCommitIntent::Page(staged)))
+            .apply_plan_admitted(plan, CheckpointAccess::Held, |staged| {
+                admit(RecordCommitIntent(staged))
+            })
             .map_err(|error| self.cache.remember_refusal(error))
     }
 }
@@ -644,16 +693,21 @@ where
     F: FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError>,
 {
     fn observe_head(&mut self, scope: &Scope, head: u64) -> Result<(), CacheError> {
-        if head != 0 {
-            return self.cache.observe_head(scope, head);
-        }
-        let admit = self.admit.take().ok_or(CacheError::Unavailable)?;
         self.cache
-            .observe_head_admitted(scope, head, || admit(RecordCommitIntent::EmptyHead(scope)))
+            .refresh_checkpoint(scope, CheckpointAccess::Held)?;
+        self.cache.observe_head_loaded(scope, head)
     }
 
     fn mark_unknown(&mut self, scope: &Scope) -> Result<(), CacheError> {
-        self.cache.mark_unknown(scope)
+        if let Some(loaded) = self
+            .cache
+            .loaded
+            .as_mut()
+            .filter(|loaded| loaded.fold.scope() == scope)
+        {
+            loaded.fold.mark_unknown();
+        }
+        Ok(())
     }
 }
 
@@ -893,6 +947,7 @@ mod tests {
         let mut called = false;
         let result = cache.apply_plan_admitted(
             plan(&scope, before.downloaded, second_page.clone()),
+            CheckpointAccess::Normal,
             |staged| -> Result<(), CacheError> {
                 called = true;
                 assert_eq!(staged.expected().position(), before.downloaded);
@@ -929,54 +984,53 @@ mod tests {
 
     #[cfg(feature = "test-support")]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn cold_empty_head_requires_the_same_record_commit_admission() {
+    async fn joined_read_leaves_an_unavailable_held_checkpoint_to_ordinary_recovery() {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("cache");
         nessa_local_storage::create_directory(&private).unwrap();
         let path = private.join("cache.sqlite3");
-        let (scope, _, _) = two_pages(root.path()).await;
+        let (scope, first_page, _) = two_pages(root.path()).await;
         let mut cache = ReadOnlyCache::open(&path, policy(), Arc::new(FixedClock)).unwrap();
-        let mut witnessed = false;
+
         {
-            let mut guarded = cache.records_with_admission(|intent| -> Result<(), CacheError> {
-                let RecordCommitIntent::EmptyHead(observed) = intent else {
-                    panic!("an empty head must not claim to be a record page");
-                };
-                assert_eq!(observed, &scope);
-                witnessed = true;
-                Err(CacheError::Unavailable)
+            let mut guarded = cache.records_with_admission(|_| -> Result<(), CacheError> {
+                panic!("a missing held checkpoint cannot publish")
             });
-            assert_eq!(
-                guarded.observe_head(&scope, 0),
-                Err(CacheError::Unavailable)
-            );
+            assert_eq!(guarded.observe_head(&scope, 0), Err(CacheError::Stale));
+            assert!(guarded.load(&scope).is_err());
+            guarded.mark_unknown(&scope).unwrap();
         }
-        assert!(witnessed);
+        assert_eq!(count(&cache, "transcript_checkpoints"), 0);
+        cache.apply(plan(&scope, 0, first_page)).unwrap();
+        let original = rows::progress(&cache.connection, &scope).unwrap();
+        let records = count(&cache, "transcript_records");
+        cache
+            .connection
+            .execute(
+                "UPDATE transcript_checkpoints SET payload=?1",
+                [b"unreadable local checkpoint".as_slice()],
+            )
+            .unwrap();
+        let checkpoint = checkpoint_payload(&cache);
         drop(cache);
 
-        let mut reopened = ReadOnlyCache::open(&path, policy(), Arc::new(FixedClock)).unwrap();
-        assert!(rows::progress(&reopened.connection, &scope)
-            .unwrap()
-            .is_none());
-        assert_eq!(count(&reopened, "transcript_checkpoints"), 0);
+        let mut reopened =
+            ReadOnlyCache::open_current(&path, policy(), Arc::new(FixedClock)).unwrap();
         {
-            let mut guarded = reopened.records_with_admission(|intent| {
-                assert!(matches!(intent, RecordCommitIntent::EmptyHead(s) if s == &scope));
-                Ok(())
+            let mut guarded = reopened.records_with_admission(|_| -> Result<(), CacheError> {
+                panic!("an unreadable held checkpoint cannot publish")
             });
-            guarded.observe_head(&scope, 0).unwrap();
+            assert!(guarded.load(&scope).is_err());
+            assert!(guarded.observe_head(&scope, 1).is_err());
+            guarded.mark_unknown(&scope).unwrap();
         }
-        drop(reopened);
-
-        let reopened = ReadOnlyCache::open(&path, policy(), Arc::new(FixedClock)).unwrap();
-        let progress = rows::progress(&reopened.connection, &scope)
-            .unwrap()
-            .unwrap();
         assert_eq!(
-            (progress.downloaded, progress.applied, progress.generation),
-            (0, 0, 1)
+            rows::progress(&reopened.connection, &scope).unwrap(),
+            original
         );
-        assert_eq!(count(&reopened, "transcript_checkpoints"), 1);
+        assert_eq!(count(&reopened, "transcript_records"), records);
+        assert_eq!(checkpoint_payload(&reopened), checkpoint);
+        assert_eq!(reopened.cached_progress(&scope).unwrap(), None);
         assert_eq!(count(&reopened, "transcript_records"), 0);
     }
 

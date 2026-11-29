@@ -9,8 +9,8 @@ use nessa_client_core::{
     pairing::NativeClientError,
     retained::{
         dial_gateway, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
-        ReadStop, ReaderAccess, ReaderRole, RecordCommitIntent, RetainedCache,
-        RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
+        ReadStop, ReaderAccess, ReaderRole, RetainedCache, RetainedEnrollmentClient,
+        RetainedProgress, RetainedTranscript,
     },
 };
 use nessa_device_client::{JoinedRetainedRoute, NativeSession};
@@ -866,9 +866,7 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                                 )
                             },
                             move |intent| {
-                                let RecordCommitIntent::Page(plan) = intent else {
-                                    panic!("seeded replay must reach the record Page commit");
-                                };
+                                let plan = intent.plan();
                                 assert_eq!(plan.expected().position(), expected_after);
                                 assert_eq!(plan.next().position(), payload.0);
                                 assert_eq!(plan.records().len(), 1);

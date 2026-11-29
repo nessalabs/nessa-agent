@@ -285,11 +285,33 @@ pub fn open_existing(path: &Path, schema: &Schema) -> Result<Connection, OpenErr
     open_mode(path, schema, nessa_local_storage::OpenMode::ReadWrite, None)
 }
 
+/// Open only a private, existing database already at the current schema.
+/// No create, initialization, upgrade, or journal-mode change is performed.
+pub fn open_current(path: &Path, schema: &Schema) -> Result<Connection, OpenError> {
+    open_with_policy(
+        path,
+        schema,
+        nessa_local_storage::OpenMode::ReadWrite,
+        None,
+        true,
+    )
+}
+
 fn open_mode(
     path: &Path,
     schema: &Schema,
     mode: nessa_local_storage::OpenMode,
     key: Option<&str>,
+) -> Result<Connection, OpenError> {
+    open_with_policy(path, schema, mode, key, false)
+}
+
+fn open_with_policy(
+    path: &Path,
+    schema: &Schema,
+    mode: nessa_local_storage::OpenMode,
+    key: Option<&str>,
+    current_only: bool,
 ) -> Result<Connection, OpenError> {
     let directory = path
         .parent()
@@ -319,6 +341,26 @@ fn open_mode(
     // A file at another version is refused before anything that persists is
     // changed in it, its journal mode included, so it is left as it was
     // (`another_version_is_refused_and_left_as_it_was`).
+    if current_only {
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let found: i64 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if found != i64::from(schema.version) {
+            return Err(OpenError::Version {
+                found,
+                expected: schema.version,
+            });
+        }
+        let problem: String =
+            transaction.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
+        if problem != "ok" {
+            return Err(OpenError::Damaged(problem));
+        }
+        if let Some(validate) = schema.validate {
+            validate(&transaction)?;
+        }
+        transaction.commit()?;
+        return Ok(connection);
+    }
     accepted(&connection, schema)?;
     // Asked again, and when empty given its schema, under one write lock, so
     // two openers of an empty file cannot both set about creating it.
