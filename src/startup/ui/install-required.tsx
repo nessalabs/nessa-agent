@@ -148,13 +148,13 @@ export function InstallRequired({
     }
   }
 
-  const pending = status === "copying" || status === "checking" || status === "closing"
+  const canCancel = status !== "copying" && status !== "closing"
   const canCheck =
+    status === "checking" ||
     status === "unconfirmed" ||
     status === "disconnected" ||
     status === "copying" ||
     (status === "failed" && observation !== "connected")
-  const offerCopy = mayMove || status === "checking"
   const text = message(status)
   return (
     <main
@@ -169,14 +169,13 @@ export function InstallRequired({
         {status === "idle" || status === "checking" ? "" : text}
       </span>
       <div data-nessa-install-actions="">
-        <button type="button" disabled={pending} onClick={onQuit}>
+        <button type="button" disabled={!canCancel} onClick={onQuit}>
           {status === "installed" ? "Done" : "Cancel"}
         </button>
-        {(offerCopy || canCheck) && (
+        {(mayMove || canCheck) && (
           <button
             type="button"
             data-nessa-startup-install-action=""
-            disabled={pending && !canCheck}
             onClick={canCheck ? checkStatus : () => void copy()}
           >
             {canCheck ? "Check status" : "Move to Applications"}

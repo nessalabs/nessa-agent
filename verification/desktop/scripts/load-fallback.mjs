@@ -79,7 +79,7 @@ const scenarios = [
  * Installed before the page's own scripts, as Tauri installs its IPC. Only
  * `panel_size` is ever answered: startup, and everything else, waits forever.
  */
-function fakeHost({ host, installRequired }) {
+function fakeHost({ host, installRequired, holdFirstInstallRead }) {
   if (host === null) return
   let callbacks = 0
   let listener
@@ -102,6 +102,10 @@ function fakeHost({ host, installRequired }) {
         return Promise.resolve({ state: "install-required" })
       if (installRequired && command === "observe_nessa_install") {
         window.installReads = (window.installReads ?? 0) + 1
+        if (holdFirstInstallRead && window.installReads === 1)
+          return new Promise((resolve) => {
+            window.finishFirstInstallRead = resolve
+          })
         if (window.holdInstallReads) return new Promise(() => {})
         const state = installSnapshot()
         if (args.after !== state.revision) return Promise.resolve(state)
@@ -445,6 +449,7 @@ await main(
           },
         )
         for (const [scenario, name] of [
+          ["first-read", "held first install read has read-only recovery"],
           ["unanswered", "unanswered Move has read-only recovery"],
           ["copying", "admitted install can check status while its observer hangs"],
           ["installed", "install result survives observer loss"],
@@ -465,6 +470,7 @@ await main(
                 await context.addInitScript(fakeHost, {
                   host: { width: 320, height: 320 },
                   installRequired: true,
+                  holdFirstInstallRead: scenario === "first-read",
                 })
                 const page = await context.newPage()
                 await page.goto(`${origin}/index.html`)
@@ -472,6 +478,57 @@ await main(
                 const checkStatus = page.getByRole("button", { name: "Check status" })
                 const cancel = page.getByRole("button", { name: "Cancel" })
                 const done = page.getByRole("button", { name: "Done" })
+                if (scenario === "first-read") {
+                  const failures = []
+                  await page.waitForFunction(() => window.installReads === 1, null, {
+                    timeout: 5000,
+                  })
+                  if (
+                    !(await checkStatus.isVisible()) ||
+                    !(await checkStatus.isEnabled()) ||
+                    !(await cancel.isEnabled()) ||
+                    (await move.isVisible())
+                  ) {
+                    failures.push(
+                      "the held first read did not offer only Cancel and Check status",
+                    )
+                    return { failures }
+                  }
+                  if (options.shots && engine === "chromium") {
+                    mkdirSync(options.shots, { recursive: true })
+                    await page.screenshot({
+                      path: join(options.shots, "install-first-read.png"),
+                      clip: { x: 960, y: 380, width: 320, height: 320 },
+                    })
+                  }
+                  await checkStatus.click()
+                  await move.waitFor({ timeout: 5000 })
+                  await page.evaluate(async () => {
+                    window.finishFirstInstallRead({
+                      state: "settled",
+                      revision: 2,
+                      outcome: "installed",
+                    })
+                    await new Promise(requestAnimationFrame)
+                  })
+                  if (!(await move.isEnabled()) || (await done.isVisible()))
+                    failures.push(
+                      "the retired first read replaced the fresh actionable snapshot",
+                    )
+                  const calls = await page.evaluate(() => ({
+                    reads: window.installReads,
+                    copies: window.copies ?? 0,
+                  }))
+                  if (calls.reads !== 3 || calls.copies !== 0)
+                    failures.push(
+                      "Check did not replace observation without dispatching Move",
+                    )
+                  await cancel.click()
+                  await page.waitForFunction(() => window.quits === 1, null, {
+                    timeout: 5000,
+                  })
+                  return { failures }
+                }
                 await move.click({ timeout: 8000 })
                 await page.waitForFunction(
                   () => window.observingRevision === 0 && window.copies === 1,
