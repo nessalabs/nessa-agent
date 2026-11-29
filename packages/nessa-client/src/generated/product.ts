@@ -4636,6 +4636,10 @@ export interface Issue {
   helpers: IssueAssignment[]
   /** How many issues are directly under this one. */
   childCount: number
+  /** How many timeline entries the issue has. */
+  entryCount: number
+  /** When its newest timeline entry was written, in Unix milliseconds. */
+  lastEntryAt: number
 }
 /** A change to the issue, as its timeline records it. Fields a type has no use for are absent. Replayed from opened, each event's to gives the fields as stored, and each from is the value before. */
 export interface IssueEvent {

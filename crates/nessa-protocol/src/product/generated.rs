@@ -5258,6 +5258,8 @@ pub struct Issue {
     pub lead: Option<IssueAssignment>,
     pub helpers: Vec<IssueAssignment>,
     pub child_count: u64,
+    pub entry_count: u64,
+    pub last_entry_at: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

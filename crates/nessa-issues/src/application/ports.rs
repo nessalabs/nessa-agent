@@ -1,8 +1,8 @@
 //! What the issues service needs from outside: where issues are kept, the
 //! wall clock, and Cedar's answer on what a thread may do to an issue.
 use crate::domain::{
-    AssignmentRecord, Change, Entry, EntryId, ExternalIssue, ExternalProject, Issue, IssueId,
-    IssueNumber, Owner, ProjectId, Role, Status, ThreadId,
+    AssignmentId, AssignmentRecord, Change, Entry, EntryId, ExternalIssue, ExternalProject, Issue,
+    IssueId, IssueNumber, Owner, ProjectId, Role, Status, ThreadId,
 };
 use std::{future::Future, pin::Pin};
 
@@ -14,14 +14,67 @@ pub enum StoreError {
     Unavailable,
 }
 
-/// A write the store refused because the issue moved on, or because a
-/// thread's assignment it depended on ended, since it was read.
+/// A write the store refused, decided in the transaction that would have
+/// written it. Nothing was written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitRefusal {
+    /// The issue moved on, or a thread's assignment the write depended on
+    /// ended, since it was read.
     Stale,
+    /// No such issue (or parent) for this owner.
     Missing,
-    /// The project takes its issues from an outside tracker.
+    /// The project takes its issues from an outside tracker, and the issue
+    /// would be a top-level one of Nessa's own.
     SourcedElsewhere,
+    /// The issue would end up under itself.
+    ParentCycle,
+    /// The issue, with everything under it, would sit deeper than
+    /// [`Issue::MAX_DEPTH`] levels.
+    ParentTooDeep,
+    /// A parent is in the same project.
+    ParentOtherProject,
+}
+
+/// A place in an owner's issue changes: the store's incarnation and a
+/// change number in it. Numbers come from one counter per owner, taken in
+/// the transaction that writes, one per changed issue, so they follow the
+/// order writes land (`IssueTimeline.tla`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct IssueCursor {
+    pub incarnation: String,
+    pub change_seq: u64,
+}
+
+/// One page of an owner's issues, newest change first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuePage {
+    pub issues: Vec<Issue>,
+    /// The store's newest number, read with the page.
+    pub head: IssueCursor,
+    /// Issues with older changes than the last one here exist.
+    pub more: bool,
+    /// The `before` asked for was from another incarnation, or past the
+    /// head, so this is the newest page.
+    pub restarted: bool,
+}
+
+/// One page of a project's issues by number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumberPage {
+    pub issues: Vec<Issue>,
+    /// No issue above the last one here is left.
+    pub complete: bool,
+}
+
+/// Who appends an entry that changes no field, and what the store does
+/// with it in the same transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Appender {
+    /// The owner, from `surface`. When the issue has an open lead, the
+    /// comment is owed to that lead's assignment (`issue_note_outbox`).
+    Person { surface: String },
+    /// A thread: written only while it still holds an open assignment.
+    Thread(ThreadId),
 }
 
 /// Which issues to list. Closed issues are left out unless asked for.
@@ -32,7 +85,10 @@ pub struct IssueFilter {
     pub status: Option<Status>,
 }
 
-/// What a new issue starts with. The store gives it its number.
+/// What a new issue starts with: its fields, its lead when it opens with
+/// one, and its `opened` entry. The store gives it its number and change
+/// number, keeps the lead's assignment in the same transaction, and when
+/// it opens under a parent, appends `subIssueOpened` to the parent.
 #[derive(Debug, Clone)]
 pub struct NewIssue {
     pub issue: Issue,
@@ -45,8 +101,8 @@ pub struct NewIssue {
 /// transaction that inserts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
-    /// A person opens a top-level issue: only in a project that takes its
-    /// issues from Nessa.
+    /// A person opens an issue: a top-level one only in a project that
+    /// takes its issues from Nessa. Under a parent it opens anywhere.
     InNessaProject,
     /// The sync opens a mirror of an outside issue in a tracked project.
     Mirror,
@@ -71,8 +127,52 @@ pub trait IssueStore: Send + Sync {
 
     fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>>;
 
-    /// Issues, most recently changed first.
-    fn list(&self, owner: Owner, filter: IssueFilter, limit: usize) -> IssueFuture<'_, Vec<Issue>>;
+    /// Up to `limit` issues, most recently changed first, below `before`
+    /// (from the newest when `None`, or when `before` is from another
+    /// incarnation or past the head, which the page says), with the head
+    /// read in the same transaction.
+    fn list(
+        &self,
+        owner: Owner,
+        filter: IssueFilter,
+        before: Option<IssueCursor>,
+        limit: usize,
+    ) -> IssueFuture<'_, IssuePage>;
+
+    /// The store's incarnation and its newest change number for `owner`.
+    fn head(&self, owner: Owner) -> IssueFuture<'_, IssueCursor>;
+
+    /// Up to `limit` of `project`'s issues whose change number is above
+    /// `after`, lowest first, each as it stands.
+    fn changed_since(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        after: u64,
+        limit: usize,
+    ) -> IssueFuture<'_, Vec<Issue>>;
+
+    /// Up to `limit` of `project`'s issues numbered above `above`, by
+    /// number: the open ones, and closed ones changed at or after
+    /// `closed_since` when it is given.
+    fn by_number(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        above: u32,
+        closed_since: Option<i64>,
+        limit: usize,
+    ) -> IssueFuture<'_, NumberPage>;
+
+    /// An issue and its newest `limit` entries older than `before`, oldest
+    /// first, read in one transaction.
+    fn page(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        before: Option<EntryId>,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<(Issue, Vec<Entry>)>>;
 
     /// The newest `limit` entries older than `before` (the newest of all
     /// when `None`), oldest first.
@@ -88,8 +188,10 @@ pub trait IssueStore: Send + Sync {
     fn entry(&self, owner: Owner, id: IssueId, entry: EntryId) -> IssueFuture<'_, Option<Entry>>;
 
     /// Store a change made from version `base`, with its entries, and end
-    /// the assignments it ends. Refused, and nothing written, when the
-    /// stored version is no longer `base`.
+    /// the assignments it ends; comments owed to an ended lead assignment
+    /// are recalled. Refused, and nothing written, when the stored version
+    /// is no longer `base`, or a new parent would break the tree rules
+    /// (`issue-tree.md`).
     fn commit(
         &self,
         owner: Owner,
@@ -98,15 +200,24 @@ pub trait IssueStore: Send + Sync {
         entries: Vec<Entry>,
     ) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
 
-    /// Append an entry without changing the issue. When `holder` is given,
-    /// the entry is written only while that thread still holds an open
-    /// assignment on the issue, checked in the same transaction.
+    /// Append an entry that changes no field; the issue's change number
+    /// moves. A thread's entry is written only while it still holds an open
+    /// assignment, and a person's comment is owed to the open lead's
+    /// assignment, both decided in the same transaction.
     fn append(
         &self,
         owner: Owner,
         entry: Entry,
-        holder: Option<ThreadId>,
+        by: Appender,
     ) -> IssueFuture<'_, Result<(), CommitRefusal>>;
+
+    /// Whether `assignment` is still the issue's open lead assignment.
+    fn lead_assignment_open(
+        &self,
+        owner: Owner,
+        issue: IssueId,
+        assignment: AssignmentId,
+    ) -> IssueFuture<'_, bool>;
 
     /// The open issues a thread is on, with the owner they belong to.
     fn assigned_to(&self, thread: ThreadId) -> IssueFuture<'_, Vec<(Owner, Issue)>>;
