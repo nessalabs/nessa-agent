@@ -135,6 +135,8 @@ jobs:
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # The peer step enrolls through this example.
       - run: cargo build -p nessa-client-core --example read_only_sync
+      # The dynamicApps step runs its app's server through this example.
+      - run: cargo build -p nessa-app-package --example app_server
       - name: Pick the seed
         env:
           SEED: ${{ inputs.seed }}
