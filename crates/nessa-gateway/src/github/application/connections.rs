@@ -326,7 +326,7 @@ impl GithubConnections {
                         EndCause::GithubAnswered,
                         GithubError::Rejected,
                     ),
-                    ApiFailure::Unreachable | ApiFailure::Malformed => (
+                    ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge => (
                         ConnectEnd::Unreachable,
                         EndCause::GithubUnreachable,
                         GithubError::Unreachable,
@@ -889,7 +889,9 @@ async fn poll(
                     )
                     .await
                 }
-                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed)) => continue,
+                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
+                    continue
+                }
                 Ok(Ok(PollAnswer::Granted(token))) => {
                     granted = Some(token.clone());
                     token
@@ -922,7 +924,9 @@ async fn poll(
                 )
                 .await
             }
-            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed)) => continue,
+            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
+                continue
+            }
             Err(_) => {
                 return finish(
                     &owner,

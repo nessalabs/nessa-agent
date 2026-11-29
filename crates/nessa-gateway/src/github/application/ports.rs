@@ -61,6 +61,8 @@ pub enum ApiFailure {
     Unauthorized,
     /// An answer this adapter cannot read.
     Malformed,
+    /// An answer larger than the call takes.
+    TooLarge,
 }
 
 /// A fixed repository read did not produce a usable answer.
@@ -70,9 +72,17 @@ pub enum GithubReadFailure {
     NotFound,
     /// GitHub refused this sign-in for the operation.
     Unauthorized,
-    /// GitHub could not be reached, timed out, or was rate-limited.
+    /// GitHub could not be reached, timed out, or failed on its side.
     Unreachable,
-    /// A redirect, oversized answer, or malformed JSON was refused.
+    /// GitHub's rate limit, primary or secondary: no answer yet, and the
+    /// sign-in still good.
+    RateLimited,
+    /// GitHub answered with a redirect: a repository named by its old name
+    /// was renamed or transferred. It is never followed; read it by id.
+    Moved,
+    /// The answer was larger than this read takes.
+    TooLarge,
+    /// A malformed answer, or a status this read does not expect.
     InvalidAnswer,
 }
 

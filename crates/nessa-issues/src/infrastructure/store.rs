@@ -10,11 +10,11 @@
 //! the tracker's too, inside a transaction its caller opened.
 use crate::application::{
     Appender, CommitRefusal, IssueCursor, IssueFilter, IssueFuture, IssuePage, IssueStore,
-    NewIssue, NumberPage, Opening, ProjectSource, StoreError,
+    NewIssue, NumberPage, Opening, StoreError,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
-    Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue, ExternalProject,
+    Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue,
     ExternalSource, Intent, Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues,
     Owner, Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
 };
@@ -84,7 +84,7 @@ impl LocalIssueStore {
         })
     }
 
-    fn run<T: Send + 'static>(
+    pub(crate) fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, StoreError> + Send + 'static,
     ) -> IssueFuture<'_, T> {
@@ -126,12 +126,12 @@ pub(crate) fn begin(connection: &mut Connection) -> Result<Transaction<'_>, Stor
         .map_err(failed)
 }
 
-fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
+pub(crate) fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
     tracing::warn!(%error, "the issue store did not answer");
     StoreError::Unavailable
 }
 
-fn unreadable(what: &str) -> StoreError {
+pub(crate) fn unreadable(what: &str) -> StoreError {
     tracing::warn!(what, "a stored issue does not read back");
     StoreError::Unavailable
 }
@@ -351,7 +351,7 @@ fn read_where(
     row.map(|row| issue(connection, row)).transpose()
 }
 
-fn read_id(
+pub(crate) fn read_id(
     connection: &Connection,
     owner: &Owner,
     id: &IssueId,
@@ -464,7 +464,8 @@ fn sourced(
     transaction
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM project_sources \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3)",
+             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+             AND kind = 'github')",
             params![
                 owner.organization().as_str(),
                 owner.principal().as_str(),
@@ -1517,107 +1518,6 @@ impl IssueStore for LocalIssueStore {
                     })
                 })
                 .collect()
-        })
-    }
-
-    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
-        self.run(move |connection| {
-            let row = connection
-                .query_row(
-                    "SELECT source, reference, synced_at FROM project_sources \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str()
-                    ],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, Option<i64>>(2)?,
-                        ))
-                    },
-                )
-                .optional()
-                .map_err(failed)?;
-            row.map(|(source, reference, synced_at)| {
-                Ok(ProjectSource {
-                    project: ExternalProject::parse(&source, &reference)
-                        .map_err(|_| unreadable("project source"))?,
-                    synced_at,
-                })
-            })
-            .transpose()
-        })
-    }
-
-    fn set_source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: Option<ExternalProject>,
-    ) -> IssueFuture<'_, ()> {
-        self.run(move |connection| {
-            let key = params![
-                owner.organization().as_str(),
-                owner.principal().as_str(),
-                project.as_str()
-            ];
-            match source {
-                None => connection.execute(
-                    "DELETE FROM project_sources \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                    key,
-                ),
-                // Another outside project starts unread.
-                Some(source) => connection.execute(
-                    "INSERT INTO project_sources \
-                     (organization_id, owner_id, project, source, reference, synced_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, NULL) \
-                     ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
-                     synced_at = CASE WHEN source = excluded.source \
-                       AND reference = excluded.reference THEN synced_at END, \
-                     source = excluded.source, reference = excluded.reference",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str(),
-                        source.source().as_str(),
-                        source.reference(),
-                    ],
-                ),
-            }
-            .map_err(failed)?;
-            Ok(())
-        })
-    }
-
-    fn mark_synced(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: ExternalProject,
-        at: i64,
-    ) -> IssueFuture<'_, ()> {
-        self.run(move |connection| {
-            // Only while the project still takes its issues from `source`.
-            connection
-                .execute(
-                    "UPDATE project_sources SET synced_at = ?6 \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                     AND source = ?4 AND reference = ?5",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str(),
-                        source.source().as_str(),
-                        source.reference(),
-                        at,
-                    ],
-                )
-                .map_err(failed)?;
-            Ok(())
         })
     }
 }

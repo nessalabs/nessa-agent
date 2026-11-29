@@ -460,7 +460,6 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
     ));
 }
 
-/// A tracker whose open issues the test sets.
 #[tokio::test]
 async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     let (_directory, service) = service();

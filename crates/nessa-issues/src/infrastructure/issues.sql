@@ -111,17 +111,56 @@ CREATE TABLE issue_note_outbox (
 ) STRICT;
 CREATE INDEX outbox_due ON issue_note_outbox (state, next_attempt_at);
 CREATE INDEX outbox_by_assignment ON issue_note_outbox (assignment_id);
--- Where a project takes its issues from, when that is not Nessa itself:
--- one outside project per Nessa project, and when it was last read.
+-- Where a project takes its issues from (sources.rs). A row is kept for
+-- Nessa too, so `source_version` never starts again: it moves on with every
+-- change of source, back to an earlier one too, and every sync write names
+-- the version it read. A GitHub source names its repository by GitHub's
+-- numeric id; `repo_name` is for display. A source made with its project is
+-- `pending` until the project exists. The sync fields are this version's.
 CREATE TABLE project_sources (
     organization_id TEXT NOT NULL,
     owner_id TEXT NOT NULL,
     project TEXT NOT NULL CHECK (length(project) BETWEEN 1 AND 256),
-    source TEXT NOT NULL CHECK (source IN ('github')),
-    reference TEXT NOT NULL CHECK (length(reference) BETWEEN 1 AND 256),
+    kind TEXT NOT NULL CHECK (kind IN ('nessa', 'github')),
+    state TEXT NOT NULL CHECK (state IN ('pending', 'armed')),
+    repo_id INTEGER CHECK (repo_id > 0),
+    repo_name TEXT CHECK (length(repo_name) BETWEEN 3 AND 140),
+    source_version INTEGER NOT NULL CHECK (source_version > 0),
+    -- The latest GitHub `updated_at` applied (Unix seconds).
+    cursor INTEGER,
+    read_count INTEGER NOT NULL DEFAULT 0 CHECK (read_count >= 0),
     synced_at INTEGER,
+    outcome TEXT CHECK (outcome IN ('complete', 'paging', 'not_connected', 'unauthorized',
+        'not_found', 'unreachable', 'rate_limited')),
+    attempted_at INTEGER,
+    swept_at INTEGER,
+    sweep_after INTEGER NOT NULL DEFAULT 0 CHECK (sweep_after >= 0),
+    pending_since INTEGER,
+    CHECK ((kind = 'github') = (repo_id IS NOT NULL AND repo_name IS NOT NULL)),
+    CHECK ((state = 'pending') = (pending_since IS NOT NULL)),
     PRIMARY KEY (organization_id, owner_id, project)
 ) STRICT;
+CREATE INDEX armed_github_sources ON project_sources (repo_id)
+    WHERE kind = 'github' AND state = 'armed';
+-- The outside issue each mirror stands for, and what the sync last saw of
+-- it. Keyed by GitHub's repository id, so a renamed repository keeps its
+-- mirrors; at most one mirror per outside issue in a project.
+CREATE TABLE issue_links (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    project TEXT NOT NULL,
+    repo_id INTEGER NOT NULL CHECK (repo_id > 0),
+    number INTEGER NOT NULL CHECK (number > 0),
+    issue TEXT NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('mirror', 'reference')),
+    seen TEXT NOT NULL CHECK (seen IN ('open', 'closed', 'gone')),
+    -- GitHub's `updated_at` when the sync last looked (Unix seconds).
+    seen_updated_at INTEGER NOT NULL,
+    body_hash TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX one_mirror_each ON issue_links (organization_id, owner_id, project, repo_id, number)
+    WHERE role = 'mirror';
+CREATE INDEX links_by_issue ON issue_links (issue);
 -- Version 1 was the shape before change numbers; it never shipped, so a
 -- file at it is refused rather than upgraded.
 PRAGMA user_version = 2;

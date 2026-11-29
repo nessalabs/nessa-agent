@@ -10,6 +10,7 @@ mod entry;
 mod external;
 mod ids;
 mod issue;
+mod mirror;
 mod values;
 
 pub use entry::{DecisionRef, Entry, EntryKind};
@@ -19,6 +20,7 @@ pub use issue::{
     AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, EndReason, Issue, IssueEdit,
     IssueEvent, IssueRefusal, OpenedValues, PersonMove, Role, Tally,
 };
+pub use mirror::{text_hash, tracker_text, tracker_title, LinkRole, Seen, TrackerText};
 pub use values::{
     CommentBody, Description, Intent, Label, Labels, Priority, Status, Title, ValueError,
 };

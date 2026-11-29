@@ -9,15 +9,15 @@
 //! ```
 //! Arrows are calls.
 use super::ports::{
-    Appender, CommitRefusal, ExternalIssues, IssueCursor, IssueFilter, IssuePage,
-    IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, OutsideIssue, PolicyAnswer,
-    ProjectSource, SourceError, StoreError, ThreadAction, ThreadFacts, WallClock,
+    Appender, CommitRefusal, IssueCursor, IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore,
+    NewIssue, NumberPage, Opening, PolicyAnswer, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
+use super::sync::IssueSources;
 use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
-    Description, Entry, EntryId, EntryKind, ExternalIssue, ExternalProject, Intent, Issue,
-    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove, Priority,
-    ProjectId, Role, Status, Tally, ThreadId, Title,
+    Description, Entry, EntryId, EntryKind, ExternalIssue, Intent, Issue, IssueEdit, IssueEvent,
+    IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove, Priority, ProjectId, Role,
+    Status, Tally, ThreadId, Title,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -41,10 +41,6 @@ pub enum IssueError {
     /// The project takes its issues from an outside tracker, where they are
     /// opened; Nessa does not open one there.
     SourcedElsewhere,
-    /// The project takes its issues from Nessa: there is nothing to read.
-    NoSource,
-    /// The outside tracker could not be read. Nothing was changed.
-    Source(SourceError),
     /// The issue would end up under itself.
     ParentCycle,
     /// The issue, with everything under it, would sit deeper than
@@ -181,29 +177,13 @@ impl Wakes {
     }
 }
 
-/// What one read of a project's outside tracker changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct SyncReport {
-    pub created: usize,
-    pub updated: usize,
-    pub closed: usize,
-    pub reopened: usize,
-    /// Changes that lost a race with another write; the next read retries them.
-    pub skipped: usize,
-    /// Whether every open issue was read. When not, none was closed.
-    pub complete: bool,
-    pub synced_at: i64,
-}
-
 #[derive(Clone)]
 pub struct IssuesService {
     store: Arc<dyn IssueStore>,
     policy: Arc<dyn IssuePolicyEvaluator>,
     clock: Arc<dyn WallClock>,
-    external: Option<Arc<dyn ExternalIssues>>,
-    /// One read of an outside tracker at a time, so two cannot both open the
-    /// same outside issue.
-    syncing: Arc<tokio::sync::Mutex<()>>,
+    /// Where projects take their issues from, when outside trackers can be read.
+    sources: Option<Arc<IssueSources>>,
     wakes: Arc<Wakes>,
 }
 
@@ -217,8 +197,7 @@ impl IssuesService {
             store,
             policy,
             clock,
-            external: None,
-            syncing: Arc::new(tokio::sync::Mutex::new(())),
+            sources: None,
             wakes: Arc::new(Wakes::default()),
         }
     }
@@ -242,10 +221,15 @@ impl IssuesService {
         answer
     }
 
-    /// Read outside trackers through `external`.
-    pub fn with_external(mut self, external: Arc<dyn ExternalIssues>) -> Self {
-        self.external = Some(external);
+    /// Keep projects' outside issue sources in `sources`.
+    pub fn with_sources(mut self, sources: Arc<IssueSources>) -> Self {
+        self.sources = Some(sources);
         self
+    }
+
+    /// Projects' outside issue sources and their syncs, when bound.
+    pub fn sources(&self) -> Option<&Arc<IssueSources>> {
+        self.sources.as_ref()
     }
 
     async fn resolve(&self, owner: &Owner, issue: IssueRef) -> Result<Issue, IssueError> {
@@ -526,6 +510,13 @@ impl IssuesService {
             PersonChange::RemoveLead => issue.remove_lead(base, now),
             PersonChange::Move(to) => issue.person_move(base, to, now),
             PersonChange::Link(external) => issue.link(base, external, now),
+            // A mirror's own link, the first it was opened with, is the
+            // tracker's.
+            PersonChange::Unlink(external)
+                if issue.is_mirror() && issue.external.first() == Some(&external) =>
+            {
+                Err(IssueRefusal::MirrorField)
+            }
             PersonChange::Unlink(external) => issue.unlink(base, &external, now),
         }?;
         let entries = self.event_entries(&author, &change);
@@ -810,197 +801,6 @@ impl IssuesService {
         Ok(self.woke(&owner, &project, committed)??)
     }
 
-    /// Where `project` takes its issues from: `None` for Nessa itself.
-    pub async fn source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-    ) -> Result<Option<ProjectSource>, IssueError> {
-        Ok(self.store.source(owner, project).await?)
-    }
-
-    /// Take `project`'s issues from `source`, or from Nessa when `None`.
-    /// Issues already in the project stay; read the source to bring its own.
-    pub async fn set_source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: Option<ExternalProject>,
-    ) -> Result<Option<ProjectSource>, IssueError> {
-        let _sync = self.syncing.lock().await;
-        self.store
-            .set_source(owner.clone(), project.clone(), source)
-            .await?;
-        Ok(self.store.source(owner, project).await?)
-    }
-
-    /// Read `project`'s outside tracker and bring its issues in step: each
-    /// open outside issue has one Nessa issue linked to it, with the
-    /// tracker's title; one closed there is closed here, and one open again
-    /// there is reopened. Only reads the tracker.
-    pub async fn sync(&self, owner: Owner, project: ProjectId) -> Result<SyncReport, IssueError> {
-        let _sync = self.syncing.lock().await;
-        let source = self
-            .store
-            .source(owner.clone(), project.clone())
-            .await?
-            .ok_or(IssueError::NoSource)?
-            .project;
-        let external = self
-            .external
-            .as_ref()
-            .ok_or(IssueError::Source(SourceError::NotConnected))?;
-        let open = external
-            .open_issues(&source)
-            .await
-            .map_err(IssueError::Source)?;
-        let author = Actor::Tracker(source.source());
-        let existing = self.every_issue(&owner, &project).await?;
-        let linked = |outside: &ExternalIssue| {
-            existing
-                .iter()
-                .find(|issue| issue.external.contains(outside))
-                .cloned()
-        };
-        let mut report = SyncReport {
-            complete: open.complete,
-            ..SyncReport::default()
-        };
-        for outside in open.issues.iter().filter(|o| source.holds(&o.issue)) {
-            let title = outside_title(outside);
-            match linked(&outside.issue) {
-                None => {
-                    let create = CreateIssue {
-                        project: project.clone(),
-                        title,
-                        description: outside_body(outside),
-                        priority: Priority::None,
-                        labels: Labels::default(),
-                        parent: None,
-                        external: vec![outside.issue.clone()],
-                        lead: None,
-                    };
-                    self.open(owner.clone(), author.clone(), create, None, Opening::Mirror)
-                        .await?;
-                    report.created += 1;
-                }
-                Some(issue) => {
-                    let mut version = issue.version;
-                    if issue.status.is_closed() {
-                        match self
-                            .tracked(
-                                &owner,
-                                &author,
-                                &issue,
-                                version,
-                                PersonChange::Move(PersonMove::Reopen),
-                            )
-                            .await?
-                        {
-                            Some(next) => {
-                                version = next.version;
-                                report.reopened += 1;
-                            }
-                            None => {
-                                report.skipped += 1;
-                                continue;
-                            }
-                        }
-                    }
-                    if issue.title != title {
-                        let edit = PersonChange::Edit(IssueEdit {
-                            title: Some(title),
-                            ..IssueEdit::default()
-                        });
-                        match self.tracked(&owner, &author, &issue, version, edit).await? {
-                            Some(_) => report.updated += 1,
-                            None => report.skipped += 1,
-                        }
-                    }
-                }
-            }
-        }
-        // An issue missing from a cut-short read may still be open there.
-        if open.complete {
-            for issue in &existing {
-                let closed_there = !issue.status.is_closed()
-                    && issue.external.iter().any(|link| source.holds(link))
-                    && !issue
-                        .external
-                        .iter()
-                        .any(|link| open.issues.iter().any(|o| &o.issue == link));
-                if closed_there {
-                    let close = PersonChange::Move(PersonMove::Close);
-                    match self
-                        .tracked(&owner, &author, issue, issue.version, close)
-                        .await?
-                    {
-                        Some(_) => report.closed += 1,
-                        None => report.skipped += 1,
-                    }
-                }
-            }
-        }
-        report.synced_at = self.clock.now_millis();
-        self.store
-            .mark_synced(owner, project, source, report.synced_at)
-            .await?;
-        Ok(report)
-    }
-
-    /// Every issue in `project`, closed ones too, read a page at a time.
-    async fn every_issue(
-        &self,
-        owner: &Owner,
-        project: &ProjectId,
-    ) -> Result<Vec<Issue>, IssueError> {
-        let mut every = Vec::new();
-        let mut above = 0;
-        loop {
-            let page = self
-                .store
-                .by_number(
-                    owner.clone(),
-                    project.clone(),
-                    above,
-                    Some(i64::MIN),
-                    MAX_LIST,
-                )
-                .await?;
-            above = page.issues.last().map_or(above, |issue| issue.number.get());
-            every.extend(page.issues);
-            if page.complete {
-                return Ok(every);
-            }
-        }
-    }
-
-    /// A change the tracker made, from `base`. `None` when another write
-    /// got there first; the next read of the tracker tries again.
-    async fn tracked(
-        &self,
-        owner: &Owner,
-        author: &Actor,
-        issue: &Issue,
-        base: u64,
-        change: PersonChange,
-    ) -> Result<Option<Issue>, IssueError> {
-        match self
-            .person_change(
-                owner.clone(),
-                author.clone(),
-                IssueRef::Id(issue.id.clone()),
-                base,
-                change,
-            )
-            .await
-        {
-            Ok(issue) => Ok(Some(issue)),
-            Err(IssueError::Stale | IssueError::Refused(_)) => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-
     /// Who has worked on an issue, ended assignments too.
     pub async fn assignments(
         &self,
@@ -1034,32 +834,4 @@ fn entry_text(entry: &Entry, field: Option<TextField>) -> Option<String> {
         }
         _ => None,
     }
-}
-
-/// The tracker's title as an issue title: one line, within bounds.
-fn outside_title(outside: &OutsideIssue) -> Title {
-    let line: String = outside
-        .title
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    Title::new(&cut(&line, Title::MAX_BYTES))
-        .unwrap_or_else(|_| Title::new("Untitled").expect("a fixed title is valid"))
-}
-
-/// The tracker's text as a description, cut to fit.
-fn outside_body(outside: &OutsideIssue) -> Description {
-    Description::new(&cut(&outside.body, Description::MAX_BYTES)).unwrap_or_default()
-}
-
-fn cut(value: &str, max: usize) -> String {
-    let value = value.trim();
-    if value.len() <= max {
-        return value.to_owned();
-    }
-    let mut end = max;
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    value[..end].to_owned()
 }
