@@ -21,8 +21,6 @@ use nessa_issues::domain::{
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use serde::de::DeserializeOwned;
 
 /// Why a request was not carried out, before it is told as a code.
@@ -326,53 +324,17 @@ impl Call<'_> {
             .comment(
                 self.owner.clone(),
                 self.author.clone(),
-                issue.clone(),
-                body.clone(),
+                issue,
+                body,
                 params.intent.map(intent).unwrap_or_default(),
             )
             .await?;
-        self.tell_lead(issue, &body).await;
+        // The comment's transaction owed it to the open lead; the relay in
+        // the server's composition carries it there
+        // (`docs/state/services/gateway/issue-agent-delivery.md`).
         json(&wire::IssueCommentResult {
             entry: wire_entry(&entry),
         })
-    }
-
-    /// Hand the person's comment to the issue's lead thread with its next
-    /// turn, as a note: it starts no turn of its own. The timeline already
-    /// holds the comment, so a note that cannot be left is only logged.
-    async fn tell_lead(&self, issue: IssueRef, body: &CommentBody) {
-        let Some(conversations) = self.state.conversation.service.as_ref() else {
-            return;
-        };
-        let Ok(read) = self.service.read(self.owner.clone(), issue, None).await else {
-            return;
-        };
-        let Some(lead) = read.issue.lead.as_ref() else {
-            return;
-        };
-        let Ok(conversation) = super::conversation::conversation_id(lead.thread.as_str()) else {
-            return;
-        };
-        let text = format!(
-            "Your person commented on issue #{} \"{}\" ({}):\n\n{}",
-            read.issue.number.get(),
-            read.issue.title.as_str(),
-            read.issue.id.as_str(),
-            body.as_str()
-        );
-        let caller = super::conversation::caller(self.session, self.frame.id.clone());
-        if let Err(error) = conversations
-            .leave_note(
-                conversation,
-                caller,
-                Initiator::Owner,
-                text,
-                NoteDelivery::NextTurn,
-            )
-            .await
-        {
-            tracing::warn!(?error, "an issue comment did not reach its lead thread");
-        }
     }
 
     async fn link_external(&self) -> Answer {

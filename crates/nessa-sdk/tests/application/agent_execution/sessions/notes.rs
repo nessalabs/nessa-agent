@@ -20,6 +20,7 @@ fn request(request: &str, text: &str) -> NoteRequest {
         delivery: NoteDelivery::RecordOnly,
         actor: actor(request),
         author: Initiator::Owner,
+        mark: None,
     }
 }
 fn record(id: &str, request: &str, accepted_at_ms: u64) -> NoteRecord {
@@ -28,6 +29,7 @@ fn record(id: &str, request: &str, accepted_at_ms: u64) -> NoteRecord {
         delivery,
         actor,
         author,
+        ..
     } = self::request(request, "a note");
     NoteRecord {
         id: NoteId::new(id).unwrap(),
@@ -38,6 +40,7 @@ fn record(id: &str, request: &str, accepted_at_ms: u64) -> NoteRecord {
         accepted_at_ms,
         after_execution: None,
         retired: None,
+        mark: None,
     }
 }
 /// Admit `request` into `snapshot` at `now` and keep it, as the manager does.

@@ -282,36 +282,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             json!({
                 "name": ASK_OWNER_TOOL,
                 "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, and for each choice how hard it is to undo, how much work it is, and up to {MAX_ASK_DETAILS} pros and cons. Every part is one line, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress."),
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "question": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_QUESTION_BYTES},
-                        "choices": {
-                            "type": "array",
-                            "minItems": MIN_ASK_CHOICES,
-                            "maxItems": MAX_ASK_CHOICES,
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "label": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LABEL_BYTES},
-                                    "consequence": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "What happens if the person picks it, in one line."},
-                                    "undo": {"type": "string", "enum": ["easy", "costly", "no"], "description": "How hard it is to take back."},
-                                    "effort": {"type": "string", "enum": ["small", "medium", "large"], "description": "How much work it is."},
-                                    "pros": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each for it."},
-                                    "cons": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each against it."},
-                                },
-                                "required": ["label", "consequence"],
-                                "additionalProperties": false,
-                            },
-                        },
-                        "recommended": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "Index into choices of the one you recommend."},
-                        "reason": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "Why you recommend it, in one line."},
-                        "summary": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One line under the question: what it is about, readable without the chat above."},
-                        "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
-                    },
-                    "required": ["question", "choices", "recommended", "reason"],
-                    "additionalProperties": false,
-                },
+                "inputSchema": owner_ask_input_schema(),
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
             json!({
@@ -693,6 +664,51 @@ where
         .map(Some)
         .map_err(serde::de::Error::custom)
 }
+/// `ask_owner`'s input schema, which a host tool that asks the same
+/// Decision for its own record (`ask_on_issue`, nessa-agent#1540) extends.
+pub fn owner_ask_input_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "question": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_QUESTION_BYTES},
+            "choices": {
+                "type": "array",
+                "minItems": MIN_ASK_CHOICES,
+                "maxItems": MAX_ASK_CHOICES,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "label": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LABEL_BYTES},
+                        "consequence": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "What happens if the person picks it, in one line."},
+                        "undo": {"type": "string", "enum": ["easy", "costly", "no"], "description": "How hard it is to take back."},
+                        "effort": {"type": "string", "enum": ["small", "medium", "large"], "description": "How much work it is."},
+                        "pros": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each for it."},
+                        "cons": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each against it."},
+                    },
+                    "required": ["label", "consequence"],
+                    "additionalProperties": false,
+                },
+            },
+            "recommended": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "Index into choices of the one you recommend."},
+            "reason": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "Why you recommend it, in one line."},
+            "summary": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One line under the question: what it is about, readable without the chat above."},
+            "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
+        },
+        "required": ["question", "choices", "recommended", "reason"],
+        "additionalProperties": false,
+    })
+}
+
+/// `ask_owner`'s input read as the Decision it keeps, under a key new to
+/// it, and refused with the code `ask_owner` refuses it with. The time is
+/// the service's to stamp when it keeps it.
+///
+/// # Errors
+/// `invalid_request` for input off the schema; an ask refusal's code.
+pub fn owner_ask(arguments: Value) -> Result<OwnerAsk, String> {
+    parse::<Ask>(arguments)?.kept()
+}
+
 /// Published input schemas are objects; serde would also decode a struct from an array.
 fn parse<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T, String> {
     if !arguments.is_object() {

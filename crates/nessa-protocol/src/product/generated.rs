@@ -3565,12 +3565,15 @@ pub enum ConversationMessageRetiredReason {
     Expired,
     #[serde(rename = "permission_lost")]
     PermissionLost,
+    #[serde(rename = "withdrawn")]
+    Withdrawn,
 }
 impl ConversationMessageRetiredReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Expired => "expired",
             Self::PermissionLost => "permission_lost",
+            Self::Withdrawn => "withdrawn",
         }
     }
 }

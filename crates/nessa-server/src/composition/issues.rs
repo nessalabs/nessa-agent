@@ -8,17 +8,25 @@
 //! A project may take its issues from a GitHub repository. Its issues are
 //! read through the gateway's GitHub sign-in, which only ever reads
 //! ([`GithubIssueSource`]).
-use nessa_issues::application::IssuesService;
+use nessa_issues::application::{IssuesService, NoteOutbox};
 use nessa_issues::infrastructure::{
     cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
 };
 use std::{path::Path, sync::Arc};
 
+/// The issues service, and the outbox its comments' notes wait in, over
+/// one store.
+#[derive(Clone)]
+pub(super) struct ComposedIssues {
+    pub(super) service: Arc<IssuesService>,
+    pub(super) outbox: Arc<dyn NoteOutbox>,
+}
+
 /// The issues service over `namespace`'s store, or `None` when it cannot open.
 pub(super) fn compose(
     namespace: &Path,
     external: Option<Arc<dyn nessa_issues::application::ExternalIssues>>,
-) -> Option<Arc<IssuesService>> {
+) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
     let opened = nessa_local_storage::create_directory(&root)
@@ -38,11 +46,15 @@ pub(super) fn compose(
             return None;
         }
     };
-    let service = IssuesService::new(Arc::new(store), Arc::new(policy), Arc::new(SystemWallClock));
-    Some(Arc::new(match external {
-        Some(external) => service.with_external(external),
-        None => service,
-    }))
+    let store = Arc::new(store);
+    let service = IssuesService::new(store.clone(), Arc::new(policy), Arc::new(SystemWallClock));
+    Some(ComposedIssues {
+        service: Arc::new(match external {
+            Some(external) => service.with_external(external),
+            None => service,
+        }),
+        outbox: store,
+    })
 }
 
 #[cfg(unix)]

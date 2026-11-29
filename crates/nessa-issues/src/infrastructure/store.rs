@@ -40,7 +40,7 @@ impl LocalIssueStore {
         })
     }
 
-    fn run<T: Send + 'static>(
+    pub(super) fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, StoreError> + Send + 'static,
     ) -> IssueFuture<'_, T> {
@@ -56,12 +56,12 @@ impl LocalIssueStore {
     }
 }
 
-fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
+pub(super) fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
     tracing::warn!(%error, "the issue store did not answer");
     StoreError::Unavailable
 }
 
-fn unreadable(what: &str) -> StoreError {
+pub(super) fn unreadable(what: &str) -> StoreError {
     tracing::warn!(what, "a stored issue does not read back");
     StoreError::Unavailable
 }

@@ -7,8 +7,8 @@ use super::{
     steering_position::SteeringPosition,
     ArtifactRecord, CurrentLease, CurrentLeaseState, HandoffId, HandoffIntent, HandoffRecord,
     InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent, LeaseRecord,
-    MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
-    ProviderContext, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
+    HostMark, MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
+    NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, ProviderContext, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
     SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     StorageFuture, SubmissionAcknowledgement,
 };
@@ -195,6 +195,20 @@ impl fmt::Display for NoteRecordError {
     }
 }
 impl std::error::Error for NoteRecordError {}
+
+/// Where a marked note stands once the host asked for it back
+/// ([`SessionManager::withdraw_note`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoteWithdrawal {
+    /// It was pending, and is now retired `Withdrawn`: no turn will take it.
+    Withdrawn,
+    /// A turn took it first.
+    Taken(ExecutionId),
+    /// It was retired before: expired, or withdrawn by an earlier ask.
+    Retired(NoteRetirementReason),
+    /// The conversation holds no note under the mark.
+    Missing,
+}
 
 /// What a turn's admission is told about the conversation's pending notes:
 /// the host's verdict on each author it could check, and whether the turn
@@ -1764,6 +1778,56 @@ impl SessionManager {
             .await
             .map_err(NoteRecordError::Storage)?;
         Ok(record)
+    }
+    /// Ask back the note the host left under `mark`, under the lock a turn's
+    /// admission takes its notes under, so a take and a withdraw never both
+    /// happen: one of them is first.
+    ///
+    /// A pending note is retired [`NoteRetirementReason::Withdrawn`], unless
+    /// its lifetime is already over: then it is retired `Expired`, as the next
+    /// turn's admission would have, so an expired note is never answered as
+    /// withdrawn and sent somewhere else. A note a turn took, or one already
+    /// retired, is answered as it stands; no note under the mark is
+    /// [`NoteWithdrawal::Missing`].
+    ///
+    /// # Errors
+    /// [`NoteRecordError::NotLoaded`] before the conversation is loaded;
+    /// [`NoteRecordError::Storage`] when the retirement is retained but not
+    /// saved, which the same call again saves.
+    pub async fn withdraw_note(&self, mark: &HostMark) -> Result<NoteWithdrawal, NoteRecordError> {
+        let mut evidence = self.evidence.lock().await;
+        let now = self.message_commit_clock.unix_milliseconds();
+        let snapshot = evidence.observed().ok_or(NoteRecordError::NotLoaded)?;
+        let Some(note) = snapshot.note_marked(mark) else {
+            return Ok(NoteWithdrawal::Missing);
+        };
+        let outcome = match snapshot.note_state(note) {
+            NoteState::Assigned(execution) => NoteWithdrawal::Taken(execution),
+            NoteState::Retired(retirement) => NoteWithdrawal::Retired(retirement.reason),
+            NoteState::Recorded => NoteWithdrawal::Missing,
+            NoteState::Pending => {
+                let reason = if note.overdue(now) {
+                    NoteRetirementReason::Expired
+                } else {
+                    NoteRetirementReason::Withdrawn
+                };
+                let record = NoteRetiredRecord {
+                    id: note.id.clone(),
+                    retirement: NoteRetirement { reason, at_ms: now },
+                };
+                evidence
+                    .record(vec![SessionChange::NoteRetired(record)])
+                    .map_err(NoteRecordError::Storage)?;
+                match reason {
+                    NoteRetirementReason::Withdrawn => NoteWithdrawal::Withdrawn,
+                    reason => NoteWithdrawal::Retired(reason),
+                }
+            }
+        };
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(NoteRecordError::Storage)?;
+        Ok(outcome)
     }
     /// Write the lease records, and any other evidence, that an earlier
     /// [`Self::record_lease`] retained but could not save

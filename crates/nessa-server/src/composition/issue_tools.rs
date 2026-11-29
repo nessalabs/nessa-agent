@@ -2,8 +2,13 @@
 //! post to them, move their status as the lead, and split off sub-issues.
 //! The thread is the relay's session, never an argument, and each call is
 //! admitted against the thread's live turn before the issues service, whose
-//! Cedar policies and version check decide the write.
-use crate::conversation::application::{AgentToolRequest, ConversationService};
+//! Cedar policies and version check decide the write. A question is a
+//! Decision in the thread's own conversation, kept first, then pointed at
+//! from the issue (`ask_on_issue`).
+//!
+//! The statechart is `docs/state/services/gateway/issue-agent-writes.md`.
+use crate::conversation::application::{AgentToolRequest, ConversationService, ASK_OWNER_TOOL};
+use crate::mcp_servers::conversation_tools::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use crate::product::{issue_entry_wire, issue_error_code};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
@@ -12,6 +17,7 @@ use nessa_issues::domain::{
     Priority, Role, ThreadId, Title,
 };
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::OwnerAsk;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -38,7 +44,6 @@ const READ_ENTRY_BUDGET_BYTES: usize = 20 * 1024;
 /// each description it shows.
 const LIST_ISSUES: usize = 20;
 const LIST_DESCRIPTION_BYTES: usize = 280;
-const MAX_DECISION_ID_BYTES: usize = 128;
 
 pub(super) struct IssueTools {
     conversations: OnceLock<ConversationService>,
@@ -73,7 +78,10 @@ enum Request {
         issue: IssueId,
         body: CommentBody,
         intent: Intent,
-        decision: Option<String>,
+    },
+    Ask {
+        issue: IssueId,
+        ask: Box<OwnerAsk>,
     },
     Move {
         issue: IssueId,
@@ -97,6 +105,7 @@ impl Request {
             Self::Read { issue }
             | Self::Text { issue, .. }
             | Self::Post { issue, .. }
+            | Self::Ask { issue, .. }
             | Self::Move { issue, .. }
             | Self::Split { issue, .. } => Some(issue),
         }
@@ -126,7 +135,6 @@ struct PostArguments {
     issue_id: String,
     body: String,
     intent: Option<String>,
-    decision_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -163,19 +171,6 @@ fn issue_id(value: &str) -> Result<IssueId, &'static str> {
     IssueId::new(value).map_err(|_| INVALID)
 }
 
-fn decision_id(value: String) -> Result<String, &'static str> {
-    let fits = !value.is_empty()
-        && value.len() <= MAX_DECISION_ID_BYTES
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'));
-    if fits {
-        Ok(value)
-    } else {
-        Err(INVALID)
-    }
-}
-
 fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
     Ok(match tool {
         "my_issues" => {
@@ -207,16 +202,27 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
                 None => Intent::Update,
                 Some(intent) => Intent::parse(intent).ok_or(INVALID)?,
             };
-            let decision = post.decision_id.map(decision_id).transpose()?;
-            // A decision is a question the thread asked; nothing else points at one.
-            if decision.is_some() && intent != Intent::Question {
+            // A question is asked with `ask_on_issue`, as a Decision.
+            if intent == Intent::Question {
                 return Err(INVALID);
             }
             Request::Post {
                 issue: issue_id(&post.issue_id)?,
                 body: CommentBody::new(&post.body).map_err(|_| INVALID)?,
                 intent,
-                decision,
+            }
+        }
+        "ask_on_issue" => {
+            let Value::Object(mut fields) = value else {
+                return Err(INVALID);
+            };
+            let issue = match fields.remove("issueId") {
+                Some(Value::String(issue)) => issue_id(&issue)?,
+                _ => return Err(INVALID),
+            };
+            Request::Ask {
+                issue,
+                ask: Box::new(owner_ask(Value::Object(fields)).map_err(ask_refusal)?),
             }
         }
         "move_issue" => {
@@ -251,13 +257,39 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
     })
 }
 
+/// `ask_owner`'s refusal code, as one of this server's codes.
+fn ask_refusal(code: String) -> &'static str {
+    ASK_CODES
+        .iter()
+        .find(|known| **known == code)
+        .copied()
+        .unwrap_or(INVALID)
+}
+
+/// The codes `ask_owner` refuses an ask with, which `ask_on_issue` answers
+/// as they are.
+const ASK_CODES: &[&str] = &[
+    "ask_question_too_long",
+    "ask_line_too_long",
+    "ask_choices",
+    "ask_recommended",
+    "ask_not_one_line",
+    "ask_details",
+    "ask_auto_pick",
+];
+
 fn code(error: &IssueError) -> &'static str {
     issue_error_code(error).as_str()
 }
 
+/// A refusal. Every answer is one copy only, the JSON as a text block,
+/// which the agent and the harnesses read.
 fn failed(code: &str) -> Value {
-    let value = json!({"error": code});
-    json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value,"isError":true})
+    refused(json!({"error": code}))
+}
+
+fn refused(value: Value) -> Value {
+    json!({"content":[{"type":"text","text":value.to_string()}],"isError":true})
 }
 
 fn answer(value: Value) -> Value {
@@ -265,7 +297,7 @@ fn answer(value: Value) -> Value {
     if text.len() > MAX_RESULT_BYTES {
         return failed("issue_answer_too_large");
     }
-    json!({"content":[{"type":"text","text":text}],"structuredContent":value,"isError":false})
+    json!({"content":[{"type":"text","text":text}],"isError":false})
 }
 
 /// `text` cut to at most `max` bytes on a character boundary, and whether
@@ -330,6 +362,53 @@ fn entry_preview(entry: &Entry) -> Value {
     value
 }
 
+/// Ask the person a question about an issue: refused before anything is
+/// kept when the thread is off the issue; then the Decision is kept in the
+/// thread's own conversation, the record the Decisions view lists; then the
+/// issue's entry points at it, while the thread still holds an assignment.
+/// A refused append leaves the Decision as an ordinary chat Decision, and
+/// the answer carries its id.
+async fn ask(
+    issues: &IssuesService,
+    conversations: &ConversationService,
+    source: &ConversationId,
+    thread: ThreadId,
+    issue: IssueId,
+    ask: OwnerAsk,
+) -> Value {
+    if let Err(error) = issues
+        .thread_read(thread.clone(), IssueRef::Id(issue.clone()), 0)
+        .await
+    {
+        return failed(code(&error));
+    }
+    let ask_id = ask.ask_id.clone();
+    let body = match CommentBody::new(&ask.question) {
+        Ok(body) => body,
+        Err(_) => return failed(INVALID),
+    };
+    if let Err(error) = conversations.ask_owner(source, ask).await {
+        return failed(crate::conversation::application::error_code(&error).as_str());
+    }
+    match issues
+        .thread_post(
+            thread,
+            IssueRef::Id(issue),
+            body,
+            Intent::Question,
+            Some(ask_id.clone()),
+        )
+        .await
+    {
+        Ok(entry) => answer(json!({
+            "askId": ask_id,
+            "entryId": entry.id.as_str(),
+            "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
+        })),
+        Err(error) => refused(json!({"error": code(&error), "askId": ask_id})),
+    }
+}
+
 async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Value {
     let result = match request {
         Request::Mine => issues.thread_issues(thread.clone()).await.map(|list| {
@@ -375,9 +454,8 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
             issue,
             body,
             intent,
-            decision,
         } => issues
-            .thread_post(thread, IssueRef::Id(issue), body, intent, decision)
+            .thread_post(thread, IssueRef::Id(issue), body, intent, None)
             .await
             .map(|entry| {
                 json!({
@@ -386,6 +464,8 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
                     "at": entry.at,
                 })
             }),
+        // Asked by `call`, which holds the conversation.
+        Request::Ask { .. } => return failed("issue_tools_unavailable"),
         Request::Move { issue, version, to } => issues
             .thread_move(thread.clone(), IssueRef::Id(issue), version, to)
             .await
@@ -422,11 +502,12 @@ description: Work the Nessa issues this thread is on - read them, post plans, up
 An issue is a piece of work your person tracks in Nessa. One thread leads it; others may help.\n\n\
 - Start with `my_issues`. It lists the open issues you are on, your role, and each issue's `version`.\n\
 - `read_issue` shows one issue and its newest timeline entries, including what your person wrote. Long texts are cut and show their full size; `read_text` returns the whole description, or one comment by its `entryId`.\n\
-- Post with `post_to_issue`: `intent` is `plan`, `update`, `question`, `review`, `done` or `note`. Post a plan before you start and an update when something real changed. Keep each post short.\n\
-- To ask your person something, ask it as a Decision first, then post it with intent `question` and its `decisionId`, so the issue shows it.\n\
+- Post with `post_to_issue`: `intent` is `plan`, `update`, `review`, `done` or `note`. Post a plan before you start and an update when something real changed. Keep each post short.\n\
+- To ask your person something about the issue, use `ask_on_issue`: the same input as `ask_owner` plus `issueId`. It asks them as a Decision and shows the question on the issue. Their answer arrives as their next message here, so end your turn after asking.\n\
 - Only the lead moves status, with `move_issue`: `review` when the work is ready to check, `working` to take it back, `done` when it is finished. Pass the `version` you last read; `issue_stale` means read it again first.\n\
 - As the lead you may split work off with `split_issue`, passing the parent's `version`. The sub-issue opens with nobody on it; your person decides who works it.\n\
-- A post's answer is its `entryId`. If an answer never came, read the issue before posting again: the post may already be there.\n\
+- A post's answer is its `entryId`. If an answer never came, `read_issue` first. Do not post again blindly: the post may already be there.\n\
+- Your person's comments on an issue you lead reach you as notes with your next turn. Each names its entry; `read_text` has a long one in full.\n\
 - `issue_not_found` means you are no longer on that issue: your person handed it off or closed it. Stop writing to it.\n";
 
 impl BuiltInServer for IssueTools {
@@ -500,12 +581,24 @@ impl BuiltInServer for IssueTools {
                 json!({
                     "issueId": issue,
                     "body": {"type":"string","minLength":1,"maxLength":CommentBody::MAX_BYTES,"description":"What to say, in Markdown."},
-                    "intent": {"type":"string","enum":["note","plan","update","question","review","done"],"description":"What the post is for; update when left out."},
-                    "decisionId": {"type":"string","maxLength":MAX_DECISION_ID_BYTES,"description":"For a question: the Decision you asked it as."},
+                    "intent": {"type":"string","enum":["note","plan","update","review","done"],"description":"What the post is for; update when left out."},
                 }),
                 &["issueId", "body"],
                 false,
             ),
+            {
+                let mut schema = owner_ask_input_schema();
+                schema["properties"]["issueId"] = issue.clone();
+                if let Some(required) = schema["required"].as_array_mut() {
+                    required.insert(0, json!("issueId"));
+                }
+                json!({
+                    "name": "ask_on_issue",
+                    "description": "Ask your person one decision about an issue this thread is on. The input is ask_owner's plus issueId: it is kept as a Decision in this conversation, which your person answers wherever they look, and the issue's timeline shows the question. Their answer arrives as their next message here, so end your turn after asking. Asking again in this conversation replaces the earlier Decision.",
+                    "inputSchema": schema,
+                    "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
+                })
+            },
             tool(
                 "move_issue",
                 "As the lead, move an issue's status: review, working or done.",
@@ -560,13 +653,20 @@ impl BuiltInServer for IssueTools {
                     return failed("issue_tools_unavailable");
                 };
                 let target = request.issue().map_or("mine", IssueId::as_str).to_owned();
+                // A question is admitted as `ask_owner` is, in any turn of
+                // the owner's: it keeps the same Decision.
+                let label = if matches!(request, Request::Ask { .. }) {
+                    ASK_OWNER_TOOL.to_owned()
+                } else {
+                    format!("{SERVER_NAME}.{tool}:{target}")
+                };
                 // The relay fixes the source session and call; arguments
                 // cannot name another thread.
                 if conversations
                     .admit_agent_tool(
-                        source,
+                        source.clone(),
                         call.clone(),
-                        format!("{SERVER_NAME}.{tool}:{target}"),
+                        label,
                         None,
                         AgentToolRequest {
                             logical: call,
@@ -578,6 +678,9 @@ impl BuiltInServer for IssueTools {
                     .is_err()
                 {
                     return failed("issue_source_refused");
+                }
+                if let Request::Ask { issue, ask: asked } = request {
+                    return ask(&issues, &conversations, &source, thread, issue, *asked).await;
                 }
                 run(&issues, thread, request).await
             }

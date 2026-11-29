@@ -692,7 +692,7 @@ pub(super) async fn product_state(
         tracing::warn!(reason, "terminals unavailable: pty runtime not built");
     }
     if let Some(issues) = issues {
-        product = product.with_issues(issues);
+        product = product.with_issues(issues.service);
     }
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
@@ -954,7 +954,7 @@ struct ConversationSettings {
     /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
-    issues: Option<Arc<nessa_issues::application::IssuesService>>,
+    issues: Option<super::issues::ComposedIssues>,
 }
 
 #[cfg(not(unix))]
@@ -1312,7 +1312,11 @@ async fn conversations(
     let background_tools = super::background_tools::BackgroundTools::new();
     let mut built_in: Vec<Arc<dyn BuiltInServer>> =
         vec![conversation_tools.clone(), background_tools.clone()];
-    let issue_tools = issues.map(super::issue_tools::IssueTools::new);
+    // A person's comment reaches the issue's lead thread through this relay.
+    let issue_notes = issues
+        .as_ref()
+        .map(|issues| super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone()));
+    let issue_tools = issues.map(|issues| super::issue_tools::IssueTools::new(issues.service));
     if let Some(tools) = &issue_tools {
         built_in.push(tools.clone());
     }
@@ -1816,6 +1820,9 @@ async fn conversations(
     );
     if let Some(tools) = issue_tools {
         tools.attach(service.clone());
+    }
+    if let Some(notes) = issue_notes {
+        notes.attach(service.clone());
     }
     if let Some(tools) = github_tools {
         tools.attach(service.clone());

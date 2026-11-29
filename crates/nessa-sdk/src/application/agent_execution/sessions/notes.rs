@@ -24,7 +24,8 @@
 //! pending ──turn admitted, author still allowed──▶ assigned(turn)
 //!    │
 //!    ├──lifetime over, at a turn's admission──▶ retired(expired)
-//!    └──host says the grant is gone──────────▶ retired(permission_lost)
+//!    ├──host says the grant is gone──────────▶ retired(permission_lost)
+//!    └──host withdraws a note it marked──────▶ retired(withdrawn)
 //! ```
 //!
 //! Each fact has one record: the note itself ([`SessionChange::Note`]), the
@@ -54,6 +55,9 @@ pub enum NoteValueError {
     Id,
     /// The text is blank or longer than [`NoteText::MAX_BYTES`].
     Text,
+    /// A host mark's kind or key is blank or past its bound
+    /// ([`HostMark::MAX_KIND_BYTES`], [`HostMark::MAX_KEY_BYTES`]).
+    Mark,
 }
 impl fmt::Display for NoteValueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -63,6 +67,12 @@ impl fmt::Display for NoteValueError {
                 f,
                 "a note must hold 1 to {} bytes of text that is not all blank",
                 NoteText::MAX_BYTES
+            ),
+            Self::Mark => write!(
+                f,
+                "a host mark needs a kind of 1 to {} bytes and a key of 1 to {} bytes",
+                HostMark::MAX_KIND_BYTES,
+                HostMark::MAX_KEY_BYTES
             ),
         }
     }
@@ -118,6 +128,52 @@ impl NoteText {
     }
 }
 
+/// The host's own name for a note it left (nessa-agent#1540): what kind of
+/// note it is and which one. Only the host sets it, through a method no
+/// wire request reaches, so a client can never make or forge a marked note.
+///
+/// The mark is the note's identity in its conversation: one note per mark,
+/// and leaving the same mark again answers the note already saved, whatever
+/// its text. A marked note is waited on by the host's note gate, not by its
+/// author's grant, and only a marked note can be retired
+/// [`NoteRetirementReason::Withdrawn`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HostMark {
+    kind: Box<str>,
+    key: Box<str>,
+}
+impl HostMark {
+    /// Longest kind, in bytes.
+    pub const MAX_KIND_BYTES: usize = 32;
+    /// Longest key, in bytes.
+    pub const MAX_KEY_BYTES: usize = 128;
+
+    /// A mark of `kind` naming `key`: each not blank and within its bound;
+    /// otherwise [`NoteValueError::Mark`].
+    pub fn new(kind: impl Into<String>, key: impl Into<String>) -> Result<Self, NoteValueError> {
+        let (kind, key) = (kind.into(), key.into());
+        if kind.trim().is_empty()
+            || kind.len() > Self::MAX_KIND_BYTES
+            || key.trim().is_empty()
+            || key.len() > Self::MAX_KEY_BYTES
+        {
+            return Err(NoteValueError::Mark);
+        }
+        Ok(Self {
+            kind: kind.into_boxed_str(),
+            key: key.into_boxed_str(),
+        })
+    }
+    /// What kind of note the host says it is.
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+    /// Which note of that kind.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
 /// What becomes of a note once it is saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoteDelivery {
@@ -150,6 +206,10 @@ pub enum NoteRetirementReason {
     /// Its author's grant was revoked, or lowered below Comment, before a
     /// turn took it.
     PermissionLost,
+    /// The host withdrew a note it marked ([`HostMark`]) before a turn took
+    /// it: the host's note gate refused it at a turn's admission, or the
+    /// host asked for it back.
+    Withdrawn,
 }
 
 /// A pending note's retirement: why, and when, on the conversation's wall
@@ -176,12 +236,15 @@ pub struct NoteRetiredRecord {
 /// these a turn takes, and the host decides nothing more.
 ///
 /// A note in neither list could not be checked now: it stays pending, and no
-/// turn takes it.
+/// turn takes it. For a marked note ([`HostMark`]) the host's note gate gives
+/// the verdict, and a revoked one is retired
+/// [`NoteRetirementReason::Withdrawn`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NoteCandidates {
     /// Notes whose author may still leave them.
     pub authorized: Vec<NoteId>,
-    /// Notes whose author's grant is gone, or below Comment: retired.
+    /// Notes whose author's grant is gone, or below Comment, or marked notes
+    /// the host's note gate refused: retired.
     pub revoked: Vec<NoteId>,
 }
 
@@ -200,6 +263,9 @@ pub struct NoteRequest {
     /// share grant at the revision the host checked. A later slice checks a
     /// queued note's grant again by this before delivering it.
     pub author: Initiator,
+    /// The host's mark, when the host itself leaves the note
+    /// ([`HostMark`]); `None` for every note a request leaves.
+    pub mark: Option<HostMark>,
 }
 
 /// One note the conversation accepted.
@@ -225,6 +291,8 @@ pub struct NoteRecord {
     /// [`SessionChange::NoteRetired`](super::SessionChange::NoteRetired);
     /// `None` when none was saved. A note is accepted without one.
     pub retired: Option<NoteRetirement>,
+    /// The host's mark, as [`NoteRequest::mark`].
+    pub mark: Option<HostMark>,
 }
 impl NoteRecord {
     /// Most notes one conversation keeps. Another is refused rather than an
@@ -263,7 +331,7 @@ impl NoteRecord {
     }
 
     /// Whether its lifetime is over at `now_ms`.
-    fn overdue(&self, now_ms: u64) -> bool {
+    pub(super) fn overdue(&self, now_ms: u64) -> bool {
         self.accepted_at_ms
             .saturating_add(Self::PENDING_LIFETIME_MS)
             <= now_ms
@@ -275,6 +343,7 @@ impl NoteRecord {
         match retirement.reason {
             NoteRetirementReason::Expired => self.overdue(retirement.at_ms),
             NoteRetirementReason::PermissionLost => matches!(self.author, Initiator::Grant(_)),
+            NoteRetirementReason::Withdrawn => self.mark.is_some(),
         }
     }
 
@@ -290,7 +359,8 @@ impl NoteRecord {
     /// still this note, and keeps the revision it was first accepted under,
     /// as a turn's retry does.
     fn is_same_request(&self, request: &NoteRequest) -> bool {
-        self.text == request.text
+        self.mark == request.mark
+            && self.text == request.text
             && self.delivery == request.delivery
             && self.actor == request.actor
             && same_authority(&self.author, &request.author)
@@ -346,6 +416,13 @@ pub(super) fn admit(
     request: NoteRequest,
     now_ms: u64,
 ) -> Result<NoteAdmission, NoteRefusal> {
+    // A marked note is named by its mark: the host leaving it again, after a
+    // crash or a lost answer, finds the note it left, whatever its text.
+    if let Some(mark) = request.mark.as_ref() {
+        if let Some(recorded) = snapshot.note_marked(mark) {
+            return Ok(NoteAdmission::Recorded(recorded.clone()));
+        }
+    }
     if let Some(recorded) = snapshot
         .notes
         .iter()
@@ -402,6 +479,7 @@ pub(super) fn admit(
             .last()
             .map(|record| record.request.execution_id.clone()),
         retired: None,
+        mark: request.mark,
     }))
 }
 
@@ -423,9 +501,11 @@ pub(super) fn select(
         }
         let reason = if note.overdue(now_ms) {
             Some(NoteRetirementReason::Expired)
-        } else if candidates.revoked.contains(&note.id)
-            && matches!(note.author, Initiator::Grant(_))
-        {
+        } else if !candidates.revoked.contains(&note.id) {
+            None
+        } else if note.mark.is_some() {
+            Some(NoteRetirementReason::Withdrawn)
+        } else if matches!(note.author, Initiator::Grant(_)) {
             Some(NoteRetirementReason::PermissionLost)
         } else {
             None
@@ -527,7 +607,9 @@ pub(super) fn admit_saved(
         ));
     }
     let repeated = snapshot.notes.iter().any(|note| {
-        note.id == record.id || note.answers(record.actor.principal_id(), record.actor.request_id())
+        note.id == record.id
+            || note.answers(record.actor.principal_id(), record.actor.request_id())
+            || (note.mark.is_some() && note.mark == record.mark)
     });
     if repeated {
         return Err(corrupt("two notes share an id or a request"));
@@ -543,6 +625,7 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
     }
     let mut ids = HashSet::new();
     let mut requests = HashSet::new();
+    let mut marks = HashSet::new();
     for note in &snapshot.notes {
         if note.accepted_at_ms > NoteRecord::MAX_ACCEPTED_AT_MS {
             return Err(corrupt(
@@ -566,6 +649,7 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
         }
         if !ids.insert(note.id.as_str())
             || !requests.insert((note.actor.principal_id(), note.actor.request_id()))
+            || note.mark.as_ref().is_some_and(|mark| !marks.insert(mark))
         {
             return Err(corrupt("two notes share an id or a request"));
         }

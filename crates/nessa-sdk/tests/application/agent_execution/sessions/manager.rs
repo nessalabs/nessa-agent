@@ -2086,6 +2086,7 @@ mod note_records {
             delivery: NoteDelivery::RecordOnly,
             actor: ActionContext::new("person", "phone", request).unwrap(),
             author: Initiator::Grant(GrantInitiator::new("receiver", 3).unwrap()),
+            mark: None,
         }
     }
     /// A loaded conversation whose wall clock reads `at_ms`.

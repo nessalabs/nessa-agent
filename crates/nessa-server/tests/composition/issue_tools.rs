@@ -20,27 +20,42 @@ fn each_tool_reads_only_its_own_arguments() {
         request("post_to_issue", json!({"issueId": ISSUE, "body": "On it"})),
         Ok(Request::Post {
             intent: Intent::Update,
-            decision: None,
             ..
         })
     ));
-    assert!(matches!(
+    let asked = request(
+        "ask_on_issue",
+        json!({
+            "issueId": ISSUE,
+            "question": "Which browser first?",
+            "choices": [
+                {"label": "Safari", "consequence": "Fix the export there first."},
+                {"label": "Firefox", "consequence": "Fix the upload there first."},
+            ],
+            "recommended": 0,
+            "reason": "Most reports are from Safari.",
+        }),
+    );
+    let Ok(Request::Ask { issue, ask }) = asked else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(issue.as_str(), ISSUE);
+    assert_eq!(ask.question, "Which browser first?");
+    // ask_owner's own rules refuse an ask, with its codes.
+    assert_eq!(
         request(
-            "post_to_issue",
-            json!({"issueId": ISSUE, "body": "Which first?", "intent": "question", "decisionId": "dec_1"})
+            "ask_on_issue",
+            json!({"issueId": ISSUE, "question": "Which?", "choices": [], "recommended": 0, "reason": "x"}),
         ),
-        Ok(Request::Post {
-            intent: Intent::Question,
-            decision: Some(_),
-            ..
-        })
-    ));
+        Err("ask_choices")
+    );
+    assert!(request("ask_on_issue", json!({"question": "Which?"})).is_err());
     for refused in [
         json!({"issueId": ISSUE, "body": " "}),
         json!({"issueId": ISSUE, "body": "x", "intent": "shout"}),
-        // Only a question points at a decision.
+        // A question is asked with ask_on_issue, as a Decision.
+        json!({"issueId": ISSUE, "body": "x", "intent": "question"}),
         json!({"issueId": ISSUE, "body": "x", "decisionId": "dec_1"}),
-        json!({"issueId": ISSUE, "body": "x", "intent": "question", "decisionId": "a b"}),
         json!({"issueId": ISSUE, "body": "x", "threadId": "other"}),
     ] {
         assert!(
@@ -127,8 +142,9 @@ fn thread(name: &str) -> ThreadId {
     ThreadId::new(name).unwrap()
 }
 
-fn structured(value: &Value) -> &Value {
-    &value["structuredContent"]
+/// The answer's one copy: the JSON in its text block.
+fn structured(value: &Value) -> Value {
+    serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap()
 }
 
 #[tokio::test]
@@ -179,7 +195,6 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
             issue: id.clone(),
             body: CommentBody::new("Plan: pin the host").unwrap(),
             intent: Intent::Plan,
-            decision: None,
         },
     )
     .await;
@@ -202,8 +217,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
                 issue: id.clone(),
                 body: CommentBody::new(&largest).unwrap(),
                 intent: Intent::Update,
-                decision: None,
-            },
+                },
         )
         .await;
         assert_eq!(posted["isError"], false, "{posted}");
@@ -215,7 +229,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         Request::Read { issue: id.clone() },
     )
     .await;
-    assert_eq!(read["isError"], false, "{}", read["structuredContent"]);
+    assert_eq!(read["isError"], false, "{}", read["content"][0]["text"]);
     let shown = structured(&read);
     assert_eq!(shown["olderEntries"], true);
     assert_eq!(shown["issue"]["descriptionBytes"], Description::MAX_BYTES);
@@ -344,7 +358,6 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
             issue: id,
             body: CommentBody::new("one more thing").unwrap(),
             intent: Intent::Update,
-            decision: None,
         },
     )
     .await;
@@ -366,6 +379,7 @@ fn the_tools_list_names_each_tool_once_with_a_closed_schema() {
             "read_issue",
             "read_text",
             "post_to_issue",
+            "ask_on_issue",
             "move_issue",
             "split_issue"
         ]

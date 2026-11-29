@@ -9,7 +9,7 @@
 //! without notes writes none.
 use super::{initiation::Initiator, permissions::Actor, tools::corrupt};
 use crate::application::agent_execution::sessions::{
-    NoteDelivery, NoteId, NoteRecord, NoteRetiredRecord, NoteRetirement, NoteRetirementReason,
+    HostMark, NoteDelivery, NoteId, NoteRecord, NoteRetiredRecord, NoteRetirement, NoteRetirementReason,
     NoteText, StorageError,
 };
 use crate::domain::agent_execution::executions::ExecutionId;
@@ -28,6 +28,14 @@ pub(super) struct WireNote {
     after_execution: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retired: Option<WireRetirement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mark: Option<WireMark>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireMark {
+    kind: String,
+    key: String,
 }
 #[derive(Serialize, Deserialize)]
 enum Delivery {
@@ -44,6 +52,7 @@ pub(super) struct WireRetirement {
 enum Reason {
     Expired,
     PermissionLost,
+    Withdrawn,
 }
 impl From<&NoteRetirement> for WireRetirement {
     fn from(value: &NoteRetirement) -> Self {
@@ -51,6 +60,7 @@ impl From<&NoteRetirement> for WireRetirement {
             reason: match value.reason {
                 NoteRetirementReason::Expired => Reason::Expired,
                 NoteRetirementReason::PermissionLost => Reason::PermissionLost,
+                NoteRetirementReason::Withdrawn => Reason::Withdrawn,
             },
             at_ms: value.at_ms,
         }
@@ -62,6 +72,7 @@ impl WireRetirement {
             reason: match self.reason {
                 Reason::Expired => NoteRetirementReason::Expired,
                 Reason::PermissionLost => NoteRetirementReason::PermissionLost,
+                Reason::Withdrawn => NoteRetirementReason::Withdrawn,
             },
             at_ms: self.at_ms,
         }
@@ -104,6 +115,10 @@ impl From<&NoteRecord> for WireNote {
             accepted_at_ms: value.accepted_at_ms,
             after_execution: value.after_execution.as_ref().map(|id| id.as_str().into()),
             retired: value.retired.as_ref().map(Into::into),
+            mark: value.mark.as_ref().map(|mark| WireMark {
+                kind: mark.kind().into(),
+                key: mark.key().into(),
+            }),
         }
     }
 }
@@ -125,6 +140,11 @@ impl WireNote {
                 .transpose()
                 .map_err(corrupt)?,
             retired: self.retired.map(WireRetirement::decode),
+            mark: self
+                .mark
+                .map(|mark| HostMark::new(mark.kind, mark.key))
+                .transpose()
+                .map_err(corrupt)?,
         })
     }
 }
@@ -155,6 +175,7 @@ mod tests {
             accepted_at_ms: 1_700_000_000_000,
             after_execution: None,
             retired: None,
+            mark: None,
         }
     }
     fn grant() -> DomainInitiator {

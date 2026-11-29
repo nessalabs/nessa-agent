@@ -303,7 +303,7 @@ pub use service::{
     EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 pub use service::{
-    AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
+    AgentBrief, AgentPlace, AwaitedTurn, HostNoteError, HostNoteGate, HostNoteVerdicts, ChannelError, ChannelFolders, ChannelListing,
     ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
     ConversationLimits, ConversationService, DefaultChannel, DeletionsLeft, FailureBackoff,
