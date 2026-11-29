@@ -1,5 +1,5 @@
 //! macOS host: accessory app, native frost, WKWebView pin, AppKit live resize,
-//! the desktop window's traffic lights, and the first-launch bundle copy.
+//! the desktop window's traffic lights.
 
 mod install;
 mod live_resize;

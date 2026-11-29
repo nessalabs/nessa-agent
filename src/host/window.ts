@@ -117,6 +117,12 @@ export async function copyNessaToApplications(): Promise<AppInstallOutcome> {
   return invoke<AppInstallOutcome>("copy_nessa_to_applications")
 }
 
+export async function observeNessaInstall(): Promise<AppInstallOutcome | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<AppInstallOutcome | null>("observe_nessa_install")
+}
+
 /** Starts Nessa again from the beginning: the only retry a refused launch has. */
 export async function restartNessa(): Promise<void> {
   if (!inTauri) return

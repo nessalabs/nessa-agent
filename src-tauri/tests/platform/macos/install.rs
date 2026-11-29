@@ -8,6 +8,22 @@ use tempfile::{tempdir, TempDir};
 
 use super::*;
 
+#[test]
+fn fallback_diagnostic_preserves_both_steps_without_io_details() {
+    let report = InstallCopyReport {
+        copy: CopyOutcome::Failed(CopyStep::Publish.io(io::Error::other("/private/sample/source"))),
+        cleanup: CleanupOutcome::NotConfirmed(
+            CopyStep::Cleanup.io(io::Error::other("/private/sample/cleanup")),
+        ),
+    };
+    let diagnostic = to_value(report.into_diagnostic()).unwrap();
+    assert_eq!(diagnostic["copy"]["state"], "failed");
+    assert_eq!(diagnostic["copy"]["cause"]["step"], "publish");
+    assert_eq!(diagnostic["cleanup"]["state"], "not-confirmed");
+    assert_eq!(diagnostic["cleanup"]["cause"]["step"], "cleanup");
+    assert!(!diagnostic.to_string().contains("/private/sample/"));
+}
+
 struct Fixture {
     _root: TempDir,
     executable: PathBuf,

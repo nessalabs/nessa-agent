@@ -85,11 +85,21 @@ function fakeHost({ host, installRequired }) {
     invoke(command) {
       if (installRequired && command === "host_startup")
         return Promise.resolve({ state: "install-required" })
+      if (installRequired && command === "observe_nessa_install") {
+        const status = sessionStorage.getItem("nessa-install-attempt")
+        if (status !== "copying") return Promise.resolve(status)
+        return new Promise((resolve) => {
+          window.finishCopy = (outcome) => {
+            sessionStorage.setItem("nessa-install-attempt", outcome)
+            resolve(outcome)
+          }
+          window.rejoined = true
+        })
+      }
       if (installRequired && command === "copy_nessa_to_applications") {
         window.copies = (window.copies ?? 0) + 1
-        return new Promise((resolve) => {
-          window.finishCopy = resolve
-        })
+        sessionStorage.setItem("nessa-install-attempt", "copying")
+        return new Promise(() => {})
       }
       if (installRequired && command === "quit_nessa") {
         window.quits = (window.quits ?? 0) + 1
@@ -378,6 +388,13 @@ await main(
                 !(await cancel.isDisabled())
               )
                 failures.push("the install action was not disabled during copy")
+              await page.reload()
+              await page.waitForFunction(() => window.rejoined, null, { timeout: 8000 })
+              await cancel.waitFor({ timeout: 5000 })
+              if (!(await cancel.isDisabled()) || !(await move.isDisabled()))
+                failures.push("the reloading renderer did not wait for the existing copy")
+              if (await page.evaluate(() => !!window.copies))
+                failures.push("the reloading renderer requested a second copy")
               await page.evaluate(() => window.finishCopy("installed"))
               await page
                 .getByRole("heading", { name: "Nessa is in Applications.", exact: false })

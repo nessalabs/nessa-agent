@@ -24,6 +24,7 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
         onTryAgain: tryAgain,
         onQuit: quit,
         onMoveToApplications: () => Promise.resolve<AppInstallOutcome>("failed"),
+        observeInstall: async () => null,
       }),
     ),
   )
@@ -66,6 +67,7 @@ it("shows only the install instruction, Cancel and Move to Applications", async 
         onTryAgain: tryAgain,
         onQuit: quit,
         onMoveToApplications: () => Promise.resolve<AppInstallOutcome>("failed"),
+        observeInstall: async () => null,
       }),
     ),
   )
@@ -97,6 +99,7 @@ it("keeps one copy in flight and does not imply a launch after installation", as
         onTryAgain: vi.fn(),
         onQuit: quit,
         onMoveToApplications: move,
+        observeInstall: async () => null,
       }),
     ),
   )
@@ -118,6 +121,38 @@ it("keeps one copy in flight and does not imply a launch after installation", as
   await React.act(async () => root.unmount())
 })
 
+it("rejoins a copy after losing the original renderer without requesting another copy", async () => {
+  const container = document.createElement("div")
+  const move = vi.fn(() => new Promise<AppInstallOutcome>(() => {}))
+  let settle!: (outcome: AppInstallOutcome) => void
+  const pending = new Promise<AppInstallOutcome>((resolve) => {
+    settle = resolve
+  })
+  const observeInstall = vi.fn().mockResolvedValueOnce(null).mockReturnValue(pending)
+  const render = () =>
+    React.createElement(StartupRefused, {
+      startup: { state: "install-required" },
+      onTryAgain: vi.fn(),
+      onQuit: vi.fn(),
+      onMoveToApplications: move,
+      observeInstall,
+    })
+  const first = createRoot(container)
+  await React.act(async () => first.render(render()))
+  await React.act(async () => container.querySelectorAll("button")[1]?.click())
+  await React.act(async () => first.unmount())
+  const restored = createRoot(container)
+  await React.act(async () => restored.render(render()))
+  expect(
+    [...container.querySelectorAll("button")].every((button) => button.disabled),
+  ).toBe(true)
+  await React.act(async () => settle("installed"))
+  expect(container.querySelector("button")?.textContent).toBe("Done")
+  expect(move).toHaveBeenCalledOnce()
+  expect(observeInstall).toHaveBeenCalledTimes(2)
+  await React.act(async () => restored.unmount())
+})
+
 it.each([
   ["existing", "It wasn’t replaced.", false],
   ["uncertain", "Check Applications before trying again.", false],
@@ -132,6 +167,7 @@ it.each([
         onTryAgain: vi.fn(),
         onQuit: vi.fn(),
         onMoveToApplications: async () => outcome,
+        observeInstall: async () => null,
       }),
     ),
   )

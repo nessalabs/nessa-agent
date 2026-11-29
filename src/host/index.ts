@@ -68,6 +68,7 @@ export {
   gatewayStartup,
   hostStartup,
   copyNessaToApplications,
+  observeNessaInstall,
   lingerAccept,
   lingerStatus,
   restartNessa,

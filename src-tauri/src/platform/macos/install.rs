@@ -1,8 +1,3 @@
-//! Physical bundle copy for startup's explicit install action. Startup owns
-//! caller attribution, single-flight admission and durable intent/outcome.
-//! A verified publication is an observation of the copied directory, not a
-//! signature, Gatekeeper, installed-launch or power-loss guarantee.
-
 use std::{
     ffi::{CStr, CString, OsStr, OsString},
     fs::{self, File, Metadata, OpenOptions},
@@ -30,11 +25,8 @@ pub(crate) const APP_INSTALL_DESTINATION: &str = "/Applications/Nessa.app";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InstallCopyError {
-    /// The destination name was occupied, including a dangling symlink.
     Existing,
-    /// The copy was not published.
     Failed,
-    /// The destination or this attempt's cleanup could not be confirmed.
     Uncertain,
 }
 
@@ -188,6 +180,19 @@ impl InstallCopyReport {
             cleanup: CleanupOutcome::Unknown,
         }
     }
+
+    pub(crate) fn into_diagnostic(mut self) -> Self {
+        match &mut self.copy {
+            CopyOutcome::Existing(cause)
+            | CopyOutcome::Failed(cause)
+            | CopyOutcome::Uncertain(cause) => cause.redact_detail(),
+            CopyOutcome::Published => {}
+        }
+        if let CleanupOutcome::NotConfirmed(cause) = &mut self.cleanup {
+            cause.redact_detail();
+        }
+        self
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -232,6 +237,14 @@ enum CopyCause {
         detail: Option<String>,
     },
     EffectUnknown,
+}
+
+impl CopyCause {
+    fn redact_detail(&mut self) {
+        if let Self::Io { detail, .. } = self {
+            *detail = None;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

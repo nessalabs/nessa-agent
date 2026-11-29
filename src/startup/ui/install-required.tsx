@@ -1,26 +1,44 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { startupRefusalSentence } from "../../host/startup-refusals"
 import type { AppInstallOutcome } from "../application/ports"
 import "../../host/startup-screen.css"
 
-type InstallStatus = "idle" | "copying" | AppInstallOutcome
+type InstallStatus = "checking" | "idle" | "copying" | AppInstallOutcome
 
 export function InstallRequired({
   move,
+  observe,
   onQuit,
 }: {
   move: () => Promise<AppInstallOutcome>
+  observe: () => Promise<AppInstallOutcome | null>
   onQuit: () => void
 }) {
-  const [status, setStatus] = useState<InstallStatus>("idle")
+  const [status, setStatus] = useState<InstallStatus>("checking")
   const inFlight = useRef(false)
+
+  useEffect(() => {
+    let active = true
+    void observe().then(
+      (settled) => {
+        if (active) setStatus(settled ?? "idle")
+      },
+      () => {
+        if (active) setStatus("uncertain")
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [observe])
 
   async function copy() {
     if (inFlight.current) return
     inFlight.current = true
     setStatus("copying")
     try {
-      setStatus(await move())
+      const outcome = await move()
+      setStatus(outcome === "busy" ? ((await observe()) ?? "uncertain") : outcome)
     } catch {
       setStatus("uncertain")
     } finally {
@@ -28,7 +46,8 @@ export function InstallRequired({
     }
   }
 
-  const offerCopy = status === "idle" || status === "copying" || status === "failed"
+  const pending = status === "copying" || status === "checking"
+  const offerCopy = pending || status === "idle" || status === "failed"
   const text = message(status)
   return (
     <main
@@ -40,17 +59,17 @@ export function InstallRequired({
         {text}
       </h1>
       <span role="status" className="sr-only">
-        {status === "idle" ? "" : text}
+        {status === "idle" || status === "checking" ? "" : text}
       </span>
       <div data-nessa-install-actions="">
-        <button type="button" disabled={status === "copying"} onClick={onQuit}>
+        <button type="button" disabled={pending} onClick={onQuit}>
           {status === "installed" ? "Done" : "Cancel"}
         </button>
         {offerCopy && (
           <button
             type="button"
             data-nessa-startup-install-action=""
-            disabled={status === "copying"}
+            disabled={pending}
             onClick={() => void copy()}
           >
             {status === "copying" ? "Moving Nessa…" : "Move to Applications"}
@@ -64,6 +83,7 @@ export function InstallRequired({
 function message(status: InstallStatus): string {
   switch (status) {
     case "idle":
+    case "checking":
       return startupRefusalSentence("install-required")
     case "copying":
       return "Moving Nessa to Applications…"
@@ -71,8 +91,6 @@ function message(status: InstallStatus): string {
       return "Nessa is in Applications. Open it from there."
     case "existing":
       return "There’s already an item named Nessa.app in Applications. It wasn’t replaced."
-    case "busy":
-      return "A copy is already in progress. Check Applications before trying again."
     case "failed":
       return "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder."
     default:

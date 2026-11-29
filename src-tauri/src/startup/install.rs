@@ -1,12 +1,10 @@
-//! Explicit first-launch app installation. Intent must be acknowledged before
-//! copy; the physical result gets a separate immutable receipt before reply.
-
 use super::AppInstallOutcome;
 use std::{
     io,
     panic::{catch_unwind, AssertUnwindSafe},
     sync::Mutex,
 };
+use tokio::sync::watch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "state", content = "outcome", rename_all = "kebab-case")]
@@ -16,10 +14,11 @@ enum InstallEffect<T = AppInstallOutcome> {
 }
 
 fn copy_with_receipt<T>(
-    mut record: impl FnMut(InstallEffect<T>) -> io::Result<()>,
+    mut record: impl FnMut(InstallEffect<&T>) -> io::Result<()>,
     copy: impl FnOnce() -> T,
     uncertain: impl FnOnce() -> T,
     project: impl FnOnce(&T) -> AppInstallOutcome,
+    on_receipt_failure: impl FnOnce(io::ErrorKind, T),
 ) -> AppInstallOutcome {
     if let Err(error) = record(InstallEffect::Intent) {
         tracing::warn!(target: "nessa.install", kind = ?error.kind(), "install intent was not acknowledged");
@@ -27,8 +26,8 @@ fn copy_with_receipt<T>(
     }
     let report = catch_unwind(AssertUnwindSafe(copy)).unwrap_or_else(|_| uncertain());
     let outcome = project(&report);
-    if let Err(error) = record(InstallEffect::Settled(report)) {
-        tracing::warn!(target: "nessa.install", kind = ?error.kind(), ?outcome, "install outcome was not acknowledged");
+    if let Err(error) = record(InstallEffect::Settled(&report)) {
+        on_receipt_failure(error.kind(), report);
         return AppInstallOutcome::Uncertain;
     }
     outcome
@@ -38,7 +37,7 @@ fn copy_with_receipt<T>(
 enum InstallPhase {
     #[default]
     Idle,
-    Copying,
+    Copying(watch::Receiver<Option<AppInstallOutcome>>),
     Settled(AppInstallOutcome),
     Closing,
 }
@@ -51,7 +50,7 @@ impl InstallGate {
         let Ok(mut phase) = self.0.lock() else {
             return false;
         };
-        if matches!(*phase, InstallPhase::Copying) {
+        if matches!(*phase, InstallPhase::Copying(_)) {
             return false;
         }
         *phase = InstallPhase::Closing;
@@ -59,27 +58,44 @@ impl InstallGate {
     }
 
     fn run(&self, copy: impl FnOnce() -> AppInstallOutcome) -> AppInstallOutcome {
-        {
+        let sender = {
             let Ok(mut phase) = self.0.lock() else {
                 return AppInstallOutcome::Uncertain;
             };
             match *phase {
-                InstallPhase::Copying => return AppInstallOutcome::Busy,
-                InstallPhase::Settled(outcome) => return outcome,
+                InstallPhase::Copying(_) => return AppInstallOutcome::Busy,
+                InstallPhase::Settled(outcome) if outcome != AppInstallOutcome::Failed => {
+                    return outcome;
+                }
                 InstallPhase::Closing => return AppInstallOutcome::Failed,
-                InstallPhase::Idle => *phase = InstallPhase::Copying,
+                InstallPhase::Idle | InstallPhase::Settled(_) => {
+                    let (sender, receiver) = watch::channel(None);
+                    *phase = InstallPhase::Copying(receiver);
+                    sender
+                }
             }
-        }
+        };
         let outcome = catch_unwind(AssertUnwindSafe(copy)).unwrap_or(AppInstallOutcome::Uncertain);
         let Ok(mut phase) = self.0.lock() else {
             return AppInstallOutcome::Uncertain;
         };
-        *phase = if outcome == AppInstallOutcome::Failed {
-            InstallPhase::Idle
-        } else {
-            InstallPhase::Settled(outcome)
-        };
+        sender.send_replace(Some(outcome));
+        *phase = InstallPhase::Settled(outcome);
         outcome
+    }
+
+    fn observation(
+        &self,
+    ) -> Result<Option<AppInstallOutcome>, watch::Receiver<Option<AppInstallOutcome>>> {
+        let Ok(phase) = self.0.lock() else {
+            return Ok(Some(AppInstallOutcome::Uncertain));
+        };
+        match &*phase {
+            InstallPhase::Idle => Ok(None),
+            InstallPhase::Copying(receiver) => Err(receiver.clone()),
+            InstallPhase::Settled(outcome) => Ok(Some(*outcome)),
+            InstallPhase::Closing => Ok(Some(AppInstallOutcome::Failed)),
+        }
     }
 }
 
@@ -151,6 +167,10 @@ mod receipt {
                 .map_err(io::Error::other)?;
             Ok(())
         }
+
+        pub(super) fn attempt(&self) -> &str {
+            &self.attempt
+        }
     }
 }
 
@@ -197,9 +217,38 @@ impl InstallOffer {
                     Err(InstallCopyError::Failed) => AppInstallOutcome::Failed,
                     Err(InstallCopyError::Uncertain) => AppInstallOutcome::Uncertain,
                 },
+                |kind, report| {
+                    tracing::warn!(
+                        target: "nessa.install",
+                        attempt = receipt.attempt(),
+                        ?kind,
+                        report = ?report.into_diagnostic(),
+                        "install outcome was not acknowledged"
+                    );
+                },
             )
         })
     }
+
+    pub(super) async fn observe(&self) -> Option<AppInstallOutcome> {
+        match self.gate.observation() {
+            Ok(outcome) => outcome,
+            Err(mut receiver) => wait_for_install(&mut receiver).await,
+        }
+    }
+}
+
+async fn wait_for_install(
+    receiver: &mut watch::Receiver<Option<AppInstallOutcome>>,
+) -> Option<AppInstallOutcome> {
+    Some(
+        receiver
+            .wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|outcome| *outcome)
+            .unwrap_or(AppInstallOutcome::Uncertain),
+    )
 }
 
 #[cfg(test)]
@@ -208,14 +257,20 @@ mod tests {
     use std::cell::RefCell;
 
     fn copy_with_receipt(
-        record: impl FnMut(InstallEffect) -> io::Result<()>,
+        mut record: impl FnMut(InstallEffect) -> io::Result<()>,
         copy: impl FnOnce() -> AppInstallOutcome,
     ) -> AppInstallOutcome {
         super::copy_with_receipt(
-            record,
+            |effect| {
+                record(match effect {
+                    InstallEffect::Intent => InstallEffect::Intent,
+                    InstallEffect::Settled(outcome) => InstallEffect::Settled(*outcome),
+                })
+            },
             copy,
             || AppInstallOutcome::Uncertain,
             |outcome| *outcome,
+            |_, _| {},
         )
     }
 
@@ -245,6 +300,38 @@ mod tests {
             gate.run(|| panic!("copy after quit")),
             AppInstallOutcome::Failed
         );
+    }
+
+    #[test]
+    fn a_new_caller_rejoins_without_copying_and_keeps_the_attempt_it_observed() {
+        let gate = InstallGate::default();
+        assert_eq!(gate.observation().ok(), Some(None));
+        let mut observer = None;
+        assert_eq!(
+            gate.run(|| {
+                assert!(!gate.try_close());
+                drop(gate.observation().unwrap_err());
+                observer = Some(gate.observation().unwrap_err());
+                AppInstallOutcome::Failed
+            }),
+            AppInstallOutcome::Failed
+        );
+        assert_eq!(
+            gate.observation().ok(),
+            Some(Some(AppInstallOutcome::Failed))
+        );
+        assert_eq!(
+            gate.run(|| AppInstallOutcome::Installed),
+            AppInstallOutcome::Installed
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert_eq!(
+            runtime.block_on(wait_for_install(&mut observer.unwrap())),
+            Some(AppInstallOutcome::Failed)
+        );
+        assert!(gate.try_close());
     }
 
     #[test]
@@ -311,6 +398,30 @@ mod tests {
             || AppInstallOutcome::Installed,
         );
         assert_eq!(result, AppInstallOutcome::Uncertain);
+    }
+
+    #[test]
+    fn copy_cleanup_and_outcome_delivery_failures_remain_distinct() {
+        let physical = ("copy-failed", "cleanup-unconfirmed");
+        let mut diagnostic = None;
+        let result = super::copy_with_receipt(
+            |effect| match effect {
+                InstallEffect::Intent => Ok(()),
+                InstallEffect::Settled(report) => {
+                    assert_eq!(*report, physical);
+                    Err(io::Error::from(io::ErrorKind::PermissionDenied))
+                }
+            },
+            || physical,
+            || panic!("copy did not panic"),
+            |_| AppInstallOutcome::Uncertain,
+            |kind, report| diagnostic = Some((kind, report)),
+        );
+        assert_eq!(result, AppInstallOutcome::Uncertain);
+        assert_eq!(
+            diagnostic,
+            Some((io::ErrorKind::PermissionDenied, physical))
+        );
     }
 
     #[test]

@@ -3,8 +3,6 @@
 //!
 //! `setup` never returns an error to Tauri: Tauri panics on one, inside a
 //! macOS callback that cannot unwind, and the process aborts with no message.
-//! A refused setup opens the panel with Restart and Quit. An uninstalled Mac
-//! bundle instead gets install instructions and Quit.
 
 use crate::host;
 use std::{fmt, io};
@@ -111,6 +109,25 @@ pub enum AppInstallOutcome {
     Uncertain,
 }
 
+#[cfg(target_os = "macos")]
+fn install_offer(
+    window: &tauri::WebviewWindow,
+    startup: &HostStartup,
+) -> Result<Option<std::sync::Arc<install::InstallOffer>>, &'static str> {
+    if window.label() != crate::panel::MAIN_WINDOW
+        || !matches!(
+            startup,
+            HostStartup::Refused(StartupRefusal::InstallRequired)
+        )
+    {
+        return Err("The install action is not available for this window");
+    }
+    Ok(window
+        .app_handle()
+        .try_state::<std::sync::Arc<install::InstallOffer>>()
+        .map(|offer| std::sync::Arc::clone(offer.inner())))
+}
+
 #[tauri::command]
 pub async fn copy_nessa_to_applications(
     window: tauri::WebviewWindow,
@@ -118,21 +135,9 @@ pub async fn copy_nessa_to_applications(
 ) -> Result<AppInstallOutcome, &'static str> {
     #[cfg(target_os = "macos")]
     {
-        if window.label() != crate::panel::MAIN_WINDOW
-            || !matches!(
-                startup.inner(),
-                HostStartup::Refused(StartupRefusal::InstallRequired)
-            )
-        {
-            return Err("The install action is not available for this window");
-        }
-        let Some(offer) = window
-            .app_handle()
-            .try_state::<std::sync::Arc<install::InstallOffer>>()
-        else {
+        let Some(offer) = install_offer(&window, startup.inner())? else {
             return Ok(AppInstallOutcome::Failed);
         };
-        let offer = std::sync::Arc::clone(offer.inner());
         Ok(tauri::async_runtime::spawn_blocking(move || offer.copy())
             .await
             .unwrap_or(AppInstallOutcome::Uncertain))
@@ -141,6 +146,25 @@ pub async fn copy_nessa_to_applications(
     {
         let _ = (window, startup);
         Ok(AppInstallOutcome::Failed)
+    }
+}
+
+#[tauri::command]
+pub async fn observe_nessa_install(
+    window: tauri::WebviewWindow,
+    startup: State<'_, HostStartup>,
+) -> Result<Option<AppInstallOutcome>, &'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(offer) = install_offer(&window, startup.inner())? else {
+            return Ok(None);
+        };
+        Ok(offer.observe().await)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, startup);
+        Ok(None)
     }
 }
 
@@ -178,6 +202,11 @@ pub fn present_on_open(
 #[tauri::command]
 pub fn restart_nessa(app: AppHandle) {
     tracing::info!(target: "nessa.retry", command = "restart_nessa", "attempt");
+    #[cfg(target_os = "macos")]
+    if !allow_exit(&app) {
+        tracing::info!(target: "nessa.retry", command = "restart_nessa", outcome = "install-in-progress", "outcome");
+        return;
+    }
     crate::host_log::flush();
     tracing::info!(
         target: "nessa.retry",
