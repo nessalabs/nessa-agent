@@ -15,6 +15,7 @@
  * | running | text | one `agent_message_chunk` per chunk, one message id, still running |
  * | running | tool | the MCP call, then its completion, still running |
  * | running | permission | the call is announced, the request is sent, waiting |
+ * | running | opencode-read | complete a simulated native read, with no permission request or filesystem access |
  * | running | permission, session in its full-access mode | the call is announced, no request: the allow-once branch runs |
  * | waiting | selected, and the branch does not end or fail the turn | that answer's steps, then the steps after the request |
  * | waiting | selected, and the branch ends or fails the turn | stop there; the steps after the request do not run |
@@ -54,7 +55,9 @@
  * it, read where the agent runs (`promptFiles`); `${session.cwd}` and
  * `${session.systemPrompt}` are the folder the session was opened in and the
  * system prompt it was given (Claude's `_meta.systemPrompt`; empty for a
- * harness that takes none). With `times`, the same
+ * harness that takes none). `${session.id}` and `${session.opening}` expose the
+ * ACP session ID and its opening method, `session/new` or `session/resume`.
+ * With `times`, the same
  * call is made that many times at once, as a model's parallel calls are;
  * `save` then keeps every result in order, an error's `structuredContent`
  * included (a call the server refused outright is saved as
@@ -87,24 +90,13 @@ export const ALLOW_ONCE = "allow-once"
 export const DENY_ONCE = "deny-once"
 
 const ANSWERS = [ALLOW_ONCE, DENY_ONCE, "cancelled"]
-const KINDS = [
-  "text",
-  "permission",
-  "version-review",
-  "tool",
-  "pause",
-  "fail",
-  "usage-limit",
-  "auth-required",
-  "wait-cancel",
-  "end",
-]
 const BRANCH_KINDS = ["text", "tool", "pause", "fail", "end"]
 
 const FIELDS = {
   text: ["do", "chunks"],
   permission: ["do", "tool", "arguments", "title", "on"],
   "version-review": ["do", "on"],
+  "opencode-read": ["do"],
   tool: ["do", "tool", "arguments"],
   pause: ["do", "ms"],
   fail: ["do", "message"],
@@ -185,10 +177,8 @@ function parseSteps(steps, branch) {
 }
 
 function parseStep(step, branch) {
-  if (!plain(step) || typeof step.do !== "string" || !KINDS.includes(step.do))
-    throw new Error(
-      "a step's do is text, permission, version-review, tool, fail, usage-limit, auth-required, wait-cancel, or end",
-    )
+  if (!plain(step) || typeof step.do !== "string" || !Object.hasOwn(FIELDS, step.do))
+    throw new Error(`a step's do is one of: ${Object.keys(FIELDS).join(", ")}`)
   if (branch && !BRANCH_KINDS.includes(step.do))
     throw new Error(`a permission answer cannot ${step.do}`)
   const allowed = FIELDS[step.do]
@@ -604,11 +594,33 @@ async function runStep(step, ctx) {
       }
       return null
     }
+    case "opencode-read": {
+      if (ctx.agent !== "opencode") return { fail: "the native read requires OpenCode" }
+      if (ctx.mode?.() !== "plan") return { fail: "the native read requires plan mode" }
+      const id = ctx.toolId()
+      ctx.update({
+        sessionUpdate: "tool_call",
+        toolCallId: id,
+        title: "Read stress-fixture.txt",
+        kind: "read",
+        status: "pending",
+        rawInput: { filePath: "stress-fixture.txt" },
+      })
+      ctx.update(
+        completedUpdate(id, {
+          content: [{ type: "text", text: "OpenCode stress fixture read." }],
+        }),
+      )
+      return null
+    }
+    case "permission":
     case "tool":
+      if (ctx.agent === "opencode")
+        return { fail: "OpenCode's fixed policy denies MCP tools" }
+      if (step.do === "permission") return ask(step, ctx)
       return step.times
         ? callMany(step, ctx)
         : callTool(step, ctx, ctx.openCall(step.tool))
-    case "permission":
     case "version-review":
       return ask(step, ctx)
     case "pause": {

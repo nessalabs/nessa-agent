@@ -27,6 +27,8 @@ mod reset;
 mod rows;
 #[cfg(feature = "test-support")]
 pub use records::RecordCommitIntent;
+#[cfg(all(feature = "joined-record-pilot", not(feature = "test-support")))]
+pub(crate) use records::RecordCommitIntent;
 pub(crate) use records::{EarlierFold, ReadOnlyCache};
 
 #[cfg(test)]

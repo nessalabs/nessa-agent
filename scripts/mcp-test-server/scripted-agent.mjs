@@ -4,7 +4,7 @@
  * gateway:
  *
  *   node scripted-agent.mjs codex|claude <tool>
- *   node scripted-agent.mjs codex|claude --scenario <file>
+ *   node scripted-agent.mjs codex|claude|opencode --scenario <file>
  *
  * With `<tool>`, it answers the gateway's handshake as the harness pinned
  * for `<agent>` would. A session's first prompt makes one real call of the
@@ -89,6 +89,7 @@ import { parseArgs } from "node:util"
 import {
   AGENTS,
   CLAUDE_CALL_ID,
+  SCENARIO_AGENTS,
   callFrames,
   configOptions,
   initialOptions,
@@ -141,12 +142,12 @@ const {
 } = parsed
 const [agent, tool, ...rest] = positionals
 if (
-  !AGENTS.includes(agent) ||
+  !(scenarioPath ? SCENARIO_AGENTS : AGENTS).includes(agent) ||
   rest.length > 0 ||
   (scenarioPath ? tool !== undefined : !tool)
 ) {
   process.stderr.write(
-    `usage: scripted-agent.mjs ${AGENTS.join("|")} <tool>\n       scripted-agent.mjs ${AGENTS.join("|")} --scenario <file>\n`,
+    `usage: scripted-agent.mjs ${AGENTS.join("|")} <tool>\n       scripted-agent.mjs ${SCENARIO_AGENTS.join("|")} --scenario <file>\n`,
   )
   process.exit(2)
 }
@@ -407,7 +408,7 @@ function sessionOf(sessionId) {
  * Opens a session as `sessionId` with `params`' options and MCP servers, each
  * started and initialized; none is kept if one fails.
  */
-async function openSession(params, sessionId) {
+async function openSession(params, sessionId, opening) {
   const values = initialOptions(agent, process.env, params)
   const names = (params.mcpServers ?? []).map((server) => server.name)
   const twice = names.findIndex((name, index) => names.indexOf(name) !== index)
@@ -434,6 +435,8 @@ async function openSession(params, sessionId) {
     // Where the harness was told to work, and the system prompt it was given
     // (Claude's `_meta.systemPrompt`), for a turn to say back (`${session.*}`).
     opened: {
+      id: sessionId,
+      opening,
       cwd: typeof params.cwd === "string" ? params.cwd : "",
       systemPrompt:
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
@@ -447,9 +450,19 @@ const handlers = {
 
   "session/new": async (params) => {
     if (refuses("session-new")) throw new ScriptedAuthenticationRequired()
-    const opened = await openSession(params, randomUUID())
+    const id =
+      agent === "opencode" ? `ses_${randomUUID().replaceAll("-", "")}` : randomUUID()
+    const opened = await openSession(params, id, "session/new")
     if (focusedNativeWorkspace(params.cwd))
       nativeEvent("session/new", opened.sessionId, "opened")
+    if (agent === "opencode")
+      send({
+        method: "session/update",
+        params: {
+          sessionId: id,
+          update: { sessionUpdate: "available_commands_update", availableCommands: [] },
+        },
+      })
     return opened
   },
 
@@ -470,7 +483,7 @@ const handlers = {
       nativeEvent("session/resume", params.sessionId, "missing")
       throw new MissingNativeContext()
     }
-    const opened = await openSession(params, params.sessionId)
+    const opened = await openSession(params, params.sessionId, "session/resume")
     if (focused) nativeEvent("session/resume", params.sessionId, "restored")
     return opened
   },

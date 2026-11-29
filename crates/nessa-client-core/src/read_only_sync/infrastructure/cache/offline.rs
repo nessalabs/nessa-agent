@@ -4,7 +4,7 @@ use crate::read_only_sync::application::{
     offline::{SavedReads, SavedTranscript},
     CacheError, CachedCatalogueEntry, CachedCataloguePage, CachedProgress,
 };
-use nessa_local_database::rusqlite::{params, OptionalExtension, TransactionBehavior};
+use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::{
     catalogue::{CatalogueProgress, EntryKey, MAX_CATALOGUE_ENTRIES, MAX_CATALOGUE_PAYLOAD_BYTES},
@@ -46,8 +46,17 @@ impl ReadOnlyCache {
             .connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(rows::database_error)?;
+        let scope = Self::catalogue_scope_in(&tx, receiver)?;
+        tx.commit().map_err(rows::database_error)?;
+        Ok(scope)
+    }
+
+    fn catalogue_scope_in(
+        connection: &Connection,
+        receiver: &Id,
+    ) -> Result<Option<Scope>, CacheError> {
         let targets = {
-            let mut statement = tx
+            let mut statement = connection
                 .prepare(
                     "SELECT CASE WHEN octet_length(origin)<=?2 THEN origin END,
                             CASE WHEN octet_length(stream)<=?2 THEN stream END
@@ -68,14 +77,14 @@ impl ReadOnlyCache {
                 .map(|row| row.map_err(rows::database_error)?)
                 .collect::<Result<Vec<(Id, Id)>, CacheError>>()?
         };
-        let scope = match targets.as_slice() {
-            [] => None,
-            [(origin, stream)] => catalogue_rows::progress_target(&tx, receiver, origin, stream)?
-                .map(|progress| progress.scope),
-            _ => return Err(CacheError::Corrupt),
-        };
-        tx.commit().map_err(rows::database_error)?;
-        Ok(scope)
+        match targets.as_slice() {
+            [] => Ok(None),
+            [(origin, stream)] => {
+                catalogue_rows::progress_target(connection, receiver, origin, stream)
+                    .map(|progress| progress.map(|progress| progress.scope))
+            }
+            _ => Err(CacheError::Corrupt),
+        }
     }
 
     pub(crate) fn retained_catalogue_progress(
@@ -145,12 +154,47 @@ impl ReadOnlyCache {
             .connection
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(rows::database_error)?;
-        if rows::fenced_target(&tx, receiver, origin, stream)? {
-            return Err(CacheError::Fenced);
-        }
-        let progress = rows::progress_target(&tx, receiver, origin, stream)?;
+        let progress = Self::transcript_progress_in(&tx, receiver, origin, stream)?;
         tx.commit().map_err(rows::database_error)?;
         Ok(progress)
+    }
+
+    fn transcript_progress_in(
+        connection: &Connection,
+        receiver: &Id,
+        origin: &Id,
+        stream: &Id,
+    ) -> Result<Option<CachedProgress>, CacheError> {
+        if rows::fenced_target(connection, receiver, origin, stream)? {
+            return Err(CacheError::Fenced);
+        }
+        rows::progress_target(connection, receiver, origin, stream)
+    }
+
+    /// Select an exact record target under the existing catalogue origin and
+    /// deletion fences in one read transaction. Checkpoint bodies are not read.
+    #[cfg(feature = "joined-record-pilot")]
+    pub(crate) fn held_joined_record_scope(
+        &mut self,
+        receiver: &Id,
+        stream: &Id,
+    ) -> Result<Option<Scope>, CacheError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(rows::database_error)?;
+        let scope = match Self::catalogue_scope_in(&tx, receiver)? {
+            Some(catalogue) => {
+                match Self::transcript_progress_in(&tx, receiver, catalogue.origin(), stream) {
+                    Ok(progress) => progress.map(|progress| progress.scope),
+                    Err(CacheError::Fenced) => None,
+                    Err(error) => return Err(error),
+                }
+            }
+            None => None,
+        };
+        tx.commit().map_err(rows::database_error)?;
+        Ok(scope)
     }
 
     pub(crate) fn retained_catalogue_page(

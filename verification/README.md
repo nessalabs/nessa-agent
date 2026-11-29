@@ -300,6 +300,12 @@ V5–V9's actual fixture and server lifetime also require production browser
 qualification; helper tests alone do not establish that the built fixture renders.
 No frame budget, RPC deadline or browser readiness wait changes with this routing.
 
+## Coding agent alpha acceptance (#1521)
+
+The [provider acceptance procedure](conversation/provider-alpha.md) separates
+the scripted browser stress cases from the authorized native install, sign-in,
+approval and reopen checks.
+
 ## Stress follower end/open ordering (#1038)
 
 The follower owns desired targets separately from live subscription handles.

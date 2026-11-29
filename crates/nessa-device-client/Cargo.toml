@@ -9,6 +9,10 @@ description = "Generated native bindings for the shared retained device client"
 crate-type = ["rlib", "cdylib", "staticlib"]
 [features]
 bindgen = ["uniffi/cli"]
+# Rust opt-in by trusted host composition; this feature alone adds no foreign exports.
+joined-record-pilot = ["nessa-client-core/joined-record-pilot"]
+# Separate library for the disposable Swift verifier. Never selected by the package builder.
+joined-record-verifier = ["joined-record-pilot"]
 [[bin]]
 name = "nessa-device-bindgen"
 path = "src/bindgen.rs"

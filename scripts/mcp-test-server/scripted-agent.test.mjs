@@ -53,7 +53,7 @@ after(() => {
  * with the answer and the notifications before it, or rejects after 20 s: an
  * agent that never answers fails its test rather than hanging the suite.
  */
-function start(agent, env = {}, tool = "review_rows", extraArguments = []) {
+function start(agent, env = {}, tool = "review_rows", extraArguments = [], onRequest) {
   const script = join(here, "scripted-agent.mjs")
   const child = spawn(process.execPath, [script, agent, tool, ...extraArguments], {
     env: { ...process.env, ...env },
@@ -66,6 +66,12 @@ function start(agent, env = {}, tool = "review_rows", extraArguments = []) {
   createInterface({ input: child.stdout }).on("line", (line) => {
     const message = JSON.parse(line)
     if (message.id === undefined) return notes.push(message)
+    if (message.method)
+      return onRequest?.(message, (result) =>
+        child.stdin.write(
+          `${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n`,
+        ),
+      )
     waiting.get(message.id)?.({ ...message, notes: notes.splice(0) })
   })
   let next = 1
@@ -85,6 +91,171 @@ function start(agent, env = {}, tool = "review_rows", extraArguments = []) {
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`),
   }
 }
+
+test("OpenCode scenario reports a completed native read without permission or an MCP call", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "scripted-opencode-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scenario = join(root, "scenario.json")
+  writeFileSync(
+    scenario,
+    JSON.stringify({
+      turns: [
+        {
+          when: "read",
+          steps: [{ do: "opencode-read" }, { do: "text", chunks: ["Read complete."] }],
+        },
+        {
+          when: "permission",
+          steps: [
+            {
+              do: "permission",
+              tool: "review_rows",
+              title: "Review rows",
+              arguments: {},
+              on: { "allow-once": [{ do: "end" }] },
+            },
+          ],
+        },
+        { steps: [{ do: "tool", tool: "review_rows", arguments: {} }] },
+      ],
+    }),
+  )
+  const requests = []
+  const agent = start("opencode", {}, "--scenario", [scenario], (request, reply) => {
+    requests.push(request)
+    reply({ outcome: { outcome: "cancelled" } })
+  })
+  const { result } = await agent.request("initialize", { protocolVersion: 1 })
+  assert.deepEqual(result.agentInfo, { name: "OpenCode", version: "1.18.31" })
+  assert.deepEqual(result.agentCapabilities.sessionCapabilities, { resume: {} })
+  assert.equal(result.agentCapabilities.loadSession, false)
+  const opened = await agent.request("session/new", { cwd: root, mcpServers: [] })
+  const { sessionId, configOptions } = opened.result
+  assert.match(sessionId, /^ses_[0-9a-f]{32}$/)
+  assert.deepEqual(
+    opened.notes.map(({ params }) => params),
+    [
+      {
+        sessionId,
+        update: { sessionUpdate: "available_commands_update", availableCommands: [] },
+      },
+    ],
+  )
+  assert.deepEqual(
+    configOptions.map(({ id, category, currentValue }) => [id, category, currentValue]),
+    [
+      ["model", "model", "opencode/big-pickle"],
+      ["mode", "mode", "build"],
+    ],
+  )
+  const model = "opencode/nemotron-3-ultra-free"
+  assert.ok(configOptions[0].options.some(({ value }) => value === model))
+  assert.deepEqual(
+    configOptions[1].options.map(({ value }) => value),
+    ["build", "plan"],
+  )
+  const set = (configId, value) =>
+    agent.request("session/set_config_option", { sessionId, configId, value })
+  assert.equal((await set("model", model)).result.configOptions[0].currentValue, model)
+  const prompt = (text) =>
+    agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
+  const beforePlan = await prompt("read")
+  assert.match(beforePlan.error?.message ?? "", /native read requires plan mode/)
+  assert.deepEqual(beforePlan.notes, [])
+  assert.equal((await set("mode", "plan")).result.configOptions[1].currentValue, "plan")
+  assert.equal((await set("mode", "full-access")).error?.code, -32603)
+  assert.equal((await set("model", "unknown")).error?.code, -32603)
+  const turn = await prompt("read")
+  assert.deepEqual(turn.result, { stopReason: "end_turn" })
+  assert.equal(turn.notes.length, 3)
+  const [call, done, text] = turn.notes.map(({ params }) => params.update)
+  assert.ok(call.toolCallId)
+  assert.deepEqual(call, {
+    sessionUpdate: "tool_call",
+    toolCallId: call.toolCallId,
+    title: "Read stress-fixture.txt",
+    kind: "read",
+    status: "pending",
+    rawInput: { filePath: "stress-fixture.txt" },
+  })
+  assert.deepEqual(done, {
+    sessionUpdate: "tool_call_update",
+    toolCallId: call.toolCallId,
+    status: "completed",
+    content: [
+      {
+        type: "content",
+        content: { type: "text", text: "OpenCode stress fixture read." },
+      },
+    ],
+  })
+  assert.equal(text.sessionUpdate, "agent_message_chunk")
+  assert.deepEqual(text.content, { type: "text", text: "Read complete." })
+  assert.equal(existsSync(join(root, "stress-fixture.txt")), false)
+  for (const name of ["direct MCP call", "permission"]) {
+    const refused = await prompt(name)
+    assert.match(refused.error?.message ?? "", /fixed policy denies MCP tools/)
+    assert.deepEqual(refused.notes, [])
+  }
+  assert.deepEqual(requests, [])
+  agent.child.stdin.end()
+  assert.equal(await exited(agent.child, 5000), true)
+
+  const codex = start("codex", { CODEX_CONFIG: '{"model":"gpt-test"}' }, "--scenario", [
+    scenario,
+  ])
+  const other = await codex.request("session/new", { cwd: root, mcpServers: [] })
+  const refused = await codex.request("session/prompt", {
+    sessionId: other.result.sessionId,
+    prompt: [{ type: "text", text: "read" }],
+  })
+  assert.match(refused.error?.message ?? "", /native read requires OpenCode/)
+  assert.deepEqual(refused.notes, [])
+  codex.child.stdin.end()
+  assert.equal(await exited(codex.child, 5000), true)
+})
+
+test("scenario templates expose the ACP session identity and opening method across processes", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "scripted-opening-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scenario = join(root, "scenario.json")
+  writeFileSync(
+    scenario,
+    JSON.stringify({
+      turns: [{ steps: [{ do: "text", chunks: ["${session.id} ${session.opening}"] }] }],
+    }),
+  )
+  const params = {
+    cwd: root,
+    mcpServers: [],
+    _meta: { claudeCode: { options: { model: "claude-test" } } },
+  }
+  const env = { CODEX_CONFIG: '{"model":"gpt-test"}' }
+  for (const profile of ["claude", "codex", "opencode"]) {
+    const startScenario = () => start(profile, env, "--scenario", [scenario])
+    const prompt = async (agent, sessionId, method) => {
+      const { result, notes } = await agent.request("session/prompt", {
+        sessionId,
+        prompt: [],
+      })
+      assert.deepEqual(result, { stopReason: "end_turn" })
+      assert.equal(notes.at(-1).params.sessionId, sessionId)
+      assert.equal(notes.at(-1).params.update.content.text, `${sessionId} ${method}`)
+      agent.child.stdin.end()
+      assert.equal(await exited(agent.child, 5000), true)
+    }
+    const first = startScenario()
+    const { result: opened } = await first.request("session/new", params)
+    await prompt(first, opened.sessionId, "session/new")
+    const next = startScenario()
+    const { result: resumed } = await next.request("session/resume", {
+      ...params,
+      sessionId: opened.sessionId,
+    })
+    assert.equal(resumed.sessionId, opened.sessionId)
+    await prompt(next, opened.sessionId, "session/resume")
+  }
+})
 
 /** The design's 2 s a stopped stand-in has before it is killed (#418; the agent's `STOP_GRACE_MS`). */
 const STOP_GRACE_MS = 2000

@@ -5,10 +5,15 @@ use nessa_auth::{
     adapters::pairing::{FilePairingState, GatewayTrust, NativeTransport},
     domain::{pairing::TerminalCause, CredentialId},
 };
-use nessa_client_core::retained::{
-    dial_gateway, JoinedRecordCommitFixture, ReadFailure, ReadStop, ReaderAccess, ReaderRole,
-    RecordCommitIntent, RetainedCache, RetainedEnrollmentClient, RetainedTranscript,
+use nessa_client_core::{
+    pairing::NativeClientError,
+    retained::{
+        dial_gateway, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
+        ReadStop, ReaderAccess, ReaderRole, RecordCommitIntent, RetainedCache,
+        RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
+    },
 };
+use nessa_device_client::{JoinedRetainedRoute, NativeSession};
 use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
 use nessa_protocol::{
     clock::Clock,
@@ -27,7 +32,7 @@ use nessa_protocol::{
     relay::RelayAddress,
 };
 use nessa_sync::replication::{
-    application::{RecordHeadSource, RecordSource, SourceError},
+    application::{Access, RecordHeadSource, RecordSource, ScopeAuthorizer, SourceError},
     domain::{CapabilitySupport, Page, PageRequest, Scope, SourceHead},
     infrastructure::session::{
         CapabilityRecordSession, InterruptibleSessionIo, RecordSessionError, SessionInterrupt,
@@ -39,12 +44,16 @@ use std::{
     net::TcpStream,
     path::Path,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+
+#[cfg(unix)]
+#[path = "record_head/joined_swift.rs"]
+mod joined_swift;
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -330,13 +339,16 @@ impl<S: RecordSource> RecordSource for RecordRequests<S> {
 }
 
 fn scoped_raw_rows(device: &Device, name: &str, scope: &Scope) -> Vec<(u64, String, Vec<u8>)> {
-    let db =
-        Connection::open_with_flags(device.caches.join(name), OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .unwrap();
+    scoped_raw_rows_after(&device.caches.join(name), scope, 0)
+}
+
+fn scoped_raw_rows_after(path: &Path, scope: &Scope, after: u64) -> Vec<(u64, String, Vec<u8>)> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let mut query = db
         .prepare(
             "SELECT position, record_id, payload FROM transcript_records
-         WHERE receiver = ?1 AND origin = ?2 AND stream = ?3 ORDER BY position LIMIT 3",
+         WHERE receiver = ?1 AND origin = ?2 AND stream = ?3 AND position > ?4
+         ORDER BY position LIMIT 3",
         )
         .unwrap();
     query
@@ -344,7 +356,8 @@ fn scoped_raw_rows(device: &Device, name: &str, scope: &Scope) -> Vec<(u64, Stri
             params![
                 scope.receiver().as_str(),
                 scope.origin().as_str(),
-                scope.stream().as_str()
+                scope.stream().as_str(),
+                after.to_be_bytes().as_slice(),
             ],
             |row| {
                 Ok((
@@ -485,6 +498,203 @@ fn enrolled_pair_commits_two_pages_on_one_connection_and_refuses_a_third() {
     }
 }
 
+fn native_retained_progress(
+    native: &NativeSession,
+    stamp: &PhoneStamp,
+    conversation: &ConversationId,
+) -> RetainedProgress {
+    let RetainedTranscript::Retained(saved) = native
+        .published_transcript(stamp, conversation, Uuid::nil())
+        .unwrap()
+    else {
+        panic!("ordinary NativeSession reopen must read the existing transcript");
+    };
+    saved.progress().clone()
+}
+
+#[test]
+fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
+    assert_warm_native_session_pages(true);
+}
+
+#[test]
+fn warm_native_session_commits_direct_pages_in_its_existing_profile_cache() {
+    assert_warm_native_session_pages(false);
+}
+
+fn assert_warm_native_session_pages(joined: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut gateway, device) = Device::start_with(
+        directory.path(),
+        if joined {
+            Gateway::start_relayed_record_pilot
+        } else {
+            Gateway::start_direct_record_pilot
+        },
+    );
+    if joined {
+        device.wait_registered();
+    } else {
+        assert!(!device.root.join("relay-address").exists());
+    }
+    let setup: Setup =
+        serde_json::from_slice(&std::fs::read(device.root.join("setup.json")).unwrap()).unwrap();
+    let profile: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(device.root.join("profile.json")).unwrap()).unwrap();
+    let root = Path::new(profile["stateRoot"].as_str().unwrap());
+    let state_directory = Path::new(profile["stateDirectory"].as_str().unwrap());
+    let cache_path = root.join(state_directory).join("retained.sqlite3");
+    let conversation = ConversationId::new(&setup.conversation).unwrap();
+
+    // Warm the same physical profile via its ordinary authorized read.
+    let initial = NativeSession::open(root, state_directory, device.address, None).unwrap();
+    let refresh = initial.refresh(ReadStop::new()).unwrap();
+    assert!(refresh.read().unwrap().result().as_ref().unwrap().complete);
+    let stamp = initial.bind_saved_receiver().unwrap();
+    let baseline = native_retained_progress(&initial, &stamp, &conversation);
+    let scope = baseline.scope().clone();
+    let before = baseline.downloaded();
+    assert!(before > 0);
+    assert_eq!(baseline.applied(), before);
+    initial.close().unwrap();
+    drop(initial);
+
+    // The normal address is unusable; only the explicit pilot route can connect.
+    // Its ordinary saved read warms the exact same, already-existing cache.
+    let native = NativeSession::open(root, state_directory, REFUSED, None).unwrap();
+    let stamp = native.bind_saved_receiver().unwrap();
+    assert_eq!(
+        native_retained_progress(&native, &stamp, &conversation),
+        baseline
+    );
+    let pull = || {
+        if joined {
+            let route = JoinedRetainedRoute {
+                relay: device.relay().as_str().parse().unwrap(),
+                pin: device.pin,
+                held_conversation: conversation.clone(),
+            };
+            native.catch_up_joined_record(&route, &stamp, conversation.clone(), ReadStop::new())
+        } else {
+            native.catch_up_direct_record(
+                device.address,
+                device.pin,
+                conversation.clone(),
+                &stamp,
+                ReadStop::new(),
+            )
+        }
+    };
+    // One real save emits a SaveUnit and a separate SaveComplete record.
+    // The native pilot admits one physical record per selected Page.
+    gateway.commit_record_pilot();
+    if !joined {
+        let stop = ReadStop::new();
+        stop.stop();
+        assert!(matches!(
+            native.catch_up_direct_record(
+                device.address,
+                device.pin,
+                conversation.clone(),
+                &stamp,
+                stop
+            ),
+            Err(nessa_device_client::SessionFailure::Stopped)
+        ));
+        assert_eq!(
+            native_retained_progress(&native, &stamp, &conversation),
+            baseline
+        );
+        assert!(scoped_raw_rows_after(&cache_path, &scope, before).is_empty());
+    }
+    for step in 1..=2 {
+        let completion = pull()
+            .unwrap()
+            .expect("the ordinary saved read opened the existing cache");
+        assert!(matches!(
+            completion.initial().enrollment(),
+            Ok(NativePairingStatus::Active { .. })
+        ));
+        assert!(completion.initial().purge().is_none());
+        let JoinedRecordDisposition::Page(Ok(receipt)) = completion.record() else {
+            panic!("matched explicit pull must commit its bounded Page");
+        };
+        assert_eq!((receipt.downloaded, receipt.pages), (before + step, 1));
+        assert!(
+            pull().unwrap().is_none(),
+            "one pull hands the handle off; an ordinary saved read must reopen it"
+        );
+        let reopened = native_retained_progress(&native, &stamp, &conversation);
+        assert_eq!(reopened.scope(), &scope);
+        assert_eq!(reopened.downloaded(), before + step);
+        assert_eq!(reopened.generation(), baseline.generation() + step);
+        if step == 1 {
+            // The saved unit is durable; it does not publish before its seal.
+            assert_eq!(reopened.applied(), baseline.applied());
+            assert_eq!(reopened.facts(), baseline.facts());
+        } else {
+            assert_eq!(reopened.applied(), before + step);
+            assert_eq!(reopened.facts(), baseline.facts() + 1);
+        }
+    }
+    native.close().unwrap();
+    drop(native);
+
+    // Read the same database only after its owner drained. Compare the two
+    // suffix rows byte-for-byte with the gateway's independently read Page.
+    let expected = expected_joined_rows(&device, &scope, before);
+    assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
+}
+
+fn expected_joined_rows(
+    device: &Device,
+    scope: &Scope,
+    before: u64,
+) -> Vec<(u64, String, Vec<u8>)> {
+    let io = open_probe(device, None, scope, true).unwrap();
+    let source_session = CapabilityRecordSession::connect(
+        io,
+        scope.clone(),
+        SessionLimits {
+            control_bytes: 2048,
+            bindings: 1,
+        },
+        CapabilitySupport::current(),
+    )
+    .unwrap();
+    let (mut authorizer, mut source) = source_session.parts();
+    let target = source.head(scope).unwrap();
+    assert_eq!(target, before + 2);
+    let page = source
+        .page(&PageRequest {
+            scope: scope.clone(),
+            after: before,
+            target,
+            max_records: 2,
+            max_payload_bytes: MAX_RECORD_PAGE_PAYLOAD_BYTES,
+            max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+        })
+        .unwrap();
+    assert!(matches!(authorizer.authorize(scope), Access::Allowed(actual) if &actual == scope));
+    source_session.close().unwrap();
+    let expected: Vec<_> = page
+        .records
+        .into_iter()
+        .map(|record| {
+            (
+                record.position,
+                record.id.as_str().to_owned(),
+                record.payload,
+            )
+        })
+        .collect();
+    assert_eq!(
+        expected.iter().map(|row| row.0).collect::<Vec<_>>(),
+        [before + 1, before + 2]
+    );
+    expected
+}
+
 #[test]
 fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
     for use_relay in [false, true] {
@@ -540,11 +750,12 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
             )
             .unwrap();
             let unused_cache = device.caches.join("joined-selector-unused.sqlite3");
+            let clock = Arc::new(Time(Instant::now()));
             let client = RetainedEnrollmentClient::new(
                 Arc::new(state),
                 unused_cache.clone(),
                 Arc::new(Wall),
-                Arc::new(Time(Instant::now())),
+                clock.clone(),
             )
             .unwrap();
             let relay = device.relay().as_str().parse().unwrap();
@@ -562,6 +773,40 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                 ))
                 .unwrap()
                 .unwrap();
+            assert_ne!(setup.empty, conversation.to_string());
+            let dials = Arc::new(AtomicUsize::new(0));
+            let observed_active = Arc::new(AtomicBool::new(false));
+            let cache_opens = Arc::new(AtomicUsize::new(0));
+            let open = cache_opens.clone();
+            let mismatch = runtime.block_on(
+                client.retain_joined_record_page_for_test(
+                    JoinedRecordCommitFixture {
+                        relay,
+                        pin: device.pin,
+                        scope: scope.clone(),
+                        requested: ConversationId::new(&setup.empty).unwrap(),
+                        dial_attempts: dials.clone(),
+                        observed_active: observed_active.clone(),
+                        stop: ReadStop::new(),
+                        expires_ms: clock
+                            .elapsed_ms()
+                            .saturating_add(WAIT.as_millis().try_into().unwrap()),
+                    },
+                    move || {
+                        open.fetch_add(1, Ordering::SeqCst);
+                        Err(ReadFailure::Cache)
+                    },
+                    |_| panic!("mismatched target must not reach cache publication"),
+                ),
+            );
+            assert!(matches!(mismatch, Err(NativeClientError::Refused)));
+            assert!(observed_active.load(Ordering::SeqCst));
+            assert_eq!(
+                dials.load(Ordering::SeqCst),
+                1,
+                "only pinned Status may dial"
+            );
+            assert_eq!(cache_opens.load(Ordering::SeqCst), 0);
             runtime.block_on(client.shutdown());
             // The drained client still owns the pairing-state lock.
             drop(client);
@@ -597,6 +842,7 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                     )
                     .unwrap();
                     let stop = ReadStop::new();
+                    let dials = Arc::new(AtomicUsize::new(0));
                     let hit = Arc::new(AtomicBool::new(false));
                     let hit_before = hit.clone();
                     let gate_stop = stop.clone();
@@ -606,6 +852,9 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                                 relay,
                                 pin: device.pin,
                                 scope: scope.clone(),
+                                requested: conversation.clone(),
+                                dial_attempts: dials.clone(),
+                                observed_active: Arc::default(),
                                 stop,
                                 expires_ms: WAIT.as_millis().try_into().unwrap(),
                             },
@@ -636,6 +885,7 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                         ))
                         .unwrap();
                     runtime.block_on(client.shutdown());
+                    assert_eq!(dials.load(Ordering::SeqCst), 2, "Status and record dial");
                     assert!(hit.load(Ordering::SeqCst), "after stage, before COMMIT");
                     result
                 };

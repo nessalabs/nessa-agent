@@ -95,3 +95,35 @@ narrowing creation revisions; invalid arguments do not pretend a cache failed.
 The paired Swift checks restore a real key and continue catalogue paging through
 the current issued receiver/scope owner. Phone profile/enrollment coordination and
 the admitted local claimed-key correlation API remain separate required work.
+
+## Joined record verifier
+
+`check-joined-record.swift` uses the same `NativeSessionWorker` and retained
+session for two joined Pages. The disposable Rust fixture warms the profile
+before appending the successor save. It hands the verifier profile and loopback
+relay selection over the inherited launch pipe. Swift takes no endpoint,
+conversation, profile or credential arguments. After each Page, the host reads
+the committed prefix from SQLite and compares the record positions, IDs and
+payload bytes with its independent gateway read. Only then does the Swift worker
+reopen the cache and check scope, generation, downloaded and applied progress.
+
+This is a separate verifier artifact. Build the host library with
+`cargo build --locked -p nessa-device-client --lib --features joined-record-verifier`
+in a dedicated target directory, and generate Swift from that exact library
+using `nessa-device-bindgen generate --library … --language swift`. Compile the
+generated declarations, the normal worker sources and `check-joined-record.swift`
+with `-D NESSA_JOINED_RECORD_VERIFIER` and the Swift 6 checks above. Set
+`NESSA_NATIVE_JOINED_SWIFT_CHECK` to the resulting executable and run the private
+fixture with its verifier dylib available to the loader:
+
+```sh
+cargo test --locked -p nessa-server --lib \
+  composition::read_only_online_tests::relay_reading::record_head::joined_swift::generated_swift_worker_commits_two_joined_record_pages \
+  -- --exact --ignored --nocapture
+```
+
+The stock package script supplies neither opt-in. When qualifying generation,
+generate the stock bindings and headers from both revisions in separate
+destinations with the same generator and compare them byte for byte. Only the
+verifier generation should contain the three joined-record methods. This check
+does not establish behavior in the iPhone app.

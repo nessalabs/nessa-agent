@@ -27,8 +27,9 @@ import { join } from "node:path"
 import { SERVER, repoRoot } from "./local-gateway.mjs"
 import { TOOLS } from "./server.mjs"
 
-/** The harnesses a scripted agent can stand in for. */
+/** The harnesses with recordings. */
 export const AGENTS = ["codex", "claude"]
+export const SCENARIO_AGENTS = [...AGENTS, "opencode"]
 
 /**
  * Where Claude's harness names a forwarded call in its `tools/call` params'
@@ -82,6 +83,16 @@ export function recordedArguments(agent, recorded) {
  * recording came from (`scripted-frames.test.mjs` fails when they part).
  */
 export function harnessInfo(agent) {
+  if (agent === "opencode") {
+    const file = join(repoRoot, "crates/nessa-agent-install/data/agent-releases.json")
+    const versions = new Set(
+      JSON.parse(readFileSync(file, "utf8")).agents.opencode.map(
+        ({ version }) => version,
+      ),
+    )
+    if (versions.size !== 1) throw new Error(`${file} does not pin one OpenCode release`)
+    return { name: "OpenCode", version: [...versions][0] }
+  }
   const file = join(repoRoot, `crates/nessa-sdk/harnesses/${agent}-acp/package.json`)
   const dependencies = Object.entries(JSON.parse(readFileSync(file, "utf8")).dependencies)
   if (dependencies.length !== 1)
@@ -91,11 +102,9 @@ export function harnessInfo(agent) {
 }
 
 /**
- * `initialize`'s result: protocol 1, the pinned harness, `session/resume`,
- * which both pinned harnesses offer and a gateway needs to carry a turn on
- * after it restarts, and image prompts, which both take too, so an image
- * sent from a window reaches the scenario (`${prompt.images}`). Nothing else
- * optional is offered.
+ * `initialize` reports the pinned harness and the fixture's implemented
+ * capabilities. The SDK restores through `session/resume`, so the fixture
+ * does not offer OpenCode's other session methods.
  */
 export const initializeResult = (agent) => ({
   protocolVersion: 1,
@@ -111,12 +120,17 @@ export const initializeResult = (agent) => ({
 /**
  * The config options a session of each harness has, by id, with the ACP
  * category each is listed under (`null`: none): `model` and `mode`, and the
- * harness's own effort option.
+ * harness's own effort option, where offered.
  */
 const OPTIONS = {
   codex: { model: null, mode: null, reasoning_effort: "thought_level" },
   claude: { model: null, mode: null, effort: "thought_level" },
+  opencode: { model: "model", mode: "mode" },
 }
+const OPENCODE_MODES = [
+  { value: "build", name: "Build" },
+  { value: "plan", name: "Plan" },
+]
 
 /**
  * `agent`'s session's config options as ACP lists them, from `values` (option
@@ -144,7 +158,9 @@ export const configOptions = (agent, values) =>
                 catalog.find((current) => current.modelId === value)?.provider,
             )
             .map((model) => ({ value: model.modelId, name: model.displayName }))
-        : [{ value, name: value }],
+        : agent === "opencode" && id === "mode"
+          ? OPENCODE_MODES
+          : [{ value, name: value }],
   }))
 
 /**
@@ -152,8 +168,11 @@ export const configOptions = (agent, values) =>
  * it (Codex: `CODEX_CONFIG`'s `model`; Claude: `session/new`'s
  * `_meta.claudeCode.options.model`), and `mode` as Codex's
  * `INITIAL_AGENT_MODE` or Claude's `permissionMode`, else `default`.
+ * OpenCode opens on the SDK fixture's default model in `build`; the SDK
+ * selects the configured model and then `plan` over ACP.
  */
 export function initialOptions(agent, env, params) {
+  if (agent === "opencode") return { model: "opencode/big-pickle", mode: "build" }
   if (agent === "codex") {
     const config = JSON.parse(env.CODEX_CONFIG ?? "{}")
     if (!config.model) throw new Error("CODEX_CONFIG names no model")
@@ -167,6 +186,13 @@ export function initialOptions(agent, env, params) {
 /** `agent`'s options `values` with `configId` set to `value`; `null` for an option its session does not have. */
 export function setOption(agent, values, configId, value) {
   if (!Object.hasOwn(OPTIONS[agent], configId)) return null
+  if (
+    agent === "opencode" &&
+    !configOptions(agent, values)
+      .find(({ id }) => id === configId)
+      .options.some((choice) => choice.value === value)
+  )
+    return null
   return { ...values, [configId]: value }
 }
 
