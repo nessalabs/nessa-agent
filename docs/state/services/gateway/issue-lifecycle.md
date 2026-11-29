@@ -69,12 +69,23 @@ then submits; a helper whose issue was closed under it; a lead whose issue
 was closed and reopened and handed back to it, whose earlier submit was
 about a different round of work.
 
-## In a GitHub-linked project
+## In a project that takes its issues from GitHub
 
-The tracker owns status there. The store keeps the assignments and the
-version of its own record, and turns an accepted move into a write to
-GitHub through the adapter. A refusal from GitHub is the write's answer; the
-store does not move status on its own.
+A project's issues come from Nessa, or from one GitHub repository, read only.
+Nessa never writes to GitHub. In a GitHub project Nessa opens no issue of its
+own (`issue_project_external`); `issue.sync` reads the repository's open issues
+and brings the project in step, as the tracker (`Actor::Tracker`):
+
+- an open GitHub issue with no Nessa issue linked to it opens one, in Todo
+  with nobody on it;
+- a linked issue takes GitHub's title, and a closed one is reopened;
+- a linked issue no longer open there is closed, which ends its assignments,
+  only when the read held every open issue.
+
+Each of those is a person move from the issue's current version, so it obeys
+every rule above; one that loses a race with another write is skipped and the
+next read tries again. One read runs at a time. Threads, assignments, comments
+and Working and Review stay Nessa's.
 
 ## Bounded rule model
 

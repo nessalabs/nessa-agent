@@ -112,11 +112,13 @@ impl Owner {
     }
 }
 
-/// Who did something to an issue: its owner, or a thread working on it.
+/// Who did something to an issue: its owner, a thread working on it, or the
+/// outside tracker the project takes its issues from.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Actor {
     Person(PrincipalId),
     Thread(ThreadId),
+    Tracker(super::ExternalSource),
 }
 
 #[cfg(test)]

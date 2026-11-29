@@ -851,6 +851,21 @@
       "params": "IssueLinkExternalParams",
       "grant": "conversation.write",
       "lane": "requests"
+    },
+    "issue.readSource": {
+      "params": "IssueReadSourceParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.setSource": {
+      "params": "IssueSetSourceParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.sync": {
+      "params": "IssueSyncParams",
+      "grant": "conversation.write",
+      "lane": "requests"
     }
   },
   "events": {

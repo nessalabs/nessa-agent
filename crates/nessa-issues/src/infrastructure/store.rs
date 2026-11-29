@@ -2,12 +2,13 @@
 //! `issues.sql`). Every write is one transaction, and a commit lands only
 //! while the issue's stored version is the one the change was made from.
 use crate::application::{
-    CommitRefusal, IssueFilter, IssueFuture, IssueStore, NewIssue, StoreError,
+    CommitRefusal, IssueFilter, IssueFuture, IssueStore, NewIssue, ProjectSource, StoreError,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentRecord, Change, CommentBody, DecisionRef, Description, EndReason,
-    Entry, EntryId, EntryKind, ExternalIssue, Intent, Issue, IssueEvent, IssueId, IssueNumber,
-    Label, Labels, Owner, Priority, ProjectId, Role, Status, ThreadId, Title,
+    Entry, EntryId, EntryKind, ExternalIssue, ExternalProject, ExternalSource, Intent, Issue,
+    IssueEvent, IssueId, IssueNumber, Label, Labels, Owner, Priority, ProjectId, Role, Status,
+    ThreadId, Title,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::{
@@ -68,6 +69,7 @@ fn actor_parts(actor: &Actor) -> (&'static str, &str) {
     match actor {
         Actor::Person(person) => ("person", person.as_str()),
         Actor::Thread(thread) => ("thread", thread.as_str()),
+        Actor::Tracker(source) => ("tracker", source.as_str()),
     }
 }
 
@@ -79,6 +81,9 @@ fn actor(kind: &str, id: &str) -> Result<Actor, StoreError> {
         "thread" => ThreadId::new(id)
             .map(Actor::Thread)
             .map_err(|_| unreadable("author")),
+        "tracker" => ExternalSource::parse(id)
+            .map(Actor::Tracker)
+            .ok_or_else(|| unreadable("author")),
         _ => Err(unreadable("author kind")),
     }
 }
@@ -788,6 +793,107 @@ impl IssueStore for LocalIssueStore {
                     })
                 })
                 .collect()
+        })
+    }
+
+    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
+        self.run(move |connection| {
+            let row = connection
+                .query_row(
+                    "SELECT source, reference, synced_at FROM project_sources \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        project.as_str()
+                    ],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<i64>>(2)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(failed)?;
+            row.map(|(source, reference, synced_at)| {
+                Ok(ProjectSource {
+                    project: ExternalProject::parse(&source, &reference)
+                        .map_err(|_| unreadable("project source"))?,
+                    synced_at,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn set_source(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        source: Option<ExternalProject>,
+    ) -> IssueFuture<'_, ()> {
+        self.run(move |connection| {
+            let key = params![
+                owner.organization().as_str(),
+                owner.principal().as_str(),
+                project.as_str()
+            ];
+            match source {
+                None => connection.execute(
+                    "DELETE FROM project_sources \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
+                    key,
+                ),
+                // Another outside project starts unread.
+                Some(source) => connection.execute(
+                    "INSERT INTO project_sources \
+                     (organization_id, owner_id, project, source, reference, synced_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, NULL) \
+                     ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
+                     synced_at = CASE WHEN source = excluded.source \
+                       AND reference = excluded.reference THEN synced_at END, \
+                     source = excluded.source, reference = excluded.reference",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        project.as_str(),
+                        source.source().as_str(),
+                        source.reference(),
+                    ],
+                ),
+            }
+            .map_err(failed)?;
+            Ok(())
+        })
+    }
+
+    fn mark_synced(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        source: ExternalProject,
+        at: i64,
+    ) -> IssueFuture<'_, ()> {
+        self.run(move |connection| {
+            // Only while the project still takes its issues from `source`.
+            connection
+                .execute(
+                    "UPDATE project_sources SET synced_at = ?6 \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+                     AND source = ?4 AND reference = ?5",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        project.as_str(),
+                        source.source().as_str(),
+                        source.reference(),
+                        at,
+                    ],
+                )
+                .map_err(failed)?;
+            Ok(())
         })
     }
 }

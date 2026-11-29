@@ -3,10 +3,11 @@ mod ports;
 mod service;
 
 pub use ports::{
-    CommitRefusal, IssueFilter, IssueFuture, IssuePolicyEvaluator, IssueStore, NewIssue,
-    PolicyAnswer, PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
+    CommitRefusal, ExternalIssues, IssueFilter, IssueFuture, IssuePolicyEvaluator, IssueStore,
+    NewIssue, OpenIssues, OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource,
+    SourceError, SourceFuture, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{
-    CreateIssue, IssueError, IssueRead, IssueRef, IssuesService, PersonChange, MAX_ENTRIES,
-    MAX_LIST,
+    CreateIssue, IssueError, IssueRead, IssueRef, IssuesService, PersonChange, SyncReport,
+    MAX_ENTRIES, MAX_LIST,
 };

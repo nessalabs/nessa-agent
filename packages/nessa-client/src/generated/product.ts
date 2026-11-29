@@ -4575,9 +4575,9 @@ export const IssueIntent = {
 export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
-  /** person: the issue's owner. thread: a conversation working on it. */
-  kind: "person" | "thread"
-  /** The principal id, or the conversation id. */
+  /** person: the issue's owner. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  kind: "person" | "thread" | "tracker"
+  /** The principal id, the conversation id, or the tracker's source. */
   id: string
 }
 /** An issue in another tracker, linked to this one. Nessa keeps only the link. */
@@ -4683,7 +4683,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -4696,6 +4696,12 @@ export const IssueErrorCode = {
   IssueOwnParent: "issue_own_parent",
   IssueTooManyLinks: "issue_too_many_links",
   IssueThreadNotFound: "issue_thread_not_found",
+  IssueProjectExternal: "issue_project_external",
+  IssueProjectNotExternal: "issue_project_not_external",
+  IssueSourceNotConnected: "issue_source_not_connected",
+  IssueSourceNotFound: "issue_source_not_found",
+  IssueSourceUnauthorized: "issue_source_unauthorized",
+  IssueSourceUnreachable: "issue_source_unreachable",
   IssueNotPermitted: "issue_not_permitted",
   IssuesUnavailable: "issues_unavailable",
 } as const
@@ -4846,6 +4852,56 @@ export interface IssueLinkExternalResult {
   /** The issue as it now stands. */
   issue: Issue
 }
+/** Where a project takes its issues from. */
+export interface IssueSource {
+  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. */
+  kind: "nessa" | "github"
+  /** For github: owner/repository. */
+  repository?: string
+}
+/** Where a project takes its issues from (issue.readSource). */
+export interface IssueReadSourceParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+}
+/** Choose where a project takes its issues from (issue.setSource). */
+export interface IssueSetSourceParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The new source. A different repository starts unread; issues already in the project stay. */
+  source: IssueSource
+}
+/** A project's issue source. */
+export interface IssueSourceResult {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** Where the project takes its issues from. */
+  source: IssueSource
+  /** When the source was last read, in Unix milliseconds; absent until it has been. */
+  syncedAt?: number
+}
+/** Read a project's outside tracker and bring its issues in step (issue.sync). Only reads the tracker. */
+export interface IssueSyncParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+}
+/** What one read of the tracker changed. */
+export interface IssueSyncResult {
+  /** Outside issues that now have a Nessa issue. */
+  created: number
+  /** Issues that took the tracker's new title. */
+  updated: number
+  /** Issues closed because they are closed in the tracker. */
+  closed: number
+  /** Issues reopened because they are open in the tracker again. */
+  reopened: number
+  /** Changes another write got to first; the next read tries them again. */
+  skipped: number
+  /** Whether every open issue was read. When not, none was closed. */
+  complete: boolean
+  /** When the tracker was read, in Unix milliseconds. */
+  syncedAt: number
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const subscriptionLimits = {
   conversationTargets: 8,
@@ -4908,7 +4964,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 169,
+  maxReadyMethods: 172,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5297,6 +5353,9 @@ export const ProductMethod = {
   IssueSetHelper: "issue.setHelper",
   IssueComment: "issue.comment",
   IssueLinkExternal: "issue.linkExternal",
+  IssueReadSource: "issue.readSource",
+  IssueSetSource: "issue.setSource",
+  IssueSync: "issue.sync",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -5484,6 +5543,9 @@ export const productReadyMethods = [
   "issue.setHelper",
   "issue.comment",
   "issue.linkExternal",
+  "issue.readSource",
+  "issue.setSource",
+  "issue.sync",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -5657,6 +5719,9 @@ export const productMethodGrants = {
   "issue.setHelper": "conversation.write",
   "issue.comment": "conversation.write",
   "issue.linkExternal": "conversation.write",
+  "issue.readSource": "conversation.write",
+  "issue.setSource": "conversation.write",
+  "issue.sync": "conversation.write",
 } as const
 export const catalogueWireSchemas = {
   RecordScope: {

@@ -5314,6 +5314,18 @@ pub enum IssueErrorCode {
     IssueTooManyLinks,
     #[serde(rename = "issue_thread_not_found")]
     IssueThreadNotFound,
+    #[serde(rename = "issue_project_external")]
+    IssueProjectExternal,
+    #[serde(rename = "issue_project_not_external")]
+    IssueProjectNotExternal,
+    #[serde(rename = "issue_source_not_connected")]
+    IssueSourceNotConnected,
+    #[serde(rename = "issue_source_not_found")]
+    IssueSourceNotFound,
+    #[serde(rename = "issue_source_unauthorized")]
+    IssueSourceUnauthorized,
+    #[serde(rename = "issue_source_unreachable")]
+    IssueSourceUnreachable,
     #[serde(rename = "issue_not_permitted")]
     IssueNotPermitted,
     #[serde(rename = "issues_unavailable")]
@@ -5333,6 +5345,12 @@ impl IssueErrorCode {
             Self::IssueOwnParent => "issue_own_parent",
             Self::IssueTooManyLinks => "issue_too_many_links",
             Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::IssueProjectExternal => "issue_project_external",
+            Self::IssueProjectNotExternal => "issue_project_not_external",
+            Self::IssueSourceNotConnected => "issue_source_not_connected",
+            Self::IssueSourceNotFound => "issue_source_not_found",
+            Self::IssueSourceUnauthorized => "issue_source_unauthorized",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
             Self::IssueNotPermitted => "issue_not_permitted",
             Self::IssuesUnavailable => "issues_unavailable",
         }
@@ -5471,6 +5489,48 @@ pub struct IssueLinkExternalParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueLinkExternalResult {
     pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSource {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadSourceParams {
+    pub project_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetSourceParams {
+    pub project_id: String,
+    pub source: IssueSource,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSourceResult {
+    pub project_id: String,
+    pub source: IssueSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSyncParams {
+    pub project_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSyncResult {
+    pub created: u64,
+    pub updated: u64,
+    pub closed: u64,
+    pub reopened: u64,
+    pub skipped: u64,
+    pub complete: bool,
+    pub synced_at: u64,
 }
 pub const MAX_PEERS: usize = 64;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -5719,6 +5779,9 @@ pub mod product_method {
     pub const ISSUE_SET_HELPER: &str = "issue.setHelper";
     pub const ISSUE_COMMENT: &str = "issue.comment";
     pub const ISSUE_LINK_EXTERNAL: &str = "issue.linkExternal";
+    pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
+    pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
+    pub const ISSUE_SYNC: &str = "issue.sync";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -5914,7 +5977,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 169
+                items.len() <= 172
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6108,6 +6171,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.setHelper",
     "issue.comment",
     "issue.linkExternal",
+    "issue.readSource",
+    "issue.setSource",
+    "issue.sync",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -6512,6 +6578,12 @@ pub enum ProductMethod {
     IssueComment,
     /// `issue.linkExternal`
     IssueLinkExternal,
+    /// `issue.readSource`
+    IssueReadSource,
+    /// `issue.setSource`
+    IssueSetSource,
+    /// `issue.sync`
+    IssueSync,
 }
 
 impl ProductMethod {
@@ -6687,6 +6759,9 @@ impl ProductMethod {
         ProductMethod::IssueSetHelper,
         ProductMethod::IssueComment,
         ProductMethod::IssueLinkExternal,
+        ProductMethod::IssueReadSource,
+        ProductMethod::IssueSetSource,
+        ProductMethod::IssueSync,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -6869,6 +6944,9 @@ impl ProductMethod {
             "issue.setHelper" => Some(ProductMethod::IssueSetHelper),
             "issue.comment" => Some(ProductMethod::IssueComment),
             "issue.linkExternal" => Some(ProductMethod::IssueLinkExternal),
+            "issue.readSource" => Some(ProductMethod::IssueReadSource),
+            "issue.setSource" => Some(ProductMethod::IssueSetSource),
+            "issue.sync" => Some(ProductMethod::IssueSync),
             _ => None,
         }
     }
@@ -7048,6 +7126,9 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => "issue.setHelper",
             ProductMethod::IssueComment => "issue.comment",
             ProductMethod::IssueLinkExternal => "issue.linkExternal",
+            ProductMethod::IssueReadSource => "issue.readSource",
+            ProductMethod::IssueSetSource => "issue.setSource",
+            ProductMethod::IssueSync => "issue.sync",
         }
     }
 
@@ -7225,6 +7306,9 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => Some("conversation.write"),
             ProductMethod::IssueComment => Some("conversation.write"),
             ProductMethod::IssueLinkExternal => Some("conversation.write"),
+            ProductMethod::IssueReadSource => Some("conversation.write"),
+            ProductMethod::IssueSetSource => Some("conversation.write"),
+            ProductMethod::IssueSync => Some("conversation.write"),
         }
     }
 
@@ -7401,6 +7485,9 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => ProductLane::Requests,
             ProductMethod::IssueComment => ProductLane::Requests,
             ProductMethod::IssueLinkExternal => ProductLane::Requests,
+            ProductMethod::IssueReadSource => ProductLane::Requests,
+            ProductMethod::IssueSetSource => ProductLane::Requests,
+            ProductMethod::IssueSync => ProductLane::Requests,
         }
     }
 
@@ -7971,6 +8058,15 @@ impl ProductMethod {
             ProductMethod::IssueLinkExternal => ProductParams::IssueLinkExternal(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::IssueReadSource => ProductParams::IssueReadSource(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSetSource => ProductParams::IssueSetSource(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSync => {
+                ProductParams::IssueSync(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
         })
     }
 }
@@ -8151,6 +8247,9 @@ pub enum ProductParams {
     IssueSetHelper(IssueSetHelperParams),
     IssueComment(IssueCommentParams),
     IssueLinkExternal(IssueLinkExternalParams),
+    IssueReadSource(IssueReadSourceParams),
+    IssueSetSource(IssueSetSourceParams),
+    IssueSync(IssueSyncParams),
 }
 
 impl ProductParams {
@@ -8351,6 +8450,9 @@ impl ProductParams {
             ProductParams::IssueSetHelper(_) => ProductMethod::IssueSetHelper,
             ProductParams::IssueComment(_) => ProductMethod::IssueComment,
             ProductParams::IssueLinkExternal(_) => ProductMethod::IssueLinkExternal,
+            ProductParams::IssueReadSource(_) => ProductMethod::IssueReadSource,
+            ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
+            ProductParams::IssueSync(_) => ProductMethod::IssueSync,
         }
     }
 }

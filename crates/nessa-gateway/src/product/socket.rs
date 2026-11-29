@@ -2462,7 +2462,10 @@ async fn dispatch_authorized(
         | ProductMethod::IssueHandOff
         | ProductMethod::IssueSetHelper
         | ProductMethod::IssueComment
-        | ProductMethod::IssueLinkExternal => super::issues::dispatch(state, session, frame).await,
+        | ProductMethod::IssueLinkExternal
+        | ProductMethod::IssueReadSource
+        | ProductMethod::IssueSetSource
+        | ProductMethod::IssueSync => super::issues::dispatch(state, session, frame).await,
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             super::reply_style::dispatch(state, session, frame).await
         }

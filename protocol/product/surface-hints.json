@@ -566,5 +566,17 @@
   "issue.linkExternal": {
     "readOnly": false,
     "destructive": false
+  },
+  "issue.readSource": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.setSource": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.sync": {
+    "readOnly": false,
+    "destructive": false
   }
 }

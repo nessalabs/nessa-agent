@@ -474,7 +474,14 @@ pub(super) async fn product_state(
     };
     // Issues (nessa-agent#1540): the issue.* methods and the threads' issue
     // tools share one service.
-    let issues = super::issues::compose(namespace);
+    #[cfg(unix)]
+    let issue_source = github.as_ref().map(|github| {
+        super::issues::GithubIssueSource::new(github.connections.clone())
+            as Arc<dyn nessa_issues::application::ExternalIssues>
+    });
+    #[cfg(not(unix))]
+    let issue_source = None;
+    let issues = super::issues::compose(namespace, issue_source);
     let (conversations, agent_probe, warm_ups, mcp) = match (&settings.agents, receivers.clone()) {
         (Some(agents), Some(receivers)) => {
             let mut built = conversations(

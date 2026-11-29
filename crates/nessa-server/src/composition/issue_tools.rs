@@ -5,11 +5,10 @@
 //! Cedar policies and version check decide the write.
 use crate::conversation::application::{AgentToolRequest, ConversationService};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use crate::product::{issue_entry_wire, issue_wire};
+use crate::product::{issue_entry_wire, issue_error_code, issue_wire};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
-    AgentMove, CommentBody, Description, Intent, Issue, IssueId, IssueRefusal, Priority, Role,
-    ThreadId, Title,
+    AgentMove, CommentBody, Description, Intent, Issue, IssueId, Priority, Role, ThreadId, Title,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
@@ -208,19 +207,7 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
 }
 
 fn code(error: &IssueError) -> &'static str {
-    match error {
-        IssueError::NotFound => "issue_not_found",
-        IssueError::Stale | IssueError::Refused(IssueRefusal::Stale) => "issue_stale",
-        IssueError::Refused(IssueRefusal::Closed) => "issue_closed",
-        IssueError::Refused(IssueRefusal::StatusMove) => "issue_status_move",
-        IssueError::Refused(IssueRefusal::AlreadyThere) => "issue_already_there",
-        IssueError::Refused(IssueRefusal::NotThere) => "issue_not_there",
-        IssueError::Refused(IssueRefusal::Unchanged) => "issue_unchanged",
-        IssueError::Refused(IssueRefusal::OwnParent) => "issue_own_parent",
-        IssueError::Refused(IssueRefusal::TooManyLinks) => "issue_too_many_links",
-        IssueError::NotPermitted { .. } => "issue_not_permitted",
-        IssueError::PolicyUnavailable | IssueError::Unavailable => "issues_unavailable",
-    }
+    issue_error_code(error).as_str()
 }
 
 fn failed(code: &str) -> Value {

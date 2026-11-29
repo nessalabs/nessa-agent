@@ -115,9 +115,23 @@ AgentWrite(t, to) ==
        ELSE UNCHANGED <<status, version, lead, helpers, lateTaken>>
     /\ seen' = [seen EXCEPT ![t] = NotRead]
 
+\* The lead splits off a sub-issue. The parent does not change, so its
+\* version does not move; the store opens the child only while the version
+\* the lead read is current, the writer is still the lead, and the parent
+\* is open, in the transaction that inserts it.
+SplitAccepts(t) == seen[t] = version /\ t = lead /\ status \in Open
+
+Split(t) ==
+    /\ seen[t] # NotRead
+    /\ IF SplitAccepts(t)
+       THEN lateTaken' = (lateTaken \/ seen[t] # version \/ t # lead \/ status \in Closed)
+       ELSE UNCHANGED lateTaken
+    /\ seen' = [seen EXCEPT ![t] = NotRead]
+    /\ UNCHANGED <<status, version, lead, helpers>>
+
 Next ==
     \/ \E t \in Threads :
-        \/ HandTo(t) \/ AddHelper(t) \/ EndHelper(t) \/ Read(t)
+        \/ HandTo(t) \/ AddHelper(t) \/ EndHelper(t) \/ Read(t) \/ Split(t)
         \/ \E to \in {"working", "review", "done", status} : AgentWrite(t, to)
     \/ Unassign \/ Close("done") \/ Close("canceled") \/ Reopen \/ Park \/ Unpark
 

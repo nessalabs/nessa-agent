@@ -219,7 +219,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 169,
+          "maxItems": 172,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11171,15 +11171,15 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["person", "thread"],
-          "description": "person: the issue's owner. thread: a conversation working on it."
+          "enum": ["person", "thread", "tracker"],
+          "description": "person: the issue's owner. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
         },
         "id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The principal id, or the conversation id."
+          "description": "The principal id, the conversation id, or the tracker's source."
         }
       },
       "description": "Who did something to an issue."
@@ -11483,10 +11483,16 @@
         "issue_own_parent",
         "issue_too_many_links",
         "issue_thread_not_found",
+        "issue_project_external",
+        "issue_project_not_external",
+        "issue_source_not_connected",
+        "issue_source_not_found",
+        "issue_source_unauthorized",
+        "issue_source_unreachable",
         "issue_not_permitted",
         "issues_unavailable"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -11881,6 +11887,156 @@
         "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
       },
       "description": "The issue as linked."
+    },
+    "IssueSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["nessa", "github"],
+          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "For github: owner/repository."
+        }
+      },
+      "description": "Where a project takes its issues from."
+    },
+    "IssueReadSourceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        }
+      },
+      "description": "Where a project takes its issues from (issue.readSource)."
+    },
+    "IssueSetSourceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "source"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        },
+        "source": {
+          "$ref": "#/$defs/IssueSource",
+          "description": "The new source. A different repository starts unread; issues already in the project stay."
+        }
+      },
+      "description": "Choose where a project takes its issues from (issue.setSource)."
+    },
+    "IssueSourceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "source"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        },
+        "source": {
+          "$ref": "#/$defs/IssueSource",
+          "description": "Where the project takes its issues from."
+        },
+        "syncedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the source was last read, in Unix milliseconds; absent until it has been."
+        }
+      },
+      "description": "A project's issue source."
+    },
+    "IssueSyncParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        }
+      },
+      "description": "Read a project's outside tracker and bring its issues in step (issue.sync). Only reads the tracker."
+    },
+    "IssueSyncResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "created",
+        "updated",
+        "closed",
+        "reopened",
+        "skipped",
+        "complete",
+        "syncedAt"
+      ],
+      "properties": {
+        "created": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Outside issues that now have a Nessa issue."
+        },
+        "updated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Issues that took the tracker's new title."
+        },
+        "closed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Issues closed because they are closed in the tracker."
+        },
+        "reopened": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Issues reopened because they are open in the tracker again."
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Changes another write got to first; the next read tries them again."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Whether every open issue was read. When not, none was closed."
+        },
+        "syncedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the tracker was read, in Unix milliseconds."
+        }
+      },
+      "description": "What one read of the tracker changed."
     }
   }
 }

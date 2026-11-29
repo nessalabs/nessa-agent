@@ -13,7 +13,7 @@ mod issue;
 mod values;
 
 pub use entry::{DecisionRef, Entry, EntryKind};
-pub use external::{ExternalIssue, ExternalSource, GithubIssueRef};
+pub use external::{ExternalIssue, ExternalProject, ExternalSource, GithubIssueRef, GithubRepo};
 pub use ids::{Actor, EntryId, IssueId, IssueNumber, Owner, ProjectId, ThreadId};
 pub use issue::{
     AgentMove, Assignment, AssignmentRecord, Change, EndReason, Issue, IssueEdit, IssueEvent,

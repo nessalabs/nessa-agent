@@ -74,6 +74,14 @@ impl GithubHttps {
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<Answer, ApiFailure> {
+        self.send_within(request, BODY_LIMIT).await
+    }
+
+    async fn send_within(
+        &self,
+        request: reqwest::RequestBuilder,
+        limit: usize,
+    ) -> Result<Answer, ApiFailure> {
         let mut response = request.send().await.map_err(|_| ApiFailure::Unreachable)?;
         let status = response.status().as_u16();
         let mut body = Vec::new();
@@ -82,7 +90,7 @@ impl GithubHttps {
             .await
             .map_err(|_| ApiFailure::Unreachable)?
         {
-            if body.len().saturating_add(chunk.len()) > BODY_LIMIT {
+            if body.len().saturating_add(chunk.len()) > limit {
                 return Err(ApiFailure::Malformed);
             }
             body.extend_from_slice(&chunk);
@@ -149,11 +157,14 @@ impl GithubApi for GithubHttps {
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .bearer_auth(token.expose());
-        let answer = self.send(request).await.map_err(|failure| match failure {
-            ApiFailure::Unreachable => GithubReadFailure::Unreachable,
-            ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
-            ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
-        })?;
+        let answer = self
+            .send_within(request, kind.answer_limit())
+            .await
+            .map_err(|failure| match failure {
+                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
+            })?;
         repository_answer(&answer)
     }
 }

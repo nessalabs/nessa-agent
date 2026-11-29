@@ -11,12 +11,13 @@ use super::{
 use crate::conversation::application::ConversationError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{
-    CreateIssue, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
+    CreateIssue, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange, ProjectSource,
+    SourceError,
 };
 use nessa_issues::domain::{
-    Actor, Assignment, CommentBody, Description, Entry, EntryKind, ExternalIssue, Intent, Issue,
-    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, Owner, PersonMove,
-    Priority, ProjectId, Status, ThreadId, Title,
+    Actor, Assignment, CommentBody, Description, Entry, EntryKind, ExternalIssue, ExternalProject,
+    Intent, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, Owner,
+    PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -69,6 +70,9 @@ pub(super) async fn dispatch(
         "issue.setHelper" => call.set_helper().await,
         "issue.comment" => call.comment().await,
         "issue.linkExternal" => call.link_external().await,
+        "issue.readSource" => call.read_source().await,
+        "issue.setSource" => call.set_source().await,
+        "issue.sync" => call.sync().await,
         _ => Err(Refused::Invalid),
     };
     match answer {
@@ -378,6 +382,75 @@ impl Call<'_> {
     }
 }
 
+impl Call<'_> {
+    fn project(&self, id: &str) -> Result<ProjectId, Refused> {
+        ProjectId::new(id).map_err(|_| Refused::Invalid)
+    }
+
+    async fn read_source(&self) -> Answer {
+        let params: wire::IssueReadSourceParams = self.params()?;
+        let project = self.project(&params.project_id)?;
+        let source = self
+            .service
+            .source(self.owner.clone(), project.clone())
+            .await?;
+        json(&wire_source(&project, source.as_ref()))
+    }
+
+    async fn set_source(&self) -> Answer {
+        let params: wire::IssueSetSourceParams = self.params()?;
+        let project = self.project(&params.project_id)?;
+        let source = match (
+            params.source.kind.as_str(),
+            params.source.repository.as_deref(),
+        ) {
+            ("nessa", None) => None,
+            ("github", Some(repository)) => {
+                Some(ExternalProject::parse("github", repository).map_err(|_| Refused::Invalid)?)
+            }
+            _ => return Err(Refused::Invalid),
+        };
+        let source = self
+            .service
+            .set_source(self.owner.clone(), project.clone(), source)
+            .await?;
+        json(&wire_source(&project, source.as_ref()))
+    }
+
+    async fn sync(&self) -> Answer {
+        let params: wire::IssueSyncParams = self.params()?;
+        let report = self
+            .service
+            .sync(self.owner.clone(), self.project(&params.project_id)?)
+            .await?;
+        let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+        json(&wire::IssueSyncResult {
+            created: count(report.created),
+            updated: count(report.updated),
+            closed: count(report.closed),
+            reopened: count(report.reopened),
+            skipped: count(report.skipped),
+            complete: report.complete,
+            synced_at: millis(report.synced_at),
+        })
+    }
+}
+
+fn wire_source(project: &ProjectId, source: Option<&ProjectSource>) -> wire::IssueSourceResult {
+    let (kind, repository) = match source.map(|source| &source.project) {
+        None => ("nessa", None),
+        Some(ExternalProject::Github(repo)) => ("github", Some(repo.to_string())),
+    };
+    wire::IssueSourceResult {
+        project_id: project.as_str().to_owned(),
+        source: wire::IssueSource {
+            kind: kind.to_owned(),
+            repository,
+        },
+        synced_at: source.and_then(|source| source.synced_at).map(millis),
+    }
+}
+
 /// `iss_…` names an issue by identity; digits name it by number.
 fn issue_ref(value: &str) -> Result<IssueRef, Refused> {
     if value.starts_with("iss_") {
@@ -410,21 +483,34 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
         Refused::Invalid => Code::InvalidRequest,
         Refused::ThreadNotFound => Code::IssueThreadNotFound,
         Refused::Unavailable => Code::IssuesUnavailable,
-        Refused::Issue(error) => match error {
-            IssueError::NotFound => Code::IssueNotFound,
-            IssueError::Stale => Code::IssueStale,
-            IssueError::NotPermitted { .. } => Code::IssueNotPermitted,
-            IssueError::PolicyUnavailable | IssueError::Unavailable => Code::IssuesUnavailable,
-            IssueError::Refused(refusal) => match refusal {
-                IssueRefusal::Stale => Code::IssueStale,
-                IssueRefusal::Closed => Code::IssueClosed,
-                IssueRefusal::StatusMove => Code::IssueStatusMove,
-                IssueRefusal::AlreadyThere => Code::IssueAlreadyThere,
-                IssueRefusal::NotThere => Code::IssueNotThere,
-                IssueRefusal::Unchanged => Code::IssueUnchanged,
-                IssueRefusal::OwnParent => Code::IssueOwnParent,
-                IssueRefusal::TooManyLinks => Code::IssueTooManyLinks,
-            },
+        Refused::Issue(error) => error_code(error),
+    }
+}
+
+/// How each of the issues service's refusals is told, to a person's method
+/// and to a thread's tool alike.
+pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
+    use wire::IssueErrorCode as Code;
+    match error {
+        IssueError::NotFound => Code::IssueNotFound,
+        IssueError::Stale => Code::IssueStale,
+        IssueError::NotPermitted { .. } => Code::IssueNotPermitted,
+        IssueError::PolicyUnavailable | IssueError::Unavailable => Code::IssuesUnavailable,
+        IssueError::SourcedElsewhere => Code::IssueProjectExternal,
+        IssueError::NoSource => Code::IssueProjectNotExternal,
+        IssueError::Source(SourceError::NotConnected) => Code::IssueSourceNotConnected,
+        IssueError::Source(SourceError::NotFound) => Code::IssueSourceNotFound,
+        IssueError::Source(SourceError::Unauthorized) => Code::IssueSourceUnauthorized,
+        IssueError::Source(SourceError::Unreachable) => Code::IssueSourceUnreachable,
+        IssueError::Refused(refusal) => match refusal {
+            IssueRefusal::Stale => Code::IssueStale,
+            IssueRefusal::Closed => Code::IssueClosed,
+            IssueRefusal::StatusMove => Code::IssueStatusMove,
+            IssueRefusal::AlreadyThere => Code::IssueAlreadyThere,
+            IssueRefusal::NotThere => Code::IssueNotThere,
+            IssueRefusal::Unchanged => Code::IssueUnchanged,
+            IssueRefusal::OwnParent => Code::IssueOwnParent,
+            IssueRefusal::TooManyLinks => Code::IssueTooManyLinks,
         },
     }
 }
@@ -507,6 +593,10 @@ fn wire_actor(actor: &Actor) -> wire::IssueActor {
         Actor::Thread(thread) => wire::IssueActor {
             kind: "thread".to_owned(),
             id: thread.as_str().to_owned(),
+        },
+        Actor::Tracker(source) => wire::IssueActor {
+            kind: "tracker".to_owned(),
+            id: source.as_str().to_owned(),
         },
     }
 }

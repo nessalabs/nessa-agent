@@ -17,6 +17,25 @@ pub enum GithubReadKind {
     Issue(u64),
     /// One pull request by number.
     PullRequest(u64),
+    /// One page of the repository's open issues, oldest first, for a project
+    /// that takes its issues from it (nessa-agent#1540). Pages count from 1
+    /// up to [`GithubReadKind::MAX_ISSUE_PAGES`].
+    OpenIssues(u32),
+}
+
+impl GithubReadKind {
+    /// Open issues one page holds.
+    pub const ISSUES_PER_PAGE: usize = 50;
+    /// The pages a project's read goes through: up to 500 open issues.
+    pub const MAX_ISSUE_PAGES: u32 = 10;
+
+    /// The most an answer to this read may hold, in bytes.
+    pub fn answer_limit(self) -> usize {
+        match self {
+            Self::OpenIssues(_) => 4 * 1024 * 1024,
+            _ => 64 * 1024,
+        }
+    }
 }
 
 /// Why an agent's repository read arguments were refused.
@@ -72,6 +91,14 @@ impl GithubRepository {
             GithubReadKind::PullRequest(number) if number > 0 => {
                 format!("{root}/pulls/{number}")
             }
+            GithubReadKind::OpenIssues(page)
+                if (1..=GithubReadKind::MAX_ISSUE_PAGES).contains(&page) =>
+            {
+                format!(
+                    "{root}/issues?state=open&sort=created&direction=asc&per_page={}&page={page}",
+                    GithubReadKind::ISSUES_PER_PAGE
+                )
+            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -100,6 +127,16 @@ mod tests {
             repo.path(GithubReadKind::Issue(0)),
             Err(GithubReadInputError::Number)
         );
+        assert_eq!(
+            repo.path(GithubReadKind::OpenIssues(2)).unwrap(),
+            "repos/nessalabs/nessa-agent/issues?state=open&sort=created&direction=asc&per_page=50&page=2"
+        );
+        for page in [0, GithubReadKind::MAX_ISSUE_PAGES + 1] {
+            assert_eq!(
+                repo.path(GithubReadKind::OpenIssues(page)),
+                Err(GithubReadInputError::Number)
+            );
+        }
         for (owner, name) in [
             ("", "repo"),
             ("a/b", "repo"),

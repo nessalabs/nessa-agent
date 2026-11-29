@@ -442,3 +442,160 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
         Err(IssueError::NotFound)
     ));
 }
+
+/// A tracker whose open issues the test sets.
+struct Tracker(std::sync::Mutex<Result<crate::application::OpenIssues, SourceError>>);
+
+impl Tracker {
+    fn open(issues: &[(u64, &str)], complete: bool) -> crate::application::OpenIssues {
+        crate::application::OpenIssues {
+            issues: issues
+                .iter()
+                .map(|(number, title)| crate::application::OutsideIssue {
+                    issue: ExternalIssue::parse(
+                        "github",
+                        &format!("nessalabs/nessa-agent#{number}"),
+                    )
+                    .unwrap(),
+                    title: (*title).to_owned(),
+                    body: format!("body {number}"),
+                })
+                .collect(),
+            complete,
+        }
+    }
+
+    fn set(&self, answer: Result<crate::application::OpenIssues, SourceError>) {
+        *self.0.lock().unwrap() = answer;
+    }
+}
+
+impl ExternalIssues for Tracker {
+    fn open_issues(&self, _: &ExternalProject) -> crate::application::SourceFuture<'_> {
+        let answer = self.0.lock().unwrap().clone();
+        Box::pin(async move { answer })
+    }
+}
+
+fn tracked() -> (tempfile::TempDir, IssuesService, Arc<Tracker>) {
+    let (directory, service) = service();
+    let tracker = Arc::new(Tracker(std::sync::Mutex::new(Ok(Tracker::open(&[], true)))));
+    (directory, service.with_external(tracker.clone()), tracker)
+}
+
+fn project() -> ProjectId {
+    // The project `create` opens its issues in.
+    ProjectId::new("ch_gateway").unwrap()
+}
+
+fn github() -> ExternalProject {
+    ExternalProject::parse("github", "nessalabs/nessa-agent").unwrap()
+}
+
+#[tokio::test]
+async fn a_github_project_mirrors_open_issues_and_follows_their_titles_and_state() {
+    let (_directory, service, tracker) = tracked();
+    assert!(matches!(
+        service.sync(owner(), project()).await,
+        Err(IssueError::NoSource)
+    ));
+    let set = service
+        .set_source(owner(), project(), Some(github()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(set.synced_at, None);
+    // A project that takes its issues from GitHub does not open its own.
+    assert!(matches!(
+        service.create(owner(), person(), create(None)).await,
+        Err(IssueError::SourcedElsewhere)
+    ));
+
+    tracker.set(Ok(Tracker::open(
+        &[(1, "Fix export"), (2, "Pin host\u{7}")],
+        true,
+    )));
+    let first = service.sync(owner(), project()).await.unwrap();
+    assert_eq!((first.created, first.updated, first.closed), (2, 0, 0));
+    let listed = service.list(owner(), IssueFilter::default()).await.unwrap();
+    assert_eq!(listed.len(), 2);
+    let pinned = listed
+        .iter()
+        .find(|i| i.title.as_str() == "Pin host")
+        .unwrap();
+    assert_eq!(
+        pinned.created_by,
+        Actor::Tracker(crate::domain::ExternalSource::Github)
+    );
+    assert_eq!(pinned.description.as_str(), "body 2");
+
+    // Reading again changes nothing.
+    let again = service.sync(owner(), project()).await.unwrap();
+    assert_eq!((again.created, again.updated, again.closed), (0, 0, 0));
+
+    // A renamed issue takes the new title; one gone from the open list closes.
+    tracker.set(Ok(Tracker::open(&[(1, "Fix Safari export")], true)));
+    let renamed = service.sync(owner(), project()).await.unwrap();
+    assert_eq!((renamed.updated, renamed.closed), (1, 1));
+    let all = service
+        .list(
+            owner(),
+            IssueFilter {
+                include_closed: true,
+                ..IssueFilter::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(all.iter().any(|i| i.title.as_str() == "Fix Safari export"));
+    assert!(all
+        .iter()
+        .any(|i| i.title.as_str() == "Pin host" && i.status == Status::Done));
+
+    // A read cut short closes nothing; one open again there reopens here.
+    tracker.set(Ok(Tracker::open(&[], false)));
+    let partial = service.sync(owner(), project()).await.unwrap();
+    assert_eq!(partial.closed, 0);
+    tracker.set(Ok(Tracker::open(
+        &[(1, "Fix Safari export"), (2, "Pin host")],
+        true,
+    )));
+    let reopened = service.sync(owner(), project()).await.unwrap();
+    assert_eq!((reopened.created, reopened.reopened), (0, 1));
+    let source = service.source(owner(), project()).await.unwrap().unwrap();
+    assert_eq!(source.synced_at, Some(reopened.synced_at));
+}
+
+#[tokio::test]
+async fn a_tracker_that_cannot_be_read_changes_nothing() {
+    let (_directory, service, tracker) = tracked();
+    service
+        .set_source(owner(), project(), Some(github()))
+        .await
+        .unwrap();
+    tracker.set(Err(SourceError::Unauthorized));
+    assert_eq!(
+        service.sync(owner(), project()).await,
+        Err(IssueError::Source(SourceError::Unauthorized))
+    );
+    assert!(service
+        .list(owner(), IssueFilter::default())
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        service
+            .source(owner(), project())
+            .await
+            .unwrap()
+            .unwrap()
+            .synced_at,
+        None
+    );
+    // Back to Nessa: the project opens its own issues again.
+    service.set_source(owner(), project(), None).await.unwrap();
+    assert!(service
+        .create(owner(), person(), create(None))
+        .await
+        .is_ok());
+}

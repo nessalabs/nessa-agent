@@ -17,7 +17,7 @@ CREATE TABLE issues (
     parent TEXT REFERENCES issues (id) ON DELETE SET NULL,
     -- A JSON array of {"source", "reference"} outside issues.
     external TEXT NOT NULL,
-    created_by_kind TEXT NOT NULL CHECK (created_by_kind IN ('person', 'thread')),
+    created_by_kind TEXT NOT NULL CHECK (created_by_kind IN ('person', 'thread', 'tracker')),
     created_by TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
@@ -45,10 +45,21 @@ CREATE TABLE entries (
     id TEXT NOT NULL UNIQUE,
     issue TEXT NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
     at INTEGER NOT NULL,
-    author_kind TEXT NOT NULL CHECK (author_kind IN ('person', 'thread')),
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('person', 'thread', 'tracker')),
     author TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('comment', 'event')),
     body TEXT NOT NULL
 ) STRICT;
 CREATE INDEX entries_by_issue ON entries (issue, seq);
+-- Where a project takes its issues from, when that is not Nessa itself:
+-- one outside project per Nessa project, and when it was last read.
+CREATE TABLE project_sources (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    project TEXT NOT NULL CHECK (length(project) BETWEEN 1 AND 256),
+    source TEXT NOT NULL CHECK (source IN ('github')),
+    reference TEXT NOT NULL CHECK (length(reference) BETWEEN 1 AND 256),
+    synced_at INTEGER,
+    PRIMARY KEY (organization_id, owner_id, project)
+) STRICT;
 PRAGMA user_version = 1;
