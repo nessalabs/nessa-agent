@@ -88,8 +88,36 @@ html[data-nessa-surface="panel"] [data-nessa-startup-overlay] {
   cursor: pointer;
 }
 
-[data-nessa-startup-no-restart] [data-nessa-startup-action="restart"] {
-  display: none;
+[data-nessa-install-actions] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+[data-nessa-install-actions] button {
+  padding: 7px 11px;
+  border: 1px solid rgb(255 255 255 / 32%);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+[data-nessa-install-actions] [data-nessa-startup-install-action] {
+  background: #f5f5f5;
+  color: #171717;
+}
+
+[data-nessa-install-actions] button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+[data-nessa-install-actions] button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 [data-nessa-startup-actions] button:hover {
