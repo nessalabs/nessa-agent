@@ -85,6 +85,12 @@ function fakeHost({ host, installRequired }) {
     invoke(command) {
       if (installRequired && command === "host_startup")
         return Promise.resolve({ state: "install-required" })
+      if (installRequired && command === "copy_nessa_to_applications") {
+        window.copies = (window.copies ?? 0) + 1
+        return new Promise((resolve) => {
+          window.finishCopy = resolve
+        })
+      }
       if (installRequired && command === "quit_nessa") {
         window.quits = (window.quits ?? 0) + 1
         return Promise.resolve()
@@ -327,14 +333,18 @@ await main(
               const page = await context.newPage()
               await page.goto(`${origin}/index.html`)
               const line = page.locator(css.startupLine)
-              const quit = page.getByRole("button", { name: "Quit" })
+              const cancel = page.getByRole("button", { name: "Cancel" })
+              const done = page.getByRole("button", { name: "Done" })
+              const move = page.getByRole("button", { name: "Move to Applications" })
               const failures = []
-              await quit.waitFor({ timeout: 8000 })
+              await cancel.waitFor({ timeout: 8000 })
               const bounds = await line.boundingBox()
-              const quitBounds = await quit.boundingBox()
+              const cancelBounds = await cancel.boundingBox()
+              const moveBounds = await move.boundingBox()
               for (const [name, rect] of [
                 ["install instructions", bounds],
-                ["Quit", quitBounds],
+                ["Cancel", cancelBounds],
+                ["Move to Applications", moveBounds],
               ]) {
                 if (
                   !rect ||
@@ -346,19 +356,37 @@ await main(
                   failures.push(`${name} is outside the visible 320 × 320 panel`)
               }
               if (
-                (await line.textContent()) !==
-                "Quit Nessa, drag it into Applications, then open it from there."
+                (await line.textContent()) !== "Move Nessa to Applications to continue."
               )
                 failures.push("the screen does not tell the user how to install the app")
               if (await page.getByRole("button", { name: "Restart" }).isVisible())
                 failures.push(
                   "the screen still offers a restart that cannot fix the refusal",
                 )
-              await quit.click()
+              if (await page.locator(css.startupCode).isVisible())
+                failures.push("the install prompt shows a diagnostic code")
+              await move.click()
+              await page.waitForFunction(() => window.copies === 1, null, {
+                timeout: 5000,
+              })
+              if (
+                !(await page
+                  .getByRole("button", { name: "Moving Nessa…" })
+                  .isDisabled()) ||
+                !(await cancel.isDisabled())
+              )
+                failures.push("the install action was not disabled during copy")
+              await page.evaluate(() => window.finishCopy("installed"))
+              await page
+                .getByText("Nessa is in Applications.", { exact: false })
+                .waitFor()
+              if (await move.isVisible())
+                failures.push("the app still offers a copy after installation")
+              await done.click()
               await page.waitForFunction(() => window.quits >= 1, null, { timeout: 5000 })
               if ((await page.evaluate(() => window.quits)) !== 1)
-                failures.push("Quit did not call the host once")
-              return { failures, measured: { bounds, quitBounds } }
+                failures.push("Done did not call the host once")
+              return { failures, measured: { bounds, cancelBounds, moveBounds } }
             } finally {
               await context.close()
             }

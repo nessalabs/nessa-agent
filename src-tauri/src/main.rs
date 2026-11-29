@@ -160,6 +160,7 @@ fn main() {
             vault::infrastructure::vault_command,
             vault::infrastructure::vault_biometrics,
             startup::host_startup,
+            startup::copy_nessa_to_applications,
             startup::restart_nessa,
             startup::quit_nessa,
             linger::infrastructure::linger_status,

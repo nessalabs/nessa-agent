@@ -1,6 +1,7 @@
 //! macOS host: accessory app, native frost, WKWebView pin, AppKit live resize,
-//! the desktop window's traffic lights.
+//! the desktop window's traffic lights, and the first-launch bundle copy.
 
+mod install;
 mod live_resize;
 mod overlay;
 mod provider_login;
@@ -173,4 +174,5 @@ impl Host for Macos {
     }
 }
 
+pub(crate) use install::{copy_app_to_applications, InstallCopyError, APP_INSTALL_DESTINATION};
 pub use provider_login::MacosProviderLogin;

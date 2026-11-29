@@ -67,6 +67,7 @@ export {
   setupTrayPoint,
   gatewayStartup,
   hostStartup,
+  copyNessaToApplications,
   lingerAccept,
   lingerStatus,
   restartNessa,

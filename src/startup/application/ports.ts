@@ -23,3 +23,5 @@ export type HostStartup =
   | { readonly state: "ready" }
   | { readonly state: "install-required" }
   | { readonly state: "refused"; readonly details: string }
+
+export type AppInstallOutcome = "installed" | "existing" | "busy" | "failed" | "uncertain"

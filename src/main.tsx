@@ -22,6 +22,7 @@ import {
   signInToProvider,
   providerLoginAvailable,
   hostStartup,
+  copyNessaToApplications,
   quitNessa,
   restartNessa,
   saveFile,
@@ -104,6 +105,7 @@ void hostStartup()
           <StartupMounted />
           <StartupRefused
             startup={startup}
+            onMoveToApplications={copyNessaToApplications}
             onTryAgain={() => void restartNessa()}
             onQuit={() => void quitNessa()}
           />

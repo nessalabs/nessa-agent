@@ -1637,7 +1637,7 @@ mounts, `index.html` shows the fallback on that stage.
   paints over the line, and the page does not scroll. _Check:_ `load-fallback.mjs` (runs the real frontend against
   a fake host whose startup never answers and which fakes `panel_size`).
 
-- [ ] **Opening the Mac app from the disk image explains how to install it.** In the visible panel, the person is told to quit, drag Nessa into Applications, and open it from there. Quit reaches the host once; Restart is not offered. _Check:_ `load-fallback.mjs` (injects the native install-required state).
+- [ ] **Opening the Mac app from its disk image offers a compact install prompt.** The heading, Cancel and Move to Applications fit inside the visible panel. No diagnostic code or Restart action is shown. Move calls the host once, and both buttons are disabled while the copy is pending. Success replaces the action with a short instruction to open the installed copy and a Done button that closes the disk-image copy. _Check:_ `load-fallback.mjs` (injects the native install-required state and copy result).
 
 ## The window's gateway
 

@@ -34,7 +34,6 @@ export type StartupCodeKey =
   | "still-compiling"
   | "runtime"
   | "host"
-  | "install-required"
 
 function owned(value: object, key: string): unknown {
   if (!Object.hasOwn(value, key)) return undefined

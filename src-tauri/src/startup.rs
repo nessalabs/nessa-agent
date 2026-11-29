@@ -10,6 +10,9 @@ use crate::host;
 use std::{fmt, io};
 use tauri::{AppHandle, Manager, State};
 
+#[cfg(any(target_os = "macos", test))]
+mod install;
+
 /// What setup could not do. Only the install refusal is a separate state on
 /// the wire; other details remain diagnostic.
 #[derive(Debug)]
@@ -92,6 +95,74 @@ impl HostStartup {
 #[tauri::command]
 pub fn host_startup(startup: State<'_, HostStartup>) -> host::HostStartup {
     startup.view()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppInstallOutcome {
+    #[cfg(any(target_os = "macos", test))]
+    Installed,
+    #[cfg(target_os = "macos")]
+    Existing,
+    #[cfg(target_os = "macos")]
+    Busy,
+    Failed,
+    #[cfg(any(target_os = "macos", test))]
+    Uncertain,
+}
+
+#[tauri::command]
+pub async fn copy_nessa_to_applications(
+    window: tauri::WebviewWindow,
+    startup: State<'_, HostStartup>,
+) -> Result<AppInstallOutcome, &'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        if window.label() != crate::panel::MAIN_WINDOW
+            || !matches!(
+                startup.inner(),
+                HostStartup::Refused(StartupRefusal::InstallRequired)
+            )
+        {
+            return Err("The install action is not available for this window");
+        }
+        let Ok(audit_root) = window.app_handle().path().app_config_dir() else {
+            return Ok(AppInstallOutcome::Failed);
+        };
+        static COPY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        Ok(tauri::async_runtime::spawn_blocking(move || {
+            use crate::platform::{
+                copy_app_to_applications, InstallCopyError, APP_INSTALL_DESTINATION,
+            };
+            let Ok(_attempt) = COPY.try_lock() else {
+                return AppInstallOutcome::Busy;
+            };
+            let Ok(executable) = std::env::current_exe() else {
+                return AppInstallOutcome::Failed;
+            };
+            let Ok(receipt) =
+                install::FileInstallReceipt::new(&audit_root, &executable, APP_INSTALL_DESTINATION)
+            else {
+                return AppInstallOutcome::Failed;
+            };
+            install::copy_with_receipt(
+                |effect| receipt.record(effect),
+                || match copy_app_to_applications(&executable) {
+                    Ok(()) => AppInstallOutcome::Installed,
+                    Err(InstallCopyError::Existing) => AppInstallOutcome::Existing,
+                    Err(InstallCopyError::Failed) => AppInstallOutcome::Failed,
+                    Err(InstallCopyError::Uncertain) => AppInstallOutcome::Uncertain,
+                },
+            )
+        })
+        .await
+        .unwrap_or(AppInstallOutcome::Uncertain))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, startup);
+        Ok(AppInstallOutcome::Failed)
+    }
 }
 
 #[cfg(any(target_os = "macos", test))]

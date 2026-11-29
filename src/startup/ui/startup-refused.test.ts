@@ -3,6 +3,7 @@ import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
 import { StartupRefused } from "./startup-refused"
+import type { AppInstallOutcome } from "../application/ports"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -22,6 +23,7 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
         startup: { state: "refused", details },
         onTryAgain: tryAgain,
         onQuit: quit,
+        onMoveToApplications: () => Promise.resolve<AppInstallOutcome>("failed"),
       }),
     ),
   )
@@ -52,7 +54,7 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
   await React.act(async () => root.unmount())
 })
 
-it("renders an install instruction with Quit and no active Restart action", async () => {
+it("shows only the install instruction, Cancel and Move to Applications", async () => {
   const container = document.createElement("div")
   const root = createRoot(container)
   const tryAgain = vi.fn()
@@ -63,21 +65,80 @@ it("renders an install instruction with Quit and no active Restart action", asyn
         startup: { state: "install-required" },
         onTryAgain: tryAgain,
         onQuit: quit,
+        onMoveToApplications: () => Promise.resolve<AppInstallOutcome>("failed"),
       }),
     ),
   )
-  expect(container.textContent).toContain(
-    "Quit Nessa, drag it into Applications, then open it from there.",
-  )
-  expect(container.textContent).toContain("STARTUP_INSTALL")
-  expect(container.querySelector("[data-nessa-startup-no-restart]")).not.toBeNull()
-  await React.act(async () =>
-    container.querySelector<HTMLButtonElement>("[aria-label=Restart]")?.click(),
-  )
-  await React.act(async () =>
-    container.querySelector<HTMLButtonElement>("[aria-label=Quit]")?.click(),
-  )
+  expect(container.textContent).toContain("Move Nessa to Applications to continue.")
+  const buttons = Array.from(container.querySelectorAll("button"))
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    "Cancel",
+    "Move to Applications",
+  ])
+  await React.act(async () => buttons[0]?.click())
   expect(tryAgain).not.toHaveBeenCalled()
   expect(quit).toHaveBeenCalledOnce()
+  await React.act(async () => root.unmount())
+})
+
+it("keeps one copy in flight and does not imply a launch after installation", async () => {
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  let settle!: (status: AppInstallOutcome) => void
+  const pending = new Promise<AppInstallOutcome>((resolve) => {
+    settle = resolve
+  })
+  const move = vi.fn(() => pending)
+  const quit = vi.fn()
+  await React.act(async () =>
+    root.render(
+      React.createElement(StartupRefused, {
+        startup: { state: "install-required" },
+        onTryAgain: vi.fn(),
+        onQuit: quit,
+        onMoveToApplications: move,
+      }),
+    ),
+  )
+  const button = container.querySelector<HTMLButtonElement>(
+    "[data-nessa-startup-install-action]",
+  )
+  expect(button?.textContent).toBe("Move to Applications")
+  await React.act(async () => {
+    button?.click()
+    button?.click()
+  })
+  expect(move).toHaveBeenCalledOnce()
+  expect(button?.disabled).toBe(true)
+  expect(container.querySelector("button")?.disabled).toBe(true)
+  await React.act(async () => settle("installed"))
+  expect(container.textContent).toContain("Nessa is in Applications")
+  expect(container.querySelector("[data-nessa-startup-install-action]")).toBeNull()
+  expect(quit).not.toHaveBeenCalled()
+  await React.act(async () => root.unmount())
+})
+
+it.each([
+  ["existing", "It wasn’t replaced.", false],
+  ["uncertain", "Check Applications before trying again.", false],
+  ["failed", "drag it into Applications in Finder.", true],
+] as const)("shows recovery for a %s copy outcome", async (outcome, text, mayRetry) => {
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  await React.act(async () =>
+    root.render(
+      React.createElement(StartupRefused, {
+        startup: { state: "install-required" },
+        onTryAgain: vi.fn(),
+        onQuit: vi.fn(),
+        onMoveToApplications: async () => outcome,
+      }),
+    ),
+  )
+  const action = "[data-nessa-startup-install-action]"
+  await React.act(async () => container.querySelector<HTMLButtonElement>(action)?.click())
+  expect(container.textContent).toContain(text)
+  expect(container.querySelector(action) !== null).toBe(mayRetry)
+  expect(container.textContent).not.toContain("Nessa is in Applications.")
   await React.act(async () => root.unmount())
 })
