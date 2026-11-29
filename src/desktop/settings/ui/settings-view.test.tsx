@@ -330,12 +330,14 @@ describe("what Settings offers", () => {
     )
     await act(async () =>
       root.render(
-        <Provider store={testStore()}>
-          {tabs.map((tab) => {
-            const Page = settingsTabPages[tab]
-            return <Page key={tab} />
-          })}
-        </Provider>,
+        <ClockProvider now={() => 1000} elapsed={() => 1000}>
+          <Provider store={testStore()}>
+            {tabs.map((tab) => {
+              const Page = settingsTabPages[tab]
+              return <Page key={tab} />
+            })}
+          </Provider>
+        </ClockProvider>,
       ),
     )
     // Every control can be used, outside a layout it does not apply in (the
@@ -360,9 +362,11 @@ describe("what Settings offers", () => {
       const Page = settingsTabPages[id]
       await act(async () =>
         root.render(
-          <Provider store={testStore()}>
-            <Page />
-          </Provider>,
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <Provider store={testStore()}>
+              <Page />
+            </Provider>
+          </ClockProvider>,
         ),
       )
       // A title kept for assistive technology only is not on screen.

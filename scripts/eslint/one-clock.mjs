@@ -1,8 +1,9 @@
 /**
  * Time is read through the clock, never straight off the platform.
  *
- * `Date.now()`, `new Date()` with no argument and `performance.now()` read the
- * machine's clock where they stand. A deadline measured that way can only be
+ * `Date.now()`, `new Date()` with no argument, `Date()` and `performance.now()`
+ * read the machine's clock where they stand, and `Date.now` handed on uncalled
+ * gives the real clock to whatever takes it. A deadline measured that way can only be
  * tested by waiting for it on the wall, and a seeded or paused page cannot
  * freeze it. CODING_STANDARDS.md gate 9 puts the clock behind a seam like any
  * other outside read: composition reads it and hands a `() => number` down
@@ -42,18 +43,22 @@ export const oneClock = {
         data: { call: sourceCode.getText(node) },
       })
 
+    /** `Date.now` or `performance.now`, called or handed on uncalled. */
+    const platformNow = (node) =>
+      !node.computed &&
+      node.property.type === "Identifier" &&
+      node.property.name === "now" &&
+      (named(node.object, "Date") || named(node.object, "performance"))
+
     return {
+      // `Date.now()`, and `Date.now` passed as a clock (`useState(Date.now)`,
+      // `{ now: Date.now }`): either way the code below gets the real clock.
+      MemberExpression(node) {
+        if (platformNow(node)) report(node)
+      },
+      // `Date()` without `new` reads the time too, as a string.
       CallExpression(node) {
-        const callee = node.callee
-        if (
-          callee.type === "MemberExpression" &&
-          !callee.computed &&
-          callee.property.type === "Identifier" &&
-          callee.property.name === "now" &&
-          (named(callee.object, "Date") || named(callee.object, "performance"))
-        ) {
-          report(node)
-        }
+        if (named(node.callee, "Date")) report(node)
       },
       NewExpression(node) {
         if (named(node.callee, "Date") && node.arguments.length === 0) report(node)

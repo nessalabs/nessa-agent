@@ -15,7 +15,7 @@
 //! bottom of this file is exercised only by running the app against a real one.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::super::files::answered_within;
 use super::{MakeReadable, Readied, ReadyFuture};
@@ -111,7 +111,7 @@ pub(super) fn fetch(
     if let Err(detail) = icloud.start(path) {
         return Some(Readied::Refused(detail));
     }
-    let started = Instant::now();
+    let started = nessa_timer::clock::os::now();
     loop {
         match icloud.status(path) {
             Status::Current => return Some(Readied::Ready),
@@ -122,13 +122,13 @@ pub(super) fn fetch(
             }
             Status::Coming => {}
         }
-        if started.elapsed() >= within {
+        if nessa_timer::clock::os::now().saturating_duration_since(started) >= within {
             // Nothing is held open across this, so there is nothing to release:
             // the request was made, iCloud owns it, and it carries on without
             // anybody waiting. Attaching again finds it landed.
             return Some(Readied::StillComing);
         }
-        std::thread::sleep(poll);
+        nessa_timer::clock::os::sleep(poll);
     }
 }
 
@@ -208,6 +208,7 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::sync::Mutex;
+    use std::time::Instant;
 
     /// iCloud answering a written-down sequence, so every outcome is one line.
     struct Staged {

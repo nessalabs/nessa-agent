@@ -667,6 +667,13 @@ likely to be exercised any other way, so a double that can only succeed leaves
 them as unverified as no seam at all. Write the double; do not add a dependency
 for something that is a few lines of code.
 
+`crates/nessa-gateway/src/agents/application/ports.rs` is the precedent to copy.
+`AgentProbe` asks two narrow questions, answers with a typed `ProbeFailure`, and
+is injected from composition; the tests supply `StubAgentProbe`, `CountingProbe`,
+and `PanickingProbe`. That is what let the readiness endpoint be tested for
+origin refusal, concurrent coalescing, and a probe that panics, without a real
+keychain anywhere near it.
+
 ### What the lints refuse
 
 Two of these seams are checked by lint, so an agent hears about a breach in its
@@ -679,9 +686,10 @@ own `cargo clippy` or `pnpm lint` run rather than in review:
   `Instant::now`, `Instant::elapsed`, `SystemTime::now`, `thread::sleep`,
   tokio's `sleep`, `sleep_until` and `Instant::now`, and chrono's and time's
   `now`. TypeScript under `src` and `packages` takes a clock as a parameter or
-  from `useClock()`; the `nessa/one-clock` ESLint rule refuses `Date.now()`,
-  `new Date()` and `performance.now()` outside the clock adapters, composition
-  and tests that `eslint.config.js` lists.
+  from `useClock()`; the `nessa/one-clock` ESLint rule refuses `Date.now` and
+  `performance.now` (called, or handed on as a clock), `Date()` and
+  `new Date()` outside the clock adapters, composition and tests that
+  `eslint.config.js` lists.
 - **Subprocesses.** `std::process::Command`, `std::process::Child` and tokio's
   two are `disallowed-types`: a process is started and held only by a process
   adapter, an infrastructure module implementing a port its caller owns.
@@ -692,14 +700,10 @@ and `scripts/workspace-lints.test.mjs` checks that each root does and names
 every module allowed to opt out: `nessa_timer::clock`, the process adapters,
 and a burn-down list of older code not yet behind a port. That list only
 shrinks. Code that needs the clock or a process takes the port; it does not
-join the list, and an `#[allow]` anywhere else fails the test.
-
-`crates/nessa-gateway/src/agents/application/ports.rs` is the precedent to copy.
-`AgentProbe` asks two narrow questions, answers with a typed `ProbeFailure`, and
-is injected from composition; the tests supply `StubAgentProbe`, `CountingProbe`,
-and `PanickingProbe`. That is what let the readiness endpoint be tested for
-origin refusal, concurrent coalescing, and a probe that panics, without a real
-keychain anywhere near it.
+join the list. The test fails on an opt-out anywhere else, on one written on a
+module that declares child modules (it would cover them too, so an adapter's
+`#[allow]` goes on the items that spawn), and on an `#[allow]` of a whole
+group that holds these lints (`clippy::style`, `clippy::all`, `warnings`).
 
 ### What composition means in the desktop host
 

@@ -1,13 +1,11 @@
 //! Linux host: taskbar window, CSS frost, GtkFixed pin, allocate-based resize.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
-#![allow(clippy::disallowed_types)]
 
 mod live_resize;
 mod provider_login;
 mod viewport;
 mod webkit;
 
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 use std::{process::Command, thread};
 
 use tauri::WebviewWindow;
@@ -57,6 +55,7 @@ impl Host for Linux {
     /// and it is looked up on `PATH` rather than by absolute path because
     /// distributions do not agree on where it lives. Spawned and left, like
     /// the macOS opener: the panel does not wait for a browser to start.
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn open_externally(&self, url: &str) -> Result<(), String> {
         let mut child = Command::new("xdg-open")
             .arg(url)
@@ -73,6 +72,7 @@ impl Host for Linux {
         Ok(())
     }
 
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn open_file(&self, path: &std::path::Path) -> Result<(), String> {
         // The app registered for the file's type (application/json): an
         // editor or a viewer, as the person set it.

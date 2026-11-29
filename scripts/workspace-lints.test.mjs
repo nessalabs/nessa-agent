@@ -22,8 +22,12 @@ function crateRoots(member, manifest) {
       if (file.endsWith(".rs")) roots.push(`src/bin/${file}`)
     }
   }
-  for (const bin of manifest.matchAll(/^\[\[bin\]\][^[]*?^path\s*=\s*"([^"]+)"/gms)) {
-    if (!roots.includes(bin[1])) roots.push(bin[1])
+  // Each `[[bin]]` table runs to the next table header; its `path` may come
+  // after an array such as `required-features = [...]`.
+  for (const table of manifest.split(/^(?=\[)/m)) {
+    if (!table.startsWith("[[bin]]")) continue
+    const path = table.match(/^path\s*=\s*"([^"]+)"/m)?.[1]
+    if (path && !roots.includes(path)) roots.push(path)
   }
   return roots.map((root) => `${member}/${root}`)
 }
@@ -109,6 +113,15 @@ const BURN_DOWN = {
 }
 
 /**
+ * Test support compiled under a `test-support` feature, so outside
+ * `cfg(test)`. Each allow sits on the `mod` that brings in one fixture file.
+ */
+const TEST_SUPPORT = {
+  "crates/nessa-attachments/src/lib.rs": ["disallowed_methods"],
+  "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
+}
+
+/**
  * Every module allowed to opt out of the clock and process lints, and which
  * lint it opts out of. A file joins this in review, by being a clock or a
  * process adapter; code that only needs one takes the port instead.
@@ -116,9 +129,7 @@ const BURN_DOWN = {
 const OPT_OUTS = {
   // The clock itself.
   "crates/nessa-timer/src/clock.rs": ["disallowed_methods"],
-  // Test support compiled under the `test-support` feature, so outside `cfg(test)`.
-  "crates/nessa-attachments/src/lib.rs": ["disallowed_methods"],
-  "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
+  ...TEST_SUPPORT,
   ...Object.fromEntries(PROCESS_ADAPTERS.map((file) => [file, ["disallowed_types"]])),
   ...BURN_DOWN,
 }
@@ -142,13 +153,91 @@ function optOuts(text) {
   ].sort()
 }
 
+/**
+ * An allow of a whole group turns both lints off too: they are in clippy's
+ * `style` group, which `clippy::all` and the `warnings` group contain.
+ */
+function groupOptOuts(text) {
+  return [
+    ...text.matchAll(
+      /\b(?:allow|expect)\s*\(([^)]*?\b(?:warnings|clippy::all|clippy::style)\b[^)]*)\)/g,
+    ),
+  ].map((m) => m[0])
+}
+
+/**
+ * The attributes written on an item that starts at `end`: every `#[...]`
+ * before it, across lines, past `//` comments beside or between them.
+ */
+function attributesBefore(text, end) {
+  let cursor = end
+  let attributes = ""
+  for (;;) {
+    while (cursor > 0 && /\s/.test(text[cursor - 1])) cursor -= 1
+    const lineStart = text.lastIndexOf("\n", cursor - 1) + 1
+    const comment = text.slice(lineStart, cursor).indexOf("//")
+    if (comment !== -1) {
+      cursor = lineStart + comment
+      continue
+    }
+    if (text[cursor - 1] !== "]") return attributes
+    let depth = 0
+    let open = cursor - 1
+    for (; open >= 0; open -= 1) {
+      if (text[open] === "]") depth += 1
+      else if (text[open] === "[" && --depth === 0) break
+    }
+    if (open < 1 || text[open - 1] !== "#") return attributes
+    attributes = `${text.slice(open - 1, cursor)}\n${attributes}`
+    cursor = open - 1
+  }
+}
+
+/**
+ * The `mod name;` declarations in a file that bring in production code, each
+ * as the attributes written on it. A child compiled only for tests is left
+ * out: the lints are off there. Only `cfg(test)` and `cfg(all(test, ...))`
+ * require a test build; `cfg(any(test, ...))` also builds without one.
+ */
+function productionChildren(text) {
+  const declaration = /^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*;/gm
+  return [...text.matchAll(declaration)]
+    .map((match) => attributesBefore(text, match.index))
+    .filter((attributes) => !/cfg\(\s*(?:test\s*\)|all\(\s*test\b)/.test(attributes))
+}
+
+/**
+ * Whether an opt-out in this file reaches modules beyond it: an inner
+ * `#![allow]` in a file that declares production child modules, or an
+ * `#[allow]` written on a production `mod name;` declaration.
+ */
+function reachesChildModules(text) {
+  const lint = /\b(?:allow|expect)\([^\]]*clippy::disallowed_(?:methods|types)/
+  // An inner attribute counts whether written plainly or under a
+  // `cfg_attr(condition, ...)`: on that condition it covers children too.
+  const inner = new RegExp(`^\\s*#!\\[[^\\]]*?${lint.source}`, "m")
+  const children = productionChildren(text)
+  return (
+    (inner.test(text) && children.length > 0) ||
+    children.some((attributes) => lint.test(attributes))
+  )
+}
+
 test("only the listed modules opt out of the clock and process lints", () => {
   const members = workspaceMembers(read("Cargo.toml"))
   const found = {}
+  const groups = []
   for (const file of members.flatMap(sources)) {
-    const lints = optOuts(read(file))
+    const text = read(file)
+    const lints = optOuts(text)
     if (lints.length > 0) found[file] = lints
+    for (const allow of groupOptOuts(text)) groups.push(`${file}: ${allow}`)
   }
+  assert.deepEqual(
+    groups,
+    [],
+    "these allow a whole lint group, which turns the clock and process lints off too",
+  )
   const expected = Object.fromEntries(
     Object.entries(OPT_OUTS).map(([file, lints]) => [file, [...lints].sort()]),
   )
@@ -168,6 +257,91 @@ test("a process adapter is an infrastructure or platform module", () => {
     [],
     "move these behind a port, or list them under BURN_DOWN",
   )
+})
+
+// An opt-out is for the module that is the clock or the adapter. One placed
+// on a parent module silently covers every child module too, which is how a
+// new spawn in an unrelated child would pass. Burn-down entries may still do
+// so until they are taken off the list.
+test("no listed opt-out reaches a child module", () => {
+  const reaching = Object.keys(OPT_OUTS).filter(
+    (file) =>
+      !Object.hasOwn(BURN_DOWN, file) &&
+      !Object.hasOwn(TEST_SUPPORT, file) &&
+      reachesChildModules(read(file)),
+  )
+  assert.deepEqual(
+    reaching,
+    [],
+    "move the allow onto the items that spawn (or read the clock), not the module that declares children",
+  )
+})
+
+test("the opt-out readers see what clippy sees", () => {
+  assert.equal(
+    reachesChildModules("#![allow(clippy::disallowed_types)]\nmod child;\n"),
+    true,
+  )
+  assert.equal(
+    reachesChildModules("#![allow(clippy::disallowed_types)]\nmod child {}\n"),
+    false,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#![cfg_attr(unix, allow(clippy::disallowed_types))]\nmod child;\n",
+    ),
+    true,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#![cfg_attr(\n    not(test),\n    expect(clippy::disallowed_methods)\n)]\npub mod child;\n",
+    ),
+    true,
+  )
+  assert.equal(
+    reachesChildModules("#[allow(clippy::disallowed_methods)]\nmod service;\n"),
+    true,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#[allow(clippy::disallowed_methods)] // why\npub(crate) mod service;\n",
+    ),
+    true,
+  )
+  assert.equal(
+    reachesChildModules(
+      "mod child;\n#[allow(clippy::disallowed_types)]\nfn spawn() {}\n",
+    ),
+    false,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#![allow(clippy::disallowed_types)]\n#[cfg(all(test, unix))]\nmod tests;\n",
+    ),
+    false,
+  )
+  // `any(test, ...)` also builds outside tests, so its child is production.
+  assert.equal(
+    reachesChildModules(
+      '#[cfg(any(test, target_os = "macos"))]\n#[allow(clippy::disallowed_types)]\nmod child;\n',
+    ),
+    true,
+  )
+  // An attribute written across lines is still the attribute.
+  assert.equal(
+    reachesChildModules("#[allow(\n    clippy::disallowed_types\n)]\nmod child;\n"),
+    true,
+  )
+  assert.equal(
+    reachesChildModules(
+      '#[allow(\n    clippy::disallowed_types,\n)] // why\n// more\n#[path = "c.rs"]\npub(crate) mod child;\n',
+    ),
+    true,
+  )
+  assert.deepEqual(groupOptOuts("#![allow(clippy::all)]"), ["allow(clippy::all)"])
+  assert.deepEqual(groupOptOuts('#[expect(clippy::style, reason = "x")]').length, 1)
+  assert.deepEqual(groupOptOuts("#[allow(warnings)]").length, 1)
+  assert.deepEqual(groupOptOuts("#[allow(clippy::too_many_lines)]"), [])
 })
 
 test("the member and opt-in readers see what cargo sees", () => {
