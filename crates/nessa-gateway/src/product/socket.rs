@@ -2457,6 +2457,7 @@ async fn dispatch_authorized(
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
+        | ProductMethod::IssueReadText
         | ProductMethod::IssueUpdate
         | ProductMethod::IssueSetStatus
         | ProductMethod::IssueHandOff
@@ -2649,7 +2650,10 @@ async fn dispatch_authorized(
         | ProductMethod::AgentsUnsubscribe
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
-        | ProductMethod::GrantsUnsubscribe => failure(&frame.id, "unknown_method"),
+        | ProductMethod::GrantsUnsubscribe
+        | ProductMethod::IssueSubscribe
+        | ProductMethod::IssuePage
+        | ProductMethod::IssueUnsubscribe => failure(&frame.id, "unknown_method"),
     }
 }
 

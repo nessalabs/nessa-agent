@@ -14,10 +14,10 @@ use super::ports::{
     ProjectSource, SourceError, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 use crate::domain::{
-    Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody,
-    DecisionRef, Description, Entry, EntryId, EntryKind, ExternalIssue, ExternalProject, Intent,
-    Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove,
-    Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
+    Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
+    Description, Entry, EntryId, EntryKind, ExternalIssue, ExternalProject, Intent, Issue,
+    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove, Priority,
+    ProjectId, Role, Status, Tally, ThreadId, Title,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -530,7 +530,10 @@ impl IssuesService {
         }?;
         let entries = self.event_entries(&author, &change);
         let project = issue.project.clone();
-        let committed = self.store.commit(owner.clone(), base, change, entries).await;
+        let committed = self
+            .store
+            .commit(owner.clone(), base, change, entries)
+            .await;
         Ok(self.woke(&owner, &project, committed)??)
     }
 
@@ -800,7 +803,10 @@ impl IssuesService {
         // can only land while the thread still holds the place it was
         // decided on.
         let project = issue.project.clone();
-        let committed = self.store.commit(owner.clone(), base, change, entries).await;
+        let committed = self
+            .store
+            .commit(owner.clone(), base, change, entries)
+            .await;
         Ok(self.woke(&owner, &project, committed)??)
     }
 
@@ -943,13 +949,23 @@ impl IssuesService {
     }
 
     /// Every issue in `project`, closed ones too, read a page at a time.
-    async fn every_issue(&self, owner: &Owner, project: &ProjectId) -> Result<Vec<Issue>, IssueError> {
+    async fn every_issue(
+        &self,
+        owner: &Owner,
+        project: &ProjectId,
+    ) -> Result<Vec<Issue>, IssueError> {
         let mut every = Vec::new();
         let mut above = 0;
         loop {
             let page = self
                 .store
-                .by_number(owner.clone(), project.clone(), above, Some(i64::MIN), MAX_LIST)
+                .by_number(
+                    owner.clone(),
+                    project.clone(),
+                    above,
+                    Some(i64::MIN),
+                    MAX_LIST,
+                )
                 .await?;
             above = page.issues.last().map_or(above, |issue| issue.number.get());
             every.extend(page.issues);

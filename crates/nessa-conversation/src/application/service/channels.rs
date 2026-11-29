@@ -503,6 +503,27 @@ impl ConversationService {
             .map(Some)
     }
 
+    /// Whether `caller` may use channel `id` as a project: put work in it,
+    /// read and change its issues. The default channel is every caller's
+    /// own; a stored one is asked of the policy on current stored owner
+    /// facts, as a creation in it is.
+    ///
+    /// # Errors
+    /// `ChannelNotFound` when the caller has no such channel or may not use
+    /// it; `Unavailable` when that could not be decided.
+    pub async fn admits_channel_use(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+    ) -> Result<(), ConversationError> {
+        if id.is_default() {
+            return Ok(());
+        }
+        self.channel_for_action(caller, id, AccessAction::ChannelUse)
+            .await
+            .map(|_| ())
+    }
+
     /// Authorize a saved channel's runtime settings using current stored
     /// owner facts. The synthetic default channel uses global settings.
     pub async fn authorize_channel_settings(
