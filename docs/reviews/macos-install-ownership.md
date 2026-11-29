@@ -109,7 +109,14 @@ Focused Vitest held 56/56; changed lint and typecheck passed.
 The two original browser regressions failed when run against the
 frozen renderer, and that run also exposed Cancel during a known copy after
 observer loss. The Failed case failed against the first isolated candidate.
-The held-read case exercises the same mismatch against the second candidate.
+The held-read case failed against the second candidate and held on the
+corrected tree.
 The Linux Tauri host held 18/18 startup checks, including
 the admitted storage, copier, receipt panic, and observer replacement tests;
 targeted host Clippy passed. No Mac or signed acceptance is claimed.
+
+Round three independently reviewed the final product commit against
+`0095b3c8`. It traced native admission, observation and receipt correlation
+and the renderer's recovery controls; it found no remaining implementation
+defects in scope. Its renderer run held 13/13. It did not independently rerun
+the model, Linux host suite, or browser matrix.
