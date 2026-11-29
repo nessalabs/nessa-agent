@@ -19,6 +19,7 @@ diagramLinks:
   F5: "desktop-chat-close-switch-reopen-and-restore-tabs"
   F6: "desktop-chat-rename-a-tab-and-inspect-conversation-details"
   F7: "desktop-chat-find-archive-or-delete-a-conversation"
+  F8: "desktop-chat-dictate-into-the-composer"
 ---
 
 # Chat
@@ -50,12 +51,15 @@ flowchart TB
     Feature --> F6
     F7["Find, archive, or delete a conversation"]
     Feature --> F7
+    F8["Dictate into the desktop composer (proposed)"]
+    Feature --> F8
 ```
 
 ## Browse flows
 
 - [Close, switch, reopen, and restore tabs](close-switch-reopen-and-restore-tabs.md)
 - [Compose and send the first message](compose-and-send-the-first-message.md)
+- [Dictate into the desktop composer (proposed)](dictate-into-the-composer.md)
 - [Find, archive, or delete a conversation](find-archive-or-delete-a-conversation.md)
 - [Read a conversation and watch the response](read-a-conversation-and-watch-the-response.md)
 - [Recover a refused or unconfirmed send](recover-a-refused-or-unconfirmed-send.md)
