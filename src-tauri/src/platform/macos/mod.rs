@@ -1,8 +1,5 @@
 //! macOS host: accessory app, native frost, WKWebView pin, AppKit live resize,
 //! the desktop window's traffic lights.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
-#![allow(clippy::disallowed_types)]
 
 mod live_resize;
 mod overlay;
@@ -12,6 +9,7 @@ mod vibrancy;
 mod viewport;
 mod window_controls;
 
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 use std::{process::Command, thread};
 
 use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
@@ -141,6 +139,7 @@ impl Host for Macos {
     /// app, and the panel must not wait on it either way. The absolute path is
     /// the same habit as the rest of this crate's tool calls; the host's
     /// `PATH` is not this app's business.
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn open_externally(&self, url: &str) -> Result<(), String> {
         let mut child = Command::new("/usr/bin/open")
             .arg(url)
@@ -157,6 +156,7 @@ impl Host for Macos {
         Ok(())
     }
 
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn open_file(&self, path: &std::path::Path) -> Result<(), String> {
         // `-t`: the person's default text editor, whatever app claims `.json`
         // (often a viewer that cannot save).

@@ -23,7 +23,8 @@ disallowed-methods = [
 # Seams at the process boundary (CODING_STANDARDS.md gate 9): a subprocess is
 # started and held only by a process adapter, an infrastructure module that
 # implements a port its caller owns, so a test can substitute the process. The
-# adapters allow this lint for their own module, and only they do.
+# adapters allow this lint for their own code, and only they do: on the
+# module when it has no child modules, otherwise on the items that spawn.
 # `allow-invalid`: a crate that never enables tokio's `process` or `time`
 # cannot name those types, and has nothing to refuse.
 disallowed-types = [

@@ -1,7 +1,4 @@
 //! launchd registration and loopback readiness. Service lifetime belongs to launchd.
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
-#![allow(clippy::disallowed_types)]
 use crate::gateway::application::{
     ClaudeDirectoryReplacement, DeferredStageLaunch, DeferredStageReporter, DesktopHostClaim,
     GatewayError, GatewayHost, GatewayLifecycleRecovery, GatewayPhysicalResult,
@@ -21,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 #[cfg(test)]
 use std::sync::Condvar;
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 use std::{
     collections::HashSet,
     fmt::{self, Display, Formatter},
@@ -82,6 +80,7 @@ impl Launchctl for NativeLaunchctl {
     fn health(&self, port: u16) -> Option<Health> {
         health(port)
     }
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn bootstrap(&self, domain: &str, plist: &Path) -> std::io::Result<Output> {
         bounded_output(
             Command::new("/bin/launchctl")
@@ -101,6 +100,7 @@ impl Launchctl for NativeLaunchctl {
     fn bootout(&self, service: &str) -> Result<(), String> {
         launchctl(&["bootout", service])
     }
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn signal(
         &self,
         service: &str,
@@ -2300,6 +2300,7 @@ fn service_matches(path: &Path, expected: &Value) -> bool {
     read_definition(path).is_ok_and(|actual| actual == *expected)
 }
 
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 fn convert_definition_to_xml(definition: &[u8]) -> Result<Vec<u8>, String> {
     let mut child = Command::new("/usr/bin/plutil")
         .args(["-convert", "xml1", "-o", "-", "--", "-"])
@@ -2328,6 +2329,7 @@ fn convert_definition_to_xml(definition: &[u8]) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
+#[allow(clippy::disallowed_types)] // the process adapter's own spawn
 fn read_definition(path: &Path) -> Result<Value, String> {
     let output = Command::new("/usr/bin/plutil")
         .args(["-convert", "json", "-o", "-"])
@@ -2436,6 +2438,7 @@ pub(super) trait DisabledServiceStatus: Send + Sync {
 pub(super) struct LaunchctlDisabledServiceStatus;
 
 impl DisabledServiceStatus for LaunchctlDisabledServiceStatus {
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
     fn is_disabled(&self, domain: &str, label: &str) -> Result<bool, String> {
         let output = bounded_output(
             Command::new("/bin/launchctl")
