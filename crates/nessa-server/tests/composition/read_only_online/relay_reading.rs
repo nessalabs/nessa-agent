@@ -21,9 +21,12 @@ use nessa_auth::{
     application::{pairing::ClientPendingStore, ports::Clock as WallClock},
     domain::pairing::PublicIntent,
 };
-use nessa_client_core::retained::{
-    ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
-    RetainedEnrollmentClient, RetainedTranscript,
+use nessa_client_core::{
+    pairing::current_owner_phone,
+    retained::{
+        ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole, RetainedCache,
+        RetainedEnrollmentClient, RetainedTranscript,
+    },
 };
 use nessa_device_pairing::infrastructure::RELAY_CAPACITY;
 use nessa_protocol::{
@@ -99,25 +102,39 @@ impl Device {
         let caches = directory.join("cache");
         nessa_local_storage::create_directory(&caches).unwrap();
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
-        let client = RetainedEnrollmentClient::new(
+        let client = RetainedEnrollmentClient::owner_phone(
             state.clone(),
             caches.join("status.sqlite3"),
             Arc::new(Wall),
             Arc::new(Time(Instant::now())),
         )
         .unwrap();
-        let status = runtime
-            .block_on(client.status(TcpStream::connect(address).unwrap(), None))
-            .unwrap();
+        let stream = TcpStream::connect(address).unwrap();
+        let observation = match current_owner_phone(state.as_ref()).unwrap() {
+            Some(expected) => runtime
+                .block_on(client.recover_owner_phone(stream, Arc::new(expected), None))
+                .unwrap()
+                .recovery()
+                .unwrap()
+                .status()
+                .clone(),
+            None => runtime
+                .block_on(client.status(stream, None))
+                .unwrap()
+                .enrollment()
+                .as_ref()
+                .unwrap()
+                .clone(),
+        };
         let NativePairingStatus::Active {
             receiver,
             access_epoch,
             ..
-        } = status.enrollment().as_ref().unwrap()
+        } = observation
         else {
-            panic!("paired device must be active")
+            panic!("paired device must be active");
         };
-        let (receiver, access_epoch) = (receiver.as_str().to_owned(), *access_epoch);
+        let receiver = receiver.as_str().to_owned();
         runtime.block_on(client.shutdown());
         let saved = state.load_credential().unwrap().unwrap();
         let credential = saved.credential().as_str().to_owned();
