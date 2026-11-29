@@ -205,7 +205,17 @@ fn main() {
             // service, and the release endpoint. Managed as one value so the
             // commands below can declare `State<HostDependencies>` and be given
             // it, and kept here so the rest of `setup` can pass it by hand.
-            let deps = match assemble_host(app.handle(), &stage) {
+            let compose = || assemble_host(app.handle(), &stage);
+            #[cfg(target_os = "macos")]
+            let composed = launch::compose_macos_launch(
+                std::env::current_exe().ok().as_deref(),
+                !cfg!(debug_assertions),
+                startup::StartupRefusal::InstallRequired,
+                compose,
+            );
+            #[cfg(not(target_os = "macos"))]
+            let composed = compose();
+            let deps = match composed {
                 Ok(deps) => deps,
                 Err(refusal) => {
                     tracing::error!(
@@ -494,13 +504,6 @@ fn assemble_host(
     app: &tauri::AppHandle,
     stage: &str,
 ) -> Result<HostDependencies, startup::StartupRefusal> {
-    #[cfg(target_os = "macos")]
-    if !cfg!(debug_assertions)
-        && std::env::current_exe().is_ok_and(|path| launch::requires_macos_install(&path))
-    {
-        return Err(startup::StartupRefusal::InstallRequired);
-    }
-
     // Registered here rather than in the builder chain because there is
     // nothing to update on a phone: an installed iOS or Android app is
     // replaced by its store, not by itself. This is the plugin's own

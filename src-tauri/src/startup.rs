@@ -3,15 +3,15 @@
 //!
 //! `setup` never returns an error to Tauri: Tauri panics on one, inside a
 //! macOS callback that cannot unwind, and the process aborts with no message.
-//! A refused setup instead opens the panel on one plain sentence and
-//! **Try again**, with the reason behind **Details**.
+//! A refused setup opens the panel with Restart and Quit. An uninstalled Mac
+//! bundle instead gets install instructions and Quit.
 
 use crate::host;
 use std::{fmt, io};
 use tauri::{AppHandle, Manager, State};
 
-/// What setup could not do. Carried for **Details** only; nothing branches on
-/// which one it was.
+/// What setup could not do. Only the install refusal is a separate state on
+/// the wire; other details remain diagnostic.
 #[derive(Debug)]
 pub enum StartupRefusal {
     #[cfg(any(target_os = "macos", test))]

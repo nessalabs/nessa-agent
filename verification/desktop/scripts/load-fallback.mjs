@@ -351,6 +351,7 @@ await main(
                   "the screen still offers a restart that cannot fix the refusal",
                 )
               await quit.click()
+              await page.waitForFunction(() => window.quits >= 1, null, { timeout: 5000 })
               if ((await page.evaluate(() => window.quits)) !== 1)
                 failures.push("Quit did not call the host once")
               return { failures, measured: { bounds } }
