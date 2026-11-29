@@ -7,8 +7,19 @@ import { probes as desktop } from "./probes/desktop.mjs"
 import { probes as gateway } from "./probes/gateway-host.mjs"
 import { probes as runtime } from "./probes/runtime.mjs"
 import { probes as integration } from "./probes/integration.mjs"
+import { probes as issuesCore } from "./probes/issues-core.mjs"
+import { probes as issuesSource } from "./probes/issues-source.mjs"
+import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
 
-const probes = [...desktop, ...gateway, ...runtime, ...integration]
+const probes = [
+  ...desktop,
+  ...gateway,
+  ...runtime,
+  ...integration,
+  ...issuesCore,
+  ...issuesSource,
+  ...issuesDesktop,
+]
 async function main() {
   if (process.argv.length > 2) {
     process.exitCode = 2

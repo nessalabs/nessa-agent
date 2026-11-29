@@ -1,155 +1,203 @@
 ---- MODULE IssueSourceSync ----
-\* A project that takes its issues from a GitHub repository, read only
-\* (crates/nessa-issues/src/application/service.rs, IssuesService::sync).
-\* GitHub opens and closes its issues at any time. A sync reads the open
-\* issues, possibly cut short, and then applies one outside issue at a time:
-\* open a Nessa issue linked to it, reopen its mirror, or close a mirror
-\* that is no longer open there. Syncs, source changes, a person's new issue
-\* and a person's new link each take the service's one issue lock.
-EXTENDS Naturals, FiniteSets, TLC
-\* The repository's issues and two syncs that may run at once.
-CONSTANTS Outside, Syncers
-VARIABLES source, gh, mirrors, mstatus, lock, pc, snapOpen, snapComplete,
-          openAtRead, snapMirrored, work, events, wrongClose, strayWrite, ownInTracked
-vars == <<source, gh, mirrors, mstatus, lock, pc, snapOpen, snapComplete,
-          openAtRead, snapMirrored, work, events, wrongClose, strayWrite, ownInTracked>>
+\* Where a project takes its issues from, and the runs that read it
+\* (docs/state/services/gateway/issue-source-sync.md). New project stores
+\* the chosen source as a pending row before it makes the channel, and
+\* arms the row once the channel exists. One sync runner per project reads
+\* the repository; triggers that arrive while it runs fold into one more
+\* run. The issue store takes each sync write, and its "last synced" mark,
+\* only while the project's source version is the one the run read, and
+\* keeps one mirror per outside issue.
+\*
+\* Repositories A and B each hold an issue numbered 1 (A1, B1), so a write
+\* meant for one repository can land while the project takes the other.
+\* How a mirror follows its GitHub issue is IssueMirrorFollow.tla.
+EXTENDS Integers, FiniteSets, TLC
+VARIABLES chan, row, source, srcVer, mirrors,
+          run, again, unseen, readVer, readRepo, listed, work,
+          synced, listedCurrent, person, saw, events,
+          crossWrite, orphanWrite, ownTop
+vars == <<chan, row, source, srcVer, mirrors,
+          run, again, unseen, readVer, readRepo, listed, work,
+          synced, listedCurrent, person, saw, events,
+          crossWrite, orphanWrite, ownTop>>
 
-None == "none"
+Repos == {"A", "B"}
+Outside == {"A1", "B1"}
+RepoOf(o) == IF o = "A1" THEN "A" ELSE "B"
 MaxEvents == 2
 
-Sym == Permutations(Outside) \cup Permutations(Syncers)
-
 Init ==
-    /\ source = "repo"
-    /\ gh = [g \in Outside |-> "absent"]
-    /\ mirrors = [g \in Outside |-> 0]
-    /\ mstatus = [g \in Outside |-> "open"]
-    /\ lock = None
-    /\ pc = [s \in Syncers |-> "idle"]
-    /\ snapOpen = [s \in Syncers |-> {}]
-    /\ snapComplete = [s \in Syncers |-> TRUE]
-    /\ openAtRead = [s \in Syncers |-> {}]
-    /\ snapMirrored = [s \in Syncers |-> {}]
-    /\ work = [s \in Syncers |-> {}]
+    /\ chan = "none" /\ row = "none" /\ source = "nessa" /\ srcVer = 0
+    /\ mirrors = [o \in Outside |-> 0]
+    /\ run = "idle" /\ again = FALSE /\ unseen = FALSE
+    /\ readVer = 0 /\ readRepo = "nessa" /\ listed = {} /\ work = {}
+    /\ synced = -1 /\ listedCurrent = FALSE
+    /\ person = "idle" /\ saw = "nessa"
     /\ events = 0
-    /\ wrongClose = FALSE /\ strayWrite = FALSE /\ ownInTracked = FALSE
+    /\ crossWrite = FALSE /\ orphanWrite = FALSE /\ ownTop = FALSE
 
-Tracker == <<lock, pc, snapOpen, snapComplete, openAtRead, snapMirrored, work>>
-Flags == <<wrongClose, strayWrite, ownInTracked>>
+Runner == <<run, again, unseen, readVer, readRepo, listed, work>>
+Flags == <<crossWrite, orphanWrite, ownTop>>
 
-\* GitHub opens, closes and reopens its issues; Nessa never writes there.
-GhOpen(g) ==
-    /\ gh[g] \in {"absent", "closed"} /\ events < MaxEvents
-    /\ gh' = [gh EXCEPT ![g] = "open"] /\ events' = events + 1
-    /\ UNCHANGED <<source, mirrors, mstatus, Tracker, Flags>>
+\* A reason to read: an armed source set to a repository, the person
+\* opening the layout or pressing Sync now, the timer, or a live GitHub
+\* event. With no run, it starts one; before the read has begun, it is the
+\* same read; once the read has begun, it asks for one more run.
+Wake ==
+    /\ unseen' = TRUE
+    /\ IF run = "idle" THEN run' = "list" /\ UNCHANGED again
+       ELSE IF run = "list" THEN UNCHANGED <<run, again>>
+       ELSE again' = TRUE /\ UNCHANGED run
 
-GhClose(g) ==
-    /\ gh[g] = "open" /\ events < MaxEvents
-    /\ gh' = [gh EXCEPT ![g] = "closed"] /\ events' = events + 1
-    /\ UNCHANGED <<source, mirrors, mstatus, Tracker, Flags>>
+\* The store's unique index on mirrors: one per outside issue, keyed by
+\* GitHub's repository id and the issue number, checked in the write.
+Free(o) == mirrors[o] = 0
 
-\* The person switches the project between Nessa and the repository. It
-\* waits for a running sync, so a sync's writes never outlive its source.
+\* The store's fence: a run's write is taken only while the project's
+\* source version is the one the run read.
+Fresh == srcVer = readVer
+
+\* New project with repository A: the handler stores the source as a
+\* pending row under the channel's id first. A pending row is a GitHub
+\* source to issue.create, and nothing syncs it.
+WritePending ==
+    /\ chan = "none" /\ row = "none"
+    /\ row' = "pending" /\ source' = "A" /\ srcVer' = srcVer + 1
+    /\ listedCurrent' = FALSE
+    /\ UNCHANGED <<chan, mirrors, Runner, synced, person, saw, events, Flags>>
+
+\* channel.create runs its own checks and may refuse.
+CreateChannel ==
+    /\ chan = "none" /\ row = "pending"
+    /\ chan' \in {"exists", "refused"}
+    /\ UNCHANGED <<row, source, srcVer, mirrors, Runner, synced, listedCurrent,
+                   person, saw, events, Flags>>
+
+\* A refused create removes its pending row.
+DropPending ==
+    /\ chan = "refused" /\ row = "pending"
+    /\ row' = "none" /\ source' = "nessa" /\ srcVer' = srcVer + 1
+    /\ listedCurrent' = FALSE
+    /\ UNCHANGED <<chan, mirrors, Runner, synced, person, saw, events, Flags>>
+
+\* Once the channel exists, the row is armed and the first run starts.
+Arm ==
+    /\ chan = "exists" /\ row = "pending"
+    /\ row' = "armed"
+    /\ Wake
+    /\ UNCHANGED <<chan, source, srcVer, mirrors, readVer, readRepo, listed, work,
+                   synced, listedCurrent, person, saw, events, Flags>>
+
+\* The person changes the source in project settings. It never waits for
+\* a run: the version moves on and a repository wakes the runner.
 SetSource(to) ==
-    /\ lock = None /\ source # to /\ events < MaxEvents
-    /\ source' = to /\ events' = events + 1
-    /\ UNCHANGED <<gh, mirrors, mstatus, Tracker, Flags>>
+    /\ chan = "exists" /\ row = "armed" /\ source # to /\ events < MaxEvents
+    /\ source' = to /\ srcVer' = srcVer + 1 /\ events' = events + 1
+    /\ listedCurrent' = FALSE
+    /\ IF to \in Repos THEN Wake ELSE UNCHANGED <<run, again, unseen>>
+    /\ UNCHANGED <<chan, row, mirrors, readVer, readRepo, listed, work, synced,
+                   person, saw, Flags>>
 
-\* The person opens an issue of their own. The store opens it only in a
-\* project that takes its issues from Nessa.
-PersonCreate ==
-    /\ lock = None /\ events < MaxEvents
-    /\ IF source = "nessa"
-       THEN ownInTracked' = (ownInTracked \/ source = "repo")
-       ELSE UNCHANGED ownInTracked
+Trigger ==
+    /\ row = "armed" /\ source \in Repos /\ events < MaxEvents
     /\ events' = events + 1
-    /\ UNCHANGED <<source, gh, mirrors, mstatus, Tracker, wrongClose, strayWrite>>
+    /\ Wake
+    /\ UNCHANGED <<chan, row, source, srcVer, mirrors, readVer, readRepo, listed, work,
+                   synced, listedCurrent, person, saw, Flags>>
 
-\* The person closes or reopens a mirror in Nessa. A later sync follows GitHub.
-PersonMove(g) ==
-    /\ mirrors[g] > 0 /\ events < MaxEvents
-    /\ mstatus' = [mstatus EXCEPT ![g] = IF @ = "open" THEN "closed" ELSE "open"]
-    /\ events' = events + 1
-    /\ UNCHANGED <<source, gh, mirrors, Tracker, Flags>>
+\* The person opens a top-level issue of their own, once: the window reads the
+\* project, then asks the store to open it. (A split's child, under a
+\* mirror, is allowed in any project and is not top-level.)
+PersonAsk ==
+    /\ chan = "exists" /\ person = "idle"
+    /\ person' = "create" /\ saw' = source
+    /\ UNCHANGED <<chan, row, source, srcVer, mirrors, Runner, synced, listedCurrent,
+                   events, Flags>>
 
-StartSync(s) ==
-    /\ pc[s] = "idle" /\ lock = None /\ source = "repo"
-    /\ lock' = s /\ pc' = [pc EXCEPT ![s] = "read"]
-    /\ UNCHANGED <<source, gh, mirrors, mstatus, snapOpen, snapComplete, openAtRead,
-                   snapMirrored, work, events, Flags>>
+\* The store opens it only while the project takes its issues from Nessa,
+\* read in the insert's own transaction.
+Admits == source = "nessa"
 
-\* One read of the repository's open issues, and of the project's issues
-\* that already link to one. A read cut short holds only some of the open
-\* issues, and says so.
-ReadTracker(s) ==
-    /\ pc[s] = "read"
-    /\ LET open == {g \in Outside : gh[g] = "open"} IN
-       \E part \in SUBSET open, complete \in BOOLEAN :
-          \* A cut-short read that happened to hold every open issue acts
-          \* as a complete one that closes nothing, which `complete` covers.
-          /\ complete = (part = open)
-          /\ snapOpen' = [snapOpen EXCEPT ![s] = part]
-          /\ snapComplete' = [snapComplete EXCEPT ![s] = complete]
-          /\ openAtRead' = [openAtRead EXCEPT ![s] = open]
-    /\ snapMirrored' = [snapMirrored EXCEPT ![s] = {g \in Outside : mirrors[g] > 0}]
-    /\ work' = [work EXCEPT ![s] = Outside]
-    /\ pc' = [pc EXCEPT ![s] = "apply"]
-    /\ UNCHANGED <<source, gh, mirrors, mstatus, lock, events, Flags>>
+PersonCommit ==
+    /\ person = "create"
+    /\ person' = "done"
+    /\ ownTop' = (ownTop \/ (Admits /\ source # "nessa"))
+    /\ UNCHANGED <<chan, row, source, srcVer, mirrors, Runner, synced, listedCurrent,
+                   saw, events, crossWrite, orphanWrite>>
 
-\* Whether the sync may close a mirror the read did not list.
-MayClose(s) == snapComplete[s]
+\* One read of the repository. Which issues it lists, and how a mirror
+\* follows them, is IssueMirrorFollow.tla; here it lists the repository's
+\* issue. A row that is not armed, or a project that now takes its issues
+\* from Nessa, ends the run.
+ReadList ==
+    /\ run = "list"
+    /\ readVer' = srcVer /\ readRepo' = source /\ unseen' = FALSE
+    /\ IF row = "armed" /\ source \in Repos
+       THEN /\ listed' = {o \in Outside : RepoOf(o) = source}
+            /\ work' = listed'
+            /\ listedCurrent' = TRUE
+            /\ run' = "apply"
+       ELSE /\ run' = "idle"
+            /\ UNCHANGED <<listed, work, listedCurrent>>
+    /\ UNCHANGED <<chan, row, source, srcVer, mirrors, again, synced, person, saw,
+                   events, Flags>>
 
-\* Apply the read to one outside issue.
-Apply(s, g) ==
-    /\ pc[s] = "apply" /\ g \in work[s]
-    /\ LET listed == g \in snapOpen[s]
-           create == listed /\ g \notin snapMirrored[s]
-           reopen == listed /\ mirrors[g] > 0 /\ mstatus[g] = "closed"
-           close == ~listed /\ MayClose(s) /\ mirrors[g] > 0 /\ mstatus[g] = "open"
-           wrote == create \/ reopen \/ close
-       IN /\ mirrors' = [mirrors EXCEPT ![g] = IF create THEN @ + 1 ELSE @]
-          /\ mstatus' = [mstatus EXCEPT ![g] =
-                           IF create \/ reopen THEN "open" ELSE IF close THEN "closed" ELSE @]
-          /\ wrongClose' = (wrongClose \/ (close /\ g \in openAtRead[s]))
-          /\ strayWrite' = (strayWrite \/ (wrote /\ source # "repo"))
-    /\ work' = [work EXCEPT ![s] = @ \ {g}]
-    /\ UNCHANGED <<source, gh, lock, pc, snapOpen, snapComplete, openAtRead, snapMirrored,
-                   events, ownInTracked>>
+\* Open a mirror for a listed issue that has none.
+Apply(o) ==
+    /\ run = "apply" /\ o \in work
+    /\ LET wrote == Fresh /\ o \in listed /\ Free(o)
+       IN /\ mirrors' = [mirrors EXCEPT ![o] = IF wrote THEN @ + 1 ELSE @]
+          /\ crossWrite' = (crossWrite \/ (wrote /\ source # RepoOf(o)))
+          /\ orphanWrite' = (orphanWrite \/ (wrote /\ chan # "exists"))
+    /\ work' = work \ {o}
+    /\ UNCHANGED <<chan, row, source, srcVer, run, again, unseen, readVer, readRepo,
+                   listed, synced, listedCurrent, person, saw, events, ownTop>>
 
-FinishSync(s) ==
-    /\ pc[s] = "apply" /\ work[s] = {}
-    /\ pc' = [pc EXCEPT ![s] = "idle"]
-    /\ lock' = IF lock = s THEN None ELSE lock
-    /\ UNCHANGED <<source, gh, mirrors, mstatus, snapOpen, snapComplete, openAtRead,
-                   snapMirrored, work, events, Flags>>
+\* The run ends and marks the source synced, under the same fence. A
+\* trigger that came after its read began starts one more run.
+Finish ==
+    /\ run = "apply" /\ work = {}
+    /\ synced' = IF Fresh THEN srcVer ELSE synced
+    /\ IF again THEN run' = "list" ELSE run' = "idle"
+    /\ again' = FALSE
+    /\ UNCHANGED <<chan, row, source, srcVer, mirrors, unseen, readVer, readRepo, listed,
+                   work, listedCurrent, person, saw, events, Flags>>
 
 Next ==
-    \/ \E g \in Outside : GhOpen(g) \/ GhClose(g) \/ PersonMove(g)
-    \/ \E to \in {"nessa", "repo"} : SetSource(to)
-    \/ PersonCreate
-    \/ \E s \in Syncers :
-        \/ StartSync(s) \/ ReadTracker(s) \/ FinishSync(s)
-        \/ \E g \in Outside : Apply(s, g)
+    \/ WritePending \/ CreateChannel \/ DropPending \/ Arm
+    \/ \E to \in {"nessa"} \cup Repos : SetSource(to)
+    \/ Trigger \/ PersonAsk \/ PersonCommit \/ ReadList \/ Finish
+    \/ \E o \in Outside : Apply(o)
 
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-    /\ source \in {"nessa", "repo"}
-    /\ gh \in [Outside -> {"absent", "open", "closed"}]
-    /\ mirrors \in [Outside -> 0..2]
-    /\ lock \in Syncers \cup {None}
+    /\ chan \in {"none", "exists", "refused"}
+    /\ row \in {"none", "pending", "armed"}
+    /\ source \in {"nessa"} \cup Repos
+    /\ mirrors \in [Outside -> Nat]
+    /\ run \in {"idle", "list", "apply"}
 
-\* One Nessa issue per outside issue.
-OneMirrorEach == \A g \in Outside : mirrors[g] <= 1
+\* One mirror per outside issue in a project.
+OneMirrorEach == \A o \in Outside : mirrors[o] <= 1
 
-\* A sync closes a mirror only when its read showed the outside issue was
-\* not open; a read cut short closes nothing.
-NoWrongClose == ~wrongClose
+\* A run writes a mirror of repository X only while the project takes its
+\* issues from X.
+NoCrossRepoWrite == ~crossWrite
 
-\* A sync writes only while the project still takes its issues from the
-\* repository it read.
-NoStrayWrite == ~strayWrite
+\* "Synced" for the current source setting only after a read of it.
+MarkMatchesRead == synced = srcVer => listedCurrent
 
-\* A project that takes its issues from GitHub has none of Nessa's own.
-NoOwnIssueInTrackedProject == ~ownInTracked
+\* No sync writes into a project whose channel does not exist.
+NoWriteWithoutProject == ~orphanWrite
+
+\* A channel is never listed before its source is stored.
+VisibleHasSource == chan = "exists" => row # "none"
+
+\* No top-level issue of Nessa's own is opened while the project takes its
+\* issues from GitHub, or while its GitHub source is pending.
+NoOwnTopLevelInTrackedProject == ~ownTop
+
+\* When the runner is idle, no trigger is waiting for a read.
+NoLostTrigger == run = "idle" => ~unseen
 ====
