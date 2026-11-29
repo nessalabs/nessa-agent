@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "a4d452e00e12a18dc39c1f8f56e421d78dc3f58f"
+sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -18,19 +18,29 @@ sources:
   - "src/startup/ui/install-required.tsx"
   - "index.html"
   - "src/startup/ui/startup-refused.test.ts"
-diagramLinks: {}
+diagramLinks:
+  InstallRequired: host-startup-move-to-applications
 model:
   spec: tla/services/host/startup/HostComposition.tla
   config: tla/services/host/startup/HostComposition.cfg
+  steps:
+    Classify: Classify the packaged launch location before composing the host.
+    Compose: Attempt to assemble the required native dependencies.
+    StartGateway: Start the gateway only after successful composition.
+    ShowRefusal: Present or reopen the refusal surface.
+    ShowReady: Choose the setup or desktop surface after composition.
 modelCheck:
+  sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
   checker: tlc-1.7.4
-  date: 2026-11-03T03:28:30.119Z
+  date: 2026-11-29T09:25:14.517Z
   config: tla/services/host/startup/HostComposition.cfg
-  modelDigest: 22932d13c33519ace0af84259b157192a5dbf5916331598a6c046e170bb5b1a0
-  states: 9
+  modelDigest: 2093521738f2cb47d5032f6722d78b72c2279acc928fdfbd784e59cae512b539
+  states: 13
   held:
     - RequiredBeforeGateway
+    - InstallLocationNeverComposes
     - RefusalSurface
+    - InstallRefusalSurface
   broke: []
   unchecked: []
 ---
@@ -46,13 +56,7 @@ A ready host can still have a starting or failed gateway. Tray, sizing and short
 stateDiagram-v2
     [*] --> CheckingLaunch: Launch native app
     CheckingLaunch --> InstallRequired: Packaged Mac app opened from a disk image or translocated
-    InstallRequired --> Exited: Cancel
-    InstallRequired --> InstallRequired: Reopen or app link
-    InstallRequired --> CopyingApp: Move to Applications
-    CopyingApp --> CopyingApp: Renderer rejoins; Nessa-controlled quit and restart refused
-    CopyingApp --> InstallResult: Copy or receipt settles
-    InstallResult --> Exited: Quit the image copy
-    InstallResult --> CopyingApp: Explicit retry after a confirmed failure
+    InstallRequired --> InstallRequired: Reopen or app link / present the install prompt
     CheckingLaunch --> Composing: Normal launch
     Composing --> Refused: Required dependency refused
     Refused --> Composing: Try again / restart app
@@ -72,21 +76,7 @@ stateDiagram-v2
 
 ## Copying Nessa to Applications
 
-The panel asks for the copy only after a click and does not pass a source or destination path. The host uses its running bundle and the fixed Applications target. It does not replace an existing item, grant itself extra permissions, launch the new copy, or change the gateway during copying.
-
-| Before and event | What the host can say afterward |
-| --- | --- |
-| Install prompt shown; no click, or Cancel | Nothing was installed. Cancel closes the copy on the disk image. |
-| Move wins admission before the worker starts | The host publishes an active attempt before it dispatches the worker. Move must name the actionable revision on screen; a delayed click cannot become a retry. |
-| Cancel, Restart, or a Tauri exit request wins before Move | The host enters Closing; a later request cannot start a copy or write intent. |
-| A copy is admitted, including while queued or writing its receipt | A renderer can rejoin and follow the host's current state. The host refuses Nessa-controlled Cancel, Restart and Tauri exit requests until settlement. |
-| The renderer loses its observation, or the running image is ineligible for copying | Check status reads the host again without requesting a copy. If the host has no install authority, only the Finder instructions and Cancel are offered. |
-| Intent receipt was not acknowledged, copy and cleanup confirmed failure before publish, or the destination was occupied | This attempt did not install the app. An existing destination is left alone. |
-| Copy published and the outcome receipt was saved | Nessa is in Applications. Open that copy separately. |
-| The destination, temporary cleanup, or final receipt was not confirmed | The app does not claim success. It retains the unconfirmed result for this process even if the window reloads; check Applications. |
-| AppKit terminates the process through the macOS menu, Dock, or logout, or the process is forcibly stopped | No settlement is guaranteed. An intent may be the only record; a complete bundle may already be in Applications. Nessa does not replay the attempt on launch. |
-
-The host captures the read-only bundle identity before showing the prompt. Copying rechecks that identity and stages into the account’s private macOS temporary directory on the same filesystem as Applications. It publishes with a no-replace rename. If copying fails, the prompt tells the person to drag Nessa into Applications in Finder. Interruption can leave an unpublished private temporary directory; an intent without an outcome does not prove that the copy landed. The stage’s private receipt pair records the verified source identity, fixed destination, originating main webview command, and separate publication and cleanup facts when they are known. If a receipt fails, the host log records its checkpoint, whether its rename happened, and any receipt cleanup failure. An outcome failure also preserves both physical bundle facts. The log uses the attempt ID and excludes local filesystem error messages; it does not replace a missing receipt. A publication check is not signature or installed-launch verification.
+The install refusal does not itself copy or launch anything. [Move Nessa to Applications](move-to-applications.md) follows the separate attempt owned by the refused host, including unsupported source, cancellation, copy publication, and an occupied destination.
 
 ## Further reading
 
@@ -94,4 +84,6 @@ The host captures the read-only bundle identity before showing the prompt. Copyi
 
 ## Bounded rule model
 
-Owns required host composition refusal before starting dependent services and choosing refusal versus product surface. The install-specific location guard, platform show/focus outcomes, tray degradation, frontend failed-status fallback and process restart are excluded from the model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. The historical model receipt retains its earlier scope. The source checkpoint covers the native install check and the typed panel projection; it does not establish signed installed acceptance.
+This model follows one desktop process. It takes one of two launch classifications as an input: an install-refused packaged Mac location, or a launch that may compose the host. It checks that the install-refused branch never invokes composition or dispatches the gateway, that failed composition cannot dispatch it, and that refusal can only show its own surface. The gateway is allowed to remain undispatched after composition when no managed gateway was supplied. Dispatch schedules an asynchronous task; this does not order gateway execution against the first paint. A refusal can be shown again; the chart does not equate availability with successful native window focus. The ordinary ready surface is selected once in this model.
+
+The source checkpoint was reviewed against `launch::compose_macos_launch`, the refusal return and gateway dispatch in `main.rs`, and the location and reopen tests. OS pathname classification, settings failures inside composition, generic restart as a new process, JavaScript module-load fallback, native window focus, and eventual startup are outside this safety model. For the worker and publication that may follow the install prompt, use the linked install model. For matching health and deferred runtime copying on a normal launch, use the [managed gateway model](recover-or-update-the-managed-gateway.md).
