@@ -18,11 +18,11 @@ classification, arbitrary reloads, or signed installation.
 
 Checked on 2026-11-29 with the Nessa Docs pinned TLC 1.7.4 runner (limit:
 2,000 distinct states and 20 seconds per model run). The final config explored
-1,576 distinct states, with 12 rules held and none broken or unchecked. The
+1,576 distinct states, with 13 rules held and none broken or unchecked. The
 canonical combined spec/config digest is
-`0e33f544ded77b2fa71d8c31cc442b5781893470e738f0c5562085f388016815`.
-The spec hash is `79f7d51cc3e8ff925e54c1fced2ae86d9c547136830ef8f1446b461d90823857`
-and the config hash is `9d2d759fda3f8efb8eed301e1fdcd97a9dd6a08c68844bde7bef50bf04b6a911`.
+`cad5ec949b71cec67c6b3ee5aa1ec51dc77b92ebd97fd664a83b400e42720081`.
+The spec hash is `52a354c8333c9871cba604244c106b6e77ca8b670b15c1adb4b884f0032b4b7a`
+and the config hash is `74c0d4bfbcdc6a1e1bd08cd611733581d7df7cab04f8cd8b34233a496a729aa1`.
 The catalog accepted 189 pages. The separate whole-atlas coverage report still
 flags only `desktop-gateway-pairing`, also unmodeled on the exact comparison base.
 The new chart rendered in the Nessa Docs browser.
@@ -35,7 +35,7 @@ node scripts/state-docs/probe-models.mjs --page=proposed-install-ownership
 ```
 
 Each control in [install-ownership.mjs](../../scripts/state-docs/probes/install-ownership.mjs)
-changes only the specified rule's mechanism in memory. All ten broke their
+changes only the specified rule's mechanism in memory. All eleven broke their
 expected rule with no unchecked rules:
 
 | Control | Violation observed |
@@ -43,6 +43,7 @@ expected rule with no unchecked rules:
 | Hide recovery behind the unanswered Move | `UnansweredCanRecover` |
 | Let a disconnected observer mask a retained result | `TerminalRemainsVisible` |
 | Hide Failed behind a pending status check | `TerminalRemainsVisible` and `FailureRetainsExit` |
+| Hide Check status during an admitted copy behind the last successful read | `AdmittedWorkCanRecheck` |
 | Admit an old Move against the actionable Failed revision | `AdmissionAlwaysFresh` |
 | Close after Move reserves the worker | `CancelCannotInterrupt` |
 | Admit the queued Move after Cancel closes first | `CancelFencesDelivery` |
@@ -73,6 +74,13 @@ waiter. A new native read wakes the superseded read without a heartbeat or
 effect. An injected panic at outcome recording now exercises the admitted
 worker, which settles Uncertain through its reservation drop.
 
+Round two found the same dependence in a different state: the Move reply had
+established Copying but an older status read never answered. The last success
+still looked connected, so the screen waited for a failure that might never
+arrive. This prompted an ownership change, not another transport special case.
+An active copy always offers a read-only Check status; transport only gates
+whether the renderer can offer a new Move. Native arbitration is unchanged.
+
 ## Executable boundaries
 
 - `startup-refused.test.ts` retires one observer, delivers its obsolete result,
@@ -85,8 +93,9 @@ worker, which settles Uncertain through its reservation drop.
   after the Move reply has already shown Done. In both engines, each case sends
   one Move; the recovery case also reaches native Cancel. The reload fixture
   confirms Cancel stays disabled when an admitted copy is known but the
-  observer fails. A third ordering retains Failed and both recovery controls
-  while an observation is still hung. These use fake native IPC.
+  observer fails. Additional orderings keep Failed visible while a read hangs
+  and let a person check Copying without waiting for a transport error.
+  These use fake native IPC.
 - The Rust tests run the admitted offer with an unavailable store, refused
   intent, an unacknowledged outcome, success, and a blocked copier. They check
   the observed result, the native arbitration, and whether adapters ran. A
@@ -94,12 +103,13 @@ worker, which settles Uncertain through its reservation drop.
   initiator, source, and destination in both records. This is independent of
   the mounted or signed packaged macOS test.
 
-The source checkpoint is `48fda7ad9fbb061944eb00c00517743218bbf09f`.
-The full focused load-fallback script held 24/24 in Chromium and WebKit in
-both dev and production modes. The two original browser regressions failed when run against the
+The source checkpoint is `7500c9d6419767607ca86d36b9e34f4231d5624b`.
+The production load-fallback script held 26/26 across Chromium and WebKit.
+Focused Vitest held 56/56; changed lint and typecheck passed.
+The two original browser regressions failed when run against the
 frozen renderer, and that run also exposed Cancel during a known copy after
-observer loss. The new Failed case failed against the first isolated
-candidate and held on the corrected tree. Focused Vitest held 56/56; changed lint
-and typecheck passed. The Linux Tauri host held 18/18 startup checks, including
+observer loss. The Failed case failed against the first isolated candidate.
+The held-read case exercises the same mismatch against the second candidate.
+The Linux Tauri host held 18/18 startup checks, including
 the admitted storage, copier, receipt panic, and observer replacement tests;
 targeted host Clippy passed. No Mac or signed acceptance is claimed.

@@ -6,7 +6,7 @@ status: proposed
 summary: A read can recover an unanswered Move without sending a second Move,
   and a lost connection cannot hide an observed result.
 parent: host-startup
-sourceRevision: "48fda7ad9fbb061944eb00c00517743218bbf09f"
+sourceRevision: "7500c9d6419767607ca86d36b9e34f4231d5624b"
 sources:
   - src/startup/ui/install-required.tsx
   - src-tauri/src/startup.rs
@@ -42,16 +42,17 @@ model:
     OutcomeUnavailable: The outcome record is not acknowledged; publication remains possible.
     DropWorker: The admitted worker disappears without confirming a result.
 modelCheck:
-  sourceRevision: "48fda7ad9fbb061944eb00c00517743218bbf09f"
+  sourceRevision: "7500c9d6419767607ca86d36b9e34f4231d5624b"
   checker: tlc-1.7.4
-  date: 2026-11-29T09:54:35.089Z
+  date: 2026-11-29T10:01:03.718Z
   config: tla/services/host/startup/ProposedInstallOwnership.cfg
-  modelDigest: 0e33f544ded77b2fa71d8c31cc442b5781893470e738f0c5562085f388016815
+  modelDigest: cad5ec949b71cec67c6b3ee5aa1ec51dc77b92ebd97fd664a83b400e42720081
   states: 1576
   held:
     - UnansweredCanRecover
     - TerminalRemainsVisible
     - FailureRetainsExit
+    - AdmittedWorkCanRecheck
     - InstalledRequiresAcknowledgement
     - NoUnreceiptedCopy
     - UnacknowledgedIsUncertain
@@ -77,7 +78,7 @@ stateDiagram-v2
     AdmissionUnknown --> Copying: Newer native snapshot says Copying / disable Cancel and Move
     AdmissionUnknown --> Closing: Cancel wins native arbitration / fence the delayed Move
     AdmissionUnknown --> Result: Move reply or observation says settled
-    Copying --> Copying: Observer loss / allow read-only Check status
+    Copying --> Copying: Check status / read without changing the copy
     Copying --> Result: Native worker settles at a newer revision
     state Result {
         [*] --> Settled
@@ -104,7 +105,7 @@ stateDiagram-v2
 
 The renderer keeps the best native snapshot separate from its connection status and the revision it requested. An older snapshot cannot replace a newer one. At the requested revision, Idle or Failed still does not prove the Move was refused: the original command may be queued. The screen offers Check status and Cancel, never another Move at that revision. Check status restarts only observation; a heartbeat at the same revision does not release the request. A renderer reload cannot recall an undelivered command; even if a person explicitly clicks Move again after reload, native admission still checks the revision atomically.
 
-If Cancel reaches the native gate first, Closing rejects delayed Move. If Move reserves first, the same gate refuses Cancel while the worker is queued or copying, even if the renderer has not seen Copying. A known Copying snapshot still disables Cancel after observer loss, but offers Check status to recover the result. These rules cover app-controlled exits, not forced termination or all operating-system Quit paths.
+If Cancel reaches the native gate first, Closing rejects delayed Move. If Move reserves first, the same gate refuses Cancel while the worker is queued or copying, even if the renderer has not seen Copying. Once the screen knows Copying, it keeps native-gated Cancel disabled and offers the same read-only Check status whether observation answered previously, is still waiting, or failed. No prior success proves the next observation will answer. These rules cover app-controlled exits, not forced termination or all operating-system Quit paths.
 
 An Installed, Existing, Uncertain, or Closing snapshot is authoritative even if an older observer fails. Failed also keeps its message and Cancel unless the person has since sent another Move. Only a connected observation enables an explicit retry from a newer actionable revision. No-offer responses retain the Finder fallback; they are not settled copy outcomes.
 
@@ -117,6 +118,7 @@ Ownership of the renderer observer and the native wait are separate. A check ret
 | Move reserves before Cancel, but the renderer still shows recovery | Native refuses Cancel; the current or next observation shows Copying or its settled result. Cancel does not stop an admitted worker. |
 | Native Installed reply arrives before an earlier observer rejects | Keep Done and the install instruction; an observer failure cannot replace native evidence. |
 | Native Failed reply arrives while a replacement read has not answered | Show the failure and keep native-gated Cancel and read-only Check status. Retry is not offered until observation reconnects on an actionable revision. |
+| Native Copying reply arrives while the next observation is held | Keep Check status available without depending on a reported transport error. It can recover Installed without reopening Cancel or Move during the copy. |
 | Check status replaces a long native read | Wake the old read with the current snapshot but ignore its result in the retired renderer session. Only one native wait is retained, and no Move is sent. |
 | New snapshot arrives before an old reply, or a replaced check returns late | Ignore the lower revision or retired observer, respectively. Only an explicit Move from an actionable and connected newer revision can retry. |
 | Native cannot open receipt storage or acknowledge intent | Settle Failed; the injected copier is not called. |
