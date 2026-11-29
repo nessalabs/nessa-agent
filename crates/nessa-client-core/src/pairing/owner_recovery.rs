@@ -12,7 +12,9 @@ use nessa_auth::{
     domain::pairing::{DisclosedConsent, PairingError, PublicIntent},
 };
 use nessa_protocol::pairing::{
-    socket::{begin_enrollment_phase, check_deadline, DeadlineStream, NativeDeadline},
+    socket::{
+        begin_enrollment_phase, check_deadline, DeadlineStream, NativeDeadline, NativeSocket,
+    },
     wire::{NativePairingReply, NativePairingRequest, NativePairingStatus, NativeWireError},
     EnrollmentChannel,
 };
@@ -164,21 +166,7 @@ impl NativeEnrollmentClient {
                 let (stream, deadline) = DeadlineStream::new(stream, clock, endpoint)
                     .map_err(super::client::physical_error)?;
                 stream.blocking().map_err(super::client::physical_error)?;
-                let mut observed = None;
-                let channel = NativeTransport::connect_observed(
-                    stream,
-                    &restored.identity,
-                    GatewayTrust::Pinned(*restored.preparation.original().gateway_pin()),
-                    |error| observed = Some(NativeClientError::Handshake(error)),
-                )
-                .map_err(|error| observed.unwrap_or(NativeClientError::Handshake(error)))?;
-                let mut channel = EnrollmentChannel::new(channel);
-                begin_enrollment_phase(&deadline).map_err(super::client::physical_error)?;
-                let status = exchange(&mut channel, &deadline, &restored, received.as_ref())?;
-                Ok(OwnerPhoneRecovered {
-                    preparation: restored.preparation,
-                    status,
-                })
+                recover_on_stream(stream, &deadline, restored, received.as_ref())
             })();
             // The physical task owns both the same-state Arc and all factual completion.
             Ok(complete(result, pending, state.as_ref()))
@@ -187,8 +175,31 @@ impl NativeEnrollmentClient {
     }
 }
 
-fn exchange(
-    channel: &mut EnrollmentChannel<DeadlineStream>,
+fn recover_on_stream<S: NativeSocket>(
+    stream: DeadlineStream<S>,
+    deadline: &NativeDeadline,
+    restored: RestoredOwner,
+    received: Option<&DisclosedConsent>,
+) -> Result<OwnerPhoneRecovered, OwnerPhoneRecoveryFailure> {
+    let mut observed = None;
+    let channel = NativeTransport::connect_observed(
+        stream,
+        &restored.identity,
+        GatewayTrust::Pinned(*restored.preparation.original().gateway_pin()),
+        |error| observed = Some(NativeClientError::Handshake(error)),
+    )
+    .map_err(|error| observed.unwrap_or(NativeClientError::Handshake(error)))?;
+    let mut channel = EnrollmentChannel::new(channel);
+    begin_enrollment_phase(deadline).map_err(super::client::physical_error)?;
+    let status = exchange(&mut channel, deadline, &restored, received)?;
+    Ok(OwnerPhoneRecovered {
+        preparation: restored.preparation,
+        status,
+    })
+}
+
+fn exchange<S: NativeSocket>(
+    channel: &mut EnrollmentChannel<DeadlineStream<S>>,
     deadline: &NativeDeadline,
     restored: &RestoredOwner,
     received: Option<&DisclosedConsent>,
