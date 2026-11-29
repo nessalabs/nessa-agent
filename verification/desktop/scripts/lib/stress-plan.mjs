@@ -251,7 +251,7 @@ export const KNOBS = {
   },
   cloudBoxes: {
     default: 1,
-    what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, and Delete VM",
+    what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, the box found again by itself when its tunnel dies, the cloud's own address kept across a sleep and a wake, and Delete VM",
   },
   voices: {
     default: 1,

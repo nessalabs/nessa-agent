@@ -354,6 +354,11 @@ export function createDesktopDependencies(
               const woken = await client.cloud.boxes.wake(boxId)
               return { url: woken.url }
             },
+            state: async (boxId) => {
+              const client = await source.connected()
+              const boxes = await client.cloud.boxes.list()
+              return boxes.find((each) => each.boxId === boxId)?.state
+            },
             sleep: async (boxId) => {
               const client = await source.connected()
               await client.cloud.boxes.sleep(boxId)
