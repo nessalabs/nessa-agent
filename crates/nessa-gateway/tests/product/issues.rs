@@ -311,7 +311,7 @@ fn largest_issue() -> Issue {
                 )
             })
             .collect(),
-        created_by: Actor::Person(PrincipalId::new(&worst(actor_bytes, 0)).unwrap()),
+        created_by: Actor::Person(PrincipalId::new(worst(actor_bytes, 0)).unwrap()),
         created_at: i64::MAX / 2,
         updated_at: i64::MAX / 2,
         version: u64::MAX >> 11,
@@ -402,7 +402,7 @@ fn a_card_is_the_issue_without_its_description() {
     };
     // A list holds as many of the largest cards as fit, and always one.
     let kept = fit(&list, &cards, |card| Some(card));
-    assert!(kept >= 1 && kept < 256);
+    assert!((1..256).contains(&kept));
     let mut full = list;
     full.issues = cards.into_iter().take(kept).collect();
     assert!(json_len(&full) <= BUDGET);
@@ -448,4 +448,30 @@ fn an_opened_entry_carries_the_values_it_opened_with() {
             "childNumber": 9
         })
     );
+}
+
+/// `issue.read` of an issue whose first edit filled an empty description:
+/// the event's `from` is the empty text. The gateway's own answer is the
+/// fixture `pnpm protocol:check` validates against the schema, so the two
+/// cannot drift apart.
+#[test]
+fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
+    let mut issue = issue();
+    issue.description = Description::new("Now it says something.").unwrap();
+    issue.lead = None;
+    let edit = Entry {
+        id: EntryId::new("ent_0123456789abcdef0123456789abcdef").unwrap(),
+        issue: issue.id.clone(),
+        at: 20,
+        author: issue.created_by.clone(),
+        kind: EntryKind::Event(IssueEvent::DescriptionChanged {
+            from: Description::default(),
+            to: issue.description.clone(),
+        }),
+    };
+    let page = serde_json::to_value(read_page(&issue, &[edit], false)).unwrap();
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../protocol/product/fixtures.json")).unwrap();
+    assert_eq!(page["entries"][0]["event"]["from"], "");
+    assert_eq!(page, fixtures["IssueReadResult"]);
 }

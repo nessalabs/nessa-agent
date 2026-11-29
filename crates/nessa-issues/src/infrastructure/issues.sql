@@ -32,6 +32,12 @@ CREATE TABLE issues (
     change_seq INTEGER NOT NULL CHECK (change_seq > 0),
     entry_count INTEGER NOT NULL DEFAULT 0 CHECK (entry_count >= 0),
     last_entry_at INTEGER NOT NULL DEFAULT 0,
+    -- The outside issue this one mirrors, set once when the sync opens it.
+    -- Only a mirror follows its tracker; a link a person added in
+    -- `external` is a reference and never closes, reopens or renames it.
+    mirror_source TEXT CHECK (mirror_source IN ('github')),
+    mirror_reference TEXT,
+    CHECK ((mirror_source IS NULL) = (mirror_reference IS NULL)),
     UNIQUE (organization_id, owner_id, number),
     UNIQUE (organization_id, owner_id, change_seq)
 ) STRICT;
@@ -43,6 +49,9 @@ CREATE INDEX open_issues_by_project ON issues (organization_id, owner_id, projec
     WHERE status NOT IN ('done', 'canceled');
 CREATE INDEX issues_by_number ON issues (organization_id, owner_id, project, number);
 CREATE INDEX issues_by_parent ON issues (parent) WHERE parent IS NOT NULL;
+CREATE UNIQUE INDEX one_mirror_per_outside_issue
+    ON issues (organization_id, owner_id, project, mirror_source, mirror_reference)
+    WHERE mirror_source IS NOT NULL;
 -- Each owner's change counter: the newest number handed out. Only a write
 -- transaction moves it.
 CREATE TABLE issue_meta (
@@ -122,6 +131,25 @@ CREATE TABLE project_sources (
     synced_at INTEGER,
     PRIMARY KEY (organization_id, owner_id, project)
 ) STRICT;
+-- Every Cedar decision on a thread's read or write of an issue, permit,
+-- deny or unavailable, written before the read is answered or the write is
+-- tried. Appended and never changed; kept when the issue moves on.
+CREATE TABLE policy_decisions (
+    seq INTEGER PRIMARY KEY,
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    issue TEXT NOT NULL,
+    issue_version INTEGER NOT NULL CHECK (issue_version >= 0),
+    thread TEXT NOT NULL CHECK (length(thread) BETWEEN 1 AND 256),
+    action TEXT NOT NULL CHECK (action IN ('read', 'post', 'move', 'split')),
+    role TEXT NOT NULL CHECK (role IN ('lead', 'helper', 'none')),
+    closed INTEGER NOT NULL CHECK (closed IN (0, 1)),
+    decision TEXT NOT NULL CHECK (decision IN ('permit', 'deny', 'unavailable')),
+    -- A JSON array of the @id of each policy that decided it.
+    policy_ids TEXT NOT NULL,
+    at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
 -- Version 1 was the shape before change numbers; it never shipped, so a
 -- file at it is refused rather than upgraded.
 PRAGMA user_version = 2;

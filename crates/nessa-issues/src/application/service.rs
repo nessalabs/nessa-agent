@@ -9,9 +9,10 @@
 //! ```
 //! Arrows are calls.
 use super::ports::{
-    Appender, CommitRefusal, ExternalIssues, IssueCursor, IssueFilter, IssuePage,
+    Appender, CommitRefusal, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter, IssuePage,
     IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, OutsideIssue, PolicyAnswer,
-    ProjectSource, SourceError, StoreError, ThreadAction, ThreadFacts, WallClock,
+    PolicyUnavailable, ProjectSource, SourceError, StoreError, ThreadAction, ThreadFacts,
+    WallClock,
 };
 use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -618,23 +619,56 @@ impl IssuesService {
         Err(IssueError::Stale)
     }
 
-    /// The open issues a thread is on.
+    /// The open issues a thread is on, each one Cedar lets it read.
     pub async fn thread_issues(&self, thread: ThreadId) -> Result<Vec<Issue>, IssueError> {
-        Ok(self
-            .store
-            .assigned_to(thread)
-            .await?
+        let on = self.store.assigned_to(thread.clone()).await?;
+        let at = self.clock.now_millis();
+        let decided: Vec<_> = on
             .into_iter()
-            .map(|(_, issue)| issue)
-            .collect())
+            .map(|(owner, issue)| {
+                let facts = ThreadFacts {
+                    action: ThreadAction::Read,
+                    role: issue.role_of(&thread),
+                    closed: issue.status.is_closed(),
+                };
+                let answer = self.policy.evaluate(facts);
+                let record = DecisionRecord {
+                    owner,
+                    issue: issue.id.clone(),
+                    version: issue.version,
+                    thread: thread.clone(),
+                    facts,
+                    answer,
+                    at,
+                };
+                (record, issue)
+            })
+            .collect();
+        self.store
+            .record_decisions(decided.iter().map(|(record, _)| record.clone()).collect())
+            .await?;
+        let mut readable = Vec::with_capacity(decided.len());
+        for (record, issue) in decided {
+            match record.answer {
+                Ok(PolicyAnswer::Permit { .. }) => readable.push(issue),
+                Ok(PolicyAnswer::Deny { .. }) => {}
+                Err(PolicyUnavailable) => return Err(IssueError::PolicyUnavailable),
+            }
+        }
+        Ok(readable)
     }
 
+    /// The issue `issue` names among those `thread` is on, once Cedar has
+    /// decided the thread may take `action` on it. The decision is stored
+    /// before this answers, permit or not.
     async fn thread_issue(
         &self,
         thread: &ThreadId,
         issue: &IssueRef,
+        action: ThreadAction,
     ) -> Result<(Owner, Issue), IssueError> {
-        self.store
+        let (owner, issue) = self
+            .store
             .assigned_to(thread.clone())
             .await?
             .into_iter()
@@ -642,14 +676,27 @@ impl IssuesService {
                 IssueRef::Id(id) => &candidate.id == id,
                 IssueRef::Number(number) => &candidate.number == number,
             })
-            .ok_or(IssueError::NotFound)
-    }
-
-    fn permitted(&self, facts: ThreadFacts) -> Result<(), IssueError> {
-        match self.policy.evaluate(facts) {
-            Ok(PolicyAnswer::Permit { .. }) => Ok(()),
+            .ok_or(IssueError::NotFound)?;
+        let facts = ThreadFacts {
+            action,
+            role: issue.role_of(thread),
+            closed: issue.status.is_closed(),
+        };
+        let answer = self.policy.evaluate(facts);
+        let record = DecisionRecord {
+            owner: owner.clone(),
+            issue: issue.id.clone(),
+            version: issue.version,
+            thread: thread.clone(),
+            facts,
+            answer: answer.clone(),
+            at: self.clock.now_millis(),
+        };
+        self.store.record_decisions(vec![record]).await?;
+        match answer {
+            Ok(PolicyAnswer::Permit { .. }) => Ok((owner, issue)),
             Ok(PolicyAnswer::Deny { policy_ids }) => Err(IssueError::NotPermitted { policy_ids }),
-            Err(_) => Err(IssueError::PolicyUnavailable),
+            Err(PolicyUnavailable) => Err(IssueError::PolicyUnavailable),
         }
     }
 
@@ -662,12 +709,9 @@ impl IssuesService {
         intent: Intent,
         decision: Option<String>,
     ) -> Result<Entry, IssueError> {
-        let (owner, issue) = self.thread_issue(&thread, &issue).await?;
-        self.permitted(ThreadFacts {
-            action: ThreadAction::Post,
-            role: issue.role_of(&thread),
-            closed: issue.status.is_closed(),
-        })?;
+        let (owner, issue) = self
+            .thread_issue(&thread, &issue, ThreadAction::Post)
+            .await?;
         let entry = self.entry(
             &issue.id,
             &Actor::Thread(thread.clone()),
@@ -696,7 +740,9 @@ impl IssuesService {
         issue: IssueRef,
         limit: usize,
     ) -> Result<IssueRead, IssueError> {
-        let (owner, issue) = self.thread_issue(&thread, &issue).await?;
+        let (owner, issue) = self
+            .thread_issue(&thread, &issue, ThreadAction::Read)
+            .await?;
         let mut entries = self
             .store
             .entries(owner, issue.id.clone(), None, limit + 1)
@@ -720,7 +766,9 @@ impl IssuesService {
         issue: IssueRef,
         entry: Option<EntryId>,
     ) -> Result<String, IssueError> {
-        let (owner, issue) = self.thread_issue(&thread, &issue).await?;
+        let (owner, issue) = self
+            .thread_issue(&thread, &issue, ThreadAction::Read)
+            .await?;
         let Some(entry) = entry else {
             return Ok(issue.description.as_str().to_owned());
         };
@@ -749,15 +797,12 @@ impl IssuesService {
         description: Description,
         priority: Priority,
     ) -> Result<Issue, IssueError> {
-        let (owner, parent) = self.thread_issue(&thread, &parent).await?;
+        let (owner, parent) = self
+            .thread_issue(&thread, &parent, ThreadAction::Split)
+            .await?;
         if parent.version != base {
             return Err(IssueError::Stale);
         }
-        self.permitted(ThreadFacts {
-            action: ThreadAction::Split,
-            role: parent.role_of(&thread),
-            closed: parent.status.is_closed(),
-        })?;
         let guard = Opening::Split {
             parent: parent.id.clone(),
             version: base,
@@ -790,12 +835,9 @@ impl IssuesService {
         base: u64,
         to: AgentMove,
     ) -> Result<Issue, IssueError> {
-        let (owner, issue) = self.thread_issue(&thread, &issue).await?;
-        self.permitted(ThreadFacts {
-            action: ThreadAction::Move,
-            role: issue.role_of(&thread),
-            closed: issue.status.is_closed(),
-        })?;
+        let (owner, issue) = self
+            .thread_issue(&thread, &issue, ThreadAction::Move)
+            .await?;
         let now = self.clock.now_millis().max(issue.updated_at);
         let change = issue.agent_move(base, to, now)?;
         let entries = self.event_entries(&Actor::Thread(thread), &change);
@@ -855,20 +897,17 @@ impl IssuesService {
             .await
             .map_err(IssueError::Source)?;
         let author = Actor::Tracker(source.source());
-        let existing = self.every_issue(&owner, &project).await?;
-        let linked = |outside: &ExternalIssue| {
-            existing
-                .iter()
-                .find(|issue| issue.external.contains(outside))
-                .cloned()
-        };
         let mut report = SyncReport {
             complete: open.complete,
             ..SyncReport::default()
         };
         for outside in open.issues.iter().filter(|o| source.holds(&o.issue)) {
             let title = outside_title(outside);
-            match linked(&outside.issue) {
+            let mirror = self
+                .store
+                .mirror_of(owner.clone(), project.clone(), outside.issue.clone())
+                .await?;
+            match mirror {
                 None => {
                     let create = CreateIssue {
                         project: project.clone(),
@@ -880,7 +919,10 @@ impl IssuesService {
                         external: vec![outside.issue.clone()],
                         lead: None,
                     };
-                    self.open(owner.clone(), author.clone(), create, None, Opening::Mirror)
+                    let only_if = Opening::Mirror {
+                        of: outside.issue.clone(),
+                    };
+                    self.open(owner.clone(), author.clone(), create, None, only_if)
                         .await?;
                     report.created += 1;
                 }
@@ -922,13 +964,12 @@ impl IssuesService {
         }
         // An issue missing from a cut-short read may still be open there.
         if open.complete {
-            for issue in &existing {
-                let closed_there = !issue.status.is_closed()
-                    && issue.external.iter().any(|link| source.holds(link))
-                    && !issue
-                        .external
-                        .iter()
-                        .any(|link| open.issues.iter().any(|o| &o.issue == link));
+            let mirrors = self
+                .store
+                .open_mirrors(owner.clone(), project.clone())
+                .await?;
+            for (of, issue) in &mirrors {
+                let closed_there = source.holds(of) && !open.issues.iter().any(|o| &o.issue == of);
                 if closed_there {
                     let close = PersonChange::Move(PersonMove::Close);
                     match self
@@ -946,33 +987,6 @@ impl IssuesService {
             .mark_synced(owner, project, source, report.synced_at)
             .await?;
         Ok(report)
-    }
-
-    /// Every issue in `project`, closed ones too, read a page at a time.
-    async fn every_issue(
-        &self,
-        owner: &Owner,
-        project: &ProjectId,
-    ) -> Result<Vec<Issue>, IssueError> {
-        let mut every = Vec::new();
-        let mut above = 0;
-        loop {
-            let page = self
-                .store
-                .by_number(
-                    owner.clone(),
-                    project.clone(),
-                    above,
-                    Some(i64::MIN),
-                    MAX_LIST,
-                )
-                .await?;
-            above = page.issues.last().map_or(above, |issue| issue.number.get());
-            every.extend(page.issues);
-            if page.complete {
-                return Ok(every);
-            }
-        }
     }
 
     /// A change the tracker made, from `base`. `None` when another write
