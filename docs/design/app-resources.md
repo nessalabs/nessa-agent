@@ -41,14 +41,16 @@ the owner approves, with its own policy, never a side effect of another.
 
 ## Limits
 
-One app cannot crowd out the owner or another app. Cedar holds the limits
-(`app_use.limits`), and the gateway counts the app's own conversations for
-each call that could add to them:
+One runaway app cannot crowd out the owner or another app. The defaults are
+high, so they stop a runaway rather than ration ordinary use. Cedar holds
+them (`app_use.limits`), so tightening one is a policy change, and the
+gateway counts the app's own conversations for each call that could add to
+them:
 
-- An app keeps at most **200** conversations. One more `conversation.create`
-  is refused `app_limit_reached` until it deletes one.
-- At most **4** of them run at a time. A send or steer that would start a
-  fifth run is refused `app_limit_reached` until one ends. A call that starts
+- An app keeps at most **10,000** conversations. One more
+  `conversation.create` is refused `app_limit_reached` until it deletes one.
+- At most **32** of them run at a time. A send or steer that would start a
+  33rd run is refused `app_limit_reached` until one ends. A call that starts
   no run, such as a send to a conversation already running, is not held back.
 
 ## Stopping and teardown

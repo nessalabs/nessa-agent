@@ -11797,9 +11797,10 @@ const steps = {
       if (!(await runningNow(0)))
         failures.push(`after Stop the app still runs ${JSON.stringify(await activity())}`)
 
-      // At most 4 of its chats run at once: a fifth run is refused until
-      // one ends, and a call that starts none is not held back.
-      for (let index = 0; index < 4; index += 1) {
+      // Several of its chats run at once, far under its limit (Cedar
+      // app_use.limits, 32 at a time, checked by the policy tests); a call
+      // while they run is not held back.
+      for (let index = 0; index < 3; index += 1) {
         const id = randomUUID()
         await app.conversation.create({ conversationId: id, agent: run.stack.agent })
         await app.conversation.submit(
@@ -11809,20 +11810,10 @@ const steps = {
           ),
         )
       }
-      if (!(await runningNow(4)))
-        failures.push(`the app's 4 runs show as ${JSON.stringify(await activity())}`)
-      const fifth = await refusal(
-        app.conversation.submit(
-          app.conversation.prepare(
-            own,
-            prompt(run, STRESS.reply, step, " past the limit"),
-          ),
-        ),
-      )
-      if (!/app_limit_reached/.test(fifth))
-        failures.push(`a fifth run by the app was ${fifth}, not app_limit_reached`)
+      if (!(await runningNow(3)))
+        failures.push(`the app's 3 runs show as ${JSON.stringify(await activity())}`)
       if ((await refusal(app.conversation.list({}))) !== "allowed")
-        failures.push("an app at its limit could not list its chats")
+        failures.push("an app running 3 chats could not list them")
 
       // Revoking it stops everything it left running, not only its session.
       await run.client.apps.revokeCredentials(appId, randomUUID())
@@ -11836,10 +11827,10 @@ const steps = {
             record.kind === "app_conversations" &&
             record.appId === appId &&
             record.phase === "stopped" &&
-            record.details?.stopped === 4,
+            record.details?.stopped === 3,
         )
       )
-        failures.push("the apps audit has no record of the revoke stopping 4 runs")
+        failures.push("the apps audit has no record of the revoke stopping 3 runs")
 
       // Uninstalling revokes: the open session ends, and the credential
       // signs in no more.
@@ -11871,11 +11862,11 @@ const steps = {
             record.kind === "app_conversations" &&
             record.appId === appId &&
             record.phase === "erased" &&
-            record.details?.erased === 5,
+            record.details?.erased === 4,
         )
       )
         failures.push(
-          "the apps audit has no record of uninstall deleting the app's 5 chats",
+          "the apps audit has no record of uninstall deleting the app's 4 chats",
         )
       await install(appId, ["list"])
       if ((await activity())?.conversations !== 0)

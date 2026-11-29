@@ -878,8 +878,8 @@ mod tests {
                 "{method} {ask:?}"
             );
         }
-        // How much it already uses is policy's too: a fifth run waits for
-        // one of four to end, and a call that starts none is not held back.
+        // How much it already uses is policy's too: a 33rd run waits for
+        // one of 32 to end, and a call that starts none is not held back.
         let usage = |running, starts_run| {
             Some(AppUsage {
                 conversations: 10,
@@ -888,10 +888,10 @@ mod tests {
             })
         };
         for (running, starts_run, admitted) in [
-            (3, true, true),
-            (4, true, false),
-            (9, true, false),
-            (4, false, true),
+            (31, true, true),
+            (32, true, false),
+            (90, true, false),
+            (32, false, true),
         ] {
             let verdict = ready(admit.execute(
                 &session,
@@ -909,8 +909,8 @@ mod tests {
                 assert_eq!(verdict, AppCallVerdict::OverLimit);
             }
         }
-        // It keeps at most 200 conversations: the 201st is refused.
-        for (conversations, admitted) in [(199, true), (200, false)] {
+        // It keeps at most 10000 conversations: the 10001st is refused.
+        for (conversations, admitted) in [(9_999, true), (10_000, false)] {
             let verdict = ready(admit.execute(
                 &session,
                 "conversation.create",

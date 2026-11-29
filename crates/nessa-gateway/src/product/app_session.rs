@@ -161,18 +161,17 @@ async fn usage(
         // Nothing runs here, and the call is answered that.
         return Ok(None);
     };
-    let mut conversations = 0;
+    let caller = super::conversation::caller(session.app_identity(), frame.id.clone());
+    let every = super::app_conversations::every(service, &caller)
+        .await
+        .map_err(|_| ())?;
+    let conversations = every.len() as u64;
     let mut running = 0;
     let mut target_running = false;
-    for archived in [false, true] {
-        let caller = super::conversation::caller(session.app_identity(), frame.id.clone());
-        let listed = service.list(caller, archived).await.map_err(|_| ())?;
-        for entry in listed.conversations {
-            conversations += 1;
-            if entry.running {
-                running += 1;
-                target_running |= target.as_deref() == Some(entry.conversation_id.as_str());
-            }
+    for entry in &every {
+        if entry.running {
+            running += 1;
+            target_running |= target.as_deref() == Some(entry.conversation_id.as_str());
         }
     }
     Ok(Some(AppUsage {

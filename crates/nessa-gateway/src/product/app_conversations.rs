@@ -28,11 +28,45 @@ use crate::installed_apps::application::{
     AppActivity, AppActor, AppConversations, ConversationsUnavailable,
 };
 
-/// The most passes a stop or an erase makes over the app's list. An app
-/// keeps at most 200 conversations (`app_use.limits`) and one list holds
-/// 500, so one pass finds them all; a later pass only finds one the app
-/// started while the last pass ran.
+/// The most passes a stop or an erase makes over the app's conversations. One
+/// pass finds them all; a later pass only finds one the app started while
+/// the last pass ran.
 const MAX_PASSES: usize = 4;
+
+/// The most catalogue pages one count reads: far past the most an app may
+/// keep (`app_use.limits`), so a count that needs more is refused, never
+/// answered short.
+const MAX_PAGES: usize = 10_000;
+
+/// Every conversation `caller`'s principal owns, archived ones after the
+/// rest, read a catalogue page at a time so none is left out however many
+/// it keeps. `Err` when the pass could not be read to its end.
+pub(super) async fn every(
+    service: &ConversationService,
+    caller: &ConversationCaller,
+) -> Result<Vec<ConversationListEntry>, ConversationsUnavailable> {
+    let mut found = Vec::new();
+    for archived in [false, true] {
+        let mut cursor = None;
+        let mut pages = 0;
+        loop {
+            pages += 1;
+            if pages > MAX_PAGES {
+                return Err(ConversationsUnavailable);
+            }
+            let page = service
+                .observe(caller.clone(), archived, cursor)
+                .await
+                .map_err(|_| ConversationsUnavailable)?;
+            found.extend(page.conversations);
+            if page.complete {
+                break;
+            }
+            cursor = Some(page.cursor.ok_or(ConversationsUnavailable)?);
+        }
+    }
+    Ok(found)
+}
 
 pub(super) struct ServiceAppConversations {
     pub(super) service: Arc<ConversationService>,
@@ -61,17 +95,8 @@ impl ServiceAppConversations {
         purpose: &str,
         request_id: &str,
     ) -> Result<Vec<ConversationListEntry>, ConversationsUnavailable> {
-        let mut found = Vec::new();
-        for archived in [false, true] {
-            let caller = Self::caller(app, command_key(purpose, request_id, "list"))?;
-            let list = self
-                .service
-                .list(caller, archived)
-                .await
-                .map_err(|_| ConversationsUnavailable)?;
-            found.extend(list.conversations);
-        }
-        Ok(found)
+        let caller = Self::caller(app, command_key(purpose, request_id, "list"))?;
+        every(&self.service, &caller).await
     }
 
     /// Stop the turn `conversation` is running, if it still is; whether it
