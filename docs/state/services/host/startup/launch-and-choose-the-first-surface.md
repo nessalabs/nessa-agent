@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "2b5d917c5853918ed4c3e3ea490c6bf278019a14"
+sourceRevision: "44c20dadca1979e6e7a94c2992a94785f57a5321"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -75,12 +75,12 @@ The panel asks for the copy only after a click and does not pass a source or des
 | Before and event | What the host can say afterward |
 | --- | --- |
 | Install prompt shown; no click, or Cancel | Nothing was installed. Cancel closes the copy on the disk image. |
-| A copy is in flight; a second request arrives | The first attempt is the only copy in progress in this app. |
+| A copy is in flight; a second request or an ordinary quit arrives | The current copy continues. A second copy is not admitted and the app does not quit until the copy settles. |
 | Intent receipt could not be saved, copy failed before publish, or destination was occupied | This attempt did not install the app. An existing destination is left alone. |
 | Copy published and the outcome receipt was saved | Nessa is in Applications. Open that copy separately. |
-| The destination, temporary cleanup, or final receipt was not confirmed | The app does not claim success or start another copy; check Applications. |
+| The destination, temporary cleanup, or final receipt was not confirmed | The app does not claim success. It retains the unconfirmed result for this process even if the window reloads; check Applications. |
 
-The copy requires a read-only source and stages into the account’s private macOS temporary directory on the same filesystem as Applications. It publishes with a no-replace rename. If copying fails, the prompt tells the person to drag Nessa into Applications in Finder. An interrupted process can leave an unpublished private temporary directory; an intent without an outcome does not prove that the copy landed. No abandoned attempt is automatically replayed. The private receipt pair records the observed source and fixed destination, the install button as initiator, and the copy outcome when it is known.
+The host captures the read-only bundle identity before showing the prompt. Copying rechecks that identity and stages into the account’s private macOS temporary directory on the same filesystem as Applications. It publishes with a no-replace rename. If copying fails, the prompt tells the person to drag Nessa into Applications in Finder. A force-quit or crash can leave an unpublished private temporary directory; an intent without an outcome does not prove that the copy landed. No abandoned attempt is automatically replayed. The stage’s private receipt pair records the verified source identity, fixed destination, originating main webview command, and separate publication and cleanup facts when they are known.
 
 ## Further reading
 
