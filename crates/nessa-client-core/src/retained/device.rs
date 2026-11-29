@@ -319,6 +319,41 @@ impl RetainedEnrollmentClient {
             .await
     }
 
+    #[cfg(feature = "joined-record-pilot")]
+    #[doc = include_str!("../../../../docs/design/issued-owner-sync-recovery-api.md")]
+    pub async fn recover_issued_owner_at(
+        &self,
+        request: super::IssuedOwnerRecoveryRequest,
+        expected: Arc<OwnerPhonePreparation>,
+        received: Option<DisclosedConsent>,
+    ) -> Result<RetainedOwnerStatus, NativeClientError> {
+        let state = self.original.clone().ok_or(NativeClientError::NoPending)?;
+        let route = super::joined_status::JoinedStatusRoute::for_endpoint(
+            request.endpoint,
+            request.pin,
+            Arc::new(super::TokioJoinedDial),
+        )
+        .map_err(|error| NativeClientError::Io(error.kind()))?;
+        let result = self
+            .client
+            .recover_joined_issued_owner(
+                JoinedStatusPlan {
+                    route,
+                    stop: request.stop,
+                    expires_ms: request.expires_ms,
+                    continuation: None,
+                },
+                state,
+                expected,
+                received,
+            )
+            .await?;
+        Ok(match result {
+            Ok(value) => RetainedOwnerStatus::recovered(value, None, None),
+            Err(error) => RetainedOwnerStatus::recovery_failed(error),
+        })
+    }
+
     /// Recover and explicitly reconcile owner enrollment within one physical permit.
     /// Later local failures retain the original remote observation and purge facts.
     pub async fn status_owner_phone(

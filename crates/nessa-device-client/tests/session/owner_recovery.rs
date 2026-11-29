@@ -23,11 +23,15 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::pairing::{OwnerPhoneSettlement, OwnerPhoneSettlementFailure};
+#[cfg(feature = "joined-record-pilot")]
+use nessa_client_core::retained::{IssuedOwnerRecoveryRequest, RecordPilotEndpoint};
 use nessa_local_storage::create_directory_beneath;
 use nessa_protocol::pairing::{
     wire::{self, NativePairingRequest},
     DevicePairingStatus, EnrollmentChannel,
 };
+#[cfg(feature = "joined-record-pilot")]
+use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
 use std::{
     fs,
     net::TcpListener,
@@ -345,17 +349,31 @@ impl Fixture {
         self.peer_signaled(replies, Arc::new(AtomicBool::new(false)))
     }
     fn peer_signaled(&self, replies: Vec<Reply>, handshake: Arc<AtomicBool>) -> JoinHandle<()> {
-        let listener = self.listener.try_clone().unwrap();
+        self.peer_at(
+            self.listener.try_clone().unwrap(),
+            replies,
+            handshake,
+            |_| {},
+        )
+    }
+    fn peer_at(
+        &self,
+        listener: TcpListener,
+        replies: Vec<Reply>,
+        handshake: Arc<AtomicBool>,
+        preamble: impl Fn(&mut TcpStream) + Send + 'static,
+    ) -> JoinHandle<()> {
         let proof = self.proof.clone();
         thread::spawn(move || {
             for reply in replies {
-                let (socket, _) = listener.accept().unwrap();
+                let (mut socket, _) = listener.accept().unwrap();
                 socket
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
                 socket
                     .set_write_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
+                preamble(&mut socket);
                 let transport = NativeTransport::accept(socket, &identity(8)).unwrap();
                 assert_eq!(
                     transport.device_proof().key(),
@@ -607,6 +625,98 @@ fn captured(status: SessionStatus) -> RetainedOwnerStatus {
         panic!("expected completed owner status");
     };
     value
+}
+
+#[cfg(feature = "joined-record-pilot")]
+#[test]
+fn issued_owner_recovers_on_the_explicit_relay_without_settling_again() {
+    let fixture = Fixture::new(Mode::Good);
+    let parent = fixture.parent();
+    let original_peer = fixture.peer(vec![Reply::Active]);
+    assert!(captured(parent.status().unwrap())
+        .status_if_settled()
+        .is_some());
+    original_peer.join().unwrap();
+    let saved = fs::read(fixture.enrollment()).unwrap();
+    let original = fs::read(fixture.original()).unwrap();
+    let pin = *fixture.proof.original().gateway_pin();
+    let key = nessa_auth::adapters::pairing::relay_key(&pin).unwrap();
+    let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = relay.local_addr().unwrap();
+    let clock = Arc::new(Monotonic::new());
+    let cache = fixture
+        .root
+        .path()
+        .join("private/relay-status-cache.sqlite");
+    let client = RetainedEnrollmentClient::owner_phone(
+        fixture.state.clone(),
+        cache.clone(),
+        Arc::new(Wall),
+        clock.clone(),
+    )
+    .unwrap();
+    let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+    let recover = |endpoint, pin, stop| {
+        runtime
+            .block_on(client.recover_issued_owner_at(
+                IssuedOwnerRecoveryRequest {
+                    endpoint,
+                    pin,
+                    stop,
+                    expires_ms: nessa_protocol::clock::Clock::elapsed_ms(clock.as_ref()) + 5_000,
+                },
+                fixture.proof.clone(),
+                None,
+            ))
+            .unwrap()
+    };
+    let refused = recover(RecordPilotEndpoint::Direct(address), pin, ReadStop::new());
+    assert_eq!(
+        refused.recovery(),
+        Err(&OwnerPhoneRecoveryFailure::Native(
+            NativeClientError::Refused
+        ))
+    );
+    let wrong_pin = recover(
+        RecordPilotEndpoint::Relay(address),
+        identity(9).public_spki(),
+        ReadStop::new(),
+    );
+    assert_eq!(
+        wrong_pin.recovery(),
+        Err(&OwnerPhoneRecoveryFailure::Native(
+            NativeClientError::Refused
+        ))
+    );
+    let stopped = ReadStop::new();
+    stopped.stop();
+    assert_eq!(
+        recover(RecordPilotEndpoint::Relay(address), pin, stopped).recovery(),
+        Err(&OwnerPhoneRecoveryFailure::Native(NativeClientError::Io(
+            std::io::ErrorKind::ConnectionAborted,
+        )))
+    );
+    let peer = fixture.peer_at(
+        relay,
+        vec![Reply::Active],
+        Arc::new(AtomicBool::new(false)),
+        move |socket| {
+            assert!(read_frame(socket).ok() == Some(RelayFrame::Connect { key }));
+            write_frame(socket, &RelayFrame::Joined).unwrap();
+        },
+    );
+    let recovered = recover(RecordPilotEndpoint::Relay(address), pin, ReadStop::new());
+    assert!(matches!(
+        recovered.recovery().unwrap().status(),
+        NativePairingStatus::Active { .. }
+    ));
+    assert!(recovered.settlement().is_none() && recovered.purge().is_none());
+    peer.join().unwrap();
+    assert_eq!(fixture.state.adoption.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.state.generic.load(Ordering::SeqCst), 0);
+    assert_eq!(fs::read(fixture.enrollment()).unwrap(), saved);
+    assert_eq!(fs::read(fixture.original()).unwrap(), original);
+    assert!(!cache.exists());
 }
 
 #[test]

@@ -165,6 +165,10 @@ impl JoinedStatusRoute {
         &self.pin
     }
 
+    pub(crate) fn matches_owner(&self, direct: SocketAddr, pin: &[u8; 44]) -> bool {
+        self.pin() == pin && (self.relay_key.is_some() || self.address == direct)
+    }
+
     pub(crate) fn join(
         self,
         episode: &JoinedEpisode,

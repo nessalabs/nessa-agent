@@ -1,0 +1,3 @@
+Recover an already issued owner's original pairing over one explicitly selected native route.
+
+Trusted local composition supplies the endpoint, expected gateway pin, stop source, and absolute deadline in the enrollment client's monotonic clock. A direct endpoint must equal the original. A relay carries the pinned exchange without altering the original. The operation checks the actual issued record before dialing and correlates an Active reply against the actual issued record again. A captured status is historical: this operation does not settle enrollment, purge the cache, select a record reader, or authorize a Page. Product and iOS do not call this opt-in path.
