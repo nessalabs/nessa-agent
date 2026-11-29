@@ -4580,6 +4580,30 @@ function appServerExampleBin() {
   return bin
 }
 
+/**
+ * `@nessa/client` bundled for the app's server, in a process of its own.
+ * Vite's build runs on the thread that calls it, and in this process that
+ * holds up every stream the followers keep: a subscription answered while
+ * it ran is held by the gateway and lost by the follower, which then asks
+ * for it again and is refused as a duplicate.
+ */
+async function bundleAppClientApart(outFile) {
+  const script = join(repoRoot, "scripts/desktop/app-client-bundle.mjs")
+  const child = spawn(process.execPath, [script, outFile], {
+    cwd: repoRoot,
+    stdio: ["ignore", "ignore", "pipe"],
+  })
+  let said = ""
+  child.stderr.on("data", (chunk) => {
+    said += chunk
+  })
+  const code = await new Promise((resolve, reject) => {
+    child.once("error", reject)
+    child.once("exit", resolve)
+  })
+  if (code !== 0) throw new Error(`bundling the app client failed (${code}): ${said}`)
+}
+
 /** The last JSON object `read_only_sync` wrote. Diagnostics stay on stderr. */
 function peerOutcome(text) {
   const lines = text.trim().split("\n")
@@ -11840,9 +11864,7 @@ const steps = {
       }),
       { mode: 0o600 },
     )
-    const { bundleAppClient } =
-      await import("../../../scripts/desktop/app-client-bundle.mjs")
-    await bundleAppClient(join(work, "app-client.mjs"))
+    await bundleAppClientApart(join(work, "app-client.mjs"))
     const server = spawn(
       appServerExampleBin(),
       [
