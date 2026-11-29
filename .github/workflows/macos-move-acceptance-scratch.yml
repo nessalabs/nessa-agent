@@ -1,0 +1,85 @@
+name: Scratch macOS main-target installer validation
+
+on:
+  push:
+    branches: [ci/scratch/nessa-1528-main-native]
+
+permissions:
+  contents: read
+
+jobs:
+  exact-head-packaged-install:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      PRODUCT_SOURCE: 3cdaa6e27d85c06b86ab5015baf70993de7c7bb1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require a disposable Aqua session and Accessibility access
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          printf 'Product source: %s\n' "$PRODUCT_SOURCE"
+          printf 'Workflow source: %s\n' "$GITHUB_SHA"
+          sw_vers
+          arch="$(uname -m)"
+          uid="$(id -u)"
+          console_uid="$(stat -f '%u' /dev/console)"
+          printf 'architecture=%s runner_uid=%s console_uid=%s\n' "$arch" "$uid" "$console_uid"
+          if [[ "$arch" != arm64 ]]; then
+            echo '::error::The standard runner is not Apple Silicon.'
+            exit 1
+          fi
+          if ! launchctl print "gui/$uid" >/dev/null 2>&1; then
+            echo '::error::The runner has no GUI launchd domain.'
+            exit 1
+          fi
+          echo 'gui_launchd_domain=present'
+          if [[ "$console_uid" != "$uid" ]]; then
+            echo '::error::The runner user does not own the active console session.'
+            exit 1
+          fi
+          for path in "/Applications/Nessa.app" "$HOME/Library/Application Support/so.nessa.app"; do
+            if [[ -e "$path" || -L "$path" ]]; then
+              echo '::error::The disposable runner already has Nessa state; refusing to test.'
+              exit 1
+            fi
+          done
+          swiftc scripts/desktop/nessa-scratch-install.swift -o "$RUNNER_TEMP/nessa-native-install"
+          "$RUNNER_TEMP/nessa-native-install" probe
+          cp scripts/desktop/nessa-scratch-install.sh "$RUNNER_TEMP/nessa-native-install.sh"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: ./.github/actions/pnpm-install
+        with:
+          save: "false"
+      - name: Build the exact ad-hoc app and DMG
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PRODUCT_SOURCE" ]]
+          git diff --exit-code HEAD --
+          printf 'building_product_source=%s\n' "$(git rev-parse HEAD)"
+          pnpm app:build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Drive the mounted app and the installed relaunch
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          build="$(cargo metadata --no-deps --format-version 1 | jq -er '.target_directory')"
+          version="$(jq -er '.version' src-tauri/tauri.conf.json)"
+          dmg="$build/aarch64-apple-darwin/release/bundle/dmg/Nessa_${version}_aarch64.dmg"
+          bash "$RUNNER_TEMP/nessa-native-install.sh" "$RUNNER_TEMP/nessa-native-install" "$dmg"
