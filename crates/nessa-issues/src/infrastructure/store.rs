@@ -9,8 +9,9 @@
 //! [`insert_issue`] and [`commit_in`] are the two writes every path takes,
 //! the tracker's too, inside a transaction its caller opened.
 use crate::application::{
-    Appender, CommitRefusal, IssueCursor, IssueFilter, IssueFuture, IssuePage, IssueStore,
-    NewIssue, NumberPage, Opening, ProjectSource, StoreError,
+    Appender, CommitRefusal, DecisionRecord, IssueCursor, IssueFilter, IssueFuture, IssuePage,
+    IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectSource,
+    StoreError, ThreadAction, ThreadFacts,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -830,7 +831,7 @@ fn opening_refused(
     new: &NewIssue,
 ) -> Result<Option<CommitRefusal>, StoreError> {
     match &new.only_if {
-        Opening::Mirror => Ok(None),
+        Opening::Mirror { .. } => Ok(None),
         // Every top-level issue in a tracked project is a mirror; under a
         // parent, an issue is Nessa's own anywhere (decision 8).
         Opening::InNessaProject => Ok((new.issue.parent.is_none()
@@ -921,7 +922,11 @@ pub(crate) fn insert_issue(
             |row| row.get(0),
         )
         .map_err(failed)?;
-    let NewIssue { issue, opened, .. } = new;
+    let NewIssue {
+        issue,
+        opened,
+        only_if,
+    } = new;
     let number = IssueNumber::new(u32::try_from(number).map_err(|_| StoreError::Unavailable)?)
         .map_err(|_| StoreError::Unavailable)?;
     let (created_by_kind, created_by) = actor_parts(&issue.created_by);
@@ -956,6 +961,14 @@ pub(crate) fn insert_issue(
             ],
         )
         .map_err(failed)?;
+    if let Opening::Mirror { of } = &only_if {
+        transaction
+            .execute(
+                "UPDATE issues SET mirror_source = ?1, mirror_reference = ?2 WHERE id = ?3",
+                params![of.source().as_str(), of.reference(), issue.id.as_str()],
+            )
+            .map_err(failed)?;
+    }
     open_assignments(transaction, &issue)?;
     add_entries(transaction, &issue.id, std::slice::from_ref(&opened))?;
     if let Some(parent) = &issue.parent {
@@ -1195,6 +1208,198 @@ fn entries_in(
 impl IssueStore for LocalIssueStore {
     fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.write(move |transaction| insert_issue(transaction, &owner, new))
+    }
+
+    fn mirror_of(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        of: ExternalIssue,
+    ) -> IssueFuture<'_, Option<Issue>> {
+        self.run(move |connection| {
+            let row = connection
+                .query_row(
+                    &format!(
+                        "SELECT {} FROM issues \
+                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+                         AND mirror_source = ?4 AND mirror_reference = ?5",
+                        columns("")
+                    ),
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        project.as_str(),
+                        of.source().as_str(),
+                        of.reference(),
+                    ],
+                    stored,
+                )
+                .optional()
+                .map_err(failed)?;
+            row.map(|row| issue(connection, row)).transpose()
+        })
+    }
+
+    fn open_mirrors(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>> {
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare(&format!(
+                    "SELECT {}, mirror_source, mirror_reference FROM issues \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+                     AND mirror_source IS NOT NULL \
+                     AND status NOT IN ('done', 'canceled') ORDER BY number",
+                    columns("")
+                ))
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        project.as_str(),
+                    ],
+                    |row| {
+                        let source: String = row.get(COLUMNS.len())?;
+                        let reference: String = row.get(COLUMNS.len() + 1)?;
+                        Ok((source, reference, stored(row)?))
+                    },
+                )
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            rows.into_iter()
+                .map(|(source, reference, row)| {
+                    let of = ExternalIssue::parse(&source, &reference)
+                        .map_err(|_| unreadable("mirror"))?;
+                    Ok((of, issue(connection, row)?))
+                })
+                .collect()
+        })
+    }
+
+    fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            for record in &decisions {
+                let (decision, policy_ids): (&str, &[Box<str>]) = match &record.answer {
+                    Ok(PolicyAnswer::Permit { policy_ids }) => ("permit", policy_ids),
+                    Ok(PolicyAnswer::Deny { policy_ids }) => ("deny", policy_ids),
+                    Err(PolicyUnavailable) => ("unavailable", &[]),
+                };
+                let action = match record.facts.action {
+                    ThreadAction::Read => "read",
+                    ThreadAction::Post => "post",
+                    ThreadAction::Move => "move",
+                    ThreadAction::Split => "split",
+                };
+                let policy_ids =
+                    Value::Array(policy_ids.iter().map(|id| json!(&**id)).collect()).to_string();
+                transaction
+                    .execute(
+                        "INSERT INTO policy_decisions (organization_id, owner_id, issue, \
+                         issue_version, thread, action, role, closed, decision, policy_ids, at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                        params![
+                            record.owner.organization().as_str(),
+                            record.owner.principal().as_str(),
+                            record.issue.as_str(),
+                            i64::try_from(record.version).map_err(|_| StoreError::Unavailable)?,
+                            record.thread.as_str(),
+                            action,
+                            record.facts.role.map_or("none", Role::as_str),
+                            record.facts.closed,
+                            decision,
+                            policy_ids,
+                            record.at,
+                        ],
+                    )
+                    .map_err(failed)?;
+            }
+            transaction.commit().map_err(failed)
+        })
+    }
+
+    fn decisions(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<DecisionRecord>> {
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare(
+                    "SELECT issue_version, thread, action, role, closed, decision, policy_ids, at \
+                     FROM policy_decisions \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND issue = ?3 ORDER BY seq",
+                )
+                .map_err(failed)?;
+            type Row = (i64, String, String, String, bool, String, String, i64);
+            let rows: Vec<Row> = statement
+                .query_map(
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        id.as_str()
+                    ],
+                    |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            row.get(5)?,
+                            row.get(6)?,
+                            row.get(7)?,
+                        ))
+                    },
+                )
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)?;
+            rows.into_iter()
+                .map(
+                    |(version, thread, action, role, closed, decision, ids, at)| {
+                        let action = match action.as_str() {
+                            "read" => ThreadAction::Read,
+                            "post" => ThreadAction::Post,
+                            "move" => ThreadAction::Move,
+                            "split" => ThreadAction::Split,
+                            _ => return Err(unreadable("decision action")),
+                        };
+                        let role = match role.as_str() {
+                            "none" => None,
+                            other => Some(
+                                Role::parse(other).ok_or_else(|| unreadable("decision role"))?,
+                            ),
+                        };
+                        let ids: Vec<String> = serde_json::from_str(&ids)
+                            .map_err(|_| unreadable("decision policies"))?;
+                        let policy_ids: Box<[Box<str>]> = ids.into_iter().map(Into::into).collect();
+                        let answer = match decision.as_str() {
+                            "permit" => Ok(PolicyAnswer::Permit { policy_ids }),
+                            "deny" => Ok(PolicyAnswer::Deny { policy_ids }),
+                            "unavailable" if policy_ids.is_empty() => Err(PolicyUnavailable),
+                            _ => return Err(unreadable("decision")),
+                        };
+                        Ok(DecisionRecord {
+                            owner: owner.clone(),
+                            issue: id.clone(),
+                            version: u64::try_from(version)
+                                .map_err(|_| unreadable("decision version"))?,
+                            thread: ThreadId::new(&thread)
+                                .map_err(|_| unreadable("decision thread"))?,
+                            facts: ThreadFacts {
+                                action,
+                                role,
+                                closed,
+                            },
+                            answer,
+                            at,
+                        })
+                    },
+                )
+                .collect()
+        })
     }
 
     fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>> {

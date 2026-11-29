@@ -12,23 +12,20 @@ function escapeText(value: string): string {
  */
 export function StartupScreen({
   code,
-  line = startupLine(),
   onRestart,
   onQuit,
 }: {
   code: string
-  line?: string
-  onRestart?: () => void
+  onRestart: () => void
   onQuit: () => void
 }) {
   const html = face
-    .replaceAll("{{LINE}}", escapeText(line))
+    .replaceAll("{{LINE}}", escapeText(startupLine()))
     .replaceAll("{{CODE}}", escapeText(code))
   return (
     <main
       data-nessa-startup-screen=""
       data-nessa-startup-overlay=""
-      data-nessa-startup-no-restart={onRestart ? undefined : ""}
       role="alert"
       dangerouslySetInnerHTML={{ __html: html }}
       onClick={(event) => {
@@ -36,7 +33,7 @@ export function StartupScreen({
         if (!(target instanceof Element)) return
         const action = target.closest("[data-nessa-startup-action]")
         const name = action?.getAttribute("data-nessa-startup-action")
-        if (name === "restart") onRestart?.()
+        if (name === "restart") onRestart()
         else if (name === "quit") onQuit()
         else if (name === "copy") {
           const text = action?.textContent?.trim() ?? ""

@@ -636,7 +636,9 @@ async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refuse
     assert_eq!(store.head(owner("a")).await.unwrap().change_seq, 0);
     // A mirror, and an issue under a parent, still open there.
     let mut mirror = draft("Mirror");
-    mirror.only_if = crate::application::Opening::Mirror;
+    mirror.only_if = crate::application::Opening::Mirror {
+        of: ExternalIssue::parse("github", "a/b#1").unwrap(),
+    };
     let mirror = store.create(owner("a"), mirror).await.unwrap().unwrap();
     assert_eq!(mirror.number.get(), 1);
     let mut child = draft("Child");

@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::{PolicyUnavailable, ThreadFacts};
+use crate::application::{IssueFuture, PolicyUnavailable, ThreadFacts};
 use crate::domain::{Label, PersonMove, Role};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -1047,4 +1047,350 @@ async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
     assert_eq!(rebuilt, read.issue.opened());
     assert_eq!(rebuilt.status, Status::Done);
     assert_eq!(rebuilt.lead, None);
+}
+
+struct DenyAll;
+
+impl IssuePolicyEvaluator for DenyAll {
+    fn evaluate(&self, _: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Ok(PolicyAnswer::Deny {
+            policy_ids: Box::new([]),
+        })
+    }
+}
+
+fn store_at(directory: &tempfile::TempDir) -> Arc<LocalIssueStore> {
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap())
+}
+
+#[tokio::test]
+async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store_at(&directory);
+    let service = IssuesService::new(
+        store.clone(),
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(Ticking(AtomicI64::new(1000))),
+    );
+    let issue = service
+        .create(owner(), person(), create(Some("t1")))
+        .await
+        .unwrap();
+    let issue = service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(issue.id),
+            issue.version,
+            PersonChange::AddHelper(thread("t2")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(service.thread_issues(thread("t1")).await.unwrap().len(), 1);
+    service
+        .thread_post(
+            thread("t1"),
+            IssueRef::Id(issue.id.clone()),
+            body("plan"),
+            Intent::Plan,
+            None,
+        )
+        .await
+        .unwrap();
+    // The helper may not move the status: the refusal is kept too.
+    assert!(matches!(
+        service
+            .thread_move(
+                thread("t2"),
+                IssueRef::Id(issue.id.clone()),
+                issue.version,
+                AgentMove::Submit,
+            )
+            .await,
+        Err(IssueError::NotPermitted { .. })
+    ));
+    let kept = store.decisions(owner(), issue.id.clone()).await.unwrap();
+    let seen: Vec<_> = kept
+        .iter()
+        .map(|record| {
+            (
+                record.thread.as_str().to_owned(),
+                record.facts.action,
+                record.facts.role,
+                record.version,
+                record.answer.clone(),
+            )
+        })
+        .collect();
+    let permit = |id: &str| {
+        Ok(PolicyAnswer::Permit {
+            policy_ids: vec![id.into()].into_boxed_slice(),
+        })
+    };
+    assert_eq!(
+        seen,
+        vec![
+            (
+                "t1".to_owned(),
+                ThreadAction::Read,
+                Some(Role::Lead),
+                issue.version,
+                permit("issue.thread.read")
+            ),
+            (
+                "t1".to_owned(),
+                ThreadAction::Post,
+                Some(Role::Lead),
+                issue.version,
+                permit("issue.thread.post")
+            ),
+            (
+                "t2".to_owned(),
+                ThreadAction::Move,
+                Some(Role::Helper),
+                issue.version,
+                Ok(PolicyAnswer::Deny {
+                    policy_ids: Box::new([])
+                })
+            ),
+        ]
+    );
+    assert!(kept.iter().all(|record| record.owner == owner()));
+}
+
+#[tokio::test]
+async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
+    let (_directory, service) = service_with(Arc::new(DenyAll));
+    let issue = service
+        .create(owner(), person(), create(Some("t1")))
+        .await
+        .unwrap();
+    assert!(service
+        .thread_issues(thread("t1"))
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(matches!(
+        service
+            .thread_read(thread("t1"), IssueRef::Id(issue.id.clone()), 10)
+            .await,
+        Err(IssueError::NotPermitted { .. })
+    ));
+    assert!(matches!(
+        service
+            .thread_text(thread("t1"), IssueRef::Id(issue.id), None)
+            .await,
+        Err(IssueError::NotPermitted { .. })
+    ));
+    // A policy that cannot answer shows nothing either.
+    let (_directory, service) = service_with(Arc::new(Broken));
+    service
+        .create(owner(), person(), create(Some("t1")))
+        .await
+        .unwrap();
+    assert_eq!(
+        service.thread_issues(thread("t1")).await,
+        Err(IssueError::PolicyUnavailable)
+    );
+}
+
+/// The real store, except that it cannot keep a decision.
+struct NoAudit(Arc<LocalIssueStore>);
+
+impl IssueStore for NoAudit {
+    fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
+        self.0.create(owner, new)
+    }
+    fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>> {
+        self.0.read(owner, id)
+    }
+    fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>> {
+        self.0.read_number(owner, number)
+    }
+    fn list(
+        &self,
+        owner: Owner,
+        filter: IssueFilter,
+        before: Option<crate::application::IssueCursor>,
+        limit: usize,
+    ) -> IssueFuture<'_, crate::application::IssuePage> {
+        self.0.list(owner, filter, before, limit)
+    }
+    fn head(&self, owner: Owner) -> IssueFuture<'_, crate::application::IssueCursor> {
+        self.0.head(owner)
+    }
+    fn changed_since(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        after: u64,
+        limit: usize,
+    ) -> IssueFuture<'_, Vec<Issue>> {
+        self.0.changed_since(owner, project, after, limit)
+    }
+    fn by_number(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        above: u32,
+        closed_since: Option<i64>,
+        limit: usize,
+    ) -> IssueFuture<'_, crate::application::NumberPage> {
+        self.0.by_number(owner, project, above, closed_since, limit)
+    }
+    fn page(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        before: Option<EntryId>,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<(Issue, Vec<Entry>)>> {
+        self.0.page(owner, id, before, limit)
+    }
+    fn lead_assignment_open(
+        &self,
+        owner: Owner,
+        issue: IssueId,
+        assignment: crate::domain::AssignmentId,
+    ) -> IssueFuture<'_, bool> {
+        self.0.lead_assignment_open(owner, issue, assignment)
+    }
+    fn entries(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        before: Option<EntryId>,
+        limit: usize,
+    ) -> IssueFuture<'_, Vec<Entry>> {
+        self.0.entries(owner, id, before, limit)
+    }
+    fn entry(&self, owner: Owner, id: IssueId, entry: EntryId) -> IssueFuture<'_, Option<Entry>> {
+        self.0.entry(owner, id, entry)
+    }
+    fn commit(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
+        self.0.commit(owner, base, change, entries)
+    }
+    fn append(
+        &self,
+        owner: Owner,
+        entry: Entry,
+        by: crate::application::Appender,
+    ) -> IssueFuture<'_, Result<(), CommitRefusal>> {
+        self.0.append(owner, entry, by)
+    }
+    fn mirror_of(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        of: ExternalIssue,
+    ) -> IssueFuture<'_, Option<Issue>> {
+        self.0.mirror_of(owner, project, of)
+    }
+    fn open_mirrors(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>> {
+        self.0.open_mirrors(owner, project)
+    }
+    fn record_decisions(&self, _: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+    fn decisions(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<DecisionRecord>> {
+        self.0.decisions(owner, id)
+    }
+    fn assigned_to(&self, thread: ThreadId) -> IssueFuture<'_, Vec<(Owner, Issue)>> {
+        self.0.assigned_to(thread)
+    }
+    fn assignments(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<AssignmentRecord>> {
+        self.0.assignments(owner, id)
+    }
+    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
+        self.0.source(owner, project)
+    }
+    fn set_source(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        source: Option<ExternalProject>,
+    ) -> IssueFuture<'_, ()> {
+        self.0.set_source(owner, project, source)
+    }
+    fn mark_synced(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        source: ExternalProject,
+        at: i64,
+    ) -> IssueFuture<'_, ()> {
+        self.0.mark_synced(owner, project, source, at)
+    }
+}
+
+#[tokio::test]
+async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store_at(&directory);
+    let service = IssuesService::new(
+        Arc::new(NoAudit(store.clone())),
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(Ticking(AtomicI64::new(1000))),
+    );
+    let issue = service
+        .create(owner(), person(), create(Some("t1")))
+        .await
+        .unwrap();
+    let before = store
+        .entries(owner(), issue.id.clone(), None, 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        service.thread_issues(thread("t1")).await,
+        Err(IssueError::Unavailable)
+    );
+    assert_eq!(
+        service
+            .thread_post(
+                thread("t1"),
+                IssueRef::Id(issue.id.clone()),
+                body("plan"),
+                Intent::Plan,
+                None
+            )
+            .await,
+        Err(IssueError::Unavailable)
+    );
+    assert!(matches!(
+        service
+            .thread_move(
+                thread("t1"),
+                IssueRef::Id(issue.id.clone()),
+                issue.version,
+                AgentMove::Submit
+            )
+            .await,
+        Err(IssueError::Unavailable)
+    ));
+    let after = store
+        .entries(owner(), issue.id.clone(), None, 100)
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+    assert_eq!(
+        store
+            .read(owner(), issue.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .version,
+        issue.version
+    );
 }

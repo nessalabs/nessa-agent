@@ -27,6 +27,9 @@ test("help, invalid combinations and absent renderer report honest statuses", ()
     ["--install"],
     ["--unknown"],
     ["--models", "--models"],
+    ["--page=fixture"],
+    ["--models", "--page=../fixture"],
+    ["--models", "--page=fixture", "--page=fixture"],
   ]) {
     const output = run(script, args)
     assert.equal(output.code, 2)
@@ -67,6 +70,7 @@ test(
       assert.equal(check().code, 0)
       assert.equal(check(["--coverage"]).code, 0)
       assert.equal(check(["--models"]).result.error, "no-models")
+      assert.deepEqual(check(["--models", "--page=fixture"]).result.pages, ["fixture"])
       await writeFile(
         page,
         markdown.replace(

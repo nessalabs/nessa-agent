@@ -49,6 +49,7 @@ fn uid(value: &str) -> Result<EntityUid, PolicyUnavailable> {
 impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
     fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
         let action = match facts.action {
+            ThreadAction::Read => "Action::\"read\"",
             ThreadAction::Post => "Action::\"post\"",
             ThreadAction::Move => "Action::\"move\"",
             ThreadAction::Split => "Action::\"split\"",
@@ -163,6 +164,21 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn a_thread_on_the_issue_reads_it_open_or_closed_and_no_other_thread_does() {
+        for role in [Role::Lead, Role::Helper] {
+            for closed in [false, true] {
+                assert_eq!(
+                    decide(ThreadAction::Read, Some(role), closed),
+                    PolicyAnswer::Permit {
+                        policy_ids: vec!["issue.thread.read".into()].into_boxed_slice()
+                    }
+                );
+            }
+        }
+        assert!(!permitted(&decide(ThreadAction::Read, None, false)));
     }
 
     #[test]

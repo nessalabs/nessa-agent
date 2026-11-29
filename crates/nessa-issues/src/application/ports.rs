@@ -104,8 +104,10 @@ pub enum Opening {
     /// A person opens an issue: a top-level one only in a project that
     /// takes its issues from Nessa. Under a parent it opens anywhere.
     InNessaProject,
-    /// The sync opens a mirror of an outside issue in a tracked project.
-    Mirror,
+    /// The sync opens the one mirror of the outside issue `of` in a tracked
+    /// project. The store keeps `of` as the issue's mirror identity, apart
+    /// from the reference links a person adds.
+    Mirror { of: ExternalIssue },
     /// A thread splits a sub-issue off `parent`: only while the parent is
     /// still at `version`, still open, and `lead` still leads it.
     Split {
@@ -220,6 +222,29 @@ pub trait IssueStore: Send + Sync {
     ) -> IssueFuture<'_, bool>;
 
     /// The open issues a thread is on, with the owner they belong to.
+    /// The issue in `project` that mirrors `of`, open or closed.
+    fn mirror_of(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        of: ExternalIssue,
+    ) -> IssueFuture<'_, Option<Issue>>;
+
+    /// Every open mirror in `project`, with the outside issue it mirrors.
+    /// Not cut to a page: the sync reconciles all of them.
+    fn open_mirrors(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>>;
+
+    /// Keep Cedar's decisions, all in one transaction. Answers only once
+    /// they are stored; the store task finishes even if the caller has gone.
+    fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()>;
+
+    /// Every decision kept on one of the owner's issues, oldest first.
+    fn decisions(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<DecisionRecord>>;
+
     fn assigned_to(&self, thread: ThreadId) -> IssueFuture<'_, Vec<(Owner, Issue)>>;
 
     /// Every assignment the issue has had, ended ones too, oldest first.
@@ -302,6 +327,8 @@ pub trait WallClock: Send + Sync {
 /// What a thread asks to do to an issue it may be on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadAction {
+    /// Read the issue: its description and timeline.
+    Read,
     /// Post a comment: an update, a plan, a question it asked.
     Post,
     /// Move the issue's status.
@@ -329,6 +356,21 @@ pub enum PolicyAnswer {
 /// The policy could not be evaluated. A write it would decide is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PolicyUnavailable;
+
+/// One Cedar decision on a thread's read or write, as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionRecord {
+    pub owner: Owner,
+    pub issue: IssueId,
+    /// The issue's version the facts were read at.
+    pub version: u64,
+    pub thread: ThreadId,
+    pub facts: ThreadFacts,
+    /// Cedar's answer, or `Err` when it could not be evaluated.
+    pub answer: Result<PolicyAnswer, PolicyUnavailable>,
+    /// When the decision was made, by the service's clock.
+    pub at: i64,
+}
 
 /// May this thread do this to this issue, now?
 pub trait IssuePolicyEvaluator: Send + Sync {
