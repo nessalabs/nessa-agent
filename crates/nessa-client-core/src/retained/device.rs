@@ -320,42 +320,6 @@ impl RetainedEnrollmentClient {
     }
 
     #[cfg(feature = "joined-record-pilot")]
-    #[doc = include_str!("../../../../docs/design/issued-owner-sync-recovery-api.md")]
-    pub async fn recover_issued_owner_at(
-        &self,
-        request: super::IssuedOwnerRecoveryRequest,
-        expected: Arc<OwnerPhonePreparation>,
-        received: Option<DisclosedConsent>,
-    ) -> Result<RetainedOwnerStatus, NativeClientError> {
-        let state = self.original.clone().ok_or(NativeClientError::NoPending)?;
-        let route = super::joined_status::JoinedStatusRoute::for_endpoint(
-            request.endpoint,
-            request.pin,
-            Arc::new(super::TokioJoinedDial),
-        )
-        .map_err(|error| NativeClientError::Io(error.kind()))?;
-        let result = self
-            .client
-            .recover_joined_issued_owner(
-                JoinedStatusPlan {
-                    route,
-                    stop: request.stop,
-                    expires_ms: request.expires_ms,
-                    continuation: None,
-                },
-                state,
-                expected,
-                received,
-                |result, _, _, _, _| match result {
-                    Ok(value) => RetainedOwnerStatus::recovered(value.recovered, None, None),
-                    Err(error) => RetainedOwnerStatus::recovery_failed(error),
-                },
-            )
-            .await?;
-        Ok(result)
-    }
-
-    #[cfg(feature = "joined-record-pilot")]
     #[doc(hidden)]
     pub async fn catch_up_issued_owner_at(
         &self,
@@ -380,16 +344,13 @@ impl RetainedEnrollmentClient {
         let state = self.original.clone().ok_or(NativeClientError::NoPending)?;
         let requested_stream =
             Id::new(requested.to_string()).map_err(|_| NativeClientError::Refused)?;
-        let route = || {
-            super::joined_status::JoinedStatusRoute::for_endpoint(
-                endpoint,
-                pin,
-                Arc::new(super::TokioJoinedDial),
-            )
-            .map_err(|error| NativeClientError::Io(error.kind()))
-        };
-        let status_route = route()?;
-        let selected_route = route()?;
+        let status_route = super::joined_status::JoinedStatusRoute::for_endpoint(
+            endpoint,
+            pin,
+            Arc::new(super::TokioJoinedDial),
+        )
+        .map_err(|error| NativeClientError::Io(error.kind()))?;
+        let selected_route = status_route.clone();
         let wake = nessa_protocol::pairing::socket::WakeEndpoint::new(selected_route.address());
         let open = self.open_retained.clone();
         let store = self.store.clone();

@@ -134,15 +134,6 @@ pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPur
 #[cfg(feature = "joined-record-pilot")]
 pub use joined_status::RecordPilotEndpoint;
 
-#[cfg(feature = "joined-record-pilot")]
-#[doc(hidden)]
-pub struct IssuedOwnerRecoveryRequest {
-    pub endpoint: RecordPilotEndpoint,
-    pub pin: [u8; 44],
-    pub stop: Arc<ReadStop>,
-    pub expires_ms: u64,
-}
-
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
     EarlierMiss, RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress,

@@ -119,6 +119,7 @@ pub enum RecordPilotEndpoint {
     Relay(SocketAddr),
 }
 
+#[derive(Clone)]
 pub(crate) struct JoinedStatusRoute {
     address: SocketAddr,
     pin: [u8; 44],
