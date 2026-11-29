@@ -717,6 +717,53 @@ async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_runn
 }
 
 #[tokio::test]
+async fn a_cleanup_its_record_lost_is_recorded_by_the_retry() {
+    // Stop: the first attempt stops the chat, its record is refused, and
+    // the retry, finding nothing left running, records what the first did.
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    *audit.refuse_from.lock().unwrap() = Some(events(&audit).len());
+    assert_eq!(
+        apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
+            .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
+    *audit.refuse_from.lock().unwrap() = None;
+    assert_eq!(
+        apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
+            .await,
+        Ok(1)
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::ConversationsStopped { stopped: 1 })
+    );
+
+    // Uninstall: the revocation is recorded, the erase's record is refused,
+    // and the retry records the erase before the app goes.
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", false);
+    *audit.refuse_from.lock().unwrap() = Some(events(&audit).len() + 1);
+    assert_eq!(
+        apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+            .await
+            .map(|_| ()),
+        Err(AppsError::AuditUnavailable)
+    );
+    assert!(chats.of("app:owner:notes").is_empty());
+    *audit.refuse_from.lock().unwrap() = None;
+    apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+        .await
+        .unwrap();
+    assert!(events(&audit).contains(&AppsEvent::ConversationsErased { erased: 1 }));
+}
+
+#[tokio::test]
 async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;

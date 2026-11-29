@@ -1,6 +1,7 @@
 //! What each apps method does, in order, against the store and the audit
 //! ports. No method here reads a path, a socket or the clock itself.
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nessa_app_package::{
     encode_inline_package, scaffold_inline_package, verify_inline_package, InlinePackage,
@@ -321,7 +322,14 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
+    /// What a stop or an erase did that its audit record could not yet say,
+    /// by the owner's request: a retry of that request finds nothing left
+    /// to do, so it records this instead of nothing.
+    unrecorded: Mutex<HashMap<Cleanup, u64>>,
 }
+
+/// One cleanup the owner asked for: its kind, request id and app.
+type Cleanup = (&'static str, String, String);
 
 /// A package and what the verifier found in it.
 pub struct Checked {
@@ -336,6 +344,7 @@ impl InstalledApps {
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
+            unrecorded: Mutex::default(),
         }
     }
 
@@ -552,16 +561,44 @@ impl InstalledApps {
             .stop_all(&actor, request_id)
             .await
             .map_err(|_| AppsError::ConversationsUnavailable)?;
-        if stopped > 0 {
-            self.record(
-                &Uuid::new_v4().to_string(),
-                request_id,
-                app.as_str(),
-                caller,
-                AppsEvent::ConversationsStopped { stopped },
-            )?;
+        self.record_cleanup(caller, request_id, app, "stopped", stopped, |stopped| {
+            AppsEvent::ConversationsStopped { stopped }
+        })
+    }
+
+    /// Record that the owner's `request_id` stopped or erased `done` of
+    /// `app`'s conversations, with what an earlier attempt of the same
+    /// request did but could not record. What the record could not say is
+    /// kept for the next attempt, never dropped. How many it recorded.
+    fn record_cleanup(
+        &self,
+        caller: &AppsCaller,
+        request_id: &str,
+        app: &ExtensionAppId,
+        kind: &'static str,
+        done: u64,
+        event: fn(u64) -> AppsEvent,
+    ) -> Result<u64, AppsError> {
+        let key = (kind, request_id.to_owned(), app.as_str().to_owned());
+        let mut unrecorded = self
+            .unrecorded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let total = done + unrecorded.remove(&key).unwrap_or(0);
+        if total == 0 {
+            return Ok(0);
         }
-        Ok(stopped)
+        let recorded = self.record(
+            &Uuid::new_v4().to_string(),
+            request_id,
+            app.as_str(),
+            caller,
+            event(total),
+        );
+        if recorded.is_err() {
+            unrecorded.insert(key, total);
+        }
+        recorded.map(|()| total)
     }
 
     async fn revoke_held(
@@ -817,15 +854,9 @@ impl InstalledApps {
                 .erase_all(&actor, &request_id)
                 .await
                 .map_err(|_| AppsError::ConversationsUnavailable)?;
-            if erased > 0 {
-                self.record(
-                    &Uuid::new_v4().to_string(),
-                    &request_id,
-                    &app_id,
-                    &caller,
-                    AppsEvent::ConversationsErased { erased },
-                )?;
-            }
+            self.record_cleanup(&caller, &request_id, &app, "erased", erased, |erased| {
+                AppsEvent::ConversationsErased { erased }
+            })?;
         }
         let operation_id = Uuid::new_v4().to_string();
         self.record(

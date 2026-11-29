@@ -108,15 +108,23 @@ impl ServiceAppConversations {
         conversation: &str,
     ) -> Result<bool, ConversationsUnavailable> {
         let id = conversation_id(conversation).map_err(|_| ConversationsUnavailable)?;
-        let caller = Self::caller(app, command_key("stop", request_id, conversation))?;
+        let reader = Self::caller(app, command_key("running", request_id, conversation))?;
         let Some(execution) = self
             .service
-            .active_execution(id.clone(), caller.clone())
+            .active_execution(id.clone(), reader)
             .await
             .map_err(|_| ConversationsUnavailable)?
         else {
             return Ok(false);
         };
+        // Stopping a turn can start the message queued behind it, and a
+        // later pass stops that one too: each execution gets its own key,
+        // and a retry of the owner's request stops the same one under the
+        // same key.
+        let caller = Self::caller(
+            app,
+            command_key("stop", request_id, &format!("{conversation}\0{execution}")),
+        )?;
         let store = self.service.commands().ok_or(ConversationsUnavailable)?;
         self.service
             .stop_command_as(store, id, caller.clone(), caller, execution)
