@@ -204,6 +204,14 @@ impl Provider for Valid {
     ) -> Result<(), Failure> {
         unreachable!()
     }
+    async fn publish(
+        &self,
+        _account: &CloudAccount,
+        _vm: &str,
+        _port: u16,
+    ) -> Result<Option<crate::workspaces::domain::PublicOrigin>, Failure> {
+        unreachable!()
+    }
 }
 struct NoAudit;
 impl RecoveryAudit for NoAudit {

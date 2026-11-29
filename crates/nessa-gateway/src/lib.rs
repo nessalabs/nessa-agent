@@ -49,3 +49,5 @@ pub mod vault;
 
 #[cfg(unix)]
 pub use nessa_conversation::workspaces;
+#[cfg(unix)]
+pub mod cloud_boxes;

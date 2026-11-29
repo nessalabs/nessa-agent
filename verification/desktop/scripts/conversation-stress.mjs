@@ -536,9 +536,13 @@ import {
   boxGatewayRunning,
   boxVms,
   endBoxes,
+  endBoxTunnel,
   loseNextCreate,
   prepareCloudBoxHost,
+  publishBoxes,
+  publishedAddress,
   seedBoxConfig,
+  stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
 import { startFakeRealtime } from "./lib/fake-realtime.mjs"
@@ -6587,7 +6591,11 @@ const steps = {
    * its app tunnel with the desktop credential the box made. Sleep is refused
    * while a terminal runs on the box, whoever opened it, and taken once it
    * has ended; Wake starts the box's gateway again at the tunnel's new
-   * address; Delete VM removes the VM and its row.
+   * address. When the tunnel then dies under the running box, the window
+   * finds the box at its next address by itself, with nothing pressed.
+   * Once the cloud serves each box's gateway at an address of its own (as
+   * Boat's hosted ports do), a wake moves the box there, and the next
+   * sleep and wake keep it there. Delete VM removes the VM and its row.
    */
   async cloudbox(run, step, failures) {
     const root = run.stack.cloudBoxHost
@@ -6740,7 +6748,64 @@ const steps = {
         else if (!second || second === first)
           failures.push(`the woken box kept its old address ${first} (now ${second})`)
         await shot("woken")
-        if (second) expectRefusals(second)
+        if (!woke || !second) return
+        // The tunnel dies under the running box: its address is gone, and
+        // the window asks where the box runs now without anyone pressing
+        // anything.
+        expectRefusals(second)
+        if (!endBoxTunnel(root, vm)) {
+          failures.push("the box's app tunnel was not running to end")
+          return
+        }
+        let third = null
+        const found = await waitFor(
+          async () =>
+            (await status()) === "connected" &&
+            (third = await address()) !== null &&
+            third !== second,
+          120_000,
+        )
+        if (!found) {
+          failures.push(
+            `the window did not find the box after its tunnel moved: ${await status()}, at ${await address()} (was ${second}): ${await detail()}`,
+          )
+          return
+        }
+        await shot("found")
+        // The cloud now serves each box's gateway at an address of its own.
+        // The next wake moves the box there, and it stays there.
+        publishBoxes(root)
+        const stable = publishedAddress(root, vm)
+        expectRefusals(third)
+        for (const round of [1, 2]) {
+          await action("Sleep").click()
+          const asleep = await waitFor(
+            async () =>
+              (await status()) === "disconnected" && !boxGatewayRunning(root, vm),
+            60_000,
+          )
+          if (!asleep) {
+            failures.push(`round ${round}: the box did not sleep: ${await status()}`)
+            return
+          }
+          await action("Wake").click()
+          const back = await waitFor(
+            async () => (await status()) === "connected" && (await address()) === stable,
+            120_000,
+          )
+          if (!back) {
+            failures.push(
+              `round ${round}: the woken box is ${await status()} at ${await address()}, not at the cloud's address ${stable}: ${await detail()}`,
+            )
+            return
+          }
+          if (round === 1) expectRefusals(stable)
+        }
+        if (boxEvents(root).filter((line) => line === `publish ${vm}`).length < 2)
+          failures.push(
+            `the cloud was not asked for the box's address on each wake: ${boxEvents(root).join("; ")}`,
+          )
+        await shot("stable")
         await action("Delete VM").click()
         const deleted = await waitFor(
           async () =>
@@ -6758,6 +6823,8 @@ const steps = {
         await closeSettings(page)
       })
     } finally {
+      // A later step (or a rerun on the same stack) starts from a cloud without hosting.
+      stopPublishing(root)
       if (terminal) await client?.terminals.close(terminal.terminalId).catch(() => {})
       await Promise.resolve(client?.close()).catch(() => {})
       for (const entry of expectedRefusals)

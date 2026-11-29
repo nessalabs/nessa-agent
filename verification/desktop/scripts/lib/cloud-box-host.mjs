@@ -14,6 +14,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs"
@@ -93,6 +94,51 @@ export function boxVms(root) {
 /** Ask the stand-in to lose its next create's answer, after making the VM. */
 export function loseNextCreate(root) {
   writeFileSync(join(root, "lose-next-create"), "")
+}
+
+/**
+ * From now on the stand-in serves each box's gateway at an address of its
+ * own, as Boat's hosted ports do: the box's gateway port, the same across
+ * its sleeps and wakes.
+ */
+export function publishBoxes(root) {
+  writeFileSync(join(root, "publishes"), "")
+}
+
+/** Stop the stand-in cloud publishing ports, as a cloud without hosting would. */
+export function stopPublishing(root) {
+  rmSync(join(root, "publishes"), { force: true })
+}
+
+/** The loopback address the stand-in serves `vm`'s gateway at, once it publishes. */
+export function publishedAddress(root, vm) {
+  const env = readFileSync(join(root, "vms", vm, "box.env"), "utf8")
+  const port = /^NESSA_PORT=(\d+)$/m.exec(env)?.[1]
+  return port ? `ws://127.0.0.1:${port}` : null
+}
+
+/**
+ * End the box's app tunnel, as a tunnel process that died or a box stopped
+ * and started outside Nessa would: its address is gone, and the next one
+ * the helper starts is a new one.
+ */
+export function endBoxTunnel(root, vm) {
+  const file = join(root, "vms", vm, ".nessa-box", "app-tunnel.pid")
+  let pid
+  try {
+    pid = Number(readFileSync(file, "utf8").trim())
+  } catch {
+    // No tunnel was started, or it already ended.
+    return false
+  }
+  if (!Number.isInteger(pid) || pid <= 1) return false
+  try {
+    // It runs in a session of its own: end its whole group.
+    process.kill(-pid, "SIGTERM")
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The desktop credential the box's gateway provisioned for itself. */

@@ -15,7 +15,7 @@ use crate::workspaces::{
     application::{Provider, RestCause, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
         AdmissionRefusal, AdmissionRejection, Admitted, Agent37Account, CloudAccount, Failure,
-        ObservedEnvironment, RefusalDisposition, TemplateRelease, VmSpec,
+        ObservedEnvironment, PublicOrigin, RefusalDisposition, TemplateRelease, VmSpec,
     },
 };
 use async_trait::async_trait;
@@ -277,6 +277,16 @@ impl Provider for Agent37Provider {
             .stop(vm)
             .await
             .map_err(failure)
+    }
+    /// Agent37's own tunnel to an instance needs the account's API key, so
+    /// no client of a box could open it: Agent37 has no address to give.
+    async fn publish(
+        &self,
+        _account: &CloudAccount,
+        _vm: &str,
+        _port: u16,
+    ) -> Result<Option<PublicOrigin>, Failure> {
+        Ok(None)
     }
     async fn remove(
         &self,
