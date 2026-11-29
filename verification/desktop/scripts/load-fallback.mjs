@@ -80,25 +80,34 @@ const scenarios = [
 function fakeHost({ host, installRequired }) {
   if (host === null) return
   let callbacks = 0
+  let listener
+  const installSnapshot = () => {
+    const status = sessionStorage.getItem("nessa-install-attempt")
+    if (status === "copying") return { state: "copying", revision: 1 }
+    if (status === "installed") return { state: "settled", revision: 2, outcome: status }
+    return { state: "idle", revision: 0 }
+  }
+  if (installRequired) {
+    window.progressCopy = (status) => {
+      sessionStorage.setItem("nessa-install-attempt", status)
+      listener?.(installSnapshot())
+    }
+  }
   window.__TAURI_INTERNALS__ = {
     transformCallback: () => ++callbacks,
-    invoke(command) {
+    invoke(command, args) {
       if (installRequired && command === "host_startup")
         return Promise.resolve({ state: "install-required" })
       if (installRequired && command === "observe_nessa_install") {
-        const status = sessionStorage.getItem("nessa-install-attempt")
-        if (status !== "copying") return Promise.resolve(status)
+        const state = installSnapshot()
+        if (args.after !== state.revision) return Promise.resolve(state)
+        window.observingRevision = args.after
         return new Promise((resolve) => {
-          window.finishCopy = (outcome) => {
-            sessionStorage.setItem("nessa-install-attempt", outcome)
-            resolve(outcome)
-          }
-          window.rejoined = true
+          listener = resolve
         })
       }
       if (installRequired && command === "copy_nessa_to_applications") {
         window.copies = (window.copies ?? 0) + 1
-        sessionStorage.setItem("nessa-install-attempt", "copying")
         return new Promise(() => {})
       }
       if (installRequired && command === "quit_nessa") {
@@ -389,13 +398,21 @@ await main(
               )
                 failures.push("the install action was not disabled during copy")
               await page.reload()
-              await page.waitForFunction(() => window.rejoined, null, { timeout: 8000 })
-              await cancel.waitFor({ timeout: 5000 })
-              if (!(await cancel.isDisabled()) || !(await move.isDisabled()))
-                failures.push("the reloading renderer did not wait for the existing copy")
+              await page.waitForFunction(() => window.observingRevision === 0, null, {
+                timeout: 8000,
+              })
+              await page.evaluate(() => window.progressCopy("copying"))
+              await page.waitForFunction(() => window.observingRevision === 1, null, {
+                timeout: 5000,
+              })
+              const moving = page.getByRole("button", { name: "Moving Nessa…" })
+              if (!(await cancel.isDisabled()) || !(await moving.isDisabled()))
+                failures.push(
+                  "the reloading renderer did not observe native copy admission",
+                )
               if (await page.evaluate(() => !!window.copies))
                 failures.push("the reloading renderer requested a second copy")
-              await page.evaluate(() => window.finishCopy("installed"))
+              await page.evaluate(() => window.progressCopy("installed"))
               await page
                 .getByRole("heading", { name: "Nessa is in Applications.", exact: false })
                 .waitFor()

@@ -162,7 +162,9 @@ fn main() {
             vault::infrastructure::vault_command,
             vault::infrastructure::vault_biometrics,
             startup::host_startup,
+            #[cfg(target_os = "macos")]
             startup::copy_nessa_to_applications,
+            #[cfg(target_os = "macos")]
             startup::observe_nessa_install,
             startup::restart_nessa,
             startup::quit_nessa,

@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { startupCode } from "../../host/startup-refusals"
-import type { AppInstallOutcome, HostStartup } from "../application/ports"
+import type { HostStartup, InstallSnapshot } from "../application/ports"
 import { InstallRequired } from "./install-required"
 import { StartupScreen } from "./startup-screen"
 
@@ -18,8 +18,8 @@ export function StartupRefused({
   startup: Exclude<HostStartup, { state: "ready" }>
   onTryAgain: () => void
   onQuit: () => void
-  onMoveToApplications: () => Promise<AppInstallOutcome>
-  observeInstall: () => Promise<AppInstallOutcome | null>
+  onMoveToApplications: () => Promise<InstallSnapshot | null>
+  observeInstall: (after: number | null) => Promise<InstallSnapshot | null>
 }) {
   const details = startup.state === "refused" ? startup.details : undefined
   useEffect(() => {

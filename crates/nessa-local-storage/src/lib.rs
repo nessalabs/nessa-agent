@@ -50,7 +50,7 @@ pub use platform::{
 pub use retained_directory::{
     PrivateDirectory, PrivateDirectoryEntries, PrivateDirectoryEntry, PrivateDirectoryTempFile,
     PrivateFileIdentity, PrivateFileType, PrivatePublicationFailure, PrivatePublicationStage,
-    PublishedPrivateFile,
+    PrivateReservationReopenFailure, PublishedPrivateFile,
 };
 pub use shared_read::{find_shared_read, SharedReadCandidate, SharedReadKind};
 // Exclusive rename. An existing destination, including an empty directory, is

@@ -14,7 +14,7 @@ import {
   type AgentApiKeySaveRejectionReason,
 } from "../onboarding/application/ports"
 import type {
-  AppInstallOutcome,
+  InstallSnapshot,
   GatewayStartup,
   HostStartup,
 } from "../startup/application/ports"
@@ -111,16 +111,18 @@ export async function hostStartup(): Promise<HostStartup> {
   return invoke<HostStartup>("host_startup")
 }
 
-export async function copyNessaToApplications(): Promise<AppInstallOutcome> {
-  if (!inTauri) return "failed"
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<AppInstallOutcome>("copy_nessa_to_applications")
-}
-
-export async function observeNessaInstall(): Promise<AppInstallOutcome | null> {
+export async function copyNessaToApplications(): Promise<InstallSnapshot | null> {
   if (!inTauri) return null
   const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<AppInstallOutcome | null>("observe_nessa_install")
+  return invoke<InstallSnapshot | null>("copy_nessa_to_applications")
+}
+
+export async function observeNessaInstall(
+  after: number | null,
+): Promise<InstallSnapshot | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<InstallSnapshot | null>("observe_nessa_install", { after })
 }
 
 /** Starts Nessa again from the beginning: the only retry a refused launch has. */

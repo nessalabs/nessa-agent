@@ -24,4 +24,12 @@ export type HostStartup =
   | { readonly state: "install-required" }
   | { readonly state: "refused"; readonly details: string }
 
-export type AppInstallOutcome = "installed" | "existing" | "busy" | "failed" | "uncertain"
+export type AppInstallOutcome = "installed" | "existing" | "failed" | "uncertain"
+
+export type InstallSnapshot =
+  | { readonly revision: number; readonly state: "idle" | "copying" | "closing" }
+  | {
+      readonly revision: number
+      readonly state: "settled"
+      readonly outcome: AppInstallOutcome
+    }

@@ -95,17 +95,14 @@ pub fn host_startup(startup: State<'_, HostStartup>) -> host::HostStartup {
     startup.view()
 }
 
+#[cfg(any(target_os = "macos", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AppInstallOutcome {
-    #[cfg(any(target_os = "macos", test))]
     Installed,
     #[cfg(target_os = "macos")]
     Existing,
-    #[cfg(any(target_os = "macos", test))]
-    Busy,
     Failed,
-    #[cfg(any(target_os = "macos", test))]
     Uncertain,
 }
 
@@ -128,44 +125,29 @@ fn install_offer(
         .map(|offer| std::sync::Arc::clone(offer.inner())))
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command]
-pub async fn copy_nessa_to_applications(
+pub fn copy_nessa_to_applications(
     window: tauri::WebviewWindow,
     startup: State<'_, HostStartup>,
-) -> Result<AppInstallOutcome, &'static str> {
-    #[cfg(target_os = "macos")]
-    {
-        let Some(offer) = install_offer(&window, startup.inner())? else {
-            return Ok(AppInstallOutcome::Failed);
-        };
-        Ok(tauri::async_runtime::spawn_blocking(move || offer.copy())
-            .await
-            .unwrap_or(AppInstallOutcome::Uncertain))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (window, startup);
-        Ok(AppInstallOutcome::Failed)
-    }
+) -> Result<Option<install::InstallSnapshot>, &'static str> {
+    let Some(offer) = install_offer(&window, startup.inner())? else {
+        return Ok(None);
+    };
+    Ok(Some(offer.start()))
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command]
-pub async fn observe_nessa_install(
+pub(super) async fn observe_nessa_install(
     window: tauri::WebviewWindow,
     startup: State<'_, HostStartup>,
-) -> Result<Option<AppInstallOutcome>, &'static str> {
-    #[cfg(target_os = "macos")]
-    {
-        let Some(offer) = install_offer(&window, startup.inner())? else {
-            return Ok(None);
-        };
-        Ok(offer.observe().await)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (window, startup);
-        Ok(None)
-    }
+    after: Option<u32>,
+) -> Result<Option<install::InstallSnapshot>, &'static str> {
+    let Some(offer) = install_offer(&window, startup.inner())? else {
+        return Ok(None);
+    };
+    Ok(Some(offer.observe(after).await))
 }
 
 #[cfg(target_os = "macos")]
@@ -224,6 +206,10 @@ pub fn restart_nessa(app: AppHandle) {
 /// not clear, the page has to offer a way out that needs no keyboard shortcut.
 #[tauri::command]
 pub fn quit_nessa(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    if !allow_exit(&app) {
+        return;
+    }
     app.exit(0);
 }
 

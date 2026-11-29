@@ -1,53 +1,89 @@
 import { useEffect, useRef, useState } from "react"
 import { startupRefusalSentence } from "../../host/startup-refusals"
-import type { AppInstallOutcome } from "../application/ports"
+import type { AppInstallOutcome, InstallSnapshot } from "../application/ports"
 import "../../host/startup-screen.css"
 
-type InstallStatus = "checking" | "idle" | "copying" | AppInstallOutcome
+type InstallStatus = "checking" | "idle" | "copying" | "closing" | AppInstallOutcome
 
 export function InstallRequired({
   move,
   observe,
   onQuit,
 }: {
-  move: () => Promise<AppInstallOutcome>
-  observe: () => Promise<AppInstallOutcome | null>
+  move: () => Promise<InstallSnapshot | null>
+  observe: (after: number | null) => Promise<InstallSnapshot | null>
   onQuit: () => void
 }) {
-  const [status, setStatus] = useState<InstallStatus>("checking")
-  const inFlight = useRef(false)
+  const [snapshot, setSnapshot] = useState<InstallSnapshot | null>(null)
+  const [fallback, setFallback] = useState<InstallStatus>("checking")
+  const [requestedAt, setRequestedAt] = useState<number | null>(null)
+  const inFlight = useRef<number | null>(null)
 
   useEffect(() => {
     let active = true
-    void observe().then(
-      (settled) => {
-        if (active) setStatus(settled ?? "idle")
-      },
-      () => {
-        if (active) setStatus("uncertain")
-      },
-    )
+    async function follow() {
+      let after: number | null = null
+      while (active) {
+        const next = await observe(after)
+        if (!active) return
+        if (!next) {
+          setFallback("idle")
+          return
+        }
+        after = next.revision
+        setSnapshot((current) =>
+          !current || next.revision > current.revision ? next : current,
+        )
+        if (
+          next.state === "closing" ||
+          (next.state === "settled" && next.outcome !== "failed")
+        )
+          return
+      }
+    }
+    void follow().catch(() => {
+      if (active) {
+        setSnapshot((current) => (current?.state === "settled" ? current : null))
+        setFallback("uncertain")
+      }
+    })
     return () => {
       active = false
     }
   }, [observe])
 
   async function copy() {
-    if (inFlight.current) return
-    inFlight.current = true
-    setStatus("copying")
+    const revision = snapshot?.revision ?? -1
+    if (inFlight.current === revision) return
+    inFlight.current = revision
+    setRequestedAt(revision)
     try {
-      const outcome = await move()
-      setStatus(outcome === "busy" ? ((await observe()) ?? "uncertain") : outcome)
+      const next = await move()
+      if (next)
+        setSnapshot((current) =>
+          !current || next.revision > current.revision ? next : current,
+        )
+      else setFallback("failed")
     } catch {
-      setStatus("uncertain")
+      setSnapshot((current) => (current?.state === "idle" ? null : current))
+      setFallback("uncertain")
     } finally {
-      inFlight.current = false
+      if (inFlight.current === revision) {
+        inFlight.current = null
+        setRequestedAt(null)
+      }
     }
   }
 
-  const pending = status === "copying" || status === "checking"
-  const offerCopy = pending || status === "idle" || status === "failed"
+  const status =
+    requestedAt !== null && requestedAt >= (snapshot?.revision ?? -1)
+      ? "copying"
+      : snapshot?.state === "settled"
+        ? snapshot.outcome
+        : (snapshot?.state ?? fallback)
+  const pending = status === "copying" || status === "checking" || status === "closing"
+  const offerCopy =
+    status !== "closing" && (pending || status === "idle" || status === "failed")
   const text = message(status)
   return (
     <main
@@ -84,6 +120,7 @@ function message(status: InstallStatus): string {
   switch (status) {
     case "idle":
     case "checking":
+    case "closing":
       return startupRefusalSentence("install-required")
     case "copying":
       return "Moving Nessa to Applications…"
