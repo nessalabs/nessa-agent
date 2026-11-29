@@ -888,7 +888,28 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
                     result
                 };
 
-                assert_eq!(run(0, AtCommit::None, expected[0].clone()), Ok((1, 1)));
+                {
+                    let io = open_probe(&device, Some(&device.relay()), scope, true).unwrap();
+                    let seed = CapabilityRecordSession::connect(
+                        io,
+                        scope.clone(),
+                        SessionLimits {
+                            control_bytes: 2048,
+                            bindings: 1,
+                        },
+                        CapabilitySupport::current(),
+                    )
+                    .unwrap();
+                    let (mut authorizer, mut source) = seed.parts();
+                    let mut retained = device.cache(name);
+                    assert_eq!(
+                        retained
+                            .one_record_page_for_test(scope, &mut authorizer, &mut source)
+                            .unwrap(),
+                        (1, 1),
+                    );
+                    seed.close().unwrap();
+                }
                 assert_eq!(scoped_raw_rows(&device, name, scope), expected[..1]);
                 let expected_refusal = match refusal {
                     AtCommit::Stop => ReadFailure::Stopped,
