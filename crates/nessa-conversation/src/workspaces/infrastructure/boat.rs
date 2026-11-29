@@ -236,7 +236,7 @@ impl Provider for BoatProvider {
             .publish(vm, port)
             .await
             .map_err(failure)?;
-        PublicOrigin::secure(address.authority()).map(Some)
+        boat_origin(address.authority()).map(Some)
     }
 }
 
@@ -299,6 +299,24 @@ impl IMachineEvents for MachineLog {
     }
 }
 
+/// Boat serves a published port only under this domain.
+const BOAT_HOSTED_DOMAIN: &str = ".on.boat.dev";
+
+/// The origin Boat named, taken only when it is a host under Boat's own
+/// hosting domain on the default port. Desktop sends the box's credential
+/// wherever this points, so an answer naming any other host (or a port, or
+/// an address inside this network) is not used.
+fn boat_origin(authority: &str) -> Result<PublicOrigin, Failure> {
+    let host = authority.to_ascii_lowercase();
+    let label = host
+        .strip_suffix(BOAT_HOSTED_DOMAIN)
+        .ok_or(Failure::InvalidInput)?;
+    if label.is_empty() || label.contains(['.', ':']) || label.starts_with('-') {
+        return Err(Failure::InvalidInput);
+    }
+    PublicOrigin::secure(&host)
+}
+
 fn failure(failure: MachineFailure) -> Failure {
     match failure {
         MachineFailure::InvalidInput => Failure::InvalidInput,
@@ -353,4 +371,32 @@ fn identity_to(admitted: &EnvironmentIdentity) -> Result<machines::EnvironmentId
         admitted.version(),
     )
     .map_err(|_| Failure::InvalidInput)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_host_under_boats_hosting_domain_is_taken() {
+        assert_eq!(
+            boat_origin("Box-1a2b-7420.on.boat.dev")
+                .unwrap()
+                .websocket_url(),
+            "wss://box-1a2b-7420.on.boat.dev"
+        );
+        for refused in [
+            "evil.example",
+            "on.boat.dev",
+            ".on.boat.dev",
+            "a.b.on.boat.dev",
+            "box-7420.on.boat.dev:8443",
+            "box-7420.on.boat.dev.evil.example",
+            "127.0.0.1",
+            "-x.on.boat.dev",
+            "evilon.boat.dev",
+        ] {
+            assert!(boat_origin(refused).is_err(), "{refused} was taken");
+        }
+    }
 }

@@ -126,7 +126,9 @@ same one every time for that VM, served publicly with no Boat token in front:
 the box's gateway authenticates every request itself, as it does through the
 tunnel. That address is given to Desktop only after a WebSocket upgrade to its
 `/session` succeeds there and the first frame is the gateway's own session
-challenge. Otherwise, and on a cloud with no address of its
+challenge, and only when the address is a host under `.on.boat.dev` on the
+default port: Desktop sends the box's credential wherever it points, so an
+answer naming any other host is not used. Otherwise, and on a cloud with no address of its
 own (Agent37 for now), Desktop gets the helper's quick tunnel address, which
 changes each time the tunnel starts.
 
