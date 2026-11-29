@@ -8734,16 +8734,24 @@ const steps = {
         .waitFor({ state: "hidden" })
       await page.getByRole("button", { name: "Back", exact: true }).click()
     }
-    await page.locator(selectorFor.railItem("agents")).click()
-    await setSideRail(page, false, failures)
+    // Linking goes off first: the gateway starts again, and the window's
+    // changes after it (Agents, the rail off) are said on the new connection.
     await run.exclusive(async () => {
       await openLinkedDevices(page)
       if (await switchLinking(run, false, failures)) await closeSettings(page)
     })
+    await page.locator(selectorFor.railItem("agents")).click()
+    await setSideRail(page, false, failures)
     await openStressConversation(page, run.main.id, run.main.title)
-    const text = `${STRESS.reply}gateway-pairing-${step.index}`
-    const seen = await send(run, run.main.id, text, failures)
-    await settled(run, run.main.id, seen, text, "completed", failures)
+    // The restarted gateway holds the window again: an agent reads it.
+    await windowRead(
+      run,
+      run.main.id,
+      step,
+      " after pairing",
+      failures,
+      (said) => said.windows?.length === 1,
+    )
   },
   async tunnel(run, step, failures) {
     const directory = tunnelDirectory(run)
