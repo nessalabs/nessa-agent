@@ -51,6 +51,10 @@ use std::{
 };
 use uuid::Uuid;
 
+#[cfg(unix)]
+#[path = "record_head/joined_swift.rs"]
+mod joined_swift;
+
 const WAIT: Duration = Duration::from_secs(5);
 
 struct CommitClock {
@@ -591,7 +595,16 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
 
     // Read the same database only after its owner drained. Compare the two
     // suffix rows byte-for-byte with the gateway's independently read Page.
-    let io = open_probe(&device, None, &scope, true).unwrap();
+    let expected = expected_joined_rows(&device, &scope, before);
+    assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
+}
+
+fn expected_joined_rows(
+    device: &Device,
+    scope: &Scope,
+    before: u64,
+) -> Vec<(u64, String, Vec<u8>)> {
+    let io = open_probe(device, None, scope, true).unwrap();
     let source_session = CapabilityRecordSession::connect(
         io,
         scope.clone(),
@@ -603,7 +616,7 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
     )
     .unwrap();
     let (mut authorizer, mut source) = source_session.parts();
-    let target = source.head(&scope).unwrap();
+    let target = source.head(scope).unwrap();
     assert_eq!(target, before + 2);
     let page = source
         .page(&PageRequest {
@@ -615,7 +628,7 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
             max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
         })
         .unwrap();
-    assert!(matches!(authorizer.authorize(&scope), Access::Allowed(actual) if actual == scope));
+    assert!(matches!(authorizer.authorize(scope), Access::Allowed(actual) if &actual == scope));
     source_session.close().unwrap();
     let expected: Vec<_> = page
         .records
@@ -632,7 +645,7 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
         expected.iter().map(|row| row.0).collect::<Vec<_>>(),
         [before + 1, before + 2]
     );
-    assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
+    expected
 }
 
 #[test]

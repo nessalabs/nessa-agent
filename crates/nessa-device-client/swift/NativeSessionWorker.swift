@@ -54,6 +54,22 @@ public final class NativeSessionWorker: @unchecked Sendable {
         }
     }
 
+    #if NESSA_JOINED_RECORD_VERIFIER
+    // The Rust verifier constructor consumes the fixture host's launch pipe.
+    static func openJoinedRecordVerifier() async throws -> NativeSessionWorker {
+        try Task.checkCancellation()
+        let queue = DispatchQueue(label: "nessa.native.session.worker")
+        return try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                do {
+                    let session = try NativeDeviceSession.openJoinedRecordVerifier()
+                    continuation.resume(returning: NativeSessionWorker(session: session, queue: queue))
+                } catch { continuation.resume(throwing: error) }
+            }
+        }
+    }
+    #endif
+
     // Internal so the verification executable can hold an actual admitted call.
     // Public methods expose neither a native handle nor mutable authority inputs.
     func perform<Value: Sendable>(

@@ -37,6 +37,9 @@ use std::{net::SocketAddr, path::Path, sync::Arc};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "joined-record-verifier")]
+mod joined_verifier;
+
 /// A caller-owned stop latch. Creating/stopping this object performs no enrollment.
 #[derive(uniffi::Object)]
 pub struct NativeReadStop {
@@ -1078,6 +1081,8 @@ pub enum NativeArtifactFaultKind {
 #[derive(uniffi::Object)]
 pub struct NativeDeviceSession {
     value: NativeSession,
+    #[cfg(feature = "joined-record-verifier")]
+    verifier_route: Option<crate::session::JoinedRetainedRoute>,
 }
 #[uniffi::export]
 impl NativeDeviceSession {
@@ -1099,7 +1104,11 @@ impl NativeDeviceSession {
             .map_err(|_| NativeCallError::InvalidArgument)?;
         let tunnel = tunnel.and_then(|origin| TunnelAddress::try_from(origin).ok());
         NativeSession::open(Path::new(&root), Path::new(&directory), address, tunnel)
-            .map(|value| Self { value })
+            .map(|value| Self {
+                value,
+                #[cfg(feature = "joined-record-verifier")]
+                verifier_route: None,
+            })
             .map_err(Into::into)
     }
     /// The relay this phone already uses to look the gateway up by its key.
