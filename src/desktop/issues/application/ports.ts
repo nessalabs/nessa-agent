@@ -134,6 +134,8 @@ export interface IssuesEvents {
   /** The follower stopped following: the copy stays, no longer Live. */
   feedReleased(at: { project: string; feed: number }): void
   sourceRead(at: { project: string; kind: "nessa" | "github" }): void
+  /** Where the project's issues come from could not be read, for good. */
+  sourceRefused(at: { project: string; code: string }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
   moveSettled(at: {
     project: string

@@ -90,8 +90,8 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     <IssuesView
       key={project}
       project={project}
-      page={shown.kind === "page" ? shown.issueId : null}
-      onOpenPage={(issueId) => setShown({ kind: "page", issueId })}
+      page={shown.kind === "page" && shown.project === project ? shown.issueId : null}
+      onOpenPage={(issueId) => setShown({ kind: "page", project, issueId })}
       onClosePage={() => setShown({ kind: "issues" })}
       onOpenThread={openThread}
     />
@@ -141,6 +141,7 @@ export function IssuesView({
   const copy = useCopy(project)
   const source = useIssuesSelector((state) => selectProjectSource(state, project))
   const tracked = source === "github"
+  const known = source === "nessa" || source === "github"
   const channel = useWorkspaceSelector((state) =>
     state.workspace.channels.find((candidate) => candidate.id === project),
   )
@@ -241,7 +242,7 @@ export function IssuesView({
         ) : null}
         {ownNotice ? (
           <span className="issues-notice" data-notice={ownNotice.code ?? "lost"}>
-            {refusalText(ownNotice.code)}
+            {ownNotice.text ?? refusalText(ownNotice.code)}
           </span>
         ) : null}
       </div>
@@ -260,7 +261,7 @@ export function IssuesView({
             project={project}
             copy={copy}
             tracked={tracked}
-            known={source !== undefined}
+            known={known}
             onMove={move}
             onOpen={setPeek}
           />
@@ -319,15 +320,7 @@ export function IssuesView({
           onPick={(threadId) => {
             const issueId = picking
             setPicking(null)
-            void issues
-              .move(project, { issueId, to: "working", threadId })
-              .then((made) => {
-                // The board moved on while the person chose: say so, once.
-                if (made !== "sent")
-                  dispatch(
-                    issuesActions.moveNotMade({ project, issueId, code: "not_movable" }),
-                  )
-              })
+            void issues.move(project, { issueId, to: "working", threadId })
           }}
         />
       ) : null}

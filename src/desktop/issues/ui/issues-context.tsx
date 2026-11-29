@@ -9,6 +9,7 @@ import { useStore } from "react-redux"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import type { IssueStatusId } from "../model/board"
 import {
+  issuesActions,
   issuesEvents,
   selectProjectCopy,
   selectProjectSource,
@@ -19,7 +20,7 @@ import {
   followProject,
   type ProjectFollower,
 } from "../application/usecases/follow-project"
-import { moveCard } from "../application/usecases/move-card"
+import { moveCard, type MoveMade } from "../application/usecases/move-card"
 
 type IssuesStore = {
   getState(): { issues: IssuesState }
@@ -37,7 +38,7 @@ export interface IssuesController {
   move(
     project: string,
     move: { issueId: string; to: IssueStatusId; threadId?: string },
-  ): Promise<"sent" | "refused" | "not-movable">
+  ): Promise<MoveMade>
 }
 
 const unavailable: IssuesController = {
@@ -45,7 +46,7 @@ const unavailable: IssuesController = {
   gateway: () => undefined,
   follow: () => () => undefined,
   look: () => undefined,
-  move: async () => "not-movable",
+  move: async () => ({ made: "not-movable" }),
 }
 
 const Context = createContext<IssuesController>(unavailable)
@@ -101,18 +102,32 @@ export function createIssuesController(
       const projectGateway = gateway(project)
       // Until its source is read, a project's mirrors are not told from its own issues.
       const source = selectProjectSource(store.getState(), project)
-      if (!projectGateway || !source) return "not-movable"
-      return moveCard(
-        {
-          project,
-          gateway: projectGateway,
-          copy: copy(project),
-          events: issuesEvents(store.dispatch),
-          newId,
-          tracked: source === "github",
-        },
-        move,
-      )
+      const made =
+        !projectGateway || !source || source === "unreadable"
+          ? ({ made: "not-movable" } as const)
+          : await moveCard(
+              {
+                project,
+                gateway: projectGateway,
+                copy: copy(project),
+                events: issuesEvents(store.dispatch),
+                newId,
+                tracked: source === "github",
+              },
+              move,
+            )
+      // Every move not sent is said once, in the board's words, whoever asked it.
+      if (made.made !== "sent")
+        store.dispatch(
+          issuesActions.moveNotMade({
+            project,
+            issueId: move.issueId,
+            ...(made.made === "refused"
+              ? { code: "board", text: made.reason }
+              : { code: "not_movable" }),
+          }),
+        )
+      return made
     },
   }
 }

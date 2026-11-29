@@ -36,21 +36,27 @@ export interface IssuesNotice {
   readonly project: string
   readonly issueId?: string
   readonly code?: string
+  /** The board's own words, when it said why itself. */
+  readonly text?: string
 }
 
 /** Where a project's issues come from, once its source has been read. */
 export type IssueSourceKind = "nessa" | "github"
 
+/** A project's source as the board knows it: read, or refused for good. */
+export type KnownSource = IssueSourceKind | "unreadable"
+
 /** What the Issues layout's content region shows. */
 export type IssuesShown =
   | { readonly kind: "issues" }
-  | { readonly kind: "page"; readonly issueId: string }
+  /** An issue's page; it belongs to its project, and shows nothing for another. */
+  | { readonly kind: "page"; readonly project: string; readonly issueId: string }
   | { readonly kind: "panes" }
 
 export interface IssuesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
   /** Each project's source, as last read; absent until a read answers. */
-  readonly sources: Readonly<Record<string, IssueSourceKind>>
+  readonly sources: Readonly<Record<string, KnownSource>>
   /** At most one refusal waiting to be said, per project. */
   readonly notices: Readonly<Record<string, IssuesNotice>>
   readonly shown: IssuesShown
@@ -185,9 +191,16 @@ const issuesSlice = createSlice({
       state.sources[payload.project] === payload.kind
         ? state
         : { ...state, sources: { ...state.sources, [payload.project]: payload.kind } },
+    sourceRefused: (state, { payload }: At<{ code: string }>) =>
+      withNotice(
+        { ...state, sources: { ...state.sources, [payload.project]: "unreadable" } },
+        { project: payload.project, code: payload.code },
+      ),
     /** A move the board could not make, said in the board's words. */
-    moveNotMade: (state, { payload }: At<{ issueId: string; code: string }>) =>
-      withNotice(state, payload),
+    moveNotMade: (
+      state,
+      { payload }: At<{ issueId: string; code: string; text?: string }>,
+    ) => withNotice(state, payload),
     shown: (state, { payload }: PayloadAction<IssuesShown>) => ({
       ...state,
       shown: payload,
@@ -317,6 +330,7 @@ export function issuesEvents(
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
     feedReleased: (at) => void dispatch(a.feedReleased(at)),
     sourceRead: (at) => void dispatch(a.sourceRead(at)),
+    sourceRefused: (at) => void dispatch(a.sourceRefused(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
     detailReadSent: (at) => void dispatch(a.detailReadSent(at)),
@@ -337,7 +351,7 @@ export function selectProjectCopy(
 export function selectProjectSource(
   state: { issues: IssuesState },
   project: string,
-): IssueSourceKind | undefined {
+): KnownSource | undefined {
   return Object.hasOwn(state.issues.sources, project)
     ? state.issues.sources[project]
     : undefined

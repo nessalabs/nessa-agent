@@ -36,14 +36,41 @@ afterEach(() => {
   for (const follower of followers.splice(0)) follower.stop()
 })
 
-function harness(gateway: InMemoryIssues, project = "default", projectId = "default") {
+/** Timers that wait until the test runs them, recording each wait asked for. */
+function manualTimers() {
+  const due: { ms: number; run: () => void; cancelled: boolean }[] = []
+  return {
+    waits: () => due.map((wait) => wait.ms),
+    /** Runs every wait asked for so far that is still pending, in order. */
+    runDue() {
+      for (const wait of due.splice(0)) if (!wait.cancelled) wait.run()
+    },
+    timers: {
+      after(ms: number, run: () => void) {
+        const wait = { ms, run, cancelled: false }
+        due.push(wait)
+        return () => {
+          wait.cancelled = true
+        }
+      },
+      now: () => 1_700_000_000_000,
+    },
+  }
+}
+
+function harness(
+  gateway: InMemoryIssues,
+  project = "default",
+  projectId = "default",
+  clock: typeof timers = timers,
+) {
   const store = configureStore({ reducer: { issues: issuesReducer } })
   const copy = () => selectProjectCopy(store.getState(), project)
   const follower = followProject({
     project,
     projectId,
     gateway,
-    timers,
+    timers: clock,
     copy,
     events: issuesEvents(store.dispatch),
   })
@@ -144,7 +171,9 @@ describe("following a project's issues", () => {
     const sent = moveCard(context, { issueId: "iss_1", to: "backlog" })
     expect(copy().pending.iss_1?.to).toBe("backlog")
     // The same card cannot be moved again while its move waits.
-    expect(await moveCard(context, { issueId: "iss_1", to: "done" })).toBe("not-movable")
+    expect(await moveCard(context, { issueId: "iss_1", to: "done" })).toEqual({
+      made: "not-movable",
+    })
     gateway.release()
     await sent
     await settle()
@@ -289,5 +318,71 @@ describe("following a project's issues", () => {
     follower.stop()
     expect(copy().phase).toBe("down")
     expect(Object.keys(copy().held)).toHaveLength(2)
+  })
+
+  it("waits longer each time a page gets no answer, and never at 0 ms twice", async () => {
+    const gateway = seeded(2)
+    const lost = Object.create(gateway) as InMemoryIssues
+    lost.page = () => Promise.reject(new Error("lost"))
+    const clock = manualTimers()
+    const { copy } = harness(lost, "default", "default", clock.timers)
+    const asked: number[] = []
+    for (let round = 0; round < 4; round += 1) {
+      await settle()
+      asked.push(...clock.waits())
+      clock.runDue()
+    }
+    expect(asked).toEqual([0, 250, 1000, 2000])
+    expect(copy().phase).toBe("down")
+  })
+
+  it("forgets the feed's failed tries only after it stays Live", async () => {
+    const gateway = seeded(2)
+    let pages = 0
+    const flaky = Object.create(gateway) as InMemoryIssues
+    flaky.page = (...args: Parameters<InMemoryIssues["page"]>) =>
+      ++pages <= 2 ? Promise.reject(new Error("lost")) : gateway.page(...args)
+    const clock = manualTimers()
+    const { copy } = harness(flaky, "default", "default", clock.timers)
+    for (let round = 0; round < 5; round += 1) {
+      await settle()
+      if (copy().phase === "live") break
+      clock.runDue()
+    }
+    expect(copy().phase).toBe("live")
+    // Live, but not yet for long: a drop now waits as the third failure would.
+    expect(clock.waits()).toContain(10_000)
+    gateway.drop()
+    await settle()
+    expect(clock.waits()).toContain(1000)
+  })
+
+  it("drops what a feed it closed still sends", async () => {
+    const gateway = seeded(2)
+    const ends: ((end: { reason: "disconnected" }) => void)[] = []
+    const tapped = Object.create(gateway) as InMemoryIssues
+    tapped.follow = (projectId, events, options) => {
+      ends.push((end) => events.ended(end))
+      return gateway.follow(projectId, events, options)
+    }
+    const clock = manualTimers()
+    const { copy, store } = harness(tapped, "default", "default", clock.timers)
+    await settle()
+    store.dispatch(
+      issuesActions.moveSent({
+        project: "default",
+        issueId: "iss_2",
+        requestId: "r1",
+        to: "backlog",
+      }),
+    )
+    // The feed ends lagging: it is closed, and the move waits for its answer.
+    gateway.lag("default")
+    await settle()
+    expect(copy().phase).toBe("down")
+    expect(copy().pending.iss_2).toBeDefined()
+    // The closed feed then says it was disconnected: nothing changes.
+    ends[0]?.({ reason: "disconnected" })
+    expect(copy().pending.iss_2).toBeDefined()
   })
 })

@@ -90,10 +90,13 @@ export function IssuesList({
   const activeIndex = active
     ? rows.findIndex((row) => row.kind === "issue" && row.card.issueId === active)
     : -1
+  // The same window VirtualList draws: its height is ours, its offset clamped
+  // to the last screenful.
+  const shownTop = Math.min(top, Math.max(0, rows.length * listRowHeight - height))
   const mounted =
     activeIndex >= 0 &&
-    activeIndex >= Math.floor(top / listRowHeight) - overscan &&
-    activeIndex < Math.ceil((top + height) / listRowHeight) + overscan
+    activeIndex >= Math.floor(shownTop / listRowHeight) - overscan &&
+    activeIndex < Math.ceil((shownTop + height) / listRowHeight) + overscan
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (event.key === "j" || event.key === "ArrowDown") step(1)

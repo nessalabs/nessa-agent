@@ -18,24 +18,33 @@ export interface MoveContext {
   readonly tracked: boolean
 }
 
-/** Whether the move was sent; the copy says how it settled. */
+/**
+ * Whether the move was sent; the copy says how it settled. One not sent says
+ * why: `not-movable` while the card cannot move now, or the board's reason.
+ */
+export type MoveMade =
+  | { readonly made: "sent" }
+  | { readonly made: "not-movable" }
+  | { readonly made: "refused"; readonly reason: string }
+
 export async function moveCard(
   context: MoveContext,
   move: { issueId: string; to: IssueStatusId; threadId?: string },
-): Promise<"sent" | "refused" | "not-movable"> {
+): Promise<MoveMade> {
   const { project, gateway, copy, events, newId } = context
   const before = copy()
   const card = Object.hasOwn(before.held, move.issueId)
     ? before.held[move.issueId]
     : undefined
-  if (!card || !canMove(before, move.issueId)) return "not-movable"
+  if (!card || !canMove(before, move.issueId)) return { made: "not-movable" }
   const decided = boardMove(
     { status: card.status, mirror: context.tracked && card.parentId === undefined },
     move.to,
   )
-  if (typeof decided === "string") return "refused"
+  if (typeof decided === "string") return { made: "refused", reason: decided }
   const threadId = move.threadId
-  if (decided.kind === "pickThread" && threadId === undefined) return "refused"
+  if (decided.kind === "pickThread" && threadId === undefined)
+    return { made: "refused", reason: "Choose the thread that leads it." }
   const requestId = newId()
   events.moveSent({ project, issueId: move.issueId, requestId, to: move.to })
   const base = { issue: card.issueId, version: card.version }
@@ -62,5 +71,5 @@ export async function moveCard(
       refused: issueRefusal(error) ?? null,
     })
   }
-  return "sent"
+  return { made: "sent" }
 }
