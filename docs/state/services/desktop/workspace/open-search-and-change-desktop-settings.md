@@ -48,6 +48,20 @@ stateDiagram-v2
     end note
 ```
 
+## Settings catalogue
+
+The catalogue owns names, descriptions, search terms, and the order of
+categories, tabs, and settings. Tab IDs are unique across categories, so a
+tab ID selects one category. A feature-hidden category appears neither in
+the sidebar nor in search. Search prefers a full label prefix, then word
+prefixes in the label, then other label matches, and finally matches in
+keywords or details. Entries of equal rank retain catalogue order.
+
+Connections opens on Integrations rather than Accounts. Accounts reads the
+vault, so opening Connections alone must not prompt for a vault passphrase.
+A setting that does not apply in the selected workspace layout is disabled
+and names the layout where it applies.
+
 ## Further reading
 
 [Source](../../../../../src/desktop/ui/desktop-window.tsx) · [Related source](../../../../../src/desktop/settings/ui/settings-view.tsx) · [Related tests](../../../../../src/desktop/settings/ui/settings-view.test.tsx)

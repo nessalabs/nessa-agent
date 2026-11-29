@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings as a surface: modal over the window, handing focus back to what
- * opened it; its sidebar folded for room and back with it, the person's
- * choice winning; and no control that does nothing looking as if it works.
- */
 import { act, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -15,7 +10,6 @@ import { settingsTabPages } from "./settings-tabs"
 import { SettingsHost } from "./settings-view"
 import { testStore } from "../../workspace/testing"
 
-// The platform the window read, as each test says: a Mac unless it says otherwise.
 const platform = vi.hoisted(() => ({ mac: true }))
 vi.mock("../../adapters/platform", () => ({
   get isMac() {
@@ -137,7 +131,6 @@ describe("the keys Settings names", () => {
         ".settings-titlebar-button",
       )
       expect(toggle?.getAttribute("aria-label")).toBe(`Hide Sidebar (${sidebar})`)
-      // The key the label names is the key that works.
       await act(async () => {
         window.dispatchEvent(
           new KeyboardEvent("keydown", {
@@ -198,13 +191,11 @@ describe("Advanced", () => {
       await mount()
       await act(async () => setOpen(true))
       await act(async () => navItem("Advanced")?.click())
-      // Mode first, then Experimental and Setup.
       expect(tabNames()).toEqual(["Mode", "Experimental", "Setup"])
       const panel = () => document.querySelector("#settings-panel")
       const switches = () => [
         ...(panel()?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
       ]
-      // Simple: one switch, no features to choose, and no Terminal anywhere.
       expect(panel()?.textContent).toContain("Advanced mode")
       expect(switches().map((each) => each.getAttribute("aria-checked"))).toEqual([
         "false",
@@ -212,7 +203,6 @@ describe("Advanced", () => {
       expect(panel()?.querySelector("[data-feature]")).toBeNull()
       expect(navItem("Terminal")).toBeUndefined()
       await act(async () => switches()[0]?.click())
-      // Advanced: every feature, with Advanced's default, and Terminal back.
       const features = () =>
         [...(panel()?.querySelectorAll<HTMLElement>("[data-feature]") ?? [])].map(
           (each) => [
@@ -239,7 +229,6 @@ describe("Advanced", () => {
         mode: "advanced",
         picks: { "simplified-composer": true },
       })
-      // Terminal settings off: the category goes from the sidebar too.
       await act(async () =>
         panel()
           ?.querySelector<HTMLButtonElement>(
@@ -248,7 +237,6 @@ describe("Advanced", () => {
           ?.click(),
       )
       expect(navItem("Terminal")).toBeUndefined()
-      // Simple again: the list goes, and the picks are kept for next time.
       await act(async () => switches()[0]?.click())
       expect(panel()?.querySelector("[data-feature]")).toBeNull()
       expect(
@@ -269,7 +257,6 @@ describe("Advanced", () => {
     expect(document.querySelector("#settings-heading")?.textContent).toBe("Advanced")
     expect(document.querySelector(".settings-dek")).toBeNull()
     await openTab("Experimental")
-    // Each preview is a switch, off until turned on.
     const panel = document.querySelector("#settings-panel")
     expect(panel?.textContent).toContain("Subagents")
     expect(panel?.textContent).toContain(
@@ -280,7 +267,6 @@ describe("Advanced", () => {
       ...(panel?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
     ]
     expect(subagents?.getAttribute("aria-checked")).toBe("true")
-    // The side rail is off until turned on.
     expect(rail?.getAttribute("aria-checked")).toBe("false")
     expect(panel?.querySelectorAll("button, input, [role='switch']").length).toBe(2)
     await act(async () => subagents?.click())
@@ -340,8 +326,6 @@ describe("what Settings offers", () => {
         </ClockProvider>,
       ),
     )
-    // Every control can be used, outside a layout it does not apply in (the
-    // kit's disabled row, `data-disabled`) or a card with no gateway (`data-pending`).
     const available = [
       ...host.querySelectorAll("[data-setting]:not([data-pending], [data-disabled])"),
     ]
@@ -369,7 +353,6 @@ describe("what Settings offers", () => {
           </ClockProvider>,
         ),
       )
-      // A title kept for assistive technology only is not on screen.
       const titles = [
         ...host.querySelectorAll('.settings-group:not([data-title="hidden"]) > h2'),
       ].map((title) => title.textContent?.trim())
@@ -411,15 +394,12 @@ describe("what Settings offers", () => {
       }
     })
 
-  // The session list is drawn only in three columns: its settings do
-  // nothing elsewhere, so there they are disabled and say where they apply.
   const sessionList = ["show-session-list", "running-first"] as const
   for (const [layout, applies] of [
     ["columns", true],
     ["sidebar", false],
   ] as const)
     it(`${applies ? "enables" : "disables, saying where they apply,"} the session list's settings in ${layout}`, async () => {
-      // The layout as the window stored it (jsdom here keeps no storage of its own).
       const kept = new Map<string, string>([["nessa.desktop.workspace-layout", layout]])
       const storage = Object.getOwnPropertyDescriptor(window, "localStorage")
       Object.defineProperty(window, "localStorage", {

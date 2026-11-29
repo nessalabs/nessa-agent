@@ -65,7 +65,6 @@ describe("the settings catalogue", () => {
       category: "advanced",
       label: "Experimental",
     })
-    // The mode switch, then the previews on offer: subagents and the side rail.
     expect(
       settingsEntries
         .filter((entry) => settingsTab(entry.tab).category === "advanced")
@@ -105,14 +104,12 @@ describe("the settings catalogue", () => {
     expect(tabsOf("chat").map((tab) => tab.id)).toEqual(["decisions"])
     expect(tabsOf("terminal").map((tab) => tab.id)).toEqual(["terminal-resume"])
     expect(tabsOf("connections").map((tab) => tab.id)).toEqual([
-      // Accounts reads the vault: Connections does not open on it.
       "integrations",
       "accounts",
       "devices",
       "gateways",
     ])
     expect(tabsOf("privacy").map((tab) => tab.id)).toEqual(["access", "native-hooks"])
-    // A page's title has no line under it.
     for (const category of settingsCategories) expect("dek" in category).toBe(false)
   })
 
@@ -124,7 +121,6 @@ describe("the settings catalogue", () => {
       trail: "Chat settings",
     })
     expect(searchSettings("pick after")[0]).toMatchObject({ setting: "auto-pick-after" })
-    // A category the app's mode hides is no result, nor is anything on it.
     expect(searchSettings("terminal")[0]).toMatchObject({ category: "terminal" })
     const hidden = searchSettings("terminal resume", (id) => id !== "terminal")
     expect(hidden.some((match) => match.category === "terminal")).toBe(false)

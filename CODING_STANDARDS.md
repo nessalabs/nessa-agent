@@ -451,7 +451,9 @@ documentation required by the [SDK API documentation](#sdk-api-documentation)
 rule or a toolchain gate. Do not disable a check to remove a comment it
 requires. Keep required source comments narrowly scoped to that requirement.
 This rule applies to new work; remove existing comments in dedicated cleanup
-changes rather than unrelated feature changes.
+changes rather than unrelated feature changes. The ESLint rule
+`nessa/no-prose-comments` is enabled for each TypeScript surface once that
+surface is clean. Extend its coverage in the same change that cleans a surface.
 
 ## Organization across the repository
 
