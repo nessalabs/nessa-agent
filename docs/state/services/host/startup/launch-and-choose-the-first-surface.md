@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "f3af1fdee3a21ef617df0604e78ba9156dc61c9e"
+sourceRevision: "2b5d917c5853918ed4c3e3ea490c6bf278019a14"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
