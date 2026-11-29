@@ -31,6 +31,7 @@
     "conversationTargets": 8,
     "listTargets": 2,
     "grantTargets": 1,
+    "issueTargets": 4,
     "deliveryTimeoutMs": 10000
   },
   "x-channelRules": {
@@ -219,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 172,
+          "maxItems": 176,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11242,7 +11243,9 @@
         "createdAt",
         "updatedAt",
         "version",
-        "helpers"
+        "helpers",
+        "changeSeq",
+        "childCount"
       ],
       "properties": {
         "issueId": {
@@ -11278,6 +11281,17 @@
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
           "description": "What should be true when it is done, in Markdown."
+        },
+        "descriptionCut": {
+          "type": "boolean",
+          "enum": [true],
+          "description": "Present on a mirror whose tracker text was longer than a description holds: description is its start. The whole text is on the tracker."
+        },
+        "descriptionSourceBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "With descriptionCut: the tracker text's size in bytes."
         },
         "status": { "$ref": "#/$defs/IssueStatus", "description": "Where it stands." },
         "priority": {
@@ -11328,15 +11342,27 @@
           "maximum": 9007199254740991,
           "description": "Moves on by one with every accepted change. A write names the version it read."
         },
+        "changeSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The number of the issue's last reader-visible change: every field, status, assignment, comment and timeline entry moves it. Numbers come from one counter per owner, in the order writes land, so a reader that holds an issue at changeSeq n has every change up to n."
+        },
         "lead": {
           "$ref": "#/$defs/IssueAssignment",
           "description": "The thread that leads it; absent when nobody does."
         },
         "helpers": {
           "type": "array",
-          "maxItems": 1000,
+          "maxItems": 16,
           "items": { "$ref": "#/$defs/IssueAssignment" },
-          "description": "Threads helping, in the order they joined."
+          "description": "Threads helping, in the order they joined; at most 16."
+        },
+        "childCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many issues are directly under this one."
         }
       },
       "description": "One issue: a durable piece of work in a project, and the threads on it."
@@ -11361,35 +11387,46 @@
             "helperAdded",
             "helperRemoved",
             "linked",
-            "unlinked"
+            "unlinked",
+            "subIssueOpened"
           ],
           "description": "What happened."
         },
         "from": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "The value before: a status, a priority, a title or a parent issue id; for handedTo the thread that led before."
+          "minLength": 0,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The value before: a status, a priority, a title, the description (empty when there was none), or a parent issue id; for handedTo the thread that led before. In a page a long description is cut to its first 512 bytes with fromCut and fromBytes; issue.readText has it whole."
         },
         "to": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "The value after: a status, a priority, a title, or a parent issue id."
-        },
-        "fromText": {
-          "type": "string",
+          "minLength": 0,
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
-          "description": "For descriptionChanged: the description before; empty when there was none."
+          "description": "The value after, as from."
         },
-        "toText": {
-          "type": "string",
-          "maxLength": 16384,
-          "x-utf8MaxBytes": 16384,
-          "description": "For descriptionChanged: the description after; empty when it was cleared."
+        "fromBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "With fromCut: the whole value's size in bytes."
+        },
+        "toBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "With toCut: the whole value's size in bytes."
+        },
+        "fromCut": {
+          "type": "boolean",
+          "enum": [true],
+          "description": "from is the start of a longer value."
+        },
+        "toCut": {
+          "type": "boolean",
+          "enum": [true],
+          "description": "to is the start of a longer value."
         },
         "fromLabels": {
           "type": "array",
@@ -11431,9 +11468,26 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "For linked and unlinked: the tracker's reference."
+        },
+        "childId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "For subIssueOpened: the issue opened under this one."
+        },
+        "childNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "For subIssueOpened: its number."
+        },
+        "opened": {
+          "$ref": "#/$defs/IssueOpenedValues",
+          "description": "For opened: what the issue opened with."
         }
       },
-      "description": "A change to the issue, as its timeline records it. Fields a type has no use for are absent."
+      "description": "A change to the issue, as its timeline records it. Fields a type has no use for are absent. Replayed from opened, each event's to gives the fields as stored, and each from is the value before."
     },
     "IssueDecision": {
       "type": "object",
@@ -11486,7 +11540,18 @@
           "minLength": 1,
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
-          "description": "For a comment: what it says, in Markdown."
+          "description": "For a comment: what it says, in Markdown. In a page a body that does not fit is cut to its first 512 bytes with bodyCut and bodyBytes; issue.readText has it whole."
+        },
+        "bodyBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "With bodyCut: the whole body's size in bytes."
+        },
+        "bodyCut": {
+          "type": "boolean",
+          "enum": [true],
+          "description": "body is the start of a longer comment."
         },
         "intent": {
           "$ref": "#/$defs/IssueIntent",
@@ -11524,9 +11589,18 @@
         "issue_source_unauthorized",
         "issue_source_unreachable",
         "issue_not_permitted",
-        "issues_unavailable"
+        "issues_unavailable",
+        "issue_parent_cycle",
+        "issue_parent_too_deep",
+        "issue_parent_other_project",
+        "issue_too_many_helpers",
+        "issue_mirror_field",
+        "issue_source_stale",
+        "issue_source_changed",
+        "issue_link_taken",
+        "issue_link_from_source"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the project's source changed while the tracker was read; nothing was written. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -11621,23 +11695,44 @@
         "includeClosed": {
           "type": "boolean",
           "description": "Also list done and canceled issues. Implied by status."
+        },
+        "before": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "Continue below this cursor: the before of the page before. One from another incarnation starts again from the newest."
         }
       },
-      "description": "Which of the caller's issues to list (issue.list), most recently changed first."
+      "description": "Which of the caller's issues to list (issue.list), most recently changed first, a page at a time."
     },
     "IssueListResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["issues"],
+      "required": ["issues", "head", "more"],
       "properties": {
         "issues": {
           "type": "array",
-          "maxItems": 500,
-          "items": { "$ref": "#/$defs/Issue" },
-          "description": "Up to 500 issues, most recently changed first."
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/IssueCard" },
+          "description": "Up to 256 issues that fit one answer, most recently changed first."
+        },
+        "before": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "The oldest change on this page: pass it as before for the next. Absent when the page is empty."
+        },
+        "head": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "The store's newest change number, read with the page: where a feed of later changes starts."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Issues with older changes exist below before."
+        },
+        "restarted": {
+          "type": "boolean",
+          "enum": [true],
+          "description": "The before sent was from another incarnation, or past the head: this is the newest page. Drop what earlier pages gave."
         }
       },
-      "description": "The caller's issues."
+      "description": "A page of the caller's issues."
     },
     "IssueReadParams": {
       "type": "object",
@@ -11674,7 +11769,7 @@
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/IssueEntry" },
-          "description": "The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first."
+          "description": "The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first. An entry that does not fit whole comes with its texts cut to their first 512 bytes, so a page always holds one."
         },
         "moreEntries": {
           "type": "boolean",
@@ -11889,14 +11984,30 @@
     "IssueCommentResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["entry"],
+      "required": ["entryId", "issueId", "at"],
       "properties": {
-        "entry": {
-          "$ref": "#/$defs/IssueEntry",
-          "description": "The comment as written."
+        "entryId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^ent_[0-9a-f]{32}$",
+          "description": "The entry written."
+        },
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue it is on."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was written, in Unix milliseconds."
         }
       },
-      "description": "The comment written."
+      "description": "The comment written: the same shape as IssueEntryAck."
     },
     "IssueLinkExternalParams": {
       "type": "object",
@@ -12082,6 +12193,455 @@
         }
       },
       "description": "What one read of the tracker changed."
+    },
+    "IssueCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["incarnation", "changeSeq"],
+      "properties": {
+        "incarnation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "The issue store's incarnation. A new store, a restore, or a migration that starts the numbers again mints a new one."
+        },
+        "changeSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "A change number in that incarnation."
+        }
+      },
+      "description": "A place in an owner's issue changes. A cursor from another incarnation, or past the store's newest number, is answered as a restart, never refused."
+    },
+    "IssueCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issueId",
+        "number",
+        "projectId",
+        "title",
+        "status",
+        "priority",
+        "labels",
+        "external",
+        "createdBy",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "helpers",
+        "changeSeq",
+        "childCount",
+        "descriptionBytes",
+        "helperCount",
+        "entryCount",
+        "lastEntryAt"
+      ],
+      "properties": {
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "An issue's identity, minted when it was opened."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Counted per owner from 1, shown as #n."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel) the issue is in: default for the default channel."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the issue is called."
+        },
+        "descriptionBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The description's size in bytes; issue.read has the text."
+        },
+        "status": { "$ref": "#/$defs/IssueStatus", "description": "Where it stands." },
+        "priority": {
+          "$ref": "#/$defs/IssuePriority",
+          "description": "How soon it matters."
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "One label."
+          },
+          "description": "Its labels, each once."
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue this is part of; absent for a top-level issue."
+        },
+        "external": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/IssueExternal" },
+          "description": "Outside issues linked to it."
+        },
+        "createdBy": { "$ref": "#/$defs/IssueActor", "description": "Who opened it." },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was opened, in Unix milliseconds."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it last changed, in Unix milliseconds."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on by one with every accepted change. A write names the version it read."
+        },
+        "changeSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The number of the issue's last reader-visible change: every field, status, assignment, comment and timeline entry moves it. Numbers come from one counter per owner, in the order writes land, so a reader that holds an issue at changeSeq n has every change up to n."
+        },
+        "lead": {
+          "$ref": "#/$defs/IssueAssignment",
+          "description": "The thread that leads it; absent when nobody does."
+        },
+        "helpers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/IssueAssignment" },
+          "description": "Threads helping, in the order they joined; at most 16."
+        },
+        "childCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many issues are directly under this one."
+        },
+        "helperCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many threads help: helpers holds all of them."
+        },
+        "entryCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many timeline entries the issue has."
+        },
+        "lastEntryAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When its newest timeline entry was written, in Unix milliseconds."
+        }
+      },
+      "description": "One issue as a list or the change feed shows it: everything but its description. issue.read has the description and the timeline."
+    },
+    "IssueOpenedValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "description",
+        "descriptionBytes",
+        "status",
+        "priority",
+        "labels",
+        "external"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the issue is called."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The description it opened with; in a page cut to its first 512 bytes with descriptionCut."
+        },
+        "descriptionBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The whole description's size in bytes."
+        },
+        "descriptionCut": {
+          "type": "boolean",
+          "enum": [true],
+          "description": "description is the start of a longer text; issue.readText has it whole."
+        },
+        "status": {
+          "$ref": "#/$defs/IssueStatus",
+          "description": "working when it opened with a lead, else todo."
+        },
+        "priority": { "$ref": "#/$defs/IssuePriority" },
+        "labels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "One label."
+          },
+          "description": "Its labels, each once."
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue it opened under."
+        },
+        "external": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/IssueExternal" },
+          "description": "Outside issues linked to it."
+        },
+        "leadThreadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The thread it opened led by."
+        }
+      },
+      "description": "The values an issue opened with, so its timeline replays from the start."
+    },
+    "IssueEntryAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryId", "issueId", "at"],
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^ent_[0-9a-f]{32}$",
+          "description": "The entry written."
+        },
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue it is on."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was written, in Unix milliseconds."
+        }
+      },
+      "description": "A timeline entry written. issue.read has it as stored."
+    },
+    "IssueReadTextParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^ent_[0-9a-f]{32}$",
+          "description": "One of the issue's entries; without it, the issue's description."
+        },
+        "field": {
+          "type": "string",
+          "enum": ["description", "body", "from", "to"],
+          "description": "Which text: description (the default without entryId), body (a comment's, the default with entryId), from or to (a description edit's, or an opened entry's description as to)."
+        }
+      },
+      "description": "One whole text of an issue that a page cut (issue.readText)."
+    },
+    "IssueReadTextResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "bytes"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The whole text."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Its size in bytes."
+        }
+      },
+      "description": "One whole text."
+    },
+    "IssueSubscribeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        },
+        "after": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false."
+        }
+      },
+      "description": "Follow one project's issues (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe."
+    },
+    "IssueSubscribeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId", "head", "resumed"],
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "head": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "Where frames start when resumed is false: the store's newest change when the subscription opened."
+        },
+        "resumed": {
+          "type": "boolean",
+          "description": "true: frames follow strictly after the after sent, and what the client holds stays valid. false: frames follow head; read a new copy with issue.page."
+        }
+      },
+      "description": "The subscription is live."
+    },
+    "IssuePageCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number"],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The highest issue number the page before held."
+        }
+      },
+      "description": "Where the next issue.page continues: above this number."
+    },
+    "IssuePageParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId"],
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "cursor": {
+          "$ref": "#/$defs/IssuePageCursor",
+          "description": "The cursor of the page before; without it, the first page."
+        },
+        "closedSince": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues."
+        }
+      },
+      "description": "Read one page of the subscription's project as it stands now (issue.page): its issues by number. Changes while paging arrive as issue.changed."
+    },
+    "IssuePageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issues", "complete"],
+      "properties": {
+        "issues": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/IssueCard" },
+          "description": "Up to 256 issues that fit one answer, by number."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "No issue above cursor is left."
+        },
+        "cursor": {
+          "$ref": "#/$defs/IssuePageCursor",
+          "description": "Pass it to read the next page. Absent when complete."
+        }
+      },
+      "description": "One page of a project's issues."
+    },
+    "IssueChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId", "after", "cursor", "issues"],
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "after": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "The cursor of the frame before, or the subscribe's after or head."
+        },
+        "cursor": {
+          "$ref": "#/$defs/IssueCursor",
+          "description": "The highest changeSeq in this frame. Resume from it."
+        },
+        "issues": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/IssueCard" },
+          "description": "The project's issues changed since after, lowest changeSeq first, each as it stands now."
+        }
+      },
+      "description": "Issues in the followed project changed. Apply each card whose changeSeq is above the one held."
+    },
+    "IssueUnsubscribeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId"],
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
+      },
+      "description": "Stop following a project's issues (issue.unsubscribe)."
     }
   }
 }

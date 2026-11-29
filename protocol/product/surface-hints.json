@@ -543,6 +543,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "issue.readText": {
+    "readOnly": true,
+    "destructive": false
+  },
   "issue.update": {
     "readOnly": false,
     "destructive": false
