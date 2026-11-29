@@ -2,14 +2,20 @@ export const probes = [
   [
     "Hide recovery while a Move lacks confirmation",
     "UnansweredCanRecover",
-    '(Waiting \\/ transport = "Disconnected")',
-    'transport = "Disconnected"',
+    '(Waiting \\/ transport = "Disconnected" \\/',
+    '(transport = "Disconnected" \\/',
   ],
   [
     "Let observer loss hide a native terminal result",
     "TerminalRemainsVisible",
     "IF Authoritative THEN view.state ELSE transport",
-    'IF Authoritative /\\ transport # "Disconnected" THEN view.state ELSE transport',
+    'IF Authoritative /\\ ~(view.state = "Installed" /\\ transport = "Disconnected") THEN view.state ELSE transport',
+  ],
+  [
+    "Let a hung Check hide a confirmed Failed result",
+    "FailureRetainsExit",
+    "IF Authoritative THEN view.state ELSE transport",
+    'IF Authoritative /\\ ~(ConfirmedFailure /\\ requested # -1 /\\ transport = "Checking") THEN view.state ELSE transport',
   ],
   [
     "Accept the revision from before a conclusive failure",

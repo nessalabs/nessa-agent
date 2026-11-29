@@ -13,9 +13,11 @@ Waiting == requested = view.revision
 WireRevision == IF wire = "StaleQueued" THEN 0 ELSE requested
 MayMove == transport = "Connected" /\ Actionable(view) /\ ~Waiting
 MayCancel == view.state \notin {"Copying", "Closing"}
+ConfirmedFailure == view.state = "Failed" /\ ~Waiting
 MayCheck == ~Terminal(view) /\ view.state # "Closing" /\
-            (Waiting \/ transport = "Disconnected")
-Authoritative == Terminal(view) \/ view.state = "Closing"
+            (Waiting \/ transport = "Disconnected" \/
+             (ConfirmedFailure /\ transport = "Checking"))
+Authoritative == Terminal(view) \/ ConfirmedFailure \/ view.state = "Closing"
 Surface == IF Authoritative THEN view.state ELSE transport
 Accept(snapshot) == IF snapshot.revision > view.revision THEN snapshot ELSE view
 
@@ -161,6 +163,7 @@ UnansweredCanRecover ==
     (Waiting /\ Actionable(view)) => (~MayMove /\ MayCheck /\ MayCancel)
 
 TerminalRemainsVisible == Authoritative => Surface = view.state
+FailureRetainsExit == ConfirmedFailure => Surface = "Failed" /\ MayCancel
 
 InstalledRequiresAcknowledgement == host.state = "Installed" => worker = "Acknowledged"
 NoUnreceiptedCopy == worker = "Copied" => host.state = "Copying"
