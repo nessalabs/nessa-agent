@@ -1061,9 +1061,17 @@ fn outside_title(outside: &OutsideIssue) -> Title {
         .unwrap_or_else(|_| Title::new("Untitled").expect("a fixed title is valid"))
 }
 
-/// The tracker's text as a description, cut to fit.
+/// The tracker's text as a description: line ends made `\n`, other
+/// control characters but tabs dropped, then cut to fit.
 fn outside_body(outside: &OutsideIssue) -> Description {
-    Description::new(&cut(&outside.body, Description::MAX_BYTES)).unwrap_or_default()
+    let text: String = outside
+        .body
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
+        .collect();
+    Description::new(&cut(&text, Description::MAX_BYTES)).unwrap_or_default()
 }
 
 fn cut(value: &str, max: usize) -> String {
