@@ -111,6 +111,18 @@
     {
       "method": "apps.stop",
       "reason": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
+    },
+    {
+      "method": "issue.subscribe",
+      "reason": "Follows one project's issues by a stream of events after the acknowledgement. One call would drop the stream."
+    },
+    {
+      "method": "issue.page",
+      "reason": "Reads one page for the issue subscription that opened it. One call would drop the stream."
+    },
+    {
+      "method": "issue.unsubscribe",
+      "reason": "Stops an issue subscription on this connection. It names a subscription the stream minted."
     }
   ],
   "methods": [
@@ -1062,6 +1074,13 @@
     {
       "name": "issue.read",
       "params": "IssueReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.readText",
+      "params": "IssueReadTextParams",
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false

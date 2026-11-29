@@ -5242,6 +5242,10 @@ pub struct Issue {
     pub project_id: String,
     pub title: String,
     pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_source_bytes: Option<u64>,
     pub status: IssueStatus,
     pub priority: IssuePriority,
     pub labels: Vec<String>,
@@ -5252,9 +5256,13 @@ pub struct Issue {
     pub created_at: u64,
     pub updated_at: u64,
     pub version: u64,
+    pub change_seq: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<IssueAssignment>,
     pub helpers: Vec<IssueAssignment>,
+    pub child_count: u64,
+    pub entry_count: u64,
+    pub last_entry_at: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5265,9 +5273,13 @@ pub struct IssueEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from_text: Option<String>,
+    pub from_bytes: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to_text: Option<String>,
+    pub to_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_cut: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_labels: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5278,6 +5290,12 @@ pub struct IssueEvent {
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_number: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<IssueOpenedValues>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5294,6 +5312,10 @@ pub struct IssueEntry {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_cut: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intent: Option<IssueIntent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5341,6 +5363,24 @@ pub enum IssueErrorCode {
     IssueNotPermitted,
     #[serde(rename = "issues_unavailable")]
     IssuesUnavailable,
+    #[serde(rename = "issue_parent_cycle")]
+    IssueParentCycle,
+    #[serde(rename = "issue_parent_too_deep")]
+    IssueParentTooDeep,
+    #[serde(rename = "issue_parent_other_project")]
+    IssueParentOtherProject,
+    #[serde(rename = "issue_too_many_helpers")]
+    IssueTooManyHelpers,
+    #[serde(rename = "issue_mirror_field")]
+    IssueMirrorField,
+    #[serde(rename = "issue_source_stale")]
+    IssueSourceStale,
+    #[serde(rename = "issue_source_changed")]
+    IssueSourceChanged,
+    #[serde(rename = "issue_link_taken")]
+    IssueLinkTaken,
+    #[serde(rename = "issue_link_from_source")]
+    IssueLinkFromSource,
 }
 impl IssueErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -5364,6 +5404,15 @@ impl IssueErrorCode {
             Self::IssueSourceUnreachable => "issue_source_unreachable",
             Self::IssueNotPermitted => "issue_not_permitted",
             Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueParentCycle => "issue_parent_cycle",
+            Self::IssueParentTooDeep => "issue_parent_too_deep",
+            Self::IssueParentOtherProject => "issue_parent_other_project",
+            Self::IssueTooManyHelpers => "issue_too_many_helpers",
+            Self::IssueMirrorField => "issue_mirror_field",
+            Self::IssueSourceStale => "issue_source_stale",
+            Self::IssueSourceChanged => "issue_source_changed",
+            Self::IssueLinkTaken => "issue_link_taken",
+            Self::IssueLinkFromSource => "issue_link_from_source",
         }
     }
 }
@@ -5399,11 +5448,19 @@ pub struct IssueListParams {
     pub status: Option<IssueStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_closed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<IssueCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueListResult {
-    pub issues: Vec<Issue>,
+    pub issues: Vec<IssueCard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<IssueCursor>,
+    pub head: IssueCursor,
+    pub more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restarted: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5489,7 +5546,9 @@ pub struct IssueCommentParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueCommentResult {
-    pub entry: IssueEntry,
+    pub entry_id: String,
+    pub issue_id: String,
+    pub at: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5546,10 +5605,132 @@ pub struct IssueSyncResult {
     pub complete: bool,
     pub synced_at: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCursor {
+    pub incarnation: String,
+    pub change_seq: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCard {
+    pub issue_id: String,
+    pub number: u64,
+    pub project_id: String,
+    pub title: String,
+    pub description_bytes: u64,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub external: Vec<IssueExternal>,
+    pub created_by: IssueActor,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub version: u64,
+    pub change_seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<IssueAssignment>,
+    pub helpers: Vec<IssueAssignment>,
+    pub child_count: u64,
+    pub helper_count: u64,
+    pub entry_count: u64,
+    pub last_entry_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueOpenedValues {
+    pub title: String,
+    pub description: String,
+    pub description_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_cut: Option<bool>,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub external: Vec<IssueExternal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_thread_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueEntryAck {
+    pub entry_id: String,
+    pub issue_id: String,
+    pub at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadTextParams {
+    pub issue: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadTextResult {
+    pub text: String,
+    pub bytes: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSubscribeParams {
+    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<IssueCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSubscribeResult {
+    pub subscription_id: ConversationSubscriptionId,
+    pub head: IssueCursor,
+    pub resumed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssuePageCursor {
+    pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssuePageParams {
+    pub subscription_id: ConversationSubscriptionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<IssuePageCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_since: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssuePageResult {
+    pub issues: Vec<IssueCard>,
+    pub complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<IssuePageCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub after: IssueCursor,
+    pub cursor: IssueCursor,
+    pub issues: Vec<IssueCard>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueUnsubscribeParams {
+    pub subscription_id: ConversationSubscriptionId,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
+pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = 4;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = "^[1-9][0-9]{0,19}$";
 pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
@@ -5787,6 +5968,7 @@ pub mod product_method {
     pub const ISSUE_CREATE: &str = "issue.create";
     pub const ISSUE_LIST: &str = "issue.list";
     pub const ISSUE_READ: &str = "issue.read";
+    pub const ISSUE_READ_TEXT: &str = "issue.readText";
     pub const ISSUE_UPDATE: &str = "issue.update";
     pub const ISSUE_SET_STATUS: &str = "issue.setStatus";
     pub const ISSUE_HAND_OFF: &str = "issue.handOff";
@@ -5796,6 +5978,9 @@ pub mod product_method {
     pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
     pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
     pub const ISSUE_SYNC: &str = "issue.sync";
+    pub const ISSUE_SUBSCRIBE: &str = "issue.subscribe";
+    pub const ISSUE_PAGE: &str = "issue.page";
+    pub const ISSUE_UNSUBSCRIBE: &str = "issue.unsubscribe";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -5806,6 +5991,8 @@ pub mod product_event {
     pub const CONVERSATION_SUBSCRIPTION_ENDED: &str = "conversation.subscriptionEnded";
     pub const GRANTS_CHANGED: &str = "grants.changed";
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
+    pub const ISSUE_CHANGED: &str = "issue.changed";
+    pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
     pub const CONVERSATION_EVENTS: &str = "conversation.events";
@@ -5991,7 +6178,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 172
+                items.len() <= 176
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6179,6 +6366,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.create",
     "issue.list",
     "issue.read",
+    "issue.readText",
     "issue.update",
     "issue.setStatus",
     "issue.handOff",
@@ -6188,6 +6376,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.readSource",
     "issue.setSource",
     "issue.sync",
+    "issue.subscribe",
+    "issue.page",
+    "issue.unsubscribe",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -6580,6 +6771,8 @@ pub enum ProductMethod {
     IssueList,
     /// `issue.read`
     IssueRead,
+    /// `issue.readText`
+    IssueReadText,
     /// `issue.update`
     IssueUpdate,
     /// `issue.setStatus`
@@ -6598,6 +6791,12 @@ pub enum ProductMethod {
     IssueSetSource,
     /// `issue.sync`
     IssueSync,
+    /// `issue.subscribe`
+    IssueSubscribe,
+    /// `issue.page`
+    IssuePage,
+    /// `issue.unsubscribe`
+    IssueUnsubscribe,
 }
 
 impl ProductMethod {
@@ -6767,6 +6966,7 @@ impl ProductMethod {
         ProductMethod::IssueCreate,
         ProductMethod::IssueList,
         ProductMethod::IssueRead,
+        ProductMethod::IssueReadText,
         ProductMethod::IssueUpdate,
         ProductMethod::IssueSetStatus,
         ProductMethod::IssueHandOff,
@@ -6776,6 +6976,9 @@ impl ProductMethod {
         ProductMethod::IssueReadSource,
         ProductMethod::IssueSetSource,
         ProductMethod::IssueSync,
+        ProductMethod::IssueSubscribe,
+        ProductMethod::IssuePage,
+        ProductMethod::IssueUnsubscribe,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -6952,6 +7155,7 @@ impl ProductMethod {
             "issue.create" => Some(ProductMethod::IssueCreate),
             "issue.list" => Some(ProductMethod::IssueList),
             "issue.read" => Some(ProductMethod::IssueRead),
+            "issue.readText" => Some(ProductMethod::IssueReadText),
             "issue.update" => Some(ProductMethod::IssueUpdate),
             "issue.setStatus" => Some(ProductMethod::IssueSetStatus),
             "issue.handOff" => Some(ProductMethod::IssueHandOff),
@@ -6961,6 +7165,9 @@ impl ProductMethod {
             "issue.readSource" => Some(ProductMethod::IssueReadSource),
             "issue.setSource" => Some(ProductMethod::IssueSetSource),
             "issue.sync" => Some(ProductMethod::IssueSync),
+            "issue.subscribe" => Some(ProductMethod::IssueSubscribe),
+            "issue.page" => Some(ProductMethod::IssuePage),
+            "issue.unsubscribe" => Some(ProductMethod::IssueUnsubscribe),
             _ => None,
         }
     }
@@ -7134,6 +7341,7 @@ impl ProductMethod {
             ProductMethod::IssueCreate => "issue.create",
             ProductMethod::IssueList => "issue.list",
             ProductMethod::IssueRead => "issue.read",
+            ProductMethod::IssueReadText => "issue.readText",
             ProductMethod::IssueUpdate => "issue.update",
             ProductMethod::IssueSetStatus => "issue.setStatus",
             ProductMethod::IssueHandOff => "issue.handOff",
@@ -7143,6 +7351,9 @@ impl ProductMethod {
             ProductMethod::IssueReadSource => "issue.readSource",
             ProductMethod::IssueSetSource => "issue.setSource",
             ProductMethod::IssueSync => "issue.sync",
+            ProductMethod::IssueSubscribe => "issue.subscribe",
+            ProductMethod::IssuePage => "issue.page",
+            ProductMethod::IssueUnsubscribe => "issue.unsubscribe",
         }
     }
 
@@ -7314,6 +7525,7 @@ impl ProductMethod {
             ProductMethod::IssueCreate => Some("conversation.write"),
             ProductMethod::IssueList => Some("conversation.write"),
             ProductMethod::IssueRead => Some("conversation.write"),
+            ProductMethod::IssueReadText => Some("conversation.write"),
             ProductMethod::IssueUpdate => Some("conversation.write"),
             ProductMethod::IssueSetStatus => Some("conversation.write"),
             ProductMethod::IssueHandOff => Some("conversation.write"),
@@ -7323,6 +7535,9 @@ impl ProductMethod {
             ProductMethod::IssueReadSource => Some("conversation.write"),
             ProductMethod::IssueSetSource => Some("conversation.write"),
             ProductMethod::IssueSync => Some("conversation.write"),
+            ProductMethod::IssueSubscribe => Some("conversation.write"),
+            ProductMethod::IssuePage => Some("conversation.write"),
+            ProductMethod::IssueUnsubscribe => Some("conversation.write"),
         }
     }
 
@@ -7493,6 +7708,7 @@ impl ProductMethod {
             ProductMethod::IssueCreate => ProductLane::Requests,
             ProductMethod::IssueList => ProductLane::Requests,
             ProductMethod::IssueRead => ProductLane::Requests,
+            ProductMethod::IssueReadText => ProductLane::Requests,
             ProductMethod::IssueUpdate => ProductLane::Requests,
             ProductMethod::IssueSetStatus => ProductLane::Requests,
             ProductMethod::IssueHandOff => ProductLane::Requests,
@@ -7502,6 +7718,9 @@ impl ProductMethod {
             ProductMethod::IssueReadSource => ProductLane::Requests,
             ProductMethod::IssueSetSource => ProductLane::Requests,
             ProductMethod::IssueSync => ProductLane::Requests,
+            ProductMethod::IssueSubscribe => ProductLane::Requests,
+            ProductMethod::IssuePage => ProductLane::Requests,
+            ProductMethod::IssueUnsubscribe => ProductLane::Requests,
         }
     }
 
@@ -8054,6 +8273,9 @@ impl ProductMethod {
             ProductMethod::IssueRead => {
                 ProductParams::IssueRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::IssueReadText => ProductParams::IssueReadText(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::IssueUpdate => ProductParams::IssueUpdate(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -8081,6 +8303,15 @@ impl ProductMethod {
             ProductMethod::IssueSync => {
                 ProductParams::IssueSync(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::IssueSubscribe => ProductParams::IssueSubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssuePage => {
+                ProductParams::IssuePage(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueUnsubscribe => ProductParams::IssueUnsubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -8255,6 +8486,7 @@ pub enum ProductParams {
     IssueCreate(IssueCreateParams),
     IssueList(IssueListParams),
     IssueRead(IssueReadParams),
+    IssueReadText(IssueReadTextParams),
     IssueUpdate(IssueUpdateParams),
     IssueSetStatus(IssueSetStatusParams),
     IssueHandOff(IssueHandOffParams),
@@ -8264,6 +8496,9 @@ pub enum ProductParams {
     IssueReadSource(IssueReadSourceParams),
     IssueSetSource(IssueSetSourceParams),
     IssueSync(IssueSyncParams),
+    IssueSubscribe(IssueSubscribeParams),
+    IssuePage(IssuePageParams),
+    IssueUnsubscribe(IssueUnsubscribeParams),
 }
 
 impl ProductParams {
@@ -8458,6 +8693,7 @@ impl ProductParams {
             ProductParams::IssueCreate(_) => ProductMethod::IssueCreate,
             ProductParams::IssueList(_) => ProductMethod::IssueList,
             ProductParams::IssueRead(_) => ProductMethod::IssueRead,
+            ProductParams::IssueReadText(_) => ProductMethod::IssueReadText,
             ProductParams::IssueUpdate(_) => ProductMethod::IssueUpdate,
             ProductParams::IssueSetStatus(_) => ProductMethod::IssueSetStatus,
             ProductParams::IssueHandOff(_) => ProductMethod::IssueHandOff,
@@ -8467,6 +8703,9 @@ impl ProductParams {
             ProductParams::IssueReadSource(_) => ProductMethod::IssueReadSource,
             ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
             ProductParams::IssueSync(_) => ProductMethod::IssueSync,
+            ProductParams::IssueSubscribe(_) => ProductMethod::IssueSubscribe,
+            ProductParams::IssuePage(_) => ProductMethod::IssuePage,
+            ProductParams::IssueUnsubscribe(_) => ProductMethod::IssueUnsubscribe,
         }
     }
 }
