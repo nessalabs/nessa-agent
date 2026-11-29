@@ -10,17 +10,19 @@ permissions:
 jobs:
   native-acceptance:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
+    env:
+      PRODUCT_SOURCE: ab89515031a4508fd321b500da6962bcea72b5d1
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - name: Check disposable Aqua and Accessibility access
+      - name: Require a disposable Aqua session and Accessibility access
         shell: bash
         run: |
           set -euo pipefail
-          printf 'Product source: %s\n' "$(git rev-parse HEAD^)"
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          printf 'Product source: %s\n' "$PRODUCT_SOURCE"
           sw_vers
           arch="$(uname -m)"
           uid="$(id -u)"
@@ -43,16 +45,36 @@ jobs:
             echo '::error::Nessa already exists in Applications; refusing to test.'
             exit 1
           fi
-          cat > "$RUNNER_TEMP/nessa-native-preflight.swift" <<'SWIFT'
-          import ApplicationServices
-          import Darwin
-
-          let trusted = AXIsProcessTrusted()
-          print("accessibility_trusted=\(trusted) event_post_access=\(CGPreflightPostEventAccess()) screen_capture_access=\(CGPreflightScreenCaptureAccess())")
-          if !trusted {
-              print("::error::The runner has an active Aqua session, but the native harness lacks Accessibility permission. No permissions were requested or changed.")
-              exit(EXIT_FAILURE)
-          }
-          SWIFT
-          swiftc "$RUNNER_TEMP/nessa-native-preflight.swift" -o "$RUNNER_TEMP/nessa-native-preflight"
-          "$RUNNER_TEMP/nessa-native-preflight"
+          swiftc scripts/desktop/nessa-scratch-install.swift -o "$RUNNER_TEMP/nessa-native-install"
+          "$RUNNER_TEMP/nessa-native-install" probe
+          cp scripts/desktop/nessa-scratch-install.sh "$RUNNER_TEMP/nessa-native-install.sh"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: ./.github/actions/pnpm-install
+        with:
+          save: "false"
+      - name: Build the exact ad-hoc app and DMG
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PRODUCT_SOURCE" ]]
+          pnpm app:build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Drive the mounted app and the installed relaunch
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          build="$(cargo metadata --no-deps --format-version 1 | jq -er '.target_directory')"
+          version="$(jq -er '.version' src-tauri/tauri.conf.json)"
+          dmg="$build/aarch64-apple-darwin/release/bundle/dmg/Nessa_${version}_aarch64.dmg"
+          bash "$RUNNER_TEMP/nessa-native-install.sh" "$RUNNER_TEMP/nessa-native-install" "$dmg"
