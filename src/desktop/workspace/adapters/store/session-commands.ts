@@ -50,6 +50,7 @@ import {
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
+import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -102,11 +103,12 @@ function deliver(
       )
       return "not-asked"
     }
-    const access = knownToSource(session) ? undefined : accessToStart(state, sessionId)
+    const starting = knownToSource(session) ? undefined : accessToStart(state, sessionId)
     // Captured by this message: a pick after it is the newer word, not this one.
-    if (access) dispatch(accessCaptured({ sessionId, mode: access }))
-    try {
-      await workspace.send({
+    if (starting?.by === "person")
+      dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    const ask = (access: AccessMode | undefined) =>
+      workspace.send({
         sessionId,
         initiator,
         messageId: message.id,
@@ -122,6 +124,20 @@ function deliver(
               ...(access ? { access } : {}),
             },
       })
+    try {
+      try {
+        await ask(starting?.mode)
+      } catch (error) {
+        // The window's starting access is a floor nobody picked: a model that
+        // does not offer it starts at the source's own default instead.
+        if (
+          starting?.by !== "window" ||
+          !(error instanceof WorkspaceSourceError) ||
+          error.diagnostic?.code !== "approval_mode_unavailable"
+        )
+          throw error
+        await ask(undefined)
+      }
       dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {

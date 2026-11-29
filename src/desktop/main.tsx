@@ -81,12 +81,14 @@ import {
   openReviewEvent,
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
+import { followFeature } from "./app-mode"
 import {
   DecisionsProvider,
   followWorkspace,
   holdSession,
   loadWorkspace,
   openSession,
+  workspaceActions,
   type PathPicker,
 } from "./workspace"
 
@@ -222,6 +224,13 @@ const agentSetup =
       }
     : undefined
 const store = makeDesktopStore(dependencies)
+// A simplified composer shows no access shield, so a chat started from it
+// begins at Auto approval rather than asking before every tool.
+followFeature("simplified-composer", (simplified) =>
+  store.dispatch(
+    workspaceActions.startingAccessSet({ mode: simplified ? "auto" : "ask" }),
+  ),
+)
 bindConversationTitles((conversationId) => {
   const sessions = store.getState().workspace.sessions
   if (!Object.hasOwn(sessions, conversationId)) return null
