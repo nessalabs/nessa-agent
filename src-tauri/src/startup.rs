@@ -3,17 +3,19 @@
 //!
 //! `setup` never returns an error to Tauri: Tauri panics on one, inside a
 //! macOS callback that cannot unwind, and the process aborts with no message.
-//! A refused setup instead opens the panel on one plain sentence and
-//! **Try again**, with the reason behind **Details**.
+//! A refused setup opens the panel with Restart and Quit. An uninstalled Mac
+//! bundle instead gets install instructions and Quit.
 
 use crate::host;
 use std::{fmt, io};
 use tauri::{AppHandle, Manager, State};
 
-/// What setup could not do. Carried for **Details** only; nothing branches on
-/// which one it was.
+/// What setup could not do. Only the install refusal is a separate state on
+/// the wire; other details remain diagnostic.
 #[derive(Debug)]
 pub enum StartupRefusal {
+    #[cfg(any(target_os = "macos", test))]
+    InstallRequired,
     /// A Tauri plugin would not register.
     Plugin {
         plugin: &'static str,
@@ -37,6 +39,11 @@ pub enum StartupRefusal {
 impl fmt::Display for StartupRefusal {
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            #[cfg(any(target_os = "macos", test))]
+            Self::InstallRequired => write!(
+                output,
+                "Nessa was opened from a disk image or a translocated bundle"
+            ),
             Self::Plugin { plugin, detail } => {
                 write!(output, "the {plugin} plugin did not register: {detail}")
             }
@@ -73,6 +80,8 @@ impl HostStartup {
     fn view(&self) -> host::HostStartup {
         match self {
             Self::Ready => host::HostStartup::Ready,
+            #[cfg(any(target_os = "macos", test))]
+            Self::Refused(StartupRefusal::InstallRequired) => host::HostStartup::InstallRequired,
             Self::Refused(refusal) => host::HostStartup::Refused {
                 details: refusal.to_string(),
             },
@@ -83,6 +92,19 @@ impl HostStartup {
 #[tauri::command]
 pub fn host_startup(startup: State<'_, HostStartup>) -> host::HostStartup {
     startup.view()
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub fn present_on_open(
+    startup: Option<&HostStartup>,
+    show_refusal: impl FnOnce(),
+    show_desktop: impl FnOnce(),
+) {
+    match startup {
+        Some(HostStartup::Ready) => show_desktop(),
+        Some(HostStartup::Refused(_)) => show_refusal(),
+        None => {}
+    }
 }
 
 /// **Try again** on the refusal: the whole host is put together again from the
@@ -132,6 +154,29 @@ pub fn show_refusal(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_install_refusal_exposes_no_local_path() {
+        assert_eq!(
+            serde_json::to_value(HostStartup::Refused(StartupRefusal::InstallRequired).view())
+                .unwrap(),
+            serde_json::json!({"state": "install-required"})
+        );
+    }
+
+    #[test]
+    fn reopening_only_reveals_the_surface_chosen_at_startup() {
+        let shown = std::cell::Cell::new(None);
+        let refusal = || shown.set(Some("refusal"));
+        let desktop = || shown.set(Some("desktop"));
+        present_on_open(None, refusal, desktop);
+        assert_eq!(shown.get(), None);
+        let install = HostStartup::Refused(StartupRefusal::InstallRequired);
+        present_on_open(Some(&install), refusal, desktop);
+        assert_eq!(shown.get(), Some("refusal"));
+        present_on_open(Some(&HostStartup::Ready), refusal, desktop);
+        assert_eq!(shown.get(), Some("desktop"));
+    }
 
     #[test]
     fn a_refusal_reaches_the_page_as_its_details() {

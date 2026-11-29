@@ -13,6 +13,9 @@ mod host_log;
 #[path = "../../src/host_refusal/copy.rs"]
 mod host_refusal;
 #[cfg(target_os = "macos")]
+#[path = "../../src/launch/location.rs"]
+mod launch_location;
+#[cfg(target_os = "macos")]
 #[path = "../../src/links/policy.rs"]
 mod navigation;
 #[cfg(target_os = "macos")]

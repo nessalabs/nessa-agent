@@ -1,25 +1,34 @@
 import { useEffect } from "react"
-import { startupCode } from "../../host/startup-refusals"
+import { startupCode, startupRefusalSentence } from "../../host/startup-refusals"
+import type { HostStartup } from "../application/ports"
 import { StartupScreen } from "./startup-screen"
 
 /**
  * What the panel shows when the host could not put itself together.
- * The same calm screen as every other startup failure: the shared line, the
- * code, Restart and Quit. The technical reason is logged (ADR 221); the
- * screen does not show it.
+ * Generic refusals show Restart and Quit and log the technical reason.
+ * An uninstalled Mac bundle instead shows the install instruction and Quit.
  */
 export function StartupRefused({
-  details,
+  startup,
   onTryAgain,
   onQuit,
 }: {
-  details: string
+  startup: Exclude<HostStartup, { state: "ready" }>
   onTryAgain: () => void
   onQuit: () => void
 }) {
+  const details = startup.state === "refused" ? startup.details : undefined
   useEffect(() => {
     if (details) console.error(`[nessa] ${details}`)
   }, [details])
+  if (startup.state === "install-required")
+    return (
+      <StartupScreen
+        code={startupCode("install-required")}
+        line={startupRefusalSentence("install-required")}
+        onQuit={onQuit}
+      />
+    )
   return (
     <StartupScreen code={startupCode("host")} onRestart={onTryAgain} onQuit={onQuit} />
   )

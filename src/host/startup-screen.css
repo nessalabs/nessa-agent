@@ -88,6 +88,10 @@ html[data-nessa-surface="panel"] [data-nessa-startup-overlay] {
   cursor: pointer;
 }
 
+[data-nessa-startup-no-restart] [data-nessa-startup-action="restart"] {
+  display: none;
+}
+
 [data-nessa-startup-actions] button:hover {
   background: rgb(255 255 255 / 6%);
   border-color: rgb(255 255 255 / 48%);

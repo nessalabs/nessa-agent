@@ -21,6 +21,8 @@ mod host_log;
 mod host_refusal;
 mod installed_apps;
 mod launch;
+#[path = "launch/location.rs"]
+mod launch_location;
 mod linger;
 mod links;
 mod local_data;
@@ -205,7 +207,17 @@ fn main() {
             // service, and the release endpoint. Managed as one value so the
             // commands below can declare `State<HostDependencies>` and be given
             // it, and kept here so the rest of `setup` can pass it by hand.
-            let deps = match assemble_host(app.handle(), &stage) {
+            let compose = || assemble_host(app.handle(), &stage);
+            #[cfg(target_os = "macos")]
+            let composed = launch::compose_macos_launch(
+                std::env::current_exe().ok().as_deref(),
+                !cfg!(debug_assertions),
+                startup::StartupRefusal::InstallRequired,
+                compose,
+            );
+            #[cfg(not(target_os = "macos"))]
+            let composed = compose();
+            let deps = match composed {
                 Ok(deps) => deps,
                 Err(refusal) => {
                     tracing::error!(
@@ -417,18 +429,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Nessa")
         .run(|app, event| {
-            // Clicking the Dock icon, or opening the app again from Finder or
-            // Spotlight, brings the desktop window back.
+            // Dock, Finder and deep links bring the current startup surface
+            // forward. A link carries no other action.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = event {
-                desktop_window::open(app);
-            }
-            // A `nessa://` link (Info.plist registers the scheme), such as
-            // Open Nessa on the page Boat's sign-in returns to, brings the
-            // desktop window forward. No link carries anything to act on.
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { .. } = event {
-                desktop_window::open(app);
+            if matches!(
+                event,
+                tauri::RunEvent::Reopen { .. } | tauri::RunEvent::Opened { .. }
+            ) {
+                let startup = app.try_state::<startup::HostStartup>();
+                startup::present_on_open(
+                    startup.as_deref(),
+                    || startup::show_refusal(app),
+                    || desktop_window::open(app),
+                );
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 // One resolution, at the entry point. The decision itself takes

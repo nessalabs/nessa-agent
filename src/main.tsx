@@ -98,12 +98,12 @@ if (windowSurface() === "panel")
 void hostStartup()
   .catch(() => ({ state: "ready" }) as const)
   .then((startup) => {
-    if (startup.state === "refused") {
+    if (startup.state !== "ready") {
       root.render(
         <React.StrictMode>
           <StartupMounted />
           <StartupRefused
-            details={startup.details}
+            startup={startup}
             onTryAgain={() => void restartNessa()}
             onQuit={() => void quitNessa()}
           />

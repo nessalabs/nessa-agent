@@ -17,7 +17,11 @@ export type StartupRefusalReason =
 
 /** Sentences read by name. A stage mismatch is filled, not looked up. */
 export type NamedStartupSentence =
-  "not-provisioned" | "not-ready" | "still-starting" | "not-listening"
+  | "not-provisioned"
+  | "not-ready"
+  | "still-starting"
+  | "not-listening"
+  | "install-required"
 
 /** Keys of `code` in the shared file. Each one is a `STARTUP_` token. */
 export type StartupCodeKey =
@@ -30,6 +34,7 @@ export type StartupCodeKey =
   | "still-compiling"
   | "runtime"
   | "host"
+  | "install-required"
 
 function owned(value: object, key: string): unknown {
   if (!Object.hasOwn(value, key)) return undefined

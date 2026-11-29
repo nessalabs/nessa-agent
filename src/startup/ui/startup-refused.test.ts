@@ -19,7 +19,7 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
   await React.act(async () =>
     root.render(
       React.createElement(StartupRefused, {
-        details,
+        startup: { state: "refused", details },
         onTryAgain: tryAgain,
         onQuit: quit,
       }),
@@ -48,6 +48,36 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
   await React.act(async () => restart?.click())
   expect(tryAgain).toHaveBeenCalledOnce()
   await React.act(async () => quitButton?.click())
+  expect(quit).toHaveBeenCalledOnce()
+  await React.act(async () => root.unmount())
+})
+
+it("renders an install instruction with Quit and no active Restart action", async () => {
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const tryAgain = vi.fn()
+  const quit = vi.fn()
+  await React.act(async () =>
+    root.render(
+      React.createElement(StartupRefused, {
+        startup: { state: "install-required" },
+        onTryAgain: tryAgain,
+        onQuit: quit,
+      }),
+    ),
+  )
+  expect(container.textContent).toContain(
+    "Quit Nessa, drag it into Applications, then open it from there.",
+  )
+  expect(container.textContent).toContain("STARTUP_INSTALL")
+  expect(container.querySelector("[data-nessa-startup-no-restart]")).not.toBeNull()
+  await React.act(async () =>
+    container.querySelector<HTMLButtonElement>("[aria-label=Restart]")?.click(),
+  )
+  await React.act(async () =>
+    container.querySelector<HTMLButtonElement>("[aria-label=Quit]")?.click(),
+  )
+  expect(tryAgain).not.toHaveBeenCalled()
   expect(quit).toHaveBeenCalledOnce()
   await React.act(async () => root.unmount())
 })

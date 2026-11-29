@@ -1608,8 +1608,7 @@ fn register(
     let configuration = &configuration;
     let launchctl = host.launchctl.as_ref();
     let home = host.home.as_path();
-    let location = runtime.to_string_lossy();
-    if location.starts_with("/Volumes/") || location.contains("/AppTranslocation/") {
+    if crate::launch::requires_macos_install(runtime) {
         return Err("Move Nessa to Applications before starting its background service".into());
     }
     if configuration.stage() != stage {

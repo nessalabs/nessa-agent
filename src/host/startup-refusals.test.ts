@@ -64,6 +64,7 @@ describe("startup refusals", () => {
       "still-compiling": "STARTUP_COMPILE",
       runtime: "STARTUP_PAGE",
       host: "STARTUP_HOST",
+      "install-required": "STARTUP_INSTALL",
     }
     for (const [key, code] of Object.entries(codes) as [StartupCodeKey, string][])
       expect(startupCode(key)).toBe(code)

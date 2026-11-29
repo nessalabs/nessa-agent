@@ -16,9 +16,10 @@ export interface GatewayStartupSource {
 }
 
 /**
- * Whether the host could put itself together at launch (ADR 221). `refused`
- * means nothing else the host offers will answer; `details` is the technical
- * reason, kept behind "Details" for whoever helps the person.
+ * Whether the host could put itself together at launch (ADR 221). Only
+ * `ready` has product dependencies; `details` is logged by the page.
  */
 export type HostStartup =
-  { readonly state: "ready" } | { readonly state: "refused"; readonly details: string }
+  | { readonly state: "ready" }
+  | { readonly state: "install-required" }
+  | { readonly state: "refused"; readonly details: string }

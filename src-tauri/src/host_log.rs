@@ -123,8 +123,7 @@ pub fn signing_facts(executable: &Path) -> SigningFacts {
     SigningFacts {
         app_bundle: text.contains(".app/Contents/MacOS/")
             || text.contains(".app\\Contents\\MacOS\\"),
-        app_translocated: text.contains("/AppTranslocation/")
-            || text.contains("\\AppTranslocation\\"),
+        app_translocated: crate::launch_location::is_app_translocated(executable),
     }
 }
 
@@ -648,6 +647,12 @@ mod tests {
                 app_bundle: false,
                 app_translocated: false,
             }
+        );
+        assert!(
+            !signing_facts(Path::new(
+                "/Applications/AppTranslocation/Nessa.app/Contents/MacOS/Nessa"
+            ))
+            .app_translocated
         );
     }
 
