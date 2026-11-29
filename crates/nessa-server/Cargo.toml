@@ -32,6 +32,7 @@ path = "src/backup_restore_main.rs"
 terminals = ["nessa-gateway/terminals"]
 
 [dependencies]
+nessa-timer = { path = "../nessa-timer" }
 # The request path this crate composes and starts.
 nessa-gateway = { path = "../nessa-gateway" }
 tempfile = "3"

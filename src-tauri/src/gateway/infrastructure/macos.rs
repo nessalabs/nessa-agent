@@ -1,4 +1,7 @@
 //! launchd registration and loopback readiness. Service lifetime belongs to launchd.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use crate::gateway::application::{
     ClaudeDirectoryReplacement, DeferredStageLaunch, DeferredStageReporter, DesktopHostClaim,
     GatewayError, GatewayHost, GatewayLifecycleRecovery, GatewayPhysicalResult,
@@ -1573,7 +1576,7 @@ struct StartupCheckClock {
 
 impl StartupCheckClock {
     fn start() -> Self {
-        let now = std::time::Instant::now();
+        let now = nessa_timer::clock::os::now();
         Self {
             started: now,
             last: now,
@@ -1581,7 +1584,7 @@ impl StartupCheckClock {
     }
 
     fn step(&mut self, step: &'static str) {
-        let now = std::time::Instant::now();
+        let now = nessa_timer::clock::os::now();
         tracing::info!(
             target: "nessa.launch",
             step,

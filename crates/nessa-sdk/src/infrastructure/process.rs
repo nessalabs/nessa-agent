@@ -1,3 +1,6 @@
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::caller_wake::contain_caller_wake;
 use crate::application::agent_execution::providers::{
@@ -19,7 +22,7 @@ use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     process::{Child, ChildStdin, ChildStdout, Command},
     task::JoinHandle,
-    time::{sleep, timeout, Instant},
+    time::timeout,
 };
 
 #[cfg(all(test, unix))]
@@ -515,7 +518,7 @@ impl ProcessScope {
         };
         let LocalProcess { child, group, .. } = &mut **local;
         let group = *group;
-        let end = Instant::now() + budget;
+        let end = nessa_timer::clock::now() + budget;
         loop {
             // try_wait reaps the parent; unreaped descendants still count as live.
             // An interrupted wait is not a liveness fact: keep the same budget.
@@ -528,10 +531,10 @@ impl ProcessScope {
                 ScopeWatch::Lost => return false,
                 ScopeWatch::Pending => {}
             }
-            if Instant::now() >= end {
+            if nessa_timer::clock::now() >= end {
                 return false;
             }
-            sleep(Duration::from_millis(20)).await;
+            nessa_timer::clock::sleep(Duration::from_millis(20)).await;
         }
     }
 }

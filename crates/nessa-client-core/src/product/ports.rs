@@ -143,7 +143,7 @@ struct Discovery {
 
 impl Discovery {
     fn dial(self, timeout: Duration) -> IoResult<TcpStream> {
-        let deadline = std::time::Instant::now()
+        let deadline = nessa_timer::clock::os::now()
             .checked_add(timeout)
             .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
         let origin =
@@ -157,7 +157,7 @@ impl Discovery {
                 }
                 Err(error) => return Err(error),
             };
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let left = deadline.saturating_duration_since(nessa_timer::clock::os::now());
         if left.is_zero() {
             return Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
         }

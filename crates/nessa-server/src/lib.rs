@@ -3,9 +3,9 @@
 //! This crate is composition only: it reads configuration, wires the gateway
 //! (`nessa-gateway`) to its stores and features, and starts it. The gateway's
 //! modules are re-exported under their old paths.
-// The one clock: outside tests, time is read only through crate::timer::clock
-// (clippy.toml names the calls it replaces; CODING_STANDARDS.md says why).
-#![cfg_attr(not(test), warn(clippy::disallowed_methods))]
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 mod bootstrap;
 pub mod composition;
 pub use nessa_conversation as conversation;

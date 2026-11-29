@@ -83,6 +83,9 @@
 //! promise: it carries no checksum, so damaged pixel data that still reads as
 //! codes is an image as far as any decoder can tell. An animation is never
 //! handed back as it came: its first frame is written again.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
 mod budget;

@@ -1,12 +1,9 @@
 use crate::shell::application::{Audit, Evidence, RunRequest, Task};
 use crate::shell::domain::{ToolInitiator, ToolRequestId};
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_timer::clock;
 use serde_json::json;
-use std::{
-    io::Write,
-    path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{io::Write, path::PathBuf, time::UNIX_EPOCH};
 use uuid::Uuid;
 
 pub struct PrivateAudit {
@@ -42,7 +39,7 @@ impl Audit for PrivateAudit {
                     ToolRequestId::Text(value) => json!(value),
                 };
                 let correlation = json!({"connectionId":request.invocation.connection_id(),"requestId":request_id,"initiator":initiator});
-                let value = json!({"commandId":request.id,"correlation":correlation,"command":request.command.text(),"cwd":request.cwd,"timeoutSeconds":request.command.timeout().as_secs(),"event":event,"observedAtMs":SystemTime::now().duration_since(UNIX_EPOCH).map_err(std::io::Error::other)?.as_millis(),"state":state});
+                let value = json!({"commandId":request.id,"correlation":correlation,"command":request.command.text(),"cwd":request.cwd,"timeoutSeconds":request.command.timeout().as_secs(),"event":event,"observedAtMs":clock::wall_now().duration_since(UNIX_EPOCH).map_err(std::io::Error::other)?.as_millis(),"state":state});
                 let mut file = PrivateTempFile::new_in(&directory)?;
                 serde_json::to_writer(file.as_file_mut(), &value)?;
                 file.as_file_mut().write_all(b"\n")?;

@@ -4,6 +4,9 @@
 //! implementation. Wall-clock reads stay with the caller that already captured
 //! the instant. `within` polls the operation first and does not let a spent
 //! cooperative budget hide an expired deadline.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
 use std::{future::Future, ops::Add, pin::Pin, time::Duration};
@@ -45,7 +48,6 @@ impl Add<Duration> for Moment {
     }
 }
 
-#[cfg(feature = "runtime")]
 pub mod clock;
 
 /// Resolves once the timer has reached the moment it was asked to wait for.
@@ -107,7 +109,7 @@ impl TokioTimer {
     /// A timer whose origin is now.
     pub fn new() -> Self {
         Self {
-            origin: tokio::time::Instant::now(),
+            origin: clock::now(),
         }
     }
 
@@ -132,7 +134,7 @@ impl Timer for TokioTimer {
 
     fn sleep_until(&self, deadline: Moment) -> Sleep {
         match self.instant_at(deadline) {
-            Some(deadline) => Box::pin(tokio::time::sleep_until(deadline)),
+            Some(deadline) => Box::pin(clock::sleep_until(deadline)),
             None => Box::pin(std::future::pending()),
         }
     }

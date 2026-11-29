@@ -21,7 +21,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -225,7 +225,7 @@ pub(super) async fn describe_each(
     // hundred seconds with the composer blocked the whole time — the bound
     // was on each wait rather than on the waiting, which is not a bound on
     // anything a person experiences.
-    let spend_by = Instant::now() + ready_wait;
+    let spend_by = nessa_timer::clock::os::now() + ready_wait;
     for (index, path) in paths.into_iter().enumerate() {
         // `mut` only where something can change it: off macOS nothing is ever
         // a placeholder, so nothing is ever described twice.
@@ -250,7 +250,7 @@ pub(super) async fn describe_each(
             // while the second was still being fetched.
             let waiting = format!("{batch}:{index}");
             announce.readying(&waiting, &named(&path));
-            let left = spend_by.saturating_duration_since(Instant::now());
+            let left = spend_by.saturating_duration_since(nessa_timer::clock::os::now());
             let readied = readiness.make_ready(&path, left, READY_POLL).await;
             announce.settled(&waiting);
             match readied {

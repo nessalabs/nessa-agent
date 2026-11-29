@@ -1,3 +1,4 @@
+import { useClock } from "../../../clock"
 import { useVaultUnlock } from "../../../vault"
 import {
   createContext,
@@ -89,6 +90,7 @@ const revocation =
 export function GithubRow() {
   const { gateway: source, avatar: Avatar } = useContext(GithubContext)
   const ensure = useVaultUnlock()
+  const now = useClock()
   const gateway = useMemo(() => {
     if (!source) return undefined
     const ask = async (work: () => Promise<GithubOutcome>): Promise<GithubOutcome> => {
@@ -163,7 +165,7 @@ export function GithubRow() {
   if (phase.kind === "ready" && phase.view.kind === "connecting") {
     const { userCode, expiresInSeconds } = phase.view
     if (deadline.current?.code !== userCode)
-      deadline.current = { code: userCode, at: Date.now() + expiresInSeconds * 1_000 }
+      deadline.current = { code: userCode, at: now() + expiresInSeconds * 1_000 }
   }
 
   const act = (action: (gateway: GithubGateway) => Promise<GithubOutcome>) => {
@@ -248,7 +250,7 @@ export function GithubRow() {
           <PairingCode
             data-github-code={view.userCode}
             code={symbols(view.userCode)}
-            expiresAt={deadline.current?.at ?? Date.now()}
+            expiresAt={deadline.current?.at ?? now()}
             actions={
               <RowLink href={view.verificationUri} data-github-open>
                 Open GitHub

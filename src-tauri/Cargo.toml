@@ -18,6 +18,7 @@ json-patch = "3"
 serde_json = "1"
 
 [dependencies]
+nessa-timer = { path = "../crates/nessa-timer" }
 zeroize = { version = "=1.9.0", features = ["serde"] }
 nessa-local-storage = { path = "../crates/nessa-local-storage" }
 nessa-gateway-endpoint = { path = "../crates/nessa-gateway-endpoint" }

@@ -142,7 +142,7 @@ pub fn startup_durations(since_start: Duration, other_at: Option<Duration>) -> S
 /// Call this once, from `main`, before any other startup record. A second call
 /// leaves the first subscriber in place.
 pub fn install(directory: Option<&Path>) {
-    let _ = STARTED.set(Instant::now());
+    let _ = STARTED.set(nessa_timer::clock::os::now());
     let writer = LogWriter::new();
     let open_error = directory.and_then(|directory| writer.open(directory).err());
     let installed = tracing_subscriber::registry()
@@ -312,7 +312,7 @@ fn append_launch_sample(path: &Path, ms: u64) -> io::Result<()> {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("launch");
-    let ticket = std::time::SystemTime::now()
+    let ticket = nessa_timer::clock::wall_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
@@ -366,7 +366,10 @@ where
 }
 
 fn elapsed() -> Duration {
-    STARTED.get().map(Instant::elapsed).unwrap_or_default()
+    STARTED
+        .get()
+        .map(|started| nessa_timer::clock::os::now().saturating_duration_since(*started))
+        .unwrap_or_default()
 }
 
 fn milliseconds(duration: Duration) -> u64 {

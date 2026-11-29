@@ -59,7 +59,7 @@ impl JoinedEpisode {
                     self.remaining(wake)?;
                     return result;
                 }
-                _ = tokio::time::sleep(wait.min(super::STOP_SLICE)) => {}
+                _ = nessa_timer::clock::sleep(wait.min(super::STOP_SLICE)) => {}
             }
         }
     }

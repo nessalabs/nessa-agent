@@ -9,6 +9,9 @@
 //! its presentation; a gateway linking this crate as a peer's client builds
 //! without it, so argument parsing never reaches the gateway, while the sync
 //! core `retained` calls is built either way.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 #[cfg(feature = "cli")]
 pub mod composition;

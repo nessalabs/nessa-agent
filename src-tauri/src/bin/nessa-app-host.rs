@@ -16,7 +16,9 @@
 //!
 //! On macOS the launcher's folder is the bundle's `Contents/Resources/
 //! nessa-app`; elsewhere it is named with `--app <folder>`.
-
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::process::ExitCode;
@@ -44,7 +46,6 @@ mod host {
     use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::thread;
     use std::time::Duration;
 
     use fs2::FileExt;
@@ -221,7 +222,7 @@ mod host {
                     return Ok(Some(lock));
                 }
                 Err(error) if error.kind() == fs2::lock_contended_error().kind() => {
-                    thread::sleep(LOCK_WAIT)
+                    nessa_timer::clock::os::sleep(LOCK_WAIT)
                 }
                 Err(error) => return Err(format!("running lock: {error}")),
             }

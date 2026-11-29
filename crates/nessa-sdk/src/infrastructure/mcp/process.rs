@@ -1,5 +1,8 @@
 //! Launching a configured stdio server, and stopping it with everything it
 //! started.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use super::{McpError, McpServerLaunch};
 use std::{process::Stdio, time::Duration};
 use tokio::{

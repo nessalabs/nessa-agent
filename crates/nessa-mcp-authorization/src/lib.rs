@@ -19,7 +19,7 @@
 //! command. A token is never written to a log or to `config.json`.
 // The one clock rule nessa-server holds (clippy.toml), kept here since this
 // code moved out of it.
-#![cfg_attr(not(test), warn(clippy::disallowed_methods))]
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod application;
 pub mod domain;
 pub mod infrastructure;

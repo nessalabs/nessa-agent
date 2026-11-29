@@ -1,4 +1,7 @@
 //! Private upgrade exchange and native process effects for the launchd adapter.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use super::startup::{
     diagnose, log_tail, parse_last_exit, recorded_failure, LastExit, RecordedFailure,
 };
@@ -200,18 +203,18 @@ pub(super) fn lock_namespace(data: &Path) -> Result<NamespaceLock, String> {
     let file =
         nessa_local_storage::open(&data.join("gateway-upgrade.lock"), OpenMode::OpenOrCreate)
             .map_err(|e| e.to_string())?;
-    let deadline = Instant::now() + Duration::from_secs(120);
+    let deadline = nessa_timer::clock::os::now() + Duration::from_secs(120);
     loop {
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
             return Ok(NamespaceLock(file));
         }
         let error = Error::last_os_error();
-        if error.kind() != ErrorKind::WouldBlock || Instant::now() >= deadline {
+        if error.kind() != ErrorKind::WouldBlock || nessa_timer::clock::os::now() >= deadline {
             return Err(format!(
                 "Cannot acquire gateway reconciliation lock: {error}"
             ));
         }
-        std::thread::sleep(Duration::from_millis(50));
+        nessa_timer::clock::os::sleep(Duration::from_millis(50));
     }
 }
 pub(super) fn launchctl(args: &[&str]) -> Result<(), String> {
@@ -289,7 +292,7 @@ pub(super) fn bounded_output(
         let mut output = stderr;
         output.read_to_end(&mut bytes).map(|_| bytes)
     });
-    let until = Instant::now() + deadline;
+    let until = nessa_timer::clock::os::now() + deadline;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -300,14 +303,14 @@ pub(super) fn bounded_output(
                 return Err(run(error.to_string()));
             }
         }
-        if Instant::now() >= until {
+        if nessa_timer::clock::os::now() >= until {
             let _ = child.kill();
             let _ = child.wait();
             let _ = stdout.join();
             let _ = stderr.join();
             return Err(BoundedOutputError::Deadline(deadline));
         }
-        thread::sleep(Duration::from_millis(10));
+        nessa_timer::clock::os::sleep(Duration::from_millis(10));
     };
     Ok(Output {
         status,
@@ -703,7 +706,7 @@ pub(super) fn retire(
     )?;
     // The request is durable, so the signal waits for launchctl to answer.
     match launchctl.signal(service, "SIGUSR2", &mut || {
-        std::thread::sleep(Duration::from_millis(10));
+        nessa_timer::clock::os::sleep(Duration::from_millis(10));
         true
     }) {
         super::LifecycleCommandResult::Accepted => {}
@@ -713,7 +716,7 @@ pub(super) fn retire(
             return Err(format!("launchctl kill SIGUSR2 {service}: {message}").into())
         }
     }
-    let deadline = Instant::now() + Duration::from_secs(75);
+    let deadline = nessa_timer::clock::os::now() + Duration::from_secs(75);
     loop {
         if read_acknowledgement(
             &directory,
@@ -726,12 +729,12 @@ pub(super) fn retire(
         )? {
             return Ok(());
         }
-        if Instant::now() >= deadline {
+        if nessa_timer::clock::os::now() >= deadline {
             return Err(
                 "Gateway retirement acknowledgement timed out; service was preserved".into(),
             );
         }
-        std::thread::sleep(Duration::from_millis(100));
+        nessa_timer::clock::os::sleep(Duration::from_millis(100));
     }
 }
 pub(super) fn health(port: u16) -> Option<Health> {
@@ -952,10 +955,10 @@ impl ServiceWatch for LaunchdWatch<'_> {
         recorded_failure(self.logs)
     }
     fn now(&self) -> Instant {
-        Instant::now()
+        nessa_timer::clock::os::now()
     }
     fn sleep(&mut self, duration: Duration) {
-        std::thread::sleep(duration);
+        nessa_timer::clock::os::sleep(duration);
     }
     fn health(&mut self) -> Option<Health> {
         self.launchctl.health(self.port)

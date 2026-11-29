@@ -18,6 +18,9 @@
 //! Untested, and it cannot usefully be otherwise: the answer is whatever
 //! shared-mime-info this machine has installed, so a test could only assert
 //! this machine's configuration back at itself.
+// Not yet behind a process port: on the burn-down list in
+// scripts/workspace-lints.test.mjs, which only shrinks.
+#![allow(clippy::disallowed_types)]
 
 use std::path::Path;
 use std::process::Command;
