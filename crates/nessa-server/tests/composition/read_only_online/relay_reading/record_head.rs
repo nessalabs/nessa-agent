@@ -761,7 +761,7 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
 }
 
 #[test]
-fn generated_app_handle_commits_owner_pages_on_explicit_routes() {
+fn rust_app_export_commits_owner_pages_on_explicit_routes() {
     use nessa_device_client::{
         NativeDeviceSession, NativeOwnerRecordCatchUp, NativeOwnerRecordRoute, NativeReadStop,
     };

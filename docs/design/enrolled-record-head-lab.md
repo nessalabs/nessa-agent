@@ -159,7 +159,12 @@ pin from the saved signed original, never from the app request. It does not
 switch routes or invoke ordinary refresh if the selection is refused.
 
 The app receives a typed held-checkpoint, status-only, refusal, read failure, or
-Page outcome. A Page count of zero reports that no new Page was committed.
+Page outcome. `NoHeldCheckpoint` also covers a durable checkpoint whose cache
+handle is not currently open in this session; it does not prove that no rows
+have been saved. A local saved-transcript read opens the held cache before the
+first Page and reopens it between Pages. It does not select another route or
+perform ordinary refresh. A Page count of zero reports that no new Page was
+committed.
 A captured owner status preserves independent settlement
 and purge facts. No default build flag, store, or app refresh path changes from
 this bridge alone.
