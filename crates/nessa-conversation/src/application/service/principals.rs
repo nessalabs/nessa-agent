@@ -10,17 +10,19 @@
 //!               and the gate counts the conversation busy from now
 //! fence_principal ──▶ take the gate (every admitted effect has landed)
 //!                     mark it fenced: nothing more is admitted
-//! stop_principal / delete_principal ──▶ each conversation, stopped or
-//!                     tombstoned by the service's own stop and delete
+//! stop_principal ──▶ each conversation at work: its agent closed (opened
+//!                     first when let go for a retry), its commands stopped
+//! delete_principal ──▶ each conversation it keeps, tombstoned
 //! ```
 //!
 //! The gate is the one authority on what the principal has at work: a
 //! conversation joins it under the gate as its work is admitted, and leaves
-//! it only once its own agent shows nothing unsettled. Nothing outside the
-//! service counts, waits for a turn to settle, or remembers a delete.
+//! it only once it shows nothing unsettled (`has_work`). What it keeps is
+//! its records, read under the gate. Nothing outside the service counts,
+//! waits for a turn to settle, or remembers a delete. The models are
+//! docs/state/tla/services/gateway/AppPrincipalGate.tla and
+//! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
-use crate::application::metadata_target::load_conversation;
-use crate::application::share_grants::Reader;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -62,14 +64,11 @@ pub trait PrincipalAdmission: Send + Sync {
 pub(super) struct Gate {
     fenced: bool,
     /// Its conversations whose work was admitted and has not been seen
-    /// settled since. Filled from the catalogue the first time the gate is
-    /// used after a start, so work resumed then is counted too.
+    /// settled since. Filled from its records the first time the gate is
+    /// used after a start, once the unfinished marks are loaded, so work a
+    /// restart cut off, which resumes outside the gate, is counted too.
     busy: HashSet<ConversationId>,
     seeded: bool,
-    /// Its conversations created here since the start that the catalogue
-    /// may not show yet: a row is listed only once its summary is written,
-    /// after the create has answered. Each leaves once listed or deleted.
-    created: HashSet<ConversationId>,
 }
 
 /// One principal's gate, shared by all its calls.
@@ -82,8 +81,8 @@ pub(super) struct Principals {
     gates: Mutex<HashMap<(OrganizationId, PrincipalId), SharedGate>>,
 }
 
-/// Held through one admitted effect: the gate, and whether the effect's
-/// conversation is to be counted busy once it lands.
+/// Held through one admitted effect, so the next call and a fence see it
+/// landed. A create needs nothing more: its record is what counts it.
 pub(super) struct Admitted {
     gate: OwnedMutexGuard<Gate>,
 }
@@ -92,11 +91,6 @@ impl Admitted {
     /// Count `conversation` busy: its work was admitted under this gate.
     pub(super) fn working(&mut self, conversation: &ConversationId) {
         self.gate.busy.insert(conversation.clone());
-    }
-
-    /// Count `conversation` kept: its record was written under this gate.
-    pub(super) fn created(&mut self, conversation: &ConversationId) {
-        self.gate.created.insert(conversation.clone());
     }
 }
 
@@ -113,11 +107,7 @@ impl ConversationService {
         let _ = self.inner.principals.admission.set(admission);
     }
 
-    fn principal_gate(
-        &self,
-        organization: &OrganizationId,
-        principal: &PrincipalId,
-    ) -> SharedGate {
+    fn principal_gate(&self, organization: &OrganizationId, principal: &PrincipalId) -> SharedGate {
         let mut gates = self
             .inner
             .principals
@@ -157,13 +147,20 @@ impl ConversationService {
         let usage = PrincipalUsage {
             kept: match conversation {
                 // Only a create adds one, so only a create needs the count.
-                None => self.kept(&mut gate, caller).await?.len() as u64,
+                None => self.kept(caller).await?.len() as u64,
                 Some(_) => 0,
             },
             busy: busy.len() as u64,
             creates: conversation.is_none(),
             starts_work: conversation.is_some_and(|id| !busy.contains(id)),
         };
+        // A message to a conversation already at work spends nothing, so
+        // the fence alone decides it. It may come from the service itself,
+        // such as an auto-pick's answer or a command's result, with no
+        // credential of the app's to ask policy with.
+        if !usage.creates && !usage.starts_work {
+            return Ok(Some(Admitted { gate }));
+        }
         match admission.admit(caller, usage).await {
             Ok(true) => Ok(Some(Admitted { gate })),
             Ok(false) => Err(ConversationError::PrincipalLimitReached),
@@ -179,7 +176,11 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) -> Result<HashSet<ConversationId>, ConversationError> {
         if !gate.seeded {
-            gate.busy.extend(self.owned(caller).await?);
+            // A turn a restart cut off is owed under its mark, and resumes
+            // outside the gate: the marks are loaded before anything is
+            // judged settled.
+            self.load_unfinished_marks().await?;
+            gate.busy.extend(self.kept(caller).await?);
             gate.seeded = true;
         }
         let mut busy = HashSet::new();
@@ -192,84 +193,34 @@ impl ConversationService {
         Ok(busy)
     }
 
-    /// Whether `id`'s agent, open here now, has work not yet settled.
+    /// Whether `id` has work not yet settled: its agent, open here now,
+    /// shows a turn running or waiting; it owes a turn its unfinished mark
+    /// keeps (an automatic retry, or resumption after a start) while its
+    /// agent is not open; or a detached command of its is running.
     async fn has_work(&self, id: &ConversationId) -> bool {
+        if self.marked(id).is_some() || self.background_running_for(id) {
+            return true;
+        }
         let Some(live) = self.live(id).await else {
             return false;
         };
         unsettled(live.agent.session_manager().snapshot().await)
     }
 
-    /// Every conversation `caller`'s principal keeps, archived or not, read
-    /// a catalogue page at a time. `Err` when a page could not be read to
-    /// its end.
-    async fn owned(
-        &self,
-        caller: &ConversationCaller,
-    ) -> Result<Vec<ConversationId>, ConversationError> {
-        let mut owned = Vec::new();
-        for archived in [false, true] {
-            let mut cursor = None;
-            loop {
-                let page = self
-                    .inner
-                    .listing
-                    .observe(
-                        &caller.organization_id,
-                        &caller.principal_id,
-                        archived,
-                        cursor,
-                        &Reader::Owner,
-                    )
-                    .await?;
-                owned.extend(
-                    page.conversations
-                        .iter()
-                        .map(|listed| listed.conversation.id().clone()),
-                );
-                if page.complete {
-                    break;
-                }
-                cursor = Some(page.cursor.ok_or(ConversationError::Unavailable)?);
-            }
-        }
-        Ok(owned)
-    }
-
-    /// Every conversation `caller`'s principal keeps: what the catalogue
-    /// lists, and each created here that it does not list yet and whose
-    /// record is still there, undeleted.
+    /// Every conversation `caller`'s principal keeps: each record of its
+    /// without a tombstone, listed by the catalogue or not. Under the gate,
+    /// every create admitted before has written its record or failed.
     async fn kept(
         &self,
-        gate: &mut Gate,
         caller: &ConversationCaller,
     ) -> Result<HashSet<ConversationId>, ConversationError> {
-        let mut kept: HashSet<ConversationId> = self.owned(caller).await?.into_iter().collect();
-        let mut unlisted = HashSet::new();
-        for id in std::mem::take(&mut gate.created) {
-            if kept.contains(&id) {
-                continue;
-            }
-            let record = load_conversation(self.inner.metadata.as_ref(), &id).await;
-            match record {
-                Ok(Some(record))
-                    if record.deletion().is_none()
-                        && record.allows(&caller.organization_id, &caller.principal_id) =>
-                {
-                    unlisted.insert(id.clone());
-                    kept.insert(id);
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    // Not known gone: still counted, and asked again.
-                    gate.created.extend(unlisted);
-                    gate.created.insert(id);
-                    return Err(error);
-                }
-            }
-        }
-        gate.created = unlisted;
-        Ok(kept)
+        Ok(self
+            .inner
+            .metadata
+            .owned(&caller.organization_id, &caller.principal_id)
+            .await?
+            .into_iter()
+            .collect())
     }
 
     /// What `caller`'s principal keeps and has at work now.
@@ -284,7 +235,7 @@ impl ConversationService {
             .await;
         let busy = self.settle_busy(&mut gate, caller).await?.len() as u64;
         Ok(PrincipalActivity {
-            kept: self.kept(&mut gate, caller).await?.len() as u64,
+            kept: self.kept(caller).await?.len() as u64,
             busy,
         })
     }
@@ -311,7 +262,8 @@ impl ConversationService {
     /// Stop every conversation of `caller`'s principal that has work, as
     /// `caller`: its agent is closed under the submission lock, so a message
     /// on its way finishes landing first and settles on the stopped agent,
-    /// and what was queued goes with it. Answers once each is settled; how
+    /// and what was queued goes with it; then each detached command of its
+    /// is stopped, its result withdrawn. Answers once each is settled; how
     /// many it stopped.
     pub async fn stop_principal(
         &self,
@@ -328,10 +280,20 @@ impl ConversationService {
         };
         let mut stopped = 0;
         for id in busy {
-            match self.stop_after_submissions(&id, &actor).await {
-                Ok(()) => stopped += 1,
-                Err(_) => return Err(ConversationError::Unavailable),
+            // Work owed an automatic retry has no agent open to close: it is
+            // opened first, so its close declines what it owed rather than
+            // leaving it to resume after this answers.
+            if self.live(&id).await.is_none() && self.marked(&id).is_some() {
+                self.resolve(&id, caller).await?;
             }
+            if self.stop_after_submissions(&id, &actor).await.is_err() {
+                return Err(ConversationError::Unavailable);
+            }
+            if let Err(error) = self.stop_conversation_commands(&id, &actor).await {
+                tracing::warn!(conversation = %id, ?error, "a stopped conversation's commands are not confirmed stopped");
+                return Err(ConversationError::Unavailable);
+            }
+            stopped += 1;
         }
         Ok(stopped)
     }
@@ -347,11 +309,12 @@ impl ConversationService {
     ) -> Result<u64, ConversationError> {
         let owned = {
             let _admission = self.admit().await?;
-            let mut gate = self
+            // Under the gate: every create admitted before has landed.
+            let _gate = self
                 .principal_gate(&caller.organization_id, &caller.principal_id)
                 .lock_owned()
                 .await;
-            self.kept(&mut gate, caller).await?
+            self.kept(caller).await?
         };
         let mut deleted = 0;
         for id in owned {

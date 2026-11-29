@@ -962,3 +962,98 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
     .await
     .expect("its end is settled");
 }
+
+/// Governs every principal and admits all its work: the gate counts and
+/// stops, and decides nothing.
+struct GovernAll;
+impl crate::application::PrincipalAdmission for GovernAll {
+    fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
+        true
+    }
+    fn admit<'a>(
+        &'a self,
+        _: &'a ConversationCaller,
+        _: crate::application::PrincipalUsage,
+    ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+        Box::pin(async { Ok(true) })
+    }
+}
+
+#[tokio::test]
+async fn a_principals_stop_ends_the_command_its_settled_turn_left_running() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    // An agent that resumes its session, so closing its thread is taken.
+    provider
+        .session_resume
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (service, _storage, _metadata, tasks, runner) = setup(&root, provider.clone()).await;
+    service.bind_principal_admission(Arc::new(GovernAll));
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let release = turn(
+        &service,
+        &provider,
+        &target,
+        "first",
+        vec![update("original", "build", "make")],
+    )
+    .await;
+    start(&service, &target, "build", "make").await.unwrap();
+    runner.started.notified().await;
+    release.send(()).unwrap();
+    // Its turn settles while the command runs: still at work.
+    service.close_after_turn(&target).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let live = service.live(&target).await;
+            let settled = match live {
+                None => true,
+                Some(live) => live
+                    .agent
+                    .session_manager()
+                    .snapshot()
+                    .await
+                    .is_none_or(|s| s.invocations.iter().all(|i| i.result.is_some())),
+            };
+            if settled && service.marked(&target).is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("its turn settles");
+    assert_eq!(
+        service
+            .principal_activity(&caller("activity"))
+            .await
+            .unwrap()
+            .busy,
+        1
+    );
+    // The principal's stop ends the command and withdraws its result.
+    assert_eq!(service.stop_principal(&caller("stop")).await.unwrap(), 1);
+    assert_eq!(runner.stopped.load(Ordering::SeqCst), 1);
+    let record = wait_delivery(&tasks, &target, "build").await;
+    assert_eq!(record.lifecycle.delivery(), TaskDelivery::Discarded);
+    assert!(matches!(
+        record.lifecycle.stop(),
+        Some(TaskStop::ConversationStopped(_))
+    ));
+    assert!(!provider
+        .messages
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|message| matches!(message.sender(), MessageSender::Internal)));
+    assert_eq!(
+        service
+            .principal_activity(&caller("activity"))
+            .await
+            .unwrap()
+            .busy,
+        0
+    );
+}

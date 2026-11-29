@@ -4,9 +4,9 @@
 use super::*;
 use crate::application::{PrincipalAdmission, PrincipalUsage, SubmittedMessage};
 use crate::conversation_test_support::{
-    only, AcceptingCreationAudit, MemoryAttachments, MemoryListing, MemoryRepository,
-    MemorySummaries, Provider, ProviderFactory, RecordingDeletionAudit, RecordingFileLinkAudit,
-    RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
+    only, AcceptingCreationAudit, MemoryAttachments, MemoryRepository, MemorySummaries, Provider,
+    ProviderFactory, RecordingDeletionAudit, RecordingFileLinkAudit, RecordingTurnOriginAudit,
+    TestClock, Unlisted, DELETION_BUDGETS,
 };
 use nessa_auth::application::ports::PortFuture;
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
@@ -16,7 +16,8 @@ use tokio::sync::oneshot;
 const APP: &str = "app:notes";
 
 /// Admits an app at most `kept` conversations and `busy` at work, and
-/// remembers what each call found.
+/// remembers what each call found. As the gateway's does, it can decide
+/// only for a caller signed in with a credential.
 struct Limits {
     kept: u64,
     busy: u64,
@@ -29,10 +30,13 @@ impl PrincipalAdmission for Limits {
     }
     fn admit<'a>(
         &'a self,
-        _: &'a ConversationCaller,
+        caller: &'a ConversationCaller,
         usage: PrincipalUsage,
     ) -> PortFuture<'a, bool, ()> {
         self.asked.lock().unwrap().push(usage);
+        if caller.surface_id != "credential" {
+            return Box::pin(async { Err(()) });
+        }
         let admitted = (!usage.creates || usage.kept < self.kept)
             && (!usage.starts_work || usage.busy < self.busy);
         Box::pin(async move { Ok(admitted) })
@@ -63,10 +67,10 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
             deletion_audit: Arc::new(RecordingDeletionAudit::default()),
             attachments: Some(Arc::new(MemoryAttachments::default())),
             summaries: summaries.clone(),
-            listing: Arc::new(MemoryListing {
-                repository,
-                summaries,
-            }),
+            // The gate never asks the catalogue, which lists a conversation
+            // only once its summary is written, or never: every count here
+            // is read from the records.
+            listing: Arc::new(Unlisted),
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
@@ -200,10 +204,26 @@ async fn an_app_keeps_and_runs_only_what_it_is_admitted() {
         send(&fixture, &b, app("turn-b1"), "turn-b1").await,
         Err(ConversationError::PrincipalLimitReached)
     ));
-    // A message to the one already at work starts no work, so it passes.
+    // A message to the one already at work spends nothing: the fence alone
+    // decides it, so it passes without asking policy, even when the service
+    // sends it itself, with no credential (an auto-pick's answer).
+    let asked = fixture.limits.asked.lock().unwrap().len();
     send(&fixture, &a, app("turn-a2"), "turn-a2").await.unwrap();
-    let last = *fixture.limits.asked.lock().unwrap().last().unwrap();
-    assert!(!last.starts_work && last.busy == 1);
+    let service_sent = ConversationCaller {
+        surface_id: nessa_protocol::conversation::view::AUTO_PICK_SURFACE.into(),
+        ..app("turn-a3")
+    };
+    send(&fixture, &a, service_sent, "turn-a3").await.unwrap();
+    assert_eq!(fixture.limits.asked.lock().unwrap().len(), asked);
+    // Work it would start is still asked, and refused without a credential.
+    let service_starts = ConversationCaller {
+        surface_id: "gateway".into(),
+        ..app("turn-b0")
+    };
+    assert!(matches!(
+        send(&fixture, &b, service_starts, "turn-b0").await,
+        Err(ConversationError::Unavailable)
+    ));
 
     // Stop closes each at work, and answers once it has settled. The test
     // agent ends its turn only when let go, so it is let go while the stop

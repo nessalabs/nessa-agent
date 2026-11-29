@@ -1213,6 +1213,10 @@ struct Inner {
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
     unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
+    /// The marks as they were read once after this start, into `records`:
+    /// by resumption, or by a principal's gate first if it is used sooner
+    /// (`resumption::load_unfinished_marks`).
+    loaded_marks: tokio::sync::OnceCell<resumption::LoadedMarks>,
     /// How long a failure's retry waits (`resumption`), bound with the marks.
     failure_backoff: OnceLock<resumption::FailureBackoff>,
     /// Woken when a failure retry is scheduled, so the retry loop waits for
@@ -1729,6 +1733,7 @@ impl ConversationService {
                 commands: Arc::new(OnceLock::new()),
                 note_authors: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
+                loaded_marks: tokio::sync::OnceCell::new(),
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
@@ -1951,20 +1956,15 @@ impl ConversationService {
         };
         // A governed principal's new conversation is admitted under its
         // gate, held until its record is written: the next create it makes,
-        // and a fence, find this one (`principals`). A repeat of a create
+        // and a fence, find this one by its record (`principals`). A repeat of a create
         // that already took effect was answered above, from its record.
-        let principal = service.admit_principal(&caller, None).await?;
+        let _principal = service.admit_principal(&caller, None).await?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service
             .pin_reply_style(&id, &caller, channel.as_ref())
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
-        if let Some(mut admitted) = principal {
-            if outcome.disposition == super::ConversationCreationDisposition::Created {
-                admitted.created(&id);
-            }
-        }
         let record = &outcome.conversation;
         validate_target(&id, record)?;
         service.access().admit(record, &caller).map_err(|cause| {
@@ -6550,7 +6550,10 @@ impl ConversationService {
                 .await;
         }
         let actor = deletion_actor(&deletion)?;
-        if let Err(error) = self.stop_background_tasks(Some(&id), &actor).await {
+        if let Err(error) = self
+            .stop_background_tasks(background_tasks::CommandStop::Deleted(&id), &actor)
+            .await
+        {
             return Err(ConversationError::DeletionIncomplete(Box::new(
                 DeletionFailures {
                     background_tasks: Some(error),
@@ -7172,7 +7175,9 @@ impl ConversationService {
         // behind. Each binding bounds its own wait
         // (`retirement_waits_for_abandoned_agent_deletions_to_settle`).
         self.inner.provider_sessions.settled().await;
-        let background = self.stop_background_tasks(None, actor).await;
+        let background = self
+            .stop_background_tasks(background_tasks::CommandStop::Gateway, actor)
+            .await;
         if let Err(error) = background {
             tracing::error!(?error, "background task cleanup remains unconfirmed");
             return retired.and(Err(ConversationError::Unavailable));

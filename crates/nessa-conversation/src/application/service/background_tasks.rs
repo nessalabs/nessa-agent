@@ -36,6 +36,17 @@ use std::{
 use tokio::sync::{watch, Mutex};
 
 type Key = (ConversationId, BackgroundTaskId);
+
+/// Which detached commands a stop reaches, and what becomes of their records.
+#[derive(Clone, Copy)]
+pub(super) enum CommandStop<'a> {
+    /// Its conversation is deleted: its records are forgotten after.
+    Deleted(&'a ConversationId),
+    /// Its conversation's work is stopped: its records are kept.
+    Stopped(&'a ConversationId),
+    /// The gateway stops: every command.
+    Gateway,
+}
 struct Owner {
     stop: watch::Sender<Option<TaskStop>>,
     delivery_withdrawn: watch::Sender<bool>,
@@ -689,19 +700,46 @@ impl ConversationService {
         }
     }
 
+    /// Whether a detached command of `conversation` is running now.
+    pub(super) fn background_running_for(&self, conversation: &ConversationId) -> bool {
+        self.inner
+            .background_tasks
+            .get()
+            .is_some_and(|tasks| tasks.running_for(conversation))
+    }
+
+    /// Stop every detached command of `conversation` and withdraw its
+    /// result, keeping its records: the conversation stays, its work ends.
+    /// Answers once each has ended; a command still running then is an
+    /// error.
+    pub(super) async fn stop_conversation_commands(
+        &self,
+        conversation: &ConversationId,
+        actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
+    ) -> Result<(), BackgroundTaskError> {
+        self.stop_background_tasks(CommandStop::Stopped(conversation), actor)
+            .await
+    }
+
     pub(super) async fn stop_background_tasks(
         &self,
-        conversation: Option<&ConversationId>,
+        scope: CommandStop<'_>,
         actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
     ) -> Result<(), BackgroundTaskError> {
         let Some(tasks) = self.inner.background_tasks.get() else {
             return Ok(());
         };
         let mut failures = Vec::new();
-        let cause = if conversation.is_some() {
-            TaskStop::ConversationDeleted(task_initiator(actor)?)
-        } else {
-            TaskStop::GatewayStopped(task_initiator(actor)?)
+        let (conversation, cause) = match scope {
+            CommandStop::Deleted(id) => (
+                Some(id),
+                TaskStop::ConversationDeleted(task_initiator(actor)?),
+            ),
+            CommandStop::Stopped(id) => (
+                Some(id),
+                TaskStop::ConversationStopped(task_initiator(actor)?),
+            ),
+            CommandStop::Gateway => (None, TaskStop::GatewayStopped(task_initiator(actor)?)),
         };
         let waiting = {
             let _writes = tasks.writes.lock().await;
@@ -791,12 +829,18 @@ impl ConversationService {
         }
         match tasks.store.pending().await {
             Ok(records) => {
-                for record in records.into_iter().filter(|r| match conversation {
+                for record in records.into_iter().filter(|r| match scope {
                     // Deleting a conversation forgets its records, so any
                     // unknown cleanup among them refuses the deletion.
-                    Some(id) => {
+                    CommandStop::Deleted(id) => {
                         id == &r.source.conversation
                             && r.lifecycle.outcome().is_none_or(|o| !o.cleanup_verified)
+                    }
+                    // A stop keeps the records: it answers for the commands
+                    // it stopped, as a gateway stop does, for one
+                    // conversation.
+                    CommandStop::Stopped(id) => {
+                        id == &r.source.conversation && r.lifecycle.outcome().is_none()
                     }
                     // A gateway stop answers for the tasks it stopped: their
                     // owners were joined above. A record settled before this
@@ -804,7 +848,7 @@ impl ConversationService {
                     // the next gateway as it is. No stop can confirm it, so
                     // counting it here would refuse every retirement for good
                     // and keep an older gateway in place of every update.
-                    None => {
+                    CommandStop::Gateway => {
                         if r.lifecycle.outcome().is_some_and(|o| !o.cleanup_verified) {
                             tracing::warn!(
                                 conversation = %r.source.conversation,
@@ -829,7 +873,7 @@ impl ConversationService {
             }),
         }
         if failures.is_empty() {
-            if let Some(conversation) = conversation {
+            if let CommandStop::Deleted(conversation) = scope {
                 tasks
                     .store
                     .forget_conversation(conversation, task_initiator(actor)?)

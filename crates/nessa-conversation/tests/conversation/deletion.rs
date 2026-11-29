@@ -850,6 +850,13 @@ impl ConversationRepository for Unfenceable {
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.0.thread_closed(id)
     }
+    fn owned(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.0.owned(organization, owner)
+    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,
@@ -1079,6 +1086,13 @@ impl ConversationRepository for Faulty {
     }
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.repository.thread_closed(id)
+    }
+    fn owned(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.repository.owned(organization, owner)
     }
     fn observe_mode_application(
         &self,
@@ -2272,6 +2286,13 @@ impl ConversationRepository for PausingRepository {
     }
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.inner.thread_closed(id)
+    }
+    fn owned(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.inner.owned(organization, owner)
     }
     fn observe_mode_application(
         &self,

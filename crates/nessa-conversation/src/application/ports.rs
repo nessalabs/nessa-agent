@@ -407,6 +407,15 @@ pub trait ConversationRepository: Send + Sync {
     /// Whether `id`'s agent closed its thread and no message has opened it
     /// since.
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool>;
+    /// Every conversation `organization` and `owner` hold that has no
+    /// tombstone, in any app namespace, listed by the catalogue or not: the
+    /// record is what makes a conversation someone's, so a create counts
+    /// from the moment it is written.
+    fn owned(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>>;
     /// Retain the observed provider/deferred outcome before delivering it to
     /// the independent audit sink. Repeated identical observations agree.
     fn observe_mode_application(

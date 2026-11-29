@@ -418,11 +418,22 @@ async fn failed_turn(
     error: AgentError,
     state: ProviderSessionState,
 ) -> ConversationId {
+    failed_turn_as(service, durable, error, state, &caller).await
+}
+
+/// [`failed_turn`], created and sent by `who`.
+async fn failed_turn_as(
+    service: &ConversationService,
+    durable: &Durable,
+    error: AgentError,
+    state: ProviderSessionState,
+    who: &dyn Fn(&str) -> ConversationCaller,
+) -> ConversationId {
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(
             id.clone(),
-            caller("create"),
+            who("create"),
             crate::application::RequestedConversation::default(),
         )
         .await
@@ -442,7 +453,7 @@ async fn failed_turn(
     service
         .submit(
             id.clone(),
-            caller("work"),
+            who("work"),
             "work".into(),
             SubmittedMessage {
                 uploads: Vec::new(),
@@ -529,6 +540,113 @@ async fn a_failure_a_retry_cannot_fix_is_not_retried() {
     assert_eq!(durable.texts().len(), 1, "nothing was sent again");
     service.shutdown().await.unwrap();
     tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
+}
+
+/// Governs `app:` principals and admits all they ask.
+struct AdmitApps;
+impl crate::application::PrincipalAdmission for AdmitApps {
+    fn governs(&self, principal: &PrincipalId) -> bool {
+        principal.as_str().starts_with("app:")
+    }
+    fn admit<'a>(
+        &'a self,
+        _: &'a ConversationCaller,
+        _: crate::application::PrincipalUsage,
+    ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+        Box::pin(async { Ok(true) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_apps_turn_owed_a_retry_is_still_at_work_and_its_stop_ends_it() {
+    for state in [
+        ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+            forced: false,
+        })),
+        // The agent is let go while the retry waits.
+        ProviderSessionState::CleanupRequired,
+    ] {
+        let durable = Durable::new();
+        let service = durable.start();
+        service.bind_principal_admission(Arc::new(AdmitApps));
+        let app = |action: &str| ConversationCaller {
+            principal_id: PrincipalId::new("app:notes").unwrap(),
+            ..caller(action)
+        };
+        // No retry loop runs yet: the failed turn waits for its retry.
+        let id = failed_turn_as(
+            &service,
+            &durable,
+            AgentError::Deadline,
+            state.clone(),
+            &app,
+        )
+        .await;
+        until(|| durable.marks.failures(&id) == Some(1)).await;
+        // Owed a retry is still at work: counted, so the app's limit holds.
+        assert_eq!(
+            service.principal_activity(&app("activity")).await.unwrap(),
+            PrincipalActivity { kept: 1, busy: 1 },
+            "{state:?}"
+        );
+        // Stopping it ends what it owed, so its retry has nothing to send.
+        assert_eq!(service.stop_principal(&app("stop")).await.unwrap(), 1);
+        until(|| !durable.marks.holds(&id)).await;
+        let retries = {
+            let service = service.clone();
+            tokio::spawn(async move { service.run_failure_retries().await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            durable.texts().len(),
+            1,
+            "{state:?}: nothing was sent again"
+        );
+        assert_eq!(
+            service
+                .principal_activity(&app("activity"))
+                .await
+                .unwrap()
+                .busy,
+            0
+        );
+        service.shutdown().await.unwrap();
+        tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn after_a_start_an_apps_owed_turn_is_at_work_before_resumption_reads_the_marks() {
+    let durable = Durable::new();
+    let first = durable.start();
+    let app = |action: &str| ConversationCaller {
+        principal_id: PrincipalId::new("app:notes").unwrap(),
+        ..caller(action)
+    };
+    let id = failed_turn_as(
+        &first,
+        &durable,
+        AgentError::Deadline,
+        ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+            forced: false,
+        })),
+        &app,
+    )
+    .await;
+    until(|| durable.marks.failures(&id) == Some(1)).await;
+    first.shutdown().await.unwrap();
+
+    // The app's gate is used before resumption has read the marks: the
+    // turn it owes, which resumes outside the gate, is counted anyway.
+    let second = durable.start();
+    second.bind_principal_admission(Arc::new(AdmitApps));
+    assert_eq!(
+        second.principal_activity(&app("activity")).await.unwrap(),
+        PrincipalActivity { kept: 1, busy: 1 }
+    );
+    // Resumption reads the same marks, once.
+    assert_eq!(second.resume_unfinished().await.unwrap(), 1);
+    second.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

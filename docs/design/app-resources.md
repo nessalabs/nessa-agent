@@ -57,16 +57,21 @@ replay of a call that already took effect has been answered:
 create / send (not a replay) ──▶ an app's principal? ── no ──▶ go on
     └─ yes ─▶ take the app's gate, held until the create or send has landed
               fenced? ──────────────────────────────── yes ─▶ revoked
+              a message to a chat already at work? ── yes ─▶ go on, nothing spent
               Cedar appCredential.use(kept, running) ─ no ──▶ app_limit_reached
               go on, counted kept or running from now
 ```
 
 The gate is the one place that knows what an app has at work: a
-conversation joins it as its work is admitted, and leaves once its own agent
-shows nothing unsettled. One app's creates and sends wait for each other;
-another app's and the owner's never do. What it keeps is what the catalogue
-lists, plus each conversation created since the start that the catalogue
-does not list yet (a row is listed once its summary is written).
+conversation joins it as its work is admitted, and leaves only once it has
+no work left: its agent shows nothing unsettled, it owes no turn under its
+unfinished mark, and no detached command of its runs. One app's creates and
+sends wait for each other, and so do the owner's calls about that app;
+another app's never do. What it keeps is every record of the app's without a
+tombstone, listed by the catalogue or not. The specs are
+[Count what an installed app keeps and runs](../state/services/gateway/app-principal-gate.md)
+and
+[End an installed app's work](../state/services/gateway/app-principal-teardown.md).
 
 ## Stopping and teardown
 
