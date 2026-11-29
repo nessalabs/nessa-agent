@@ -4,7 +4,7 @@ use super::{
     OwnerPhoneRecoveryFailure, PhoneStamp, ReadStop, SessionFailure, SessionStatus,
 };
 use nessa_client_core::retained::{
-    JoinedRecordCompletion, JoinedRecordProgress, JoinedRecordRequest,
+    JoinedRecordCompletion, JoinedRecordProgress, JoinedRecordRequest, RecordPilotEndpoint,
 };
 use std::{net::SocketAddr, sync::Arc};
 
@@ -33,25 +33,71 @@ impl NativeSession {
         requested: ConversationId,
         stop: Arc<ReadStop>,
     ) -> Result<Option<JoinedRecordCompletion<JoinedRecordProgress>>, SessionFailure> {
+        self.catch_up_record_at(
+            RecordPilotEndpoint::Relay(route.relay),
+            route.pin,
+            &route.held_conversation,
+            stamp,
+            requested,
+            stop,
+        )
+    }
+
+    /// Use only the explicit LAN endpoint; failure cannot start a relay.
+    #[doc(hidden)]
+    pub fn catch_up_direct_record(
+        &self,
+        address: SocketAddr,
+        pin: [u8; 44],
+        conversation: ConversationId,
+        stamp: &PhoneStamp,
+        stop: Arc<ReadStop>,
+    ) -> Result<Option<JoinedRecordCompletion<JoinedRecordProgress>>, SessionFailure> {
+        self.catch_up_record_at(
+            RecordPilotEndpoint::Direct(address),
+            pin,
+            &conversation,
+            stamp,
+            conversation.clone(),
+            stop,
+        )
+    }
+
+    fn catch_up_record_at(
+        &self,
+        endpoint: RecordPilotEndpoint,
+        pin: [u8; 44],
+        held_conversation: &ConversationId,
+        stamp: &PhoneStamp,
+        requested: ConversationId,
+        stop: Arc<ReadStop>,
+    ) -> Result<Option<JoinedRecordCompletion<JoinedRecordProgress>>, SessionFailure> {
         let mut operation = self.enter(Some(stop.clone()))?;
         if stop.is_stopped() {
             return Err(SessionFailure::Stopped);
         }
-        operation
-            .driver()
-            .catch_up_joined_record(route, stamp, requested, stop)
+        operation.driver().catch_up_joined_record(
+            endpoint,
+            pin,
+            held_conversation,
+            stamp,
+            requested,
+            stop,
+        )
     }
 }
 
 impl Driver {
     fn catch_up_joined_record(
         &mut self,
-        route: &JoinedRetainedRoute,
+        endpoint: RecordPilotEndpoint,
+        pin: [u8; 44],
+        held_conversation: &ConversationId,
         stamp: &PhoneStamp,
         requested: ConversationId,
         stop: Arc<ReadStop>,
     ) -> Result<Option<JoinedRecordCompletion<JoinedRecordProgress>>, SessionFailure> {
-        if requested != route.held_conversation {
+        if &requested != held_conversation {
             return Err(SessionFailure::Enrollment(NativeClientError::Refused));
         }
         let expires_ms = self.clock.elapsed_ms().saturating_add(5_000);
@@ -74,7 +120,7 @@ impl Driver {
             return Ok(None);
         };
         let Some(held_scope) = cache
-            .held_joined_record_scope(stamp.receiver(), &route.held_conversation)
+            .held_joined_record_scope(stamp.receiver(), held_conversation)
             .map_err(SessionFailure::Cache)?
         else {
             return Ok(None);
@@ -87,8 +133,8 @@ impl Driver {
             .runtime
             .block_on(self.enrollment.catch_up_joined_record(
                 JoinedRecordRequest {
-                    relay: route.relay,
-                    pin: route.pin,
+                    endpoint,
+                    pin,
                     held_scope,
                     requested,
                     stop,

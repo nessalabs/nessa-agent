@@ -29,7 +29,7 @@ use nessa_protocol::{
 use nessa_sync::replication::domain::Id;
 #[cfg(feature = "test-support")]
 use nessa_sync::replication::domain::Page;
-#[cfg(feature = "joined-record-pilot")]
+#[cfg(feature = "test-support")]
 use std::net::SocketAddr;
 #[cfg(feature = "test-support")]
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -110,8 +110,8 @@ fn complete_status(
 /// One explicitly selected, bounded retained-record operation.
 #[cfg(feature = "joined-record-pilot")]
 pub struct JoinedRecordRequest {
-    /// Numeric relay from trusted host composition, never discovered or retried.
-    pub relay: SocketAddr,
+    /// Numeric route from trusted host composition, never discovered or retried.
+    pub endpoint: super::RecordPilotEndpoint,
     /// The configured gateway pin, checked against the issued record before dialing.
     pub pin: [u8; 44],
     /// Exact scope read by the existing retained-cache owner.
@@ -484,7 +484,7 @@ impl RetainedEnrollmentClient {
         } = inputs;
         self.with_joined_record(
             JoinedRecordRequest {
-                relay,
+                endpoint: super::RecordPilotEndpoint::Relay(relay),
                 pin,
                 held_scope: scope,
                 requested,
@@ -533,7 +533,7 @@ impl RetainedEnrollmentClient {
         complete: impl FnOnce(JoinedRecordSelection) -> Result<T, ReadFailure> + Send + 'static,
     ) -> Result<JoinedRecordCompletion<T>, NativeClientError> {
         let JoinedRecordRequest {
-            relay,
+            endpoint,
             pin,
             held_scope,
             requested,
@@ -543,12 +543,12 @@ impl RetainedEnrollmentClient {
         let requested_stream =
             Id::new(requested.to_string()).map_err(|_| NativeClientError::Refused)?;
         let route = || {
-            super::joined_status::JoinedStatusRoute::new(relay, pin, dial.clone())
+            super::joined_status::JoinedStatusRoute::for_endpoint(endpoint, pin, dial.clone())
                 .map_err(|error| NativeClientError::Io(error.kind()))
         };
         let status_route = route()?;
         let selected_route = route()?;
-        let wake = nessa_protocol::pairing::socket::WakeEndpoint::new(relay);
+        let wake = nessa_protocol::pairing::socket::WakeEndpoint::new(selected_route.address());
         let begin = self.store.clone();
         let finish = self.store.clone();
         self.client

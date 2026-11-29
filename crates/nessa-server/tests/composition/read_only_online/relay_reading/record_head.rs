@@ -514,10 +514,29 @@ fn native_retained_progress(
 
 #[test]
 fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
+    assert_warm_native_session_pages(true);
+}
+
+#[test]
+fn warm_native_session_commits_direct_pages_in_its_existing_profile_cache() {
+    assert_warm_native_session_pages(false);
+}
+
+fn assert_warm_native_session_pages(joined: bool) {
     let directory = tempfile::tempdir().unwrap();
-    let (mut gateway, device) =
-        Device::start_with(directory.path(), Gateway::start_relayed_record_pilot);
-    device.wait_registered();
+    let (mut gateway, device) = Device::start_with(
+        directory.path(),
+        if joined {
+            Gateway::start_relayed_record_pilot
+        } else {
+            Gateway::start_direct_record_pilot
+        },
+    );
+    if joined {
+        device.wait_registered();
+    } else {
+        assert!(!device.root.join("relay-address").exists());
+    }
     let setup: Setup =
         serde_json::from_slice(&std::fs::read(device.root.join("setup.json")).unwrap()).unwrap();
     let profile: serde_json::Value =
@@ -540,7 +559,7 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
     initial.close().unwrap();
     drop(initial);
 
-    // A fresh owner of the same profile has no direct route or web tunnel.
+    // The normal address is unusable; only the explicit pilot route can connect.
     // Its ordinary saved read warms the exact same, already-existing cache.
     let native = NativeSession::open(root, state_directory, REFUSED, None).unwrap();
     let stamp = native.bind_saved_receiver().unwrap();
@@ -548,17 +567,48 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
         native_retained_progress(&native, &stamp, &conversation),
         baseline
     );
-    let route = JoinedRetainedRoute {
-        relay: device.relay().as_str().parse().unwrap(),
-        pin: device.pin,
-        held_conversation: conversation.clone(),
+    let pull = || {
+        if joined {
+            let route = JoinedRetainedRoute {
+                relay: device.relay().as_str().parse().unwrap(),
+                pin: device.pin,
+                held_conversation: conversation.clone(),
+            };
+            native.catch_up_joined_record(&route, &stamp, conversation.clone(), ReadStop::new())
+        } else {
+            native.catch_up_direct_record(
+                device.address,
+                device.pin,
+                conversation.clone(),
+                &stamp,
+                ReadStop::new(),
+            )
+        }
     };
     // One real save emits a SaveUnit and a separate SaveComplete record.
     // The native pilot admits one physical record per selected Page.
     gateway.commit_record_pilot();
+    if !joined {
+        let stop = ReadStop::new();
+        stop.stop();
+        assert!(matches!(
+            native.catch_up_direct_record(
+                device.address,
+                device.pin,
+                conversation.clone(),
+                &stamp,
+                stop
+            ),
+            Err(nessa_device_client::SessionFailure::Stopped)
+        ));
+        assert_eq!(
+            native_retained_progress(&native, &stamp, &conversation),
+            baseline
+        );
+        assert!(scoped_raw_rows_after(&cache_path, &scope, before).is_empty());
+    }
     for step in 1..=2 {
-        let completion = native
-            .catch_up_joined_record(&route, &stamp, conversation.clone(), ReadStop::new())
+        let completion = pull()
             .unwrap()
             .expect("the ordinary saved read opened the existing cache");
         assert!(matches!(
@@ -567,14 +617,11 @@ fn warm_native_session_commits_joined_pages_in_its_existing_profile_cache() {
         ));
         assert!(completion.initial().purge().is_none());
         let JoinedRecordDisposition::Page(Ok(receipt)) = completion.record() else {
-            panic!("matched joined pull must commit its bounded Page");
+            panic!("matched explicit pull must commit its bounded Page");
         };
         assert_eq!((receipt.downloaded, receipt.pages), (before + step, 1));
         assert!(
-            native
-                .catch_up_joined_record(&route, &stamp, conversation.clone(), ReadStop::new())
-                .unwrap()
-                .is_none(),
+            pull().unwrap().is_none(),
             "one pull hands the handle off; an ordinary saved read must reopen it"
         );
         let reopened = native_retained_progress(&native, &stamp, &conversation);

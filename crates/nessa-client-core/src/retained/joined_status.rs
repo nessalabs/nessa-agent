@@ -1,4 +1,4 @@
-//! One selected relay socket from the Join preamble through pinned status.
+//! One selected native socket through pinned status or the record carrier.
 use super::{ReadFailure, ReadStop, RetainedCache, StopSocket};
 use crate::pairing::NativeClientError;
 use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
@@ -110,19 +110,41 @@ pub(crate) type JoinedStream = (
     Arc<dyn SessionInterrupt>,
 );
 
+/// Explicit endpoint chosen by trusted pilot composition. Never falls back.
+#[derive(Clone, Copy)]
+pub enum RecordPilotEndpoint {
+    /// Connect directly to the exact native gateway endpoint.
+    Direct(SocketAddr),
+    /// Join the exact relay endpoint using the gateway pin.
+    Relay(SocketAddr),
+}
+
 pub(crate) struct JoinedStatusRoute {
     address: SocketAddr,
     pin: [u8; 44],
-    key: GatewayKey,
+    relay_key: Option<GatewayKey>,
     dial: Arc<dyn JoinedStatusDial>,
 }
 
 impl JoinedStatusRoute {
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn new(
         address: SocketAddr,
         pin: [u8; 44],
         dial: Arc<dyn JoinedStatusDial>,
     ) -> Result<Self> {
+        Self::for_endpoint(RecordPilotEndpoint::Relay(address), pin, dial)
+    }
+
+    pub(crate) fn for_endpoint(
+        endpoint: RecordPilotEndpoint,
+        pin: [u8; 44],
+        dial: Arc<dyn JoinedStatusDial>,
+    ) -> Result<Self> {
+        let (address, joined) = match endpoint {
+            RecordPilotEndpoint::Direct(address) => (address, false),
+            RecordPilotEndpoint::Relay(address) => (address, true),
+        };
         if address.port() == 0 {
             return Err(ErrorKind::InvalidInput.into());
         }
@@ -130,7 +152,7 @@ impl JoinedStatusRoute {
         Ok(Self {
             address,
             pin,
-            key,
+            relay_key: joined.then_some(key),
             dial,
         })
     }
@@ -172,15 +194,18 @@ impl JoinedStatusRoute {
         let (mut io, deadline) =
             DeadlineStream::new_absolute(socket, episode.clock.clone(), wake, episode.expires_ms)
                 .map_err(deadline_io)?;
-        write_frame(&mut io, &RelayFrame::Connect { key: self.key })?;
-        match read_frame(&mut io)? {
-            RelayFrame::Joined => {
-                check_deadline(&deadline).map_err(deadline_io)?;
-                Ok((io, deadline, interrupt))
+        if let Some(key) = self.relay_key {
+            write_frame(&mut io, &RelayFrame::Connect { key })?;
+            match read_frame(&mut io)? {
+                RelayFrame::Joined => {}
+                other => {
+                    return Err(RelayRefusal::of(other)
+                        .map_or_else(|| Error::from(ErrorKind::InvalidData), Error::from));
+                }
             }
-            other => Err(RelayRefusal::of(other)
-                .map_or_else(|| Error::from(ErrorKind::InvalidData), Error::from)),
         }
+        check_deadline(&deadline).map_err(deadline_io)?;
+        Ok((io, deadline, interrupt))
     }
 }
 

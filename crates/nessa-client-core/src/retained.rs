@@ -131,6 +131,8 @@ pub use device::{
     JoinedRecordCompletion, JoinedRecordDisposition, JoinedRecordProgress, JoinedRecordRequest,
 };
 pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPurge};
+#[cfg(feature = "joined-record-pilot")]
+pub use joined_status::RecordPilotEndpoint;
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
     EarlierMiss, RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress,

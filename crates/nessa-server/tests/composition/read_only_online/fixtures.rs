@@ -150,6 +150,10 @@ impl Gateway {
             Some("here"),
         )
     }
+    /// A direct record pilot fixture with no relay dispatcher.
+    pub(super) fn start_direct_record_pilot(root: &Path) -> Self {
+        Self::spawn(root, "record-head-native-pilot", Stdio::piped(), None)
+    }
     /// A gateway in `mode` registered at the relay the test serves at
     /// `relay`, which outlives it.
     pub(super) fn start_relayed_at(root: &Path, mode: &str, relay: &str) -> Self {
