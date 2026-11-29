@@ -47,7 +47,7 @@ model:
 modelCheck:
   sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
   checker: tlc-1.7.4
-  date: 2026-11-29T11:17:57.189Z
+  date: 2026-11-29T14:22:19.550Z
   config: tla/services/desktop/workspace/CloudBoxFind.cfg
   modelDigest: 4261e5205c1e7251d54acb5d9b5f5d5e4507ff5e72157415b70edac73badb9c7
   states: 313
@@ -147,5 +147,6 @@ The model assumes only this entry wakes or sleeps the box. If another device wak
 | Code review: a refused Sleep or Delete dropped a connection that never failed | A failed stop keeps a mount that stayed connected; control on the parent page |
 | Code review: a hung wake, sleep, delete or lookup held the entry forever | Five minute and one minute deadlines, each taken as a failed answer |
 | Code review: a failed delete cleared a wrong gateway or a sleeping row | It returns to the phase it started from |
+| Codex: credentials refused during a wake or sleep were retried after the answer | The mount stops at once and the hold ends in Refused; control on the parent page |
 
 A negative control also caught a mistake in an earlier draft of the model: the auto-wake path could never be taken, so the cap rule held without being tested. That draft is gone.

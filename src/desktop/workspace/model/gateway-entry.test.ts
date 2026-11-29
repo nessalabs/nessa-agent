@@ -90,6 +90,27 @@ describe("gateway entry reducer (#1531)", () => {
     }
   })
 
+  it("keeps credentials refused during a wake or sleep refused once the cloud answers", () => {
+    for (const [press, answer] of [
+      ["pressSleep", "sleepFailed"],
+      ["pressSleep", "sleepAnswered"],
+      ["pressWake", "wakeAnswered"],
+      ["pressWake", "wakeFailed"],
+    ] as const) {
+      const { state, effects } = run([
+        { kind: press },
+        { kind: "authRefused", mount: 0, detail: "rejected" },
+        answer === "sleepFailed" || answer === "wakeFailed"
+          ? { kind: answer, detail: "no" }
+          : { kind: answer },
+      ])
+      expect(state.phase).toBe("refused")
+      expect(state.detail).toBe("rejected")
+      expect(effects).not.toContain("mount")
+      expect(effects).toContain("closeMount")
+    }
+  })
+
   it("keeps refused credentials refused, and offers neither Wake nor Reconnect", () => {
     const { state } = run([
       { kind: "authRefused", mount: 0, detail: "rejected" },
@@ -195,7 +216,15 @@ describe("gateway entry reducer against the models' rules", () => {
         if (event.kind === "connected") shownMount = from
         else if ("mount" in event) shownMount = -1
       }
-      if (event.kind === "authRefused" && state.phase === "refused") authRefused = true
+      // Refused credentials from the current mount, in any phase the mount
+      // still speaks in, are final.
+      if (
+        event.kind === "authRefused" &&
+        from === before.mount &&
+        (state.phase === "refused" || state.refusedWhileHeld !== undefined)
+      ) {
+        authRefused = true
+      }
       if (
         event.kind === "sleepAnswered" &&
         state.phase === "asleep" &&
@@ -314,7 +343,10 @@ describe("gateway entry reducer against the models' rules", () => {
       if (sleptByPerson && box === "running") broke("SleepHolds")
       if (state.autoWakes > CLOUD_BOX_AUTO_WAKES) broke("AutoWakesBounded")
       if (state.phase === "connected" && shownMount !== state.mount) broke("ShowsNewest")
-      if (authRefused && !["refused", "removed", "deleting"].includes(state.phase)) {
+      if (
+        authRefused &&
+        !["refused", "removed", "deleting", "waking", "stopping"].includes(state.phase)
+      ) {
         broke("RefusalHolds")
       }
     }

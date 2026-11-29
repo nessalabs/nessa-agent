@@ -56,6 +56,12 @@ export interface GatewayEntryState {
   readonly link: GatewayConnectionState
   /** The phase a wake, sleep or delete started from. */
   readonly heldFrom?: GatewayEntryPhase
+  /**
+   * Credentials the current mount was refused while a wake, sleep or delete
+   * was carried out. The hold stays until the cloud answers, and the entry
+   * is Refused after it, whatever the answer.
+   */
+  readonly refusedWhileHeld?: string
   readonly detail?: string
 }
 
@@ -247,6 +253,20 @@ const PARKED: ReadonlySet<GatewayEntryPhase> = new Set([
   "gone",
 ])
 
+/** Whether `kind` is the cloud's answer to the hold `phase` is in. */
+function answers(phase: GatewayEntryPhase, kind: GatewayEntryEvent["kind"]): boolean {
+  switch (phase) {
+    case "waking":
+      return kind === "wakeAnswered" || kind === "wakeFailed"
+    case "stopping":
+      return kind === "sleepAnswered" || kind === "sleepFailed"
+    case "deleting":
+      return kind === "deleteFailed"
+    default:
+      return false
+  }
+}
+
 function taken(state: GatewayEntryState, effects: readonly GatewayEntryEffect[] = []) {
   return { state, effects }
 }
@@ -377,6 +397,23 @@ export function stepGatewayEntry(
     }
 
     case "wakeAnswered":
+    case "wakeFailed":
+    case "sleepAnswered":
+    case "sleepFailed":
+    case "deleteFailed":
+      if (state.refusedWhileHeld !== undefined && answers(state.phase, event.kind)) {
+        return taken({
+          ...state,
+          phase: "refused",
+          link: "auth-refused",
+          detail: state.refusedWhileHeld,
+          refusedWhileHeld: undefined,
+        })
+      }
+      break
+  }
+  switch (event.kind) {
+    case "wakeAnswered":
       if (state.phase !== "waking") return taken(state)
       // The box may answer at a new address: a new mount.
       return remount(state)
@@ -433,9 +470,17 @@ function connection(
   nowMs: number,
 ): GatewayEntryStep {
   const trying = TRYING.has(state.phase)
-  if (state.phase === "stopping" || state.phase === "deleting") {
+  if (gatewayEntryHeld(state)) {
+    // Refused credentials are final even mid-hold: the mount stops now, and
+    // the hold ends in Refused once the cloud answers.
+    if (event.kind === "authRefused") {
+      return taken({ ...state, link: "auth-refused", refusedWhileHeld: event.detail }, [
+        { kind: "closeMount" },
+      ])
+    }
     // The mount keeps running while the cloud is asked: remember how it is,
     // so a refused stop can keep a connection that never dropped.
+    if (state.phase === "waking") return taken(state)
     return taken({ ...state, link: heldLink(event) })
   }
   switch (event.kind) {

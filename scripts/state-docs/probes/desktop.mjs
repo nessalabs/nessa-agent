@@ -47,6 +47,13 @@ export const probes = [
       spec.replace('\\/ linked /\\ phase\' = "Connected"', '\\/ phase\' = "Connected"'),
   },
   {
+    document: "desktop-gateway-entry",
+    name: "Retry credentials refused while a wake or sleep was carried out",
+    expectedRules: ["RefusalHolds"],
+    mutate: (spec) =>
+      spec.replace('IF refusal = "auth"\n     THEN', "IF FALSE\n     THEN"),
+  },
+  {
     document: "desktop-gateway-entry-cloud-box",
     name: "Apply a lookup that went out before a wake or sleep started",
     expectedRules: ["AsleepMeansAsleep"],

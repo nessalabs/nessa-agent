@@ -82,10 +82,10 @@ work:
 modelCheck:
   sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
   checker: tlc-1.7.4
-  date: 2026-11-29T11:17:58.136Z
+  date: 2026-11-29T14:22:20.478Z
   config: tla/services/desktop/workspace/GatewayEntry.cfg
-  modelDigest: 11a0357748102287d568d98302cf477b4d2cb034a738f9450e0fb30a0e5e78c8
-  states: 48
+  modelDigest: 0b3974949a85aaf7de3189ef0a6a35f4ac022c82763133cba2be5831c40b4bb7
+  states: 60
   held:
     - TypeOK
     - RefusalHolds
@@ -131,7 +131,7 @@ A blip that the client recovers from by itself shows Reconnecting and asks the c
 
 ## Refusals
 
-Refused credentials are final for the entry. No late event moves it, and Wake and Reconnect are not offered; pairing again replaces the entry with a new one. A different gateway answering at the saved address (WrongGateway) holds the same way against every event, but the person can press Wake or Reconnect: for a Cloud Box, a wake answers the box's current address. Today both are written by different code and a failed wake also writes `refused`. In the reducer a failed wake is its own state, WakeFailed, on the cloud page.
+Refused credentials are final for the entry. If they are refused while a wake or sleep is carried out, the mount stops at once and the hold waits for the cloud's answer; whatever it says, the entry ends Refused, never in a new mount that would retry them. No late event moves it, and Wake and Reconnect are not offered; pairing again replaces the entry with a new one. A different gateway answering at the saved address (WrongGateway) holds the same way against every event, but the person can press Wake or Reconnect: for a Cloud Box, a wake answers the box's current address. Today both are written by different code and a failed wake also writes `refused`. In the reducer a failed wake is its own state, WakeFailed, on the cloud page.
 
 ## What the models check
 
@@ -140,7 +140,7 @@ Refused credentials are final for the entry. No late event moves it, and Wake an
 | Rule | What it means |
 | --- | --- |
 | `ShowsNewest` | The row says Connected only for the current mount's connection, never for an older one that opened again by itself. |
-| `RefusalHolds` | No event moves refused credentials, and only Wake or Reconnect moves a wrong gateway. |
+| `RefusalHolds` | No event moves refused credentials (a wake or sleep under way only finishes, into Refused), and only Wake or Reconnect moves a wrong gateway. |
 
 It allows two new mounts. The cloud half is abstract here: it can start a wake or sleep from Lost, and end in a new mount, back in Lost, or parked. Its own rules are checked by [CloudBoxFind.tla](../../../tla/services/desktop/workspace/CloudBoxFind.tla) on the [cloud page](gateway-entry-cloud-box.md). The two models meet like this:
 
@@ -156,8 +156,8 @@ It allows two new mounts. The cloud half is abstract here: it can start a wake o
 
 A Wake from WrongGateway is a wake like any other on the cloud page: it makes every lookup still out stale.
 
-Five negative controls in `scripts/state-docs/probes/desktop.mjs` each remove one guard of this model: the version check on a mount's events, the new version on a new mount, two refusal guards, and the rule that a failed stop keeps only a mount whose own last word was that it is connected. Each breaks its rule. Remove is left out of both models: it disposes the reducer, and nothing reaches it after.
+Six negative controls in `scripts/state-docs/probes/desktop.mjs` each remove one guard of this model: the version check on a mount's events, the new version on a new mount, two refusal guards, the rule that a failed stop keeps only a mount whose own last word was that it is connected, and the rule that a wake or sleep under way ends in Refused when the credentials were refused meanwhile. Each breaks its rule. Remove is left out of both models: it disposes the reducer, and nothing reaches it after.
 
 ## Review
 
-An independent adversarial review of the first model found five material gaps: Reconnect could let a sleep race a wake started under the old mount, a blip that reconnects by itself had no event, lookups that find no box or fail had no state, Silent and WakeFailed ignored a connection that opened, and the page said a version per connection where the code makes one per mount. All five are fixed in these two models. A second review of the split found two more, both fixed: pairing again or removing during a wake or sleep made a reducer with no hold, and a Lost entry never asked again after an unknown answer. A review of the code then found that a refused Sleep dropped a connection that never failed, and that a cloud call with no answer held the entry forever; both are fixed and modelled. The findings and how each was resolved are on the cloud page.
+An independent adversarial review of the first model found five material gaps: Reconnect could let a sleep race a wake started under the old mount, a blip that reconnects by itself had no event, lookups that find no box or fail had no state, Silent and WakeFailed ignored a connection that opened, and the page said a version per connection where the code makes one per mount. All five are fixed in these two models. A second review of the split found two more, both fixed: pairing again or removing during a wake or sleep made a reducer with no hold, and a Lost entry never asked again after an unknown answer. A review of the code then found that a refused Sleep dropped a connection that never failed, and that a cloud call with no answer held the entry forever; both are fixed and modelled. Codex then found that credentials refused during a wake or sleep were retried once it answered; that is fixed and modelled too. The findings and how each was resolved are on the cloud page.

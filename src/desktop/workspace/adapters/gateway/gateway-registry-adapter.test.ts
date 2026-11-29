@@ -742,6 +742,30 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       registry.dispose()
     })
 
+    it("keeps credentials refused during a sleep refused, whatever the cloud answers (#1531)", async () => {
+      const { registry, cloudBoxes, clients, dialed, row } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      let fail!: () => void
+      cloudBoxes.sleep.mockImplementationOnce(
+        () =>
+          new Promise<void>((_, reject) => {
+            fail = () => reject(new Error("This Cloud Box is still at work"))
+          }),
+      )
+      const sleeping = registry.sleepCloudBox!("gw-moved")
+      await vi.waitFor(() => expect(cloudBoxes.sleep).toHaveBeenCalledTimes(1))
+      clients[0]!.emitState({
+        status: "closed",
+        error: new NessaConnectionClosedError(4003, ""),
+      })
+      fail()
+      await expect(sleeping).rejects.toThrow("still at work")
+      expect(row()?.status).toBe("auth-refused")
+      expect(dialed).toHaveLength(1)
+      expect(clients[0]!.closed).toHaveBeenCalled()
+      registry.dispose()
+    })
+
     it("keeps a live connection when the cloud refuses Sleep (#1531)", async () => {
       const { registry, cloudBoxes, dialed, row } = movingBox()
       await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })

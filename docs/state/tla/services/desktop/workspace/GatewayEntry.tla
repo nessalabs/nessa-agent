@@ -51,7 +51,10 @@ Apply(a, byNewest) ==
     [] a = "wrongGateway" /\ phase \in Trying ->
          /\ phase' = "WrongGateway" /\ refusal' = "identity" /\ linked' = FALSE
          /\ UNCHANGED <<gen, mounts, fresh>>
-    \* While a wake or sleep is carried out, the mount's word is only kept.
+    \* While a wake or sleep is carried out, refused credentials stop the
+    \* mount and wait for the cloud's answer; any other word is only kept.
+    [] a = "authRefused" /\ phase = "Busy" ->
+         refusal' = "auth" /\ linked' = FALSE /\ UNCHANGED <<phase, gen, mounts, fresh>>
     [] phase = "Busy" ->
          /\ linked' = (a = "connected")
          /\ fresh' = IF a = "connected" THEN byNewest ELSE fresh
@@ -73,11 +76,17 @@ CloudStarts ==
 \* The wake or sleep answers: woken, or a failed sleep whose mount
 \* dropped, opens a new mount; a failed sleep whose mount stayed connected
 \* keeps it; a failed wake keeps trying the current one; a sleep parks.
+\* Credentials refused meanwhile end every answer in Refused.
+CloudAnswers ==
+  \/ Remount /\ linked' = FALSE /\ fresh' = FALSE /\ UNCHANGED refusal
+  \/ linked /\ phase' = "Connected" /\ UNCHANGED <<gen, mounts, linked, fresh, refusal>>
+  \/ phase' \in {"Lost", "Parked"} /\ UNCHANGED <<gen, mounts, linked, fresh, refusal>>
+
 CloudEnds ==
   /\ phase = "Busy"
-  /\ \/ Remount /\ linked' = FALSE /\ fresh' = FALSE /\ UNCHANGED refusal
-     \/ linked /\ phase' = "Connected" /\ UNCHANGED <<gen, mounts, linked, fresh, refusal>>
-     \/ phase' \in {"Lost", "Parked"} /\ UNCHANGED <<gen, mounts, linked, fresh, refusal>>
+  /\ IF refusal = "auth"
+     THEN phase' = "Refused" /\ UNCHANGED <<gen, mounts, linked, fresh, refusal>>
+     ELSE CloudAnswers
 
 \* The person. Wake and Reconnect clear a wrong gateway; refused
 \* credentials only end with pairing again, which is a new entry.
@@ -107,7 +116,7 @@ TypeOK == /\ phase \in Phases /\ gen \in 0..MaxGen /\ mounts \in Seq(0..MaxGen)
 \* No event moves a refused entry: refused credentials stay refused until
 \* the gateway is paired again, and a wrong gateway until the person
 \* presses Wake or Reconnect.
-RefusalHolds == /\ refusal = "auth" => phase = "Refused"
+RefusalHolds == /\ refusal = "auth" => phase \in {"Refused", "Busy"}
                 /\ refusal = "identity" => phase = "WrongGateway"
 
 \* The row says Connected only for the current mount's connection, never
