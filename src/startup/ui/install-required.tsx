@@ -1,11 +1,77 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useReducer, useRef } from "react"
 import { startupRefusalSentence } from "../../host/startup-refusals"
 import type { AppInstallOutcome, InstallSnapshot } from "../application/ports"
 import "../../host/startup-screen.css"
 
 type Observation = "checking" | "connected" | "disconnected" | "unavailable"
 type InstallStatus =
-  Exclude<Observation, "connected"> | "idle" | "copying" | "closing" | AppInstallOutcome
+  | Exclude<Observation, "connected">
+  | "idle"
+  | "unconfirmed"
+  | "copying"
+  | "closing"
+  | AppInstallOutcome
+
+type InstallPrompt = {
+  snapshot: InstallSnapshot | null
+  observation: Observation
+  session: number
+  requestedAt: number | null
+}
+
+type InstallEvent =
+  | { type: "check" }
+  | {
+      type: "observation"
+      session: number
+      observation: Observation
+      snapshot?: InstallSnapshot
+    }
+  | { type: "request"; revision: number }
+  | { type: "reply"; revision: number; snapshot: InstallSnapshot | null }
+
+function updatePrompt(current: InstallPrompt, event: InstallEvent): InstallPrompt {
+  switch (event.type) {
+    case "check":
+      return { ...current, observation: "checking", session: current.session + 1 }
+    case "request":
+      return { ...current, requestedAt: event.revision }
+    case "observation":
+      if (event.session !== current.session) return current
+      return {
+        ...current,
+        observation: event.observation,
+        snapshot:
+          event.snapshot && event.snapshot.revision > (current.snapshot?.revision ?? -1)
+            ? event.snapshot
+            : current.snapshot,
+      }
+    case "reply":
+      if (event.snapshot) {
+        return event.snapshot.revision > (current.snapshot?.revision ?? -1)
+          ? { ...current, snapshot: event.snapshot }
+          : current
+      }
+      return current.snapshot?.revision === event.revision
+        ? { ...current, observation: "unavailable" }
+        : current
+  }
+}
+
+function promptStatus({
+  snapshot,
+  requestedAt,
+  observation,
+}: InstallPrompt): InstallStatus {
+  if (snapshot?.state === "closing" || snapshot?.state === "copying")
+    return snapshot.state
+  if (snapshot?.state === "settled" && snapshot.outcome !== "failed")
+    return snapshot.outcome
+  if (observation === "unavailable") return observation
+  if (snapshot && requestedAt === snapshot.revision) return "unconfirmed"
+  if (observation !== "connected") return observation
+  return snapshot?.state === "settled" ? "failed" : "idle"
+}
 
 export function InstallRequired({
   move,
@@ -16,11 +82,14 @@ export function InstallRequired({
   observe: (after: number | null) => Promise<InstallSnapshot | null>
   onQuit: () => void
 }) {
-  const [snapshot, setSnapshot] = useState<InstallSnapshot | null>(null)
-  const [observation, setObservation] = useState<Observation>("checking")
-  const [observationSession, setObservationSession] = useState(0)
-  const [requestedAt, setRequestedAt] = useState<number | null>(null)
-  const inFlight = useRef<number | null>(null)
+  const [prompt, dispatch] = useReducer(updatePrompt, {
+    snapshot: null,
+    observation: "checking",
+    session: 0,
+    requestedAt: null,
+  })
+  const { observation, session, snapshot } = prompt
+  const lastDispatched = useRef<number | null>(null)
 
   useEffect(() => {
     let active = true
@@ -30,14 +99,17 @@ export function InstallRequired({
         const next = await observe(after)
         if (!active) return
         if (!next) {
-          setObservation("unavailable")
+          dispatch({ type: "observation", session, observation: "unavailable" })
           return
         }
+        if (after !== null && next.revision < after) continue
         after = next.revision
-        setSnapshot((current) =>
-          !current || next.revision > current.revision ? next : current,
-        )
-        setObservation("connected")
+        dispatch({
+          type: "observation",
+          session,
+          observation: "connected",
+          snapshot: next,
+        })
         if (
           next.state === "closing" ||
           (next.state === "settled" && next.outcome !== "failed")
@@ -46,54 +118,39 @@ export function InstallRequired({
       }
     }
     void follow().catch(() => {
-      if (active) setObservation("disconnected")
+      if (active) dispatch({ type: "observation", session, observation: "disconnected" })
     })
     return () => {
       active = false
     }
-  }, [observe, observationSession])
+  }, [observe, session])
 
   function checkStatus() {
-    setObservation("checking")
-    setObservationSession((current) => current + 1)
+    dispatch({ type: "check" })
   }
 
+  const status = promptStatus(prompt)
+  const mayMove = status === "idle" || status === "failed"
   async function copy() {
-    if (!snapshot || observation !== "connected") return
+    if (!snapshot || !mayMove) return
     const revision = snapshot.revision
-    if (inFlight.current === revision) return
-    inFlight.current = revision
-    setRequestedAt(revision)
+    if (lastDispatched.current === revision) return
+    lastDispatched.current = revision
+    dispatch({ type: "request", revision })
     try {
-      const next = await move(revision)
-      if (next)
-        setSnapshot((current) =>
-          !current || next.revision > current.revision ? next : current,
-        )
-      else setObservation("unavailable")
+      dispatch({ type: "reply", revision, snapshot: await move(revision) })
     } catch {
-      checkStatus()
-    } finally {
-      if (inFlight.current === revision) {
-        inFlight.current = null
-        setRequestedAt(null)
-      }
+      return
     }
   }
 
-  const status: InstallStatus =
-    observation !== "connected" || !snapshot
-      ? observation === "connected"
-        ? "checking"
-        : observation
-      : requestedAt !== null && requestedAt >= snapshot.revision
-        ? "copying"
-        : snapshot.state === "settled"
-          ? snapshot.outcome
-          : snapshot.state
   const pending = status === "copying" || status === "checking" || status === "closing"
+  const canCheck =
+    status === "unconfirmed" ||
+    status === "disconnected" ||
+    (status === "copying" && observation !== "connected")
   const offerCopy =
-    status !== "closing" && (pending || status === "idle" || status === "failed")
+    mayMove || status === "checking" || (status === "copying" && !canCheck)
   const text = message(status)
   return (
     <main
@@ -111,23 +168,18 @@ export function InstallRequired({
         <button type="button" disabled={pending} onClick={onQuit}>
           {status === "installed" ? "Done" : "Cancel"}
         </button>
-        {offerCopy && (
+        {(offerCopy || canCheck) && (
           <button
             type="button"
             data-nessa-startup-install-action=""
-            disabled={pending}
-            onClick={() => void copy()}
+            disabled={pending && !canCheck}
+            onClick={canCheck ? checkStatus : () => void copy()}
           >
-            {status === "copying" ? "Moving Nessa…" : "Move to Applications"}
-          </button>
-        )}
-        {status === "disconnected" && (
-          <button
-            type="button"
-            data-nessa-startup-install-action=""
-            onClick={checkStatus}
-          >
-            Check status
+            {canCheck
+              ? "Check status"
+              : status === "copying"
+                ? "Moving Nessa…"
+                : "Move to Applications"}
           </button>
         )}
       </div>
@@ -143,6 +195,8 @@ function message(status: InstallStatus): string {
       return startupRefusalSentence("install-required")
     case "copying":
       return "Moving Nessa to Applications…"
+    case "unconfirmed":
+      return "Nessa hasn’t confirmed the move. Check its status or cancel."
     case "installed":
       return "Nessa is in Applications. Open it from there."
     case "existing":

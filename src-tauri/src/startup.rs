@@ -5,11 +5,20 @@
 //! macOS callback that cannot unwind, and the process aborts with no message.
 
 use crate::host;
+#[cfg(target_os = "macos")]
+use crate::platform::{InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION};
+#[cfg(target_os = "macos")]
+use install::{FileInstallReceipt, InstallOffer, ReceiptCheckpoint, ReceiptFailure};
 use std::{fmt, io};
+#[cfg(target_os = "macos")]
+use std::{path::Path, sync::Arc};
 use tauri::{AppHandle, Manager, State};
 
 #[cfg(any(target_os = "macos", test))]
 mod install;
+
+#[cfg(target_os = "macos")]
+type NativeInstallOffer = Arc<InstallOffer<InstallCopyReport>>;
 
 /// What setup could not do. Only the install refusal is a separate state on
 /// the wire; other details remain diagnostic.
@@ -110,7 +119,7 @@ pub enum AppInstallOutcome {
 fn install_offer(
     window: &tauri::WebviewWindow,
     startup: &HostStartup,
-) -> Result<Option<std::sync::Arc<install::InstallOffer>>, &'static str> {
+) -> Result<Option<NativeInstallOffer>, &'static str> {
     if window.label() != crate::panel::MAIN_WINDOW
         || !matches!(
             startup,
@@ -121,8 +130,8 @@ fn install_offer(
     }
     Ok(window
         .app_handle()
-        .try_state::<std::sync::Arc<install::InstallOffer>>()
-        .map(|offer| std::sync::Arc::clone(offer.inner())))
+        .try_state::<NativeInstallOffer>()
+        .map(|offer| Arc::clone(offer.inner())))
 }
 
 #[cfg(target_os = "macos")]
@@ -152,18 +161,28 @@ pub(super) async fn observe_nessa_install(
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn offer_install(app: &AppHandle, stage: &str, executable: Option<&std::path::Path>) {
-    if let (Some(executable), Some(root)) = (executable, crate::local_data::config_root(app, stage))
-    {
-        if let Some(offer) = install::InstallOffer::capture(root, executable) {
-            app.manage(std::sync::Arc::new(offer));
-        }
-    }
+pub(crate) fn offer_install(app: &AppHandle, stage: &str, executable: Option<&Path>) {
+    let Some(root) = crate::local_data::config_root(app, stage) else {
+        return;
+    };
+    let Some(source) = executable.and_then(|path| InstallSource::capture(path).ok()) else {
+        return;
+    };
+    let identity = serde_json::to_value(source.identity())
+        .map_err(|error| ReceiptFailure::at(ReceiptCheckpoint::EncodeSource, &error.into()));
+    app.manage(Arc::new(InstallOffer::new(
+        move || {
+            let identity = identity.clone()?;
+            let receipt = FileInstallReceipt::new(&root, identity, APP_INSTALL_DESTINATION)?;
+            Ok(Box::new(receipt))
+        },
+        move || source.copy_to_applications(),
+    )));
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) fn allow_exit(app: &AppHandle) -> bool {
-    app.try_state::<std::sync::Arc<install::InstallOffer>>()
+    app.try_state::<NativeInstallOffer>()
         .is_none_or(|offer| offer.try_close())
 }
 

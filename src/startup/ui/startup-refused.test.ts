@@ -21,6 +21,14 @@ function observeIdle(after: number | null): Promise<InstallSnapshot> {
   return after === null ? Promise.resolve(idle) : new Promise(() => {})
 }
 
+function deferredSnapshot() {
+  let resolve!: (snapshot: InstallSnapshot) => void
+  const promise = new Promise<InstallSnapshot>((deliver) => {
+    resolve = deliver
+  })
+  return { promise, resolve }
+}
+
 it("shows the calm screen, logs the reason, and restarts or quits from the icons", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.spyOn(console, "error").mockImplementation(() => {})
@@ -125,12 +133,51 @@ it("keeps one copy in flight and does not imply a launch after installation", as
   })
   expect(move).toHaveBeenCalledOnce()
   expect(move).toHaveBeenCalledWith(0)
-  expect(button?.disabled).toBe(true)
-  expect(container.querySelector("button")?.disabled).toBe(true)
+  expect(
+    [...container.querySelectorAll("button")].map((control) => control.textContent),
+  ).toEqual(["Cancel", "Check status"])
+  expect(container.querySelector("button")?.disabled).toBe(false)
   await React.act(async () => settle(snapshot("installed")))
   expect(container.textContent).toContain("Nessa is in Applications")
   expect(container.querySelector("[data-nessa-startup-install-action]")).toBeNull()
   expect(quit).not.toHaveBeenCalled()
+  await React.act(async () => root.unmount())
+})
+
+it("ignores a retired observer and an older Move acknowledgement", async () => {
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const moveReply = deferredSnapshot()
+  const oldRead = deferredSnapshot()
+  const freshRead = deferredSnapshot()
+  const move = vi.fn(() => moveReply.promise)
+  const observeInstall = vi
+    .fn()
+    .mockResolvedValueOnce(idle)
+    .mockReturnValueOnce(oldRead.promise)
+    .mockReturnValueOnce(freshRead.promise)
+  await React.act(async () =>
+    root.render(
+      React.createElement(StartupRefused, {
+        startup: { state: "install-required" },
+        onTryAgain: vi.fn(),
+        onQuit: vi.fn(),
+        onMoveToApplications: move,
+        observeInstall,
+      }),
+    ),
+  )
+  await React.act(async () => container.querySelectorAll("button")[1]?.click())
+  const check = container.querySelectorAll("button")[1]
+  expect(check?.textContent).toBe("Check status")
+  await React.act(async () => check?.click())
+  await React.act(async () => oldRead.resolve(snapshot("existing")))
+  expect(container.querySelectorAll("button")[1]?.textContent).toBe("Check status")
+  expect(observeInstall).toHaveBeenCalledTimes(3)
+  await React.act(async () => freshRead.resolve(snapshot("installed")))
+  await React.act(async () => moveReply.resolve(copying))
+  expect(container.querySelector("button")?.textContent).toBe("Done")
+  expect(move).toHaveBeenCalledExactlyOnceWith(0)
   await React.act(async () => root.unmount())
 })
 

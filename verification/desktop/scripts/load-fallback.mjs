@@ -16,6 +16,8 @@
  * window, centred in it once its size is known, and that nothing paints
  * over it. The avatar mark is absent on both screens.
  */
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
 import { launch } from "./lib/browser.mjs"
 import { attempt } from "./lib/cli.mjs"
 import { main } from "./lib/run.mjs"
@@ -99,6 +101,7 @@ function fakeHost({ host, installRequired }) {
       if (installRequired && command === "host_startup")
         return Promise.resolve({ state: "install-required" })
       if (installRequired && command === "observe_nessa_install") {
+        window.installReads = (window.installReads ?? 0) + 1
         const state = installSnapshot()
         if (args.after !== state.revision) return Promise.resolve(state)
         window.observingRevision = args.after
@@ -110,7 +113,9 @@ function fakeHost({ host, installRequired }) {
       if (installRequired && command === "copy_nessa_to_applications") {
         window.copies = (window.copies ?? 0) + 1
         window.requestedInstallRevision = args.expectedRevision
-        return new Promise(() => {})
+        return new Promise((resolve) => {
+          window.replyToMove = resolve
+        })
       }
       if (installRequired && command === "quit_nessa") {
         window.quits = (window.quits ?? 0) + 1
@@ -396,13 +401,8 @@ await main(
                   timeout: 5000,
                 },
               )
-              if (
-                !(await page
-                  .getByRole("button", { name: "Moving Nessa…" })
-                  .isDisabled()) ||
-                !(await cancel.isDisabled())
-              )
-                failures.push("the install action was not disabled during copy")
+              if (await move.isVisible())
+                failures.push("the unanswered request still offers another Move")
               await page.reload()
               await page.waitForFunction(() => window.observingRevision === 0, null, {
                 timeout: 8000,
@@ -421,6 +421,10 @@ await main(
               await page.evaluate(() => window.loseCopyObservation())
               const checkStatus = page.getByRole("button", { name: "Check status" })
               await checkStatus.waitFor({ timeout: 5000 })
+              if (!(await cancel.isDisabled()))
+                failures.push(
+                  "losing observation enabled Cancel during a known native copy",
+                )
               await page.evaluate(() => window.progressCopy("installed"))
               await checkStatus.click()
               if (await page.evaluate(() => !!window.copies))
@@ -440,6 +444,119 @@ await main(
             }
           },
         )
+        for (const resultFirst of [false, true]) {
+          await attempt(
+            rep,
+            {
+              name: resultFirst
+                ? "install result survives observer loss"
+                : "unanswered Move has read-only recovery",
+              engine,
+              width: 1280,
+            },
+            async () => {
+              const context = await browser.newContext({
+                viewport: { width: 1280, height: 700 },
+              })
+              try {
+                await context.addInitScript(fakeHost, {
+                  host: { width: 320, height: 320 },
+                  installRequired: true,
+                })
+                const page = await context.newPage()
+                await page.goto(`${origin}/index.html`)
+                const move = page.getByRole("button", { name: "Move to Applications" })
+                const checkStatus = page.getByRole("button", { name: "Check status" })
+                const cancel = page.getByRole("button", { name: "Cancel" })
+                const done = page.getByRole("button", { name: "Done" })
+                await move.click({ timeout: 8000 })
+                await page.waitForFunction(
+                  () => window.observingRevision === 0 && window.copies === 1,
+                  null,
+                  { timeout: 5000 },
+                )
+                const failures = []
+                if (resultFirst) {
+                  await page.evaluate(() =>
+                    window.replyToMove({
+                      state: "settled",
+                      revision: 2,
+                      outcome: "installed",
+                    }),
+                  )
+                  await done.waitFor({ timeout: 5000 })
+                  await page.evaluate(async () => {
+                    window.loseCopyObservation()
+                    await new Promise((resolve) =>
+                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    )
+                  })
+                  if (!(await done.isVisible()) || (await checkStatus.isVisible()))
+                    failures.push("an older observer failure replaced native Installed")
+                  if (
+                    !(await page
+                      .getByRole("heading", {
+                        name: "Nessa is in Applications. Open it from there.",
+                      })
+                      .isVisible())
+                  )
+                    failures.push(
+                      "the installed instruction was hidden after losing observation",
+                    )
+                } else {
+                  await page.evaluate(() => window.loseCopyObservation())
+                  const before = await page.evaluate(() => window.installReads)
+                  await checkStatus.click({ timeout: 5000 })
+                  await page.waitForFunction(
+                    (count) => window.installReads >= count + 2,
+                    before,
+                    { timeout: 5000 },
+                  )
+                  for (let heartbeat = 0; heartbeat < 2; heartbeat++) {
+                    const count = await page.evaluate(() => {
+                      window.progressCopy("idle")
+                      return window.installReads
+                    })
+                    await page.waitForFunction(
+                      (reads) => window.installReads > reads,
+                      count,
+                      { timeout: 5000 },
+                    )
+                  }
+                  if (
+                    !(await checkStatus.isVisible()) ||
+                    !(await cancel.isEnabled()) ||
+                    (await move.isVisible())
+                  ) {
+                    failures.push(
+                      "same-revision Idle hid Check status or Cancel, or offered another Move",
+                    )
+                  } else {
+                    await cancel.click()
+                    await page.waitForFunction(() => window.quits === 1, null, {
+                      timeout: 5000,
+                    })
+                  }
+                }
+                if ((await page.evaluate(() => window.copies)) !== 1)
+                  failures.push("the renderer sent more than one Move")
+                if (options.shots && engine === "chromium" && !failures.length) {
+                  mkdirSync(options.shots, { recursive: true })
+                  await page.screenshot({
+                    path: join(
+                      options.shots,
+                      resultFirst ? "install-done.png" : "install-check-status.png",
+                    ),
+                    clip: { x: 960, y: 380, width: 320, height: 320 },
+                  })
+                }
+                return { failures }
+              } finally {
+                await context.close()
+              }
+            },
+          )
+        }
       } finally {
         await browser.close()
       }

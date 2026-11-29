@@ -1,10 +1,14 @@
 use super::AppInstallOutcome;
+#[cfg(target_os = "macos")]
+use crate::platform::{InstallCopyError, InstallCopyReport};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+#[cfg(unix)]
+use std::{fmt::Debug, sync::Arc};
 use tokio::sync::watch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "state", content = "outcome", rename_all = "kebab-case")]
-enum InstallEffect<T = AppInstallOutcome> {
+pub(super) enum InstallEffect<T = AppInstallOutcome> {
     Intent,
     Settled(T),
 }
@@ -144,15 +148,15 @@ mod receipt {
         time::SystemTime,
     };
 
-    pub(super) struct FileInstallReceipt<'a> {
+    pub(in crate::startup) struct FileInstallReceipt {
         directory: PrivateDirectory,
         attempt: String,
-        source: &'a serde_json::Value,
+        source: serde_json::Value,
         destination: &'static str,
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) enum ReceiptCheckpoint {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(in crate::startup) enum ReceiptCheckpoint {
         #[cfg(target_os = "macos")]
         EncodeSource,
         GenerateAttempt,
@@ -164,8 +168,8 @@ mod receipt {
         Publish,
     }
 
-    #[derive(Debug)]
-    pub(super) struct ReceiptFailure {
+    #[derive(Clone, Debug)]
+    pub(in crate::startup) struct ReceiptFailure {
         pub(super) checkpoint: ReceiptCheckpoint,
         pub(super) publication: Option<PrivatePublicationStage>,
         pub(super) source: (io::ErrorKind, Option<i32>),
@@ -178,7 +182,7 @@ mod receipt {
     }
 
     impl ReceiptFailure {
-        pub(super) fn at(checkpoint: ReceiptCheckpoint, error: &io::Error) -> Self {
+        pub(in crate::startup) fn at(checkpoint: ReceiptCheckpoint, error: &io::Error) -> Self {
             Self {
                 checkpoint,
                 publication: None,
@@ -220,10 +224,10 @@ mod receipt {
         effect: InstallEffect<T>,
     }
 
-    impl<'a> FileInstallReceipt<'a> {
-        pub(super) fn new(
+    impl FileInstallReceipt {
+        pub(in crate::startup) fn new(
             root: &Path,
-            source: &'a serde_json::Value,
+            source: serde_json::Value,
             destination: &'static str,
         ) -> Result<Self, ReceiptFailure> {
             let mut random = [0u8; 16];
@@ -256,7 +260,7 @@ mod receipt {
             let payload = serde_json::to_vec(&InstallRecord {
                 attempt: &self.attempt,
                 initiator: "main-webview-install-command",
-                source: self.source,
+                source: &self.source,
                 destination: self.destination,
                 recorded_at: nessa_timer::clock::wall_now(),
                 effect,
@@ -292,7 +296,7 @@ mod receipt {
             let root = fixture.path().canonicalize().unwrap().join("private");
             let source = serde_json::json!({"from": "mounted app"});
             let receipt =
-                FileInstallReceipt::new(&root, &source, "/Applications/Nessa.app").unwrap();
+                FileInstallReceipt::new(&root, source, "/Applications/Nessa.app").unwrap();
             assert!(!receipt.attempt().is_empty());
             assert!(receipt.record(InstallEffect::<()>::Intent).is_ok());
             let original = root
@@ -310,28 +314,86 @@ mod receipt {
     }
 }
 
+#[cfg(all(test, unix, not(target_os = "macos")))]
+use receipt::ReceiptFailure;
 #[cfg(target_os = "macos")]
-pub(super) struct InstallOffer {
-    root: std::path::PathBuf,
-    source: crate::platform::InstallSource,
-    gate: InstallGate,
+pub(super) use receipt::{FileInstallReceipt, ReceiptCheckpoint, ReceiptFailure};
+
+#[cfg(unix)]
+pub(super) trait InstallReport {
+    fn uncertain() -> Self;
+    fn outcome(&self) -> AppInstallOutcome;
+    fn into_diagnostic(self) -> impl Debug;
+}
+
+#[cfg(unix)]
+pub(super) trait InstallReceipt<T> {
+    fn record(&self, effect: InstallEffect<&T>) -> Result<(), ReceiptFailure>;
+    fn attempt(&self) -> &str;
+}
+
+#[cfg(unix)]
+impl<T: serde::Serialize> InstallReceipt<T> for receipt::FileInstallReceipt {
+    fn record(&self, effect: InstallEffect<&T>) -> Result<(), ReceiptFailure> {
+        self.record(effect)
+    }
+
+    fn attempt(&self) -> &str {
+        self.attempt()
+    }
 }
 
 #[cfg(target_os = "macos")]
-impl InstallOffer {
-    pub(super) fn capture(root: std::path::PathBuf, executable: &std::path::Path) -> Option<Self> {
-        Some(Self {
-            root,
-            source: crate::platform::InstallSource::capture(executable).ok()?,
+impl InstallReport for InstallCopyReport {
+    fn uncertain() -> Self {
+        Self::uncertain()
+    }
+
+    fn outcome(&self) -> AppInstallOutcome {
+        match self.result() {
+            Ok(()) => AppInstallOutcome::Installed,
+            Err(InstallCopyError::Existing) => AppInstallOutcome::Existing,
+            Err(InstallCopyError::Failed) => AppInstallOutcome::Failed,
+            Err(InstallCopyError::Uncertain) => AppInstallOutcome::Uncertain,
+        }
+    }
+
+    fn into_diagnostic(self) -> impl Debug {
+        self.into_diagnostic()
+    }
+}
+
+#[cfg(unix)]
+type OpenReceipt<T> = dyn Fn() -> Result<Box<dyn InstallReceipt<T>>, ReceiptFailure> + Send + Sync;
+
+#[cfg(unix)]
+pub(super) struct InstallOffer<T> {
+    open_receipt: Box<OpenReceipt<T>>,
+    copy: Box<dyn Fn() -> T + Send + Sync>,
+    gate: InstallGate,
+}
+
+#[cfg(unix)]
+impl<T: InstallReport + 'static> InstallOffer<T> {
+    pub(super) fn new(
+        open_receipt: impl Fn() -> Result<Box<dyn InstallReceipt<T>>, ReceiptFailure>
+            + Send
+            + Sync
+            + 'static,
+        copy: impl Fn() -> T + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            open_receipt: Box::new(open_receipt),
+            copy: Box::new(copy),
             gate: InstallGate::default(),
-        })
+        }
     }
 
     pub(super) fn try_close(&self) -> bool {
         self.gate.try_close()
     }
 
-    pub(super) fn start(self: &std::sync::Arc<Self>, expected_revision: u32) -> InstallSnapshot {
+    pub(super) fn start(self: &Arc<Self>, expected_revision: u32) -> InstallSnapshot {
         self.gate.start(expected_revision, |attempt| {
             let offer = self.clone();
             drop(tauri::async_runtime::spawn_blocking(move || {
@@ -341,17 +403,7 @@ impl InstallOffer {
     }
 
     fn copy(&self) -> AppInstallOutcome {
-        use crate::platform::{InstallCopyError, InstallCopyReport, APP_INSTALL_DESTINATION};
-        use receipt::{FileInstallReceipt, ReceiptCheckpoint, ReceiptFailure};
-        let source = match serde_json::to_value(self.source.identity()) {
-            Ok(source) => source,
-            Err(error) => {
-                let error = ReceiptFailure::at(ReceiptCheckpoint::EncodeSource, &error.into());
-                tracing::warn!(target: "nessa.install", checkpoint = ?error.checkpoint, source = ?error.source, "private install receipts are unavailable");
-                return AppInstallOutcome::Failed;
-            }
-        };
-        let receipt = match FileInstallReceipt::new(&self.root, &source, APP_INSTALL_DESTINATION) {
+        let receipt = match (self.open_receipt)() {
             Ok(receipt) => receipt,
             Err(error) => {
                 tracing::warn!(target: "nessa.install", checkpoint = ?error.checkpoint, source = ?error.source, "private install receipts are unavailable");
@@ -360,14 +412,9 @@ impl InstallOffer {
         };
         copy_with_receipt(
             |effect| receipt.record(effect),
-            || self.source.copy_to_applications(),
-            InstallCopyReport::uncertain,
-            |report| match report.result() {
-                Ok(()) => AppInstallOutcome::Installed,
-                Err(InstallCopyError::Existing) => AppInstallOutcome::Existing,
-                Err(InstallCopyError::Failed) => AppInstallOutcome::Failed,
-                Err(InstallCopyError::Uncertain) => AppInstallOutcome::Uncertain,
-            },
+            || (self.copy)(),
+            T::uncertain,
+            T::outcome,
             |error, report| {
                 tracing::warn!(
                     target: "nessa.install",
@@ -378,7 +425,7 @@ impl InstallOffer {
                     source = ?error.source,
                     renamed = error.renamed,
                     cleanup = ?error.cleanup,
-                    report = ?report.map(InstallCopyReport::into_diagnostic),
+                    report = ?report.map(T::into_diagnostic),
                     "install receipt was not acknowledged"
                 );
             },
@@ -394,6 +441,195 @@ impl InstallOffer {
 mod tests {
     use super::*;
     use std::{cell::RefCell, io};
+
+    #[cfg(unix)]
+    impl InstallReport for AppInstallOutcome {
+        fn uncertain() -> Self {
+            Self::Uncertain
+        }
+
+        fn outcome(&self) -> AppInstallOutcome {
+            *self
+        }
+
+        fn into_diagnostic(self) -> impl Debug {
+            self
+        }
+    }
+
+    #[cfg(unix)]
+    mod admitted {
+        use super::receipt::ReceiptCheckpoint;
+        use super::*;
+        use std::{
+            sync::{mpsc, Mutex},
+            time::Duration,
+        };
+        use tauri::async_runtime::block_on;
+
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Failure {
+            Open,
+            Intent,
+            Outcome,
+            None,
+        }
+
+        struct Receipt {
+            failure: Failure,
+            events: Arc<Mutex<Vec<&'static str>>>,
+        }
+
+        impl InstallReceipt<AppInstallOutcome> for Receipt {
+            fn record(
+                &self,
+                effect: InstallEffect<&AppInstallOutcome>,
+            ) -> Result<(), ReceiptFailure> {
+                let (label, failure) = match effect {
+                    InstallEffect::Intent => ("intent", Failure::Intent),
+                    InstallEffect::Settled(AppInstallOutcome::Installed) => {
+                        ("outcome", Failure::Outcome)
+                    }
+                    InstallEffect::Settled(outcome) => panic!("unexpected report: {outcome:?}"),
+                };
+                self.events.lock().unwrap().push(label);
+                if self.failure == failure {
+                    return Err(refused(ReceiptCheckpoint::Publish));
+                }
+                Ok(())
+            }
+
+            fn attempt(&self) -> &str {
+                "test-install-attempt"
+            }
+        }
+
+        fn refused(checkpoint: ReceiptCheckpoint) -> ReceiptFailure {
+            ReceiptFailure::at(
+                checkpoint,
+                &io::Error::from(io::ErrorKind::PermissionDenied),
+            )
+        }
+
+        #[test]
+        fn admitted_worker_publishes_receipt_failures_through_observation() {
+            for (failure, outcome, expected) in [
+                (Failure::Open, AppInstallOutcome::Failed, &["open"][..]),
+                (
+                    Failure::Intent,
+                    AppInstallOutcome::Failed,
+                    &["open", "intent"],
+                ),
+                (
+                    Failure::Outcome,
+                    AppInstallOutcome::Uncertain,
+                    &["open", "intent", "copy", "outcome"],
+                ),
+                (
+                    Failure::None,
+                    AppInstallOutcome::Installed,
+                    &["open", "intent", "copy", "outcome"],
+                ),
+            ] {
+                let events = Arc::new(Mutex::new(Vec::new()));
+                let receipts = Arc::clone(&events);
+                let copies = Arc::clone(&events);
+                let offer = Arc::new(InstallOffer::new(
+                    move || {
+                        receipts.lock().unwrap().push("open");
+                        if failure == Failure::Open {
+                            return Err(refused(ReceiptCheckpoint::OpenDirectory));
+                        }
+                        Ok(Box::new(Receipt {
+                            failure,
+                            events: Arc::clone(&receipts),
+                        }))
+                    },
+                    move || {
+                        copies.lock().unwrap().push("copy");
+                        AppInstallOutcome::Installed
+                    },
+                ));
+
+                let idle = block_on(offer.observe(None));
+                assert_eq!(idle.state, InstallState::Idle);
+                offer.start(idle.revision);
+                let settled = block_on(offer.observe(Some(idle.revision + 1)));
+                assert_eq!(settled.revision, idle.revision + 2);
+                assert_eq!(settled.state, InstallState::Settled { outcome });
+                assert_eq!(offer.start(idle.revision), settled);
+                if outcome != AppInstallOutcome::Failed {
+                    assert_eq!(offer.start(settled.revision), settled);
+                }
+                assert_eq!(*events.lock().unwrap(), expected);
+                if outcome == AppInstallOutcome::Failed {
+                    offer.start(settled.revision);
+                    let retried = block_on(offer.observe(Some(settled.revision + 1)));
+                    assert_eq!(retried.revision, settled.revision + 2);
+                    assert_eq!(retried.state, InstallState::Settled { outcome });
+                    assert_eq!(*events.lock().unwrap(), expected.repeat(2));
+                }
+            }
+        }
+
+        #[test]
+        fn admitted_slow_copy_refuses_close_until_the_outcome_is_observed() {
+            let (entered, copying) = mpsc::channel();
+            let (release, waiting) = mpsc::channel();
+            let waiting = Mutex::new(waiting);
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let receipts = Arc::clone(&events);
+            let offer = Arc::new(InstallOffer::new(
+                move || {
+                    Ok(Box::new(Receipt {
+                        failure: Failure::None,
+                        events: Arc::clone(&receipts),
+                    }))
+                },
+                move || {
+                    entered.send(()).unwrap();
+                    waiting
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap();
+                    AppInstallOutcome::Installed
+                },
+            ));
+            let idle = block_on(offer.observe(None));
+            let admitted = offer.start(idle.revision);
+            copying.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(admitted.state, InstallState::Copying);
+            assert_eq!(block_on(offer.observe(Some(idle.revision))), admitted);
+            assert_eq!(block_on(offer.observe(None)), admitted);
+            assert!(!offer.try_close());
+            assert_eq!(offer.start(idle.revision), admitted);
+            assert_eq!(*events.lock().unwrap(), ["intent"]);
+            release.send(()).unwrap();
+            let settled = block_on(offer.observe(Some(admitted.revision)));
+            assert_eq!(
+                settled.state,
+                InstallState::Settled {
+                    outcome: AppInstallOutcome::Installed
+                }
+            );
+            assert_eq!(*events.lock().unwrap(), ["intent", "outcome"]);
+            assert!(offer.try_close());
+        }
+
+        #[test]
+        fn admitted_offer_does_not_open_receipts_if_close_wins() {
+            let offer = Arc::new(InstallOffer::<AppInstallOutcome>::new(
+                || panic!("receipt opened after close"),
+                || panic!("copy attempted after close"),
+            ));
+            let idle = block_on(offer.observe(None));
+            assert!(offer.try_close());
+            let late = offer.start(idle.revision);
+            assert_eq!(late.state, InstallState::Closing);
+            assert_eq!(block_on(offer.observe(None)), late);
+        }
+    }
 
     fn copy_with_receipt(
         mut record: impl FnMut(InstallEffect) -> io::Result<()>,
@@ -574,23 +810,36 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     #[test]
-    fn the_file_receipt_retains_target_initiator_and_outcome() {
+    fn the_admitted_file_receipt_retains_target_initiator_and_outcome() {
+        use tauri::async_runtime::block_on;
         let fixture = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         let root = fixture.path().canonicalize().unwrap().join("private");
         let source = serde_json::json!({"executable": "/Volumes/Nessa/Nessa.app/Contents/MacOS/nessa-app", "device": 2, "inode": 3});
-        let destination = crate::platform::APP_INSTALL_DESTINATION;
-        let receipt = receipt::FileInstallReceipt::new(&root, &source, destination).unwrap();
-        let result = super::copy_with_receipt(
-            |effect| receipt.record(effect),
+        let destination = "/Applications/Nessa.app";
+        let receipt_root = root.clone();
+        let receipt_source = source.clone();
+        let offer = Arc::new(InstallOffer::new(
+            move || {
+                let receipt = receipt::FileInstallReceipt::new(
+                    &receipt_root,
+                    receipt_source.clone(),
+                    destination,
+                )?;
+                Ok(Box::new(receipt))
+            },
             || AppInstallOutcome::Installed,
-            || AppInstallOutcome::Uncertain,
-            |outcome| *outcome,
-            |_, _| panic!("receipt should be acknowledged"),
+        ));
+        let idle = block_on(offer.observe(None));
+        offer.start(idle.revision);
+        let settled = block_on(offer.observe(Some(idle.revision + 1)));
+        assert_eq!(
+            settled.state,
+            InstallState::Settled {
+                outcome: AppInstallOutcome::Installed
+            }
         );
-        assert_eq!(result, AppInstallOutcome::Installed);
-        drop(receipt);
         let directory = root.join("app-install-receipts");
         let records: Vec<serde_json::Value> = std::fs::read_dir(directory)
             .unwrap()
