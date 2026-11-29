@@ -132,12 +132,7 @@ pub trait NoteOutbox: Send + Sync {
 
     /// `left -> owed` to the same assignment, only while it is left to it:
     /// the note was not found where it was left, so it is left again.
-    fn reopen(
-        &self,
-        entry: EntryId,
-        assignment: AssignmentId,
-        now: i64,
-    ) -> IssueFuture<'_, bool>;
+    fn reopen(&self, entry: EntryId, assignment: AssignmentId, now: i64) -> IssueFuture<'_, bool>;
 
     /// A `recall` row moved to the issue's open lead, if one is open and is
     /// not the assignment it was recalled from; otherwise deleted.

@@ -14,7 +14,7 @@ fn row(body: &str) -> OutboxRow {
         issue: IssueId::new("iss_0123456789abcdef0123456789abcdef").unwrap(),
         number: IssueNumber::new(7).unwrap(),
         assignment: AssignmentId(42),
-        thread: ThreadId::new("conversation-1").unwrap(),
+        thread: ThreadId::new("11111111-1111-4111-8111-111111111111").unwrap(),
         actor_principal: PrincipalId::new("person").unwrap(),
         actor_surface: "desktop".into(),
         body: CommentBody::new(body).unwrap(),
@@ -33,7 +33,10 @@ fn a_mark_names_the_issue_the_comment_and_the_lead_and_reads_back() {
     assert!(host.key().len() <= HostMark::MAX_KEY_BYTES);
     assert_eq!(IssueMark::parse(&host), Some(mark));
     // Another feature's mark, or a key with a part too many, is not an issue note.
-    assert_eq!(IssueMark::parse(&HostMark::new("other", host.key()).unwrap()), None);
+    assert_eq!(
+        IssueMark::parse(&HostMark::new("other", host.key()).unwrap()),
+        None
+    );
     let extra = HostMark::new("issue", format!("{}/x", host.key())).unwrap();
     assert_eq!(IssueMark::parse(&extra), None);
 }
@@ -131,11 +134,11 @@ async fn the_gate_allows_the_open_lead_withdraws_an_ended_one_and_leaves_others_
         .open
         .lock()
         .unwrap()
-        .push((2, "conversation-1".into()));
+        .push((2, "11111111-1111-4111-8111-111111111111".into()));
     let gate = IssueNoteGate {
         outbox: leads.clone(),
     };
-    let conversation = ConversationId::new("conversation-1").unwrap();
+    let conversation = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     let foreign = HostMark::new("other", "anything").unwrap();
     let marks = [mark(1), mark(2), foreign];
     let verdicts = gate.check(&conversation, &marks).await.unwrap();
@@ -143,7 +146,7 @@ async fn the_gate_allows_the_open_lead_withdraws_an_ended_one_and_leaves_others_
     assert_eq!(verdicts.withdrawn, vec![mark(1)]);
 
     // The same lead, asked from another conversation: not its note to take.
-    let other = ConversationId::new("conversation-2").unwrap();
+    let other = ConversationId::new("22222222-2222-4222-8222-222222222222").unwrap();
     let verdicts = gate.check(&other, &[mark(2)]).await.unwrap();
     assert_eq!(verdicts.withdrawn, vec![mark(2)]);
 

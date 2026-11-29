@@ -303,19 +303,19 @@ pub use service::{
     EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 pub use service::{
-    AgentBrief, AgentPlace, AwaitedTurn, HostNoteError, HostNoteGate, HostNoteVerdicts, ChannelError, ChannelFolders, ChannelListing,
+    AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
     ChannelStore, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
     ConversationLimits, ConversationService, DefaultChannel, DeletionsLeft, FailureBackoff,
-    FolderRefusal, GatewayActivity, HistoryGeneration, McpAppCall, McpAppContextUpdate,
-    McpAppMessage, McpAppRead, McpAppResource, PendingReport, PinnedStart, PlanToken,
-    PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate,
-    QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore,
-    ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft,
-    ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore,
-    SelectionChange, SelectionRequest, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
-    UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS,
-    MAX_RESOURCE_META_BYTES,
+    FolderRefusal, GatewayActivity, HistoryGeneration, HostNoteError, HostNoteGate,
+    HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource,
+    PendingReport, PinnedStart, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
+    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
+    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
+    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    ScheduledMessageStore, SelectionChange, SelectionRequest, SubmissionMode, ThreadReport,
+    ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
+    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{

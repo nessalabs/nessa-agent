@@ -217,7 +217,7 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
                 issue: id.clone(),
                 body: CommentBody::new(&largest).unwrap(),
                 intent: Intent::Update,
-                },
+            },
         )
         .await;
         assert_eq!(posted["isError"], false, "{posted}");
@@ -323,11 +323,12 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         Request::Read { issue: id.clone() },
     )
     .await;
-    let entries = structured(&read)["entries"].as_array().unwrap();
+    let read = structured(&read);
+    let entries = read["entries"].as_array().unwrap();
     assert!(entries
         .iter()
         .any(|entry| entry["event"]["change"] == "statusChanged"));
-    assert_eq!(structured(&read)["issue"]["yourRole"], "lead");
+    assert_eq!(read["issue"]["yourRole"], "lead");
 
     // Once the person closes it, the thread is no longer on it.
     let current = service

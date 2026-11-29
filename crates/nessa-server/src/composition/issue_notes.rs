@@ -459,7 +459,11 @@ impl HostNoteGate for IssueNoteGate {
                     // has no word on.
                     continue;
                 };
-                match self.outbox.lead_open(parsed.assignment, thread.clone()).await {
+                match self
+                    .outbox
+                    .lead_open(parsed.assignment, thread.clone())
+                    .await
+                {
                     Ok(true) => verdicts.allowed.push(mark.clone()),
                     Ok(false) => verdicts.withdrawn.push(mark.clone()),
                     Err(_) => {}

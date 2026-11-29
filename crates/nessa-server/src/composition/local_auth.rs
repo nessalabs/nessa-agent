@@ -1313,9 +1313,9 @@ async fn conversations(
     let mut built_in: Vec<Arc<dyn BuiltInServer>> =
         vec![conversation_tools.clone(), background_tools.clone()];
     // A person's comment reaches the issue's lead thread through this relay.
-    let issue_notes = issues
-        .as_ref()
-        .map(|issues| super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone()));
+    let issue_notes = issues.as_ref().map(|issues| {
+        super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
+    });
     let issue_tools = issues.map(|issues| super::issue_tools::IssueTools::new(issues.service));
     if let Some(tools) = &issue_tools {
         built_in.push(tools.clone());

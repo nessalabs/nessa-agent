@@ -178,12 +178,7 @@ impl NoteOutbox for LocalIssueStore {
         })
     }
 
-    fn reopen(
-        &self,
-        entry: EntryId,
-        assignment: AssignmentId,
-        now: i64,
-    ) -> IssueFuture<'_, bool> {
+    fn reopen(&self, entry: EntryId, assignment: AssignmentId, now: i64) -> IssueFuture<'_, bool> {
         self.run(move |connection| {
             let changed = connection
                 .execute(

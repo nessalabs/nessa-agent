@@ -256,7 +256,11 @@ impl ConversationService {
         if record.deletion().is_some() {
             return Ok(true);
         }
-        match self.access().admit(&record, &access).map_err(ConversationError::from) {
+        match self
+            .access()
+            .admit(&record, &access)
+            .map_err(ConversationError::from)
+        {
             Ok(()) => Ok(false),
             Err(ConversationError::NotFound | ConversationError::Deleted) => Ok(true),
             Err(error) => Err(error),
