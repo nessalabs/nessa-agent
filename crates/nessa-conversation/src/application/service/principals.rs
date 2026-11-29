@@ -300,7 +300,8 @@ impl ConversationService {
     /// on its way finishes landing first and settles on the stopped agent,
     /// and what was queued goes with it; then each detached command of its
     /// is stopped, its result withdrawn, and an ask auto-pick would answer
-    /// is paused, left for a person. Each step is tried for every
+    /// is paused, left for a person. Once the agent is closed its commands
+    /// get a last pass, for one its turn started meanwhile. Each step is tried for every
     /// conversation even when another fails, since each ends work on its
     /// own; then the first failure is answered. Answers once each is
     /// settled; how many it stopped.
@@ -368,6 +369,14 @@ impl ConversationService {
                 .map_err(|_| ConversationError::Unavailable)
         };
         let (closed, commands) = tokio::join!(close, commands);
+        // A turn still running before its close could start a command after
+        // the first pass: once the agent is closed, a last pass ends it. A
+        // start still on its way began before a pass, so it is refused.
+        let commands = commands.and(
+            self.stop_conversation_commands(id, actor)
+                .await
+                .map_err(|_| ConversationError::Unavailable),
+        );
         let asks = match self.auto_pick_waiting(caller, id).await {
             Ok(Some(ask)) => {
                 let at = self.inner.clock.unix_milliseconds();

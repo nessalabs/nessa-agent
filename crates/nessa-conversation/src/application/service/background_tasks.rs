@@ -59,13 +59,87 @@ pub(super) struct BackgroundTasks {
     timer: Arc<dyn Timer>,
     writes: Mutex<()>,
     owners: StdMutex<HashMap<Key, Owner>>,
+    starts: StdMutex<Starts>,
     ready: AtomicBool,
 }
+
+/// Command starts not yet saved, and each conversation's stop epoch. A
+/// start reads the epoch when it begins and saves only if no stop of its
+/// conversation passed meanwhile, so a stop never misses a start that was
+/// on its way: it either finds its record or the start is refused.
+#[derive(Default)]
+struct Starts {
+    starting: HashMap<ConversationId, usize>,
+    epochs: HashMap<ConversationId, u64>,
+}
+
+/// A command start on its way, counted as work of its conversation until it
+/// is saved or refused, even when the turn that asked for it ends first.
+struct Starting {
+    tasks: Arc<BackgroundTasks>,
+    conversation: ConversationId,
+    epoch: u64,
+}
+impl Starting {
+    fn begin(tasks: Arc<BackgroundTasks>, conversation: ConversationId) -> Self {
+        let epoch = {
+            let mut starts = tasks.starts();
+            *starts.starting.entry(conversation.clone()).or_default() += 1;
+            starts
+                .epochs
+                .get(&conversation)
+                .copied()
+                .unwrap_or_default()
+        };
+        Self {
+            tasks,
+            conversation,
+            epoch,
+        }
+    }
+    /// Whether a stop of its conversation passed since it began. Read under
+    /// the write lock, which every stop pass holds.
+    fn stopped(&self) -> bool {
+        self.tasks
+            .starts()
+            .epochs
+            .get(&self.conversation)
+            .copied()
+            .unwrap_or_default()
+            != self.epoch
+    }
+}
+impl Drop for Starting {
+    fn drop(&mut self) {
+        let mut starts = self.tasks.starts();
+        if let Some(count) = starts.starting.get_mut(&self.conversation) {
+            *count -= 1;
+            if *count == 0 {
+                starts.starting.remove(&self.conversation);
+            }
+        }
+    }
+}
+
 impl BackgroundTasks {
     /// Whether a background command of `conversation` is running now: one
-    /// Shepherd runs for it whose end has not been settled.
+    /// Shepherd runs for it whose end has not been settled, or one is on its
+    /// way and not yet saved or refused.
     pub(super) fn running_for(&self, conversation: &ConversationId) -> bool {
         self.owners().keys().any(|(owner, _)| owner == conversation)
+            || self.starts().starting.contains_key(conversation)
+    }
+    fn starts(&self) -> std::sync::MutexGuard<'_, Starts> {
+        self.starts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// A stop of `conversation` passes: every start begun before is refused
+    /// when it would save. Called under the write lock.
+    fn pass_stop(&self, conversation: &ConversationId) {
+        *self
+            .starts()
+            .epochs
+            .entry(conversation.clone())
+            .or_default() += 1;
     }
     /// How many background commands are running now, for every
     /// conversation on this gateway.
@@ -93,6 +167,7 @@ impl ConversationService {
             timer,
             writes: Mutex::new(()),
             owners: StdMutex::new(HashMap::new()),
+            starts: StdMutex::new(Starts::default()),
             ready: AtomicBool::new(false),
         }));
     }
@@ -156,6 +231,7 @@ impl ConversationService {
             .try_acquire(&conversation)
             .ok_or(BackgroundTaskError::Unavailable)?;
         let service = self.clone();
+        let starting = Starting::begin(tasks.clone(), conversation.clone());
         tokio::spawn(async move {
             let _admission = service
                 .admit()
@@ -212,7 +288,7 @@ impl ConversationService {
                     Err(BackgroundTaskError::Conflict)
                 };
             }
-            if *stop.borrow() || service.inner.retirement.get().is_some() {
+            if *stop.borrow() || service.inner.retirement.get().is_some() || starting.stopped() {
                 return Err(BackgroundTaskError::Unavailable);
             }
             let record = BackgroundRecord {
@@ -744,6 +820,7 @@ impl ConversationService {
         let waiting = {
             let _writes = tasks.writes.lock().await;
             if let Some(conversation) = conversation {
+                tasks.pass_stop(conversation);
                 for ((id, _), owner) in tasks.owners().iter() {
                     if id == conversation {
                         owner.delivery_withdrawn.send_replace(true);

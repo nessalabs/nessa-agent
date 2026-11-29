@@ -1099,3 +1099,60 @@ async fn a_principals_stop_ends_commands_without_waiting_for_a_held_up_close() {
         .unwrap()
         .ok();
 }
+
+#[tokio::test]
+async fn a_principals_stop_ends_a_command_its_turn_starts_while_the_close_is_held_up() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, _metadata, _tasks, runner) = setup(&root, provider.clone()).await;
+    service.bind_principal_admission(Arc::new(GovernAll));
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let release = turn(
+        &service,
+        &provider,
+        &target,
+        "first",
+        vec![
+            update("original", "build", "make"),
+            update("later", "test", "make test"),
+        ],
+    )
+    .await;
+    start(&service, &target, "build", "make").await.unwrap();
+    runner.started.notified().await;
+    // A submission on its way holds the close back, so the turn keeps
+    // running after the first pass over its commands.
+    let submission = service.inner.records.mode_changes().lock(&target).await;
+    let stopping = {
+        let service = service.clone();
+        tokio::spawn(async move { service.stop_principal(&caller("stop")).await })
+    };
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while runner.stopped.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the first pass stops the command already running");
+    // The turn is still running while its close is held up, and starts
+    // another command after the first pass.
+    start(&service, &target, "test", "make test").await.unwrap();
+    runner.started.notified().await;
+    drop(submission);
+    drop(release);
+    tokio::time::timeout(Duration::from_secs(20), stopping)
+        .await
+        .expect("the stop answers")
+        .unwrap()
+        .ok();
+    assert_eq!(runner.runs.load(Ordering::SeqCst), 2);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while runner.stopped.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("once the agent is closed, a last pass stops the later command");
+}

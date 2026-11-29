@@ -44,7 +44,7 @@ limits of 10,000 kept and 32 at work. It sends a message to its chat:
 3. Under the gate the service settles what it holds as busy. A chat leaves
    the busy set only once it has no work left: its agent shows nothing
    unsettled, it carries no unfinished mark, no detached background command
-   of its is running, and it has no ask waiting that auto-pick will answer. For a create it also counts what the app
+   of its is running or on its way, and it has no ask waiting that auto-pick will answer. For a create it also counts what the app
    keeps: every record of the app's without a tombstone, whether or not the
    catalogue lists it yet. The catalogue lists a chat only once its summary
    is written, and a chat nobody wrote in may never be listed.

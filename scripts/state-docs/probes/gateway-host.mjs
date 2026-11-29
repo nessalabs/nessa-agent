@@ -92,28 +92,61 @@ export const probes = [
     name: "Stop leaves a turn owed a retry",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
-      spec.replace("       /\\ owed' = owed \\ ending\n", "       /\\ UNCHANGED owed\n"),
+      spec.replace("    /\\ owed' = owed \\ ends\n", "    /\\ UNCHANGED owed\n"),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop leaves deferred work: commands running, asks still to be auto-picked",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
-      spec.replace("       /\\ cmds' = cmds \\ ending\n", "       /\\ UNCHANGED cmds\n"),
+      spec.replace("    /\\ cmds' = cmds \\ s\n", "    /\\ UNCHANGED cmds\n"),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop does not select a chat whose only work is deferred",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
-      spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup owed"),
+      spec.replace(
+        "HasWork == work \\cup owed \\cup cmds \\cup starting",
+        "HasWork == work \\cup owed \\cup starting",
+      ),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop does not select a chat whose only work is owed a retry",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
-      spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup cmds"),
+      spec.replace(
+        "HasWork == work \\cup owed \\cup cmds \\cup starting",
+        "HasWork == work \\cup cmds \\cup starting",
+      ),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Stop does not select a chat whose only work is a command start not yet saved",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) =>
+      spec.replace(
+        "HasWork == work \\cup owed \\cup cmds \\cup starting",
+        "HasWork == work \\cup owed \\cup cmds",
+      ),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "No last pass over commands once the agent is closed",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) =>
+      spec.replace("    /\\ PassCmds(ends)\n", "    /\\ UNCHANGED <<cmds, stale>>\n"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "A command start begun before a stop's pass still saves",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) =>
+      spec.replace(
+        "cmds' = IF c \\in stale THEN cmds ELSE cmds \\cup {c}",
+        "cmds' = cmds \\cup {c}",
+      ),
   },
   {
     document: "gateway-peer-discovery",

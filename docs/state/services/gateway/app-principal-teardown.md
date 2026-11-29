@@ -60,6 +60,13 @@ stateDiagram-v2
   and every step is tried for every chat even when one fails, so a close
   held up to its stop budget never keeps a command running. The first
   failure is then answered.
+- **A command started during the stop.** Until its agent is closed, a turn
+  can still start a command. So once the close has finished, the chat's
+  commands get a last pass. A start still on its way when a pass runs is
+  refused when it would save, because each pass moves that chat's stop
+  epoch, and every start checks the epoch it began with under the same
+  write lock. A start on its way counts as work of its chat until it is
+  saved or refused, even when its turn ends first.
 - **What a delete ends.** Every record of the app's without a tombstone,
   read under the gate, whether the catalogue lists it or not. A delete
   counts as done once the chat's tombstone is written. Writing it closes the
@@ -82,20 +89,22 @@ nothing: the app may start work again within its limits.
 
 ## Bounded rule model
 
-The model follows one app with two chat ids and two call slots, each reused
-once its call ends, at most two kept and one at work. It has the app's calls,
+The model follows one app with two chat ids and one call slot, reused once
+its call ends, at most two kept and one at work. It has the app's calls,
 turns that settle, back off to a retry and resume outside the gate, detached
-work that outlives its turn (commands and asks auto-pick will answer), and
-the owner's revoke, fence, and end
-steps, each interleaving with the rest. The catalogue is left out, as if it
+work that outlives its turn (commands and asks auto-pick will answer), a
+command start in two steps (checked against its turn, then saved), and the
+owner's revoke, fence, and end steps, each interleaving with the rest. The
+end is two steps too: the read and first pass over commands, then the close
+with the last pass. The catalogue is left out, as if it
 listed nothing yet. It
 checks that a finished revoke leaves nothing running or owed, and that a
 finished uninstall leaves nothing kept or running.
 
 It abstracts Cedar to the two limits and the credential, a stop to closing
 the agent and stopping its commands, and a delete to its tombstone. The read
-of what to end and the ends are one step, since nothing new is admitted once
-fenced. A partial failure and its retry, the plain owner Stop, a credential
+of what to end and the first pass are one step, since nothing new is
+admitted once fenced. A partial failure and its retry, the plain owner Stop, a credential
 issued anew, restart (see [the gate's page](app-principal-gate.md)),
 channels, steer injection and a second app are excluded. The rules hold
 here without the fence flag: what they need is the fence's wait for the
