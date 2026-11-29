@@ -343,7 +343,7 @@ impl AttachmentTickets for MintedTickets {
         })?;
         let secret = TicketSecret::from_bytes(bytes);
         self.book()
-            .mint(&secret, path.to_path_buf(), Instant::now());
+            .mint(&secret, path.to_path_buf(), nessa_timer::clock::os::now());
         Ok(secret.expose())
     }
 
@@ -353,7 +353,7 @@ impl AttachmentTickets for MintedTickets {
         let Some(secret) = TicketSecret::parse(ticket) else {
             return Redeemed::Unknown;
         };
-        self.book().redeem(&secret, Instant::now())
+        self.book().redeem(&secret, nessa_timer::clock::os::now())
     }
 }
 

@@ -14,6 +14,7 @@
 //! never goes through here.
 use super::Sink;
 use crate::domain::Event;
+use nessa_timer::clock;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
@@ -22,7 +23,7 @@ use std::{
         Arc, Mutex,
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// Events held while the worker catches up, by default.
@@ -127,7 +128,7 @@ impl Telemetry {
         // One deadline for both finding room in the queue and the worker
         // getting to the flush: a sink that never returns cannot hold the
         // caller past `wait` (`a_flush_behind_a_stuck_sink_keeps_its_deadline`).
-        let deadline = Instant::now() + wait;
+        let deadline = clock::os::now() + wait;
         let (done, flushed) = mpsc::channel();
         let mut flush = Work::Flush(done);
         loop {
@@ -135,16 +136,16 @@ impl Telemetry {
                 Ok(()) => break,
                 Err(TrySendError::Disconnected(_)) => return false,
                 Err(TrySendError::Full(again)) => {
-                    if Instant::now() >= deadline {
+                    if clock::os::now() >= deadline {
                         return false;
                     }
                     flush = again;
-                    std::thread::sleep(Duration::from_millis(1));
+                    clock::os::sleep(Duration::from_millis(1));
                 }
             }
         }
         flushed
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .recv_timeout(deadline.saturating_duration_since(clock::os::now()))
             .is_ok()
     }
 
@@ -316,7 +317,7 @@ mod tests {
         telemetry.emit(point("p"));
         telemetry.emit(point("p"));
         telemetry.emit(point("p"));
-        let started = Instant::now();
+        let started = clock::os::now();
         assert!(!telemetry.flush(Duration::from_millis(20)));
         assert!(!telemetry.shutdown(Duration::from_millis(20)));
         assert!(

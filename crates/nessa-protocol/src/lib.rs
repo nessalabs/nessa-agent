@@ -22,6 +22,9 @@
 //! Admission rule: no process state and no runtime of its own. `pairing::socket`
 //! is the one deliberate exception, blocking std socket mechanics both ends
 //! need; `tokio` is taken with `rt` only, for the one shared worker-fault mapping.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod agents;
 pub mod build_update;
 pub mod clock;

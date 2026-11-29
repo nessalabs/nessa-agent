@@ -26,6 +26,9 @@
 //!
 //! A development Nessa's launchers carry its stage in their folder, bundle id
 //! and menu entry, so they never take the shipped Nessa's apps' places.
+// Not yet behind a process port: on the burn-down list in
+// scripts/workspace-lints.test.mjs, which only shrinks.
+#![allow(clippy::disallowed_types)]
 
 use std::fs::{self, File};
 use std::io;
@@ -33,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use fs2::FileExt;
 use nessa_app_package::{
@@ -381,7 +384,7 @@ impl AppLaunchers {
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
         };
-        let deadline = Instant::now() + START_WAIT;
+        let deadline = nessa_timer::clock::os::now() + START_WAIT;
         match self.layout {
             Layout::Bundle => {
                 let mut open = Command::new("open");
@@ -394,10 +397,10 @@ impl AppLaunchers {
                     return Err(format!("could not open {app}: open ended {status}"));
                 }
                 while !self.is_running(app) {
-                    if Instant::now() > deadline {
+                    if nessa_timer::clock::os::now() > deadline {
                         return Err(format!("{app} did not start"));
                     }
-                    thread::sleep(POLL);
+                    nessa_timer::clock::os::sleep(POLL);
                 }
                 Ok(())
             }
@@ -419,10 +422,10 @@ impl AppLaunchers {
                         Ok(Some(status)) => {
                             return Err(format!("{app} did not start: it ended {status}"))
                         }
-                        Ok(None) if Instant::now() > deadline => {
+                        Ok(None) if nessa_timer::clock::os::now() > deadline => {
                             return Err(format!("{app} did not start"))
                         }
-                        Ok(None) => thread::sleep(POLL),
+                        Ok(None) => nessa_timer::clock::os::sleep(POLL),
                         Err(error) => return Err(format!("could not open {app}: {error}")),
                     }
                 }
@@ -449,7 +452,7 @@ impl AppLaunchers {
             return Ok(());
         }
         let executable = self.executable(app);
-        let named = Instant::now() + NAME_WAIT;
+        let named = nessa_timer::clock::os::now() + NAME_WAIT;
         let pid = loop {
             let pid = fs::read_to_string(self.folder(app).join(RUNNING_PID))
                 .ok()
@@ -459,7 +462,9 @@ impl AppLaunchers {
                 Some(pid) => break pid,
                 None if !self.is_running(app) => return Ok(()),
                 // A host that has just taken the lock is naming itself.
-                None if Instant::now() < named => thread::sleep(POLL),
+                None if nessa_timer::clock::os::now() < named => {
+                    nessa_timer::clock::os::sleep(POLL)
+                }
                 None => {
                     return Err(format!(
                         "could not stop {app}: it named no process of its own"
@@ -468,12 +473,12 @@ impl AppLaunchers {
             }
         };
         end_process(pid).map_err(|error| format!("could not stop {app}: {error}"))?;
-        let deadline = Instant::now() + STOP_WAIT;
+        let deadline = nessa_timer::clock::os::now() + STOP_WAIT;
         while self.is_running(app) {
-            if Instant::now() > deadline {
+            if nessa_timer::clock::os::now() > deadline {
                 return Err(format!("{app} did not stop"));
             }
-            thread::sleep(POLL);
+            nessa_timer::clock::os::sleep(POLL);
         }
         Ok(())
     }

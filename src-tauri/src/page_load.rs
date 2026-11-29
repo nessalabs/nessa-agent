@@ -41,7 +41,7 @@ pub fn watch(app: AppHandle, loads: Loads, windows: &'static [&'static str]) {
         return;
     }
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(4));
+        nessa_timer::clock::os::sleep(Duration::from_secs(4));
         let handle = app.clone();
         if let Err(error) = app.run_on_main_thread(move || explain(&handle, &loads, windows)) {
             crate::host_log::warn(format!(

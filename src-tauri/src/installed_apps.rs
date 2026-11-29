@@ -270,7 +270,7 @@ impl InstalledApps {
                         seen = now;
                     }
                     drop(apps);
-                    thread::sleep(WATCH_EVERY);
+                    nessa_timer::clock::os::sleep(WATCH_EVERY);
                 }
             })
             .ok();

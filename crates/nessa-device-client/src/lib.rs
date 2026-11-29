@@ -2,6 +2,9 @@
 //! synchronous: caller composition dispatches them off its UI thread and owns
 //! admission and scope replacement. Generated immutable objects retain saved
 //! evidence; they do not grant authority or become fresh after a later read.
+// Outside tests, time is read only through nessa_timer::clock and a process is
+// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
+#![cfg_attr(not(test), warn(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 mod failures;
 mod infrastructure;

@@ -199,8 +199,8 @@ async fn on_disk<T: Send + 'static>(
 fn let_go_when_idle(sessions: Arc<SaveSessions>, token: String) {
     spawn(async move {
         loop {
-            tokio::time::sleep(IDLE_CHECK).await;
-            if !sessions.sweep(Instant::now(), &token) {
+            nessa_timer::clock::sleep(IDLE_CHECK).await;
+            if !sessions.sweep(nessa_timer::clock::os::now(), &token) {
                 break;
             }
         }
@@ -223,7 +223,7 @@ pub async fn save_file_begin(
         &sessions,
         &name,
         token,
-        Instant::now(),
+        nessa_timer::clock::os::now(),
     )
     .await;
     if let Ok(Begun::Open { token }) = &outcome {
@@ -248,7 +248,7 @@ pub async fn save_file_part(
             .ok_or_else(|| FileNotSaved::new(NotSavedReason::Malformed, "no save token"))?;
         let bytes = part_bytes(request.body(), LARGEST_PART_BYTES)?;
         let sessions = deps.save_sessions.clone();
-        on_disk(move || sessions.part(&token, &bytes, Instant::now())).await
+        on_disk(move || sessions.part(&token, &bytes, nessa_timer::clock::os::now())).await
     }
     .await;
     logged(outcome)

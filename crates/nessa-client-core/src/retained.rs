@@ -93,7 +93,9 @@ use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
 mod active;
 mod artifact;
@@ -550,7 +552,7 @@ pub fn dial_gateway(
     tunnel: Option<&TunnelAddress>,
     timeout: Duration,
 ) -> IoResult<TcpStream> {
-    let deadline = Instant::now()
+    let deadline = nessa_timer::clock::os::now()
         .checked_add(timeout)
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
     // An address that is not `host:port` fails on every dial: said as such,
@@ -601,7 +603,7 @@ pub fn dial_gateway(
     };
     let address = address.to_owned();
     race(
-        move |left| connect_any(&address, Instant::now() + left),
+        move |left| connect_any(&address, nessa_timer::clock::os::now() + left),
         beyond,
         timeout,
         DIRECT_HEAD_START,

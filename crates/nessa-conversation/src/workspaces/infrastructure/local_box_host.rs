@@ -28,6 +28,9 @@
 //! stop    ──▶ every process the helper started there ends (its disk stays)
 //! remove  ──▶ stop, then the directory goes
 //! ```
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use crate::workspaces::{
     application::{Provider, RestCause, Settings, WorkspaceReceipt, WorkspaceRuntime},
     domain::{

@@ -1,5 +1,8 @@
 //! macOS host: accessory app, native frost, WKWebView pin, AppKit live resize,
 //! the desktop window's traffic lights.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 
 mod live_resize;
 mod overlay;

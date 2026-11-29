@@ -9,7 +9,7 @@ use crate::application::agent_execution::{
 };
 use crate::infrastructure::process::{ProcessScope, RetainedDirectory};
 use std::time::Duration;
-use tokio::{runtime::Handle, sync::Mutex, time::sleep};
+use tokio::{runtime::Handle, sync::Mutex};
 
 pub(crate) struct ProcessCleanup {
     state: Mutex<CleanupState>,
@@ -218,7 +218,7 @@ impl Drop for ProcessCleanup {
                     resources = ?report.resources(),
                     "retaining abandoned ACP cleanup ownership until release is confirmed"
                 );
-                sleep(backoff).await;
+                nessa_timer::clock::sleep(backoff).await;
                 backoff = backoff.saturating_mul(2).min(Duration::from_secs(5));
             }
         }));

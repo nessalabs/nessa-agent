@@ -23,7 +23,9 @@ const MAX_PASSPHRASE_FILE_BYTES: u64 = 4096;
 struct Monotonic(Instant);
 impl Clock for Monotonic {
     fn seconds(&self) -> u64 {
-        self.0.elapsed().as_secs()
+        nessa_timer::clock::os::now()
+            .saturating_duration_since(self.0)
+            .as_secs()
     }
 }
 pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {

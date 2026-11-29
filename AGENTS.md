@@ -33,7 +33,12 @@ examples.
   adding or changing any check of who may do what.
 - [Seams at the process boundary](CODING_STANDARDS.md#seams-at-the-process-boundary)
   — anything read from outside the process, in every crate and package including
-  the `src-tauri` host, and how dependencies are injected.
+  the `src-tauri` host, and how dependencies are injected. The clock and
+  subprocesses are checked by lint in your normal `cargo clippy` and `pnpm lint`
+  runs: read the time only through `nessa_timer::clock` (Rust) or an injected
+  clock (TypeScript), and start a process only from a process adapter. See
+  [what the lints refuse](CODING_STANDARDS.md#what-the-lints-refuse); never add
+  an `#[allow]` or an `eslint.config.js` entry to get past them.
 - [One current contract](CODING_STANDARDS.md#one-current-contract) — no
   compatibility shims, aliases, or version bumps without an explicit request.
 - [Numbering a decision record](docs/adr/README.md#numbering-open-the-issue-first)

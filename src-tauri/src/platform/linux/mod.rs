@@ -1,4 +1,7 @@
 //! Linux host: taskbar window, CSS frost, GtkFixed pin, allocate-based resize.
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 
 mod live_resize;
 mod provider_login;

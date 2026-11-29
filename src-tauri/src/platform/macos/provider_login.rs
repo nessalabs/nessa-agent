@@ -1,3 +1,6 @@
+// A process adapter: it starts and holds subprocesses for a port its caller
+// owns (scripts/workspace-lints.test.mjs lists it).
+#![allow(clippy::disallowed_types)]
 use std::{process::Child, time::Duration};
 
 use crate::provider_authentication::{LoginFailure, Provider, ProviderLogin};
@@ -45,9 +48,7 @@ fn open(provider: Provider) -> Result<(), LoginFailure> {
 }
 
 fn wait_for_login(child: &mut Child, timeout: Duration) -> Result<(), LoginFailure> {
-    use std::{thread, time::Instant};
-
-    let deadline = Instant::now() + timeout;
+    let deadline = nessa_timer::clock::os::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -57,7 +58,9 @@ fn wait_for_login(child: &mut Child, timeout: Duration) -> Result<(), LoginFailu
                     Err(LoginFailure::LaunchFailed)
                 }
             }
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            Ok(None) if nessa_timer::clock::os::now() < deadline => {
+                nessa_timer::clock::os::sleep(Duration::from_millis(20))
+            }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
