@@ -181,6 +181,10 @@ export const KNOBS = {
     default: 1,
     what: "reviews waiting in a conversation the window does not show: the host's notice opens it and is taken back once answered",
   },
+  gatewayPairings: {
+    default: 1,
+    what: "times Devices › Add device › Gateway makes a PeerRead invitation with each choice (no person link, then the same person after an explicit Human sign-in), keeps the choice read-only once made and cancels it, before the conversation goes on",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -411,6 +415,7 @@ export function plan(knobs, accessScenario = "full") {
   add(knobs.traces, () => ({ kind: "trace" }))
   add(knobs.transcriptViews, () => ({ kind: "transcriptView" }))
   add(knobs.notices, () => ({ kind: "notice" }))
+  add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
