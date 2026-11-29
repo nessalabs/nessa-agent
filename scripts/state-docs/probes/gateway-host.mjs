@@ -2,6 +2,107 @@
 // The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
+    document: "gateway-app-principal-gate",
+    name: "Gate not held from the count to the landed effect",
+    expectedRules: ["KeptWithinLimit", "BusyWithinLimit"],
+    mutate: (spec) =>
+      spec
+        .replace("            /\\ holder' = k\n", "            /\\ UNCHANGED holder\n")
+        .replace('/\\ pc[k] # "idle" /\\ holder = k\n    /\\ IF', '/\\ pc[k] # "idle"\n    /\\ IF')
+        .replace(
+          "    /\\ holder' = 0 /\\ pc' = [pc EXCEPT ![k] = \"idle\"] /\\ target' = [target EXCEPT ![k] = \"none\"]\n    /\\ UNCHANGED <<cmds",
+          "    /\\ pc' = [pc EXCEPT ![k] = \"idle\"] /\\ target' = [target EXCEPT ![k] = \"none\"]\n    /\\ UNCHANGED <<holder, cmds",
+        ),
+  },
+  {
+    document: "gateway-app-principal-gate",
+    name: "Count kept chats from the catalogue, which lists none yet",
+    expectedRules: ["KeptWithinLimit"],
+    mutate: (spec) => spec.replace("Kept == records", "Kept == {}"),
+  },
+  {
+    document: "gateway-app-principal-gate",
+    name: "Count a send busy only once its agent shows it",
+    expectedRules: ["BusyWithinLimit"],
+    mutate: (spec) => spec.replace('IF how = "send" THEN busy \\cup {c} ELSE busy', "busy"),
+  },
+  {
+    document: "gateway-app-principal-gate",
+    name: "A turn owed under its mark looks settled",
+    expectedRules: ["BusyWithinLimit"],
+    mutate: (spec) =>
+      spec.replace(
+        "has == work \\cup cmds \\cup (IF loaded THEN owed ELSE {})",
+        "has == work \\cup cmds",
+      ),
+  },
+  {
+    document: "gateway-app-principal-gate",
+    name: "A running background command looks settled",
+    expectedRules: ["BusyWithinLimit"],
+    mutate: (spec) =>
+      spec.replace(
+        "has == work \\cup cmds \\cup (IF loaded THEN owed ELSE {})",
+        "has == work \\cup (IF loaded THEN owed ELSE {})",
+      ),
+  },
+  {
+    document: "gateway-app-principal-gate",
+    name: "Seed the gate after a start before the marks are loaded",
+    expectedRules: ["BusyWithinLimit"],
+    mutate: (spec) => spec.replace("loaded == marksLoaded \\/ ~seeded", "loaded == marksLoaded"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Teardown does not wait for calls already admitted",
+    expectedRules: ["UninstallLeavesNothing"],
+    // Fence and select both take the gate; either alone is enough, so the
+    // control removes the wait from both.
+    mutate: (spec) =>
+      spec
+        .replace('/\\ tear = "revoked" /\\ holder = 0', '/\\ tear = "revoked"')
+        .replace('/\\ tear = "fenced" /\\ holder = 0', '/\\ tear = "fenced"'),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Uninstall deletes from the catalogue, which lists none yet",
+    expectedRules: ["UninstallLeavesNothing"],
+    mutate: (spec) => spec.replace("THEN SettledBusy ELSE Kept", "THEN SettledBusy ELSE {}"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Admit after a revoke: no fence flag and no credential check",
+    expectedRules: ["UninstallLeavesNothing"],
+    mutate: (spec) =>
+      spec
+        .replace("            /\\ ~fenced\n", "            /\\ TRUE\n")
+        .replace('               \\/ /\\ cred = "live"\n', "               \\/ /\\ TRUE\n"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Stop leaves a turn owed a retry",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) => spec.replace("       /\\ owed' = owed \\ ending\n", "       /\\ UNCHANGED owed\n"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Stop leaves detached commands running",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) => spec.replace("       /\\ cmds' = cmds \\ ending\n", "       /\\ UNCHANGED cmds\n"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Stop does not select a chat whose only work is a command",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) => spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup owed"),
+  },
+  {
+    document: "gateway-app-principal-teardown",
+    name: "Stop does not select a chat whose only work is owed a retry",
+    expectedRules: ["RevokeLeavesNothingRunning"],
+    mutate: (spec) => spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup cmds"),
+  },
+  {
     document: "gateway-peer-discovery",
     name: "Announce before the peer's discovery key is installed",
     expectedRules: ["AnnounceOnlyInstalled"],

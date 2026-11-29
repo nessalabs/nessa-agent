@@ -83,6 +83,8 @@ models link back to the source that owns those decisions.
 - [Release a native connection pool slot](pool-membership.md)
 - [Put a persistent cloud gateway to sleep](cloud-box-sleep.md)
 - [Stop captured parent and descendant turns](parent-stop.md)
+- [Count what an installed app keeps and runs](app-principal-gate.md)
+- [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
 
 

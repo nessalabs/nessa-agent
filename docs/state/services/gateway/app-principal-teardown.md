@@ -1,0 +1,99 @@
+---
+id: gateway-app-principal-teardown
+title: End an installed app's work on revoke or uninstall
+kind: statechart
+status: implemented
+parent: gateway
+summary: The owner's revoke fences an app and stops everything it has at
+  work, including owed retries and detached commands; uninstall deletes
+  every chat it keeps.
+sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
+sources:
+  - crates/nessa-conversation/src/application/service/principals.rs
+  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/tests/conversation/principals.rs
+  - crates/nessa-conversation/tests/conversation/resumption.rs
+  - crates/nessa-conversation/tests/conversation/background_tasks.rs
+  - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-gateway/src/product/app_conversations.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/AppPrincipalTeardown.tla
+  config: tla/services/gateway/AppPrincipalTeardown.cfg
+---
+# End an installed app's work on revoke or uninstall
+
+Revoking an installed app ends its credential, then fences it, then stops
+what it has at work. Uninstalling does the same, but deletes every chat it
+keeps instead of stopping them, and only then removes its package. Both go
+through the app's gate in the conversation service, described on
+[the gate's page](app-principal-gate.md).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Live
+    Live --> Revoked: revoke or uninstall / credential revoked
+    Revoked --> Fenced: fence_principal / gate taken, so every admitted call has landed
+    Fenced --> Ending: stop_principal or delete_principal / what to end read under the gate
+    Ending --> Done: each agent closed and its commands stopped, or each tombstone written
+    Ending --> Fenced: a chat could not be stopped or deleted / owner asks again
+    Done --> Live: credential issued anew / unfence
+```
+
+## Why each step is there
+
+- **The fence.** A call can pass its credential check a moment before the
+  revoke and still be on its way. Taking the gate waits for it to land, so
+  the stop or delete that follows finds it. After the fence nothing more of
+  the app is admitted, not even a message to a chat already at work, which
+  the credential would not have been asked about.
+- **What a stop ends.** Every chat the gate finds with work: a turn running
+  or queued, a turn owed a retry, or a detached background command. A chat
+  owed a retry has no agent open, so it is opened first, and closing it
+  declines what it owed. Its unfinished mark goes with it, so no retry
+  resumes it later. Each detached command of the chat is stopped and its
+  result withdrawn, and its record is kept with the stop's cause.
+- **What a delete ends.** Every record of the app's without a tombstone,
+  read under the gate, whether the catalogue lists it or not. A delete
+  counts as done once the chat's tombstone is written. Writing it closes the
+  agent, drops what it owed and stops its commands. From then on every
+  command on it is refused, and the service finishes erasing it on its own.
+
+A stop closes each chat's agent under its submission lock, so a message on
+its way finishes landing first and settles on the stopped agent, and what
+was queued goes with it.
+
+If a stop or delete fails partway, the owner's request is answered
+`app_conversations_unavailable` and nothing is recorded yet. An uninstall
+leaves the app installed, and the fence stays up. A retry asks again: a stop
+finds only what is still at work, a delete finds only what is still kept.
+Nothing remembers what an earlier attempt did, so nothing can be counted
+twice or lost.
+
+The owner's plain Stop on the apps page stops the same way but fences
+nothing: the app may start work again within its limits.
+
+## Bounded rule model
+
+The model follows one app with two chat ids and two call slots, each reused
+once its call ends, at most two kept and one at work. It has the app's calls,
+turns that settle, back off to a retry and resume outside the gate, detached
+commands that outlive their turn, and the owner's revoke, fence, and end
+steps, each interleaving with the rest. The catalogue is left out, as if it
+listed nothing yet. It
+checks that a finished revoke leaves nothing running or owed, and that a
+finished uninstall leaves nothing kept or running.
+
+It abstracts Cedar to the two limits and the credential, a stop to closing
+the agent and stopping its commands, and a delete to its tombstone. The read
+of what to end and the ends are one step, since nothing new is admitted once
+fenced. A partial failure and its retry, the plain owner Stop, a credential
+issued anew, restart (see [the gate's page](app-principal-gate.md)),
+channels, steer injection and a second app are excluded. The rules hold
+here without the fence flag: what they need is the fence's wait for the
+gate. The flag is what keeps a credential issued anew from reopening a
+fenced app early, which is excluded. It checks safety on a
+finite state space only, not the Rust code and not eventual completion. The
+negative controls are in
+[gateway-host.mjs](../../../../scripts/state-docs/probes/gateway-host.mjs).
