@@ -336,7 +336,7 @@ pub(super) async fn product_state(
                     cloud: Cloud::Boat,
                     settings: box_settings,
                     // Each box is given Boat's own address for its gateway
-                    // (`<subdomain>-7420.on.boat.dev`), which stays the same
+                    // (`<subdomain>-<port>.on.boat.dev`), which stays the same
                     // across wakes, once its socket opens there (#1427).
                     provider: Arc::new(
                         WorkspaceCloudBoxProvider::new(
@@ -344,7 +344,7 @@ pub(super) async fn product_state(
                             boat_cloud_box_image(),
                         )
                         .with_stable_address(Arc::new(
-                            nessa_gateway::cloud_box_probe::WebSocketGatewayProbe,
+                            nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
                         )),
                     ),
                 },

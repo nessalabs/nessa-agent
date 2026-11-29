@@ -19,7 +19,11 @@
  *   `add()`, and `dispose()` (G11, B3).
  * - Finds a running Cloud Box that stopped answering at its address (#1427):
  *   the gateway that made it is asked where it runs now, at most once per
- *   `CLOUD_BOX_FIND_INTERVAL_MS`. A sleeping box is left asleep.
+ *   `CLOUD_BOX_FIND_INTERVAL_MS`, and only once the connection is closed or
+ *   cannot be opened (a network blip that reconnects by itself asks
+ *   nothing). A sleeping box is left asleep, and a box woken
+ *   `CLOUD_BOX_AUTO_WAKES` times without its gateway answering is left for
+ *   the Wake button.
  */
 import {
   NessaClient,
@@ -99,14 +103,17 @@ export interface CloudBoxesLifecyclePort {
   }>
   wake(boxId: string): Promise<{ readonly url: string }>
   /**
-   * The box's state as the gateway that made it last recorded it: whether
-   * it runs (and so answers somewhere) or sleeps. `undefined` for a box that
-   * gateway does not hold.
+   * The box's state as the gateway that made it last recorded it. `undefined`
+   * for a box that gateway does not hold.
    */
-  state?(boxId: string): Promise<"provisioning" | "running" | "sleeping" | undefined>
+  state(boxId: string): Promise<CloudBoxRecordedState | undefined>
   sleep(boxId: string): Promise<void>
   delete(boxId: string): Promise<void>
 }
+
+/** A Cloud Box's state as the gateway that made it records it. */
+export type CloudBoxRecordedState =
+  "provisioning" | "running" | "sleeping" | "refused" | "deleted"
 
 export interface GatewayRegistryOptions {
   readonly local: {
@@ -166,6 +173,13 @@ function defaultConnectRemote(params: {
  */
 export const CLOUD_BOX_FIND_INTERVAL_MS = 30_000
 
+/**
+ * How many times in a row a Cloud Box that stopped answering is woken by
+ * itself before the row asks for the Wake button instead. A box whose
+ * gateway never comes up would otherwise be woken forever.
+ */
+export const CLOUD_BOX_AUTO_WAKES = 3
+
 /** How many times `createCloudBox` asks for the same box before giving up. */
 export const CLOUD_BOX_CREATE_ATTEMPTS = 3
 
@@ -220,6 +234,15 @@ export function createGatewayRegistry(
   const lastFind = new Map<string, number>()
   /** Cloud Box gateways being put to sleep or deleted: never looked for. */
   const stopping = new Set<string>()
+  /** Cloud Box gateways whose box is gone (deleted, refused, unknown): never looked for again. */
+  const gone = new Set<string>()
+  /**
+   * Counts each sleep or delete started, by gateway id. A look that began
+   * before one never wakes the box after it.
+   */
+  const stops = new Map<string, number>()
+  /** Automatic wakes since the gateway last answered, by gateway id. */
+  const autoWakes = new Map<string, number>()
   let persisted: readonly PersistedRemoteGateway[] = options.store.read()
 
   const localEntry = (): ManagedDesktopGateway => ({
@@ -338,29 +361,164 @@ export function createGatewayRegistry(
     const gatewayId = entry.record.gatewayId
     const boxId = entry.record.cloudBox?.boxId
     const cloudBoxes = options.cloudBoxes
-    const stateOf = cloudBoxes?.state
-    if (!boxId || !cloudBoxes || !stateOf || entry.disposed || registryDisposed) return
-    if (entry.wakeInFlight || stopping.has(gatewayId)) return
+    if (!boxId || !cloudBoxes || entry.disposed || registryDisposed) return
+    if (entry.wakeInFlight || stopping.has(gatewayId) || gone.has(gatewayId)) return
+    if ((autoWakes.get(gatewayId) ?? 0) >= CLOUD_BOX_AUTO_WAKES) {
+      entry.detail =
+        "This Cloud Box woke but its gateway did not answer. Press Wake to try again."
+      entry.updatedAtMs = options.now()
+      notifySnapshots()
+      return
+    }
     const last = lastFind.get(gatewayId)
     const now = options.now()
     if (last !== undefined && now - last < CLOUD_BOX_FIND_INTERVAL_MS) return
     lastFind.set(gatewayId, now)
-    void (async () => {
-      const state = await stateOf.call(cloudBoxes, boxId)
+    const stopsBefore = stops.get(gatewayId) ?? 0
+    const say = (detail: string) => {
       const current = remotes.get(gatewayId)
       if (!current || current.disposed || current.status === "connected") return
-      if (state === "sleeping") {
-        current.status = "disconnected"
-        current.detail = "Sleeping"
-        current.updatedAtMs = options.now()
-        notifySnapshots()
+      current.status = "disconnected"
+      current.detail = detail
+      current.updatedAtMs = options.now()
+      notifySnapshots()
+    }
+    /** The box will not answer by itself: stop retrying and say why. */
+    const park = (detail: string) => {
+      const current = remotes.get(gatewayId)
+      if (!current || current.disposed || current.status === "connected") return
+      parkEntry(current, detail)
+    }
+    void (async () => {
+      let state: CloudBoxRecordedState | undefined
+      try {
+        state = await cloudBoxes.state(boxId)
+      } catch (error) {
+        say(
+          `Could not ask where this Cloud Box runs: ${
+            error instanceof Error ? error.message : "no answer"
+          }`,
+        )
         return
       }
-      if (state !== "running" || stopping.has(gatewayId) || current.wakeInFlight) return
-      await registry.wake?.(gatewayId)
-    })().catch(() => {
-      // What failed is on the row: the wake or the last connect recorded it.
-    })
+      const current = remotes.get(gatewayId)
+      if (!current || current.disposed || current.status === "connected") return
+      // A sleep or delete started while the cloud was asked: it decides.
+      if (stopping.has(gatewayId) || (stops.get(gatewayId) ?? 0) !== stopsBefore) return
+      switch (state) {
+        case "running": {
+          if (current.wakeInFlight) return
+          autoWakes.set(gatewayId, (autoWakes.get(gatewayId) ?? 0) + 1)
+          // A failed wake is said on the row by `wakeEntry`.
+          await wakeEntry(current).catch(() => {})
+          return
+        }
+        case "sleeping":
+          park("Sleeping")
+          return
+        case "provisioning":
+          // Still being made: its next failure asks again.
+          return
+        case "refused":
+        case "deleted":
+        case undefined:
+          gone.add(gatewayId)
+          park(
+            state === "refused"
+              ? "This Cloud Box was refused by its cloud."
+              : "This Cloud Box no longer exists.",
+          )
+          return
+      }
+    })()
+  }
+
+  /**
+   * Stop `entry` retrying: its box is asleep or gone, so its source would
+   * only fail again and overwrite the row. Wake or reconnect mounts a new
+   * source.
+   */
+  function parkEntry(entry: ManagedRemoteEntry, detail: string): void {
+    entry.unsubState?.()
+    entry.unsubState = null
+    try {
+      entry.source.dispose()
+    } catch {
+      // Ignore already-disposed source.
+    }
+    if (entry.activeClient) {
+      try {
+        void entry.activeClient.close()
+      } catch {
+        // Ignore already-closed client.
+      }
+      entry.activeClient = null
+    }
+    entry.status = "disconnected"
+    entry.detail = detail
+    entry.updatedAtMs = options.now()
+    notifyTopology()
+  }
+
+  /** Wake `entry`'s gateway: the Wake button's path, and a found box's. */
+  async function wakeEntry(entry: ManagedRemoteEntry): Promise<void> {
+    const gatewayId = entry.record.gatewayId
+    // G9 / R2-M2: never wake/reconnect a gateway whose credentials were refused.
+    if (entry.status === "auth-refused") {
+      throw new GatewayRegistryError("auth-refused", entry.detail)
+    }
+    const boxId = entry.record.cloudBox?.boxId
+    const canWakeCloudBox = Boolean(boxId && options.cloudBoxes)
+    if (!canWakeCloudBox && !options.wakeGateway) return
+    // G3: single-flight wake per gatewayId.
+    if (entry.wakeInFlight) return entry.wakeInFlight
+    entry.status = "waking"
+    entry.detail = undefined
+    entry.updatedAtMs = options.now()
+    notifySnapshots()
+    const performWake = async (): Promise<void> => {
+      if (canWakeCloudBox && boxId && options.cloudBoxes) {
+        // Which gateway answers at the woken address is checked by the
+        // reconnect's handshake against this entry's gatewayId.
+        const woken = await options.cloudBoxes.wake(boxId)
+        if (entry.disposed) return
+        const normalized = normalizeGatewayUrl(woken.url)
+        if (!normalized) {
+          throw new GatewayRegistryError(
+            "invalid-url",
+            "Woken Cloud Box returned an invalid endpoint URL.",
+          )
+        }
+        if (normalized !== entry.record.url) {
+          // G8: rotate persisted endpoint URL and reconnect.
+          registry.updateEndpoint?.(gatewayId, normalized)
+        } else {
+          registry.reconnect(gatewayId)
+        }
+        return
+      }
+      if (options.wakeGateway) {
+        await options.wakeGateway(gatewayId)
+        if (!entry.disposed) {
+          registry.reconnect(gatewayId)
+        }
+      }
+    }
+    const flight = performWake()
+      .catch((error) => {
+        if (!entry.disposed) {
+          entry.status = "refused"
+          entry.detail = error instanceof Error ? error.message : "Could not wake gateway"
+          entry.updatedAtMs = options.now()
+          notifySnapshots()
+        }
+        throw error
+      })
+      .finally(() => {
+        entry.wakeInFlight = null
+      })
+    entry.wakeInFlight = flight
+    return flight
   }
 
   function mountRemote(
@@ -395,6 +553,7 @@ export function createGatewayRegistry(
           if (entry.disposed) return
           if (state.status === "connected") {
             const wasConnected = entry.status === "connected"
+            autoWakes.delete(entry.record.gatewayId)
             entry.status = "connected"
             entry.detail = undefined
             entry.updatedAtMs = options.now()
@@ -405,7 +564,6 @@ export function createGatewayRegistry(
               entry.status = "reconnecting"
               entry.updatedAtMs = options.now()
               notifySnapshots()
-              findCloudBox(entry)
             }
           } else if (state.status === "closed") {
             if (isAuthError(state.error)) {
@@ -466,6 +624,7 @@ export function createGatewayRegistry(
           throw new NessaGatewayIdentityError()
         }
         bindClientState(client)
+        autoWakes.delete(entry.record.gatewayId)
         entry.status = "connected"
         entry.detail = undefined
         entry.updatedAtMs = options.now()
@@ -641,6 +800,10 @@ export function createGatewayRegistry(
       if (!entry) return
       disposeRemoteEntry(entry)
       remotes.delete(gatewayId)
+      lastFind.delete(gatewayId)
+      gone.delete(gatewayId)
+      stops.delete(gatewayId)
+      autoWakes.delete(gatewayId)
       credentialStore.remove(gatewayId)
       persisted = removeRemoteGateway(persisted, gatewayId)
       options.store.write(persisted)
@@ -682,63 +845,10 @@ export function createGatewayRegistry(
       if (!entry || entry.disposed) {
         throw new GatewayRegistryError("not-found", "Unknown gateway")
       }
-      // G9 / R2-M2: never wake/reconnect a gateway whose credentials were refused.
-      if (entry.status === "auth-refused") {
-        throw new GatewayRegistryError("auth-refused", entry.detail)
-      }
-      const boxId = entry.record.cloudBox?.boxId
-      const canWakeCloudBox = Boolean(boxId && options.cloudBoxes)
-      if (!canWakeCloudBox && !options.wakeGateway) return
-      // G3: single-flight wake per gatewayId.
-      if (entry.wakeInFlight) return entry.wakeInFlight
-      entry.status = "waking"
-      entry.detail = undefined
-      entry.updatedAtMs = options.now()
-      notifySnapshots()
-      const performWake = async (): Promise<void> => {
-        if (canWakeCloudBox && boxId && options.cloudBoxes) {
-          // Which gateway answers at the woken address is checked by the
-          // reconnect's handshake against this entry's gatewayId.
-          const woken = await options.cloudBoxes.wake(boxId)
-          if (entry.disposed) return
-          const normalized = normalizeGatewayUrl(woken.url)
-          if (!normalized) {
-            throw new GatewayRegistryError(
-              "invalid-url",
-              "Woken Cloud Box returned an invalid endpoint URL.",
-            )
-          }
-          if (normalized !== entry.record.url) {
-            // G8: rotate persisted endpoint URL and reconnect.
-            registry.updateEndpoint?.(gatewayId, normalized)
-          } else {
-            registry.reconnect(gatewayId)
-          }
-          return
-        }
-        if (options.wakeGateway) {
-          await options.wakeGateway(gatewayId)
-          if (!entry.disposed) {
-            registry.reconnect(gatewayId)
-          }
-        }
-      }
-      const flight = performWake()
-        .catch((error) => {
-          if (!entry.disposed) {
-            entry.status = "refused"
-            entry.detail =
-              error instanceof Error ? error.message : "Could not wake gateway"
-            entry.updatedAtMs = options.now()
-            notifySnapshots()
-          }
-          throw error
-        })
-        .finally(() => {
-          entry.wakeInFlight = null
-        })
-      entry.wakeInFlight = flight
-      return flight
+      // Pressed by a person: the box may be woken by itself again.
+      autoWakes.delete(gatewayId)
+      gone.delete(gatewayId)
+      return wakeEntry(entry)
     },
 
     ...(options.cloudBoxes
@@ -810,6 +920,7 @@ export function createGatewayRegistry(
                 )
               }
               stopping.add(gatewayId)
+              stops.set(gatewayId, (stops.get(gatewayId) ?? 0) + 1)
               try {
                 await cloudBoxes.sleep(boxId)
               } finally {
@@ -820,25 +931,7 @@ export function createGatewayRegistry(
               if (!current || current !== entry || current.disposed) {
                 return
               }
-              current.unsubState?.()
-              current.unsubState = null
-              try {
-                current.source.dispose()
-              } catch {
-                // Ignore already-disposed source.
-              }
-              if (current.activeClient) {
-                try {
-                  void current.activeClient.close()
-                } catch {
-                  // Ignore already-closed client.
-                }
-                current.activeClient = null
-              }
-              current.status = "disconnected"
-              current.detail = "Sleeping"
-              current.updatedAtMs = options.now()
-              notifyTopology()
+              parkEntry(current, "Sleeping")
             },
 
             async deleteCloudBox(gatewayId: string): Promise<void> {
@@ -848,6 +941,7 @@ export function createGatewayRegistry(
                 throw new GatewayRegistryError("not-found", "Unknown Cloud Box gateway")
               }
               stopping.add(gatewayId)
+              stops.set(gatewayId, (stops.get(gatewayId) ?? 0) + 1)
               try {
                 await cloudBoxes.delete(boxId)
               } catch (error) {
@@ -862,7 +956,6 @@ export function createGatewayRegistry(
               }
               await registry.remove(gatewayId)
               stopping.delete(gatewayId)
-              lastFind.delete(gatewayId)
             },
           }
         })()

@@ -352,12 +352,7 @@ export function createDesktopDependencies(
             state: async (boxId) => {
               const client = await source.connected()
               const boxes = await client.cloud.boxes.list()
-              const found = boxes.find((each) => each.boxId === boxId)?.state
-              return found === "provisioning" ||
-                found === "running" ||
-                found === "sleeping"
-                ? found
-                : undefined
+              return boxes.find((each) => each.boxId === boxId)?.state
             },
             sleep: async (boxId) => {
               const client = await source.connected()

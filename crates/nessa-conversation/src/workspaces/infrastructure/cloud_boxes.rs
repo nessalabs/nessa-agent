@@ -44,11 +44,21 @@ const BOOTSTRAP_STATUS_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap statu
 /// Busy probe: asks the running server whether any conversation is running or
 /// any terminal is open, and prints `{busy}`; anything it cannot read is busy.
 const BOOTSTRAP_BUSY_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap busy";
+/// What a Cloud Box image installs as `/etc/nessa/gateway.env`
+/// (`install-cloud-box`): the one place the box's gateway port is set.
+const IMAGE_GATEWAY_ENV: &str =
+    include_str!("../../../../../docs/guides/headless-gateway/gateway.env");
+
 /// The loopback port a box's gateway listens on: `NESSA_PORT` in the image's
-/// `/etc/nessa/gateway.env` (`docs/guides/headless-gateway/gateway.env`),
-/// which a test here reads. A cloud that serves a VM's port at an address of
-/// its own serves this one.
-pub const BOX_GATEWAY_PORT: u16 = 7420;
+/// `gateway.env`. A cloud that serves a VM's port at an address of its own
+/// is asked for this one. The pinned image must carry the same file:
+/// `install-cloud-box` installs it from this checkout.
+pub(crate) fn box_gateway_port() -> Option<u16> {
+    IMAGE_GATEWAY_ENV
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("NESSA_PORT="))
+        .and_then(|port| port.trim().parse().ok())
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -547,7 +557,7 @@ impl WorkspaceCloudBoxProvider {
     }
 
     /// Give each box the cloud's own address for its gateway where the
-    /// cloud has one (Boat's `<subdomain>-7420.on.boat.dev`), once `probe`
+    /// cloud has one (Boat's `<subdomain>-<port>.on.boat.dev`), once `probe`
     /// opens the gateway's socket there. That address stays the same across
     /// sleeps and wakes, where the helper's quick tunnel gets a new one each
     /// time it starts.
@@ -571,11 +581,11 @@ impl WorkspaceCloudBoxProvider {
         let Some(probe) = &self.probe else {
             return tunnel;
         };
-        let published = match self
-            .provider
-            .publish(&connection.account(), vm, BOX_GATEWAY_PORT)
-            .await
-        {
+        let Some(port) = box_gateway_port() else {
+            tracing::error!("the image's gateway.env names no NESSA_PORT; using the box's tunnel");
+            return tunnel;
+        };
+        let published = match self.provider.publish(&connection.account(), vm, port).await {
             Ok(Some(published)) => published,
             Ok(None) => return tunnel,
             Err(failure) => {
@@ -587,7 +597,7 @@ impl WorkspaceCloudBoxProvider {
                 return tunnel;
             }
         };
-        let Ok(url) = CloudBoxUrl::new(published) else {
+        let Ok(url) = CloudBoxUrl::new(published.websocket_url()) else {
             tracing::warn!(vm, "the cloud served the box's gateway at an address no client can open; using its tunnel");
             return tunnel;
         };
@@ -976,7 +986,7 @@ mod tests {
         application::{WorkspaceReceipt, WorkspaceRuntime},
         domain::{
             AdmissionRefusal, AdmissionRejection, BoatConnection, Cloud, CloudAccount,
-            CloudBoxName, CloudBoxState, TemplateRelease, VmSpec,
+            CloudBoxName, CloudBoxState, PublicOrigin, TemplateRelease, VmSpec,
         },
     };
     use async_trait::async_trait;
@@ -1003,7 +1013,7 @@ mod tests {
         removed: Mutex<Vec<String>>,
         fail_remove: AtomicBool,
         /// What `publish` answers, and the (vm, port) pairs it was asked.
-        published: Mutex<Result<Option<String>, Failure>>,
+        published: Mutex<Result<Option<PublicOrigin>, Failure>>,
         publish_asks: Mutex<Vec<(String, u16)>>,
     }
 
@@ -1081,7 +1091,7 @@ mod tests {
             _account: &CloudAccount,
             vm: &str,
             port: u16,
-        ) -> Result<Option<String>, Failure> {
+        ) -> Result<Option<PublicOrigin>, Failure> {
             self.publish_asks
                 .lock()
                 .unwrap()
@@ -1246,7 +1256,8 @@ mod tests {
         );
         let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
         let inner = fake_provider(r#"{"url":"wss://quick-1.example.com","credential":"tok-1"}"#);
-        *inner.published.lock().unwrap() = Ok(Some("wss://box-7420.on.boat.dev".into()));
+        *inner.published.lock().unwrap() =
+            Ok(Some(PublicOrigin::secure("box-7420.on.boat.dev").unwrap()));
         let probe = Arc::new(FakeProbe {
             opens: Mutex::new(vec!["wss://box-7420.on.boat.dev/".into()]),
             asked: Mutex::new(Vec::new()),
@@ -1277,12 +1288,8 @@ mod tests {
         assert_eq!(enrolled.url.as_str(), "wss://box-7420.on.boat.dev/");
         // Asked on every create and wake, for the gateway's port in the image.
         assert_eq!(
-            inner.publish_asks.lock().unwrap().as_slice(),
-            [
-                ("vm-99".to_owned(), BOX_GATEWAY_PORT),
-                ("vm-99".to_owned(), BOX_GATEWAY_PORT),
-                ("vm-99".to_owned(), BOX_GATEWAY_PORT)
-            ]
+            *inner.publish_asks.lock().unwrap(),
+            vec![("vm-99".to_owned(), box_gateway_port().unwrap()); 3]
         );
 
         // The socket does not open there (a route that drops the upgrade):
@@ -1295,13 +1302,9 @@ mod tests {
             .unwrap();
         assert_eq!(woken.url.as_str(), "wss://quick-4.example.com/");
 
-        // The cloud failed, has no address, or answered one no client can
-        // open: the tunnel's, and nothing is probed.
-        for published in [
-            Err(Failure::Provider),
-            Ok(None),
-            Ok(Some("ws://box.example.com".into())),
-        ] {
+        // The cloud failed or has no address: the tunnel's, and nothing is
+        // probed.
+        for published in [Err(Failure::Provider), Ok(None)] {
             *inner.published.lock().unwrap() = published;
             probe.asked.lock().unwrap().clear();
             let woken = adapter
@@ -1322,18 +1325,10 @@ mod tests {
         assert!(inner.publish_asks.lock().unwrap().is_empty());
     }
 
-    /// The port asked for is the one the image's gateway listens on.
+    /// The port asked for is read from the image's own gateway.env.
     #[test]
-    fn the_published_port_is_the_images_gateway_port() {
-        let env = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/guides/headless-gateway/gateway.env");
-        let text = fs::read_to_string(&env).unwrap();
-        assert!(
-            text.lines()
-                .any(|line| line.trim() == format!("NESSA_PORT={BOX_GATEWAY_PORT}")),
-            "{} does not set NESSA_PORT={BOX_GATEWAY_PORT}",
-            env.display()
-        );
+    fn the_published_port_is_read_from_the_images_gateway_env() {
+        assert_eq!(box_gateway_port(), Some(7420));
     }
 
     #[test]

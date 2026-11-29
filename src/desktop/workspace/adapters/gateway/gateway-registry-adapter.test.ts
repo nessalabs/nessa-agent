@@ -12,8 +12,10 @@ import {
 } from "../storage/gateway-store"
 import {
   CLOUD_BOX_CREATE_ATTEMPTS,
+  CLOUD_BOX_AUTO_WAKES,
   CLOUD_BOX_FIND_INTERVAL_MS,
   createGatewayRegistry,
+  type CloudBoxRecordedState,
   type RemoteClient,
   type RemoteClientConnector,
 } from "./gateway-registry-adapter"
@@ -37,11 +39,21 @@ function memoryStore(initial: readonly PersistedRemoteGateway[] = []): {
 function fakeRemoteClient(gatewayId: string): {
   client: RemoteClient
   closed: ReturnType<typeof vi.fn>
-  emitState: (state: { status: "connected" } | { status: "closed"; error: Error }) => void
+  emitState: (
+    state:
+      | { status: "connected" }
+      | { status: "reconnecting" }
+      | { status: "closed"; error: Error },
+  ) => void
 } {
   const closed = vi.fn()
   const stateListeners = new Set<
-    (state: { status: "connected" } | { status: "closed"; error: Error }) => void
+    (
+      state:
+        | { status: "connected" }
+        | { status: "reconnecting" }
+        | { status: "closed"; error: Error },
+    ) => void
   >()
   const client = {
     productSession: { gatewayId },
@@ -429,6 +441,8 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       wake: vi.fn(async () => ({
         url: "wss://box-1-rotated.example.com",
       })),
+      // Still being made: a failure asks again later and changes nothing here.
+      state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
     }
@@ -481,104 +495,178 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     registry.dispose()
   })
 
-  it("finds a running Cloud Box at its new address after its socket fails, leaves a sleeping one asleep, and never looks during a sleep (#1427)", async () => {
-    const { store, current } = memoryStore()
-    const credentialStore = inMemoryGatewayCredentialStore()
-    const clients = [
-      fakeRemoteClient("gw-moved"),
-      fakeRemoteClient("gw-moved"),
-      fakeRemoteClient("gw-moved"),
-    ]
-    const dialed: string[] = []
-    const connectRemote: RemoteClientConnector = vi.fn(async ({ url }) => {
-      dialed.push(url)
-      const next = clients[dialed.length - 1]
-      if (!next) throw new Error("no more clients")
-      return next.client
-    })
-    let state: "running" | "sleeping" = "running"
-    let releaseSleep: () => void = () => {}
-    const cloudBoxes = {
-      create: vi.fn(
-        async ({
-          boxId,
-          name,
-          cloud,
-        }: {
-          boxId: string
-          name: string
-          cloud: "boat" | "agent37"
-        }) => ({
-          boxId,
-          name,
-          cloud,
-          url: "wss://box-quick-1.example.com",
-          credential: "enroll-secret",
-        }),
-      ),
-      wake: vi.fn(async () => ({ url: "wss://box-quick-2.example.com" })),
-      state: vi.fn(async () => state),
-      sleep: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseSleep = resolve
+  describe("finding a Cloud Box that stopped answering (#1427)", () => {
+    function movingBox() {
+      const { store, current } = memoryStore()
+      const clients = Array.from({ length: 12 }, () => fakeRemoteClient("gw-moved"))
+      const dialed: string[] = []
+      let answered = 0
+      const connectRemote: RemoteClientConnector = vi.fn(async ({ url }) => {
+        dialed.push(url)
+        if (!box.answers) throw new Error("gateway did not answer")
+        const next = clients[answered++]
+        if (!next) throw new Error("no more clients")
+        return next.client
+      })
+      const box = {
+        state: "running" as CloudBoxRecordedState | undefined,
+        answers: true,
+        releaseSleep: () => {},
+      }
+      const cloudBoxes = {
+        create: vi.fn(
+          async ({
+            boxId,
+            name,
+            cloud,
+          }: {
+            boxId: string
+            name: string
+            cloud: "boat" | "agent37"
+          }) => ({
+            boxId,
+            name,
+            cloud,
+            url: "wss://box-quick-1.example.com",
+            credential: "enroll-secret",
           }),
-      ),
-      delete: vi.fn(async () => {}),
+        ),
+        wake: vi.fn(async () => ({ url: "wss://box-quick-2.example.com" })),
+        state: vi.fn(async () => box.state),
+        sleep: vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              box.releaseSleep = resolve
+            }),
+        ),
+        delete: vi.fn(async () => {}),
+      }
+      const clock = { now: 10_000 }
+      const registry = createGatewayRegistry({
+        local: localStub,
+        store,
+        credentialStore: inMemoryGatewayCredentialStore(),
+        now: () => clock.now,
+        after: () => () => {},
+        connectRemote,
+        cloudBoxes,
+        newId: () => "22222222-3333-4444-5555-666666666666",
+      })
+      const row = () => registry.list().find((g) => g.gatewayId === "gw-moved")
+      const drop = (index: number) =>
+        clients[index]!.emitState({ status: "closed", error: new Error("socket closed") })
+      return { registry, cloudBoxes, clients, dialed, current, box, clock, row, drop }
     }
-    let now = 10_000
-    const registry = createGatewayRegistry({
-      local: localStub,
-      store,
-      credentialStore,
-      now: () => now,
-      after: () => () => {},
-      connectRemote,
-      cloudBoxes,
-      newId: () => "22222222-3333-4444-5555-666666666666",
+
+    it("wakes a running box and follows it to its new address with nothing pressed", async () => {
+      const { registry, cloudBoxes, dialed, current, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      drop(0)
+      await vi.waitFor(() => expect(dialed.at(-1)).toBe("wss://box-quick-2.example.com/"))
+      expect(cloudBoxes.state).toHaveBeenCalledWith(
+        "22222222-3333-4444-5555-666666666666",
+      )
+      expect(cloudBoxes.wake).toHaveBeenCalledTimes(1)
+      expect(current()[0]?.url).toBe("wss://box-quick-2.example.com/")
+      registry.dispose()
     })
-    await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-    // Its tunnel came back at a new address: the socket closes, the box is
-    // running, so it is woken and followed there without anyone asking.
-    clients[0]!.emitState({ status: "closed", error: new Error("socket closed") })
-    await settle()
-    await settle()
-    expect(cloudBoxes.state).toHaveBeenCalledWith("22222222-3333-4444-5555-666666666666")
-    expect(cloudBoxes.wake).toHaveBeenCalledTimes(1)
-    expect(current()[0]?.url).toBe("wss://box-quick-2.example.com/")
-    expect(dialed.at(-1)).toBe("wss://box-quick-2.example.com/")
+    it("asks at most once per interval, however often the socket fails", async () => {
+      const { registry, cloudBoxes, dialed, clock, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      drop(0)
+      await vi.waitFor(() => expect(dialed).toHaveLength(2))
+      drop(1)
+      drop(1)
+      clock.now += CLOUD_BOX_FIND_INTERVAL_MS - 1
+      drop(1)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(cloudBoxes.state).toHaveBeenCalledTimes(1)
+      registry.dispose()
+    })
 
-    // A second failure within the interval asks nothing.
-    clients[1]!.emitState({ status: "closed", error: new Error("socket closed") })
-    await settle()
-    expect(cloudBoxes.state).toHaveBeenCalledTimes(1)
+    it("leaves a box asleep and stops retrying it, and stops looking for one that is gone", async () => {
+      const asleep = movingBox()
+      await asleep.registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      asleep.box.state = "sleeping"
+      asleep.drop(0)
+      await vi.waitFor(() => expect(asleep.row()?.detail).toBe("Sleeping"))
+      expect(asleep.row()?.status).toBe("disconnected")
+      // Parked: the old socket's later failures no longer reach the row.
+      asleep.clock.now += CLOUD_BOX_FIND_INTERVAL_MS + 1
+      asleep.drop(0)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(asleep.row()?.detail).toBe("Sleeping")
+      expect(asleep.cloudBoxes.state).toHaveBeenCalledTimes(1)
+      expect(asleep.cloudBoxes.wake).not.toHaveBeenCalled()
+      asleep.registry.dispose()
 
-    // Later, a box someone put to sleep elsewhere stays asleep.
-    now += CLOUD_BOX_FIND_INTERVAL_MS + 1
-    state = "sleeping"
-    clients[1]!.emitState({ status: "closed", error: new Error("socket closed") })
-    await settle()
-    await settle()
-    expect(cloudBoxes.state).toHaveBeenCalledTimes(2)
-    expect(cloudBoxes.wake).toHaveBeenCalledTimes(1)
-    const row = registry.list().find((g) => g.gatewayId === "gw-moved")
-    expect(row?.status).toBe("disconnected")
-    expect(row?.detail).toBe("Sleeping")
+      const gone = movingBox()
+      await gone.registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      gone.box.state = "deleted"
+      gone.drop(0)
+      await vi.waitFor(() =>
+        expect(gone.row()?.detail).toBe("This Cloud Box no longer exists."),
+      )
+      expect(gone.cloudBoxes.wake).not.toHaveBeenCalled()
+      gone.registry.dispose()
+    })
 
-    // While a sleep is asked, the socket it drops is not looked for.
-    now += CLOUD_BOX_FIND_INTERVAL_MS + 1
-    state = "running"
-    await registry.wake!("gw-moved")
-    const sleeping = registry.sleepCloudBox!("gw-moved")
-    clients[2]!.emitState({ status: "closed", error: new Error("socket closed") })
-    await settle()
-    expect(cloudBoxes.state).toHaveBeenCalledTimes(2)
-    releaseSleep()
-    await sleeping
-    expect(cloudBoxes.wake).toHaveBeenCalledTimes(2)
-    registry.dispose()
+    it("asks nothing while the socket reconnects by itself", async () => {
+      const { registry, cloudBoxes, clients } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      clients[0]!.emitState({ status: "reconnecting" })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(cloudBoxes.state).not.toHaveBeenCalled()
+      registry.dispose()
+    })
+
+    it("does not wake a box whose sleep finished while the cloud was asked", async () => {
+      const { registry, cloudBoxes, box, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      let answer!: (state: CloudBoxRecordedState) => void
+      cloudBoxes.state.mockImplementationOnce(
+        () =>
+          new Promise<CloudBoxRecordedState>((resolve) => {
+            answer = resolve
+          }),
+      )
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
+      const sleeping = registry.sleepCloudBox!("gw-moved")
+      box.releaseSleep()
+      await sleeping
+      answer("running")
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(cloudBoxes.wake).not.toHaveBeenCalled()
+      registry.dispose()
+    })
+
+    it(`wakes a box at most ${CLOUD_BOX_AUTO_WAKES} times by itself, then asks for Wake`, async () => {
+      const { registry, cloudBoxes, box, clock, row, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      // The box runs, but its gateway never answers at the woken address.
+      box.answers = false
+      drop(0)
+      for (let wake = 1; wake <= CLOUD_BOX_AUTO_WAKES; wake += 1) {
+        await vi.waitFor(() => expect(cloudBoxes.wake).toHaveBeenCalledTimes(wake))
+        clock.now += CLOUD_BOX_FIND_INTERVAL_MS + 1
+        registry.reconnect("gw-moved")
+      }
+      await vi.waitFor(() =>
+        expect(row()?.detail).toBe(
+          "This Cloud Box woke but its gateway did not answer. Press Wake to try again.",
+        ),
+      )
+      expect(cloudBoxes.wake).toHaveBeenCalledTimes(CLOUD_BOX_AUTO_WAKES)
+
+      // Pressed by a person, it is woken again, and answers.
+      box.answers = true
+      await registry.wake!("gw-moved")
+      expect(cloudBoxes.wake).toHaveBeenCalledTimes(CLOUD_BOX_AUTO_WAKES + 1)
+      await vi.waitFor(() => expect(row()?.status).toBe("connected"))
+      registry.dispose()
+    })
   })
 
   it("asks again for the same box after a lost answer or a failed enrollment, refuses a bad wake URL and sleep-while-waking, and cleans up a mid-dispose delete", async () => {
@@ -613,6 +701,8 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
             resolveWake = resolve
           }),
       ),
+      // Still being made: a failure asks again later and changes nothing here.
+      state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(
         () =>
@@ -670,6 +760,8 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         })
       }),
       wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
+      // Still being made: a failure asks again later and changes nothing here.
+      state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
     }
@@ -716,6 +808,8 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         }
       }),
       wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
+      // Still being made: a failure asks again later and changes nothing here.
+      state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
     }
@@ -755,6 +849,8 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         credential: "tok-3",
       })),
       wake: vi.fn(async () => ({ url: "wss://box-3.example.com" })),
+      // Still being made: a failure asks again later and changes nothing here.
+      state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {
         throw new Error("provider unavailable")

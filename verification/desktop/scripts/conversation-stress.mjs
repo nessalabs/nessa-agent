@@ -536,6 +536,7 @@ import {
   publishBoxes,
   publishedAddress,
   seedBoxConfig,
+  stopPublishing,
 } from "./lib/cloud-box-host.mjs"
 import { FAKE_BOAT_LOGIN, startFakeBoat } from "./lib/fake-boat.mjs"
 import { startFakeRealtime } from "./lib/fake-realtime.mjs"
@@ -6630,6 +6631,8 @@ const steps = {
         await closeSettings(page)
       })
     } finally {
+      // A later step (or a rerun on the same stack) starts from a cloud without hosting.
+      stopPublishing(root)
       if (terminal) await client?.terminals.close(terminal.terminalId).catch(() => {})
       await Promise.resolve(client?.close()).catch(() => {})
       for (const entry of expectedRefusals)

@@ -60,7 +60,7 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "6ea7bde0f19d9614b336523f731c7677e4d397d6", features = ["agent37"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "f56c100c4b6af27d7956b42bb5581efac473eb49", features = ["agent37"] }
 libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 

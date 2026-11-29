@@ -40,7 +40,7 @@ use crate::workspaces::{
     application::{Provider, RestCause, Settings, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
         Admitted, BoatConnection, CloudAccount, CloudConnection, EnvironmentIdentity, Failure,
-        RefusalDisposition, VmSpec,
+        PublicOrigin, RefusalDisposition, VmSpec,
     },
 };
 use async_trait::async_trait;
@@ -330,24 +330,30 @@ impl Provider for LocalBoxHost {
     }
 
     /// Each VM's gateway listens on a port of its own on this machine,
-    /// fixed when the VM is made: that port is the address this cloud
-    /// serves for it, whatever port inside the VM is asked for.
+    /// fixed when the VM is made, in place of the image's gateway port:
+    /// that port is the address this cloud serves the image's gateway port
+    /// at. Any other port is refused, as it would be on a real VM where
+    /// nothing listens there.
     async fn publish(
         &self,
         _account: &CloudAccount,
         vm: &str,
-        _port: u16,
-    ) -> Result<Option<String>, Failure> {
+        port: u16,
+    ) -> Result<Option<PublicOrigin>, Failure> {
         if !self.root.join("publishes").exists() {
             return Ok(None);
         }
+        if Some(port) != super::cloud_boxes::box_gateway_port() {
+            self.log(&format!("publish {vm} {port} refused"));
+            return Err(Failure::InvalidInput);
+        }
         let env = read_env(&self.vm_dir(vm)?.join("box.env"));
-        let port = env
+        let own = env
             .get("NESSA_PORT")
             .and_then(|port| port.parse::<u16>().ok())
             .ok_or(Failure::Provider)?;
         self.log(&format!("publish {vm}"));
-        Ok(Some(format!("ws://127.0.0.1:{port}")))
+        Ok(Some(PublicOrigin::Loopback(own)))
     }
 }
 

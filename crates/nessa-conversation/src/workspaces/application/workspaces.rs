@@ -6,7 +6,7 @@
 pub use crate::domain::RestCause;
 use crate::workspaces::domain::{
     AdmissionRejection, Admitted, BoatConnection, Cloud, CloudAccount, CloudConnection, Failure,
-    RefusalDisposition, VmSpec,
+    PublicOrigin, RefusalDisposition, VmSpec,
 };
 use async_trait::async_trait;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -70,18 +70,16 @@ pub trait Provider: Send + Sync {
         -> Result<(), Failure>;
     /// Serve `port` of the running `vm` (a service on the VM's loopback) at
     /// the cloud's own public address for it, one the cloud keeps for the
-    /// VM, and answer that address as the `wss://` URL a client opens.
-    /// `None`: this cloud has no such address. The address is public, so
-    /// only a service that authenticates every request itself is served
-    /// this way, and only a check that it answers there makes it usable.
+    /// VM, and answer that address. `None`: this cloud has no such address.
+    /// The address is public, so only a service that authenticates every
+    /// request itself is served this way, and only a check that it answers
+    /// there makes it usable.
     async fn publish(
         &self,
-        _account: &CloudAccount,
-        _vm: &str,
-        _port: u16,
-    ) -> Result<Option<String>, Failure> {
-        Ok(None)
-    }
+        account: &CloudAccount,
+        vm: &str,
+        port: u16,
+    ) -> Result<Option<PublicOrigin>, Failure>;
 }
 
 /// Why the cloud for new boxes changed.

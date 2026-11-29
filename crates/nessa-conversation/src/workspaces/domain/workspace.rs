@@ -415,3 +415,39 @@ pub enum CleanupOutcome {
     Unconfirmed,
     Confirmed,
 }
+
+/// Where a cloud serves one port of a VM at an address of its own, as a
+/// client opens a WebSocket there: an `https` host (Boat's
+/// `<subdomain>-<port>.on.boat.dev`), or, for a stand-in cloud on this
+/// machine, a loopback port. It holds a host and nothing else, so it can
+/// never carry a token or a path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PublicOrigin {
+    /// Served over TLS at this host (and port, when not 443).
+    Secure(String),
+    /// Served in the clear on this machine's loopback, at this port.
+    Loopback(u16),
+}
+impl PublicOrigin {
+    /// A TLS origin at `authority` (`host` or `host:port`).
+    pub fn secure(authority: &str) -> Result<Self, Failure> {
+        let plain = !authority.is_empty()
+            && authority.len() <= 253 + 6
+            && authority
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'));
+        if plain {
+            Ok(Self::Secure(authority.to_owned()))
+        } else {
+            Err(Failure::InvalidInput)
+        }
+    }
+
+    /// The WebSocket URL a client opens there.
+    pub fn websocket_url(&self) -> String {
+        match self {
+            Self::Secure(authority) => format!("wss://{authority}"),
+            Self::Loopback(port) => format!("ws://127.0.0.1:{port}"),
+        }
+    }
+}

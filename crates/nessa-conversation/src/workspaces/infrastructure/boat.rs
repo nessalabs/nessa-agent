@@ -14,7 +14,8 @@ use crate::workspaces::{
     application::{Provider, RestCause, WorkspaceReceipt, WorkspaceRuntime},
     domain::{
         AdmissionRefusal, AdmissionRejection, Admitted, BoatAccount, CloudAccount,
-        EnvironmentIdentity, Failure, ObservedEnvironment, RefusalDisposition, VmSpec,
+        EnvironmentIdentity, Failure, ObservedEnvironment, PublicOrigin, RefusalDisposition,
+        VmSpec,
     },
 };
 use async_trait::async_trait;
@@ -226,7 +227,7 @@ impl Provider for BoatProvider {
         account: &CloudAccount,
         vm: &str,
         port: u16,
-    ) -> Result<Option<String>, Failure> {
+    ) -> Result<Option<PublicOrigin>, Failure> {
         let account = boat(account)?;
         // Boat's `https://<subdomain>-<port>.on.boat.dev`: the same address
         // every time it is asked for this VM and port.
@@ -235,7 +236,7 @@ impl Provider for BoatProvider {
             .publish(vm, port)
             .await
             .map_err(failure)?;
-        Ok(Some(format!("wss://{}", address.authority())))
+        PublicOrigin::secure(address.authority()).map(Some)
     }
 }
 

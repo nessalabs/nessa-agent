@@ -14,6 +14,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs"
@@ -104,6 +105,11 @@ export function publishBoxes(root) {
   writeFileSync(join(root, "publishes"), "")
 }
 
+/** Stop the stand-in cloud publishing ports, as a cloud without hosting would. */
+export function stopPublishing(root) {
+  rmSync(join(root, "publishes"), { force: true })
+}
+
 /** The loopback address the stand-in serves `vm`'s gateway at, once it publishes. */
 export function publishedAddress(root, vm) {
   const env = readFileSync(join(root, "vms", vm, "box.env"), "utf8")
@@ -118,7 +124,13 @@ export function publishedAddress(root, vm) {
  */
 export function endBoxTunnel(root, vm) {
   const file = join(root, "vms", vm, ".nessa-box", "app-tunnel.pid")
-  const pid = Number(readFileSync(file, "utf8").trim())
+  let pid
+  try {
+    pid = Number(readFileSync(file, "utf8").trim())
+  } catch {
+    // No tunnel was started, or it already ended.
+    return false
+  }
   if (!Number.isInteger(pid) || pid <= 1) return false
   try {
     // It runs in a session of its own: end its whole group.
