@@ -8,8 +8,16 @@ import { probes as gateway } from "./probes/gateway-host.mjs"
 import { probes as runtime } from "./probes/runtime.mjs"
 import { probes as integration } from "./probes/integration.mjs"
 import { probes as macFirstLaunch } from "./probes/mac-first-launch.mjs"
+import { probes as installOwnership } from "./probes/install-ownership.mjs"
 
-const probes = [...desktop, ...gateway, ...runtime, ...integration, ...macFirstLaunch]
+const probes = [
+  ...desktop,
+  ...gateway,
+  ...runtime,
+  ...integration,
+  ...macFirstLaunch,
+  ...installOwnership,
+]
 async function main() {
   const args = process.argv.slice(2)
   const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
