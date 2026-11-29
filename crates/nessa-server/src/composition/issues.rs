@@ -8,7 +8,7 @@
 //! A project may take its issues from a GitHub repository. Its issues are
 //! read through the gateway's GitHub sign-in, which only ever reads
 //! ([`GithubIssueSource`]).
-use nessa_issues::application::{IssuesService, NoteOutbox};
+use nessa_issues::application::IssuesService;
 use nessa_issues::infrastructure::{
     cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
 };
@@ -19,7 +19,9 @@ use std::{path::Path, sync::Arc};
 #[derive(Clone)]
 pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
-    pub(super) outbox: Arc<dyn NoteOutbox>,
+    /// Only the Unix composition runs the relay that reads it.
+    #[cfg(unix)]
+    pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
 }
 
 /// The issues service over `namespace`'s store, or `None` when it cannot open.
@@ -53,6 +55,7 @@ pub(super) fn compose(
             Some(external) => service.with_external(external),
             None => service,
         }),
+        #[cfg(unix)]
         outbox: store,
     })
 }

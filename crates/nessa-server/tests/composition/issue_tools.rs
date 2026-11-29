@@ -125,6 +125,7 @@ fn issues() -> (tempfile::TempDir, IssuesService) {
     // The store opens only in a directory nobody else can write.
     let private = directory.path().join("private");
     std::fs::create_dir_all(&private).unwrap();
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o700)).unwrap();

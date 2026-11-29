@@ -9,7 +9,7 @@
 //! The statechart is `docs/state/services/gateway/issue-agent-writes.md`.
 use crate::conversation::application::{AgentToolRequest, ConversationService, ASK_OWNER_TOOL};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use crate::mcp_servers::conversation_tools::{owner_ask, owner_ask_input_schema};
+use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::product::{issue_entry_wire, issue_error_code};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
