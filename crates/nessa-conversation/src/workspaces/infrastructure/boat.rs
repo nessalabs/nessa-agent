@@ -221,6 +221,22 @@ impl Provider for BoatProvider {
             .await
             .map_err(failure)
     }
+    async fn publish(
+        &self,
+        account: &CloudAccount,
+        vm: &str,
+        port: u16,
+    ) -> Result<Option<String>, Failure> {
+        let account = boat(account)?;
+        // Boat's `https://<subdomain>-<port>.on.boat.dev`: the same address
+        // every time it is asked for this VM and port.
+        let address = self
+            .machines(account)?
+            .publish(vm, port)
+            .await
+            .map_err(failure)?;
+        Ok(Some(format!("wss://{}", address.authority())))
+    }
 }
 
 /// The Boat account a connection to Boat carries.

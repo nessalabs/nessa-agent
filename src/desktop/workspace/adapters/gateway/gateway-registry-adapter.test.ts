@@ -12,6 +12,7 @@ import {
 } from "../storage/gateway-store"
 import {
   CLOUD_BOX_CREATE_ATTEMPTS,
+  CLOUD_BOX_FIND_INTERVAL_MS,
   createGatewayRegistry,
   type RemoteClient,
   type RemoteClientConnector,
@@ -477,6 +478,106 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     expect(cloudBoxes.delete).toHaveBeenCalledWith("11111111-2222-3333-4444-555555555555")
     expect(registry.list().map((g) => g.gatewayId)).toEqual(["local"])
     expect(credentialStore.read("gw-cloud-1")).toBeNull()
+    registry.dispose()
+  })
+
+  it("finds a running Cloud Box at its new address after its socket fails, leaves a sleeping one asleep, and never looks during a sleep (#1427)", async () => {
+    const { store, current } = memoryStore()
+    const credentialStore = inMemoryGatewayCredentialStore()
+    const clients = [
+      fakeRemoteClient("gw-moved"),
+      fakeRemoteClient("gw-moved"),
+      fakeRemoteClient("gw-moved"),
+    ]
+    const dialed: string[] = []
+    const connectRemote: RemoteClientConnector = vi.fn(async ({ url }) => {
+      dialed.push(url)
+      const next = clients[dialed.length - 1]
+      if (!next) throw new Error("no more clients")
+      return next.client
+    })
+    let state: "running" | "sleeping" = "running"
+    let releaseSleep: () => void = () => {}
+    const cloudBoxes = {
+      create: vi.fn(
+        async ({
+          boxId,
+          name,
+          cloud,
+        }: {
+          boxId: string
+          name: string
+          cloud: "boat" | "agent37"
+        }) => ({
+          boxId,
+          name,
+          cloud,
+          url: "wss://box-quick-1.example.com",
+          credential: "enroll-secret",
+        }),
+      ),
+      wake: vi.fn(async () => ({ url: "wss://box-quick-2.example.com" })),
+      state: vi.fn(async () => state),
+      sleep: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseSleep = resolve
+          }),
+      ),
+      delete: vi.fn(async () => {}),
+    }
+    let now = 10_000
+    const registry = createGatewayRegistry({
+      local: localStub,
+      store,
+      credentialStore,
+      now: () => now,
+      after: () => () => {},
+      connectRemote,
+      cloudBoxes,
+      newId: () => "22222222-3333-4444-5555-666666666666",
+    })
+    await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+    // Its tunnel came back at a new address: the socket closes, the box is
+    // running, so it is woken and followed there without anyone asking.
+    clients[0]!.emitState({ status: "closed", error: new Error("socket closed") })
+    await settle()
+    await settle()
+    expect(cloudBoxes.state).toHaveBeenCalledWith("22222222-3333-4444-5555-666666666666")
+    expect(cloudBoxes.wake).toHaveBeenCalledTimes(1)
+    expect(current()[0]?.url).toBe("wss://box-quick-2.example.com/")
+    expect(dialed.at(-1)).toBe("wss://box-quick-2.example.com/")
+
+    // A second failure within the interval asks nothing.
+    clients[1]!.emitState({ status: "closed", error: new Error("socket closed") })
+    await settle()
+    expect(cloudBoxes.state).toHaveBeenCalledTimes(1)
+
+    // Later, a box someone put to sleep elsewhere stays asleep.
+    now += CLOUD_BOX_FIND_INTERVAL_MS + 1
+    state = "sleeping"
+    clients[1]!.emitState({ status: "closed", error: new Error("socket closed") })
+    await settle()
+    await settle()
+    expect(cloudBoxes.state).toHaveBeenCalledTimes(2)
+    expect(cloudBoxes.wake).toHaveBeenCalledTimes(1)
+    const row = registry.list().find((g) => g.gatewayId === "gw-moved")
+    expect(row?.status).toBe("disconnected")
+    expect(row?.detail).toBe("Sleeping")
+
+    // While a sleep is asked, the socket it drops is not looked for.
+    now += CLOUD_BOX_FIND_INTERVAL_MS + 1
+    state = "running"
+    await registry.wake!("gw-moved")
+    const sleeping = registry.sleepCloudBox!("gw-moved")
+    clients[2]!.emitState({ status: "closed", error: new Error("socket closed") })
+    await settle()
+    expect(cloudBoxes.state).toHaveBeenCalledTimes(2)
+    releaseSleep()
+    await sleeping
+    expect(cloudBoxes.wake).toHaveBeenCalledTimes(2)
     registry.dispose()
   })
 

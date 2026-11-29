@@ -68,6 +68,20 @@ pub trait Provider: Send + Sync {
     /// [`Provider::connect`] resumes it.
     async fn stop(&self, account: &CloudAccount, vm: &str, cause: RestCause)
         -> Result<(), Failure>;
+    /// Serve `port` of the running `vm` (a service on the VM's loopback) at
+    /// the cloud's own public address for it, one the cloud keeps for the
+    /// VM, and answer that address as the `wss://` URL a client opens.
+    /// `None`: this cloud has no such address. The address is public, so
+    /// only a service that authenticates every request itself is served
+    /// this way, and only a check that it answers there makes it usable.
+    async fn publish(
+        &self,
+        _account: &CloudAccount,
+        _vm: &str,
+        _port: u16,
+    ) -> Result<Option<String>, Failure> {
+        Ok(None)
+    }
 }
 
 /// Why the cloud for new boxes changed.

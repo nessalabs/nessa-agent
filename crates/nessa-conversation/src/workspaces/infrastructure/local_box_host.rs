@@ -18,6 +18,10 @@
 //! <root>/lose-next-create
 //!                      present: the next create makes its VM, then answers
 //!                      as an answer lost on the way back (and removes it)
+//! <root>/publishes     present: the cloud serves each VM's gateway at an
+//!                      address of its own, as Boat's hosted ports do: the
+//!                      VM's own gateway port, which stays the VM's across
+//!                      stops and starts. Absent: it has no such address
 //! <root>/events.log    one line per create, connect, stop and remove
 //!
 //! Its Boat connection is its own (`LocalBoxSettings`): an account no Boat
@@ -26,6 +30,7 @@
 //! create  ──▶ vms/<key>/ (again for the same key: the same VM)
 //! connect ──▶ a runtime running `sh -c` in vms/<key>/
 //! stop    ──▶ every process the helper started there ends (its disk stays)
+//! publish ──▶ ws://127.0.0.1:<the VM's NESSA_PORT>, with `publishes`
 //! remove  ──▶ stop, then the directory goes
 //! ```
 // A process adapter: it starts and holds subprocesses for a port its caller
@@ -322,6 +327,27 @@ impl Provider for LocalBoxHost {
         Self::end_processes(&self.vm_dir(vm)?).await;
         self.log(&format!("stop {vm}"));
         Ok(())
+    }
+
+    /// Each VM's gateway listens on a port of its own on this machine,
+    /// fixed when the VM is made: that port is the address this cloud
+    /// serves for it, whatever port inside the VM is asked for.
+    async fn publish(
+        &self,
+        _account: &CloudAccount,
+        vm: &str,
+        _port: u16,
+    ) -> Result<Option<String>, Failure> {
+        if !self.root.join("publishes").exists() {
+            return Ok(None);
+        }
+        let env = read_env(&self.vm_dir(vm)?.join("box.env"));
+        let port = env
+            .get("NESSA_PORT")
+            .and_then(|port| port.parse::<u16>().ok())
+            .ok_or(Failure::Provider)?;
+        self.log(&format!("publish {vm}"));
+        Ok(Some(format!("ws://127.0.0.1:{port}")))
     }
 }
 

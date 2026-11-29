@@ -117,5 +117,19 @@ its own vault passphrase, owner token and desktop credential on its first
 `create`. Snapshot the VM and pin the image's code in
 `crates/nessa-conversation/src/workspaces/infrastructure/release.rs`.
 
-The quick tunnel's address changes when the box wakes; Desktop takes the new
-one from the wake.
+### The box's address
+
+On every create and wake, the gateway that made the box asks the cloud to
+serve the box's gateway port (`NESSA_PORT` in `gateway.env`, 7420) at an
+address of its own. Boat answers `https://<subdomain>-7420.on.boat.dev`, the
+same one every time for that VM, served publicly with no Boat token in front:
+the box's gateway authenticates every request itself, as it does through the
+tunnel. That address is given to Desktop only after a WebSocket upgrade to its
+`/session` succeeds there. Otherwise, and on a cloud with no address of its
+own (Agent37 for now), Desktop gets the helper's quick tunnel address, which
+changes each time the tunnel starts.
+
+When a running box stops answering at its address, Desktop asks the gateway
+that made it where the box runs now: the box is woken, which starts whatever
+ended and answers its current address. A sleeping box stays asleep until
+someone presses Wake.

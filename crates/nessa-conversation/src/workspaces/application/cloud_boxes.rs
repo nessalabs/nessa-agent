@@ -9,7 +9,7 @@ use super::workspaces::Settings;
 use crate::timer::clock;
 use crate::workspaces::domain::{
     Admitted, Cloud, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxName,
-    CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudConnection, Failure,
+    CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, CloudConnection, Failure,
 };
 use std::{
     collections::HashMap,
@@ -71,6 +71,14 @@ pub trait CloudBoxProvider: Send + Sync {
         vm: &'a str,
         admission: &'a Admitted,
     ) -> BoxFuture<'a, Result<(), CloudBoxError>>;
+}
+
+/// Whether a client can open a gateway's product socket (`/session`) at a
+/// box address now: the check an address must pass before a box is said to
+/// answer there. A route that answers HTTP but drops the WebSocket upgrade
+/// does not pass.
+pub trait GatewayProbe: Send + Sync {
+    fn opens<'a>(&'a self, url: &'a CloudBoxUrl) -> BoxFuture<'a, bool>;
 }
 
 /// Process-boundary port for durable append-only cloud box receipt storage.

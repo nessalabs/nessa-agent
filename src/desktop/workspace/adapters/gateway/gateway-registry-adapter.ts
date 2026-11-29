@@ -17,6 +17,9 @@
  *   / `wake()` so backoff never swallows explicit user/wake reconnects (G3, G8, M2).
  * - Calls `entry.source.dispose()` and closes sockets on `remove()`, re-pair
  *   `add()`, and `dispose()` (G11, B3).
+ * - Finds a running Cloud Box that stopped answering at its address (#1427):
+ *   the gateway that made it is asked where it runs now, at most once per
+ *   `CLOUD_BOX_FIND_INTERVAL_MS`. A sleeping box is left asleep.
  */
 import {
   NessaClient,
@@ -95,6 +98,12 @@ export interface CloudBoxesLifecyclePort {
     readonly credential: string
   }>
   wake(boxId: string): Promise<{ readonly url: string }>
+  /**
+   * The box's state as the gateway that made it last recorded it: whether
+   * it runs (and so answers somewhere) or sleeps. `undefined` for a box that
+   * gateway does not hold.
+   */
+  state?(boxId: string): Promise<"provisioning" | "running" | "sleeping" | undefined>
   sleep(boxId: string): Promise<void>
   delete(boxId: string): Promise<void>
 }
@@ -151,6 +160,12 @@ function defaultConnectRemote(params: {
   }) as unknown as Promise<RemoteClient>
 }
 
+/**
+ * How often a Cloud Box that stopped answering is looked for again: one find
+ * per box in this time, however often its socket fails.
+ */
+export const CLOUD_BOX_FIND_INTERVAL_MS = 30_000
+
 /** How many times `createCloudBox` asks for the same box before giving up. */
 export const CLOUD_BOX_CREATE_ATTEMPTS = 3
 
@@ -201,6 +216,10 @@ export function createGatewayRegistry(
   const remotes = new Map<string, ManagedRemoteEntry>()
   let registryDisposed = false
   let localLabel = options.local.label
+  /** When each Cloud Box gateway was last looked for, by gateway id. */
+  const lastFind = new Map<string, number>()
+  /** Cloud Box gateways being put to sleep or deleted: never looked for. */
+  const stopping = new Set<string>()
   let persisted: readonly PersistedRemoteGateway[] = options.store.read()
 
   const localEntry = (): ManagedDesktopGateway => ({
@@ -306,6 +325,44 @@ export function createGatewayRegistry(
     notifyTopology()
   }
 
+  /**
+   * A Cloud Box gateway stopped answering at its address. A quick tunnel's
+   * address changes whenever its process starts again, and a box can be
+   * stopped from outside: ask the gateway that made the box. A running box
+   * is woken, which starts what is down and answers where it runs now, and
+   * the entry follows that address; a sleeping one stays asleep, said on
+   * its row. Nothing is asked while the box is being put to sleep or
+   * deleted, or more than once per `CLOUD_BOX_FIND_INTERVAL_MS`.
+   */
+  function findCloudBox(entry: ManagedRemoteEntry): void {
+    const gatewayId = entry.record.gatewayId
+    const boxId = entry.record.cloudBox?.boxId
+    const cloudBoxes = options.cloudBoxes
+    const stateOf = cloudBoxes?.state
+    if (!boxId || !cloudBoxes || !stateOf || entry.disposed || registryDisposed) return
+    if (entry.wakeInFlight || stopping.has(gatewayId)) return
+    const last = lastFind.get(gatewayId)
+    const now = options.now()
+    if (last !== undefined && now - last < CLOUD_BOX_FIND_INTERVAL_MS) return
+    lastFind.set(gatewayId, now)
+    void (async () => {
+      const state = await stateOf.call(cloudBoxes, boxId)
+      const current = remotes.get(gatewayId)
+      if (!current || current.disposed || current.status === "connected") return
+      if (state === "sleeping") {
+        current.status = "disconnected"
+        current.detail = "Sleeping"
+        current.updatedAtMs = options.now()
+        notifySnapshots()
+        return
+      }
+      if (state !== "running" || stopping.has(gatewayId) || current.wakeInFlight) return
+      await registry.wake?.(gatewayId)
+    })().catch(() => {
+      // What failed is on the row: the wake or the last connect recorded it.
+    })
+  }
+
   function mountRemote(
     record: PersistedRemoteGateway,
     preconnected?: RemoteClient,
@@ -348,6 +405,7 @@ export function createGatewayRegistry(
               entry.status = "reconnecting"
               entry.updatedAtMs = options.now()
               notifySnapshots()
+              findCloudBox(entry)
             }
           } else if (state.status === "closed") {
             if (isAuthError(state.error)) {
@@ -358,6 +416,7 @@ export function createGatewayRegistry(
               entry.status = "disconnected"
               entry.updatedAtMs = options.now()
               notifySnapshots()
+              findCloudBox(entry)
             }
           }
         })
@@ -427,6 +486,7 @@ export function createGatewayRegistry(
             error instanceof Error ? error.message : "Could not reach gateway"
           entry.updatedAtMs = options.now()
           notifySnapshots()
+          findCloudBox(entry)
         }
         throw error
       }
@@ -749,7 +809,12 @@ export function createGatewayRegistry(
                   "Cloud Box is currently waking; wait before sleeping.",
                 )
               }
-              await cloudBoxes.sleep(boxId)
+              stopping.add(gatewayId)
+              try {
+                await cloudBoxes.sleep(boxId)
+              } finally {
+                stopping.delete(gatewayId)
+              }
               if (registryDisposed) return
               const current = remotes.get(gatewayId)
               if (!current || current !== entry || current.disposed) {
@@ -782,7 +847,13 @@ export function createGatewayRegistry(
               if (!entry || entry.disposed || !boxId) {
                 throw new GatewayRegistryError("not-found", "Unknown Cloud Box gateway")
               }
-              await cloudBoxes.delete(boxId)
+              stopping.add(gatewayId)
+              try {
+                await cloudBoxes.delete(boxId)
+              } catch (error) {
+                stopping.delete(gatewayId)
+                throw error
+              }
               if (registryDisposed) {
                 credentialStore.remove(gatewayId)
                 persisted = removeRemoteGateway(persisted, gatewayId)
@@ -790,6 +861,8 @@ export function createGatewayRegistry(
                 return
               }
               await registry.remove(gatewayId)
+              stopping.delete(gatewayId)
+              lastFind.delete(gatewayId)
             },
           }
         })()
