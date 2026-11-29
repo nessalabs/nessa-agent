@@ -12,7 +12,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 90
     env:
-      PRODUCT_SOURCE: dfefb8f09f6671c2dc13d7a12ade97cacf5d06d5
+      PRODUCT_SOURCE: 362cd51df83fa388a0a1c47f7dd86499807ed5ec
     steps:
       - uses: actions/checkout@v4
         with:
