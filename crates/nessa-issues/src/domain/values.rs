@@ -1,6 +1,5 @@
 //! The plain values an issue is made of. Each one can only hold what is
 //! valid, so the store and the methods never check them again.
-use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Why a value was not taken.
@@ -80,8 +79,7 @@ impl Description {
 }
 
 /// Where an issue stands. The moves between them are [`crate::domain::Issue`]'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Status {
     Backlog,
     Todo,
