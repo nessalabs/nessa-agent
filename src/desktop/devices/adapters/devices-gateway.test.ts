@@ -25,7 +25,10 @@ describe("devicesGateway list", () => {
     }
     const connected = { devices } as unknown as DevicesClient
     const read = await devicesGateway({ connected: async () => connected }).list()
-    expect(read).toEqual({ ok: true, value: { hub: machine } })
+    expect(read).toEqual({
+      ok: true,
+      value: { hub: machine, listening: "0.0.0.0:47650" },
+    })
     expect(asked).toEqual([[]])
   })
 
