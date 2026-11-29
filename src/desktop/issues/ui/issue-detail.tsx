@@ -26,7 +26,10 @@ import { useIssues } from "./issues-context"
 
 function useCopy(project: string) {
   return useWorkspaceSelector((state) =>
-    selectProjectCopy(state as unknown as Parameters<typeof selectProjectCopy>[0], project),
+    selectProjectCopy(
+      state as unknown as Parameters<typeof selectProjectCopy>[0],
+      project,
+    ),
   )
 }
 
@@ -68,7 +71,8 @@ export function IssueDetail({
   }>({ entries: [], more: false, before: undefined })
   const [reading, setReading] = useState(false)
   const issues = useIssues()
-  if (!card) return <p className="issue-detail-gone">This issue is not on the board any more.</p>
+  if (!card)
+    return <p className="issue-detail-gone">This issue is not on the board any more.</p>
   const newest = data?.entries ?? []
   // Earlier entries are kept while they still join the newest page; a re-read
   // that moved the page on would leave a hole between them, so they go and
@@ -87,7 +91,11 @@ export function IssueDetail({
     setReading(true)
     try {
       const answer = await gateway.read(issueId, { before })
-      setEarlier({ entries: [...answer.entries, ...held], more: answer.moreEntries, before: page })
+      setEarlier({
+        entries: [...answer.entries, ...held],
+        more: answer.moreEntries,
+        before: page,
+      })
     } catch {
       // Nothing changed; the button stays for another try.
     } finally {
@@ -95,7 +103,11 @@ export function IssueDetail({
     }
   }
   return (
-    <article className="issue-detail" data-variant={variant} aria-label={`#${card.number} ${card.title}`}>
+    <article
+      className="issue-detail"
+      data-variant={variant}
+      aria-label={`#${card.number} ${card.title}`}
+    >
       <header className="issue-detail-head">
         <span className="issue-number">#{card.number}</span>
         <h2 className="issue-detail-title">{card.title}</h2>
@@ -104,7 +116,11 @@ export function IssueDetail({
         <div>
           <dt>Status</dt>
           <dd>
-            <span className="issues-column-ring" data-status={card.status} aria-hidden="true" />
+            <span
+              className="issues-column-ring"
+              data-status={card.status}
+              aria-hidden="true"
+            />
             {statusLabels[card.status as IssueStatusId]}
           </dd>
         </div>
@@ -135,7 +151,9 @@ export function IssueDetail({
           <>
             <ReplyMarkdown>{data.description}</ReplyMarkdown>
             {data.descriptionCut ? (
-              <p className="issue-detail-quiet">Cut here. GitHub has the whole description.</p>
+              <p className="issue-detail-quiet">
+                Cut here. GitHub has the whole description.
+              </p>
             ) : null}
           </>
         ) : (
@@ -144,7 +162,12 @@ export function IssueDetail({
       </section>
       <section className="issue-timeline" aria-label="Activity">
         {more && variant === "page" ? (
-          <Button variant="ghost" size="sm" disabled={reading} onClick={() => void showEarlier()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={reading}
+            onClick={() => void showEarlier()}
+          >
             Show earlier
           </Button>
         ) : null}
@@ -185,7 +208,11 @@ function Threads({
             className="issue-thread"
             onClick={() => onOpenThread(id)}
           >
-            <RandomAvatar className="issue-avatar" seed={id} name={session?.title ?? "Thread"} />
+            <RandomAvatar
+              className="issue-avatar"
+              seed={id}
+              name={session?.title ?? "Thread"}
+            />
             <span className="issue-lead-name">{session?.title ?? "Thread"}</span>
             <span className="issue-thread-role">{thread.role}</span>
             {session?.status === "running" ? (
@@ -217,7 +244,11 @@ const changeWords: Record<string, string> = {
   subIssueOpened: "opened a sub-issue",
 }
 
-function actorName(project: string, entry: IssueEntry, sessions: Record<string, { title: string }>) {
+function actorName(
+  project: string,
+  entry: IssueEntry,
+  sessions: Record<string, { title: string }>,
+) {
   if (entry.author.kind === "person") return "You"
   if (entry.author.kind === "tracker") return "GitHub"
   const id = qualifyEntityId(parseQualifiedId(project).gatewayId, entry.author.id)
@@ -229,7 +260,12 @@ function TimelineEntry({ project, entry }: { project: string; entry: IssueEntry 
   const who = actorName(project, entry, sessions)
   const when = dayFormat.format(entry.at)
   if (entry.kind === "event" && entry.event) {
-    const event = entry.event as { change: string; from?: string; to?: string; reference?: string }
+    const event = entry.event as {
+      change: string
+      from?: string
+      to?: string
+      reference?: string
+    }
     const fromTo =
       event.change === "statusChanged" && event.from && event.to
         ? ` from ${statusLabels[event.from as IssueStatusId] ?? event.from} to ${statusLabels[event.to as IssueStatusId] ?? event.to}`
@@ -251,7 +287,11 @@ function TimelineEntry({ project, entry }: { project: string; entry: IssueEntry 
   return (
     <Message className="issue-comment">
       <MessageAvatar>
-        <RandomAvatar className="issue-avatar" seed={`${entry.author.kind}:${entry.author.id}`} name={who} />
+        <RandomAvatar
+          className="issue-avatar"
+          seed={`${entry.author.kind}:${entry.author.id}`}
+          name={who}
+        />
       </MessageAvatar>
       <MessageContent className="max-w-none">
         <MessageHeader>

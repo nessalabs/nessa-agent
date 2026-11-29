@@ -41,10 +41,16 @@ await main(meta, async ({ options, rep, url }) => {
     const seeded = new URL(url)
     let opened
     const loaded = await attempt(rep, { ...base, name: "board" }, async () => {
-      opened = await openPage(browser, { url: seeded.href, layout: "issues", readySelector: ".issues-view" })
+      opened = await openPage(browser, {
+        url: seeded.href,
+        layout: "issues",
+        readySelector: ".issues-view",
+      })
       const { page } = opened
       await need(page, ".issues-board", "the board")
-      await page.waitForFunction(() => document.querySelectorAll(".issue-card").length > 0)
+      await page.waitForFunction(
+        () => document.querySelectorAll(".issue-card").length > 0,
+      )
       const heads = await page.locator(".issues-column-name").allTextContents()
       if (heads.join(",") !== "Backlog,Todo,Working,Review,Done")
         throw new Error(`columns are ${heads.join(",")}`)
@@ -60,7 +66,8 @@ await main(meta, async ({ options, rep, url }) => {
       const counts = await page.locator(".issues-column-count").allTextContents()
       const drawn = await page.locator(".issue-card").count()
       const total = counts.reduce((sum, n) => sum + Number(n), 0)
-      if (total > 200 && drawn >= total) throw new Error(`drew ${drawn} of ${total} cards`)
+      if (total > 200 && drawn >= total)
+        throw new Error(`drew ${drawn} of ${total} cards`)
       return { total, drawn }
     })
     await attempt(rep, { ...base, name: "peek" }, async () => {
@@ -68,12 +75,17 @@ await main(meta, async ({ options, rep, url }) => {
       await page.keyboard.press("Enter")
       await need(page, ".issues-peek .issue-detail", "the peek")
       await page.waitForFunction(
-        () => !document.querySelector(".issues-peek .issue-detail-description")?.textContent?.includes("Reading"),
+        () =>
+          !document
+            .querySelector(".issues-peek .issue-detail-description")
+            ?.textContent?.includes("Reading"),
       )
       // In place: its right edge on the window's, its width the 420px it opens at.
       await page.waitForFunction(() => {
         const box = document.querySelector(".issues-peek")?.getBoundingClientRect()
-        return box && Math.abs(box.right - innerWidth) < 1 && Math.abs(box.width - 420) < 1
+        return (
+          box && Math.abs(box.right - innerWidth) < 1 && Math.abs(box.width - 420) < 1
+        )
       })
       if (shots) await page.screenshot({ path: `${shots}/issues-peek-${engine}.png` })
       return {}
@@ -83,17 +95,24 @@ await main(meta, async ({ options, rep, url }) => {
       await page.keyboard.press("Escape")
       await page.locator(".issues-peek").waitFor({ state: "detached" })
       // Focus goes back to the card the peek was opened from.
-      const back = await page.evaluate(() => document.activeElement?.classList.contains("issue-card"))
+      const back = await page.evaluate(() =>
+        document.activeElement?.classList.contains("issue-card"),
+      )
       if (!back) throw new Error("focus did not return to the card after Escape")
       return {}
     })
     await attempt(rep, { ...base, name: "create" }, async () => {
       await page.getByRole("button", { name: "New issue", exact: true }).click()
       await page.getByRole("dialog").locator("textarea").fill(`${title}. More words.`)
-      await page.getByRole("dialog").getByRole("button", { name: "Open issue", exact: true }).click()
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Open issue", exact: true })
+        .click()
       const card = page.locator(".issue-card", { hasText: title })
       await card.waitFor()
-      const status = await card.evaluate((each) => each.closest("[data-status]")?.getAttribute("data-status"))
+      const status = await card.evaluate((each) =>
+        each.closest("[data-status]")?.getAttribute("data-status"),
+      )
       if (status !== "todo") throw new Error(`a new issue stood in ${status}`)
       return {}
     })
@@ -104,7 +123,9 @@ await main(meta, async ({ options, rep, url }) => {
       await page.keyboard.press("ArrowLeft")
       await page.keyboard.press("Space")
       await page.waitForFunction((text) => {
-        const found = [...document.querySelectorAll(".issue-card")].find((each) => each.textContent?.includes(text))
+        const found = [...document.querySelectorAll(".issue-card")].find((each) =>
+          each.textContent?.includes(text),
+        )
         return (
           found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
           !found.querySelector("[data-pending]")
@@ -125,14 +146,20 @@ await main(meta, async ({ options, rep, url }) => {
     })
     await attempt(rep, { ...base, name: "settings" }, async () => {
       await page.keyboard.press(keys.settings)
-      await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
       await page.locator(css.settingsTab, { hasText: "Layout" }).click()
       const group = page.getByRole("radiogroup").first()
-      const labels = (await group.getByRole("radio").allInnerTexts()).map((text) => text.trim())
-      if (labels.at(-1) !== "Issues") throw new Error(`layouts offered: ${labels.join(", ")}`)
+      const labels = (await group.getByRole("radio").allInnerTexts()).map((text) =>
+        text.trim(),
+      )
+      if (labels.at(-1) !== "Issues")
+        throw new Error(`layouts offered: ${labels.join(", ")}`)
       const chosen = await group.getByRole("radio", { checked: true }).innerText()
       if (chosen.trim() !== "Issues") throw new Error(`${chosen} is chosen, not Issues`)
-      if (shots) await group.screenshot({ path: `${shots}/issues-settings-${engine}.png` })
+      if (shots)
+        await group.screenshot({ path: `${shots}/issues-settings-${engine}.png` })
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.waitForSelector(css.settings, { state: "detached" })
       return { labels }
@@ -149,7 +176,8 @@ await main(meta, async ({ options, rep, url }) => {
       return {}
     })
     await attempt(rep, { ...base, name: "console" }, async () => {
-      if (opened.heldErrorCount > 0) throw new Error(`${opened.heldErrorCount} page errors`)
+      if (opened.heldErrorCount > 0)
+        throw new Error(`${opened.heldErrorCount} page errors`)
       return {}
     })
     await opened.close()

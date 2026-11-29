@@ -12,7 +12,11 @@ describe("workspace layouts", () => {
   })
 
   it("offers the Issues layout third", () => {
-    expect(workspaceLayouts.map((layout) => layout.id)).toEqual(["columns", "sidebar", "issues"])
+    expect(workspaceLayouts.map((layout) => layout.id)).toEqual([
+      "columns",
+      "sidebar",
+      "issues",
+    ])
   })
 
   it("falls back to three columns for anything else", () => {

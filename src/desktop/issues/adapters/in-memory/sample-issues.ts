@@ -23,7 +23,8 @@ const samples: readonly {
     lead: "retry-tests",
     labels: ["tests"],
     description: "Every flaky test names its cause before it is retried.",
-    comment: "Plan: read the last 20 failures, group them by cause, then fix the biggest group.",
+    comment:
+      "Plan: read the last 20 failures, group them by cause, then fix the biggest group.",
   },
   {
     title: "Survive a reconnect storm without losing a turn",
@@ -56,7 +57,9 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
       status: sample.status,
       labels: sample.labels ?? [],
       description: sample.description ?? "",
-      ...(sample.lead ? { lead: { threadId: sample.lead, startedAt: 1_700_000_000_000 } } : {}),
+      ...(sample.lead
+        ? { lead: { threadId: sample.lead, startedAt: 1_700_000_000_000 } }
+        : {}),
     })
     if (sample.comment) gateway.touch(issue.issueId, { comment: sample.comment })
   }

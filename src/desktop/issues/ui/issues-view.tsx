@@ -26,7 +26,11 @@ import { selectInFront, selectView } from "../../workspace/adapters/store/select
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { titleFrom } from "../../workspace/model/transcript"
 import { boardFits, refusalText, type IssueStatusId } from "../model/board"
-import { issuesActions, selectProjectCopy, type IssuesCopy } from "../adapters/store/issues-slice"
+import {
+  issuesActions,
+  selectProjectCopy,
+  type IssuesCopy,
+} from "../adapters/store/issues-slice"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
@@ -37,7 +41,10 @@ type Shown = { kind: "issues" } | { kind: "page"; issueId: string } | { kind: "p
 
 function useCopy(project: string): IssuesCopy {
   return useWorkspaceSelector((state) =>
-    selectProjectCopy(state as unknown as Parameters<typeof selectProjectCopy>[0], project),
+    selectProjectCopy(
+      state as unknown as Parameters<typeof selectProjectCopy>[0],
+      project,
+    ),
   )
 }
 
@@ -62,7 +69,11 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       <div className="issues-panes">
         {project ? (
           <div className="issues-back">
-            <Button variant="ghost" size="sm" onClick={() => setShown({ kind: "issues" })}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShown({ kind: "issues" })}
+            >
               ‹ Issues
             </Button>
           </div>
@@ -120,7 +131,8 @@ function useSource(project: string, phase: IssuesCopy["phase"]): IssueSource {
       .gateway(project)
       ?.readSource(parseQualifiedId(project).rawId)
       .then(
-        (answer) => current && setSource(answer.source.kind === "github" ? "github" : "nessa"),
+        (answer) =>
+          current && setSource(answer.source.kind === "github" ? "github" : "nessa"),
         () => undefined,
       )
     return () => {
@@ -165,9 +177,13 @@ export function IssuesView({
   const { ref, width } = useWidth()
   const fits = width === null || boardFits(width)
   const showing = mode === "board" && fits ? "board" : "list"
-  const notice = useWorkspaceSelector((state) =>
-    (state as unknown as { issues: { notice?: { id: number; project: string; code?: string } } })
-      .issues.notice,
+  const notice = useWorkspaceSelector(
+    (state) =>
+      (
+        state as unknown as {
+          issues: { notice?: { id: number; project: string; code?: string } }
+        }
+      ).issues.notice,
   )
   const ownNotice = notice?.project === project ? notice : undefined
   // A notice is said once: it stays until the person's next move.
@@ -190,10 +206,7 @@ export function IssuesView({
   if (copy.phase === "ended") {
     return (
       <div className="issues-view issues-view-empty">
-        <EmptyState
-          title="This board is closed"
-          description={refusalText(copy.ended)}
-        />
+        <EmptyState title="This board is closed" description={refusalText(copy.ended)} />
       </div>
     )
   }
@@ -207,7 +220,13 @@ export function IssuesView({
           </Button>
         </div>
         <div className="issues-page">
-          <IssueDetail key={page} project={project} issueId={page} variant="page" onOpenThread={onOpenThread} />
+          <IssueDetail
+            key={page}
+            project={project}
+            issueId={page}
+            variant="page"
+            onOpenThread={onOpenThread}
+          />
         </div>
       </div>
     )
@@ -280,7 +299,12 @@ export function IssuesView({
             onOpen={setPeek}
           />
         ) : (
-          <IssuesList project={project} copy={copy} onOpen={onOpenPage} onPeek={setPeek} />
+          <IssuesList
+            project={project}
+            copy={copy}
+            onOpen={onOpenPage}
+            onPeek={setPeek}
+          />
         )}
       </div>
       <Drawer
@@ -290,7 +314,11 @@ export function IssuesView({
           if (!open) setPeek(null)
         }}
       >
-        <DrawerContent className="issues-peek" defaultSize="420px" aria-describedby={undefined}>
+        <DrawerContent
+          className="issues-peek"
+          defaultSize="420px"
+          aria-describedby={undefined}
+        >
           <DrawerHeader className="issues-peek-head">
             <DrawerTitle>Issue</DrawerTitle>
             <Button
@@ -307,7 +335,13 @@ export function IssuesView({
           </DrawerHeader>
           <DrawerBody>
             {peek ? (
-              <IssueDetail key={peek} project={project} issueId={peek} variant="peek" onOpenThread={onOpenThread} />
+              <IssueDetail
+                key={peek}
+                project={project}
+                issueId={peek}
+                variant="peek"
+                onOpenThread={onOpenThread}
+              />
             ) : null}
           </DrawerBody>
         </DrawerContent>
@@ -323,7 +357,9 @@ export function IssuesView({
           }}
         />
       ) : null}
-      {creating ? <NewIssue project={project} onClose={() => setCreating(false)} /> : null}
+      {creating ? (
+        <NewIssue project={project} onClose={() => setCreating(false)} />
+      ) : null}
     </div>
   )
 }
@@ -357,7 +393,9 @@ function ThreadPicker({
       }}
     >
       {sessions.length === 0 ? (
-        <p className="issue-detail-quiet">This project has no threads yet. Start one first.</p>
+        <p className="issue-detail-quiet">
+          This project has no threads yet. Start one first.
+        </p>
       ) : (
         <ul className="issues-thread-choices">
           {sessions.map((session) => (
@@ -432,7 +470,11 @@ function NewIssue({ project, onClose }: { project: string; onClose: () => void }
         />
         <div className="issue-comment-actions">
           {problem ? <span className="issue-comment-problem">{problem}</span> : null}
-          <Button type="submit" size="sm" disabled={sending || prompt.trim().length === 0}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={sending || prompt.trim().length === 0}
+          >
             Open issue
           </Button>
         </div>

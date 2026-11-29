@@ -226,7 +226,11 @@ function LayoutSketch({ id }: { id: WorkspaceLayoutId }) {
   // Three columns: sidebar, session list, chat. Sessions in sidebar: a wider
   // sidebar holding the sessions, then chat. Issues: the sidebar, then a board.
   const columns =
-    id === "columns" ? ["side", "list", "main"] : id === "issues" ? ["side", "board"] : ["tree", "main"]
+    id === "columns"
+      ? ["side", "list", "main"]
+      : id === "issues"
+        ? ["side", "board"]
+        : ["tree", "main"]
   return (
     <span className="settings-choice-art settings-sketch" aria-hidden="true">
       {columns.map((kind, index) => (

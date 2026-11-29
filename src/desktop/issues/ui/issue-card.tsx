@@ -77,8 +77,16 @@ export function IssueCardFace({
         )}
         <span className="issue-card-counts">
           {card.helperCount > 0 ? <span>+{card.helperCount} helping</span> : null}
-          {card.childCount > 0 ? <span>{card.childCount} {card.childCount === 1 ? "sub-issue" : "sub-issues"}</span> : null}
-          {card.entryCount > 1 ? <span>{card.entryCount - 1} {card.entryCount === 2 ? "update" : "updates"}</span> : null}
+          {card.childCount > 0 ? (
+            <span>
+              {card.childCount} {card.childCount === 1 ? "sub-issue" : "sub-issues"}
+            </span>
+          ) : null}
+          {card.entryCount > 1 ? (
+            <span>
+              {card.entryCount - 1} {card.entryCount === 2 ? "update" : "updates"}
+            </span>
+          ) : null}
           {reference ? <span className="issue-reference">{reference}</span> : null}
         </span>
       </div>

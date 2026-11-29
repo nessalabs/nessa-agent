@@ -115,7 +115,8 @@ export function subscribing<C extends CardShape, D>(
     feed: copy.feed + 1,
     // A copy is Live only while a feed holds it: until this one answers,
     // nothing may be dragged on what it last showed (rule 8).
-    phase: copy.phase === "idle" ? "loading" : copy.phase === "live" ? "down" : copy.phase,
+    phase:
+      copy.phase === "idle" ? "loading" : copy.phase === "live" ? "down" : copy.phase,
     details,
   }
 }
@@ -279,7 +280,9 @@ export function moveSent<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   move: { issueId: string; requestId: string; to: string },
 ): ProjectCopy<C, D> {
-  const card = Object.hasOwn(copy.held, move.issueId) ? copy.held[move.issueId] : undefined
+  const card = Object.hasOwn(copy.held, move.issueId)
+    ? copy.held[move.issueId]
+    : undefined
   if (!card || !canMove(copy, move.issueId)) return copy
   return {
     ...copy,

@@ -55,7 +55,9 @@ export function IssuesBoard({
 }) {
   const columns = useMemo(() => cardsByColumn(copy), [copy])
   const accepts = (move: KanbanAcceptsMove): boolean | string => {
-    const card = Object.hasOwn(copy.held, move.cardId) ? copy.held[move.cardId] : undefined
+    const card = Object.hasOwn(copy.held, move.cardId)
+      ? copy.held[move.cardId]
+      : undefined
     if (!card) return false
     if (!canMove(copy, move.cardId)) return "It is still moving."
     const decided = boardMove(
@@ -84,7 +86,11 @@ export function IssuesBoard({
             data-status={column.id}
           >
             <div className="issues-column-head">
-              <span className="issues-column-ring" data-status={column.id} aria-hidden="true" />
+              <span
+                className="issues-column-ring"
+                data-status={column.id}
+                aria-hidden="true"
+              />
               <span className="issues-column-name">{column.label}</span>
               <span className="issues-column-count">{cards.length}</span>
             </div>
@@ -95,7 +101,9 @@ export function IssuesBoard({
               virtualize={{ itemHeight: boardCardHeight, overscan: 6 }}
               cardIds={cards.map((card) => card.issueId)}
               renderCard={(cardId) => {
-                const card = Object.hasOwn(copy.held, cardId) ? copy.held[cardId] : undefined
+                const card = Object.hasOwn(copy.held, cardId)
+                  ? copy.held[cardId]
+                  : undefined
                 if (!card) return null
                 const pending = Object.hasOwn(copy.pending, cardId)
                 return (

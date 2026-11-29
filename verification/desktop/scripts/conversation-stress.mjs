@@ -8996,7 +8996,9 @@ const steps = {
     const page = run.page
     const choose = async (label) => {
       if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
-      await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
       await page.locator(css.settingsTab, { hasText: "Layout" }).click()
       await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
       await closeSettings(page)
@@ -9011,29 +9013,42 @@ const steps = {
     )
     const title = `Stress issue ${step.index ?? 0} ${Date.now()}`
     await page.getByRole("button", { name: "New issue", exact: true }).click()
-    await page.getByRole("dialog").locator("textarea").fill(`${title}. Opened by the stress run.`)
-    await page.getByRole("dialog").getByRole("button", { name: "Open issue", exact: true }).click()
+    await page
+      .getByRole("dialog")
+      .locator("textarea")
+      .fill(`${title}. Opened by the stress run.`)
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Open issue", exact: true })
+      .click()
     const card = page.locator(".issue-card", { hasText: title })
     await card.waitFor({ timeout: 15_000 })
     const column = async () =>
-      card.evaluate((element) => element.closest("[data-status]")?.getAttribute("data-status"))
-    if ((await column()) !== "todo") failures.push(`a new issue stood in ${await column()}`)
+      card.evaluate((element) =>
+        element.closest("[data-status]")?.getAttribute("data-status"),
+      )
+    if ((await column()) !== "todo")
+      failures.push(`a new issue stood in ${await column()}`)
     // Keyboard move, as a person without a pointer does: Space lifts, Left moves, Space drops.
     await card.focus()
     await page.keyboard.press("Space")
     await page.keyboard.press("ArrowLeft")
     await page.keyboard.press("Space")
-    await page.waitForFunction(
-      (text) => {
-        const found = [...document.querySelectorAll(".issue-card")].find((each) =>
-          each.textContent?.includes(text),
-        )
-        return found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
-          !found.querySelector("[data-pending]")
-      },
-      title,
-      { timeout: 15_000 },
-    ).catch(() => failures.push("the moved issue did not settle in Backlog"))
+    await page
+      .waitForFunction(
+        (text) => {
+          const found = [...document.querySelectorAll(".issue-card")].find((each) =>
+            each.textContent?.includes(text),
+          )
+          return (
+            found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
+            !found.querySelector("[data-pending]")
+          )
+        },
+        title,
+        { timeout: 15_000 },
+      )
+      .catch(() => failures.push("the moved issue did not settle in Backlog"))
     await card.focus()
     await page.keyboard.press("Enter")
     await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })

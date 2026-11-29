@@ -8,7 +8,11 @@
  * Reopening a feed is not a retried write: it asks the gateway where the copy
  * stands. A write whose answer was lost is never sent again.
  */
-import { NessaRpcError, type IssueChangesFrame, type SubscriptionEnd } from "@nessa/client"
+import {
+  NessaRpcError,
+  type IssueChangesFrame,
+  type SubscriptionEnd,
+} from "@nessa/client"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { doneColumnDays } from "../../model/board"
 import {
@@ -95,7 +99,8 @@ export function followProject(context: FollowContext): ProjectFollower {
   let cancelRetry: (() => void) | undefined
   function retryRead() {
     if (cancelRetry) return
-    const delay = reopenDelays[Math.min(++readFailures, reopenDelays.length - 1)] ?? 10_000
+    const delay =
+      reopenDelays[Math.min(++readFailures, reopenDelays.length - 1)] ?? 10_000
     cancelRetry = timers.after(delay, () => {
       cancelRetry = undefined
       look()

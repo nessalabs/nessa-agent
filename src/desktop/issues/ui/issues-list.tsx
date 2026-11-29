@@ -101,15 +101,25 @@ export function IssuesList({
       <VirtualList
         className="issues-list-rows"
         items={rows}
-        getKey={(row) => (row.kind === "group" ? `group-${row.status}` : row.card.issueId)}
+        getKey={(row) =>
+          row.kind === "group" ? `group-${row.status}` : row.card.issueId
+        }
         rowHeight={listRowHeight}
         height={height}
         overscan={8}
       >
         {(row) =>
           row.kind === "group" ? (
-            <div className="issues-list-group" role="presentation" data-status={row.status}>
-              <span className="issues-column-ring" data-status={row.status} aria-hidden="true" />
+            <div
+              className="issues-list-group"
+              role="presentation"
+              data-status={row.status}
+            >
+              <span
+                className="issues-column-ring"
+                data-status={row.status}
+                aria-hidden="true"
+              />
               <span>{statusLabels[row.status]}</span>
               <span className="issues-column-count">{row.count}</span>
             </div>
@@ -165,7 +175,9 @@ function ListRow({
       <span className="issue-lead-name">
         {lead.threadId ? (lead.title ?? "Lead thread") : "No one"}
       </span>
-      {lead.state === "waiting" ? <span className="issue-lead-state">waiting on you</span> : null}
+      {lead.state === "waiting" ? (
+        <span className="issue-lead-state">waiting on you</span>
+      ) : null}
     </div>
   )
 }

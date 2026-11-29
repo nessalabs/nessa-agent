@@ -729,9 +729,7 @@ export function titleFrom(text: string, length = titleLength): string {
     .split(/\n|(?<=[.?!])\s/)[0]
     .replace(/[.?!:,;]+$/, "")
   const short =
-    first.length <= length
-      ? first
-      : `${first.slice(0, length).replace(/\s+\S*$/, "")}…`
+    first.length <= length ? first : `${first.slice(0, length).replace(/\s+\S*$/, "")}…`
   return short.charAt(0).toUpperCase() + short.slice(1)
 }
 
