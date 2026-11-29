@@ -450,6 +450,7 @@ await main(
         )
         for (const [scenario, name] of [
           ["first-read", "held first install read has read-only recovery"],
+          ["focus", "install primary controls have visible keyboard focus"],
           ["press-key", "a held Check key does not activate Move"],
           ["press-mouse", "a held Check click does not activate Move"],
           ["unanswered", "unanswered Move has read-only recovery"],
@@ -473,7 +474,9 @@ await main(
                   host: { width: 320, height: 320 },
                   installRequired: true,
                   holdFirstInstallRead:
-                    scenario === "first-read" || scenario.startsWith("press-"),
+                    scenario === "first-read" ||
+                    scenario === "focus" ||
+                    scenario.startsWith("press-"),
                 })
                 const page = await context.newPage()
                 await page.goto(`${origin}/index.html`)
@@ -481,6 +484,63 @@ await main(
                 const checkStatus = page.getByRole("button", { name: "Check status" })
                 const cancel = page.getByRole("button", { name: "Cancel" })
                 const done = page.getByRole("button", { name: "Done" })
+                if (scenario === "focus") {
+                  const failures = []
+                  await page.waitForFunction(() => window.installReads === 1, null, {
+                    timeout: 5000,
+                  })
+                  await page.keyboard.press("Tab")
+                  await page.keyboard.press("Tab")
+                  for (const control of [checkStatus, move]) {
+                    await control.waitFor({ timeout: 5000 })
+                    const ring = await control.evaluate((button) => {
+                      const style = getComputedStyle(button)
+                      const channels = style.outlineColor.match(/[0-9.]+/g) ?? []
+                      const [r, g, b, alpha = 1] = channels.map(Number)
+                      const luminance = [r, g, b].map((value) => {
+                        const channel = (value * alpha) / 255
+                        return channel <= 0.04045
+                          ? channel / 12.92
+                          : ((channel + 0.055) / 1.055) ** 2.4
+                      })
+                      return {
+                        focused: button === document.activeElement,
+                        width: parseFloat(style.outlineWidth),
+                        offset: parseFloat(style.outlineOffset),
+                        contrast:
+                          1 +
+                          (0.2126 * luminance[0] +
+                            0.7152 * luminance[1] +
+                            0.0722 * luminance[2]) /
+                            0.05,
+                      }
+                    })
+                    if (
+                      !ring.focused ||
+                      ring.width < 2 ||
+                      ring.offset < 2 ||
+                      !(ring.contrast >= 3)
+                    )
+                      failures.push(
+                        `keyboard focus on ${await control.textContent()} has a ${ring.contrast.toFixed(2)}:1 outline against the overlay`,
+                      )
+                    if (control === checkStatus) {
+                      if (options.shots && engine === "chromium") {
+                        mkdirSync(options.shots, { recursive: true })
+                        await page.screenshot({
+                          path: join(options.shots, "install-check-focus.png"),
+                          clip: { x: 960, y: 380, width: 320, height: 320 },
+                        })
+                      }
+                      await page.evaluate(() =>
+                        window.finishFirstInstallRead({ state: "idle", revision: 0 }),
+                      )
+                      await move.waitFor({ timeout: 5000 })
+                      await page.keyboard.press("Tab")
+                    }
+                  }
+                  return { failures }
+                }
                 if (scenario.startsWith("press-")) {
                   const failures = []
                   await page.waitForFunction(() => window.installReads === 1, null, {

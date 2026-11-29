@@ -116,7 +116,7 @@ html[data-nessa-surface="panel"] [data-nessa-startup-overlay] {
 }
 
 [data-nessa-install-actions] button:focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid #f2f2f2;
   outline-offset: 2px;
 }
 
