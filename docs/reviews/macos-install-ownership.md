@@ -8,7 +8,7 @@ the original installer nor the baseline charts were changed on their branches.
 
 ## Proposed model
 
-The [proposed chart and transition table](../state/services/host/startup/proposed-install-ownership.md)
+The [corrected chart and transition table](../state/services/host/startup/observe-the-app-install.md)
 separate the local unanswered input, observer health, and the native revision.
 The native gate remains the only admission and controlled close owner. Its
 worker invokes the injected copy only after the injected receipt adapter
@@ -27,7 +27,7 @@ The catalog accepted 189 pages. The separate whole-atlas coverage report still
 flags only `desktop-gateway-pairing`, also unmodeled on the exact comparison base.
 The new chart rendered in the Nessa Docs browser.
 
-With a built Nessa Docs checkout in `NESSA_DOCS_ROOT` and its checker installed:
+The original hashes apply to the [exact #1533 tree](https://github.com/nessalabs/nessa-agent/tree/8b89461e11ffce5b6d34093f8e299e3b52a5ccc2). Check out that tree to reproduce them. The cumulative candidate uses the same rule set under the name MacAppInstallRecovery. With a built Nessa Docs checkout in `NESSA_DOCS_ROOT` and its checker installed:
 
 ```sh
 node scripts/state-docs/check.mjs --models --page=proposed-install-ownership
@@ -120,3 +120,19 @@ Round three independently reviewed the final product commit against
 and the renderer's recovery controls; it found no remaining implementation
 defects in scope. Its renderer run held 13/13. It did not independently rerun
 the model, Linux host suite, or browser matrix.
+
+## Consolidated documentation
+
+The cumulative source commit is `347143c67154ee8d9bc094554bb19b5df71a66a1`. Its
+tree is identical to the complete reviewed #1533 tree before documentation
+consolidation. The [current screen owner](../state/services/host/startup/observe-the-app-install.md)
+uses the checked recovery rules. The old screen model and its deliberately
+failing examples remain reproducible from the historical #1532 tree; they are
+not a second active installer contract.
+
+The current receipts for host composition, native installation, screen recovery
+and retained storage publication apply to the cumulative source commit.
+The four models held 29 rules, and 25 isolated negative controls broke the
+expected rules. The gateway's independent deferred-stage source was unchanged
+from its earlier checkpoint; that receipt is not advanced. These results do
+not qualify a different main-target tree or a signed Mac build.

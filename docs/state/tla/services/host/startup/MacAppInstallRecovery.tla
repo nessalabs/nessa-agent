@@ -1,4 +1,4 @@
--------------------- MODULE ProposedInstallOwnership --------------------
+-------------------- MODULE MacAppInstallRecovery --------------------
 EXTENDS Integers
 
 VARIABLES host, view, transport, requested, wire, sample, worker, violations

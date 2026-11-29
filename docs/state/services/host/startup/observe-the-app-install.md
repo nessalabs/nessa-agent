@@ -1,115 +1,139 @@
 ---
-id: host-startup-observe-the-app-install
+id: proposed-install-ownership
 title: Follow the Move to Applications result
 kind: statechart
 status: implemented
-summary: The install screen follows native revisions, but two lost-observation
-  orderings can hide the right actions.
+summary: A read can recover an unanswered Move without sending a second Move,
+  and a lost connection cannot hide an observed result.
 parent: host-startup
-sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
+sourceRevision: "347143c67154ee8d9bc094554bb19b5df71a66a1"
 sources:
   - src/startup/ui/install-required.tsx
-  - src/startup/ui/startup-refused.tsx
-  - src/startup/ui/startup-refused.test.ts
-  - src/host/window.ts
+  - src-tauri/src/startup.rs
   - src-tauri/src/startup/install.rs
-diagramLinks:
-  Idle: host-startup-move-to-applications
-diagramDetails:
-  - diagram: 0
-    node: Checking
-    section: Read without replaying Move
-  - diagram: 0
-    node: Disconnected
-    section: Known observation failures
-  - diagram: 0
-    node: Copying
-    section: Separate a pending click from native evidence
+  - verification/desktop/scripts/load-fallback.mjs
+diagramLinks: {}
+work:
+  - id: recover-unanswered-move
+    title: Keep status and native Cancel available while admission is unknown
+    anchor: { diagram: 0, node: AdmissionUnknown }
+  - id: keep-installed-visible
+    title: Preserve Installed across observer loss
+    anchor: { diagram: 0, node: Installed }
+  - id: inject-admitted-work
+    title: Exercise copy and receipt failures after admission
+    anchor: { diagram: 0, node: Copying }
 model:
-  spec: tla/services/host/startup/MacAppInstallRenderer.tla
-  config: tla/services/host/startup/MacAppInstallRenderer.cfg
+  spec: tla/services/host/startup/MacAppInstallRecovery.tla
+  config: tla/services/host/startup/MacAppInstallRecovery.cfg
   steps:
-    SampleObservation: The host supplies a snapshot for the outstanding read.
-    DeliverObservation: The renderer accepts a read and follows its revision.
-    RequestMove: The renderer sends Move and marks its revision pending.
-    LoseObservation: The outstanding observation fails.
-    CheckStatus: The person starts a fresh read without sending Move.
-    AdmitMove: The native gate admits the held request.
-    FinishInstall: The native worker settles as installed.
-    SampleMoveReply: The command samples the current native revision.
-    DeliverMoveReply: The renderer receives the command reply and clears its pending click.
+    ClickMove: Send a single Move with the revision shown.
+    DelayedPriorMove: Deliver a previously queued request from before the failed attempt.
+    ReceiveMove: The host evaluates the revision and reserves the attempt before dispatch.
+    DeliverMove: The response carries the current host snapshot.
+    ControlledCancel: The host accepts controlled close only outside the admitted copy.
+    DeliverObservation: The observer returns a sampled snapshot.
+    LoseObservation: The observer no longer answers.
+    CheckStatus: Retire the old observer and start a read-only check.
+    IntentAcknowledged: The injected receipt store acknowledges intent.
+    IntentUnavailable: The injected receipt store cannot establish intent, so no copy runs.
+    Copy: The injected copier attempts publication and cleanup.
+    OutcomeAcknowledged: The injected store acknowledges the outcome record.
+    OutcomeUnavailable: The outcome record is not acknowledged; publication remains possible.
+    DropWorker: The admitted worker disappears without confirming a result.
 modelCheck:
-  sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
+  sourceRevision: "347143c67154ee8d9bc094554bb19b5df71a66a1"
   checker: tlc-1.7.4
-  date: 2026-11-29T09:25:16.056Z
-  config: tla/services/host/startup/MacAppInstallRenderer.cfg
-  modelDigest: f4e9b57812124a27a279ef4d22bae6710ca62ad1aeb5acade1992c387d362d7e
-  states: 570
+  date: 2026-11-29T11:17:41.338Z
+  config: tla/services/host/startup/MacAppInstallRecovery.cfg
+  modelDigest: fa2e50692255b9118840841089830834213ce41bcfeb8720c376226c3433917a
+  states: 1576
   held:
-    - DisplayedEvidenceNeverRegresses
-    - LocalDuplicateGuard
-    - PendingCopyDisablesQuit
-    - DisconnectedOffersCheck
-    - CloseDoesNotInterruptAdmittedCopy
+    - UnansweredCanRecover
+    - TerminalRemainsVisible
+    - FailureRetainsExit
+    - AdmittedWorkCanRecheck
+    - InstalledRequiresAcknowledgement
+    - NoUnreceiptedCopy
+    - UnacknowledgedIsUncertain
+    - AdmissionAlwaysFresh
+    - CopyFollowsIntent
+    - CancelCannotInterrupt
+    - CancelFencesDelivery
+    - CheckNeverDispatches
+    - ProjectionNeverRegresses
   broke: []
   unchecked: []
 ---
 # Follow the Move to Applications result
 
-The install screen follows the [native host's copy](move-to-applications.md), shows when it can act, and offers a fresh status read if the connection fails. It does not own the copy. In the reviewed build, two orderings can leave the screen showing the wrong actions even though the host still has the right state.
-
-## Screen lifecycle
-
-This chart follows the displayed state, which can differ from the host's Copying or Installed state. It shows the two known failure paths.
+Someone can check or leave a Move that has not answered, without sending another copy request. The native host decides whether a copy has started and whether it can close. The screen keeps the last native result it has seen even when observation stops answering.
 
 ```mermaid card=lifecycle
 stateDiagram-v2
-    [*] --> Checking: Mount and read current status
-    Checking --> Idle: Host reports Idle and no click is pending
-    Checking --> Copying: Host reports Copying or Idle at the pending click revision
-    Idle --> Copying: Click Move / remember displayed revision
-    Idle --> Disconnected: Observation rejects
-    Copying --> Disconnected: Observation rejects
-    Disconnected --> Checking: Check status / replace the observation
-    Checking --> Unavailable: Host returns no offer
-    Copying --> Installed: Current native evidence says Installed
-    Checking --> Installed: Fresh read confirms Installed
-    Installed --> Disconnected: Older outstanding read rejects / Done is hidden
-    class Idle start
-    class Checking waiting
+    state "Admission unconfirmed" as AdmissionUnknown
+    [*] --> Prompt
+    Prompt --> AdmissionUnknown: Move / send displayed revision once
+    AdmissionUnknown --> AdmissionUnknown: Same-revision Idle or no answer / allow Check status and native-gated Cancel
+    AdmissionUnknown --> Copying: Newer native snapshot says Copying / disable Cancel and Move
+    AdmissionUnknown --> Closing: Cancel wins native arbitration / fence the delayed Move
+    AdmissionUnknown --> Result: Move reply or observation says settled
+    Copying --> Copying: Check status / read without changing the copy
+    Copying --> Result: Native worker settles at a newer revision
+    state Result {
+        [*] --> Settled
+        Settled --> Failed: Intent or conclusive copy failure
+        Settled --> Installed: Copy and outcome receipt acknowledged
+        Settled --> Existing: Destination was not replaced
+        Settled --> Uncertain: Result or its receipt could not be confirmed
+        Failed --> Failed: Status read pending or lost / retain failure and Cancel
+        Installed --> Installed: Old observer fails / retain Done
+    }
+    Failed --> AdmissionUnknown: Explicit Move [fresh observation] / send new revision once
+    Result --> Closing: Cancel or Done accepted by the native gate
+    Closing --> [*]
+    class Prompt start
+    class AdmissionUnknown waiting
     class Copying working
-    class Unavailable,Disconnected uncertain
+    class Failed,Existing refused
     class Installed done
+    class Uncertain uncertain
+    class Closing ended
 ```
 
-## Read without replaying Move
+## Admission and recovery
 
-The screen starts a read with no revision, then follows the revision returned by each read. **Check status** starts that read loop again without sending a Move. A renderer reload does the same; it does not reset the native gate. The effect retires its earlier read loop on replacement so that loop cannot publish after cleanup. A response with no native offer shows Finder instructions and Cancel.
+The renderer keeps the best native snapshot separate from its connection status and the revision it requested. An older snapshot cannot replace a newer one. At the requested revision, Idle or Failed still does not prove the Move was refused: the original command may be queued. The screen offers Check status and Cancel, never another Move at that revision. Check status restarts only observation; a heartbeat at the same revision does not release the request. A renderer reload cannot recall an undelivered command; even if a person explicitly clicks Move again after reload, native admission still checks the revision atomically.
 
-## Separate a pending click from native evidence
+If Cancel reaches the native gate first, Closing rejects delayed Move. If Move reserves first, the same gate refuses Cancel while the worker is queued or copying, even if the renderer has not seen Copying. Once the screen knows Copying, it keeps native-gated Cancel disabled and offers the same read-only Check status whether observation answered previously, is still waiting, or failed. No prior success proves the next observation will answer. These rules cover app-controlled exits, not forced termination or all operating-system Quit paths.
 
-A Move sends the revision currently displayed and remembers that revision until the command promise settles. With the observation connected, a pending click at or above the displayed revision shows Moving and disables both Move and Cancel. When the host supplies a newer revision, the screen can use it rather than masking it with the older pending click.
+An Installed, Existing, Uncertain, or Closing snapshot is authoritative even if an older observer fails. Failed also keeps its message and Cancel unless the person has since sent another Move. Only a connected observation enables an explicit retry from a newer actionable revision. No-offer responses retain the Finder fallback; they are not settled copy outcomes.
 
-Successful Move replies and observation replies can each advance the stored snapshot, but cannot replace it with an older or equal revision. A successful Move reply does not retire the observation loop or change its connection state. The loop stops when it receives Closing or a settled outcome other than Failed; a successful Move reply alone does not trigger that stop.
+Ownership of the renderer observer and the native wait are separate. A check retires the previous observer session on screen. At the native offer, each observation replaces the previous wait and wakes it with the retained snapshot. This prevents repeated checks from building up independent long waits. Neither replacement releases the copy worker or gives the renderer permission to retry Move.
 
-## Known observation failures
-
-Both orderings were reproduced in Chromium in [review round five](https://github.com/nessalabs/nessa-agent/pull/1530#issuecomment-7253526689) on the checkpoint above. They remain defects, not implemented recovery rules.
-
-| Ordering | What the screen actually does |
+| Order | Required visible behavior and authority |
 | --- | --- |
-| Move at Idle revision 0 stays in transit before admission. The read fails, then **Check status** returns Idle at revision 0. | The read restores Connected, so the pending click masks Idle as Copying. Cancel and Move are disabled, and Check status is hidden. Repeated Idle heartbeats do not clear the pending click. The screen can stay this way as long as the Move stays unanswered and observations continue returning Idle. |
-| A Move reply reports Installed at revision 2 and the screen shows **Done**. An older read is still outstanding and then fails. | The older read does not overwrite the stored snapshot, but its failure changes the observation to Disconnected. Transport state takes precedence in rendering, so Done is replaced with Cancel and Check status. |
+| Move waits, observer disconnects, Check status reads the same revision | Keep Cancel and Check status. Neither read nor heartbeat sends Move or claims the copy failed. Another Check status can replace a stuck check while admission is still unknown. |
+| Cancel reaches native admission before Move | Native close advances to Closing; delayed Move does not acquire a worker or touch receipts. |
+| Move reserves before Cancel, but the renderer still shows recovery | Native refuses Cancel; the current or next observation shows Copying or its settled result. Cancel does not stop an admitted worker. |
+| Native Installed reply arrives before an earlier observer rejects | Keep Done and the install instruction; an observer failure cannot replace native evidence. |
+| Native Failed reply arrives while a replacement read has not answered | Show the failure and keep native-gated Cancel and read-only Check status. Retry is not offered until observation reconnects on an actionable revision. |
+| Native Copying reply arrives while the next observation is held | Keep Check status available without depending on a reported transport error. It can recover Installed without reopening Cancel or Move during the copy. |
+| Check status replaces a long native read | Wake the old read with the current snapshot but ignore its result in the retired renderer session. Only one native wait is retained, and no Move is sent. |
+| New snapshot arrives before an old reply, or a replaced check returns late | Ignore the lower revision or retired observer, respectively. Only an explicit Move from an actionable and connected newer revision can retry. |
+| Native cannot open receipt storage or acknowledge intent | Settle Failed; the injected copier is not called. |
+| Copier may have published, but outcome receipt fails or worker drops | Settle Uncertain. Never show Installed or allow retry from that snapshot. |
+
+## Receipt and copy ownership
+
+The retained native offer reserves an attempt before handing it to the blocking worker. Host composition supplies the mounted-source copier and the attempt receipt adapter. The worker opens and acknowledges the intent receipt before invoking the copier. Unavailable storage or refusal to record intent settles Failed without copying. If a copy may have run but its outcome receipt cannot be acknowledged, the worker settles Uncertain without claiming Installed or permitting retry. The physical copy report still distinguishes publication and cleanup for diagnosis. Dropping an admitted worker without a definite outcome also settles Uncertain. The renderer cannot publish, reopen, or cancel the native worker.
 
 ## Bounded rule model
 
-The model follows one mounted screen against a thin native projection: Idle at revision 0, Copying at 1, Installed at 2, and controlled close before admission or after completion. It models sampling and delivery separately for the read and Move reply, keeps the pending click independent from native admission, and includes observation loss, recheck and repeated same-revision reads. It does not model remounts, retired callback delivery, no-offer responses, non-Installed copy outcomes, timers, filesystem work or process interruption. The native owner covers the gate and physical work. Deadlock checking is disabled for terminal or retired paths, and there is no fairness assumption about when a held call returns.
+The model starts after initial observation, with Idle at revision zero or Failed at revision two. Each trace covers one additional admission, one outstanding Move reply, and one observation sample that can outlive that reply. The Failed start can also receive an old revision-zero request. Check status replaces the outstanding observation sample; a fresh read can then return the same revision. The model permits a Move reply to read the retained state after the worker settles. It uses no fairness. Quiescent states are intentional, so deadlock checking is disabled; none of the rules promises that a command, observer, or worker eventually responds.
 
-The baseline checks the frozen local display rules and monotonic storage of native evidence, not the two desired rules below. Its duplicate guard concerns the visible Move action; it does not model two clicks before React renders pending state or the separate in-flight reference that guards that case. The [state verification runner](../../../../../scripts/state-docs/README.md) can add each rule independently to the unmodified renderer spec and config. Both are expected to fail:
+The model samples the native state when a Move reply is delivered; it does not model a captured old Move response racing a newer observation. It retires the old observer atomically, so late delivery after replacement needs an executable regression. It checks refusal as a safety property (the gate cannot enter Closing while Copying), not as a distinct response. The seeded Failed start checks an old request followed by a fresh one, not two simultaneous requests, a full retry, or a reload; those rely on the native gate and executable checks. Publication and cleanup classification are owned by the [native install model](move-to-applications.md); this model checks only the admitted worker and receipt ordering around that report.
 
-| Additional rule | Counterexample in the unchanged model |
-| --- | --- |
-| `RecoveryAvailableWhileAdmissionUnknown` | Read and deliver Idle(0); `RequestMove`; `LoseObservation`; `CheckStatus`; read and deliver Idle(0). `AdmitMove` has not happened. Both recovery controls are hidden or disabled; repeated successful Idle reads leave them in that state. |
-| `InstalledSurvivesObservationLoss` | Read and deliver Idle(0); `RequestMove`; `AdmitMove`; `FinishInstall`; `SampleMoveReply`; `DeliverMoveReply`; `LoseObservation`. The poll still follows Idle(0) when the direct Installed(2) reply shows Done, then fails and hides it. |
+The source checkpoint records the cumulative implementation inspected against this chart. The original failure traces are preserved in the [frozen review of #1530](https://github.com/nessalabs/nessa-agent/pull/1530#issuecomment-7253526689). This page describes the tested code, not deployed or signed acceptance. The model excludes process restart, native offer absence, worker panic, filesystem and signing behavior, and the operating system's external termination paths. The admitted release-host adapter and browser regressions need separate execution evidence; TLC does not exercise them.
 
-These are bounded counterexamples to the proposed obligations, not repairs and not new browser runs.
+See the [model review and evidence](../../../../reviews/macos-install-ownership.md) for commands, negative controls, and the boundaries checked in the application.

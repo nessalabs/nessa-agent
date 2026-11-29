@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
+sourceRevision: "347143c67154ee8d9bc094554bb19b5df71a66a1"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -30,9 +30,9 @@ model:
     ShowRefusal: Present or reopen the refusal surface.
     ShowReady: Choose the setup or desktop surface after composition.
 modelCheck:
-  sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
+  sourceRevision: "347143c67154ee8d9bc094554bb19b5df71a66a1"
   checker: tlc-1.7.4
-  date: 2026-11-29T09:25:14.517Z
+  date: 2026-11-29T11:17:39.181Z
   config: tla/services/host/startup/HostComposition.cfg
   modelDigest: 2093521738f2cb47d5032f6722d78b72c2279acc928fdfbd784e59cae512b539
   states: 13

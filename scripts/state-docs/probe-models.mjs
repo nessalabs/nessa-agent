@@ -143,15 +143,11 @@ async function main() {
       let result
       try {
         const input = inputs.get(probe.document)
-        const spec = probe.mutate ? probe.mutate(input.spec) : input.spec
-        const config = probe.additionalRule
-          ? `${input.config.trimEnd()}\nINVARIANT ${probe.additionalRule}\n`
-          : input.config
-        if (spec === input.spec && config === input.config)
-          throw new Error(
-            "The probe did not change its expected source guard or rule set",
-          )
-        const run = await service.checkText({ ...input, spec, config }, abort.signal)
+        const spec = probe.mutate(input.spec)
+        if (spec === input.spec) {
+          throw new Error("The probe did not change its expected source guard")
+        }
+        const run = await service.checkText({ ...input, spec }, abort.signal)
         const broke = run.result?.broke.map((item) => item.rule) ?? []
         const ok =
           run.state === "broke" &&

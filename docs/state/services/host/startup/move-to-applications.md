@@ -6,7 +6,7 @@ status: implemented
 summary: The Mac host admits one explicit copy at a time and reports what it can
   confirm.
 parent: host-startup
-sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
+sourceRevision: "347143c67154ee8d9bc094554bb19b5df71a66a1"
 sources:
   - src-tauri/src/main.rs
   - src-tauri/src/startup.rs
@@ -14,7 +14,7 @@ sources:
   - src-tauri/src/platform/macos/install.rs
   - src-tauri/tests/platform/macos/install.rs
 diagramLinks:
-  Copying: host-startup-observe-the-app-install
+  Copying: proposed-install-ownership
 diagramDetails:
   - diagram: 0
     node: Idle
@@ -47,9 +47,9 @@ model:
     OSInterrupt: Termination interrupts the process without promising settlement.
     Relaunch: A new process starts with no live attempt.
 modelCheck:
-  sourceRevision: "32c9a4d4d1a960dd74b3e6b857c30960fb07a74d"
+  sourceRevision: "347143c67154ee8d9bc094554bb19b5df71a66a1"
   checker: tlc-1.7.4
-  date: 2026-11-29T09:25:15.313Z
+  date: 2026-11-29T11:17:40.249Z
   config: tla/services/host/startup/MacAppInstall.cfg
   modelDigest: 56c4581828733fb86d743ea3c4c7b70e53780f248ee12e8cdc1fe37917e5c394
   states: 979
@@ -116,11 +116,11 @@ Only the main webview in install-required startup can use the Mac install comman
 
 At revision 0 the host is Idle. An explicit Move at the matching revision changes Idle or a conclusively Failed result to Copying and increments the revision before queuing work. The same gate refuses a duplicate, a stale revision, a request while Copying, and a request after Closing, Installed, Existing or Uncertain. A refused revision returns the current snapshot, not a second job. The command samples the snapshot after dispatch, so its reply can report a settled attempt if work finishes quickly.
 
-The observation command only reads. It returns the current snapshot for an initial read, then waits for a revision different from the one supplied or returns the current snapshot after its ten-second wait. The host does not use renderer connection state to decide admission or completion.
+The observation command only reads. It returns the current snapshot for an initial read; a long read waits for a new revision, a replacement read, or a ten-second timeout. Replacement wakes the superseded wait with the retained snapshot. The host does not use renderer connection state to decide admission or completion.
 
 ## Record intent, copy, clean up and record the outcome
 
-The worker writes a private intent record before starting the physical copy. If it cannot acknowledge intent, it stops before copying, even if the intent file was renamed into place. The worker copies from the captured bundle into a private staging directory on the same filesystem as Applications. It checks source identity and the staging binding, uses an exclusive rename to publish, and checks the resulting destination identity. An item that arrives after destination preflight still cannot be replaced by the rename.
+Host composition supplies the mounted-source copier and the private receipt adapter to the retained offer. The admitted worker opens the receipt, writes and acknowledges intent, then invokes that copier. If it cannot acknowledge intent, it stops before copying, even if the intent file was renamed into place. The worker copies from the captured bundle into a private staging directory on the same filesystem as Applications. It checks source identity and the staging binding, uses an exclusive rename to publish, and checks the resulting destination identity. An item that arrives after destination preflight still cannot be replaced by the rename.
 
 Publication changes the filesystem before the worker knows its result. A rename or subsequent check can leave publication uncertain. Temporary directory cleanup has its own result; it can fail even if publication succeeded. The worker attempts the final audit with both results before it settles the gate. The two private records use an attempt identifier and identify the source, destination, and initiating main webview command. A receipt failure logs its checkpoint, rename and receipt cleanup evidence, and the copy and staging cleanup facts if available. A log entry is not a substitute for an acknowledged receipt.
 
@@ -143,6 +143,6 @@ AppKit termination paths and force-stop can bypass the controlled gate. They do 
 
 The model checks safety for two admitted attempts total, across at most two process lifetimes. All internal worker stages project to the single native Copying revision. Rejected requests have no effect on the model; a changed revision, wrong origin or closed gate cannot enter through admission. A later process can receive a fresh explicit command, but outstanding work from the earlier process is not revived. The model tracks the live attempt's report and the destination separately; on termination it discards the report fields without erasing a published bundle. It does not model a receipt archive. The live receipt states distinguish acknowledged, renamed but unacknowledged, and not published.
 
-The model allows independent destination occupation, an ambiguous rename, failed verification and cleanup, lost copy evidence, and interruption at each modeled worker stage. It does not model arbitrary external removal or replacement after publication, low-level path and signature validation, receipt contents or directory mechanics, process-loss behavior inside an atomic modeled step, poll timing, every macOS exit route, or actual disk durability. Deadlock checking is disabled for the bounded terminal states; no fairness or eventual completion is asserted. The [renderer model](observe-the-app-install.md) separately records the two known observation failures.
+The model allows independent destination occupation, an ambiguous rename, failed verification and cleanup, lost copy evidence, and interruption at each modeled worker stage. It does not model arbitrary external removal or replacement after publication, low-level path and signature validation, receipt contents or directory mechanics, process-loss behavior inside an atomic modeled step, poll timing, every macOS exit route, or actual disk durability. Deadlock checking is disabled for the bounded terminal states; no fairness or eventual completion is asserted. The [renderer model](observe-the-app-install.md) separately checks read-only recovery and retention of native evidence.
 
-The checkpoint covers the command boundary, gate, native worker and platform adapter, with source tests read as evidence of intent. [Review of the frozen change](https://github.com/nessalabs/nessa-agent/pull/1530#discussion_r4730779923) also found that its gate and receipt tests do not inject failures through the assembled command-to-worker-to-observer path. The model does not close that gap or establish signed Mac acceptance. The [state verification runner](../../../../../scripts/state-docs/README.md) checks the abstraction and its isolated negative controls, not executable app code.
+The checkpoint covers the command boundary, gate, native worker and platform adapter, with source tests read as evidence of intent. The admitted offer tests substitute storage opening, intent and outcome failure, receipt panic, and a slow copier through the worker and observation path. The model does not exercise the adapters or establish signed Mac acceptance. The [state verification runner](../../../../../scripts/state-docs/README.md) checks the abstraction and its isolated negative controls, not executable app code.

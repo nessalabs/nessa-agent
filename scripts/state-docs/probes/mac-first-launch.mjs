@@ -1,5 +1,4 @@
 const install = "host-startup-move-to-applications"
-const renderer = "host-startup-observe-the-app-install"
 
 export const probes = [
   ...[
@@ -68,37 +67,5 @@ export const probes = [
     name,
     expectedRules: [rule],
     mutate: (spec) => spec.replace(before, after),
-  })),
-  {
-    document: renderer,
-    name: "Let a delayed observer reply overwrite newer native evidence",
-    expectedRules: ["DisplayedEvidenceNeverRegresses"],
-    mutate: (spec) =>
-      spec.replace("IF next.revision > current.revision THEN next ELSE current", "next"),
-  },
-  {
-    document: renderer,
-    name: "Enable Cancel while the prompt displays a pending copy",
-    expectedRules: ["PendingCopyDisablesQuit"],
-    mutate: (spec) =>
-      spec.replace(
-        'Status \\notin {"Checking", "Copying", "Closing"}',
-        'Status \\notin {"Checking", "Closing"}',
-      ),
-  },
-  ...[
-    [
-      "Known gap: checking current Idle can strand a Move with no reply",
-      "RecoveryAvailableWhileAdmissionUnknown",
-    ],
-    [
-      "Known gap: losing the old observer can hide an authoritative Done",
-      "InstalledSurvivesObservationLoss",
-    ],
-  ].map(([name, rule]) => ({
-    document: renderer,
-    name,
-    expectedRules: [rule],
-    additionalRule: rule,
   })),
 ]

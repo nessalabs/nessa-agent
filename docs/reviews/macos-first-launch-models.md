@@ -11,7 +11,7 @@ a 2,000-distinct-state limit and a 20-second limit per run.
 | [Choose the first surface](../state/services/host/startup/launch-and-choose-the-first-surface.md) | 13 | 4 |
 | [Reconcile the managed gateway](../state/services/host/startup/recover-or-update-the-managed-gateway.md) | 704 | 12 |
 | [Move Nessa to Applications](../state/services/host/startup/move-to-applications.md) | 979 | 8 |
-| [Follow the Move result](../state/services/host/startup/observe-the-app-install.md) | 570 | 5 |
+| [Follow the Move result at #1532](https://github.com/nessalabs/nessa-agent/blob/0095b3c8cc30acb77f6fbfac997da0bb9b05d610/docs/state/services/host/startup/observe-the-app-install.md) | 570 | 5 |
 
 All 29 controls produced their expected counterexamples, with no unchecked
 rules. The receipts on the four pages apply only to the baseline rules. The last
@@ -42,7 +42,7 @@ is a separate implementation finding; the model does not make it testable.
 
 Configure Nessa Docs and its checker as described in the
 [state-docs check guide](../../scripts/state-docs/README.md). From the repository
-root, use the same four page selectors for the receipt and probe commands:
+root of the exact [#1532 baseline tree](https://github.com/nessalabs/nessa-agent/tree/0095b3c8cc30acb77f6fbfac997da0bb9b05d610), use the same four page selectors for the receipt and probe commands. The cumulative candidate has a different renderer owner and does not run the archived renderer probes:
 
 ```bash
 pages=(
