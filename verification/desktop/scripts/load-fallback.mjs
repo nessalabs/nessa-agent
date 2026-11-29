@@ -331,16 +331,20 @@ await main(
               const failures = []
               await quit.waitFor({ timeout: 8000 })
               const bounds = await line.boundingBox()
-              if (
-                !bounds ||
-                bounds.x < 960 ||
-                bounds.y < 380 ||
-                bounds.x + bounds.width > 1280 ||
-                bounds.y + bounds.height > 700
-              )
-                failures.push(
-                  "install instructions are outside the visible 320 × 320 panel",
+              const quitBounds = await quit.boundingBox()
+              for (const [name, rect] of [
+                ["install instructions", bounds],
+                ["Quit", quitBounds],
+              ]) {
+                if (
+                  !rect ||
+                  rect.x < 960 ||
+                  rect.y < 380 ||
+                  rect.x + rect.width > 1280 ||
+                  rect.y + rect.height > 700
                 )
+                  failures.push(`${name} is outside the visible 320 × 320 panel`)
+              }
               if (
                 (await line.textContent()) !==
                 "Quit Nessa, drag it into Applications, then open it from there."
@@ -354,7 +358,7 @@ await main(
               await page.waitForFunction(() => window.quits >= 1, null, { timeout: 5000 })
               if ((await page.evaluate(() => window.quits)) !== 1)
                 failures.push("Quit did not call the host once")
-              return { failures, measured: { bounds } }
+              return { failures, measured: { bounds, quitBounds } }
             } finally {
               await context.close()
             }

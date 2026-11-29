@@ -121,16 +121,14 @@ pub const REVIEW_NOTICE_OPENED: &str = "nessa://review-notice-opened";
 pub const INSTALLED_APPS_CHANGED: &str = "nessa://installed-apps-changed";
 
 /// Whether the host could put itself together at launch (ADR 221). Asked by
-/// the page before anything else; `Refused` means no other command that needs
-/// the host's dependencies will answer, and the page shows only the refusal.
+/// the page before anything else; only `Ready` has product dependencies.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum HostStartup {
     Ready,
     #[cfg(any(target_os = "macos", test))]
     InstallRequired,
-    /// `details` is the technical reason, for whoever helps the person. The
-    /// page shows a plain sentence and keeps this behind "Details".
+    /// `details` is the technical reason logged by the page.
     Refused {
         details: String,
     },

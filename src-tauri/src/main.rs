@@ -427,18 +427,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Nessa")
         .run(|app, event| {
-            // Clicking the Dock icon, or opening the app again from Finder or
-            // Spotlight, brings the desktop window back.
+            // Dock, Finder and deep links bring the current startup surface
+            // forward. A link carries no other action.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = event {
-                desktop_window::open(app);
-            }
-            // A `nessa://` link (Info.plist registers the scheme), such as
-            // Open Nessa on the page Boat's sign-in returns to, brings the
-            // desktop window forward. No link carries anything to act on.
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { .. } = event {
-                desktop_window::open(app);
+            if matches!(
+                event,
+                tauri::RunEvent::Reopen { .. } | tauri::RunEvent::Opened { .. }
+            ) {
+                let startup = app.try_state::<startup::HostStartup>();
+                startup::present_on_open(
+                    startup.as_deref(),
+                    || startup::show_refusal(app),
+                    || desktop_window::open(app),
+                );
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 // One resolution, at the entry point. The decision itself takes

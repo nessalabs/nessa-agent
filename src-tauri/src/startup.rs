@@ -94,6 +94,19 @@ pub fn host_startup(startup: State<'_, HostStartup>) -> host::HostStartup {
     startup.view()
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub fn present_on_open(
+    startup: Option<&HostStartup>,
+    show_refusal: impl FnOnce(),
+    show_desktop: impl FnOnce(),
+) {
+    match startup {
+        Some(HostStartup::Ready) => show_desktop(),
+        Some(HostStartup::Refused(_)) => show_refusal(),
+        None => {}
+    }
+}
+
 /// **Try again** on the refusal: the whole host is put together again from the
 /// start, which is the only retry a refused setup has.
 #[tauri::command]
@@ -149,6 +162,20 @@ mod tests {
                 .unwrap(),
             serde_json::json!({"state": "install-required"})
         );
+    }
+
+    #[test]
+    fn reopening_only_reveals_the_surface_chosen_at_startup() {
+        let shown = std::cell::Cell::new(None);
+        let refusal = || shown.set(Some("refusal"));
+        let desktop = || shown.set(Some("desktop"));
+        present_on_open(None, refusal, desktop);
+        assert_eq!(shown.get(), None);
+        let install = HostStartup::Refused(StartupRefusal::InstallRequired);
+        present_on_open(Some(&install), refusal, desktop);
+        assert_eq!(shown.get(), Some("refusal"));
+        present_on_open(Some(&HostStartup::Ready), refusal, desktop);
+        assert_eq!(shown.get(), Some("desktop"));
     }
 
     #[test]
