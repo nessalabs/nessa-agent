@@ -3,6 +3,107 @@
 // Expected invariant names come from pinned TLC counterexamples; the harness checks them again.
 export const probes = [
   {
+    document: "desktop-gateway-entry",
+    name: "Show an older mount's connection that opened again on its own",
+    expectedRules: ["ShowsNewest"],
+    mutate: (spec) =>
+      spec.replace(
+        "IF Current(mounts[m]) THEN Apply(a, m = Len(mounts)) ELSE UNCHANGED vars",
+        "Apply(a, m = Len(mounts))",
+      ),
+  },
+  {
+    document: "desktop-gateway-entry",
+    name: "Make a new mount without a new version",
+    expectedRules: ["ShowsNewest"],
+    mutate: (spec) =>
+      spec.replace(
+        "Remount == /\\ gen < MaxGen /\\ gen' = gen + 1 /\\ phase' = \"Connecting\"\n           /\\ mounts' = Append(mounts, gen + 1)",
+        "Remount == /\\ Len(mounts) <= MaxGen /\\ gen' = gen /\\ phase' = \"Connecting\"\n           /\\ mounts' = Append(mounts, gen)",
+      ),
+  },
+  {
+    document: "desktop-gateway-entry",
+    name: "Let a late open move a refused entry",
+    expectedRules: ["RefusalHolds"],
+    mutate: (spec) =>
+      spec.replace(
+        'CASE a = "connected" /\\ phase \\in Trying ->',
+        'CASE a = "connected" /\\ phase \\in Trying \\cup {"Refused", "WrongGateway"} ->',
+      ),
+  },
+  {
+    document: "desktop-gateway-entry",
+    name: "Offer Reconnect on refused credentials",
+    expectedRules: ["RefusalHolds"],
+    mutate: (spec) =>
+      spec.replace('/\\ phase \\notin {"Refused", "Busy"}', '/\\ phase # "Busy"'),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Apply a lookup that went out before a wake or sleep started",
+    expectedRules: ["AsleepMeansAsleep"],
+    mutate: (spec) =>
+      spec.replace("IF ~j.stale THEN Apply(j.ans", "IF TRUE THEN Apply(j.ans"),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Wake a box that never answers without a limit",
+    expectedRules: ["AutoWakesBounded"],
+    mutate: (spec) => spec.replace("IF autoWakes < AutoWakes", "IF TRUE"),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Offer Sleep while a wake is carried out",
+    expectedRules: ["OneEffect"],
+    mutate: (spec) =>
+      spec.replace(
+        "PressSleep ==\n  /\\ phase \\in Trying",
+        'PressSleep ==\n  /\\ phase \\in Trying \\cup {"Waking"}',
+      ),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Offer Wake while a sleep is carried out",
+    expectedRules: ["OneEffect"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ phase \\in {"Lost", "Asleep", "Silent", "WakeFailed", "Gone"}',
+        '/\\ phase \\in {"Lost", "Asleep", "Silent", "WakeFailed", "Gone", "Stopping"}',
+      ),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Offer Reconnect while a wake is carried out",
+    expectedRules: ["AsleepMeansAsleep"],
+    // Pairing again plays no part in this break; it is left out only to
+    // keep the broken model inside the checker's state limit.
+    mutate: (spec) =>
+      spec
+        .replace(
+          'PressReconnect ==\n  /\\ phase \\notin {"Waking", "Stopping"}',
+          'PressReconnect ==\n  /\\ phase # "Stopping"',
+        )
+        .replace("\\/ PressReconnect \\/ PressRepair", "\\/ PressReconnect"),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Pair the gateway again while a wake or sleep is carried out",
+    expectedRules: ["OneEffect"],
+    mutate: (spec) =>
+      spec.replace('PressRepair ==\n  /\\ phase \\notin {"Waking", "Stopping"}\n', "PressRepair ==\n"),
+  },
+  {
+    document: "desktop-gateway-entry-cloud-box",
+    name: "Send a second lookup while one is out",
+    expectedRules: ["TwoAtMost"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF \\E j \\in js: j.kind = "lookup" THEN js ELSE',
+        "IF FALSE THEN js ELSE",
+      ),
+  },
+  {
     document: "desktop-terminal-views",
     name: "Let a view other than the owner resize the terminal",
     expectedRules: ["OnlyOwnerResizes", "SizeFollowsOwner"],
