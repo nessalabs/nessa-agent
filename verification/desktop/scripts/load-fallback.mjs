@@ -86,7 +86,8 @@ function fakeHost({ host, installRequired, holdFirstInstallRead }) {
   const installSnapshot = () => {
     const status = sessionStorage.getItem("nessa-install-attempt")
     if (status === "copying") return { state: "copying", revision: 1 }
-    if (status === "installed") return { state: "settled", revision: 2, outcome: status }
+    if (status === "installed" || status === "failed")
+      return { state: "settled", revision: 2, outcome: status }
     return { state: "idle", revision: 0 }
   }
   if (installRequired) {
@@ -723,7 +724,7 @@ await main(
                     "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder."
                   await page
                     .getByRole("heading", { name: fallback, exact: true })
-                    .waitFor()
+                    .waitFor({ timeout: 5000 })
                   if (
                     !(await checkStatus.isEnabled()) ||
                     !(await cancel.isEnabled()) ||
@@ -743,10 +744,25 @@ await main(
                       subtree: true,
                     })
                   })
+                  const retired = await page.evaluate(async () => {
+                    window.progressCopy("failed")
+                    await new Promise((resolve) =>
+                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    )
+                    return { copies: window.copies, cues: window.installAnnouncements }
+                  })
+                  if (
+                    (await move.isVisible()) ||
+                    (await status.textContent()) !== fallback ||
+                    retired.cues.length !== 0 ||
+                    retired.copies !== 1
+                  )
+                    failures.push("the retired same-revision observation unlocked retry")
+                  if (failures.length) return { failures }
+
                   const reads = await page.evaluate(async () => {
                     const count = window.installReads
-                    window.progressCopy("installed")
-                    window.finishHeldInstallRead({ state: "idle", revision: 0 })
+                    window.finishHeldInstallRead({ state: "copying", revision: 1 })
                     await new Promise((resolve) =>
                       requestAnimationFrame(() => requestAnimationFrame(resolve)),
                     )
@@ -758,12 +774,10 @@ await main(
                   )
                   if (
                     (await move.isVisible()) ||
-                    (await done.isVisible()) ||
-                    (await status.textContent()) !== fallback
+                    (await status.textContent()) !== fallback ||
+                    !(await checkStatus.isEnabled())
                   )
-                    failures.push(
-                      "an older or retired observation changed Failed recovery",
-                    )
+                    failures.push("the current lower-revision observation unlocked retry")
                   if (failures.length) return { failures }
 
                   await checkStatus.focus()
