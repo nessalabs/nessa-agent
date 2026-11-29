@@ -1,0 +1,58 @@
+name: Scratch macOS Move to Applications acceptance
+
+on:
+  push:
+    branches: [ci/scratch/nessa-1530-native]
+
+permissions:
+  contents: read
+
+jobs:
+  native-acceptance:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check disposable Aqua and Accessibility access
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Product source: %s\n' "$(git rev-parse HEAD^)"
+          sw_vers
+          arch="$(uname -m)"
+          uid="$(id -u)"
+          console_uid="$(stat -f '%u' /dev/console)"
+          printf 'architecture=%s runner_uid=%s console_uid=%s\n' "$arch" "$uid" "$console_uid"
+          if [[ "$arch" != arm64 ]]; then
+            echo '::error::The standard runner is not Apple Silicon.'
+            exit 1
+          fi
+          if ! launchctl print "gui/$uid" >/dev/null 2>&1; then
+            echo '::error::The runner has no GUI launchd domain.'
+            exit 1
+          fi
+          echo 'gui_launchd_domain=present'
+          if [[ "$console_uid" != "$uid" ]]; then
+            echo '::error::The runner user does not own the active console session.'
+            exit 1
+          fi
+          if [[ -e /Applications/Nessa.app || -L /Applications/Nessa.app ]]; then
+            echo '::error::Nessa already exists in Applications; refusing to test.'
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/nessa-native-preflight.swift" <<'SWIFT'
+          import ApplicationServices
+          import Darwin
+
+          let trusted = AXIsProcessTrusted()
+          print("accessibility_trusted=\(trusted) event_post_access=\(CGPreflightPostEventAccess()) screen_capture_access=\(CGPreflightScreenCaptureAccess())")
+          if !trusted {
+              print("::error::The runner has an active Aqua session, but the native harness lacks Accessibility permission. No permissions were requested or changed.")
+              exit(EXIT_FAILURE)
+          }
+          SWIFT
+          swiftc "$RUNNER_TEMP/nessa-native-preflight.swift" -o "$RUNNER_TEMP/nessa-native-preflight"
+          "$RUNNER_TEMP/nessa-native-preflight"
