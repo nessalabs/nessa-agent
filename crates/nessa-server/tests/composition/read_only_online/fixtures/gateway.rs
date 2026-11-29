@@ -669,21 +669,39 @@ async fn gateway_child() {
         mode.as_str(),
         "record-head-native-pilot" | "record-head-owner-pilot"
     ) {
-        record_pilot_control(&storage, SessionId::new(setup.conversation).unwrap()).await;
+        record_pilot_control(&storage, &setup, issued_owner.then_some(auth.as_ref())).await;
         return;
     }
     // Serve until the test kills this process.
     std::future::pending::<()>().await;
 }
 
-async fn record_pilot_control(storage: &RecordStorage, conversation: SessionId) {
+async fn record_pilot_control(
+    storage: &RecordStorage,
+    setup: &Setup,
+    owner_registry: Option<&LocalCredentialStore>,
+) {
+    let conversation = SessionId::new(setup.conversation.clone()).unwrap();
     let mut lines = BufReader::new(stdin()).lines();
     let mut committed = false;
+    let mut revoked = false;
     while let Some(action) = lines.next_line().await.unwrap() {
-        assert_eq!(
-            action, "commit",
-            "record pilot only appends its fixture save"
-        );
+        if action == "revoke" {
+            assert!(!revoked, "record pilot accepts one revocation");
+            let auth = owner_registry.expect("only the issued owner fixture can revoke here");
+            auth.revoke_sync(RevokeCredentialRequest {
+                request_id: uuid(),
+                issuer_principal_id: setup.owner.clone(),
+                credential_id: setup.credential.clone(),
+                revoked_at: SystemClock.unix_seconds(),
+            })
+            .unwrap();
+            revoked = true;
+            println!("DONE revoke");
+            io::stdout().flush().unwrap();
+            continue;
+        }
+        assert_eq!(action, "commit");
         assert!(!committed, "record pilot accepts one append");
         let append = append_fixture_context(storage, &conversation, 1);
         if tokio::time::timeout(Duration::from_secs(20), append)

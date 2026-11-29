@@ -90,6 +90,7 @@ enum GatewayOutput {
 enum RecordPilotReply {
     Ready,
     Committed,
+    Revoked,
 }
 
 struct RecordPilotOutput {
@@ -99,14 +100,14 @@ struct RecordPilotOutput {
 
 impl RecordPilotOutput {
     fn spawn(stdout: ChildStdout) -> Self {
-        // Only readiness and one bounded successful append.
-        let (sender, replies) = sync_channel(2);
+        let (sender, replies) = sync_channel(3);
         let reader = std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { return };
                 let reply = match line.trim() {
                     "ONLINE_READY" => RecordPilotReply::Ready,
                     "DONE commit" => RecordPilotReply::Committed,
+                    "DONE revoke" => RecordPilotReply::Revoked,
                     _ => continue,
                 };
                 if sender.try_send(reply).is_err() {
@@ -268,6 +269,14 @@ impl Gateway {
             panic!("record pilot control requires a record pilot gateway");
         };
         output.expect(RecordPilotReply::Committed);
+    }
+
+    pub(super) fn revoke_record_pilot(&mut self) {
+        self.send_control("revoke");
+        let GatewayOutput::RecordPilot(output) = &self.output else {
+            panic!("record pilot control requires a record pilot gateway");
+        };
+        output.expect(RecordPilotReply::Revoked);
     }
 
     /// Ask a live gateway to act and wait until it reports the effect done.

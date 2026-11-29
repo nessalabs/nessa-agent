@@ -670,6 +670,25 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
         );
         assert!(scoped_raw_rows_after(&cache_path, &scope, before).is_empty());
     }
+    if issued_owner {
+        let stop = ReadStop::new();
+        stop.stop();
+        assert!(matches!(
+            native.catch_up_issued_owner_record(
+                endpoint,
+                device.pin,
+                conversation.clone(),
+                &stamp,
+                stop,
+            ),
+            Err(nessa_device_client::SessionFailure::Stopped)
+        ));
+        assert_eq!(
+            native_retained_progress(&native, &stamp, &conversation),
+            baseline
+        );
+        assert!(scoped_raw_rows_after(&cache_path, &scope, before).is_empty());
+    }
     for step in 1..=2 {
         let completion = pull()
             .unwrap()
@@ -702,6 +721,43 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     // suffix rows byte-for-byte with the gateway's independently read Page.
     let expected = expected_joined_rows(&device, &scope, before);
     assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
+    if issued_owner {
+        let native = NativeSession::open(root, state_directory, REFUSED, None).unwrap();
+        let stamp = native.bind_saved_receiver().unwrap();
+        assert_eq!(
+            native_retained_progress(&native, &stamp, &conversation).downloaded(),
+            before + 2,
+        );
+        gateway.revoke_record_pilot();
+        let (terminal, record) = native
+            .catch_up_issued_owner_record(
+                endpoint,
+                device.pin,
+                conversation,
+                &stamp,
+                ReadStop::new(),
+            )
+            .unwrap()
+            .expect("the warm reopened profile selected its authorized status route");
+        assert!(matches!(
+            terminal.recovery().unwrap().status(),
+            NativePairingStatus::Terminal {
+                cause: TerminalCause::CredentialRevoked,
+                ..
+            }
+        ));
+        assert!(matches!(record, JoinedRecordDisposition::StatusOnly));
+        let purge = terminal.purge().unwrap().as_ref().unwrap();
+        assert_eq!(purge.receiver().as_str(), device.receiver.as_str());
+        assert!(purge.records() >= 2);
+        assert!(matches!(
+            native.bind_saved_receiver(),
+            Err(nessa_device_client::SessionFailure::NoCredential),
+        ));
+        native.close().unwrap();
+        drop(native);
+        assert!(scoped_raw_rows_after(&cache_path, &scope, 0).is_empty());
+    }
 }
 
 fn expected_joined_rows(
