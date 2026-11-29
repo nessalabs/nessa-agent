@@ -6,6 +6,7 @@ status: implemented
 summary: "Publishing here means putting a prepared private file at its intended
   location."
 parent: storage
+sourceRevision: "a4d452e00e12a18dc39c1f8f56e421d78dc3f58f"
 sources:
   - crates/nessa-local-storage/src/retained_directory.rs
 diagramLinks: {}
@@ -32,9 +33,12 @@ Publishing here means putting a prepared private file at its intended location. 
 
 The new file can already be visible when a later sync fails. Error therefore does not mean nothing changed. Cleanup has its own result and must not remove a newer publication. Platform limits remain part of the storage contract.
 
+If the reserved file cannot be reopened, storage attempts cleanup using the same retained authority. The error retains the reopen cause and, if cleanup also fails, its distinct cause. A caller can report both without logging a path. Either cause can establish unsafe storage, but the replacement-only classification requires no independent cleanup failure.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Reserved: reserve_temp / retain origin authority
+    [*] --> Refused: reservation reopen fails / retain any cleanup failure
     Reserved --> Published: publish_new or replace [binding and identity match] / flush and rename
     Reserved --> Refused: validation or rename fails / attempt origin-only cleanup
     Reserved --> Discarded: discard / remove matching reservation

@@ -7,15 +7,27 @@ import { probes as desktop } from "./probes/desktop.mjs"
 import { probes as gateway } from "./probes/gateway-host.mjs"
 import { probes as runtime } from "./probes/runtime.mjs"
 import { probes as integration } from "./probes/integration.mjs"
+import { probes as macFirstLaunch } from "./probes/mac-first-launch.mjs"
+import { probes as installOwnership } from "./probes/install-ownership.mjs"
 
-const probes = [...desktop, ...gateway, ...runtime, ...integration]
+const probes = [
+  ...desktop,
+  ...gateway,
+  ...runtime,
+  ...integration,
+  ...macFirstLaunch,
+  ...installOwnership,
+]
 async function main() {
-  if (process.argv.length > 2) {
+  const args = process.argv.slice(2)
+  const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
+  const requested = new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
+  if (requested.size !== args.length) {
     process.exitCode = 2
     return {
       ok: false,
       error: "invalid-arguments",
-      usage: "node scripts/state-docs/probe-models.mjs",
+      usage: "node scripts/state-docs/probe-models.mjs [--page=<id>]...",
     }
   }
   if (!process.env.NESSA_DOCS_ROOT) {
@@ -49,10 +61,18 @@ async function main() {
     process.exitCode = 1
     return { ok: false, error: "invalid-catalog", issues: catalog.issues }
   }
-  const models = new Map([...catalog.documents].filter(([, page]) => page.summary.model))
+  const linked = new Map([...catalog.documents].filter(([, page]) => page.summary.model))
+  const unknownPages = [...requested].filter((id) => !linked.has(id))
+  if (unknownPages.length) {
+    process.exitCode = 2
+    return { ok: false, error: "unknown-model-pages", pages: unknownPages }
+  }
+  const models = new Map(
+    [...linked].filter(([id]) => !requested.size || requested.has(id)),
+  )
   const named = new Set(probes.map((probe) => probe.document))
   const missing = [...models.keys()].filter((id) => !named.has(id))
-  const unknown = [...named].filter((id) => !models.has(id))
+  const unknown = [...named].filter((id) => !linked.has(id))
   if (missing.length || unknown.length) {
     process.exitCode = 1
     return { ok: false, error: "probe-coverage", missing, unknown }
@@ -117,15 +137,21 @@ async function main() {
       }
       process.stderr.write(`baseline ${id}: passed\n`)
     }
-    for (const probe of probes) {
+    const selected = probes.filter((probe) => models.has(probe.document))
+    for (const probe of selected) {
       if (abort.signal.aborted) break
       let result
       try {
         const input = inputs.get(probe.document)
-        const changed = probe.mutate(input.spec)
-        if (changed === input.spec)
-          throw new Error("The mutation did not change its expected source guard")
-        const run = await service.checkText({ ...input, spec: changed }, abort.signal)
+        const spec = probe.mutate ? probe.mutate(input.spec) : input.spec
+        const config = probe.additionalRule
+          ? `${input.config.trimEnd()}\nINVARIANT ${probe.additionalRule}\n`
+          : input.config
+        if (spec === input.spec && config === input.config)
+          throw new Error(
+            "The probe did not change its expected source guard or rule set",
+          )
+        const run = await service.checkText({ ...input, spec, config }, abort.signal)
         const broke = run.result?.broke.map((item) => item.rule) ?? []
         const ok =
           run.state === "broke" &&
@@ -140,6 +166,7 @@ async function main() {
           expected: probe.expectedRules,
           broke,
           unchecked: run.result?.unchecked ?? [],
+          ...(requested.size ? { counterexamples: run.result?.broke ?? [] } : {}),
           ...(ok ? {} : { message: run.message }),
         }
       } catch (error) {
@@ -155,7 +182,7 @@ async function main() {
         `${result.ok ? "caught" : "FAIL"} ${probe.document}: ${probe.name}\n`,
       )
     }
-    const ok = results.length === probes.length && results.every((result) => result.ok)
+    const ok = results.length === selected.length && results.every((result) => result.ok)
     process.exitCode = ok ? 0 : abort.signal.aborted ? 2 : 1
     return {
       ok,
@@ -163,7 +190,7 @@ async function main() {
       date: new Date().toISOString(),
       models: models.size,
       baselines,
-      probes: probes.length,
+      probes: selected.length,
       completed: results.length,
       results,
     }

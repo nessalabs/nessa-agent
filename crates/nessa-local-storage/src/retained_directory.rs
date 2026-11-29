@@ -186,7 +186,10 @@ impl PrivateDirectory {
                         Err(source) => {
                             let cleanup = self.inner.remove_reserved(&name, &authority);
                             drop(authority);
-                            return Err(cleanup.err().unwrap_or(source));
+                            return Err(PrivateReservationReopenFailure::wrap(
+                                source,
+                                cleanup.err(),
+                            ));
                         }
                     };
                     return Ok(PrivateDirectoryTempFile {
@@ -205,6 +208,51 @@ impl PrivateDirectory {
             io::ErrorKind::AlreadyExists,
             "could not reserve private temporary file",
         ))
+    }
+}
+
+#[derive(Debug)]
+pub struct PrivateReservationReopenFailure {
+    source: io::Error,
+    cleanup: Option<io::Error>,
+}
+
+impl PrivateReservationReopenFailure {
+    fn wrap(source: io::Error, cleanup: Option<io::Error>) -> io::Error {
+        let kind = cleanup.as_ref().unwrap_or(&source).kind();
+        io::Error::new(kind, Self { source, cleanup })
+    }
+
+    pub fn source_error(&self) -> &io::Error {
+        &self.source
+    }
+
+    pub fn from_io(error: &io::Error) -> Option<&Self> {
+        error.get_ref()?.downcast_ref()
+    }
+
+    pub fn cleanup_error(&self) -> Option<&io::Error> {
+        self.cleanup.as_ref()
+    }
+}
+
+impl fmt::Display for PrivateReservationReopenFailure {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            output,
+            "reopening the reserved private file failed: {}",
+            self.source
+        )?;
+        if let Some(cleanup) = &self.cleanup {
+            write!(output, "; reservation cleanup also failed: {cleanup}")?;
+        }
+        Ok(())
+    }
+}
+
+impl Error for PrivateReservationReopenFailure {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.source)
     }
 }
 
@@ -681,6 +729,47 @@ mod tests {
         panic::AssertUnwindSafe,
     };
     use tempfile::TempDir;
+
+    #[test]
+    fn reopening_failure_retains_primary_and_reservation_cleanup_causes() {
+        let error = PrivateReservationReopenFailure::wrap(
+            io::Error::from(io::ErrorKind::NotFound),
+            Some(io::Error::from(io::ErrorKind::PermissionDenied)),
+        );
+        let facts = error
+            .get_ref()
+            .unwrap()
+            .downcast_ref::<PrivateReservationReopenFailure>()
+            .unwrap();
+        assert_eq!(facts.source_error().kind(), io::ErrorKind::NotFound);
+        assert_eq!(
+            facts.cleanup_error().unwrap().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+
+    #[test]
+    fn wrapping_a_reopen_failure_keeps_unsafe_storage_distinct_from_replacement_only() {
+        let replaced = PrivateReservationReopenFailure::wrap(crate::replaced_file(), None);
+        assert!(crate::is_replaced_file(&replaced));
+        assert!(crate::is_unsafe_file(&replaced));
+        let compound = PrivateReservationReopenFailure::wrap(
+            crate::replaced_file(),
+            Some(io::Error::from(io::ErrorKind::NotFound)),
+        );
+        assert!(!crate::is_replaced_file(&compound));
+        assert!(crate::is_unsafe_file(&compound));
+        let unsafe_cleanup = PrivateReservationReopenFailure::wrap(
+            io::Error::from(io::ErrorKind::NotFound),
+            Some(crate::unsafe_file()),
+        );
+        assert!(crate::is_unsafe_file(&unsafe_cleanup));
+        assert!(!crate::is_replaced_file(&unsafe_cleanup));
+        #[cfg(unix)]
+        assert!(crate::is_unsafe_file(
+            &PrivateReservationReopenFailure::wrap(io::Error::from_raw_os_error(libc::ELOOP), None,)
+        ));
+    }
 
     #[derive(Clone, Copy, Eq, PartialEq)]
     enum AcknowledgementCheckpoint {
