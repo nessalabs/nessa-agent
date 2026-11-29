@@ -180,3 +180,10 @@ methods. The bounded model holds 15 rules across 1,604 states, and a control
 that lets the label at release reassign a Check press violates
 `CheckReleaseCannotMove`. The screen and first-surface receipts record this
 correction's committed source.
+
+The final structural review found that the separate controls were correct but
+used the dark label color for an outline drawn outside the button on black.
+The two-engine focus probe measured 1.17:1 for both Check and Move before the
+styling correction. The keyboard ring now uses the startup surface's light
+foreground; both engines confirm the focused outline is at least 3:1.
+The bounded lifecycle model intentionally does not model color or focus.

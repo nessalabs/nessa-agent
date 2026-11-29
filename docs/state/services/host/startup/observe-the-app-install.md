@@ -6,9 +6,10 @@ status: implemented
 summary: A read can recover an unanswered Move without sending a second Move,
   and a lost connection cannot hide an observed result.
 parent: host-startup
-sourceRevision: "515d220956ad60ec5a64b1a5908e0f4de45739d8"
+sourceRevision: "d32844528bb3bb2ae1e54de78713521bf88c4ba5"
 sources:
   - src/startup/ui/install-required.tsx
+  - src/host/startup-screen.css
   - src-tauri/src/startup.rs
   - src-tauri/src/startup/install.rs
   - verification/desktop/scripts/load-fallback.mjs
@@ -42,9 +43,9 @@ model:
     OutcomeUnavailable: The outcome record is not acknowledged; publication remains possible.
     DropWorker: The admitted worker disappears without confirming a result.
 modelCheck:
-  sourceRevision: "515d220956ad60ec5a64b1a5908e0f4de45739d8"
+  sourceRevision: "d32844528bb3bb2ae1e54de78713521bf88c4ba5"
   checker: tlc-1.7.4
-  date: 2026-11-29T18:20:16.663Z
+  date: 2026-11-29T18:26:29.714Z
   config: tla/services/host/startup/MacAppInstallRecovery.cfg
   modelDigest: 941023ccbd194af0563b07ca5e786df39a71bd1934977eea1d7ae443b26ef0a0
   states: 1604
@@ -143,7 +144,7 @@ The retained native offer reserves an attempt before handing it to the blocking 
 
 The model starts before the first observation returns, with the host at Idle revision zero or Failed revision two and the renderer holding no snapshot. Each trace covers one additional admission, one outstanding Move reply, and one observation sample that can outlive that reply. The Failed start can also receive an old revision-zero request. Check status replaces the outstanding observation sample; a fresh read can then return the same revision. The model permits a Move reply to read the retained state after the worker settles. It uses no fairness. Quiescent states are intentional, so deadlock checking is disabled; none of the rules promises that a command, observer, or worker eventually responds.
 
-The model checks that a Check press cannot authorize a Move release at any reachable projection, including after the first read makes Move available. It does not simulate DOM events or focus; the two-engine browser regression exercises those orderings.
+The model checks that a Check press cannot authorize a Move release at any reachable projection, including after the first read makes Move available. It does not simulate DOM events or focus. The two-engine browser checks press and release across a snapshot change and verify a visible keyboard outline on Check and Move.
 
 The model samples the native state when a Move reply is delivered; it does not model a captured old Move response racing a newer observation. It retires the old observer atomically, so late delivery after replacement needs an executable regression. It checks refusal as a safety property (the gate cannot enter Closing while Copying), not as a distinct response. The seeded Failed start checks an old request followed by a fresh one, not two simultaneous requests, a full retry, or a reload; those rely on the native gate and executable checks. Publication and cleanup classification are owned by the [native install model](move-to-applications.md); this model checks only the admitted worker and receipt ordering around that report.
 
