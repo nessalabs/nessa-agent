@@ -172,13 +172,22 @@ export function InstallRequired({
         <button type="button" disabled={!canCancel} onClick={onQuit}>
           {status === "installed" ? "Done" : "Cancel"}
         </button>
-        {(mayMove || canCheck) && (
+        {canCheck && (
           <button
             type="button"
             data-nessa-startup-install-action=""
-            onClick={canCheck ? checkStatus : () => void copy()}
+            onClick={checkStatus}
           >
-            {canCheck ? "Check status" : "Move to Applications"}
+            Check status
+          </button>
+        )}
+        {mayMove && (
+          <button
+            type="button"
+            data-nessa-startup-install-action=""
+            onClick={() => void copy()}
+          >
+            Move to Applications
           </button>
         )}
       </div>

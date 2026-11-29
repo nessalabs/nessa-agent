@@ -450,6 +450,8 @@ await main(
         )
         for (const [scenario, name] of [
           ["first-read", "held first install read has read-only recovery"],
+          ["press-key", "a held Check key does not activate Move"],
+          ["press-mouse", "a held Check click does not activate Move"],
           ["unanswered", "unanswered Move has read-only recovery"],
           ["copying", "admitted install can check status while its observer hangs"],
           ["installed", "install result survives observer loss"],
@@ -470,7 +472,8 @@ await main(
                 await context.addInitScript(fakeHost, {
                   host: { width: 320, height: 320 },
                   installRequired: true,
-                  holdFirstInstallRead: scenario === "first-read",
+                  holdFirstInstallRead:
+                    scenario === "first-read" || scenario.startsWith("press-"),
                 })
                 const page = await context.newPage()
                 await page.goto(`${origin}/index.html`)
@@ -478,6 +481,47 @@ await main(
                 const checkStatus = page.getByRole("button", { name: "Check status" })
                 const cancel = page.getByRole("button", { name: "Cancel" })
                 const done = page.getByRole("button", { name: "Done" })
+                if (scenario.startsWith("press-")) {
+                  const failures = []
+                  await page.waitForFunction(() => window.installReads === 1, null, {
+                    timeout: 5000,
+                  })
+                  const keyboard = scenario === "press-key"
+                  if (keyboard) {
+                    await checkStatus.focus()
+                    await page.keyboard.down("Space")
+                  } else {
+                    await checkStatus.hover()
+                    await page.mouse.down()
+                  }
+                  await page.evaluate(() =>
+                    window.finishFirstInstallRead({ state: "idle", revision: 0 }),
+                  )
+                  await move.waitFor({ timeout: 5000 })
+                  if (keyboard) await page.keyboard.up("Space")
+                  else await page.mouse.up()
+                  const copies = await page.evaluate(async () => {
+                    await new Promise((done) =>
+                      requestAnimationFrame(() => requestAnimationFrame(done)),
+                    )
+                    return window.copies ?? 0
+                  })
+                  if (copies !== 0) {
+                    failures.push(
+                      "releasing an activation started on Check dispatched Move",
+                    )
+                    return { failures }
+                  }
+                  await move.click({ timeout: 5000 })
+                  await page.waitForFunction(() => window.copies === 1, null, {
+                    timeout: 5000,
+                  })
+                  if ((await page.evaluate(() => window.requestedInstallRevision)) !== 0)
+                    failures.push(
+                      "a new Move activation did not send the displayed revision",
+                    )
+                  return { failures }
+                }
                 if (scenario === "first-read") {
                   const failures = []
                   await page.waitForFunction(() => window.installReads === 1, null, {
