@@ -18,6 +18,12 @@ export const probes = [
     'IF Authoritative /\\ ~(ConfirmedFailure /\\ requested # -1 /\\ transport = "Checking") THEN view.state ELSE transport',
   ],
   [
+    "Let a held observation hide Check during a known copy",
+    "AdmittedWorkCanRecheck",
+    'view.state = "Copying" \\/ (ConfirmedFailure',
+    '(view.state = "Copying" /\\ transport # "Connected") \\/ (ConfirmedFailure',
+  ],
+  [
     "Accept the revision from before a conclusive failure",
     "AdmissionAlwaysFresh",
     "Actionable(host) /\\ WireRevision = host.revision",

@@ -16,7 +16,7 @@ MayCancel == view.state \notin {"Copying", "Closing"}
 ConfirmedFailure == view.state = "Failed" /\ ~Waiting
 MayCheck == ~Terminal(view) /\ view.state # "Closing" /\
             (Waiting \/ transport = "Disconnected" \/
-             (ConfirmedFailure /\ transport = "Checking"))
+             view.state = "Copying" \/ (ConfirmedFailure /\ transport = "Checking"))
 Authoritative == Terminal(view) \/ ConfirmedFailure \/ view.state = "Closing"
 Surface == IF Authoritative THEN view.state ELSE transport
 Accept(snapshot) == IF snapshot.revision > view.revision THEN snapshot ELSE view
@@ -164,6 +164,7 @@ UnansweredCanRecover ==
 
 TerminalRemainsVisible == Authoritative => Surface = view.state
 FailureRetainsExit == ConfirmedFailure => Surface = "Failed" /\ MayCancel
+AdmittedWorkCanRecheck == view.state = "Copying" => MayCheck /\ ~MayMove /\ ~MayCancel
 
 InstalledRequiresAcknowledgement == host.state = "Installed" => worker = "Acknowledged"
 NoUnreceiptedCopy == worker = "Copied" => host.state = "Copying"
