@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host first assembles the dependencies required to start Nessa."
 parent: "host-startup"
-sourceRevision: "c7cdd3531ff43e02e86ea06c1b26d5641cad3dd2"
+sourceRevision: "40130af79e6b13c2aba7a49f19fad14bfaec5a29"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/startup.rs"
