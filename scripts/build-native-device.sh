@@ -4,7 +4,12 @@
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo"
+if [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--owner-record-app" ]; }; then
+  echo "Usage: $0 [DESTINATION [--owner-record-app]]" >&2
+  exit 1
+fi
 destination=${1:-target/native-device-package}
+owner_record=${2:-}
 mkdir -p "$destination"
 destination=$(CDPATH= cd -- "$destination" && pwd)
 if [ -e "$destination/NessaDeviceClient.xcframework" ]; then
@@ -18,10 +23,16 @@ export CARGO_TARGET_DIR="$build"
 export IPHONEOS_DEPLOYMENT_TARGET=18.0
 export MACOSX_DEPLOYMENT_TARGET=15.0
 
-cargo build --locked --release -p nessa-device-client \
+set --
+swift_settings=
+if [ -n "$owner_record" ]; then
+  set -- --features joined-record-app
+  swift_settings='swiftSettings: [.define("NESSA_JOINED_RECORD_APP")],'
+fi
+cargo build --locked --release -p nessa-device-client "$@" \
   --target aarch64-apple-ios --target aarch64-apple-ios-sim
-cargo build --locked --release -p nessa-device-client --lib
-cargo build --locked --release -p nessa-device-client \
+cargo build --locked --release -p nessa-device-client "$@" --lib
+cargo build --locked --release -p nessa-device-client "$@" \
   --features bindgen --bin nessa-device-bindgen
 mkdir -p "$destination/Sources" "$destination/Headers"
 "$build/release/nessa-device-bindgen" generate \
@@ -35,7 +46,7 @@ xcodebuild -create-xcframework \
   -library "$build/aarch64-apple-ios-sim/release/libnessa_device_client.a" -headers "$destination/Headers" \
   -library "$build/release/libnessa_device_client.a" -headers "$destination/Headers" \
   -output "$destination/NessaDeviceClient.xcframework"
-cat > "$destination/Package.swift" <<'SWIFT'
+cat > "$destination/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
 import PackageDescription
 let package = Package(
@@ -45,6 +56,7 @@ let package = Package(
     targets: [
         .binaryTarget(name: "nessa_device_clientFFI", path: "NessaDeviceClient.xcframework"),
         .target(name: "NessaNative", dependencies: ["nessa_device_clientFFI"], path: "Sources",
+                $swift_settings
                 linkerSettings: [.linkedLibrary("iconv")])
     ]
 )

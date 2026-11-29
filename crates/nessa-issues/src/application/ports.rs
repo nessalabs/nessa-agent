@@ -104,7 +104,9 @@ pub enum Opening {
     /// A person opens an issue: a top-level one only in a project that
     /// takes its issues from Nessa. Under a parent it opens anywhere.
     InNessaProject,
-    /// The sync opens a mirror of an outside issue in a tracked project.
+    /// The sync opens a mirror of an outside issue in a tracked project. Its
+    /// identity is its mirror link, written in the same transaction
+    /// (`SourceStore::open_mirror`), apart from the references a person adds.
     Mirror,
     /// A thread splits a sub-issue off `parent`: only while the parent is
     /// still at `version`, still open, and `lead` still leads it.
@@ -219,6 +221,13 @@ pub trait IssueStore: Send + Sync {
         assignment: AssignmentId,
     ) -> IssueFuture<'_, bool>;
 
+    /// Keep Cedar's decisions, all in one transaction. Answers only once
+    /// they are stored; the store task finishes even if the caller has gone.
+    fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()>;
+
+    /// Every decision kept on one of the owner's issues, oldest first.
+    fn decisions(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<DecisionRecord>>;
+
     /// The open issues a thread is on, with the owner they belong to.
     fn assigned_to(&self, thread: ThreadId) -> IssueFuture<'_, Vec<(Owner, Issue)>>;
 
@@ -234,6 +243,8 @@ pub trait WallClock: Send + Sync {
 /// What a thread asks to do to an issue it may be on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadAction {
+    /// Read the issue: its description and timeline.
+    Read,
     /// Post a comment: an update, a plan, a question it asked.
     Post,
     /// Move the issue's status.
@@ -261,6 +272,21 @@ pub enum PolicyAnswer {
 /// The policy could not be evaluated. A write it would decide is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PolicyUnavailable;
+
+/// One Cedar decision on a thread's read or write, as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionRecord {
+    pub owner: Owner,
+    pub issue: IssueId,
+    /// The issue's version the facts were read at.
+    pub version: u64,
+    pub thread: ThreadId,
+    pub facts: ThreadFacts,
+    /// Cedar's answer, or `Err` when it could not be evaluated.
+    pub answer: Result<PolicyAnswer, PolicyUnavailable>,
+    /// When the decision was made, by the service's clock.
+    pub at: i64,
+}
 
 /// May this thread do this to this issue, now?
 pub trait IssuePolicyEvaluator: Send + Sync {

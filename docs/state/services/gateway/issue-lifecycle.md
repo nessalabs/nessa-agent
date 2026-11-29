@@ -77,6 +77,13 @@ A write that is taken is never answered as a failure. Its answer is built
 only from parts whose size is bounded, so it always fits one frame (see
 [Write and read an issue's timeline](issue-timeline.md)).
 
+A thread's reads go through Cedar too. Being on an issue is how the store
+finds it, but Cedar decides whether the thread may read it, post to it, move
+it or split it. Each decision, permit or deny, is stored with the issue, the
+thread, its place and the version it was read at, before the read is
+answered or the write is tried. If the decision cannot be stored, the thread
+is told the store is unavailable and nothing is written.
+
 ## Split off a sub-issue
 
 The lead may split part of its work into a sub-issue. The sub-issue opens in

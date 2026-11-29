@@ -53,6 +53,8 @@ diagramLinks:
   F4: "host-startup-authenticate-reconnect-expire-or-revoke-a-surface-session"
   F5: "host-startup-sign-in-restore-renew-and-sign-out-in-the-browser"
   F6: "host-startup-bootstrap-and-diagnose-access-through-the-cli"
+  F7: "host-startup-move-to-applications"
+  F8: "proposed-install-ownership"
 ---
 
 # Startup and access
@@ -82,6 +84,10 @@ flowchart TB
     Feature --> F5
     F6["Bootstrap and diagnose access through the CLI"]
     Feature --> F6
+    F7["Move Nessa to Applications"]
+    Feature --> F7
+    F8["Follow the Move to Applications result"]
+    Feature --> F8
 ```
 
 ## Browse flows
@@ -90,6 +96,8 @@ flowchart TB
 - [Bootstrap and diagnose access through the CLI](bootstrap-and-diagnose-access-through-the-cli.md)
 - [Complete setup, choose an agent, and learn the shortcut](complete-setup-choose-an-agent-and-learn-the-shortcut.md)
 - [Launch and choose the first surface](launch-and-choose-the-first-surface.md)
+- [Move Nessa to Applications](move-to-applications.md)
+- [Follow the Move to Applications result](observe-the-app-install.md)
 - [Recover or update the managed gateway](recover-or-update-the-managed-gateway.md)
 - [Save provider credentials and download a runtime](save-provider-credentials-and-download-a-runtime.md)
 - [Sign in, restore, renew, and sign out in the browser](sign-in-restore-renew-and-sign-out-in-the-browser.md)
@@ -97,3 +105,7 @@ flowchart TB
 ## Model coverage
 
 This component index routes to the feature owners. Their finite models check only the safety slices stated on each owner page; no single aggregate application lifecycle is claimed. Source checkpoints do not inherit to child pages.
+
+See the [installer ownership evidence](../../../../reviews/macos-install-ownership.md)
+for the renderer correction and its checks. The [first-launch baseline evidence](../../../../reviews/macos-first-launch-models.md)
+records the earlier model and renderer counterexamples.

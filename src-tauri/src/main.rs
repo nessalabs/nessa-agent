@@ -162,6 +162,10 @@ fn main() {
             vault::infrastructure::vault_command,
             vault::infrastructure::vault_biometrics,
             startup::host_startup,
+            #[cfg(target_os = "macos")]
+            startup::copy_nessa_to_applications,
+            #[cfg(target_os = "macos")]
+            startup::observe_nessa_install,
             startup::restart_nessa,
             startup::quit_nessa,
             linger::infrastructure::linger_status,
@@ -209,8 +213,10 @@ fn main() {
             // it, and kept here so the rest of `setup` can pass it by hand.
             let compose = || assemble_host(app.handle(), &stage);
             #[cfg(target_os = "macos")]
+            let executable = std::env::current_exe().ok();
+            #[cfg(target_os = "macos")]
             let composed = launch::compose_macos_launch(
-                std::env::current_exe().ok().as_deref(),
+                executable.as_deref(),
                 !cfg!(debug_assertions),
                 startup::StartupRefusal::InstallRequired,
                 compose,
@@ -225,6 +231,10 @@ fn main() {
                         cause = %refusal,
                         "Nessa could not start"
                     );
+                    #[cfg(target_os = "macos")]
+                    if matches!(refusal, startup::StartupRefusal::InstallRequired) {
+                        startup::offer_install(app.handle(), &stage, executable.as_deref());
+                    }
                     app.manage(startup::HostStartup::Refused(refusal));
                     startup::show_refusal(app.handle());
                     return Ok(());
@@ -442,6 +452,12 @@ fn main() {
                     || startup::show_refusal(app),
                     || desktop_window::open(app),
                 );
+            }
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+                if !startup::allow_exit(app) {
+                    api.prevent_exit();
+                }
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 // One resolution, at the entry point. The decision itself takes

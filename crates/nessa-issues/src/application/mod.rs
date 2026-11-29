@@ -6,7 +6,7 @@ mod source_ports;
 mod sync;
 
 pub use ports::{
-    Appender, CommitRefusal, IssueCursor, IssueFilter, IssueFuture, IssuePage,
+    Appender, CommitRefusal, DecisionRecord, IssueCursor, IssueFilter, IssueFuture, IssuePage,
     IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
     PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
 };

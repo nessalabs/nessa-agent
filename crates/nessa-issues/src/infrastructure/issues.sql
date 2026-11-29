@@ -161,6 +161,25 @@ CREATE TABLE issue_links (
 CREATE UNIQUE INDEX one_mirror_each ON issue_links (organization_id, owner_id, project, repo_id, number)
     WHERE role = 'mirror';
 CREATE INDEX links_by_issue ON issue_links (issue);
+-- Every Cedar decision on a thread's read or write of an issue, permit,
+-- deny or unavailable, written before the read is answered or the write is
+-- tried. Appended and never changed; kept when the issue moves on.
+CREATE TABLE policy_decisions (
+    seq INTEGER PRIMARY KEY,
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    issue TEXT NOT NULL,
+    issue_version INTEGER NOT NULL CHECK (issue_version >= 0),
+    thread TEXT NOT NULL CHECK (length(thread) BETWEEN 1 AND 256),
+    action TEXT NOT NULL CHECK (action IN ('read', 'post', 'move', 'split')),
+    role TEXT NOT NULL CHECK (role IN ('lead', 'helper', 'none')),
+    closed INTEGER NOT NULL CHECK (closed IN (0, 1)),
+    decision TEXT NOT NULL CHECK (decision IN ('permit', 'deny', 'unavailable')),
+    -- A JSON array of the @id of each policy that decided it.
+    policy_ids TEXT NOT NULL,
+    at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
 -- Version 1 was the shape before change numbers; it never shipped, so a
 -- file at it is refused rather than upgraded.
 PRAGMA user_version = 2;

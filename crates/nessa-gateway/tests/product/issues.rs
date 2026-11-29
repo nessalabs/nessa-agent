@@ -414,3 +414,29 @@ fn an_opened_entry_carries_the_values_it_opened_with() {
         })
     );
 }
+
+/// `issue.read` of an issue whose first edit filled an empty description:
+/// the event's `from` is the empty text. The gateway's own answer is the
+/// fixture `pnpm protocol:check` validates against the schema, so the two
+/// cannot drift apart.
+#[test]
+fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
+    let mut issue = issue();
+    issue.description = Description::new("Now it says something.").unwrap();
+    issue.lead = None;
+    let edit = Entry {
+        id: EntryId::new("ent_0123456789abcdef0123456789abcdef").unwrap(),
+        issue: issue.id.clone(),
+        at: 20,
+        author: issue.created_by.clone(),
+        kind: EntryKind::Event(IssueEvent::DescriptionChanged {
+            from: Description::default(),
+            to: issue.description.clone(),
+        }),
+    };
+    let page = serde_json::to_value(read_page(&issue, &[edit], false)).unwrap();
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../protocol/product/fixtures.json")).unwrap();
+    assert_eq!(page["entries"][0]["event"]["from"], "");
+    assert_eq!(page, fixtures["IssueReadResult"]);
+}
