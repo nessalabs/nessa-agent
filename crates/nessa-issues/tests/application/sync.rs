@@ -921,3 +921,93 @@ fn the_timer_wakes_each_project_once_a_period_and_soon_after_a_restart() {
         assert_eq!(period, 1, "{name}");
     }
 }
+
+fn own_issue(external: Vec<crate::domain::ExternalIssue>) -> CreateIssue {
+    CreateIssue {
+        project: project(),
+        title: Title::new("My own").unwrap(),
+        description: Description::default(),
+        priority: Priority::None,
+        labels: Labels::default(),
+        parent: None,
+        external,
+        lead: None,
+    }
+}
+
+#[tokio::test]
+async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() {
+    let world = world();
+    // Before the project took GitHub's issues, the person linked their own
+    // issue to #7 and to #9 of the repository it will track.
+    let link = |n: u64| {
+        crate::domain::ExternalIssue::parse("github", &format!("nessalabs/alpha#{n}")).unwrap()
+    };
+    let native = world
+        .service
+        .create(owner(), person(), own_issue(vec![link(7), link(9)]))
+        .await
+        .unwrap();
+    world.a.open(7, "Seven on GitHub");
+    world.track("nessalabs/alpha").await;
+    let first = world.run().await;
+    // #7 gets a mirror of its own; #9 is not on GitHub, and nothing closes.
+    assert_eq!((first.created, first.closed, first.renamed), (1, 0, 0));
+    let mirror = world.mirror(7).await;
+    assert_ne!(mirror.id, native.id, "a person's link is never adopted");
+    let still = world
+        .store
+        .read(owner(), native.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (&still.title, still.status, still.version),
+        (&native.title, native.status, native.version)
+    );
+    // #7 closing on GitHub closes its mirror, and only it.
+    world
+        .a
+        .change(7, |issue| issue.state = OutsideState::Closed);
+    assert_eq!(world.run().await.closed, 1);
+    assert_eq!(world.mirror(7).await.status, Status::Done);
+    let still = world.store.read(owner(), native.id).await.unwrap().unwrap();
+    assert_eq!(
+        (still.status, still.version),
+        (native.status, native.version)
+    );
+}
+
+#[tokio::test]
+async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
+    let world = world();
+    world.a.open(1, "Oldest");
+    world.track("nessalabs/alpha").await;
+    assert_eq!(world.run().await.created, 1);
+    // More than a list page of newer issues in the same project, made while
+    // it took its issues from Nessa, push the mirror off any first page.
+    world
+        .sources
+        .set(owner(), project(), None, None)
+        .await
+        .unwrap();
+    for _ in 0..crate::application::MAX_LIST {
+        world
+            .service
+            .create(owner(), person(), own_issue(Vec::new()))
+            .await
+            .unwrap();
+    }
+    world.track("nessalabs/alpha").await;
+    world
+        .a
+        .change(1, |issue| issue.title = "Oldest, renamed".to_owned());
+    let renamed = world.run().await;
+    assert_eq!((renamed.created, renamed.renamed), (0, 1), "{renamed:?}");
+    assert_eq!(world.mirror(1).await.title.as_str(), "Oldest, renamed");
+    world
+        .a
+        .change(1, |issue| issue.state = OutsideState::Closed);
+    assert_eq!(world.run().await.closed, 1);
+    assert_eq!(world.mirror(1).await.status, Status::Done);
+}
