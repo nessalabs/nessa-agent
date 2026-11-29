@@ -9,8 +9,8 @@ use nessa_client_core::{
     pairing::NativeClientError,
     retained::{
         dial_gateway, JoinedRecordCommitFixture, JoinedRecordDisposition, PhoneStamp, ReadFailure,
-        ReadStop, ReaderAccess, ReaderRole, RetainedCache, RetainedEnrollmentClient,
-        RetainedProgress, RetainedTranscript,
+        ReadStop, ReaderAccess, ReaderRole, RecordPilotEndpoint, RetainedCache,
+        RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
     },
 };
 use nessa_device_client::{JoinedRetainedRoute, NativeSession};
@@ -522,14 +522,33 @@ fn warm_native_session_commits_direct_pages_in_its_existing_profile_cache() {
     assert_warm_native_session_pages(false);
 }
 
+#[test]
+fn warm_issued_owner_commits_joined_pages_in_its_existing_profile_cache() {
+    assert_warm_native_session_owner_pages(true);
+}
+
+#[test]
+fn warm_issued_owner_commits_direct_pages_in_its_existing_profile_cache() {
+    assert_warm_native_session_owner_pages(false);
+}
+
 fn assert_warm_native_session_pages(joined: bool) {
+    assert_warm_native_session_record_pages(joined, false);
+}
+
+fn assert_warm_native_session_owner_pages(joined: bool) {
+    assert_warm_native_session_record_pages(joined, true);
+}
+
+fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     let directory = tempfile::tempdir().unwrap();
     let (mut gateway, device) = Device::start_with(
         directory.path(),
-        if joined {
-            Gateway::start_relayed_record_pilot
-        } else {
-            Gateway::start_direct_record_pilot
+        match (issued_owner, joined) {
+            (true, true) => Gateway::start_relayed_issued_owner_pilot,
+            (true, false) => Gateway::start_direct_issued_owner_pilot,
+            (false, true) => Gateway::start_relayed_record_pilot,
+            (false, false) => Gateway::start_direct_record_pilot,
         },
     );
     if joined {
@@ -567,8 +586,34 @@ fn assert_warm_native_session_pages(joined: bool) {
         native_retained_progress(&native, &stamp, &conversation),
         baseline
     );
+    let endpoint = if joined {
+        RecordPilotEndpoint::Relay(device.relay().as_str().parse().unwrap())
+    } else {
+        RecordPilotEndpoint::Direct(device.address)
+    };
     let pull = || {
-        if joined {
+        if issued_owner {
+            return native
+                .catch_up_issued_owner_record(
+                    endpoint,
+                    device.pin,
+                    conversation.clone(),
+                    &stamp,
+                    ReadStop::new(),
+                )
+                .map(|completion| {
+                    completion.map(|(status, record)| {
+                        assert!(matches!(
+                            status.recovery().unwrap().status(),
+                            NativePairingStatus::Active { .. }
+                        ));
+                        assert!(status.purge().is_none());
+                        record
+                    })
+                });
+        }
+
+        let pull = if joined {
             let route = JoinedRetainedRoute {
                 relay: device.relay().as_str().parse().unwrap(),
                 pin: device.pin,
@@ -583,12 +628,30 @@ fn assert_warm_native_session_pages(joined: bool) {
                 &stamp,
                 ReadStop::new(),
             )
-        }
+        };
+        pull.map(|completion| {
+            completion.map(|completion| {
+                assert!(matches!(
+                    completion.initial().enrollment(),
+                    Ok(NativePairingStatus::Active { .. })
+                ));
+                assert!(completion.initial().purge().is_none());
+                match completion.record() {
+                    JoinedRecordDisposition::Page(Ok(progress)) => JoinedRecordDisposition::Page(
+                        Ok(nessa_client_core::retained::JoinedRecordProgress {
+                            downloaded: progress.downloaded,
+                            pages: progress.pages,
+                        }),
+                    ),
+                    _ => panic!("matched explicit pull must commit its bounded Page"),
+                }
+            })
+        })
     };
     // One real save emits a SaveUnit and a separate SaveComplete record.
     // The native pilot admits one physical record per selected Page.
     gateway.commit_record_pilot();
-    if !joined {
+    if !joined && !issued_owner {
         let stop = ReadStop::new();
         stop.stop();
         assert!(matches!(
@@ -607,16 +670,30 @@ fn assert_warm_native_session_pages(joined: bool) {
         );
         assert!(scoped_raw_rows_after(&cache_path, &scope, before).is_empty());
     }
+    if issued_owner {
+        let stop = ReadStop::new();
+        stop.stop();
+        assert!(matches!(
+            native.catch_up_issued_owner_record(
+                endpoint,
+                device.pin,
+                conversation.clone(),
+                &stamp,
+                stop,
+            ),
+            Err(nessa_device_client::SessionFailure::Stopped)
+        ));
+        assert_eq!(
+            native_retained_progress(&native, &stamp, &conversation),
+            baseline
+        );
+        assert!(scoped_raw_rows_after(&cache_path, &scope, before).is_empty());
+    }
     for step in 1..=2 {
         let completion = pull()
             .unwrap()
             .expect("the ordinary saved read opened the existing cache");
-        assert!(matches!(
-            completion.initial().enrollment(),
-            Ok(NativePairingStatus::Active { .. })
-        ));
-        assert!(completion.initial().purge().is_none());
-        let JoinedRecordDisposition::Page(Ok(receipt)) = completion.record() else {
+        let JoinedRecordDisposition::Page(Ok(receipt)) = completion else {
             panic!("matched explicit pull must commit its bounded Page");
         };
         assert_eq!((receipt.downloaded, receipt.pages), (before + step, 1));
@@ -644,6 +721,43 @@ fn assert_warm_native_session_pages(joined: bool) {
     // suffix rows byte-for-byte with the gateway's independently read Page.
     let expected = expected_joined_rows(&device, &scope, before);
     assert_eq!(scoped_raw_rows_after(&cache_path, &scope, before), expected);
+    if issued_owner {
+        let native = NativeSession::open(root, state_directory, REFUSED, None).unwrap();
+        let stamp = native.bind_saved_receiver().unwrap();
+        assert_eq!(
+            native_retained_progress(&native, &stamp, &conversation).downloaded(),
+            before + 2,
+        );
+        gateway.revoke_record_pilot();
+        let (terminal, record) = native
+            .catch_up_issued_owner_record(
+                endpoint,
+                device.pin,
+                conversation,
+                &stamp,
+                ReadStop::new(),
+            )
+            .unwrap()
+            .expect("the warm reopened profile selected its authorized status route");
+        assert!(matches!(
+            terminal.recovery().unwrap().status(),
+            NativePairingStatus::Terminal {
+                cause: TerminalCause::CredentialRevoked,
+                ..
+            }
+        ));
+        assert!(matches!(record, JoinedRecordDisposition::StatusOnly));
+        let purge = terminal.purge().unwrap().as_ref().unwrap();
+        assert_eq!(purge.receiver().as_str(), device.receiver.as_str());
+        assert!(purge.records() >= 2);
+        assert!(matches!(
+            native.bind_saved_receiver(),
+            Err(nessa_device_client::SessionFailure::NoCredential),
+        ));
+        native.close().unwrap();
+        drop(native);
+        assert!(scoped_raw_rows_after(&cache_path, &scope, 0).is_empty());
+    }
 }
 
 fn expected_joined_rows(
