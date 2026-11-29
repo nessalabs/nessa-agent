@@ -45,7 +45,30 @@ export {
   type ViewFrame,
   type ViewSubscriptionHandlers,
   type EventSubscriptionHandlers,
+  type IssueApi,
+  type IssueChangesFrame,
+  type IssueFeedHandlers,
+  type IssueFeedSubscription,
 } from "./presentation/index.js"
+export { issueRefusal } from "./application/issue-error.js"
+export {
+  IssueErrorCode,
+  IssuePriority,
+  IssueStatus,
+  type Issue,
+  type IssueActor,
+  type IssueAssignment,
+  type IssueCard,
+  type IssueCursor,
+  type IssueEntry,
+  type IssueEntryAck,
+  type IssueEvent,
+  type IssueExternal,
+  type IssuePageResult,
+  type IssueReadResult,
+  type IssueSource,
+  type IssueSourceResult,
+} from "./generated/product.js"
 export type {
   NessaClientConnectOptions,
   ProductConnectOptions,
