@@ -19,12 +19,8 @@
 //! turn took the note. The statechart is
 //! `docs/state/services/gateway/issue-agent-delivery.md`.
 use super::IssueFuture;
-use crate::domain::{CommentBody, EntryId, IssueId, IssueNumber, Owner, ThreadId};
+use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, Owner, ThreadId};
 use nessa_auth::domain::PrincipalId;
-
-/// A lead assignment's stable id: handing the same thread the lead again
-/// later is a new assignment.
-pub type AssignmentId = i64;
 
 /// Where a comment's debt stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

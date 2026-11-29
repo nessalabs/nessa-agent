@@ -311,6 +311,25 @@ test("the legacy seed preserves the existing non-model work's relative order", (
   )
 })
 
+test("issue comment delivery runs once by default and does not reshuffle a seed", () => {
+  const deliveries = (options) =>
+    plan(knobsFrom(options, {})).filter((step) => step.kind === "issueDelivery")
+  assert.deepEqual(
+    deliveries({}).map((step) => step.comments),
+    [3],
+  )
+  assert.deepEqual(
+    deliveries({ issueDeliveries: "2", issueComments: "24" }).map((step) => step.comments),
+    [24, 24],
+  )
+  assert.equal(deliveries({ issueDeliveries: "0" }).length, 0)
+  const kinds = (options) =>
+    plan(knobsFrom({ seed: "4", ...options }, {}))
+      .map((step) => step.kind)
+      .filter((kind) => kind !== "issueDelivery")
+  assert.deepEqual(kinds({}), kinds({ issueDeliveries: "0" }))
+})
+
 test("issue work runs once by default, more at the raised count, without reshuffling a seed", () => {
   const issues = (options) =>
     plan(knobsFrom(options, {})).filter((step) => step.kind === "issue")

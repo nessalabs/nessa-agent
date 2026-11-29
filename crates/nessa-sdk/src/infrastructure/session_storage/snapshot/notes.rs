@@ -9,8 +9,8 @@
 //! without notes writes none.
 use super::{initiation::Initiator, permissions::Actor, tools::corrupt};
 use crate::application::agent_execution::sessions::{
-    HostMark, NoteDelivery, NoteId, NoteRecord, NoteRetiredRecord, NoteRetirement, NoteRetirementReason,
-    NoteText, StorageError,
+    HostMark, NoteDelivery, NoteId, NoteRecord, NoteRetiredRecord, NoteRetirement,
+    NoteRetirementReason, NoteText, StorageError,
 };
 use crate::domain::agent_execution::executions::ExecutionId;
 use serde::{Deserialize, Serialize};

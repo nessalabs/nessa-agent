@@ -3,7 +3,7 @@ mod outbox;
 mod ports;
 mod service;
 
-pub use outbox::{AssignmentId, NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
+pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, CommitRefusal, ExternalIssues, IssueCursor, IssueFilter, IssueFuture, IssuePage,
     IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, OpenIssues, Opening, OutsideIssue,

@@ -20,8 +20,8 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationFuture, ConversationService, HostNoteError,
     HostNoteGate, HostNoteVerdicts,
 };
-use nessa_issues::application::{AssignmentId, IssuesService, NoteOutbox, OutboxRow, OutboxState};
-use nessa_issues::domain::{EntryId, IssueId, Owner, ThreadId};
+use nessa_issues::application::{IssuesService, NoteOutbox, OutboxRow, OutboxState};
+use nessa_issues::domain::{AssignmentId, EntryId, IssueId, Owner, ThreadId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -76,7 +76,7 @@ impl IssueMark {
             "{}/{}/{}",
             self.issue.as_str(),
             self.entry.as_str(),
-            self.assignment
+            self.assignment.0
         )
     }
 
@@ -91,7 +91,7 @@ impl IssueMark {
         let mut parts = mark.key().split('/');
         let issue = IssueId::new(parts.next()?).ok()?;
         let entry = EntryId::new(parts.next()?).ok()?;
-        let assignment = parts.next()?.parse().ok()?;
+        let assignment = AssignmentId(parts.next()?.parse().ok()?);
         if parts.next().is_some() {
             return None;
         }
@@ -394,7 +394,7 @@ impl IssueNotes {
         let Some(service) = self.conversations.get() else {
             return;
         };
-        let mut after = 0;
+        let mut after = AssignmentId(0);
         loop {
             let Ok(leads) = self.outbox.open_leads(after, 256).await else {
                 return;

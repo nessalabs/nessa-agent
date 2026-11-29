@@ -13,7 +13,7 @@ fn row(body: &str) -> OutboxRow {
         ),
         issue: IssueId::new("iss_0123456789abcdef0123456789abcdef").unwrap(),
         number: IssueNumber::new(7).unwrap(),
-        assignment: 42,
+        assignment: AssignmentId(42),
         thread: ThreadId::new("conversation-1").unwrap(),
         actor_principal: PrincipalId::new("person").unwrap(),
         actor_surface: "desktop".into(),
@@ -68,7 +68,7 @@ fn backoff_doubles_and_stops_at_five_minutes() {
 /// An outbox that only answers the gate's question.
 #[derive(Default)]
 struct Leads {
-    open: Mutex<Vec<(AssignmentId, String)>>,
+    open: Mutex<Vec<(i64, String)>>,
     broken: bool,
 }
 
@@ -103,7 +103,7 @@ impl NoteOutbox for Leads {
             .lock()
             .unwrap()
             .iter()
-            .any(|(id, held)| *id == assignment && held == thread.as_str());
+            .any(|(id, held)| AssignmentId(*id) == assignment && held == thread.as_str());
         let broken = self.broken;
         Box::pin(async move {
             if broken {
@@ -118,9 +118,9 @@ impl NoteOutbox for Leads {
     }
 }
 
-fn mark(assignment: AssignmentId) -> HostMark {
+fn mark(assignment: i64) -> HostMark {
     let mut row = row("hi");
-    row.assignment = assignment;
+    row.assignment = AssignmentId(assignment);
     IssueMark::of(&row).mark().unwrap()
 }
 

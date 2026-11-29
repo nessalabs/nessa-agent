@@ -2074,8 +2074,9 @@ mod artifact_records {
 mod note_records {
     use super::*;
     use crate::application::agent_execution::sessions::{
-        NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError, NoteRequest, NoteRetiredRecord,
-        NoteRetirement, NoteRetirementReason, NoteState, NoteText,
+        HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError, NoteRequest,
+        NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText,
+        NoteWithdrawal,
     };
     use crate::domain::agent_execution::executions::{GrantInitiator, Initiator};
     use crate::domain::agent_execution::prompts::{NoteAuthor, NoteContext};
@@ -2368,6 +2369,121 @@ mod note_records {
             vec![kept.context().unwrap()]
         );
         assert_eq!(manager.taken_notes(index - 1).await.unwrap(), Vec::new());
+    }
+
+    fn marked(request: &str, text: &str, key: &str) -> NoteRequest {
+        NoteRequest {
+            author: Initiator::Owner,
+            mark: Some(HostMark::new("issue", key).unwrap()),
+            ..next_turn(request, text)
+        }
+    }
+
+    /// nessa-agent#1540: the host's mark is a note's identity, so leaving
+    /// it again after a crash finds the note, whatever its text; the host
+    /// gate's refusal retires it `withdrawn`; and a withdraw decided under
+    /// the manager's lock answers where the note stands.
+    #[tokio::test]
+    async fn a_marked_note_is_one_per_mark_withdrawn_once_and_never_after_a_take() {
+        let (manager, lease, clock) = at(0).await;
+        let first = manager
+            .record_note(marked("issnote:a", "comment one", "a"))
+            .await
+            .unwrap();
+        let again = manager
+            .record_note(marked("issnote:a", "comment one, built again", "a"))
+            .await
+            .unwrap();
+        assert_eq!(again, first);
+        let mark = |key: &str| HostMark::new("issue", key).unwrap();
+
+        // Withdrawn while it waits, then answered as retired.
+        assert_eq!(
+            manager.withdraw_note(&mark("a")).await,
+            Ok(NoteWithdrawal::Withdrawn)
+        );
+        assert_eq!(
+            manager.withdraw_note(&mark("a")).await,
+            Ok(NoteWithdrawal::Retired(NoteRetirementReason::Withdrawn))
+        );
+        assert_eq!(
+            manager.withdraw_note(&mark("nothing")).await,
+            Ok(NoteWithdrawal::Missing)
+        );
+
+        // A note a turn took is never withdrawn.
+        let taken = manager
+            .record_note(marked("issnote:b", "comment two", "b"))
+            .await
+            .unwrap();
+        let index = queue(
+            &manager,
+            invocation("taking", false).request,
+            NoteIntake {
+                candidates: NoteCandidates {
+                    authorized: vec![taken.id.clone()],
+                    revoked: Vec::new(),
+                },
+                takes_notes: true,
+            },
+        )
+        .await
+        .unwrap();
+        let execution = manager.snapshot().await.unwrap().invocations[index]
+            .request
+            .execution_id
+            .clone();
+        assert_eq!(
+            manager.withdraw_note(&mark("b")).await,
+            Ok(NoteWithdrawal::Taken(execution))
+        );
+
+        // The gate's refusal at a turn's admission retires it `withdrawn`.
+        let refused = manager
+            .record_note(marked("issnote:c", "comment three", "c"))
+            .await
+            .unwrap();
+        queue(
+            &manager,
+            invocation("refusing", false).request,
+            NoteIntake {
+                candidates: NoteCandidates {
+                    authorized: Vec::new(),
+                    revoked: vec![refused.id.clone()],
+                },
+                takes_notes: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        // Past its lifetime, a withdraw retires it as expired: an expired
+        // note is never moved on to another thread.
+        let late = manager
+            .record_note(marked("issnote:d", "comment four", "d"))
+            .await
+            .unwrap();
+        set(
+            &clock,
+            late.accepted_at_ms + NoteRecord::PENDING_LIFETIME_MS,
+        );
+        assert_eq!(
+            manager.withdraw_note(&mark("d")).await,
+            Ok(NoteWithdrawal::Retired(NoteRetirementReason::Expired))
+        );
+
+        let snapshot = manager.snapshot().await.unwrap();
+        let reason =
+            |key: &str| match snapshot.note_state(snapshot.note_marked(&mark(key)).unwrap()) {
+                NoteState::Retired(retirement) => Some(retirement.reason),
+                _ => None,
+            };
+        assert_eq!(reason("a"), Some(NoteRetirementReason::Withdrawn));
+        assert_eq!(reason("c"), Some(NoteRetirementReason::Withdrawn));
+        assert_eq!(reason("d"), Some(NoteRetirementReason::Expired));
+        // What was saved reads back the same, marks and all.
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap(), &snapshot);
     }
 
     /// Row J23: a turn admitted behind other work takes no notes, though it

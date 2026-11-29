@@ -125,8 +125,8 @@ pub use manager::{
 pub(crate) use manager::{AttachedProvider, AttachmentOpenFailureSource, NoteIntake};
 pub use message_commit_clock::{MessageCommitClock, MessageCommitSleep};
 pub use notes::{
-    NoteCandidates, NoteDelivery, NoteId, NoteRecord, NoteRequest, NoteRetiredRecord,
-    HostMark, NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError,
+    HostMark, NoteCandidates, NoteDelivery, NoteId, NoteRecord, NoteRequest, NoteRetiredRecord,
+    NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError,
 };
 pub use storage::{
     CancellationDecision, CommittedSession, DeclineDecision, InvocationCancellationEvent,

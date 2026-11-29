@@ -735,3 +735,86 @@ fn a_saved_note_is_given_to_the_model_with_its_author_and_surface() {
         ActionContext::MAX_IDENTITY_BYTES
     );
 }
+
+fn marked(id: &str, request: &str, key: &str) -> NoteRecord {
+    NoteRecord {
+        mark: Some(HostMark::new("issue", key).unwrap()),
+        ..pending(id, request, 0)
+    }
+}
+
+/// nessa-agent#1540: a host mark is bounded, and one note per mark.
+#[test]
+fn a_host_mark_is_bounded_and_names_one_note() {
+    assert!(HostMark::new("issue", "a").is_ok());
+    for (kind, key) in [
+        ("", "a"),
+        ("issue", " "),
+        (&*"k".repeat(HostMark::MAX_KIND_BYTES + 1), "a"),
+        ("issue", &*"k".repeat(HostMark::MAX_KEY_BYTES + 1)),
+    ] {
+        assert_eq!(HostMark::new(kind, key), Err(NoteValueError::Mark));
+    }
+    let mut saved = snapshot(Vec::new());
+    saved.notes = vec![marked("one", "r1", "a"), marked("two", "r2", "a")];
+    assert!(matches!(
+        validate_saved(&saved),
+        Err(StorageError::Corrupt(_))
+    ));
+    saved.notes.pop();
+    assert_eq!(validate_saved(&saved), Ok(()));
+    assert!(matches!(
+        admit_saved(&saved, &marked("two", "r2", "a")),
+        Err(StorageError::Corrupt(_))
+    ));
+    // The same mark again is the saved note, whatever its text.
+    let again = NoteRequest {
+        text: NoteText::new("built again").unwrap(),
+        delivery: NoteDelivery::NextTurn,
+        mark: Some(HostMark::new("issue", "a").unwrap()),
+        ..request("r9", "x")
+    };
+    assert_eq!(
+        admit(&saved, again, 0),
+        Ok(NoteAdmission::Recorded(saved.notes[0].clone()))
+    );
+}
+
+/// nessa-agent#1540: the host gate's refusal retires a marked note
+/// `withdrawn`; an unmarked note under a request that looks like the
+/// host's keeps its author's rules, and `withdrawn` is a reason only a
+/// marked note can have.
+#[test]
+fn only_a_marked_note_is_withdrawn() {
+    let mut saved = snapshot(Vec::new());
+    saved.notes = vec![
+        marked("host", "issnote:a", "a"),
+        // The owner's own note under a request a client chose: it waits,
+        // as every owner note the host lists as revoked does.
+        pending("lookalike", "issnote:b", 0),
+    ];
+    let selection = select(&saved, &candidates(&[], &["host", "lookalike"]), true, 5);
+    assert_eq!(
+        selection.retired,
+        vec![NoteRetiredRecord {
+            id: NoteId::new("host").unwrap(),
+            retirement: NoteRetirement {
+                reason: NoteRetirementReason::Withdrawn,
+                at_ms: 5,
+            },
+        }]
+    );
+    assert!(selection.taken.is_empty());
+    let withdrawn = |id: &str| NoteRetiredRecord {
+        id: NoteId::new(id).unwrap(),
+        retirement: NoteRetirement {
+            reason: NoteRetirementReason::Withdrawn,
+            at_ms: 5,
+        },
+    };
+    assert_eq!(admit_retired(&saved, &withdrawn("host")), Ok(0));
+    assert!(matches!(
+        admit_retired(&saved, &withdrawn("lookalike")),
+        Err(StorageError::Corrupt(_))
+    ));
+}

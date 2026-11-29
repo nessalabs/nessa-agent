@@ -4,9 +4,9 @@
 //! guarded by the row's state and assignment.
 use super::store::{failed, unreadable, LocalIssueStore};
 use crate::application::{
-    AssignmentId, IssueFuture, NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed, StoreError,
+    IssueFuture, NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed, StoreError,
 };
-use crate::domain::{CommentBody, EntryId, IssueId, IssueNumber, Owner, ThreadId};
+use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, Owner, ThreadId};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::{params, OptionalExtension, Row};
 use serde_json::Value;
@@ -88,7 +88,7 @@ fn decode(raw: Raw) -> Result<OutboxRow, StoreError> {
             .ok()
             .and_then(|number| IssueNumber::new(number).ok())
             .ok_or_else(|| unreadable("outbox number"))?,
-        assignment,
+        assignment: AssignmentId(assignment),
         thread: ThreadId::new(&thread).map_err(|_| unreadable("outbox thread"))?,
         actor_principal: PrincipalId::new(actor_principal)
             .map_err(|_| unreadable("outbox actor"))?,
@@ -152,7 +152,7 @@ impl NoteOutbox for LocalIssueStore {
                     "UPDATE issue_note_outbox SET state = 'left', updated_at = ?3, \
                      attempts = attempts + 1 \
                      WHERE entry_id = ?1 AND assignment_id = ?2 AND state = 'owed'",
-                    params![entry.as_str(), assignment, now],
+                    params![entry.as_str(), assignment.0, now],
                 )
                 .map_err(failed)?;
             Ok(changed == 1)
@@ -171,7 +171,7 @@ impl NoteOutbox for LocalIssueStore {
                     "UPDATE issue_note_outbox SET state = 'dead', updated_at = ?3, \
                      next_attempt_at = ?3 \
                      WHERE entry_id = ?1 AND assignment_id = ?2 AND state IN ('owed', 'left')",
-                    params![entry.as_str(), assignment, now],
+                    params![entry.as_str(), assignment.0, now],
                 )
                 .map_err(failed)?;
             Ok(changed == 1)
@@ -190,7 +190,7 @@ impl NoteOutbox for LocalIssueStore {
                     "UPDATE issue_note_outbox SET state = 'owed', updated_at = ?3, \
                      next_attempt_at = ?3 \
                      WHERE entry_id = ?1 AND assignment_id = ?2 AND state = 'left'",
-                    params![entry.as_str(), assignment, now],
+                    params![entry.as_str(), assignment.0, now],
                 )
                 .map_err(failed)?;
             Ok(changed == 1)
@@ -223,13 +223,14 @@ impl NoteOutbox for LocalIssueStore {
                 .map_err(failed)?;
             let reowed = match lead {
                 Some((assignment, thread)) if assignment != from => {
+                    let assignment = AssignmentId(assignment);
                     let thread = ThreadId::new(&thread).map_err(|_| unreadable("lead thread"))?;
                     transaction
                         .execute(
                             "UPDATE issue_note_outbox SET state = 'owed', assignment_id = ?2, \
                              thread = ?3, attempts = 0, next_attempt_at = ?4, updated_at = ?4 \
                              WHERE entry_id = ?1",
-                            params![entry.as_str(), assignment, thread.as_str(), now],
+                            params![entry.as_str(), assignment.0, thread.as_str(), now],
                         )
                         .map_err(failed)?;
                     Reowed::Owed { assignment, thread }
@@ -280,7 +281,7 @@ impl NoteOutbox for LocalIssueStore {
                 .query_row(
                     "SELECT EXISTS (SELECT 1 FROM assignments WHERE assignment_id = ?1 \
                      AND thread = ?2 AND role = 'lead' AND ended_at IS NULL)",
-                    params![assignment, thread.as_str()],
+                    params![assignment.0, thread.as_str()],
                     |row| row.get(0),
                 )
                 .map_err(failed)
@@ -298,7 +299,7 @@ impl NoteOutbox for LocalIssueStore {
                 )
                 .map_err(failed)?;
             let rows = statement
-                .query_map(params![after, limit(count)], |row| {
+                .query_map(params![after.0, limit(count)], |row| {
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
@@ -319,7 +320,7 @@ impl NoteOutbox for LocalIssueStore {
                             PrincipalId::new(owner).map_err(|_| unreadable("lead owner"))?,
                         ),
                         issue: IssueId::new(&issue).map_err(|_| unreadable("lead issue"))?,
-                        assignment,
+                        assignment: AssignmentId(assignment),
                         thread: ThreadId::new(&thread).map_err(|_| unreadable("lead thread"))?,
                     })
                 })

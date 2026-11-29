@@ -327,6 +327,9 @@ impl Call<'_> {
                 issue,
                 body,
                 params.intent.map(intent).unwrap_or_default(),
+                // The surface the person wrote from, as a conversation
+                // caller names it: the note the lead is left carries it.
+                self.session.context().credential_id().as_str().to_owned(),
             )
             .await?;
         // The comment's transaction owed it to the open lead; the relay in
