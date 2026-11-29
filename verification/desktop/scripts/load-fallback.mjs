@@ -332,7 +332,9 @@ await main(
               })
               const page = await context.newPage()
               await page.goto(`${origin}/index.html`)
-              const line = page.locator(css.startupLine)
+              const line = page.getByRole("heading", {
+                name: "Move Nessa to Applications to continue.",
+              })
               const cancel = page.getByRole("button", { name: "Cancel" })
               const done = page.getByRole("button", { name: "Done" })
               const move = page.getByRole("button", { name: "Move to Applications" })
@@ -378,7 +380,7 @@ await main(
                 failures.push("the install action was not disabled during copy")
               await page.evaluate(() => window.finishCopy("installed"))
               await page
-                .getByText("Nessa is in Applications.", { exact: false })
+                .getByRole("heading", { name: "Nessa is in Applications.", exact: false })
                 .waitFor()
               if (await move.isVisible())
                 failures.push("the app still offers a copy after installation")

@@ -4,21 +4,25 @@
 //! signature, Gatekeeper, installed-launch or power-loss guarantee.
 
 use std::{
-    ffi::{CString, OsString},
-    fs::{self, OpenOptions},
+    ffi::{CStr, CString, OsStr, OsString},
+    fs::{self, File, Metadata, OpenOptions},
     io,
     mem::MaybeUninit,
-    os::unix::{
-        ffi::{OsStrExt, OsStringExt},
-        fs::{MetadataExt, OpenOptionsExt},
+    os::{
+        fd::{AsRawFd, FromRawFd, IntoRawFd, RawFd},
+        unix::{
+            ffi::{OsStrExt, OsStringExt},
+            fs::{MetadataExt, OpenOptionsExt},
+        },
     },
     path::{Component, Path, PathBuf},
     ptr::NonNull,
 };
 
-use nessa_local_storage::{publish_new, verify_directory};
+use nessa_local_storage::verify_directory;
 use objc2::rc::{autoreleasepool, Retained};
 use objc2_foundation::{NSFileManager, NSURL};
+use serde::Serialize;
 
 use crate::launch::requires_macos_install;
 
@@ -34,88 +38,347 @@ pub(crate) enum InstallCopyError {
     Uncertain,
 }
 
-/// Copy the read-only bundle containing the host-captured running executable.
-/// Call from an admitted startup install attempt, off the UI thread.
-pub(crate) fn copy_app_to_applications(executable: &Path) -> Result<(), InstallCopyError> {
-    let executable = fs::canonicalize(executable).map_err(|_| InstallCopyError::Failed)?;
-    let bundle = bundle_containing(&executable).ok_or(InstallCopyError::Failed)?;
-    if !requires_macos_install(&executable)
-        || !read_only_volume(bundle).map_err(|_| InstallCopyError::Failed)?
-    {
-        return Err(InstallCopyError::Failed);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+struct FileIdentity {
+    dev: u64,
+    inode: u64,
+}
+
+impl From<&Metadata> for FileIdentity {
+    fn from(metadata: &Metadata) -> Self {
+        Self {
+            dev: metadata.dev(),
+            inode: metadata.ino(),
+        }
     }
-    let executable_in_bundle = executable
-        .strip_prefix(bundle)
-        .map_err(|_| InstallCopyError::Failed)?;
-    let temp_root = user_temp_directory().map_err(|_| InstallCopyError::Failed)?;
-    copy_bundle(
-        bundle,
-        executable_in_bundle,
-        &temp_root,
-        Path::new(APP_INSTALL_DESTINATION),
-        foundation_copy,
-        publish_new,
-    )
+}
+
+#[derive(Debug, Serialize)]
+struct LocatedFile {
+    path: PathBuf,
+    #[serde(flatten)]
+    file: FileIdentity,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct InstallSourceIdentity {
+    executable: LocatedFile,
+    bundle: LocatedFile,
+}
+
+#[derive(Debug)]
+pub(crate) struct InstallSource {
+    identity: InstallSourceIdentity,
+    executable: File,
+    bundle: File,
+}
+
+impl InstallSource {
+    pub(crate) fn capture(executable: &Path) -> Result<Self, InstallCopyError> {
+        let executable = fs::canonicalize(executable).map_err(|_| InstallCopyError::Failed)?;
+        if !requires_macos_install(&executable) {
+            return Err(InstallCopyError::Failed);
+        }
+        Self::capture_bound(executable, read_only_volume).map_err(|_| InstallCopyError::Failed)
+    }
+
+    fn capture_bound(
+        path: PathBuf,
+        read_only: impl Fn(&File) -> io::Result<bool>,
+    ) -> Result<Self, CopyCause> {
+        let bundle_path = bundle_containing(&path).ok_or(CopyCause::InvalidSource)?;
+        let bundle = open_directory(bundle_path).map_err(|error| CopyStep::Source.io(error))?;
+        let executable = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .map_err(|error| CopyStep::Source.io(error))?;
+        let identity = InstallSourceIdentity {
+            bundle: LocatedFile {
+                file: FileIdentity::from(
+                    &bundle
+                        .metadata()
+                        .map_err(|error| CopyStep::Source.io(error))?,
+                ),
+                path: bundle_path.to_owned(),
+            },
+            executable: LocatedFile {
+                file: FileIdentity::from(
+                    &executable
+                        .metadata()
+                        .map_err(|error| CopyStep::Source.io(error))?,
+                ),
+                path,
+            },
+        };
+        let source = Self {
+            identity,
+            executable,
+            bundle,
+        };
+        source.verify(read_only)?;
+        Ok(source)
+    }
+
+    pub(crate) fn identity(&self) -> &InstallSourceIdentity {
+        &self.identity
+    }
+
+    pub(crate) fn copy_to_applications(&self) -> InstallCopyReport {
+        match user_temp_directory() {
+            Ok(temp_root) => copy_bundle(
+                self,
+                &temp_root,
+                Path::new(APP_INSTALL_DESTINATION),
+                read_only_volume,
+                foundation_copy,
+                AttemptDirectory::publish,
+            ),
+            Err(error) => InstallCopyReport {
+                copy: CopyOutcome::Failed(CopyStep::Staging.io(error)),
+                cleanup: CleanupOutcome::NotNeeded,
+            },
+        }
+    }
+
+    fn verify(&self, read_only: impl Fn(&File) -> io::Result<bool>) -> Result<(), CopyCause> {
+        let InstallSourceIdentity { executable, bundle } = &self.identity;
+        if bundle_containing(&executable.path) != Some(bundle.path.as_path()) {
+            return Err(CopyCause::SourceChanged);
+        }
+        for (identity, retained) in [(bundle, &self.bundle), (executable, &self.executable)] {
+            let named =
+                fs::symlink_metadata(&identity.path).map_err(|error| CopyStep::Source.io(error))?;
+            if FileIdentity::from(&named) != identity.file {
+                return Err(CopyCause::SourceChanged);
+            }
+            if !read_only(retained).map_err(|error| CopyStep::Source.io(error))? {
+                return Err(CopyCause::WritableSource);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct InstallCopyReport {
+    copy: CopyOutcome,
+    cleanup: CleanupOutcome,
+}
+
+impl InstallCopyReport {
+    pub(crate) fn result(&self) -> Result<(), InstallCopyError> {
+        if matches!(
+            self.cleanup,
+            CleanupOutcome::NotConfirmed(_) | CleanupOutcome::Unknown
+        ) {
+            return Err(InstallCopyError::Uncertain);
+        }
+        match self.copy {
+            CopyOutcome::Published => Ok(()),
+            CopyOutcome::Existing(_) => Err(InstallCopyError::Existing),
+            CopyOutcome::Failed(_) => Err(InstallCopyError::Failed),
+            CopyOutcome::Uncertain(_) => Err(InstallCopyError::Uncertain),
+        }
+    }
+
+    pub(crate) fn uncertain() -> Self {
+        Self {
+            copy: CopyOutcome::Uncertain(CopyCause::EffectUnknown),
+            cleanup: CleanupOutcome::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", content = "cause", rename_all = "kebab-case")]
+enum CopyOutcome {
+    Published,
+    Existing(CopyCause),
+    Failed(CopyCause),
+    Uncertain(CopyCause),
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", content = "cause", rename_all = "kebab-case")]
+enum CleanupOutcome {
+    NotNeeded,
+    Removed,
+    NotConfirmed(CopyCause),
+    Unknown,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+enum CopyCause {
+    InvalidSource,
+    SourceChanged,
+    WritableSource,
+    InvalidDestination,
+    DestinationOccupied,
+    DifferentFilesystem,
+    StagingChanged,
+    InvalidStagedBundle,
+    DestinationChanged,
+    InvalidCopyPath,
+    Foundation {
+        domain: String,
+        code: isize,
+    },
+    Io {
+        step: CopyStep,
+        error_kind: String,
+        os_error: Option<i32>,
+        detail: Option<String>,
+    },
+    EffectUnknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum CopyStep {
+    Source,
+    Destination,
+    Staging,
+    Publish,
+    VerifyPublication,
+    Cleanup,
+}
+
+impl CopyStep {
+    fn io(self, error: io::Error) -> CopyCause {
+        CopyCause::Io {
+            step: self,
+            error_kind: format!("{:?}", error.kind()),
+            os_error: error.raw_os_error(),
+            detail: error.get_ref().map(ToString::to_string),
+        }
+    }
 }
 
 fn copy_bundle(
-    bundle: &Path,
-    executable_in_bundle: &Path,
+    source: &InstallSource,
     temp_root: &Path,
     destination: &Path,
-    copy: impl FnOnce(&Path, &Path) -> Result<(), InstallCopyError>,
-    publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<(), InstallCopyError> {
-    use InstallCopyError::{Existing, Failed, Uncertain};
+    read_only: impl Fn(&File) -> io::Result<bool>,
+    copy: impl FnOnce(&Path, &Path) -> Result<(), CopyCause>,
+    publish: impl FnOnce(&AttemptDirectory, &Path, &Path) -> io::Result<()>,
+) -> InstallCopyReport {
+    let name = match prepare_destination(temp_root, destination) {
+        Ok(name) => name,
+        Err(copy) => {
+            return InstallCopyReport {
+                copy,
+                cleanup: CleanupOutcome::NotNeeded,
+            }
+        }
+    };
+    let attempt = match AttemptDirectory::create(temp_root) {
+        Ok(attempt) => attempt,
+        Err((error, cleanup)) => {
+            return InstallCopyReport {
+                copy: CopyOutcome::Failed(CopyStep::Staging.io(error)),
+                cleanup,
+            }
+        }
+    };
+    let copy = copy_into_attempt(
+        source,
+        &attempt,
+        &attempt.path.join(name),
+        destination,
+        read_only,
+        copy,
+        publish,
+    )
+    .err()
+    .unwrap_or(CopyOutcome::Published);
+    let cleanup = attempt.finish();
+    InstallCopyReport { copy, cleanup }
+}
 
-    let applications = destination.parent().ok_or(Failed)?;
-    let name = destination.file_name().ok_or(Failed)?;
-    let applications_meta = fs::symlink_metadata(applications).map_err(|_| Failed)?;
+impl From<CopyCause> for CopyOutcome {
+    fn from(cause: CopyCause) -> Self {
+        Self::Failed(cause)
+    }
+}
+
+fn prepare_destination<'a>(
+    temp_root: &Path,
+    destination: &'a Path,
+) -> Result<&'a OsStr, CopyOutcome> {
+    let applications = destination.parent().ok_or(CopyCause::InvalidDestination)?;
+    let name = destination
+        .file_name()
+        .ok_or(CopyCause::InvalidDestination)?;
+    let applications_meta =
+        fs::symlink_metadata(applications).map_err(|error| CopyStep::Destination.io(error))?;
     if !applications_meta.is_dir() {
-        return Err(Failed);
+        return Err(CopyCause::InvalidDestination.into());
     }
     match fs::symlink_metadata(destination) {
-        Ok(_) => return Err(Existing),
+        Ok(_) => return Err(CopyOutcome::Existing(CopyCause::DestinationOccupied)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => return Err(Failed),
+        Err(error) => return Err(CopyStep::Destination.io(error).into()),
     }
-    verify_directory(temp_root).map_err(|_| Failed)?;
-    if fs::metadata(temp_root).map_err(|_| Failed)?.dev() != applications_meta.dev() {
-        return Err(Failed);
+    verify_directory(temp_root).map_err(|error| CopyStep::Staging.io(error))?;
+    if fs::metadata(temp_root)
+        .map_err(|error| CopyStep::Staging.io(error))?
+        .dev()
+        != applications_meta.dev()
+    {
+        return Err(CopyCause::DifferentFilesystem.into());
     }
 
-    let attempt = make_attempt_directory(temp_root).map_err(|_| Failed)?;
-    let staged = attempt.join(name);
-    let result = (|| {
-        copy(bundle, &staged)?;
-        bundle_containing(&staged.join(executable_in_bundle)).ok_or(Failed)?;
-        let staged_directory = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(&staged)
-            .map_err(|_| Failed)?;
-        let staged_meta = staged_directory.metadata().map_err(|_| Failed)?;
+    Ok(name)
+}
 
-        match publish(&staged, destination) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(Existing),
-            Err(error) if error.raw_os_error() == Some(libc::EIO) => return Err(Uncertain),
-            Err(_) => return Err(Failed),
-        }
-        let installed = fs::symlink_metadata(destination).map_err(|_| Uncertain)?;
-        if installed.is_dir()
-            && (installed.dev(), installed.ino()) == (staged_meta.dev(), staged_meta.ino())
-        {
-            Ok(())
-        } else {
-            Err(Uncertain)
-        }
-    })();
-    if let Err(error) = fs::remove_dir_all(&attempt) {
-        tracing::warn!(?result, %error, "could not clean up the private install staging directory");
-        return Err(Uncertain);
+fn copy_into_attempt(
+    source: &InstallSource,
+    attempt: &AttemptDirectory,
+    staged: &Path,
+    destination: &Path,
+    read_only: impl Fn(&File) -> io::Result<bool>,
+    copy: impl FnOnce(&Path, &Path) -> Result<(), CopyCause>,
+    publish: impl FnOnce(&AttemptDirectory, &Path, &Path) -> io::Result<()>,
+) -> Result<(), CopyOutcome> {
+    attempt.verify_binding(CopyStep::Staging)?;
+    source.verify(&read_only)?;
+    copy(&source.identity.bundle.path, staged)?;
+    source.verify(&read_only)?;
+    attempt.verify_binding(CopyStep::Staging)?;
+    let executable_in_bundle = source
+        .identity
+        .executable
+        .path
+        .strip_prefix(&source.identity.bundle.path)
+        .map_err(|_| CopyCause::InvalidSource)?;
+    if bundle_containing(&staged.join(executable_in_bundle)) != Some(staged) {
+        return Err(CopyCause::InvalidStagedBundle.into());
     }
-    result
+    let name = staged.file_name().ok_or(CopyCause::InvalidStagedBundle)?;
+    let staged_name = path_bytes(Path::new(name)).map_err(|error| CopyStep::Staging.io(error))?;
+    let staged_directory = open_directory_at(attempt.directory.as_raw_fd(), &staged_name)
+        .map_err(|error| CopyStep::Staging.io(error))?;
+    let staged_meta = staged_directory
+        .metadata()
+        .map_err(|error| CopyStep::Staging.io(error))?;
+    match publish(attempt, staged, destination) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(CopyOutcome::Existing(CopyStep::Publish.io(error)));
+        }
+        Err(error) if error.raw_os_error() == Some(libc::EIO) => {
+            return Err(CopyOutcome::Uncertain(CopyStep::Publish.io(error)));
+        }
+        Err(error) => return Err(CopyStep::Publish.io(error).into()),
+    }
+    let installed = fs::symlink_metadata(destination)
+        .map_err(|error| CopyOutcome::Uncertain(CopyStep::VerifyPublication.io(error)))?;
+    if !installed.is_dir() || FileIdentity::from(&installed) != FileIdentity::from(&staged_meta) {
+        return Err(CopyOutcome::Uncertain(CopyCause::DestinationChanged));
+    }
+    Ok(())
 }
 
 fn bundle_containing(executable: &Path) -> Option<&Path> {
@@ -168,20 +431,162 @@ fn user_temp_directory() -> io::Result<PathBuf> {
     fs::canonicalize(path)
 }
 
-fn read_only_volume(path: &Path) -> io::Result<bool> {
-    let path = CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other)?;
+fn read_only_volume(file: &File) -> io::Result<bool> {
     let mut metadata = MaybeUninit::<libc::statfs>::uninit();
-    if unsafe { libc::statfs(path.as_ptr(), metadata.as_mut_ptr()) } != 0 {
+    if unsafe { libc::fstatfs(file.as_raw_fd(), metadata.as_mut_ptr()) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(unsafe { metadata.assume_init() }.f_flags & libc::MNT_RDONLY as u32 != 0)
 }
 
+struct AttemptDirectory {
+    path: PathBuf,
+    directory: File,
+    clean_on_drop: bool,
+}
+
+impl AttemptDirectory {
+    fn create(root: &Path) -> Result<Self, (io::Error, CleanupOutcome)> {
+        let path =
+            make_attempt_directory(root).map_err(|error| (error, CleanupOutcome::NotNeeded))?;
+        let directory = open_directory(&path).map_err(|error| (error, CleanupOutcome::Unknown))?;
+        Ok(Self {
+            path,
+            directory,
+            clean_on_drop: true,
+        })
+    }
+
+    fn verify_binding(&self, step: CopyStep) -> Result<(), CopyCause> {
+        let held = self.directory.metadata().map_err(|error| step.io(error))?;
+        let named = fs::symlink_metadata(&self.path).map_err(|error| step.io(error))?;
+        if !named.is_dir() || FileIdentity::from(&held) != FileIdentity::from(&named) {
+            return Err(CopyCause::StagingChanged);
+        }
+        Ok(())
+    }
+
+    fn publish(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        let name = staged.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let name = path_bytes(Path::new(name))?;
+        let destination = path_bytes(destination)?;
+        if unsafe {
+            libc::renameatx_np(
+                self.directory.as_raw_fd(),
+                name.as_ptr(),
+                libc::AT_FDCWD,
+                destination.as_ptr(),
+                libc::RENAME_EXCL,
+            )
+        } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    fn cleanup(&self) -> Result<(), CopyCause> {
+        self.verify_binding(CopyStep::Cleanup)?;
+        remove_contents(self.directory.as_raw_fd()).map_err(|error| CopyStep::Cleanup.io(error))?;
+        self.verify_binding(CopyStep::Cleanup)?;
+        fs::remove_dir(&self.path).map_err(|error| CopyStep::Cleanup.io(error))
+    }
+
+    fn finish(mut self) -> CleanupOutcome {
+        let cleanup = self.cleanup();
+        self.clean_on_drop = false;
+        match cleanup {
+            Ok(()) => CleanupOutcome::Removed,
+            Err(cause) => CleanupOutcome::NotConfirmed(cause),
+        }
+    }
+}
+
+impl Drop for AttemptDirectory {
+    fn drop(&mut self) {
+        if self.clean_on_drop {
+            let _ = self.cleanup();
+        }
+    }
+}
+
+fn open_directory(path: &Path) -> io::Result<File> {
+    open_directory_at(libc::AT_FDCWD, &path_bytes(path)?)
+}
+
+fn open_directory_at(parent: RawFd, name: &CStr) -> io::Result<File> {
+    let fd = unsafe {
+        libc::openat(
+            parent,
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if fd == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+fn remove_contents(parent: RawFd) -> io::Result<()> {
+    for name in DirectoryStream::names(parent)? {
+        let flags = match open_directory_at(parent, &name) {
+            Ok(child) => {
+                remove_contents(child.as_raw_fd())?;
+                libc::AT_REMOVEDIR
+            }
+            Err(error) if matches!(error.raw_os_error(), Some(libc::ENOTDIR | libc::ELOOP)) => 0,
+            Err(error) => return Err(error),
+        };
+        if unsafe { libc::unlinkat(parent, name.as_ptr(), flags) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+struct DirectoryStream(NonNull<libc::DIR>);
+
+impl DirectoryStream {
+    fn names(parent: RawFd) -> io::Result<Vec<CString>> {
+        let directory = open_directory_at(parent, c".")?;
+        let stream = NonNull::new(unsafe { libc::fdopendir(directory.as_raw_fd()) })
+            .ok_or_else(io::Error::last_os_error)?;
+        let _ = directory.into_raw_fd();
+        let stream = Self(stream);
+        let mut names = Vec::new();
+        loop {
+            unsafe { *libc::__error() = 0 };
+            let entry = unsafe { libc::readdir(stream.0.as_ptr()) };
+            if entry.is_null() {
+                let error = io::Error::last_os_error();
+                return if error.raw_os_error() == Some(0) {
+                    Ok(names)
+                } else {
+                    Err(error)
+                };
+            }
+            let name = unsafe { CStr::from_ptr((*entry).d_name.as_ptr()) };
+            if !matches!(name.to_bytes(), b"." | b"..") {
+                names.push(name.to_owned());
+            }
+        }
+    }
+}
+
+impl Drop for DirectoryStream {
+    fn drop(&mut self) {
+        unsafe { libc::closedir(self.0.as_ptr()) };
+    }
+}
+
+fn path_bytes(path: &Path) -> io::Result<CString> {
+    CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other)
+}
+
 fn make_attempt_directory(root: &Path) -> io::Result<PathBuf> {
     let template = root.join(".nessa-install-XXXXXX");
-    let mut bytes = CString::new(template.as_os_str().as_bytes())
-        .map_err(io::Error::other)?
-        .into_bytes_with_nul();
+    let mut bytes = path_bytes(&template)?.into_bytes_with_nul();
     if unsafe { libc::mkdtemp(bytes.as_mut_ptr().cast()) }.is_null() {
         return Err(io::Error::last_os_error());
     }
@@ -189,268 +594,27 @@ fn make_attempt_directory(root: &Path) -> io::Result<PathBuf> {
     Ok(PathBuf::from(OsString::from_vec(bytes)))
 }
 
-fn foundation_copy(source: &Path, destination: &Path) -> Result<(), InstallCopyError> {
+fn foundation_copy(source: &Path, destination: &Path) -> Result<(), CopyCause> {
     autoreleasepool(|_| {
         let source = directory_url(source)?;
         let destination = directory_url(destination)?;
         NSFileManager::defaultManager()
             .copyItemAtURL_toURL_error(&source, &destination)
-            .map_err(|_| InstallCopyError::Failed)
+            .map_err(|error| CopyCause::Foundation {
+                domain: error.domain().to_string(),
+                code: error.code(),
+            })
     })
 }
 
-fn directory_url(path: &Path) -> Result<Retained<NSURL>, InstallCopyError> {
-    let path = CString::new(path.as_os_str().as_bytes()).map_err(|_| InstallCopyError::Failed)?;
-    let bytes = NonNull::new(path.as_ptr().cast_mut()).ok_or(InstallCopyError::Failed)?;
+fn directory_url(path: &Path) -> Result<Retained<NSURL>, CopyCause> {
+    let path = path_bytes(path).map_err(|_| CopyCause::InvalidCopyPath)?;
+    let bytes = NonNull::new(path.as_ptr().cast_mut()).ok_or(CopyCause::InvalidCopyPath)?;
     Ok(unsafe {
         NSURL::fileURLWithFileSystemRepresentation_isDirectory_relativeToURL(bytes, true, None)
     })
 }
 
 #[cfg(test)]
-mod tests {
-    use std::os::unix::fs::{symlink, PermissionsExt};
-
-    use tempfile::{tempdir, TempDir};
-
-    use super::*;
-
-    struct Fixture {
-        _root: TempDir,
-        executable: PathBuf,
-        staging: PathBuf,
-        applications: PathBuf,
-    }
-
-    impl Fixture {
-        fn new() -> Self {
-            let root = tempdir().unwrap();
-            let executable = root.path().join("Mounted Nessa.app/Contents/MacOS/Nessa");
-            fs::create_dir_all(executable.parent().unwrap()).unwrap();
-            fs::write(&executable, b"executable").unwrap();
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
-            let staging = root.path().join("private staging");
-            fs::create_dir(&staging).unwrap();
-            fs::set_permissions(&staging, fs::Permissions::from_mode(0o700)).unwrap();
-            let applications = root.path().join("Applications");
-            fs::create_dir(&applications).unwrap();
-            Self {
-                _root: root,
-                executable,
-                staging,
-                applications,
-            }
-        }
-
-        fn destination(&self) -> PathBuf {
-            self.applications
-                .join(Path::new(APP_INSTALL_DESTINATION).file_name().unwrap())
-        }
-
-        fn copy(
-            &self,
-            copy: impl FnOnce(&Path, &Path) -> Result<(), InstallCopyError>,
-            publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
-        ) -> Result<(), InstallCopyError> {
-            let bundle = bundle_containing(&self.executable).unwrap();
-            let result = copy_bundle(
-                bundle,
-                self.executable.strip_prefix(bundle).unwrap(),
-                &self.staging,
-                &self.destination(),
-                copy,
-                publish,
-            );
-            assert_eq!(fs::read_dir(&self.staging).unwrap().count(), 0);
-            assert_eq!(fs::read(&self.executable).unwrap(), b"executable");
-            result
-        }
-    }
-
-    #[test]
-    fn foundation_copy_publishes_bundle_without_removing_the_source() {
-        let fixture = Fixture::new();
-        let bundle = bundle_containing(&fixture.executable).unwrap();
-        symlink("MacOS/Nessa", bundle.join("Contents/Executable Link")).unwrap();
-        let path = CString::new(fixture.executable.as_os_str().as_bytes()).unwrap();
-        let name = c"so.nessa.install-fixture";
-        let value = b"metadata";
-        assert_eq!(
-            unsafe {
-                libc::setxattr(
-                    path.as_ptr(),
-                    name.as_ptr(),
-                    value.as_ptr().cast(),
-                    value.len(),
-                    0,
-                    0,
-                )
-            },
-            0
-        );
-
-        assert_eq!(fixture.copy(foundation_copy, publish_new), Ok(()));
-        let destination = fixture.destination();
-        let installed = destination.join("Contents/MacOS/Nessa");
-        assert_eq!(fs::read(&installed).unwrap(), b"executable");
-        assert_eq!(fs::metadata(&installed).unwrap().mode() & 0o777, 0o755);
-        assert_eq!(
-            fs::read_link(destination.join("Contents/Executable Link")).unwrap(),
-            Path::new("MacOS/Nessa")
-        );
-        for path in [&fixture.executable, &installed] {
-            let path = CString::new(path.as_os_str().as_bytes()).unwrap();
-            let mut observed = [0u8; 8];
-            let size = unsafe {
-                libc::getxattr(
-                    path.as_ptr(),
-                    name.as_ptr(),
-                    observed.as_mut_ptr().cast(),
-                    observed.len(),
-                    0,
-                    0,
-                )
-            };
-            assert_eq!(size, value.len() as isize);
-            assert_eq!(&observed, value);
-        }
-    }
-
-    #[test]
-    fn preexisting_empty_directory_file_and_dangling_symlink_prevent_copy() {
-        let fixture = Fixture::new();
-        let destination = fixture.destination();
-        let check = || {
-            let before = fs::symlink_metadata(&destination).unwrap();
-            assert_eq!(
-                fixture.copy(|_, _| panic!("copy must not run"), publish_new),
-                Err(InstallCopyError::Existing)
-            );
-            let after = fs::symlink_metadata(&destination).unwrap();
-            assert_eq!(before.ino(), after.ino());
-            assert_eq!(before.file_type(), after.file_type());
-        };
-        fs::create_dir(&destination).unwrap();
-        check();
-        fs::remove_dir(&destination).unwrap();
-        fs::write(&destination, b"installed").unwrap();
-        check();
-        assert_eq!(fs::read(&destination).unwrap(), b"installed");
-        fs::remove_file(&destination).unwrap();
-        symlink("absent", &destination).unwrap();
-        check();
-        assert_eq!(fs::read_link(&destination).unwrap(), Path::new("absent"));
-    }
-
-    #[test]
-    fn copy_failure_cleans_its_private_partial_copy_without_publishing() {
-        let fixture = Fixture::new();
-        assert_eq!(
-            fixture.copy(
-                |_, staged| {
-                    assert_eq!(
-                        fs::metadata(staged.parent().unwrap()).unwrap().mode() & 0o777,
-                        0o700
-                    );
-                    fs::create_dir(staged).unwrap();
-                    fs::write(staged.join("partial"), b"partial").unwrap();
-                    Err(InstallCopyError::Failed)
-                },
-                |_, _| panic!("publish must not run")
-            ),
-            Err(InstallCopyError::Failed)
-        );
-        assert!(!fixture.destination().exists());
-    }
-
-    #[test]
-    fn exclusive_rename_leaves_an_empty_directory_that_won_the_race() {
-        let fixture = Fixture::new();
-        assert_eq!(
-            fixture.copy(foundation_copy, |staged, destination| {
-                fs::create_dir(destination)?;
-                let winner = fs::metadata(destination)?.ino();
-                let result = publish_new(staged, destination);
-                assert_eq!(fs::metadata(destination)?.ino(), winner);
-                result
-            }),
-            Err(InstallCopyError::Existing)
-        );
-        assert_eq!(fs::read_dir(fixture.destination()).unwrap().count(), 0);
-    }
-
-    #[test]
-    fn unverified_publication_preserves_both_the_moved_bundle_and_the_new_occupant() {
-        let fixture = Fixture::new();
-        let moved = fixture.applications.join("Moved.app");
-        assert_eq!(
-            fixture.copy(foundation_copy, |staged, destination| {
-                publish_new(staged, destination)?;
-                fs::rename(destination, &moved)?;
-                symlink(&moved, destination)
-            }),
-            Err(InstallCopyError::Uncertain)
-        );
-        assert_eq!(fs::read_link(fixture.destination()).unwrap(), moved);
-        assert_eq!(
-            fs::read(moved.join("Contents/MacOS/Nessa")).unwrap(),
-            b"executable"
-        );
-    }
-
-    #[test]
-    fn wrong_bundle_layout_and_executable_symlink_are_refused() {
-        let fixture = Fixture::new();
-        let wrong = fixture
-            .executable
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("Nessa");
-        fs::rename(&fixture.executable, &wrong).unwrap();
-        assert!(bundle_containing(&wrong).is_none());
-        symlink(&wrong, &fixture.executable).unwrap();
-        assert!(bundle_containing(&fixture.executable).is_none());
-    }
-
-    #[test]
-    fn writable_fixture_is_not_a_read_only_install_source() {
-        let fixture = Fixture::new();
-        assert!(!read_only_volume(bundle_containing(&fixture.executable).unwrap()).unwrap());
-    }
-
-    #[test]
-    fn unconfirmed_cleanup_does_not_report_success_or_remove_the_published_bundle() {
-        let fixture = Fixture::new();
-        let bundle = bundle_containing(&fixture.executable).unwrap();
-        let destination = fixture.destination();
-        assert_eq!(
-            copy_bundle(
-                bundle,
-                fixture.executable.strip_prefix(bundle).unwrap(),
-                &fixture.staging,
-                &destination,
-                foundation_copy,
-                |staged, destination| {
-                    publish_new(staged, destination)?;
-                    let attempt = staged.parent().unwrap();
-                    fs::remove_dir(attempt)?;
-                    fs::write(attempt, b"replacement")
-                },
-            ),
-            Err(InstallCopyError::Uncertain)
-        );
-        assert_eq!(
-            fs::read(destination.join("Contents/MacOS/Nessa")).unwrap(),
-            b"executable"
-        );
-        let replacement = fs::read_dir(&fixture.staging)
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap();
-        assert_eq!(fs::read(replacement.path()).unwrap(), b"replacement");
-        assert_eq!(fs::read(&fixture.executable).unwrap(), b"executable");
-    }
-}
+#[path = "../../../tests/platform/macos/install.rs"]
+mod tests;

@@ -29,11 +29,19 @@ export function InstallRequired({
   }
 
   const offerCopy = status === "idle" || status === "copying" || status === "failed"
+  const text = message(status)
   return (
-    <main data-nessa-startup-screen="" data-nessa-startup-overlay="">
-      <p data-nessa-startup-line="" role="status">
-        {message(status)}
-      </p>
+    <main
+      data-nessa-startup-screen=""
+      data-nessa-startup-overlay=""
+      aria-labelledby="nessa-install-heading"
+    >
+      <h1 data-nessa-startup-line="" id="nessa-install-heading">
+        {text}
+      </h1>
+      <span role="status" className="sr-only">
+        {status === "idle" ? "" : text}
+      </span>
       <div data-nessa-install-actions="">
         <button type="button" disabled={status === "copying"} onClick={onQuit}>
           {status === "installed" ? "Done" : "Cancel"}
@@ -66,7 +74,7 @@ function message(status: InstallStatus): string {
     case "busy":
       return "A copy is already in progress. Check Applications before trying again."
     case "failed":
-      return "Nessa couldn’t be copied. Quit and drag it into Applications in Finder."
+      return "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder."
     default:
       return "Nessa couldn’t confirm the copy. Check Applications before trying again."
   }

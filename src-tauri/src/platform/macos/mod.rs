@@ -174,5 +174,7 @@ impl Host for Macos {
     }
 }
 
-pub(crate) use install::{copy_app_to_applications, InstallCopyError, APP_INSTALL_DESTINATION};
+pub(crate) use install::{
+    InstallCopyError, InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION,
+};
 pub use provider_login::MacosProviderLogin;

@@ -104,7 +104,7 @@ pub enum AppInstallOutcome {
     Installed,
     #[cfg(target_os = "macos")]
     Existing,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", test))]
     Busy,
     Failed,
     #[cfg(any(target_os = "macos", test))]
@@ -126,43 +126,38 @@ pub async fn copy_nessa_to_applications(
         {
             return Err("The install action is not available for this window");
         }
-        let Ok(audit_root) = window.app_handle().path().app_config_dir() else {
+        let Some(offer) = window
+            .app_handle()
+            .try_state::<std::sync::Arc<install::InstallOffer>>()
+        else {
             return Ok(AppInstallOutcome::Failed);
         };
-        static COPY: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        Ok(tauri::async_runtime::spawn_blocking(move || {
-            use crate::platform::{
-                copy_app_to_applications, InstallCopyError, APP_INSTALL_DESTINATION,
-            };
-            let Ok(_attempt) = COPY.try_lock() else {
-                return AppInstallOutcome::Busy;
-            };
-            let Ok(executable) = std::env::current_exe() else {
-                return AppInstallOutcome::Failed;
-            };
-            let Ok(receipt) =
-                install::FileInstallReceipt::new(&audit_root, &executable, APP_INSTALL_DESTINATION)
-            else {
-                return AppInstallOutcome::Failed;
-            };
-            install::copy_with_receipt(
-                |effect| receipt.record(effect),
-                || match copy_app_to_applications(&executable) {
-                    Ok(()) => AppInstallOutcome::Installed,
-                    Err(InstallCopyError::Existing) => AppInstallOutcome::Existing,
-                    Err(InstallCopyError::Failed) => AppInstallOutcome::Failed,
-                    Err(InstallCopyError::Uncertain) => AppInstallOutcome::Uncertain,
-                },
-            )
-        })
-        .await
-        .unwrap_or(AppInstallOutcome::Uncertain))
+        let offer = std::sync::Arc::clone(offer.inner());
+        Ok(tauri::async_runtime::spawn_blocking(move || offer.copy())
+            .await
+            .unwrap_or(AppInstallOutcome::Uncertain))
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (window, startup);
         Ok(AppInstallOutcome::Failed)
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn offer_install(app: &AppHandle, stage: &str, executable: Option<&std::path::Path>) {
+    if let (Some(executable), Some(root)) = (executable, crate::local_data::config_root(app, stage))
+    {
+        if let Some(offer) = install::InstallOffer::capture(root, executable) {
+            app.manage(std::sync::Arc::new(offer));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn allow_exit(app: &AppHandle) -> bool {
+    app.try_state::<std::sync::Arc<install::InstallOffer>>()
+        .is_none_or(|offer| offer.try_close())
 }
 
 #[cfg(any(target_os = "macos", test))]

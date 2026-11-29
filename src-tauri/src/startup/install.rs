@@ -5,27 +5,82 @@ use super::AppInstallOutcome;
 use std::{
     io,
     panic::{catch_unwind, AssertUnwindSafe},
+    sync::Mutex,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "state", content = "outcome", rename_all = "kebab-case")]
-pub(super) enum InstallEffect {
+enum InstallEffect<T = AppInstallOutcome> {
     Intent,
-    Settled(AppInstallOutcome),
+    Settled(T),
 }
 
-pub(super) fn copy_with_receipt(
-    mut record: impl FnMut(InstallEffect) -> io::Result<()>,
-    copy: impl FnOnce() -> AppInstallOutcome,
+fn copy_with_receipt<T>(
+    mut record: impl FnMut(InstallEffect<T>) -> io::Result<()>,
+    copy: impl FnOnce() -> T,
+    uncertain: impl FnOnce() -> T,
+    project: impl FnOnce(&T) -> AppInstallOutcome,
 ) -> AppInstallOutcome {
-    if record(InstallEffect::Intent).is_err() {
+    if let Err(error) = record(InstallEffect::Intent) {
+        tracing::warn!(target: "nessa.install", kind = ?error.kind(), "install intent was not acknowledged");
         return AppInstallOutcome::Failed;
     }
-    let outcome = catch_unwind(AssertUnwindSafe(copy)).unwrap_or(AppInstallOutcome::Uncertain);
-    if record(InstallEffect::Settled(outcome)).is_err() {
+    let report = catch_unwind(AssertUnwindSafe(copy)).unwrap_or_else(|_| uncertain());
+    let outcome = project(&report);
+    if let Err(error) = record(InstallEffect::Settled(report)) {
+        tracing::warn!(target: "nessa.install", kind = ?error.kind(), ?outcome, "install outcome was not acknowledged");
         return AppInstallOutcome::Uncertain;
     }
     outcome
+}
+
+#[derive(Default)]
+enum InstallPhase {
+    #[default]
+    Idle,
+    Copying,
+    Settled(AppInstallOutcome),
+    Closing,
+}
+
+#[derive(Default)]
+struct InstallGate(Mutex<InstallPhase>);
+
+impl InstallGate {
+    fn try_close(&self) -> bool {
+        let Ok(mut phase) = self.0.lock() else {
+            return false;
+        };
+        if matches!(*phase, InstallPhase::Copying) {
+            return false;
+        }
+        *phase = InstallPhase::Closing;
+        true
+    }
+
+    fn run(&self, copy: impl FnOnce() -> AppInstallOutcome) -> AppInstallOutcome {
+        {
+            let Ok(mut phase) = self.0.lock() else {
+                return AppInstallOutcome::Uncertain;
+            };
+            match *phase {
+                InstallPhase::Copying => return AppInstallOutcome::Busy,
+                InstallPhase::Settled(outcome) => return outcome,
+                InstallPhase::Closing => return AppInstallOutcome::Failed,
+                InstallPhase::Idle => *phase = InstallPhase::Copying,
+            }
+        }
+        let outcome = catch_unwind(AssertUnwindSafe(copy)).unwrap_or(AppInstallOutcome::Uncertain);
+        let Ok(mut phase) = self.0.lock() else {
+            return AppInstallOutcome::Uncertain;
+        };
+        *phase = if outcome == AppInstallOutcome::Failed {
+            InstallPhase::Idle
+        } else {
+            InstallPhase::Settled(outcome)
+        };
+        outcome
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -39,27 +94,27 @@ mod receipt {
         time::SystemTime,
     };
 
-    pub(in crate::startup) struct FileInstallReceipt<'a> {
+    pub(super) struct FileInstallReceipt<'a> {
         directory: PrivateDirectory,
         attempt: String,
-        source: &'a Path,
+        source: &'a serde_json::Value,
         destination: &'static str,
     }
 
     #[derive(serde::Serialize)]
-    struct InstallRecord<'a> {
+    struct InstallRecord<'a, T> {
         attempt: &'a str,
         initiator: &'static str,
-        source_executable: &'a Path,
+        source: &'a serde_json::Value,
         destination: &'static str,
         recorded_at: SystemTime,
-        effect: InstallEffect,
+        effect: InstallEffect<T>,
     }
 
     impl<'a> FileInstallReceipt<'a> {
-        pub(in crate::startup) fn new(
+        pub(super) fn new(
             root: &Path,
-            source: &'a Path,
+            source: &'a serde_json::Value,
             destination: &'static str,
         ) -> io::Result<Self> {
             let mut random = [0u8; 16];
@@ -72,16 +127,19 @@ mod receipt {
             })
         }
 
-        pub(in crate::startup) fn record(&self, effect: InstallEffect) -> io::Result<()> {
-            let suffix = match effect {
+        pub(super) fn record<T: serde::Serialize>(
+            &self,
+            effect: InstallEffect<T>,
+        ) -> io::Result<()> {
+            let suffix = match &effect {
                 InstallEffect::Intent => "intent",
                 InstallEffect::Settled(_) => "outcome",
             };
             let name = format!("{}-{suffix}.json", self.attempt);
             let payload = serde_json::to_vec(&InstallRecord {
                 attempt: &self.attempt,
-                initiator: "desktop-install-button",
-                source_executable: self.source,
+                initiator: "main-webview-install-command",
+                source: self.source,
                 destination: self.destination,
                 recorded_at: nessa_timer::clock::wall_now(),
                 effect,
@@ -97,12 +155,114 @@ mod receipt {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) use receipt::FileInstallReceipt;
+pub(super) struct InstallOffer {
+    root: std::path::PathBuf,
+    source: crate::platform::InstallSource,
+    gate: InstallGate,
+}
+
+#[cfg(target_os = "macos")]
+impl InstallOffer {
+    pub(super) fn capture(root: std::path::PathBuf, executable: &std::path::Path) -> Option<Self> {
+        Some(Self {
+            root,
+            source: crate::platform::InstallSource::capture(executable).ok()?,
+            gate: InstallGate::default(),
+        })
+    }
+
+    pub(super) fn try_close(&self) -> bool {
+        self.gate.try_close()
+    }
+
+    pub(super) fn copy(&self) -> AppInstallOutcome {
+        use crate::platform::{InstallCopyError, InstallCopyReport, APP_INSTALL_DESTINATION};
+        self.gate.run(|| {
+            let Ok(source) = serde_json::to_value(self.source.identity()) else {
+                return AppInstallOutcome::Failed;
+            };
+            let Ok(receipt) =
+                receipt::FileInstallReceipt::new(&self.root, &source, APP_INSTALL_DESTINATION)
+            else {
+                tracing::warn!(target: "nessa.install", "private install receipts are unavailable");
+                return AppInstallOutcome::Failed;
+            };
+            copy_with_receipt(
+                |effect| receipt.record(effect),
+                || self.source.copy_to_applications(),
+                InstallCopyReport::uncertain,
+                |report| match report.result() {
+                    Ok(()) => AppInstallOutcome::Installed,
+                    Err(InstallCopyError::Existing) => AppInstallOutcome::Existing,
+                    Err(InstallCopyError::Failed) => AppInstallOutcome::Failed,
+                    Err(InstallCopyError::Uncertain) => AppInstallOutcome::Uncertain,
+                },
+            )
+        })
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    fn copy_with_receipt(
+        record: impl FnMut(InstallEffect) -> io::Result<()>,
+        copy: impl FnOnce() -> AppInstallOutcome,
+    ) -> AppInstallOutcome {
+        super::copy_with_receipt(
+            record,
+            copy,
+            || AppInstallOutcome::Uncertain,
+            |outcome| *outcome,
+        )
+    }
+
+    #[test]
+    fn a_concurrent_caller_cannot_restart_the_copy_or_drop_an_uncertain_result() {
+        let gate = InstallGate::default();
+        let outcome = gate.run(|| {
+            assert!(!gate.try_close());
+            assert_eq!(
+                gate.run(|| panic!("duplicate copy")),
+                AppInstallOutcome::Busy
+            );
+            AppInstallOutcome::Uncertain
+        });
+        assert_eq!(outcome, AppInstallOutcome::Uncertain);
+        assert_eq!(
+            gate.run(|| panic!("cannot retry an unconfirmed copy")),
+            outcome
+        );
+    }
+
+    #[test]
+    fn an_accepted_quit_fences_out_a_queued_copy() {
+        let gate = InstallGate::default();
+        assert!(gate.try_close());
+        assert_eq!(
+            gate.run(|| panic!("copy after quit")),
+            AppInstallOutcome::Failed
+        );
+    }
+
+    #[test]
+    fn only_a_conclusively_failed_copy_can_be_retried() {
+        let gate = InstallGate::default();
+        assert_eq!(
+            gate.run(|| AppInstallOutcome::Failed),
+            AppInstallOutcome::Failed
+        );
+        assert_eq!(
+            gate.run(|| AppInstallOutcome::Installed),
+            AppInstallOutcome::Installed
+        );
+        assert_eq!(
+            gate.run(|| panic!("already installed")),
+            AppInstallOutcome::Installed
+        );
+    }
 
     #[test]
     fn a_refused_intent_never_starts_a_copy() {
@@ -178,9 +338,9 @@ mod tests {
     fn the_file_receipt_retains_target_initiator_and_outcome() {
         let fixture = tempfile::tempdir().unwrap();
         let root = fixture.path().canonicalize().unwrap().join("private");
-        let source = std::path::Path::new("/Volumes/Nessa/Nessa.app/Contents/MacOS/nessa-app");
+        let source = serde_json::json!({"executable": "/Volumes/Nessa/Nessa.app/Contents/MacOS/nessa-app", "device": 2, "inode": 3});
         let destination = crate::platform::APP_INSTALL_DESTINATION;
-        let receipt = FileInstallReceipt::new(&root, source, destination).unwrap();
+        let receipt = receipt::FileInstallReceipt::new(&root, &source, destination).unwrap();
         let result = copy_with_receipt(
             |effect| receipt.record(effect),
             || AppInstallOutcome::Installed,
@@ -197,8 +357,8 @@ mod tests {
         assert_eq!(records.len(), 2);
         for record in &records {
             assert_eq!(record["attempt"], records[0]["attempt"]);
-            assert_eq!(record["initiator"], "desktop-install-button");
-            assert_eq!(record["source_executable"], source.to_str().unwrap());
+            assert_eq!(record["initiator"], "main-webview-install-command");
+            assert_eq!(record["source"], source);
             assert_eq!(record["destination"], destination);
         }
         assert!(records
