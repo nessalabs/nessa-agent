@@ -105,7 +105,9 @@ binding. The pilot does not replace Product refresh, pair a device, or create
 or upgrade a cache. It reopens only an existing current-schema file after Bind.
 Direct and relay are explicit choices,
 not fallbacks. A normal carrier admits one Page; an explicitly configured
-test fixture can exercise two on one connection.
+test fixture can exercise two on one connection. The test-only commit intent
+exposes the exact page plan at admission so the fixture can compare what is
+about to be published with the expected cursor and payload.
 
 | State | Event | Effect | Evidence |
 | --- | --- | --- | --- |

@@ -285,8 +285,6 @@ pub fn open_existing(path: &Path, schema: &Schema) -> Result<Connection, OpenErr
     open_mode(path, schema, nessa_local_storage::OpenMode::ReadWrite, None)
 }
 
-/// Open only a private, existing database already at the current schema.
-/// No create, initialization, upgrade, or journal-mode change is performed.
 pub fn open_current(path: &Path, schema: &Schema) -> Result<Connection, OpenError> {
     open_with_policy(
         path,

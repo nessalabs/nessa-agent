@@ -49,7 +49,6 @@ impl RecordCommitIntent<'_> {
     }
 
     #[cfg(feature = "test-support")]
-    /// The exact page plan awaiting admission.
     pub fn plan(&self) -> &CommitPlan {
         self.0
     }
