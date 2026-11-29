@@ -30,6 +30,10 @@ and [ADR 202](../../docs/adr/todo/202-versioned-local-datasets.md).
   not the moment, so a caller can refuse them for good
   ([ADR 202](../../docs/adr/todo/202-versioned-local-datasets.md), "Migrations").
 
+The held-cache path uses `open_current`. It accepts only a private, existing
+file at the current schema. Unlike the ordinary opener, it does not create,
+initialize, upgrade, or change the journal mode.
+
 ## Module map
 
 | Path | Responsibility |
