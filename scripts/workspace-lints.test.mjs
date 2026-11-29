@@ -112,6 +112,15 @@ const BURN_DOWN = {
 }
 
 /**
+ * Test support compiled under a `test-support` feature, so outside
+ * `cfg(test)`. Each allow sits on the `mod` that brings in one fixture file.
+ */
+const TEST_SUPPORT = {
+  "crates/nessa-attachments/src/lib.rs": ["disallowed_methods"],
+  "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
+}
+
+/**
  * Every module allowed to opt out of the clock and process lints, and which
  * lint it opts out of. A file joins this in review, by being a clock or a
  * process adapter; code that only needs one takes the port instead.
@@ -119,9 +128,7 @@ const BURN_DOWN = {
 const OPT_OUTS = {
   // The clock itself.
   "crates/nessa-timer/src/clock.rs": ["disallowed_methods"],
-  // Test support compiled under the `test-support` feature, so outside `cfg(test)`.
-  "crates/nessa-attachments/src/lib.rs": ["disallowed_methods"],
-  "crates/nessa-webhooks/src/infrastructure/mod.rs": ["disallowed_methods"],
+  ...TEST_SUPPORT,
   ...Object.fromEntries(PROCESS_ADAPTERS.map((file) => [file, ["disallowed_types"]])),
   ...BURN_DOWN,
 }
@@ -158,17 +165,44 @@ function groupOptOuts(text) {
 }
 
 /**
+ * The attributes written on an item that starts at `end`: every `#[...]`
+ * before it, across lines, past `//` comments beside or between them.
+ */
+function attributesBefore(text, end) {
+  let cursor = end
+  let attributes = ""
+  for (;;) {
+    while (cursor > 0 && /\s/.test(text[cursor - 1])) cursor -= 1
+    const lineStart = text.lastIndexOf("\n", cursor - 1) + 1
+    const comment = text.slice(lineStart, cursor).indexOf("//")
+    if (comment !== -1) {
+      cursor = lineStart + comment
+      continue
+    }
+    if (text[cursor - 1] !== "]") return attributes
+    let depth = 0
+    let open = cursor - 1
+    for (; open >= 0; open -= 1) {
+      if (text[open] === "]") depth += 1
+      else if (text[open] === "[" && --depth === 0) break
+    }
+    if (open < 1 || text[open - 1] !== "#") return attributes
+    attributes = `${text.slice(open - 1, cursor)}\n${attributes}`
+    cursor = open - 1
+  }
+}
+
+/**
  * The `mod name;` declarations in a file that bring in production code, each
- * with the attributes written on it. A child compiled only for tests
- * (`cfg(test)`, `cfg(all(test, ...))`, `cfg(any(test, ...))`) is left out: the
- * lints are off there anyway.
+ * as the attributes written on it. A child compiled only for tests is left
+ * out: the lints are off there. Only `cfg(test)` and `cfg(all(test, ...))`
+ * require a test build; `cfg(any(test, ...))` also builds without one.
  */
 function productionChildren(text) {
-  const declaration =
-    /((?:^[ \t]*(?:#\[[^\n]*\][^\n]*|\/\/[^\n]*)\n)*)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*;/gm
+  const declaration = /^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*;/gm
   return [...text.matchAll(declaration)]
-    .map(([, attributes]) => attributes)
-    .filter((attributes) => !/cfg\((?:test\b|all\(test\b|any\(test\b)/.test(attributes))
+    .map((match) => attributesBefore(text, match.index))
+    .filter((attributes) => !/cfg\(\s*(?:test\s*\)|all\(\s*test\b)/.test(attributes))
 }
 
 /**
@@ -228,7 +262,10 @@ test("a process adapter is an infrastructure or platform module", () => {
 // so until they are taken off the list.
 test("no listed opt-out reaches a child module", () => {
   const reaching = Object.keys(OPT_OUTS).filter(
-    (file) => !Object.hasOwn(BURN_DOWN, file) && reachesChildModules(read(file)),
+    (file) =>
+      !Object.hasOwn(BURN_DOWN, file) &&
+      !Object.hasOwn(TEST_SUPPORT, file) &&
+      reachesChildModules(read(file)),
   )
   assert.deepEqual(
     reaching,
@@ -261,6 +298,30 @@ test("the opt-out readers see what clippy sees", () => {
       "mod child;\n#[allow(clippy::disallowed_types)]\nfn spawn() {}\n",
     ),
     false,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#![allow(clippy::disallowed_types)]\n#[cfg(all(test, unix))]\nmod tests;\n",
+    ),
+    false,
+  )
+  // `any(test, ...)` also builds outside tests, so its child is production.
+  assert.equal(
+    reachesChildModules(
+      '#[cfg(any(test, target_os = "macos"))]\n#[allow(clippy::disallowed_types)]\nmod child;\n',
+    ),
+    true,
+  )
+  // An attribute written across lines is still the attribute.
+  assert.equal(
+    reachesChildModules("#[allow(\n    clippy::disallowed_types\n)]\nmod child;\n"),
+    true,
+  )
+  assert.equal(
+    reachesChildModules(
+      '#[allow(\n    clippy::disallowed_types,\n)] // why\n// more\n#[path = "c.rs"]\npub(crate) mod child;\n',
+    ),
+    true,
   )
   assert.deepEqual(groupOptOuts("#![allow(clippy::all)]"), ["allow(clippy::all)"])
   assert.deepEqual(groupOptOuts('#[expect(clippy::style, reason = "x")]').length, 1)
