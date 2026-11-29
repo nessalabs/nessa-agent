@@ -5,6 +5,7 @@ import tseslint from "typescript-eslint"
 
 import { composerNotices } from "./scripts/eslint/composer-notices.mjs"
 import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
+import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
 import { oneClock } from "./scripts/eslint/one-clock.mjs"
 
 /** This repository's own rules. Each one is documented where it is written. */
@@ -13,6 +14,7 @@ const nessa = {
     "composer-notices": composerNotices,
     "inherited-lookups": inheritedLookups,
     "one-clock": oneClock,
+    "no-prose-comments": noProseComments,
   },
 }
 
@@ -51,6 +53,16 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: [
+      "src/desktop/settings/model/settings-catalogue.ts",
+      "src/desktop/settings/model/settings-catalogue.test.ts",
+      "src/desktop/settings/ui/settings-view.test.tsx",
+    ],
+    linterOptions: { noInlineConfig: true },
+    plugins: { nessa },
+    rules: { "nessa/no-prose-comments": "error" },
+  },
   {
     // The browser verification scripts run in Node and hand functions to the
     // page (`page.evaluate`, init scripts), which run in the browser: both

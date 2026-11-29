@@ -21,6 +21,8 @@ examples.
 
 - [Gates](CODING_STANDARDS.md#gates) — the nineteen conditions a change is merged
   on. Read them first; most review findings are one of these.
+- [Source comments](CODING_STANDARDS.md#source-comments) — follow this rule in
+  every source and test change.
 - [Organization across the repository](CODING_STANDARDS.md#organization-across-the-repository)
   — where a change belongs, and what else moves with it. Applies to source,
   tests, scripts, configuration, and documentation, and to work you delegate.
