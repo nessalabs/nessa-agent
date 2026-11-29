@@ -6,7 +6,7 @@ status: implemented
 summary: A read can recover an unanswered Move without sending a second Move,
   and a lost connection cannot hide an observed result.
 parent: host-startup
-sourceRevision: "24632eaf2462dbd70531ed4447000eec8bb2f5fd"
+sourceRevision: "f25da62051578f1fd4859133fb30fc30811064e1"
 sources:
   - src/startup/ui/install-required.tsx
   - src/host/startup-screen.css
@@ -43,9 +43,9 @@ model:
     OutcomeUnavailable: The outcome record is not acknowledged; publication remains possible.
     DropWorker: The admitted worker disappears without confirming a result.
 modelCheck:
-  sourceRevision: "24632eaf2462dbd70531ed4447000eec8bb2f5fd"
+  sourceRevision: "f25da62051578f1fd4859133fb30fc30811064e1"
   checker: tlc-1.7.4
-  date: 2026-11-29T19:16:55.124Z
+  date: 2026-11-29T19:22:52.261Z
   config: tla/services/host/startup/MacAppInstallRecovery.cfg
   modelDigest: 50bbb2f936af0e46ff59836e612a40631e1a2750f6647b5ab3bab7caaf834515
   states: 1604

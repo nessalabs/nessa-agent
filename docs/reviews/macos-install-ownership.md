@@ -202,14 +202,17 @@ snapshot. A current reply at the same Failed revision can reconnect it, and a
 duplicate then leaves the text unchanged. The move command and native admission
 are unchanged.
 
-At source `24632eaf2462dbd70531ed4447000eec8bb2f5fd`, the 320 × 320
+At source `f25da62051578f1fd4859133fb30fc30811064e1`, the 320 × 320
 production fixture held in Chromium and WebKit: both recorded one live-region
 change over the fresh reply and heartbeat, no Move autofocus or copy on release
 of the held Check key, and one explicit retry at revision 2. Reverting the text
 projection while keeping freshness restored Finder guidance and zero retry
 announcements in both engines. With the freshness guard absent, both engines
-offered Move after the lower revision. These are browser DOM assertions, not a
-VoiceOver or signed acceptance run.
+offered Move after the lower revision. Independent review found that the retired
+reader should return the same valid Failed revision as the fresh reader. The
+fixture now checks that delivery separately from the current reader's lower
+revision. These are browser DOM assertions, not a VoiceOver or signed acceptance
+run.
 
 On 2026-11-29, canonical TLC 1.7.4 held 19 rules over 1,604 states, with the same
 one-admission bound and no fairness. All 18 screen-model controls broke their
