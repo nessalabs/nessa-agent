@@ -4849,12 +4849,31 @@ const steps = {
   async providerConversation(run, step, failures) {
     const { page } = run
     const model = catalog.models.find((row) => row.modelId === run.stack.profile.model)
-    const firstText = prompt(run, STRESS.providerStart, step, ` ${step.agent}`)
+    const firstText = prompt(
+      run,
+      STRESS.providerStart,
+      step,
+      ` ${step.agent} ${run.engine}`,
+    )
     await page.keyboard.press(keys.newSession)
     const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
-    await home.locator(css.field).waitFor({ timeout: 15_000 })
-    await selectStressModel(page, home.locator(css.modelChip), model.displayName)
-    await home.locator(css.field).fill(firstText)
+    const field = home.locator(css.field)
+    await field.waitFor({ timeout: 15_000 })
+    const picker = home.locator(css.modelChip)
+    await picker.focus()
+    await selectStressModel(page, picker, model.displayName)
+    await page.locator(css.modelPicker).waitFor({ state: "hidden", timeout: 10_000 })
+    if (
+      !(await waitFor(
+        () => picker.evaluate((button) => button === document.activeElement),
+        10_000,
+      ))
+    ) {
+      failures.push("the model picker did not return focus before the first send")
+      return
+    }
+    await field.click()
+    await field.fill(firstText)
     await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
     const id = await waitFor(() => selectedStressConversation(page, firstText), 30_000)
     if (!id) {
@@ -4889,7 +4908,7 @@ const steps = {
     await expectShown(page, firstReply, failures)
     if (failures.length) return
 
-    const action = prompt(run, STRESS.providerTool, step)
+    const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
     const needsApproval = step.agent !== "opencode"
     let reviewedToolId
@@ -4952,9 +4971,9 @@ const steps = {
     const trace = message.locator(css.transcriptWorkToggle)
     if ((await trace.getAttribute("aria-expanded", { timeout: 10_000 })) !== "true")
       await trace.click({ timeout: 10_000 })
-    const completed = message
-      .locator(`${css.transcriptStep}[data-status="completed"]`)
-      .filter({ hasText: done[0].title })
+    const completed = message.locator(
+      `${css.transcriptStep}[data-status="completed"][data-step-id=${JSON.stringify(done[0].toolId)}]`,
+    )
     if (!(await waitFor(() => completed.isVisible(), 10_000)))
       failures.push("the window did not show the completed tool in its own turn")
     if (failures.length) return
@@ -4980,7 +4999,7 @@ const steps = {
     if (failures.length) return
 
     const oldTurns = new Set(before.messages.map((turn) => turn.executionId))
-    const text = prompt(run, STRESS.providerReopen, step)
+    const text = prompt(run, STRESS.providerReopen, step, ` ${run.engine}`)
     await send(run, id, text, failures, oldTurns)
     const { view: after, turn: resumed } = await settled(
       run,
