@@ -6,19 +6,21 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 const usage =
-  "node scripts/state-docs/check.mjs [--coverage] [--models [--install] [--write]]"
+  "node scripts/state-docs/check.mjs [--coverage] [--models [--install] [--write] [--page=<id>]...]"
 const args = process.argv.slice(2)
 const allowed = new Set(["--coverage", "--models", "--install", "--write"])
 const models = args.includes("--models")
 const install = args.includes("--install")
 const write = args.includes("--write")
+const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
+const requested = new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
 
 async function main() {
   if (args.length === 1 && args[0] === "--help") return { ok: true, usage }
   if (
-    args.some((arg) => !allowed.has(arg)) ||
+    args.some((arg) => !allowed.has(arg) && !selectPage.test(arg)) ||
     new Set(args).size !== args.length ||
-    (!models && (install || write))
+    (!models && (install || write || requested.size > 0))
   ) {
     process.exitCode = 2
     return { ok: false, error: "invalid-arguments", usage }
@@ -61,7 +63,21 @@ async function main() {
     }
   }
   if (!models) return result
-  const pages = [...catalog.documents.values()].filter((page) => page.summary.model)
+  const linked = [...catalog.documents.values()].filter((page) => page.summary.model)
+  const pages = linked.filter(
+    ({ summary }) => !requested.size || requested.has(summary.id),
+  )
+  if (requested.size && requested.size !== pages.length) {
+    process.exitCode = 2
+    return {
+      ...result,
+      ok: false,
+      error: "unknown-model-pages",
+      pages: [...requested].filter(
+        (id) => !linked.some((page) => page.summary.id === id),
+      ),
+    }
+  }
   if (pages.length === 0) {
     process.exitCode = 2
     return { ...result, ok: false, error: "no-models", models: [] }

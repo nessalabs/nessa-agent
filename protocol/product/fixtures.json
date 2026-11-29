@@ -1016,5 +1016,41 @@
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "revision": 4,
     "changed": true
+  },
+  "IssueReadResult": {
+    "issue": {
+      "issueId": "iss_0123456789abcdef0123456789abcdef",
+      "number": 7,
+      "projectId": "default",
+      "title": "Fix export",
+      "description": "Now it says something.",
+      "status": "working",
+      "priority": "high",
+      "labels": ["bug"],
+      "external": [{ "source": "github", "reference": "nessalabs/nessa-agent#1540" }],
+      "createdBy": { "kind": "person", "id": "person" },
+      "createdAt": 10,
+      "updatedAt": 20,
+      "version": 3,
+      "changeSeq": 12,
+      "helpers": [],
+      "childCount": 2,
+      "entryCount": 5,
+      "lastEntryAt": 18
+    },
+    "entries": [
+      {
+        "entryId": "ent_0123456789abcdef0123456789abcdef",
+        "at": 20,
+        "author": { "kind": "person", "id": "person" },
+        "kind": "event",
+        "event": {
+          "change": "descriptionChanged",
+          "from": "",
+          "to": "Now it says something."
+        }
+      }
+    ],
+    "moreEntries": false
   }
 }

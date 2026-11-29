@@ -119,6 +119,22 @@ pub enum RecordPilotEndpoint {
     Relay(SocketAddr),
 }
 
+impl RecordPilotEndpoint {
+    /// Return the socket address if it is an admissible carrier destination.
+    ///
+    /// A relay must have a concrete address. Both routes require a nonzero port.
+    pub fn validated_address(self) -> Result<SocketAddr> {
+        let address = match self {
+            Self::Direct(address) | Self::Relay(address) => address,
+        };
+        if address.port() == 0 || (matches!(self, Self::Relay(_)) && address.ip().is_unspecified())
+        {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        Ok(address)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct JoinedStatusRoute {
     address: SocketAddr,
@@ -142,13 +158,8 @@ impl JoinedStatusRoute {
         pin: [u8; 44],
         dial: Arc<dyn JoinedStatusDial>,
     ) -> Result<Self> {
-        let (address, joined) = match endpoint {
-            RecordPilotEndpoint::Direct(address) => (address, false),
-            RecordPilotEndpoint::Relay(address) => (address, true),
-        };
-        if address.port() == 0 {
-            return Err(ErrorKind::InvalidInput.into());
-        }
+        let address = endpoint.validated_address()?;
+        let joined = matches!(endpoint, RecordPilotEndpoint::Relay(_));
         let key = relay_key(&pin).ok_or(ErrorKind::InvalidInput)?;
         Ok(Self {
             address,
@@ -504,6 +515,29 @@ mod tests {
     use super::*;
     use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
     use std::{net::TcpListener, thread};
+
+    #[test]
+    fn record_carrier_refuses_zero_ports_and_unspecified_relays() {
+        let pin = NativeIdentity::generate(&mut OsEntropy)
+            .unwrap()
+            .public_spki();
+        let endpoint = |text: &str| text.parse().unwrap();
+        for refused in [
+            RecordPilotEndpoint::Direct(endpoint("127.0.0.1:0")),
+            RecordPilotEndpoint::Relay(endpoint("127.0.0.1:0")),
+            RecordPilotEndpoint::Relay(endpoint("0.0.0.0:47651")),
+            RecordPilotEndpoint::Relay(endpoint("[::]:47651")),
+        ] {
+            assert!(matches!(
+                JoinedStatusRoute::for_endpoint(
+                    refused,
+                    pin,
+                    Arc::new(crate::retained::TokioJoinedDial),
+                ),
+                Err(error) if error.kind() == ErrorKind::InvalidInput
+            ));
+        }
+    }
 
     #[test]
     fn joined_target_checks_independent_stream_receiver_and_epoch() {

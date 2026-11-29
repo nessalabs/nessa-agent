@@ -65,10 +65,19 @@ pub struct Description(String);
 impl Description {
     pub const MAX_BYTES: usize = 16 * 1024;
 
+    /// Trimmed, at most [`Self::MAX_BYTES`], and with no control
+    /// character but a newline or a tab: JSON writes any other as six
+    /// bytes, which would break the frame budget a page is cut to.
     pub fn new(value: &str) -> Result<Self, ValueError> {
         let value = value.trim();
         if value.len() > Self::MAX_BYTES {
             return Err(ValueError::TooLong);
+        }
+        if value
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err(ValueError::Malformed);
         }
         Ok(Self(value.to_owned()))
     }
@@ -225,6 +234,10 @@ mod tests {
         assert_eq!(Title::new(&"a".repeat(257)), Err(ValueError::TooLong));
         assert_eq!(Title::new("a\u{7}b"), Err(ValueError::Malformed));
         assert_eq!(Description::new("").unwrap().as_str(), "");
+        // JSON writes a control character as six bytes: refused, as in a
+        // title, except the newline and tab Markdown needs.
+        assert_eq!(Description::new("a\u{1}b"), Err(ValueError::Malformed));
+        assert!(Description::new("a\n\tb").is_ok());
     }
 
     #[test]

@@ -37,6 +37,12 @@ use std::{net::SocketAddr, path::Path, sync::Arc};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "joined-record-app")]
+mod owner_record;
+#[cfg(feature = "joined-record-app")]
+#[doc(hidden)]
+pub use owner_record::{NativeOwnerRecordCatchUp, NativeOwnerRecordRoute};
+
 #[cfg(feature = "joined-record-verifier")]
 mod joined_verifier;
 
