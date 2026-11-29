@@ -65,12 +65,15 @@ function promptStatus({
 }: InstallPrompt): InstallStatus {
   if (snapshot?.state === "closing" || snapshot?.state === "copying")
     return snapshot.state
-  if (snapshot?.state === "settled" && snapshot.outcome !== "failed")
+  if (
+    snapshot?.state === "settled" &&
+    (snapshot.outcome !== "failed" || requestedAt !== snapshot.revision)
+  )
     return snapshot.outcome
   if (observation === "unavailable") return observation
   if (snapshot && requestedAt === snapshot.revision) return "unconfirmed"
   if (observation !== "connected") return observation
-  return snapshot?.state === "settled" ? "failed" : "idle"
+  return "idle"
 }
 
 export function InstallRequired({
@@ -130,7 +133,8 @@ export function InstallRequired({
   }
 
   const status = promptStatus(prompt)
-  const mayMove = status === "idle" || status === "failed"
+  const mayMove =
+    observation === "connected" && (status === "idle" || status === "failed")
   async function copy() {
     if (!snapshot || !mayMove) return
     const revision = snapshot.revision
@@ -148,7 +152,7 @@ export function InstallRequired({
   const canCheck =
     status === "unconfirmed" ||
     status === "disconnected" ||
-    (status === "copying" && observation !== "connected")
+    ((status === "copying" || status === "failed") && observation !== "connected")
   const offerCopy =
     mayMove || status === "checking" || (status === "copying" && !canCheck)
   const text = message(status)

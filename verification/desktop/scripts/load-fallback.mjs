@@ -102,6 +102,7 @@ function fakeHost({ host, installRequired }) {
         return Promise.resolve({ state: "install-required" })
       if (installRequired && command === "observe_nessa_install") {
         window.installReads = (window.installReads ?? 0) + 1
+        if (window.holdInstallReads) return new Promise(() => {})
         const state = installSnapshot()
         if (args.after !== state.revision) return Promise.resolve(state)
         window.observingRevision = args.after
@@ -444,13 +445,15 @@ await main(
             }
           },
         )
-        for (const resultFirst of [false, true]) {
+        for (const [scenario, name] of [
+          ["unanswered", "unanswered Move has read-only recovery"],
+          ["installed", "install result survives observer loss"],
+          ["failed", "failed install stays visible during a pending status check"],
+        ]) {
           await attempt(
             rep,
             {
-              name: resultFirst
-                ? "install result survives observer loss"
-                : "unanswered Move has read-only recovery",
+              name,
               engine,
               width: 1280,
             },
@@ -476,7 +479,7 @@ await main(
                   { timeout: 5000 },
                 )
                 const failures = []
-                if (resultFirst) {
+                if (scenario === "installed") {
                   await page.evaluate(() =>
                     window.replyToMove({
                       state: "settled",
@@ -502,6 +505,42 @@ await main(
                   )
                     failures.push(
                       "the installed instruction was hidden after losing observation",
+                    )
+                } else if (scenario === "failed") {
+                  const before = await page.evaluate(() => {
+                    window.holdInstallReads = true
+                    return window.installReads
+                  })
+                  await checkStatus.click({ timeout: 5000 })
+                  await page.waitForFunction(
+                    (reads) => window.installReads > reads,
+                    before,
+                    {
+                      timeout: 5000,
+                    },
+                  )
+                  await page.evaluate(async () => {
+                    window.replyToMove({
+                      state: "settled",
+                      revision: 2,
+                      outcome: "failed",
+                    })
+                    await new Promise((resolve) =>
+                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    )
+                  })
+                  if (
+                    !(await page
+                      .getByRole("heading", {
+                        name: "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder.",
+                      })
+                      .isVisible()) ||
+                    !(await checkStatus.isEnabled()) ||
+                    !(await cancel.isEnabled()) ||
+                    (await move.isVisible())
+                  )
+                    failures.push(
+                      "a pending observation hid the confirmed failure or disabled recovery",
                     )
                 } else {
                   await page.evaluate(() => window.loseCopyObservation())
@@ -540,12 +579,19 @@ await main(
                 }
                 if ((await page.evaluate(() => window.copies)) !== 1)
                   failures.push("the renderer sent more than one Move")
-                if (options.shots && engine === "chromium" && !failures.length) {
+                if (
+                  options.shots &&
+                  engine === "chromium" &&
+                  scenario !== "failed" &&
+                  !failures.length
+                ) {
                   mkdirSync(options.shots, { recursive: true })
                   await page.screenshot({
                     path: join(
                       options.shots,
-                      resultFirst ? "install-done.png" : "install-check-status.png",
+                      scenario === "installed"
+                        ? "install-done.png"
+                        : "install-check-status.png",
                     ),
                     clip: { x: 960, y: 380, width: 320, height: 320 },
                   })

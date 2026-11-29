@@ -181,6 +181,50 @@ it("ignores a retired observer and an older Move acknowledgement", async () => {
   await React.act(async () => root.unmount())
 })
 
+it("keeps a confirmed failure visible and only offers retry after reconnection", async () => {
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const reply = deferredSnapshot()
+  const blockedRead = deferredSnapshot()
+  const failed = snapshot("failed")
+  const move = vi
+    .fn()
+    .mockReturnValueOnce(reply.promise)
+    .mockImplementation(() => new Promise(() => {}))
+  const observeInstall = vi
+    .fn()
+    .mockResolvedValueOnce(idle)
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockReturnValueOnce(blockedRead.promise)
+    .mockResolvedValueOnce(failed)
+    .mockImplementation(() => new Promise(() => {}))
+  await React.act(async () =>
+    root.render(
+      React.createElement(StartupRefused, {
+        startup: { state: "install-required" },
+        onTryAgain: vi.fn(),
+        onQuit: vi.fn(),
+        onMoveToApplications: move,
+        observeInstall,
+      }),
+    ),
+  )
+  const action = () => container.querySelectorAll("button")[1]
+  await React.act(async () => action()?.click())
+  await React.act(async () => action()?.click())
+  await React.act(async () => reply.resolve(failed))
+  expect(container.textContent).toContain("Nessa couldn’t be copied")
+  expect(container.querySelector("button")?.disabled).toBe(false)
+  expect(action()?.textContent).toBe("Check status")
+  expect(action()?.disabled).toBe(false)
+  expect(move).toHaveBeenCalledExactlyOnceWith(0)
+  await React.act(async () => action()?.click())
+  expect(action()?.textContent).toBe("Move to Applications")
+  await React.act(async () => action()?.click())
+  expect(move.mock.calls).toEqual([[0], [2]])
+  await React.act(async () => root.unmount())
+})
+
 it.each([false, true])(
   "rejoins after reload without requesting another copy (already admitted: %s)",
   async (alreadyAdmitted) => {

@@ -1638,7 +1638,7 @@ mounts, `index.html` shows the fallback on that stage.
   a fake host whose startup never answers and which fakes `panel_size`).
 
 - [ ] **Opening the Mac app from its disk image offers a compact install prompt.** The heading, Cancel and Move to Applications fit inside the visible panel. No diagnostic code or Restart action is shown. Move calls the host once, and an admitted copy disables Cancel and another Move. Success replaces the action with a short instruction to open the installed copy and a Done button that closes the disk-image copy. _Check:_ `load-fallback.mjs` (injects the native install-required state and copy result).
-- [ ] **The installer can recover a lost reply without another Move.** While admission is unconfirmed, Check status only reads and Cancel asks the native gate to close. An Idle heartbeat cannot reopen Move. After the native result shows Installed, a failed observer cannot hide Done. _Check:_ `load-fallback.mjs` (orders the native command reply and observer independently).
+- [ ] **The installer can recover a lost reply without another Move.** While admission is unconfirmed, Check status only reads and Cancel asks the native gate to close. An Idle heartbeat cannot reopen Move. Unanswered or failed observation cannot hide the confirmed failure and Cancel or the confirmed installation and Done. _Check:_ `load-fallback.mjs` (orders the native command reply and observer independently).
 
 ## The window's gateway
 

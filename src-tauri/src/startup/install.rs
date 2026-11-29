@@ -1,10 +1,13 @@
 use super::AppInstallOutcome;
 #[cfg(target_os = "macos")]
 use crate::platform::{InstallCopyError, InstallCopyReport};
-use std::panic::{catch_unwind, AssertUnwindSafe};
 #[cfg(unix)]
 use std::{fmt::Debug, sync::Arc};
-use tokio::sync::watch;
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    sync::Mutex,
+};
+use tokio::sync::{oneshot, watch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "state", content = "outcome", rename_all = "kebab-case")]
@@ -61,12 +64,15 @@ impl InstallSnapshot {
 }
 
 #[derive(Default)]
-struct InstallGate(watch::Sender<InstallSnapshot>);
+struct InstallGate {
+    snapshots: watch::Sender<InstallSnapshot>,
+    observer: Mutex<Option<oneshot::Sender<()>>>,
+}
 
 impl InstallGate {
     fn try_close(&self) -> bool {
         let mut allowed = false;
-        self.0.send_if_modified(|snapshot| {
+        self.snapshots.send_if_modified(|snapshot| {
             allowed = snapshot.state != InstallState::Copying;
             allowed
                 && snapshot.state != InstallState::Closing
@@ -76,7 +82,7 @@ impl InstallGate {
     }
 
     fn admit(&self, expected_revision: u32) -> Option<InstallAttempt> {
-        self.0
+        self.snapshots
             .send_if_modified(|snapshot| match snapshot.state {
                 InstallState::Idle
                 | InstallState::Settled {
@@ -86,7 +92,7 @@ impl InstallGate {
                 }
                 _ => false,
             })
-            .then(|| InstallAttempt(Some(self.0.clone())))
+            .then(|| InstallAttempt(Some(self.snapshots.clone())))
     }
 
     fn start(
@@ -97,16 +103,25 @@ impl InstallGate {
         if let Some(attempt) = self.admit(expected_revision) {
             dispatch(attempt);
         }
-        *self.0.borrow()
+        *self.snapshots.borrow()
     }
 
     async fn observe(&self, after: Option<u32>) -> InstallSnapshot {
-        let mut subscription = self.0.subscribe();
-        let _ = tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            subscription.wait_for(|snapshot| Some(snapshot.revision) != after),
-        )
-        .await;
+        let mut subscription = self.snapshots.subscribe();
+        let (active, superseded) = oneshot::channel();
+        let previous = self
+            .observer
+            .lock()
+            .expect("install observer lock")
+            .replace(active);
+        drop(previous);
+        tokio::select! {
+            _ = superseded => {},
+            _ = tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                subscription.wait_for(|snapshot| Some(snapshot.revision) != after),
+            ) => {},
+        }
         let snapshot = *subscription.borrow();
         snapshot
     }
@@ -462,7 +477,10 @@ mod tests {
         use super::receipt::ReceiptCheckpoint;
         use super::*;
         use std::{
-            sync::{mpsc, Mutex},
+            future::{poll_fn, Future},
+            pin::pin,
+            sync::mpsc,
+            task::Poll,
             time::Duration,
         };
         use tauri::async_runtime::block_on;
@@ -472,6 +490,7 @@ mod tests {
             Open,
             Intent,
             Outcome,
+            OutcomePanic,
             None,
         }
 
@@ -493,6 +512,10 @@ mod tests {
                     InstallEffect::Settled(outcome) => panic!("unexpected report: {outcome:?}"),
                 };
                 self.events.lock().unwrap().push(label);
+                assert!(
+                    self.failure != Failure::OutcomePanic || failure != Failure::Outcome,
+                    "receipt adapter lost its worker after the copy",
+                );
                 if self.failure == failure {
                     return Err(refused(ReceiptCheckpoint::Publish));
                 }
@@ -522,6 +545,11 @@ mod tests {
                 ),
                 (
                     Failure::Outcome,
+                    AppInstallOutcome::Uncertain,
+                    &["open", "intent", "copy", "outcome"],
+                ),
+                (
+                    Failure::OutcomePanic,
                     AppInstallOutcome::Uncertain,
                     &["open", "intent", "copy", "outcome"],
                 ),
@@ -560,6 +588,7 @@ mod tests {
                 assert_eq!(offer.start(idle.revision), settled);
                 if outcome != AppInstallOutcome::Failed {
                     assert_eq!(offer.start(settled.revision), settled);
+                    assert!(offer.try_close());
                 }
                 assert_eq!(*events.lock().unwrap(), expected);
                 if outcome == AppInstallOutcome::Failed {
@@ -629,6 +658,30 @@ mod tests {
             assert_eq!(late.state, InstallState::Closing);
             assert_eq!(block_on(offer.observe(None)), late);
         }
+
+        #[test]
+        fn a_fresh_read_wakes_the_superseded_native_wait_at_the_same_revision() {
+            let offer = InstallOffer::<AppInstallOutcome>::new(
+                || panic!("observation must not open receipts"),
+                || panic!("observation must not copy"),
+            );
+            block_on(async {
+                let idle = offer.observe(None).await;
+                let mut older = pin!(offer.observe(Some(idle.revision)));
+                poll_fn(|context| {
+                    assert!(older.as_mut().poll(context).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+                assert_eq!(offer.observe(None).await, idle);
+                let superseded = tokio::time::timeout(Duration::from_secs(1), older)
+                    .await
+                    .expect(
+                        "replacement must release the old read without waiting for a heartbeat",
+                    );
+                assert_eq!(superseded, idle);
+            });
+        }
     }
 
     fn copy_with_receipt(
@@ -663,7 +716,7 @@ mod tests {
             let _ = blocked.recv();
         });
         let admitted = gate.start(idle.revision, |attempt| {
-            assert_eq!(gate.0.borrow().state, InstallState::Copying);
+            assert_eq!(gate.snapshots.borrow().state, InstallState::Copying);
             drop(runtime.spawn_blocking(move || attempt.finish(AppInstallOutcome::Installed)));
         });
         let active = runtime.block_on(gate.observe(Some(idle.revision)));
@@ -696,7 +749,7 @@ mod tests {
         let gate = InstallGate::default();
         drop(gate.admit(0).unwrap());
         assert_eq!(
-            gate.0.borrow().state,
+            gate.snapshots.borrow().state,
             InstallState::Settled {
                 outcome: AppInstallOutcome::Uncertain
             }
