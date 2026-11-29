@@ -203,6 +203,7 @@ const dependencies = createDesktopDependencies({
   // The window's navigation policy hands an http(s) address to the person's
   // browser and keeps the window where it is (src-tauri/src/links.rs).
   gateway,
+  stage: environment.stage,
   reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
   workspace: seeded?.workspace,
   now: seeded?.now,

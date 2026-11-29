@@ -11,6 +11,7 @@ import {
   type DevicesApi,
   type DeviceMachine,
 } from "@nessa/client"
+import type { GatewayPairing } from "./gateway-pairing"
 import { linkedDeviceOf } from "../../adapters/linked-device"
 import type { LinkedDevice } from "../../model/linked-device"
 
@@ -28,12 +29,16 @@ export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly o
 /** What `devices.list` said of the hub. */
 export interface DevicesRead {
   readonly hub?: DeviceMachine
+  /** The address the hub listens on, such as `0.0.0.0:47650`. */
+  readonly listening?: string
 }
 
 /** Whether a cloud (Boat) connection is saved. */
 export type CloudState = "connected" | "disconnected" | "locked"
 
 export interface DevicesGateway {
+  /** Explicitly scoped reader-gateway invitations, when composition supplies them. */
+  readonly gatewayPairing?: GatewayPairing
   /** How often an open view reads again. */
   readonly pollMs: number
   list(): Promise<Outcome<DevicesRead>>
@@ -45,6 +50,7 @@ export interface DevicesGateway {
 export function devicesGateway(options: {
   readonly connected: () => Promise<DevicesClient>
   readonly pollMs?: number
+  readonly gatewayPairing?: GatewayPairing
 }): DevicesGateway {
   async function answer<T>(
     run: (client: DevicesClient) => Promise<T>,
@@ -57,10 +63,14 @@ export function devicesGateway(options: {
   }
   return {
     pollMs: options.pollMs ?? 5_000,
+    gatewayPairing: options.gatewayPairing,
     list: () =>
       answer(async (client) => {
         const listed = await client.devices.list()
-        return listed.hub ? { hub: listed.hub } : {}
+        return {
+          ...(listed.hub ? { hub: listed.hub } : {}),
+          ...(listed.listening !== undefined ? { listening: listed.listening } : {}),
+        }
       }),
     cloud: () => answer(async (client) => (await client.boat.status()).state),
     linked: () =>
