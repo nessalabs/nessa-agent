@@ -4,7 +4,7 @@ use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::composition::native_pairing::{bind, prepare, start, NativeInputs};
-use crate::composition::runtime_config::{NativeConfig, RelayAddress};
+use crate::composition::runtime_config::{RelayAddress, RuntimeConfig};
 use crate::conversation::application::{
     ConversationRepository, RecordReadError, RecordReadFuture, RecordReadLease,
     RecordReadOperation, RecordReadResponse, RecordReadSource,
@@ -356,13 +356,26 @@ async fn gateway_child() {
         Ok(address) => Some(note_relay(root, address.to_owned())),
         Err(_) => None,
     };
+    let mut native = json!({
+        "listenAddress": address.to_string(),
+        "relay": relay.as_ref().map(RelayAddress::as_str),
+    });
+    if matches!(
+        mode.as_str(),
+        "record-head-probe"
+            | "record-head-probe-revoked"
+            | "record-head-native-pilot"
+            | "record-head-owner-pilot"
+            | "record-page-pair"
+    ) {
+        native["recordCarrier"] = json!(true);
+    }
+    let config = RuntimeConfig::parse(&serde_json::to_vec(&json!({"native": native})).unwrap())
+        .unwrap()
+        .native
+        .unwrap();
     let (prepared, commands, _peers) = prepare(
-        &NativeConfig {
-            listen_address: address,
-            relay,
-            advertised_address: None,
-            tunnel: None,
-        },
+        &config,
         NativeInputs {
             namespace: root.to_path_buf(),
             registry: auth.clone(),
@@ -482,13 +495,10 @@ async fn gateway_child() {
         )),
         None => prepared,
     };
-    let prepared = match mode.as_str() {
-        "record-head-probe"
-        | "record-head-probe-revoked"
-        | "record-head-native-pilot"
-        | "record-head-owner-pilot" => prepared.with_record_carrier(),
-        "record-page-pair" => prepared.with_record_page_pair(),
-        _ => prepared,
+    let prepared = if mode == "record-page-pair" {
+        prepared.with_record_page_pair()
+    } else {
+        prepared
     };
     let prepared = match listener {
         Some(listener) => prepared.keep_bound_socket(listener),

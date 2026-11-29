@@ -101,6 +101,8 @@ impl SubagentsConfig {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct NativeConfig {
     pub listen_address: SocketAddr,
+    #[serde(default)]
+    pub record_carrier: bool,
     /// A relay to serve through as well (issue #266): readers that cannot
     /// reach the listen address reach this gateway through it. Absent, the
     /// gateway serves only directly.
@@ -224,6 +226,8 @@ where
         enabled: bool,
         listen_address: SocketAddr,
         #[serde(default)]
+        record_carrier: bool,
+        #[serde(default)]
         relay: Option<RelayAddress>,
         #[serde(default)]
         advertised_address: Option<IpAddr>,
@@ -234,6 +238,7 @@ where
         .filter(|section| section.enabled)
         .map(|section| NativeConfig {
             listen_address: section.listen_address,
+            record_carrier: section.record_carrier,
             relay: section.relay,
             advertised_address: section.advertised_address,
             tunnel: section.tunnel,
@@ -558,6 +563,32 @@ mod tests {
             assert!(RuntimeConfig::parse(bytes).is_err());
         }
     }
+    #[test]
+    fn native_record_carrier_requires_explicit_opt_in() {
+        let omitted = RuntimeConfig::parse(br#"{"native":{"listenAddress":"127.0.0.1:47650"}}"#)
+            .unwrap()
+            .native
+            .unwrap();
+        assert!(!omitted.record_carrier);
+        for value in [false, true] {
+            let enabled = format!(
+                r#"{{"native":{{"listenAddress":"127.0.0.1:47650","recordCarrier":{value}}}}}"#
+            );
+            let config = RuntimeConfig::parse(enabled.as_bytes())
+                .unwrap()
+                .native
+                .unwrap();
+            assert_eq!(config.record_carrier, value);
+        }
+        assert!(RuntimeConfig::parse(
+            br#"{"native":{"enabled":false,"listenAddress":"127.0.0.1:47650","recordCarrier":true}}"#
+        ).unwrap().native.is_none());
+        assert!(RuntimeConfig::parse(
+            br#"{"native":{"listenAddress":"127.0.0.1:47650","recordCarrier":"true"}}"#
+        )
+        .is_err());
+    }
+
     /// A relay is optional, may be named by host or address, and anything
     /// that is not `host:port` within 255 bytes refuses startup.
     #[test]

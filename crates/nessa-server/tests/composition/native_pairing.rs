@@ -162,6 +162,7 @@ fn loopback() -> (NativeConfig, std::net::TcpListener) {
     (
         NativeConfig {
             listen_address,
+            record_carrier: false,
             relay: None,
             advertised_address: None,
             tunnel: None,
@@ -174,6 +175,7 @@ fn loopback() -> (NativeConfig, std::net::TcpListener) {
 fn unpublished() -> NativeConfig {
     NativeConfig {
         listen_address: "127.0.0.1:0".parse().unwrap(),
+        record_carrier: false,
         relay: None,
         advertised_address: None,
         tunnel: None,
@@ -266,6 +268,7 @@ async fn native_bind_failure_preserves_key_and_history() {
     let (prepared, commands, peers) = prepare(
         &NativeConfig {
             listen_address: address,
+            record_carrier: false,
             relay: None,
             advertised_address: None,
             tunnel: None,
@@ -453,6 +456,7 @@ async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     let registry = namespace.registry();
     let config = NativeConfig {
         listen_address: "127.0.0.1:0".parse().unwrap(),
+        record_carrier: false,
         relay: Some(RelayAddress::try_from(relay_address.to_string()).unwrap()),
         advertised_address: None,
         tunnel: None,
@@ -519,6 +523,7 @@ async fn a_relay_that_cannot_be_reached_leaves_direct_readers_served() {
     let registry = namespace.registry();
     let config = NativeConfig {
         listen_address: "127.0.0.1:0".parse().unwrap(),
+        record_carrier: false,
         relay: Some(RelayAddress::try_from(nowhere.to_string()).unwrap()),
         advertised_address: None,
         tunnel: None,
@@ -600,6 +605,7 @@ async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
     let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
     let config = NativeConfig {
         listen_address: listener.local_addr().unwrap(),
+        record_carrier: false,
         relay: None,
         advertised_address: None,
         tunnel: None,
@@ -673,6 +679,7 @@ async fn an_ephemeral_network_listener_is_not_announced() {
     let registry = namespace.registry();
     let config = NativeConfig {
         listen_address: "0.0.0.0:0".parse().unwrap(),
+        record_carrier: false,
         relay: None,
         advertised_address: None,
         tunnel: None,

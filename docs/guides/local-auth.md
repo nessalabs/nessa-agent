@@ -310,6 +310,14 @@ gateway listens on a network address it announces itself as
 `_nessa-link._tcp` (Bonjour), which is how the phone finds it after scanning
 the desktop's code.
 
+For Sync Engine verification, a development gateway can explicitly set
+`"recordCarrier": true` inside the existing `native` section and restart. Omit
+it or set it to `false` to leave the carrier unmounted. It uses the same
+authenticated native listener and existing receiver permissions, over direct TCP
+or the configured native relay, not the web tunnel. This does not initiate
+pairing or change a client's refresh behavior. See the
+[record carrier lab](../design/enrolled-record-head-lab.md).
+
 On first start the gateway creates a private `native-pairing/` directory beside
 `auth/` and publishes its pairing key there before binding anything. A missing key
 with enrollment history refuses startup rather than generating a new one.

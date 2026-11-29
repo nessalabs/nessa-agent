@@ -66,6 +66,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let config = NativeConfig {
         listen_address: listener.local_addr().unwrap(),
+        record_carrier: false,
         relay: None,
         advertised_address: None,
         tunnel: None,
@@ -177,6 +178,7 @@ async fn endpoint_refuses_absent_and_unbound_native_destinations() {
     let _ = serving.await;
     let config = NativeConfig {
         listen_address: "0.0.0.0:0".parse().unwrap(),
+        record_carrier: false,
         relay: None,
         advertised_address: Some("192.0.2.10".parse().unwrap()),
         tunnel: None,
@@ -217,6 +219,7 @@ async fn endpoint_publishes_the_configured_address_for_a_wildcard_bind() {
     let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
     let config = NativeConfig {
         listen_address: listener.local_addr().unwrap(),
+        record_carrier: false,
         relay: None,
         advertised_address: Some(advertised),
         tunnel: None,
