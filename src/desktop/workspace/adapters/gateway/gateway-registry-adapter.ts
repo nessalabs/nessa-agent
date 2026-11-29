@@ -164,7 +164,8 @@ interface Mount {
 /** A wake, sleep or delete the entry is held for, and who waits on it. */
 interface Flight {
   readonly promise: Promise<void>
-  readonly settle: (error?: unknown) => void
+  /** Set once its answer, or its deadline, was taken: later news is dropped. */
+  done: boolean
 }
 
 interface ManagedRemoteEntry {
@@ -192,6 +193,14 @@ function defaultConnectRemote(params: {
 
 /** How many times `createCloudBox` asks for the same box before giving up. */
 export const CLOUD_BOX_CREATE_ATTEMPTS = 3
+/**
+ * How long a wake, sleep or delete may hold its entry. One with no answer
+ * by then is taken as failed: the box may or may not have changed, which a
+ * failed answer already allows, and the entry is offered again.
+ */
+export const CLOUD_BOX_ANSWER_TIMEOUT_MS = 300_000
+/** How long a lookup may stay out before it counts as failed. */
+export const CLOUD_BOX_LOOKUP_TIMEOUT_MS = 60_000
 
 /** Gateway refusals that asking again with the same box id cannot change. */
 const FINAL_CLOUD_BOX_REFUSALS: ReadonlySet<string> = new Set([
@@ -221,6 +230,25 @@ function messageOf(error: unknown, fallback: string): string {
 
 const CREDENTIALS_REJECTED = "Credentials were rejected — re-pair this gateway."
 const REPAIR_TO_RECONNECT = "Re-pair this gateway to reconnect."
+const NO_ANSWER = "The cloud did not answer in time. Try again."
+const NOT_A_BOX = "Unknown Cloud Box gateway"
+const FAILED = {
+  wake: "Could not wake gateway",
+  sleep: "Could not sleep",
+  delete: "Could not delete",
+} as const
+
+function failed(kind: "wake" | "sleep" | "delete", detail: string): GatewayEntryEvent {
+  switch (kind) {
+    case "wake":
+      return { kind: "wakeFailed", detail }
+    case "sleep":
+      return { kind: "sleepFailed", detail }
+    case "delete":
+      return { kind: "deleteFailed", detail }
+  }
+}
+
 const BUSY =
   "This gateway is waking, going to sleep or being deleted; wait until it finishes."
 
@@ -384,13 +412,9 @@ export function createGatewayRegistry(
         lookup(entry, effect.ticket)
         return
       case "wake":
-        fly(entry, () => performWake(entry))
-        return
       case "sleep":
-        fly(entry, () => performSleep(entry))
-        return
       case "delete":
-        fly(entry, () => performDelete(entry))
+        fly(entry, effect.kind)
         return
       case "remove":
         forget(entry)
@@ -398,25 +422,38 @@ export function createGatewayRegistry(
     }
   }
 
-  /** Start the wake, sleep or delete the entry is now held for. */
-  function fly(entry: ManagedRemoteEntry, perform: () => Promise<void>): void {
+  /**
+   * Start the wake, sleep or delete the entry is now held for. Exactly one
+   * answer reaches the reducer: the cloud's, or a failure at the deadline.
+   * Whichever comes second is dropped, so a late answer can never land in a
+   * later hold of the same kind.
+   */
+  function fly(entry: ManagedRemoteEntry, kind: "wake" | "sleep" | "delete"): void {
     let settle!: (error?: unknown) => void
     const promise = new Promise<void>((resolve, reject) => {
       settle = (error) => (error === undefined ? resolve() : reject(error))
     })
     // An auto-wake has nobody waiting; its failure is on the row.
     promise.catch(() => {})
-    const flight: Flight = { promise, settle }
+    const flight: Flight = { promise, done: false }
     entry.flight = flight
-    void perform().then(
-      () => {
-        if (entry.flight === flight) entry.flight = null
-        flight.settle()
-      },
-      (error: unknown) => {
-        if (entry.flight === flight) entry.flight = null
-        flight.settle(error)
-      },
+    let stopDeadline = () => {}
+    const finish = (event: GatewayEntryEvent | null, error?: unknown) => {
+      if (flight.done) return
+      flight.done = true
+      stopDeadline()
+      if (entry.flight === flight) entry.flight = null
+      if (event && live(entry)) dispatch(entry, event)
+      settle(error)
+    }
+    stopDeadline = options.after(CLOUD_BOX_ANSWER_TIMEOUT_MS, () => {
+      const error = new GatewayRegistryError("offline", NO_ANSWER)
+      finish(failed(kind, NO_ANSWER), error)
+    })
+    const ours = () => !flight.done && live(entry)
+    void perform(entry, kind, ours).then(
+      (event) => finish(event),
+      (error: unknown) => finish(failed(kind, messageOf(error, FAILED[kind])), error),
     )
   }
 
@@ -440,97 +477,83 @@ export function createGatewayRegistry(
     return started && entry.flight ? entry.flight.promise : Promise.resolve()
   }
 
-  /** Ask the gateway that made the box where it is. */
+  /**
+   * Ask the gateway that made the box where it is. One answer reaches the
+   * reducer: the cloud's, or a failure at the deadline, so a lookup that
+   * hangs cannot stop the entry from asking again.
+   */
   function lookup(entry: ManagedRemoteEntry, ticket: number): void {
     const boxId = entry.record.cloudBox?.boxId
     const cloudBoxes = options.cloudBoxes
     if (!boxId || !cloudBoxes) return
+    let done = false
+    let stopDeadline = () => {}
+    const finish = (event: GatewayEntryEvent) => {
+      if (done) return
+      done = true
+      stopDeadline()
+      if (live(entry)) dispatch(entry, event)
+    }
+    const failedWith = (why: string): GatewayEntryEvent => ({
+      kind: "lookupFailed",
+      ticket,
+      detail: `Could not ask where this Cloud Box runs: ${why}`,
+    })
+    stopDeadline = options.after(CLOUD_BOX_LOOKUP_TIMEOUT_MS, () =>
+      finish(failedWith("no answer in time")),
+    )
     void cloudBoxes.state(boxId).then(
-      (state) => {
-        if (live(entry)) dispatch(entry, { kind: "lookupAnswered", ticket, state })
-      },
-      (error: unknown) => {
-        if (!live(entry)) return
-        dispatch(entry, {
-          kind: "lookupFailed",
-          ticket,
-          detail: `Could not ask where this Cloud Box runs: ${messageOf(error, "no answer")}`,
-        })
-      },
+      (state) => finish({ kind: "lookupAnswered", ticket, state }),
+      (error: unknown) => finish(failedWith(messageOf(error, "no answer"))),
     )
   }
 
-  async function performWake(entry: ManagedRemoteEntry): Promise<void> {
+  /**
+   * Carry out a wake, sleep or delete, and name the event its success is.
+   * `ours` says whether this flight still speaks for the entry.
+   */
+  async function perform(
+    entry: ManagedRemoteEntry,
+    kind: "wake" | "sleep" | "delete",
+    ours: () => boolean,
+  ): Promise<GatewayEntryEvent | null> {
     const gatewayId = entry.record.gatewayId
     const boxId = entry.record.cloudBox?.boxId
-    try {
-      if (boxId && options.cloudBoxes) {
-        // Which gateway answers at the woken address is checked by the new
-        // mount's handshake against this entry's gatewayId.
-        const woken = await options.cloudBoxes.wake(boxId)
-        const url = normalizeGatewayUrl(woken.url)
-        if (!url) {
-          throw new GatewayRegistryError(
-            "invalid-url",
-            "Woken Cloud Box returned an invalid endpoint URL.",
-          )
+    const cloudBoxes = options.cloudBoxes
+    switch (kind) {
+      case "wake":
+        if (boxId && cloudBoxes) {
+          // Which gateway answers at the woken address is checked by the new
+          // mount's handshake against this entry's gatewayId.
+          const woken = await cloudBoxes.wake(boxId)
+          const url = normalizeGatewayUrl(woken.url)
+          if (!url) {
+            throw new GatewayRegistryError(
+              "invalid-url",
+              "Woken Cloud Box returned an invalid endpoint URL.",
+            )
+          }
+          if (ours() && url !== entry.record.url) saveUrl(entry, url)
+        } else if (options.wakeGateway) {
+          await options.wakeGateway(gatewayId)
         }
-        if (live(entry) && url !== entry.record.url) saveUrl(entry, url)
-      } else if (options.wakeGateway) {
-        await options.wakeGateway(gatewayId)
-      }
-    } catch (error) {
-      if (live(entry)) {
-        dispatch(entry, {
-          kind: "wakeFailed",
-          detail: messageOf(error, "Could not wake gateway"),
-        })
-      }
-      throw error
+        return { kind: "wakeAnswered" }
+      case "sleep":
+        if (!boxId || !cloudBoxes) throw new GatewayRegistryError("not-found", NOT_A_BOX)
+        await cloudBoxes.sleep(boxId)
+        return { kind: "sleepAnswered" }
+      case "delete":
+        if (!boxId || !cloudBoxes) throw new GatewayRegistryError("not-found", NOT_A_BOX)
+        await cloudBoxes.delete(boxId)
+        if (registryDisposed) {
+          // The registry is gone, but the box is: forget its record anyway.
+          credentialStore.remove(gatewayId)
+          persisted = removeRemoteGateway(persisted, gatewayId)
+          options.store.write(persisted)
+          return null
+        }
+        return { kind: "deleteAnswered" }
     }
-    if (live(entry)) dispatch(entry, { kind: "wakeAnswered" })
-  }
-
-  async function performSleep(entry: ManagedRemoteEntry): Promise<void> {
-    const boxId = entry.record.cloudBox?.boxId
-    if (!boxId || !options.cloudBoxes) return
-    try {
-      await options.cloudBoxes.sleep(boxId)
-    } catch (error) {
-      if (live(entry)) {
-        dispatch(entry, {
-          kind: "sleepFailed",
-          detail: messageOf(error, "Could not sleep"),
-        })
-      }
-      throw error
-    }
-    if (live(entry)) dispatch(entry, { kind: "sleepAnswered" })
-  }
-
-  async function performDelete(entry: ManagedRemoteEntry): Promise<void> {
-    const gatewayId = entry.record.gatewayId
-    const boxId = entry.record.cloudBox?.boxId
-    if (!boxId || !options.cloudBoxes) return
-    try {
-      await options.cloudBoxes.delete(boxId)
-    } catch (error) {
-      if (live(entry)) {
-        dispatch(entry, {
-          kind: "deleteFailed",
-          detail: messageOf(error, "Could not delete"),
-        })
-      }
-      throw error
-    }
-    if (registryDisposed) {
-      // The registry is gone, but the box is: forget its record anyway.
-      credentialStore.remove(gatewayId)
-      persisted = removeRemoteGateway(persisted, gatewayId)
-      options.store.write(persisted)
-      return
-    }
-    if (live(entry)) dispatch(entry, { kind: "deleteAnswered" })
   }
 
   function saveUrl(entry: ManagedRemoteEntry, url: string): void {
@@ -849,7 +872,10 @@ export function createGatewayRegistry(
       const entry = remotes.get(gatewayId)
       if (!entry || entry.disposed) return
       // A new address is a new mount, which waits like Reconnect does.
-      if (gatewayEntryHeld(entry.machine) || entry.machine.phase === "refused") return
+      if (gatewayEntryHeld(entry.machine)) {
+        throw new GatewayRegistryError("offline", BUSY)
+      }
+      // Saved even on refused credentials, which only pairing again ends.
       saveUrl(entry, url)
       dispatch(entry, { kind: "pressReconnect" })
     },
@@ -983,11 +1009,13 @@ export function createGatewayRegistry(
 
     async remoteAttachmentApi(gatewayId) {
       const entry = remotes.get(gatewayId)
-      if (!entry || entry.disposed || entry.machine.phase !== "connected") {
+      const serving = (it: ManagedRemoteEntry) =>
+        !it.disposed && gatewayEntryView(it.machine).status === "connected"
+      if (!entry || !serving(entry)) {
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
       const client = await entry.mount.source.connected()
-      if (entry.disposed || entry.machine.phase !== "connected") {
+      if (!serving(entry)) {
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
       return client.attachments

@@ -188,12 +188,12 @@ describe("gateway entry reducer against the models' rules", () => {
       const before = state
       const step = stepGatewayEntry(state, event, cloudBox, nowMs)
       state = step.state
-      if (
-        event.kind === "connected" &&
-        state.phase === "connected" &&
-        before.phase !== "connected"
-      ) {
-        shownMount = from ?? -1
+      // The connection the row may show: the last one the current mount
+      // opened and has not since dropped. The world knows every mount's
+      // words; the reducer is not asked which it took.
+      if (from === before.mount) {
+        if (event.kind === "connected") shownMount = from
+        else if ("mount" in event) shownMount = -1
       }
       if (event.kind === "authRefused" && state.phase === "refused") authRefused = true
       if (

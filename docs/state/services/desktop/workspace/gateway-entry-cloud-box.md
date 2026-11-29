@@ -47,10 +47,10 @@ model:
 modelCheck:
   sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
   checker: tlc-1.7.4
-  date: 2026-11-29T10:45:00.123Z
+  date: 2026-11-29T11:17:57.189Z
   config: tla/services/desktop/workspace/CloudBoxFind.cfg
-  modelDigest: bb7177f760eed3c6f961aa62bb396ef664e2ebf73ed0346eba9c17437c069a7d
-  states: 292
+  modelDigest: 4261e5205c1e7251d54acb5d9b5f5d5e4507ff5e72157415b70edac73badb9c7
+  states: 313
   held:
     - TypeOK
     - AsleepMeansAsleep
@@ -87,7 +87,8 @@ stateDiagram-v2
     Connected --> Stopping: Sleep pressed / lookups go stale
     Lost --> Stopping: Sleep pressed / lookups go stale
     Stopping --> Asleep: Sleep answered
-    Stopping --> Connecting: Sleep failed / new mount
+    Stopping --> Connecting: Sleep failed [mount dropped] / new mount
+    Stopping --> Connected: Sleep failed [mount stayed connected]
     Asleep --> Waking: Wake pressed
     Gone --> Waking: Wake pressed
     Silent --> Waking: Wake pressed
@@ -102,7 +103,9 @@ One lookup is out at a time, and at most one every 30 seconds. A running box is 
 
 ## A wake or sleep holds the entry
 
-The reducer can drop an answer, but it cannot undo what the cloud already did. So a wake holds the entry in Waking, and a sleep in Stopping, until the cloud answers it. Meanwhile nothing else is offered: no Sleep during a wake, no Wake during a sleep, and no Reconnect, since a lookup under the new mount could not tell that the box is about to change. The registry also refuses to pair the gateway again, or to remove it, while one is out: either would replace the entry with a new reducer that holds nothing. Delete is a stop exactly like Sleep, held in Deleting, and ends in Remove; it is left out of the model to stay inside the checker's state limit. A delete that fails goes back to a new mount, or to Refused if the credentials were refused before it started, so a refusal survives it.
+The reducer can drop an answer, but it cannot undo what the cloud already did. So a wake holds the entry in Waking, and a sleep in Stopping, until the cloud answers it. Meanwhile nothing else is offered: no Sleep during a wake, no Wake during a sleep, and no Reconnect, since a lookup under the new mount could not tell that the box is about to change. The registry also refuses to pair the gateway again, or to remove it, while one is out: either would replace the entry with a new reducer that holds nothing. Delete is a stop exactly like Sleep, held in Deleting, and ends in Remove; it is left out of the model to stay inside the checker's state limit. While a sleep or delete is out the mount keeps running, and the reducer remembers its last word. When the cloud refuses the stop (a box still at work, say), a mount that stayed connected is kept as it is; one that dropped is replaced, since the box may have moved. If the stop happened after all and only its reply was lost, the kept mount's own close finds the box asleep. A delete that fails from Refused, WrongGateway, Asleep or Gone returns there, so a refusal, or a box known to be asleep, survives it.
+
+No hold lasts forever. A wake, sleep or delete with no answer after five minutes is taken as failed, which the model already allows (a failed answer may still have changed the box), and its late answer is dropped. A lookup with no answer after a minute counts as failed, so the mount's next failure asks again.
 
 Wake is offered whenever nothing is carried out, even while connected: a gateway with no Cloud Box wakes its machine the same way, and the person may know better than the row.
 
@@ -120,7 +123,7 @@ Starting a wake or sleep also makes the lookup that is still out stale: its answ
 | `OneEffect` | A wake and a sleep are never carried out together. |
 | `TwoAtMost` | At most one lookup and one wake or sleep are out. |
 
-The canonical run uses a cap of one auto-wake so that its negative controls fit the checker's 2,000-state limit. The same model passes with a cap of two (477 states) and with the product's cap of three (662 states) when run directly with TLC 1.7.4 outside the harness. Seven negative controls each remove one guard (the stale ticket, the cap, the two holds, the Reconnect hold, the pairing hold, the one-lookup rule) and each breaks its rule. The Reconnect control also leaves out pairing again, only to fit the state limit. The next state of the model has at most two jobs out; the design never has more, so the bound only stops a broken design.
+The canonical run uses a cap of one auto-wake so that its negative controls fit the checker's 2,000-state limit. The same model passes with a cap of two (477 states) and with the product's cap of three (662 states) when run directly with TLC 1.7.4 outside the harness. Seven negative controls here each remove one guard (the stale ticket, the cap, the two holds, the Reconnect hold, the pairing hold, the one-lookup rule) and each breaks its rule. The Reconnect control also leaves out pairing again, only to fit the state limit. The next state of the model has at most two jobs out; the design never has more, so the bound only stops a broken design.
 
 The model assumes only this entry wakes or sleeps the box. If another device wakes it while the row says Sleeping, the row stays Sleeping until a Wake or Reconnect: these rules say what this entry's own answers can do, not what the world does. The 30 second throttle and the next lookup after an unknown answer are timing, not safety, and the reducer's tests check them. The reducer's own random-order test (`gateway-entry.test.ts`) replays the models' rules against the code: a small world answers jobs from the box as it is, in any order, lets every old mount speak, and lets the cloud end the box, over 3,000 seeds.
 
@@ -141,5 +144,8 @@ The model assumes only this entry wakes or sleeps the box. If another device wak
 | Second review: pairing again or remove and add made a reducer with no hold | The registry refuses both during a wake or sleep; control "Pair the gateway again while a wake or sleep is carried out" |
 | Second review: after an unknown answer, Lost never asked again | Lost asks again on the mount's next failure |
 | Second review: the two models' phases were not mapped | Mapping table on the parent page |
+| Code review: a refused Sleep or Delete dropped a connection that never failed | A failed stop keeps a mount that stayed connected; control on the parent page |
+| Code review: a hung wake, sleep, delete or lookup held the entry forever | Five minute and one minute deadlines, each taken as a failed answer |
+| Code review: a failed delete cleared a wrong gateway or a sleeping row | It returns to the phase it started from |
 
 A negative control also caught a mistake in an earlier draft of the model: the auto-wake path could never be taken, so the cap rule held without being tested. That draft is gone.

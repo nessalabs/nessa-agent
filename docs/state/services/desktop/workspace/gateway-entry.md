@@ -82,10 +82,10 @@ work:
 modelCheck:
   sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
   checker: tlc-1.7.4
-  date: 2026-11-29T10:45:01.140Z
+  date: 2026-11-29T11:17:58.136Z
   config: tla/services/desktop/workspace/GatewayEntry.cfg
-  modelDigest: 9e122f4c0d6921e180c4a8e4de31fd3e13ad83616be75f9f99d36488ebf0c36f
-  states: 39
+  modelDigest: 11a0357748102287d568d98302cf477b4d2cb034a738f9450e0fb30a0e5e78c8
+  states: 48
   held:
     - TypeOK
     - RefusalHolds
@@ -109,7 +109,8 @@ stateDiagram-v2
     Connected --> Lost: Connection closes
     Lost --> Connected: Connection opens
     Lost --> CloudBox: Ask the cloud where the box is
-    CloudBox --> Connecting: Box woken, or a sleep failed / new mount
+    CloudBox --> Connecting: Box woken, or a sleep failed and the mount dropped / new mount
+    CloudBox --> Connected: A sleep failed and the mount stayed connected
     Lost --> Connecting: Reconnect pressed / new mount
     Connected --> Connecting: Reconnect pressed / new mount
     Connecting --> Refused: Credentials refused
@@ -155,8 +156,8 @@ It allows two new mounts. The cloud half is abstract here: it can start a wake o
 
 A Wake from WrongGateway is a wake like any other on the cloud page: it makes every lookup still out stale.
 
-Four negative controls in `scripts/state-docs/probes/desktop.mjs` each remove one guard of this model: the version check on a mount's events, the new version on a new mount, and two refusal guards. Each breaks its rule. Remove is left out of both models: it disposes the reducer, and nothing reaches it after.
+Five negative controls in `scripts/state-docs/probes/desktop.mjs` each remove one guard of this model: the version check on a mount's events, the new version on a new mount, two refusal guards, and the rule that a failed stop keeps only a mount whose own last word was that it is connected. Each breaks its rule. Remove is left out of both models: it disposes the reducer, and nothing reaches it after.
 
 ## Review
 
-An independent adversarial review of the first model found five material gaps: Reconnect could let a sleep race a wake started under the old mount, a blip that reconnects by itself had no event, lookups that find no box or fail had no state, Silent and WakeFailed ignored a connection that opened, and the page said a version per connection where the code makes one per mount. All five are fixed in these two models. A second review of the split found two more, both fixed: pairing again or removing during a wake or sleep made a reducer with no hold, and a Lost entry never asked again after an unknown answer. The findings and how each was resolved are on the cloud page.
+An independent adversarial review of the first model found five material gaps: Reconnect could let a sleep race a wake started under the old mount, a blip that reconnects by itself had no event, lookups that find no box or fail had no state, Silent and WakeFailed ignored a connection that opened, and the page said a version per connection where the code makes one per mount. All five are fixed in these two models. A second review of the split found two more, both fixed: pairing again or removing during a wake or sleep made a reducer with no hold, and a Lost entry never asked again after an unknown answer. A review of the code then found that a refused Sleep dropped a connection that never failed, and that a cloud call with no answer held the entry forever; both are fixed and modelled. The findings and how each was resolved are on the cloud page.

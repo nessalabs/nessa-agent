@@ -94,7 +94,10 @@ Apply(a, js) ==
     [] a = "wakeFailed" /\ phase = "Waking" -> phase' = "WakeFailed" /\ Keep(js)
     [] a = "slept" /\ phase = "Stopping" ->
          phase' = "Asleep" /\ sleptByPerson' = TRUE /\ jobs' = js /\ UNCHANGED autoWakes
-    [] a = "sleepFailed" /\ phase = "Stopping" -> phase' = "Connecting" /\ Keep(js)
+    \* A failed sleep keeps a mount that stayed connected, and otherwise
+    \* makes a new one; the reducer knows which, this model lets it be either.
+    [] a = "sleepFailed" /\ phase = "Stopping" ->
+         phase' \in {"Connecting", "Connected"} /\ Keep(js)
     [] OTHER -> UNCHANGED <<phase, autoWakes, sleptByPerson>> /\ jobs' = js
 
 \* A job's answer arrives. A stale lookup's answer changes nothing.

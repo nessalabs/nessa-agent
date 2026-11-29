@@ -211,6 +211,42 @@ function link(phase: GatewayEntryPhase, again: boolean): GatewayConnectionState 
   return "disconnected"
 }
 
+function heldLink(event: Extract<GatewayEntryEvent, { readonly mount: number }>) {
+  switch (event.kind) {
+    case "connected":
+      return "connected"
+    case "reconnecting":
+      return "reconnecting"
+    case "lost":
+      return "disconnected"
+    case "authRefused":
+      return "auth-refused"
+    case "wrongGateway":
+      return "refused"
+  }
+}
+
+/**
+ * A stop the cloud refused, or whose answer never came. A mount that stayed
+ * connected the whole time is kept: the box is still serving it, and if the
+ * stop happened after all, the mount's own close finds the box asleep. Any
+ * other mount is replaced, since the box may have moved.
+ */
+function stopFailed(state: GatewayEntryState, detail: string): GatewayEntryStep {
+  if (state.link === "connected") {
+    return taken({ ...state, phase: "connected", detail })
+  }
+  return remount(state, detail)
+}
+
+/** Phases a delete started from that have no mount trying: kept as they were. */
+const PARKED: ReadonlySet<GatewayEntryPhase> = new Set([
+  "refused",
+  "wrongGateway",
+  "asleep",
+  "gone",
+])
+
 function taken(state: GatewayEntryState, effects: readonly GatewayEntryEffect[] = []) {
   return { state, effects }
 }
@@ -354,22 +390,18 @@ export function stepGatewayEntry(
       ])
     case "sleepFailed":
       if (state.phase !== "stopping") return taken(state)
-      return remount(state, event.detail)
+      return stopFailed(state, event.detail)
     case "deleteAnswered":
       if (state.phase !== "deleting") return taken(state)
       return taken({ ...state, phase: "removed" }, [{ kind: "remove" }])
     case "deleteFailed":
       if (state.phase !== "deleting") return taken(state)
-      // Refused credentials stay refused: a failed delete does not retry them.
-      if (state.heldFrom === "refused") {
-        return taken({
-          ...state,
-          phase: "refused",
-          link: "auth-refused",
-          detail: event.detail,
-        })
+      // A refusal, a sleeping box or an ended one stays as it was: a failed
+      // delete does not retry what only Wake, Reconnect or pairing ends.
+      if (state.heldFrom !== undefined && PARKED.has(state.heldFrom)) {
+        return taken({ ...state, phase: state.heldFrom, detail: event.detail })
       }
-      return remount(state, event.detail)
+      return stopFailed(state, event.detail)
 
     case "pressWake":
       if (state.phase === "refused") return refuse(state, "auth-refused")
@@ -401,6 +433,11 @@ function connection(
   nowMs: number,
 ): GatewayEntryStep {
   const trying = TRYING.has(state.phase)
+  if (state.phase === "stopping" || state.phase === "deleting") {
+    // The mount keeps running while the cloud is asked: remember how it is,
+    // so a refused stop can keep a connection that never dropped.
+    return taken({ ...state, link: heldLink(event) })
+  }
   switch (event.kind) {
     case "connected":
       if (!trying) return taken(state)

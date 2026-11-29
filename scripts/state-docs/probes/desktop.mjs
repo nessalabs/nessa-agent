@@ -40,6 +40,13 @@ export const probes = [
       spec.replace('/\\ phase \\notin {"Refused", "Busy"}', '/\\ phase # "Busy"'),
   },
   {
+    document: "desktop-gateway-entry",
+    name: "Keep the mount after a failed stop whose connection dropped",
+    expectedRules: ["ShowsNewest"],
+    mutate: (spec) =>
+      spec.replace('\\/ linked /\\ phase\' = "Connected"', '\\/ phase\' = "Connected"'),
+  },
+  {
     document: "desktop-gateway-entry-cloud-box",
     name: "Apply a lookup that went out before a wake or sleep started",
     expectedRules: ["AsleepMeansAsleep"],

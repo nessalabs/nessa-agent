@@ -13,7 +13,9 @@ import {
 import {
   CLOUD_BOX_CREATE_ATTEMPTS,
   CLOUD_BOX_AUTO_WAKES,
+  CLOUD_BOX_ANSWER_TIMEOUT_MS,
   CLOUD_BOX_FIND_INTERVAL_MS,
+  CLOUD_BOX_LOOKUP_TIMEOUT_MS,
   createGatewayRegistry,
   type CloudBoxRecordedState,
   type RemoteClient,
@@ -496,7 +498,9 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
   })
 
   describe("finding a Cloud Box that stopped answering (#1427)", () => {
-    function movingBox() {
+    function movingBox(
+      after: (ms: number, run: () => void) => () => void = () => () => {},
+    ) {
       const { store, current } = memoryStore()
       const clients = Array.from({ length: 12 }, () => fakeRemoteClient("gw-moved"))
       const dialed: string[] = []
@@ -549,7 +553,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         store,
         credentialStore: inMemoryGatewayCredentialStore(),
         now: () => clock.now,
-        after: () => () => {},
+        after,
         connectRemote,
         cloudBoxes,
         newId: () => "22222222-3333-4444-5555-666666666666",
@@ -735,6 +739,75 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       expect(dialed).toHaveLength(2)
       await registry.remove("gw-moved")
       expect(row()).toBeUndefined()
+      registry.dispose()
+    })
+
+    it("keeps a live connection when the cloud refuses Sleep (#1531)", async () => {
+      const { registry, cloudBoxes, dialed, row } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      cloudBoxes.sleep.mockImplementationOnce(() =>
+        Promise.reject(new Error("This Cloud Box is still at work")),
+      )
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toThrow("still at work")
+      expect(row()?.status).toBe("connected")
+      expect(row()?.detail).toBe("This Cloud Box is still at work")
+      // The connection that never dropped is kept, not dialed again.
+      expect(dialed).toHaveLength(1)
+      registry.dispose()
+    })
+
+    it("gives up on a cloud that never answers, and drops its late answer (#1531)", async () => {
+      const timers: { ms: number; run: () => void; stopped: boolean }[] = []
+      const after = (ms: number, run: () => void) => {
+        const timer = { ms, run, stopped: false }
+        timers.push(timer)
+        return () => {
+          timer.stopped = true
+        }
+      }
+      const fire = (ms: number) => {
+        for (const timer of timers.filter((t) => t.ms === ms && !t.stopped)) {
+          timer.stopped = true
+          timer.run()
+        }
+      }
+      const { registry, cloudBoxes, box, row } = movingBox(after)
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      const sleeping = registry.sleepCloudBox!("gw-moved")
+      await vi.waitFor(() => expect(cloudBoxes.sleep).toHaveBeenCalledTimes(1))
+      fire(CLOUD_BOX_ANSWER_TIMEOUT_MS)
+      await expect(sleeping).rejects.toMatchObject({ reason: "offline" })
+      expect(row()?.status).toBe("connected")
+      // The entry is offered again, and the sleep's late answer changes nothing.
+      box.releaseSleep()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(row()?.detail).not.toBe("Sleeping")
+      expect(row()?.status).toBe("connected")
+      await registry.remove("gw-moved")
+      expect(row()).toBeUndefined()
+      registry.dispose()
+    })
+
+    it("asks again after a lookup that never answers (#1531)", async () => {
+      const timers: { ms: number; run: () => void }[] = []
+      const after = (ms: number, run: () => void) => {
+        timers.push({ ms, run })
+        return () => {
+          timers.splice(timers.findIndex((t) => t.run === run) >>> 0, 1)
+        }
+      }
+      const { registry, cloudBoxes, clock, drop } = movingBox(after)
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      cloudBoxes.state.mockImplementationOnce(() => new Promise(() => {}))
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
+      for (const timer of timers.filter((t) => t.ms === CLOUD_BOX_LOOKUP_TIMEOUT_MS)) {
+        timer.run()
+      }
+      clock.now += CLOUD_BOX_FIND_INTERVAL_MS
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(cloudBoxes.wake).toHaveBeenCalledTimes(1))
       registry.dispose()
     })
 
