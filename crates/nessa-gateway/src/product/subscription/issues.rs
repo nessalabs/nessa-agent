@@ -177,6 +177,18 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
                 Err(stop) => return feed.end(stop).await,
             }
             if due {
+                // A page asked for while frames are still due is answered
+                // between frames, so a long backlog never holds its reply
+                // past its deadline.
+                match pages.try_recv() {
+                    Ok(ask) => {
+                        if let Err(stop) = feed.page(ask).await {
+                            return feed.end(stop).await;
+                        }
+                    }
+                    Err(mpsc::error::TryRecvError::Disconnected) => return,
+                    Err(mpsc::error::TryRecvError::Empty) => {}
+                }
                 continue;
             }
         }
