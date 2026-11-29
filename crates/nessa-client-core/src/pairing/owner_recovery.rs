@@ -197,6 +197,8 @@ impl NativeEnrollmentClient {
                 Result<JoinedOwnerRecovered, OwnerPhoneRecoveryFailure>,
                 JoinedEpisode,
                 &tokio::runtime::Handle,
+                &dyn ClientPendingStore,
+                &dyn OwnerPhoneState,
             ) -> T
             + Send
             + 'static,
@@ -212,7 +214,7 @@ impl NativeEnrollmentClient {
         let reactor = tokio::runtime::Handle::current();
         let mut endpoints = vec![wake.clone()];
         endpoints.extend(continuation);
-        self.dispatch_owned(endpoints, move |_| {
+        self.dispatch_owned(endpoints, move |ending| {
             let result = (|| {
                 let state = state.as_ref();
                 let restored = restore_owner(state, &expected)
@@ -234,25 +236,39 @@ impl NativeEnrollmentClient {
                     .join(&episode, wake, &reactor)
                     .map_err(|error| NativeClientError::Io(error.kind()))?;
                 let recovered = recover_on_stream(stream, &deadline, restored, received.as_ref())?;
-                let issued = if matches!(recovered.status(), NativePairingStatus::Active { .. }) {
+                let status = recovered.status();
+                let active = matches!(status, NativePairingStatus::Active { .. });
+                let issued = if active || matches!(status, NativePairingStatus::Terminal { .. }) {
                     let current = restore_owner(state, recovered.preparation())
                         .map_err(OwnerPhoneRecoveryFailure::Preparation)?;
-                    if current.bound != Some(recovered.status().public()) {
+                    if current.bound != Some(status.public()) {
                         return Err(conflict().into());
                     }
-                    let selected = issued_owner_phone(state, &recovered)?;
+                    let selected = if active {
+                        issued_owner_phone(state, &recovered)?
+                    } else {
+                        let selected = load_issued_owner(state)?;
+                        correlate_key_pin_public(
+                            selected.key(),
+                            selected.gateway_pin(),
+                            selected.intent(),
+                            current.preparation.original(),
+                            status.public(),
+                        )?;
+                        selected
+                    };
                     if selected.credential() != issued.credential()
                         || selected.receiver() != issued.receiver()
                     {
                         return Err(conflict().into());
                     }
-                    Some(selected)
+                    active.then_some(selected)
                 } else {
                     None
                 };
                 Ok(JoinedOwnerRecovered { recovered, issued })
             })();
-            Ok(complete(result, episode, &reactor))
+            Ok(complete(result, episode, &reactor, ending, state.as_ref()))
         })
         .await
     }

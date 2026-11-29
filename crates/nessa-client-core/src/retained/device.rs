@@ -346,7 +346,7 @@ impl RetainedEnrollmentClient {
                 state,
                 expected,
                 received,
-                |result, _, _| match result {
+                |result, _, _, _, _| match result {
                     Ok(value) => RetainedOwnerStatus::recovered(value.recovered, None, None),
                     Err(error) => RetainedOwnerStatus::recovery_failed(error),
                 },
@@ -392,6 +392,7 @@ impl RetainedEnrollmentClient {
         let selected_route = route()?;
         let wake = nessa_protocol::pairing::socket::WakeEndpoint::new(selected_route.address());
         let open = self.open_retained.clone();
+        let store = self.store.clone();
         self.client
             .recover_joined_issued_owner(
                 JoinedStatusPlan {
@@ -403,7 +404,7 @@ impl RetainedEnrollmentClient {
                 state,
                 expected,
                 received,
-                move |result, episode, reactor| {
+                move |result, episode, reactor, ending, owner| {
                     let result = match result {
                         Ok(value) => value,
                         Err(error) => {
@@ -413,6 +414,26 @@ impl RetainedEnrollmentClient {
                             )
                         }
                     };
+                    if matches!(
+                        result.recovered.status(),
+                        NativePairingStatus::Terminal { .. }
+                    ) {
+                        store.begin_status();
+                        let settlement = owner_recovery::settle(&result.recovered, owner, ending);
+                        let purge = store.finish_status().map(|result| {
+                            result
+                                .map(RetainedPurge)
+                                .map_err(|error| cache_failure(&error))
+                        });
+                        return (
+                            RetainedOwnerStatus::recovered(
+                                result.recovered,
+                                Some(settlement),
+                                purge,
+                            ),
+                            JoinedRecordDisposition::StatusOnly,
+                        );
+                    }
                     let record = match result.issued {
                         None => JoinedRecordDisposition::StatusOnly,
                         Some(issued) => match super::RetainedDeviceReader::from_issued(

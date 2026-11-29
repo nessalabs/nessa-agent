@@ -724,9 +724,9 @@ fn issued_owner_uses_the_explicit_relay_and_only_active_status_reaches_carrier()
         relay,
         vec![
             Reply::Active,
-            Reply::Terminal,
             Reply::Active,
             Reply::RecordRefused,
+            Reply::Terminal,
         ],
         Arc::new(AtomicBool::new(false)),
         move |socket| {
@@ -765,12 +765,6 @@ fn issued_owner_uses_the_explicit_relay_and_only_active_status_reaches_carrier()
             ))
             .unwrap()
     };
-    let (terminal, record) = catch_up();
-    assert!(matches!(
-        terminal.recovery().unwrap().status(),
-        NativePairingStatus::Terminal { .. }
-    ));
-    assert!(matches!(record, JoinedRecordDisposition::StatusOnly));
     let (active, record) = catch_up();
     assert!(matches!(
         active.recovery().unwrap().status(),
@@ -780,12 +774,34 @@ fn issued_owner_uses_the_explicit_relay_and_only_active_status_reaches_carrier()
         record,
         JoinedRecordDisposition::Page(Err(ReadFailure::Refused))
     ));
-    peer.join().unwrap();
     assert_eq!(fixture.state.adoption.load(Ordering::SeqCst), 1);
     assert_eq!(fixture.state.generic.load(Ordering::SeqCst), 0);
     assert_eq!(fs::read(fixture.enrollment()).unwrap(), saved);
     assert_eq!(fs::read(fixture.original()).unwrap(), original);
     assert!(!cache.exists());
+    let (terminal, record) = catch_up();
+    assert!(matches!(
+        terminal.recovery().unwrap().status(),
+        NativePairingStatus::Terminal { .. }
+    ));
+    assert!(matches!(record, JoinedRecordDisposition::StatusOnly));
+    assert!(matches!(
+        terminal.settlement(),
+        Some(Ok(OwnerPhoneSettlement::Ended))
+    ));
+    assert_eq!(
+        terminal
+            .purge()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .receiver()
+            .as_str(),
+        "receiver"
+    );
+    assert!(fixture.state.actual.load_credential().unwrap().is_none());
+    assert_eq!(fixture.state.adoption.load(Ordering::SeqCst), 1);
+    peer.join().unwrap();
 }
 
 #[test]
