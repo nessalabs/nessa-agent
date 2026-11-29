@@ -106,8 +106,15 @@ function keeping() {
       capabilities: ["list", "read", "create", "send"] as AppCapability[],
       expiresAt: 1,
     })),
+    stop: vi.fn(async (appId: string) => {
+      const app = installed.get(appId)
+      if (!app) return 0
+      const stopped = app.running ?? 0
+      installed.set(appId, { ...app, running: 0 })
+      return stopped
+    }),
   } satisfies InstalledAppsGateway
-  return gateway
+  return Object.assign(gateway, { installed_: installed })
 }
 
 async function settle() {
@@ -347,4 +354,59 @@ it("hands a page no credential", async () => {
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
   expect(host.installedAppHasCredential).not.toHaveBeenCalled()
+})
+
+it("says the chats an app started, and Stop ends the ones still running", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    conversations: 3,
+    running: 2,
+  })
+  gateway.installed_.set("maps", {
+    appId: "maps",
+    packageVersion: "1.0.0",
+    conversations: 0,
+    running: 0,
+  })
+  draw(gateway)
+  await settle()
+  const notes = container.querySelector('[data-installed-app="notes"]')
+  expect(notes?.textContent).toContain("3 chats, 2 running")
+  // No window open, but its chats run: it can be stopped.
+  expect(notes?.hasAttribute("data-installed-app-running")).toBe(true)
+  // An app with no chats says nothing about them.
+  expect(container.querySelector('[data-installed-app="maps"]')?.textContent).not.toContain(
+    "chat",
+  )
+  expect(container.querySelector('[data-installed-app-open="maps"]')).not.toBeNull()
+
+  await press('[data-installed-app-stop="notes"]')
+  expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
+  expect(gateway.stop).toHaveBeenCalledWith("notes", "req")
+  await settle()
+  const after = container.querySelector('[data-installed-app="notes"]')
+  expect(after?.textContent).toContain("3 chats")
+  expect(after?.textContent).not.toContain("running")
+  expect(container.querySelector('[data-installed-app-open="notes"]')).not.toBeNull()
+})
+
+it("stops only the window of an app whose chats are all at rest", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    conversations: 1,
+    running: 0,
+  })
+  host.runningInstalledApps.mockResolvedValue(["notes"])
+  draw(gateway)
+  await settle()
+  expect(
+    container.querySelector('[data-installed-app="notes"]')?.textContent,
+  ).toContain("1 chat")
+  await press('[data-installed-app-stop="notes"]')
+  expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
+  expect(gateway.stop).not.toHaveBeenCalled()
 })

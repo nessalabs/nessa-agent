@@ -25,6 +25,7 @@ export interface InstalledAppsClient {
     | "read"
     | "uninstall"
     | "issueCredential"
+    | "stop"
   >
 }
 
@@ -44,6 +45,8 @@ export interface InstalledAppsGateway {
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  /** Stop every running conversation the app started; how many. */
+  stop(appId: string, requestId: string): Promise<number>
 }
 
 export function installedAppsGateway(
@@ -61,6 +64,7 @@ export function installedAppsGateway(
       (await connected()).apps.uninstall(appId, requestId),
     issueCredential: async (appId, requestId) =>
       (await connected()).apps.issueCredential(appId, requestId),
+    stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
   }
 }
 
@@ -83,6 +87,7 @@ export function refusalWords(cause: unknown): string {
     case "apps_not_configured":
     case "apps_storage_unavailable":
     case "apps_audit_unavailable":
+    case "app_conversations_unavailable":
       return "Apps aren’t available on this gateway right now."
     default:
       return "That didn’t work. Try again."

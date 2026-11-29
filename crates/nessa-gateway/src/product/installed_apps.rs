@@ -11,12 +11,18 @@
 //! apps.uninstall {requestId, appId}    ──▶ revoke its credentials ──▶ audited remove ──▶ { appId }
 //! apps.issueCredential {requestId, appId}
 //!     ──▶ installed? ──▶ revoke the old ──▶ issue exactly its requested capabilities
-//! apps.revokeCredentials {requestId, appId} ──▶ { revoked }
+//! apps.revokeCredentials {requestId, appId} ──▶ { revoked }  then stops its running chats
+//! apps.stop {requestId, appId}         ──▶ { stopped }  its running chats, nothing else
 //! ```
+//!
+//! An app's own conversations (counted in `apps.installed`, stopped,
+//! deleted at uninstall) are reached as the app's principal through
+//! [`super::app_conversations`], never as the owner's.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
-    AppsCaller, AppsError, Checked, Installed, IssuedAppCredential, Review,
+    caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, IssuedAppCredential,
+    Review,
 };
 use nessa_app_package::{InlineAsset, InlinePackage, ServerRuntime};
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
@@ -26,7 +32,7 @@ use nessa_protocol::product::generated::{
     AppsErrorCode, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
     AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult, AppsReadParams,
     AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsStarterParams,
-    AppsUninstallParams, AppsUninstallResult, InstalledApp,
+    AppsStopParams, AppsStopResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_identity::ExtensionAppId;
@@ -42,6 +48,8 @@ pub(super) async fn dispatch(
         return failure(&frame.id, AppsErrorCode::AppsNotConfigured.as_str());
     };
     let id = frame.id.clone();
+    let reach = super::app_conversations::of(state);
+    let conversations = reach.as_ref().map(|reach| reach as &dyn AppConversations);
     match frame.method.as_str() {
         "apps.starter" => {
             let Some(params) = decode::<AppsStarterParams>(&frame) else {
@@ -72,7 +80,7 @@ pub(super) async fn dispatch(
             let package = inline(params.package);
             match apps
                 .install(
-                    caller(session),
+                    caller_of(session),
                     params.request_id.clone(),
                     &package,
                     &params.reviewed_digest,
@@ -83,7 +91,7 @@ pub(super) async fn dispatch(
                     &id,
                     &AppsInstallResult {
                         request_id: params.request_id,
-                        app: wire_app(app),
+                        app: wire_app(app, None),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -94,12 +102,21 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             }
             match apps.installed().await {
-                Ok(listed) => success(
-                    &id,
-                    &AppsInstalledResult {
-                        apps: listed.into_iter().map(wire_app).collect(),
-                    },
-                ),
+                Ok(listed) => {
+                    let activity = apps
+                        .activity(&caller_of(session), conversations, &listed)
+                        .await;
+                    success(
+                        &id,
+                        &AppsInstalledResult {
+                            apps: listed
+                                .into_iter()
+                                .zip(activity)
+                                .map(|(app, activity)| wire_app(app, activity))
+                                .collect(),
+                        },
+                    )
+                }
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
@@ -122,7 +139,12 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             match apps
-                .uninstall(caller(session), params.request_id.clone(), app)
+                .uninstall(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    app,
+                )
                 .await
             {
                 Ok(app_id) => success(
@@ -143,7 +165,7 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             match apps
-                .issue_credential(session, caller(session), params.request_id.clone(), app)
+                .issue_credential(session, caller_of(session), params.request_id.clone(), app)
                 .await
             {
                 Ok(issued) => success(&id, &issued_result(params, issued)),
@@ -158,7 +180,12 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             match apps
-                .revoke_credentials(caller(session), params.request_id.clone(), app)
+                .revoke_credentials(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    app,
+                )
                 .await
             {
                 Ok(revoked) => success(
@@ -167,6 +194,33 @@ pub(super) async fn dispatch(
                         request_id: params.request_id,
                         app_id: params.app_id,
                         revoked: revoked as u64,
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.stop" => {
+            let Some((params, app)) = decode::<AppsStopParams>(&frame).and_then(|p| {
+                let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
+                Some((p, app))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps
+                .stop(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    app,
+                )
+                .await
+            {
+                Ok(stopped) => success(
+                    &id,
+                    &AppsStopResult {
+                        request_id: params.request_id,
+                        app_id: params.app_id,
+                        stopped,
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -208,15 +262,6 @@ pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
 
 fn decode<T: DeserializeOwned>(frame: &RequestFrame) -> Option<T> {
     serde_json::from_value(frame.params.clone()).ok()
-}
-
-fn caller(session: &AuthenticatedSession) -> AppsCaller {
-    let context = session.context();
-    AppsCaller {
-        organization_id: context.organization_id().as_str().to_owned(),
-        principal_id: context.principal_id().as_str().to_owned(),
-        credential_id: context.credential_id().as_str().to_owned(),
-    }
 }
 
 fn inline(package: AppPackage) -> InlinePackage {
@@ -276,10 +321,12 @@ fn package_result(checked: Checked) -> AppsPackageResult {
     }
 }
 
-fn wire_app(app: Installed) -> InstalledApp {
+fn wire_app(app: Installed, activity: Option<AppActivity>) -> InstalledApp {
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
+        conversations: activity.map(|activity| activity.conversations),
+        running: activity.map(|activity| activity.running),
     }
 }
 
@@ -296,5 +343,6 @@ fn code(error: AppsError) -> AppsErrorCode {
         AppsError::RequestsNothing => AppsErrorCode::AppRequestsNothing,
         AppsError::CredentialConflict => AppsErrorCode::AppCredentialConflict,
         AppsError::CredentialsUnavailable => AppsErrorCode::AppCredentialsUnavailable,
+        AppsError::ConversationsUnavailable => AppsErrorCode::AppConversationsUnavailable,
     }
 }

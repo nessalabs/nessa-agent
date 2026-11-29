@@ -58,6 +58,23 @@ pub(super) struct AppIssueCommit<'a> {
 }
 
 impl LocalCredentialStore {
+    /// The principal `app` has under this registry's owner, in
+    /// `organization` at `audience`: the one its credentials sign in as, and
+    /// the owner of every conversation it starts. The same whether or not
+    /// it holds a credential now, so the owner can still find and stop what
+    /// it started after a revoke.
+    pub fn app_principal_for(
+        &self,
+        organization: &OrganizationId,
+        audience: &AudienceId,
+        app: &ExtensionAppId,
+    ) -> Result<PrincipalId, LocalStoreError> {
+        let owner = self
+            .with_published_registry(owner_principal)
+            .map_err(|_| LocalStoreError::Corrupt)?;
+        app_principal(&owner, organization, audience, app).map_err(|_| LocalStoreError::Corrupt)
+    }
+
     /// Commit the app and exact operations selected by an authenticated owner.
     /// This is a local auth operation, not a Product method. The approved
     /// credential is not accepted by the ordinary Product verifier.
@@ -464,8 +481,8 @@ mod tests {
     use crate::application::{
         ports::{PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential},
         session::{
-            AdmitAppCall, AppCallAsk, AuthenticateAppSession, AuthenticateSession,
-            ReadCurrentAppSession, ResumeSession,
+            AdmitAppCall, AppCallAsk, AppCallVerdict, AppUsage, AuthenticateAppSession,
+            AuthenticateSession, ReadCurrentAppSession, ResumeSession,
         },
     };
     use crate::{
@@ -792,7 +809,10 @@ mod tests {
         )
         .unwrap();
         let mut approval = request("app-call", "notes", AppCapability::List);
-        approval.capabilities = AppCapabilities::new(AppCapability::List, &[AppCapability::Send]);
+        approval.capabilities = AppCapabilities::new(
+            AppCapability::List,
+            &[AppCapability::Send, AppCapability::Create],
+        );
         let IssueCredentialOutcome::Issued { evidence, .. } =
             ready(store.issue_app(&owner, approval, &clock, &policy)).unwrap()
         else {
@@ -814,16 +834,19 @@ mod tests {
         };
         for method in [
             "conversation.list",
+            "conversation.create",
             "conversation.send",
             "conversation.steer",
         ] {
             assert!(
-                ready(admit.execute(&session, method, &[])).is_ok(),
+                matches!(
+                    ready(admit.execute(&session, method, &[], None)),
+                    Ok(AppCallVerdict::Admitted(_))
+                ),
                 "{method}"
             );
         }
         for method in [
-            "conversation.create",
             "conversation.read",
             "conversation.stop",
             "conversation.delete",
@@ -832,8 +855,8 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    ready(admit.execute(&session, method, &[])),
-                    Err(AccessError::Denied)
+                    ready(admit.execute(&session, method, &[], None)),
+                    Ok(AppCallVerdict::Refused)
                 ),
                 "{method}"
             );
@@ -849,12 +872,67 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    ready(admit.execute(&session, method, &[ask])),
-                    Err(AccessError::Denied)
+                    ready(admit.execute(&session, method, &[ask], None)),
+                    Ok(AppCallVerdict::Refused)
                 ),
                 "{method} {ask:?}"
             );
         }
+        // How much it already uses is policy's too: a fifth run waits for
+        // one of four to end, and a call that starts none is not held back.
+        let usage = |running, starts_run| {
+            Some(AppUsage {
+                conversations: 10,
+                running,
+                starts_run,
+            })
+        };
+        for (running, starts_run, admitted) in [
+            (3, true, true),
+            (4, true, false),
+            (9, true, false),
+            (4, false, true),
+        ] {
+            let verdict = ready(admit.execute(
+                &session,
+                "conversation.send",
+                &[],
+                usage(running, starts_run),
+            ))
+            .unwrap();
+            assert_eq!(
+                matches!(verdict, AppCallVerdict::Admitted(_)),
+                admitted,
+                "{running} running, starts a run: {starts_run}"
+            );
+            if !admitted {
+                assert_eq!(verdict, AppCallVerdict::OverLimit);
+            }
+        }
+        // It keeps at most 200 conversations: the 201st is refused.
+        for (conversations, admitted) in [(199, true), (200, false)] {
+            let verdict = ready(admit.execute(
+                &session,
+                "conversation.create",
+                &[],
+                Some(AppUsage {
+                    conversations,
+                    running: 0,
+                    starts_run: false,
+                }),
+            ))
+            .unwrap();
+            assert_eq!(
+                matches!(verdict, AppCallVerdict::Admitted(_)),
+                admitted,
+                "{conversations} kept"
+            );
+        }
+        // A call it may not make is refused as that, whatever it uses.
+        assert_eq!(
+            ready(admit.execute(&session, "conversation.read", &[], usage(0, false))).unwrap(),
+            AppCallVerdict::Refused
+        );
         store
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-app-call".into(),
@@ -864,7 +942,7 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            ready(admit.execute(&session, "conversation.list", &[])),
+            ready(admit.execute(&session, "conversation.list", &[], None)),
             Err(AccessError::CredentialRevoked)
         ));
     }

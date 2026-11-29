@@ -8,7 +8,7 @@ use crate::{
         origin::CredentialOrigin,
         ports::{AccessError, Clock, CredentialEvidence, Decision, PolicyEvaluator},
     },
-    domain::{Action, AppCall, AudienceId, AuthContext, Resource, ResourceId},
+    domain::{Action, AppCall, AppCallUsage, AudienceId, AuthContext, Resource, ResourceId},
 };
 
 /// Authenticated app identity. This is not an ordinary session and grants
@@ -155,10 +155,32 @@ impl AppCallAsk {
     }
 }
 
+/// What an app already uses when it asks for a call that could add to it:
+/// its own conversations, how many of them are running, and whether this
+/// call would start a run in one that is not.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AppUsage {
+    pub conversations: u64,
+    pub running: u64,
+    pub starts_run: bool,
+}
+
+/// Policy's answer to one app call.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AppCallVerdict {
+    /// Admitted, under the binding as it stands now.
+    Admitted(AppCredentialBinding),
+    /// Not a call this app may make (`appCredential.call`).
+    Refused,
+    /// A call it may make, but not while it uses this much
+    /// (`appCredential.use`).
+    OverLimit,
+}
+
 /// Whether an app session may call `method` now: its credential is still
-/// current, and policy admits the method, with what the request `asks`, for
-/// the operations its owner approved. `Denied` is a refusal of this one
-/// call; any other error ends the session.
+/// current, policy admits the method, with what the request `asks`, for
+/// the operations its owner approved, and, given the app's `usage`, within
+/// its limits. Any error ends the session.
 pub struct AdmitAppCall<'a> {
     pub credentials: &'a dyn AppCredentials,
     pub clock: &'a dyn Clock,
@@ -171,7 +193,8 @@ impl AdmitAppCall<'_> {
         session: &ScopedAppSession,
         method: &str,
         asks: &[AppCallAsk],
-    ) -> Result<AppCredentialBinding, AccessError> {
+        usage: Option<AppUsage>,
+    ) -> Result<AppCallVerdict, AccessError> {
         let AppCredentialSnapshot { access, binding } = self
             .credentials
             .read_app(session.context().credential_id())
@@ -180,13 +203,7 @@ impl AdmitAppCall<'_> {
         if access.origin != session.origin || binding != session.binding {
             return Err(AccessError::IdentityMismatch);
         }
-        let action = Action::new("appCredential.call").map_err(|_| AccessError::Unavailable)?;
-        let call = Resource::new(
-            session.context().organization_id().clone(),
-            ResourceId::new(session.context().audience_id().as_str())
-                .map_err(|_| AccessError::Unavailable)?,
-        )
-        .with_app_call(AppCall {
+        let mut call = AppCall {
             method: method.to_owned(),
             capabilities: binding
                 .capabilities()
@@ -194,13 +211,43 @@ impl AdmitAppCall<'_> {
                 .map(|capability| capability.as_str().to_owned())
                 .collect(),
             asks: asks.iter().map(|ask| ask.as_str().to_owned()).collect(),
+            usage: None,
+        };
+        let resource = |call: AppCall| -> Result<Resource, AccessError> {
+            Ok(Resource::new(
+                session.context().organization_id().clone(),
+                ResourceId::new(session.context().audience_id().as_str())
+                    .map_err(|_| AccessError::Unavailable)?,
+            )
+            .with_app_call(call))
+        };
+        let action = Action::new("appCredential.call").map_err(|_| AccessError::Unavailable)?;
+        match self.policy.evaluate(
+            session.context(),
+            &action,
+            &resource(call.clone())?,
+            &access,
+        ) {
+            Ok(Decision::Allow) => {}
+            Ok(_) | Err(AccessError::Denied) => return Ok(AppCallVerdict::Refused),
+            Err(error) => return Err(error),
+        }
+        let Some(usage) = usage else {
+            return Ok(AppCallVerdict::Admitted(binding));
+        };
+        call.usage = Some(AppCallUsage {
+            conversations: usage.conversations,
+            running: usage.running,
+            starts_run: usage.starts_run,
         });
+        let action = Action::new("appCredential.use").map_err(|_| AccessError::Unavailable)?;
         match self
             .policy
-            .evaluate(session.context(), &action, &call, &access)?
+            .evaluate(session.context(), &action, &resource(call)?, &access)
         {
-            Decision::Allow => Ok(binding),
-            _ => Err(AccessError::Denied),
+            Ok(Decision::Allow) => Ok(AppCallVerdict::Admitted(binding)),
+            Ok(_) | Err(AccessError::Denied) => Ok(AppCallVerdict::OverLimit),
+            Err(error) => Err(error),
         }
     }
 }

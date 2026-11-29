@@ -166,3 +166,39 @@ it("asks for a dynamic starter and reads the server its review names", async () 
   for (let index = 0; index < 4; index += 1)
     await expect(apps.review(pkg)).rejects.toThrow()
 })
+
+it("reads each app's activity whole or not at all, and stops an app's chats", async () => {
+  const { asked, session } = requester([
+    {
+      apps: [
+        { appId: "notes", packageVersion: "1.0.0", conversations: 3, running: 1 },
+        { appId: "maps", packageVersion: "2.0.0" },
+      ],
+    },
+    { requestId: "s1", appId: "notes", stopped: 1 },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.installed()).resolves.toEqual([
+    { appId: "notes", packageVersion: "1.0.0", conversations: 3, running: 1 },
+    { appId: "maps", packageVersion: "2.0.0" },
+  ])
+  await expect(apps.stop("notes", "s1")).resolves.toBe(1)
+  expect(asked).toEqual([
+    ["apps.installed", {}],
+    ["apps.stop", { requestId: "s1", appId: "notes" }],
+  ])
+})
+
+it("refuses activity and stop answers that are not the documented shape", async () => {
+  const { session } = requester([
+    { apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: 3 }] },
+    { apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: -1, running: 0 }] },
+    { requestId: "s1", appId: "notes", stopped: 1.5 },
+    { requestId: "s1", appId: "other", stopped: 1 },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.installed()).rejects.toThrow()
+  await expect(apps.installed()).rejects.toThrow()
+  await expect(apps.stop("notes", "s1")).rejects.toThrow()
+  await expect(apps.stop("notes", "s1")).rejects.toThrow()
+})

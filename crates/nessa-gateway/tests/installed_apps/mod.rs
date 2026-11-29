@@ -8,9 +8,17 @@ use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 
 use super::application::{
-    AppsAudit, AppsCaller, AppsError, AppsEvent, AppsRecord, AuditUnavailable, InstalledApps,
+    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppsAudit, AppsCaller,
+    AppsError, AppsEvent, AppsRecord, AuditUnavailable, ConversationsUnavailable,
+    CredentialRefusal, InstalledApps, IssuedAppCredential,
 };
 use super::infrastructure::SqliteAppStore;
+use nessa_auth::application::app_credential::{
+    AppCapabilities, AppCredentialSnapshot, AppCredentials,
+};
+use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{AudienceId, CredentialId};
 
 #[derive(Default)]
 struct Kept {
@@ -40,6 +48,7 @@ fn owner() -> AppsCaller {
         organization_id: "org".into(),
         principal_id: "owner".into(),
         credential_id: "desktop".into(),
+        audience_id: "gateway".into(),
     }
 }
 
@@ -230,7 +239,8 @@ async fn uninstall_removes_one_app_and_leaves_the_other() {
     }
     let notes = apps.read(id("notes")).await.unwrap();
     assert_eq!(
-        apps.uninstall(owner(), "u1".into(), id("calendar")).await,
+        apps.uninstall(owner(), None, "u1".into(), id("calendar"))
+            .await,
         Ok("calendar".into())
     );
     let listed = apps.installed().await.unwrap();
@@ -251,7 +261,8 @@ async fn uninstall_removes_one_app_and_leaves_the_other() {
         ]
     );
     assert_eq!(
-        apps.uninstall(owner(), "u2".into(), id("calendar")).await,
+        apps.uninstall(owner(), None, "u2".into(), id("calendar"))
+            .await,
         Err(AppsError::NotInstalled)
     );
     assert_eq!(events(&audit).len(), 6);
@@ -328,12 +339,17 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     // An uninstall, and an uninstall then reinstall of version 2, at once.
     let first = {
         let apps = apps.clone();
-        tokio::spawn(async move { apps.uninstall(owner(), "u1".into(), id("notes")).await })
+        tokio::spawn(async move {
+            apps.uninstall(owner(), None, "u1".into(), id("notes"))
+                .await
+        })
     };
     let second = {
         let apps = apps.clone();
         tokio::spawn(async move {
-            let _ = apps.uninstall(owner(), "u2".into(), id("notes")).await;
+            let _ = apps
+                .uninstall(owner(), None, "u2".into(), id("notes"))
+                .await;
             apps.install(owner(), "r2".into(), &two.package, &two.review.digest)
                 .await
         })
@@ -419,4 +435,300 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         .install(owner(), "r0".into(), &first.package, &first.review.digest)
         .await
         .is_ok());
+}
+
+/// A credential store that issues nothing and names each app's principal
+/// from its identity alone.
+struct Principals;
+
+impl AppCredentials for Principals {
+    fn verify_app<'a>(
+        &'a self,
+        _: &'a CredentialEvidence,
+        _: &'a AudienceId,
+    ) -> PortFuture<'a, AppCredentialSnapshot> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+    fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+}
+
+impl AppCredentialAuthority for Principals {
+    fn issue<'a>(
+        &'a self,
+        _: &'a AuthenticatedSession,
+        _: String,
+        _: ExtensionAppId,
+        _: AppCapabilities,
+    ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
+        Box::pin(async { Err(CredentialRefusal::Unavailable) })
+    }
+    fn revoke_all<'a>(
+        &'a self,
+        _: String,
+        _: String,
+        _: String,
+        _: ExtensionAppId,
+    ) -> PortFuture<'a, usize, CredentialRefusal> {
+        Box::pin(async { Ok(1) })
+    }
+    fn sessions(&self) -> &dyn AppCredentials {
+        self
+    }
+    fn principal(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<String, CredentialRefusal> {
+        Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
+    }
+}
+
+/// Conversations kept per principal, each running or not; what was asked.
+#[derive(Default)]
+struct Chats {
+    /// (principal, conversation, running)
+    held: Mutex<Vec<(String, String, bool)>>,
+    asked: Mutex<Vec<(AppActor, String)>>,
+    fails: Mutex<bool>,
+}
+
+impl Chats {
+    fn hold(&self, principal: &str, conversation: &str, running: bool) {
+        self.held
+            .lock()
+            .unwrap()
+            .push((principal.into(), conversation.into(), running));
+    }
+    fn of(&self, principal: &str) -> Vec<(String, bool)> {
+        self.held
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(owner, _, _)| owner == principal)
+            .map(|(_, conversation, running)| (conversation.clone(), *running))
+            .collect()
+    }
+}
+
+impl AppConversations for Chats {
+    fn activity<'a>(
+        &'a self,
+        app: &'a AppActor,
+    ) -> PortFuture<'a, AppActivity, ConversationsUnavailable> {
+        let held = self.of(&app.principal_id);
+        let fails = *self.fails.lock().unwrap();
+        Box::pin(async move {
+            if fails {
+                return Err(ConversationsUnavailable);
+            }
+            Ok(AppActivity {
+                conversations: held.len() as u64,
+                running: held.iter().filter(|(_, running)| *running).count() as u64,
+            })
+        })
+    }
+    fn stop_all<'a>(
+        &'a self,
+        app: &'a AppActor,
+        request_id: &'a str,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((app.clone(), format!("stop {request_id}")));
+        let mut stopped = 0;
+        if !*self.fails.lock().unwrap() {
+            for (owner, _, running) in self.held.lock().unwrap().iter_mut() {
+                if *owner == app.principal_id && *running {
+                    *running = false;
+                    stopped += 1;
+                }
+            }
+        }
+        let fails = *self.fails.lock().unwrap();
+        Box::pin(async move {
+            if fails {
+                Err(ConversationsUnavailable)
+            } else {
+                Ok(stopped)
+            }
+        })
+    }
+    fn erase_all<'a>(
+        &'a self,
+        app: &'a AppActor,
+        request_id: &'a str,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((app.clone(), format!("erase {request_id}")));
+        let fails = *self.fails.lock().unwrap();
+        let mut erased = 0;
+        if !fails {
+            let mut held = self.held.lock().unwrap();
+            let before = held.len();
+            held.retain(|(owner, _, _)| *owner != app.principal_id);
+            erased = (before - held.len()) as u64;
+        }
+        Box::pin(async move {
+            if fails {
+                Err(ConversationsUnavailable)
+            } else {
+                Ok(erased)
+            }
+        })
+    }
+}
+
+fn apps_with_credentials() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
+    let (folder, apps, audit) = apps();
+    (folder, apps.with_credentials(Arc::new(Principals)), audit)
+}
+
+async fn install(apps: &InstalledApps, name: &str) {
+    let starter = apps.starter(name.into(), "1.0.0".into(), None).unwrap();
+    apps.install(
+        owner(),
+        format!("install-{name}"),
+        &starter.package,
+        &starter.review.digest,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "calendar").await;
+    install(&apps, "notes").await;
+    let chats = Chats::default();
+    chats.hold("app:owner:calendar", "c1", true);
+    chats.hold("app:owner:calendar", "c2", false);
+    chats.hold("app:owner:notes", "n1", true);
+    chats.hold("owner", "mine", true);
+    let listed = apps.installed().await.unwrap();
+    assert_eq!(
+        apps.activity(&owner(), Some(&chats), &listed).await,
+        [
+            Some(AppActivity {
+                conversations: 2,
+                running: 1
+            }),
+            Some(AppActivity {
+                conversations: 1,
+                running: 1
+            }),
+        ]
+    );
+    // Stop ends calendar's running one, and nothing of notes' or the owner's.
+    assert_eq!(
+        apps.stop(owner(), Some(&chats), "s1".into(), id("calendar"))
+            .await,
+        Ok(1)
+    );
+    assert_eq!(
+        chats.of("app:owner:calendar"),
+        [("c1".into(), false), ("c2".into(), false)]
+    );
+    assert_eq!(chats.of("app:owner:notes"), [("n1".into(), true)]);
+    assert_eq!(chats.of("owner"), [("mine".into(), true)]);
+    // Each was asked as the app, for the owner's credential.
+    let (actor, _) = chats.asked.lock().unwrap()[0].clone();
+    assert_eq!(
+        actor,
+        AppActor {
+            organization_id: "org".into(),
+            principal_id: "app:owner:calendar".into(),
+            surface_id: "desktop".into(),
+        }
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::ConversationsStopped { stopped: 1 })
+    );
+    // Nothing running: stopped none, and nothing more is recorded.
+    let recorded = events(&audit).len();
+    assert_eq!(
+        apps.stop(owner(), Some(&chats), "s2".into(), id("calendar"))
+            .await,
+        Ok(0)
+    );
+    assert_eq!(events(&audit).len(), recorded);
+    // An app that is not installed has nothing to stop.
+    assert_eq!(
+        apps.stop(owner(), Some(&chats), "s3".into(), id("maps"))
+            .await,
+        Err(AppsError::NotInstalled)
+    );
+    // Uncounted is told apart from none.
+    *chats.fails.lock().unwrap() = true;
+    assert_eq!(
+        apps.activity(&owner(), Some(&chats), &listed).await,
+        [None, None]
+    );
+}
+
+#[tokio::test]
+async fn revoking_an_app_stops_what_it_left_running() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    assert_eq!(
+        apps.revoke_credentials(owner(), Some(&chats), "r1".into(), id("notes"))
+            .await,
+        Ok(1)
+    );
+    assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
+    assert_eq!(
+        events(&audit)[events(&audit).len() - 2..],
+        [
+            AppsEvent::CredentialsRevoked { revoked: 1 },
+            AppsEvent::ConversationsStopped { stopped: 1 },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    install(&apps, "calendar").await;
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    chats.hold("app:owner:notes", "n2", false);
+    chats.hold("app:owner:calendar", "c1", false);
+    // Its conversations could not be deleted: it stays installed, and a
+    // retry finishes the job.
+    *chats.fails.lock().unwrap() = true;
+    assert_eq!(
+        apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+            .await,
+        Err(AppsError::ConversationsUnavailable)
+    );
+    assert_eq!(apps.installed().await.unwrap().len(), 2);
+    *chats.fails.lock().unwrap() = false;
+    assert_eq!(
+        apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+            .await,
+        Ok("notes".into())
+    );
+    assert!(chats.of("app:owner:notes").is_empty());
+    assert_eq!(chats.of("app:owner:calendar"), [("c1".into(), false)]);
+    let recorded = events(&audit);
+    assert_eq!(
+        recorded[recorded.len() - 4..],
+        [
+            AppsEvent::CredentialsRevoked { revoked: 1 },
+            AppsEvent::ConversationsErased { erased: 2 },
+            AppsEvent::UninstallRequested {
+                package_version: "1.0.0".into()
+            },
+            AppsEvent::Uninstalled,
+        ]
+    );
 }

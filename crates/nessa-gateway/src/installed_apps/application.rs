@@ -18,6 +18,19 @@ pub struct AppsCaller {
     pub organization_id: String,
     pub principal_id: String,
     pub credential_id: String,
+    /// The gateway audience the owner signed in at.
+    pub audience_id: String,
+}
+
+/// The owner's session as the audit names it.
+pub fn caller_of(session: &AuthenticatedSession) -> AppsCaller {
+    let context = session.context();
+    AppsCaller {
+        organization_id: context.organization_id().as_str().to_owned(),
+        principal_id: context.principal_id().as_str().to_owned(),
+        credential_id: context.credential_id().as_str().to_owned(),
+        audience_id: context.audience_id().as_str().to_owned(),
+    }
 }
 
 /// Why an apps method was refused.
@@ -40,6 +53,8 @@ pub enum AppsError {
     CredentialConflict,
     /// The credential store could not issue or revoke.
     CredentialsUnavailable,
+    /// The app's conversations could not be counted, stopped or erased.
+    ConversationsUnavailable,
 }
 
 /// The most apps one gateway keeps: as many as `apps.installed` answers
@@ -155,6 +170,65 @@ pub trait AppCredentialAuthority: Send + Sync {
 
     /// App proof and revalidation, for an app's own session.
     fn sessions(&self) -> &dyn AppCredentials;
+
+    /// The principal `app` signs in as under the owner, in the owner's
+    /// organization at the audience `owner` signed in at: the owner of
+    /// every conversation it starts, whether or not it holds a credential
+    /// now.
+    fn principal(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<String, CredentialRefusal>;
+}
+
+/// An app as its own conversations know it: its principal, in the owner's
+/// organization, acted for by the owner's credential (`surface_id`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppActor {
+    pub organization_id: String,
+    pub principal_id: String,
+    pub surface_id: String,
+}
+
+/// What one app's conversations are doing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AppActivity {
+    /// Every conversation it keeps, archived ones included.
+    pub conversations: u64,
+    /// How many of them are running a turn now.
+    pub running: u64,
+}
+
+/// The conversation service could not answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConversationsUnavailable;
+
+/// An app's own conversations, as the owner sees and ends them. Only ever
+/// the conversations `app`'s principal owns: never the owner's, never
+/// another app's.
+pub trait AppConversations: Send + Sync {
+    /// How many it keeps and how many are running.
+    fn activity<'a>(
+        &'a self,
+        app: &'a AppActor,
+    ) -> PortFuture<'a, AppActivity, ConversationsUnavailable>;
+
+    /// Stop the turn each running one is in, under the command
+    /// `request_id`; how many it stopped. Each ends stopped, as when the
+    /// app or the owner presses Stop in it.
+    fn stop_all<'a>(
+        &'a self,
+        app: &'a AppActor,
+        request_id: &'a str,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable>;
+
+    /// Delete every one, running ones stopped first; how many.
+    fn erase_all<'a>(
+        &'a self,
+        app: &'a AppActor,
+        request_id: &'a str,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
 /// One installed app, as listed.
@@ -208,6 +282,15 @@ pub enum AppsEvent {
     /// The app's live credentials were revoked.
     CredentialsRevoked {
         revoked: usize,
+    },
+    /// The owner stopped the app's running conversations, or revoking or
+    /// uninstalling it did.
+    ConversationsStopped {
+        stopped: u64,
+    },
+    /// Uninstalling deleted the app's conversations.
+    ConversationsErased {
+        erased: u64,
     },
 }
 
@@ -338,15 +421,118 @@ impl InstalledApps {
         Ok(issued)
     }
 
-    /// Revoke every credential `app` holds; how many were live.
+    /// Revoke every credential `app` holds, then stop what it left
+    /// running: nothing it started goes on once it cannot sign in. How many
+    /// credentials were live.
     pub async fn revoke_credentials(
         &self,
         caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<usize, AppsError> {
         let _change = self.changes.lock().await;
-        self.revoke_held(&caller, request_id, app).await
+        let revoked = self
+            .revoke_held(&caller, request_id.clone(), app.clone())
+            .await?;
+        self.stop_held(conversations, &caller, &request_id, &app)
+            .await?;
+        Ok(revoked)
+    }
+
+    /// The app as its own conversations know it, acted for by `owner`;
+    /// `None` when this gateway issues no app credentials, so no app could
+    /// have started any.
+    fn actor(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<Option<AppActor>, AppsError> {
+        let Some(credentials) = self.credentials.as_ref() else {
+            return Ok(None);
+        };
+        let principal_id = credentials
+            .principal(owner, app)
+            .map_err(credential_error)?;
+        Ok(Some(AppActor {
+            organization_id: owner.organization_id.clone(),
+            principal_id,
+            surface_id: owner.credential_id.clone(),
+        }))
+    }
+
+    /// What each installed app's conversations are doing, in the order of
+    /// `apps`; `None` for one whose conversations could not be counted.
+    pub async fn activity(
+        &self,
+        owner: &AppsCaller,
+        conversations: Option<&dyn AppConversations>,
+        apps: &[Installed],
+    ) -> Vec<Option<AppActivity>> {
+        let mut found = Vec::with_capacity(apps.len());
+        for installed in apps {
+            let counted = async {
+                let app = ExtensionAppId::new(installed.app_id.clone()).ok()?;
+                let Some(actor) = self.actor(owner, &app).ok()? else {
+                    return Some(AppActivity::default());
+                };
+                match conversations {
+                    Some(conversations) => conversations.activity(&actor).await.ok(),
+                    None => Some(AppActivity::default()),
+                }
+            };
+            found.push(counted.await);
+        }
+        found
+    }
+
+    /// Stop every running conversation `app` started; how many. The app
+    /// keeps its credential and may start more.
+    pub async fn stop(
+        &self,
+        caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
+        request_id: String,
+        app: ExtensionAppId,
+    ) -> Result<u64, AppsError> {
+        let _change = self.changes.lock().await;
+        let installed = {
+            let app = app.clone();
+            self.with_store(move |store| store.load(&app)).await?
+        };
+        match installed {
+            Ok(Some(_)) => {}
+            Ok(None) => return Err(AppsError::NotInstalled),
+            Err(_) => return Err(AppsError::StorageUnavailable),
+        }
+        self.stop_held(conversations, &caller, &request_id, &app)
+            .await
+    }
+
+    async fn stop_held(
+        &self,
+        conversations: Option<&dyn AppConversations>,
+        caller: &AppsCaller,
+        request_id: &str,
+        app: &ExtensionAppId,
+    ) -> Result<u64, AppsError> {
+        let (Some(conversations), Some(actor)) = (conversations, self.actor(caller, app)?) else {
+            return Ok(0);
+        };
+        let stopped = conversations
+            .stop_all(&actor, request_id)
+            .await
+            .map_err(|_| AppsError::ConversationsUnavailable)?;
+        if stopped > 0 {
+            self.record(
+                &Uuid::new_v4().to_string(),
+                request_id,
+                app.as_str(),
+                caller,
+                AppsEvent::ConversationsStopped { stopped },
+            )?;
+        }
+        Ok(stopped)
     }
 
     async fn revoke_held(
@@ -578,6 +764,7 @@ impl InstalledApps {
     pub async fn uninstall(
         &self,
         caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<String, AppsError> {
@@ -594,6 +781,23 @@ impl InstalledApps {
         };
         self.revoke_held(&caller, request_id.clone(), app.clone())
             .await?;
+        // What it started goes with it: an app installed again under the
+        // same name starts with nothing, and nothing of it runs on.
+        if let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) {
+            let erased = conversations
+                .erase_all(&actor, &request_id)
+                .await
+                .map_err(|_| AppsError::ConversationsUnavailable)?;
+            if erased > 0 {
+                self.record(
+                    &Uuid::new_v4().to_string(),
+                    &request_id,
+                    &app_id,
+                    &caller,
+                    AppsEvent::ConversationsErased { erased },
+                )?;
+            }
+        }
         let operation_id = Uuid::new_v4().to_string();
         self.record(
             &operation_id,
@@ -649,6 +853,7 @@ fn reason(error: AppsError) -> &'static str {
         AppsError::RequestsNothing => "requests_nothing",
         AppsError::CredentialConflict => "credential_conflict",
         AppsError::CredentialsUnavailable => "credentials_unavailable",
+        AppsError::ConversationsUnavailable => "conversations_unavailable",
     }
 }
 

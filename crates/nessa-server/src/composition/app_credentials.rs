@@ -16,13 +16,13 @@ use nessa_auth::application::credential_admin::{
 };
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
 use nessa_types::app_identity::ExtensionAppId;
 use uuid::Uuid;
 
 use super::local_auth::SystemClock;
 use crate::installed_apps::application::{
-    AppCredentialAuthority, CredentialRefusal, IssuedAppCredential,
+    AppCredentialAuthority, AppsCaller, CredentialRefusal, IssuedAppCredential,
 };
 
 /// How long an app's credential lasts. The owner issues a new one by
@@ -183,6 +183,21 @@ impl AppCredentialAuthority for LocalAppCredentials {
 
     fn sessions(&self) -> &dyn AppCredentials {
         self.store.as_ref()
+    }
+
+    fn principal(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<String, CredentialRefusal> {
+        let organization = OrganizationId::new(&owner.organization_id)
+            .map_err(|_| CredentialRefusal::Unavailable)?;
+        let audience =
+            AudienceId::new(&owner.audience_id).map_err(|_| CredentialRefusal::Unavailable)?;
+        self.store
+            .app_principal_for(&organization, &audience, app)
+            .map(|principal| principal.as_str().to_owned())
+            .map_err(|_| CredentialRefusal::Unavailable)
     }
 }
 

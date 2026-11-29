@@ -66,6 +66,14 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
         AppsEvent::CredentialsRevoked { revoked } => {
             ("revoked", "app_credential", json!({ "revoked": revoked }))
         }
+        AppsEvent::ConversationsStopped { stopped } => (
+            "stopped",
+            "app_conversations",
+            json!({ "stopped": stopped }),
+        ),
+        AppsEvent::ConversationsErased { erased } => {
+            ("erased", "app_conversations", json!({ "erased": erased }))
+        }
     };
     (
         phase,

@@ -11767,6 +11767,80 @@ const steps = {
         await run.client.apps.uninstall(listOnly, randomUUID())
       }
 
+      // The owner sees what it is doing, as its own: one chat, then that
+      // chat running. Stop ends the run, and leaves the chat.
+      const activity = async () =>
+        (await run.client.apps.installed()).find((each) => each.appId === appId)
+      const runningNow = (count) =>
+        waitFor(async () => ((await activity())?.running === count ? true : null), 20_000)
+      const waiting = prompt(run, STRESS.wait, step, " from an app")
+      await app.conversation.submit(app.conversation.prepare(own, waiting))
+      if (!(await runningNow(1)))
+        failures.push(
+          `the owner sees the app ${JSON.stringify(await activity())}, not 1 running`,
+        )
+      if ((await activity())?.conversations !== 1)
+        failures.push(
+          `the owner counts ${JSON.stringify(await activity())}, not the app's 1 chat`,
+        )
+      const stopped = await run.client.apps.stop(appId, randomUUID())
+      if (stopped !== 1)
+        failures.push(`apps.stop stopped ${stopped}, not the app's 1 run`)
+      await settled(
+        { ...run, client: app },
+        own,
+        new Set(),
+        waiting,
+        "cancelled",
+        failures,
+      )
+      if (!(await runningNow(0)))
+        failures.push(`after Stop the app still runs ${JSON.stringify(await activity())}`)
+
+      // At most 4 of its chats run at once: a fifth run is refused until
+      // one ends, and a call that starts none is not held back.
+      for (let index = 0; index < 4; index += 1) {
+        const id = randomUUID()
+        await app.conversation.create({ conversationId: id, agent: run.stack.agent })
+        await app.conversation.submit(
+          app.conversation.prepare(
+            id,
+            prompt(run, STRESS.wait, step, ` from an app, ${index}`),
+          ),
+        )
+      }
+      if (!(await runningNow(4)))
+        failures.push(`the app's 4 runs show as ${JSON.stringify(await activity())}`)
+      const fifth = await refusal(
+        app.conversation.submit(
+          app.conversation.prepare(
+            own,
+            prompt(run, STRESS.reply, step, " past the limit"),
+          ),
+        ),
+      )
+      if (!/app_limit_reached/.test(fifth))
+        failures.push(`a fifth run by the app was ${fifth}, not app_limit_reached`)
+      if ((await refusal(app.conversation.list({}))) !== "allowed")
+        failures.push("an app at its limit could not list its chats")
+
+      // Revoking it stops everything it left running, not only its session.
+      await run.client.apps.revokeCredentials(appId, randomUUID())
+      if (!(await runningNow(0)))
+        failures.push(
+          `after a revoke the app still runs ${JSON.stringify(await activity())}`,
+        )
+      if (
+        !audit().some(
+          (record) =>
+            record.kind === "app_conversations" &&
+            record.appId === appId &&
+            record.phase === "stopped" &&
+            record.details?.stopped === 4,
+        )
+      )
+        failures.push("the apps audit has no record of the revoke stopping 4 runs")
+
       // Uninstalling revokes: the open session ends, and the credential
       // signs in no more.
       await run.client.apps.uninstall(appId, randomUUID())
@@ -11789,6 +11863,24 @@ const steps = {
         )
       )
         failures.push("the apps audit has no revoked credential record")
+      // Its chats went with it: the same app installed again starts with
+      // none.
+      if (
+        !audit().some(
+          (record) =>
+            record.kind === "app_conversations" &&
+            record.appId === appId &&
+            record.phase === "erased" &&
+            record.details?.erased === 5,
+        )
+      )
+        failures.push(
+          "the apps audit has no record of uninstall deleting the app's 5 chats",
+        )
+      await install(appId, ["list"])
+      if ((await activity())?.conversations !== 0)
+        failures.push(`the app installed again keeps ${JSON.stringify(await activity())}`)
+      await run.client.apps.uninstall(appId, randomUUID())
     } finally {
       app.close()
     }

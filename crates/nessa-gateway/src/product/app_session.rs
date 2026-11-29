@@ -13,6 +13,8 @@
 //!             what the request asks for (`full`, a channel, an
 //!             environment, linked files), for the operations
 //!             the owner approved? ─────────────────────────────── no ──▶ forbidden
+//!         ──▶ create, send or steer: Cedar `appCredential.use` admits it
+//!             with what the app already keeps and runs? ────────── no ──▶ app_limit_reached
 //!         ──▶ conversation handler, as the app's own principal
 //! ```
 //!
@@ -29,7 +31,8 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallVerdict, AppUsage, AuthenticateAppSession,
+    ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{ApprovalMode, ConversationCreateParams};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
@@ -102,14 +105,16 @@ async fn current(
     .map_err(|_| AccessError::Unavailable)?
 }
 
-/// Whether the app may call `method`, asking for `asks`, now: `Ok(true)`
-/// admitted, `Ok(false)` refused by policy, `Err` when the session must end.
+/// Policy's answer to the app calling `method`, asking for `asks`, with
+/// what it already uses (`usage`, for a call that could add to it), now.
+/// `Err` when the session must end.
 async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
     asks: &[AppCallAsk],
-) -> Result<bool, AccessError> {
+    usage: Option<AppUsage>,
+) -> Result<AppCallVerdict, AccessError> {
     let Some(credentials) = state
         .accounts
         .apps
@@ -119,22 +124,62 @@ async fn admit(
     else {
         return Err(AccessError::CredentialRevoked);
     };
-    let decided = timeout(
+    timeout(
         state.settings.handshake_timeout(),
         AdmitAppCall {
             credentials: credentials.sessions(),
             clock: state.clock.as_ref(),
             policy: state.policy.as_ref(),
         }
-        .execute(session, method, asks),
+        .execute(session, method, asks, usage),
     )
     .await
-    .map_err(|_| AccessError::Unavailable)?;
-    match decided {
-        Ok(_) => Ok(true),
-        Err(AccessError::Denied) => Ok(false),
-        Err(error) => Err(error),
+    .map_err(|_| AccessError::Unavailable)?
+}
+
+/// What the app already keeps and runs, for a call that could add to it
+/// (`app_use.limits`): `Ok(None)` for any other call, `Err` when its
+/// conversations could not be counted.
+async fn usage(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    frame: &RequestFrame,
+) -> Result<Option<AppUsage>, ()> {
+    let target = match frame.method.as_str() {
+        "conversation.create" => None,
+        "conversation.send" | "conversation.steer" => Some(
+            frame
+                .params
+                .get("conversationId")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+        _ => return Ok(None),
+    };
+    let Some(service) = state.conversation.service.as_ref() else {
+        // Nothing runs here, and the call is answered that.
+        return Ok(None);
+    };
+    let mut conversations = 0;
+    let mut running = 0;
+    let mut target_running = false;
+    for archived in [false, true] {
+        let caller = super::conversation::caller(session.app_identity(), frame.id.clone());
+        let listed = service.list(caller, archived).await.map_err(|_| ())?;
+        for entry in listed.conversations {
+            conversations += 1;
+            if entry.running {
+                running += 1;
+                target_running |= target.as_deref() == Some(entry.conversation_id.as_str());
+            }
+        }
     }
+    Ok(Some(AppUsage {
+        conversations,
+        running,
+        starts_run: target.is_some() && !target_running,
+    }))
 }
 
 /// Serve one app session, one request at a time, until the app goes, its
@@ -152,9 +197,9 @@ pub(super) async fn serve<S>(
     // The methods it is offered are the ones policy admits now.
     let mut methods = Vec::new();
     for method in APP_METHODS {
-        match admit(&state, &session, method, &[]).await {
-            Ok(true) => methods.push(method.to_owned()),
-            Ok(false) => {}
+        match admit(&state, &session, method, &[], None).await {
+            Ok(AppCallVerdict::Admitted(_)) => methods.push(method.to_owned()),
+            Ok(AppCallVerdict::Refused | AppCallVerdict::OverLimit) => {}
             Err(error) => {
                 close_session(write_timeout, &mut socket, close_reason(error)).await;
                 return;
@@ -233,10 +278,16 @@ pub(super) async fn serve<S>(
         } else {
             match asks(&mut frame) {
                 Err(code) => failure(&frame.id, code),
-                Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
-                    Ok(true) => answer(&state, &session, frame, &client).await,
-                    Ok(false) => failure(&frame.id, "forbidden"),
-                    Err(error) => break Some(close_reason(error)),
+                Ok(asks) => match usage(&state, &session, &frame).await {
+                    Err(()) => failure(&frame.id, "app_conversations_unavailable"),
+                    Ok(usage) => match admit(&state, &session, &frame.method, &asks, usage).await {
+                        Ok(AppCallVerdict::Admitted(_)) => {
+                            answer(&state, &session, frame, &client).await
+                        }
+                        Ok(AppCallVerdict::Refused) => failure(&frame.id, "forbidden"),
+                        Ok(AppCallVerdict::OverLimit) => failure(&frame.id, "app_limit_reached"),
+                        Err(error) => break Some(close_reason(error)),
+                    },
                 },
             }
         };

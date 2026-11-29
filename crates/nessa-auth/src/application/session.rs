@@ -3,7 +3,8 @@
 //! fresh state and own invalidation/expiry handling for open connections.
 mod app;
 pub use app::{
-    AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallVerdict, AppUsage, AuthenticateAppSession,
+    ReadCurrentAppSession, ScopedAppSession,
 };
 
 use super::ports::{

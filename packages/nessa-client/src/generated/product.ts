@@ -1851,6 +1851,10 @@ export interface InstalledApp {
   appId: string
   /** The version label the package declares. */
   packageVersion: string
+  /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
+  conversations?: number
+  /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
+  running?: number
 }
 /** The app apps.install installed. */
 export interface AppsInstallResult {
@@ -1920,7 +1924,23 @@ export interface AppsRevokeCredentialsResult {
   /** Live credentials revoked. */
   revoked: number
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is outside the inline limits. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. */
+/** Stop every running conversation one installed app started (apps.stop). Each ends stopped, as when Stop is pressed in it. The app keeps its credential and may start more; apps.revokeCredentials and apps.uninstall stop them too. */
+export interface AppsStopParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The app's identity. */
+  appId: string
+}
+/** How many of the app's conversations apps.stop stopped. Zero when none was running. */
+export interface AppsStopResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The app's identity. */
+  appId: string
+  /** Conversations stopped. */
+  stopped: number
+}
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is outside the inline limits. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_limit_reached: answered to an app's own session, not the owner: the app already keeps 200 conversations, or already runs 4 and this call would start another; delete one, or wait for one to end. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -1934,6 +1954,8 @@ export const AppsErrorCode = {
   AppRequestsNothing: "app_requests_nothing",
   AppCredentialConflict: "app_credential_conflict",
   AppCredentialsUnavailable: "app_credentials_unavailable",
+  AppConversationsUnavailable: "app_conversations_unavailable",
+  AppLimitReached: "app_limit_reached",
 } as const
 export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
@@ -4584,7 +4606,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 159,
+  maxReadyMethods: 160,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -4874,6 +4896,7 @@ export const ProductMethod = {
   AppsUninstall: "apps.uninstall",
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
+  AppsStop: "apps.stop",
   PhoneEndpoint: "phone.endpoint",
   PhoneAuthorize: "phone.authorize",
   PhoneStatus: "phone.status",
@@ -5051,6 +5074,7 @@ export const productReadyMethods = [
   "apps.uninstall",
   "apps.issueCredential",
   "apps.revokeCredentials",
+  "apps.stop",
   "phone.endpoint",
   "phone.authorize",
   "phone.status",
@@ -5214,6 +5238,7 @@ export const productMethodGrants = {
   "apps.uninstall": "credential.manage",
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",
+  "apps.stop": "credential.manage",
   "phone.endpoint": "server.read",
   "phone.authorize": "credential.manage",
   "phone.status": "credential.manage",
