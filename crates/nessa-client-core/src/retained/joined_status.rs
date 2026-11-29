@@ -1,6 +1,7 @@
 //! One selected relay socket from the Join preamble through pinned status.
-use super::{ReadFailure, ReadStop, RecordCommitIntent, RetainedCache, StopSocket};
+use super::{ReadFailure, ReadStop, RetainedCache, StopSocket};
 use crate::pairing::NativeClientError;
+use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
 use nessa_auth::{
     adapters::pairing::{relay_key, GatewayTrust, NativeTransport},
     domain::CredentialId,
@@ -18,7 +19,12 @@ use nessa_protocol::{
     },
     relay::{read_frame, write_frame, GatewayKey, RelayFrame, RelayRefusal},
 };
-use nessa_sync::replication::{domain::Page, infrastructure::session::SessionInterrupt};
+#[cfg(feature = "test-support")]
+use nessa_sync::replication::domain::Page;
+use nessa_sync::replication::{
+    domain::{Id, Scope},
+    infrastructure::session::SessionInterrupt,
+};
 use std::{
     future::Future,
     io::{Error, ErrorKind, Read, Result, Write},
@@ -178,8 +184,8 @@ impl JoinedStatusRoute {
     }
 }
 
-/// Test-support inputs for one physical pinned Status episode.
-pub(crate) struct JoinedStatusFixture {
+/// One physical pinned Status episode and its registered continuation.
+pub(crate) struct JoinedStatusPlan {
     pub(crate) route: JoinedStatusRoute,
     pub(crate) stop: Arc<ReadStop>,
     pub(crate) expires_ms: u64,
@@ -187,12 +193,20 @@ pub(crate) struct JoinedStatusFixture {
 }
 
 /// The exact selected route and scopes carry the existing episode forward.
+#[cfg(all(test, feature = "test-support"))]
 pub(crate) struct JoinedRecordFixture<'a> {
     pub(crate) trusted_scope: &'a super::Scope,
     pub(crate) requested_scope: &'a super::Scope,
     pub(crate) route: JoinedStatusRoute,
     pub(crate) episode: JoinedEpisode,
     pub(crate) wake: Arc<WakeEndpoint>,
+}
+
+pub(super) struct JoinedRecordTarget<'a> {
+    pub(super) held_scope: &'a Scope,
+    pub(super) route: JoinedStatusRoute,
+    pub(super) episode: JoinedEpisode,
+    pub(super) wake: Arc<WakeEndpoint>,
 }
 
 pub(crate) struct JoinedRecordSelection {
@@ -204,31 +218,60 @@ pub(crate) struct JoinedRecordSelection {
     wake: Arc<WakeEndpoint>,
 }
 
-// Synthetic composition only until the retained cache-owning entry point
-// can consume this proof. Successful validation does not itself grant access.
+// This wrapper retains the full-scope selector used by the lower fixture.
+#[cfg(all(test, feature = "test-support"))]
 pub(crate) fn join_after_active_for_test(
     status: std::result::Result<NativePairingStatus, NativeClientError>,
     state: &dyn nessa_auth::application::pairing::ClientPendingStore,
     fixture: JoinedRecordFixture<'_>,
     reactor: &tokio::runtime::Handle,
 ) -> std::result::Result<JoinedRecordSelection, NativeClientError> {
-    let JoinedRecordFixture {
-        trusted_scope,
-        requested_scope,
+    let status = status?;
+    if fixture.trusted_scope != fixture.requested_scope {
+        return Err(NativeClientError::Refused);
+    }
+    join_after_active(
+        &status,
+        state,
+        JoinedRecordTarget {
+            held_scope: fixture.trusted_scope,
+            route: fixture.route,
+            episode: fixture.episode,
+            wake: fixture.wake,
+        },
+        fixture.requested_scope.stream(),
+        reactor,
+    )
+}
+
+// Scope eligibility is not a grant. The selected peer still authorizes
+// Bind, Head and Page against the live issued credential and physical source.
+pub(super) fn join_after_active(
+    status: &NativePairingStatus,
+    state: &dyn nessa_auth::application::pairing::ClientPendingStore,
+    target: JoinedRecordTarget<'_>,
+    requested_stream: &Id,
+    reactor: &tokio::runtime::Handle,
+) -> std::result::Result<JoinedRecordSelection, NativeClientError> {
+    let JoinedRecordTarget {
+        held_scope,
         route,
         episode,
         wake,
-    } = fixture;
-    let status = status?;
-    let reader = super::RetainedDeviceReader::from_current(&status, state)?
+    } = target;
+    let reader = super::RetainedDeviceReader::from_current(status, state)?
         .ok_or(NativeClientError::Refused)?;
     let address = route.address();
     let access = reader.access(address, "joined-record-fixture");
-    if &access.pin != route.pin() || trusted_scope != requested_scope {
+    if &access.pin != route.pin() {
         return Err(NativeClientError::Refused);
     }
-    validate_passive_read_selector(access.receiver, access.access_epoch, trusted_scope)
-        .map_err(|_| NativeClientError::Refused)?;
+    validate_joined_target(
+        held_scope,
+        requested_stream,
+        access.receiver,
+        access.access_epoch,
+    )?;
     let joined = route
         .join(&episode, wake.clone(), reactor)
         .map_err(|error| NativeClientError::Io(error.kind()))?;
@@ -236,14 +279,27 @@ pub(crate) fn join_after_active_for_test(
         joined,
         reader,
         address,
-        scope: trusted_scope.clone(),
+        scope: held_scope.clone(),
         episode,
         wake,
     })
 }
 
+fn validate_joined_target(
+    held: &Scope,
+    requested_stream: &Id,
+    receiver: &str,
+    access_epoch: u64,
+) -> std::result::Result<(), NativeClientError> {
+    if held.stream() != requested_stream {
+        return Err(NativeClientError::Refused);
+    }
+    validate_passive_read_selector(receiver, access_epoch, held)
+        .map_err(|_| NativeClientError::Refused)
+}
+
 // Keep the selector-only unit matrix on the same framing and fence.
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 pub(crate) fn select_joined_record_for_test(
     selection: JoinedRecordSelection,
     after_accepted: impl FnOnce(),
@@ -251,6 +307,7 @@ pub(crate) fn select_joined_record_for_test(
     with_selected_joined_record(selection, after_accepted, |_, _, _, _, _| Ok(()))
 }
 
+#[cfg(feature = "test-support")]
 pub(super) fn read_joined_record_page_for_test(
     selection: JoinedRecordSelection,
 ) -> std::result::Result<Page, ReadFailure> {
@@ -268,7 +325,7 @@ pub(super) fn read_joined_record_page_for_test(
     )
 }
 
-pub(super) fn retain_joined_record_page_for_test(
+pub(super) fn retain_joined_record_page(
     selection: JoinedRecordSelection,
     open_cache: impl FnOnce() -> std::result::Result<RetainedCache, ReadFailure>,
     before_commit: impl FnOnce(RecordCommitIntent<'_>),
@@ -277,8 +334,10 @@ pub(super) fn retain_joined_record_page_for_test(
         selection,
         || {},
         |transport, interrupt, scope, episode, wake| {
-            let mut cache = open_cache()?;
-            cache.retain_selected_page_for_test(transport, interrupt, scope, |intent| {
+            RetainedCache::retain_selected_page(transport, interrupt, scope, open_cache, |intent| {
+                if intent.scope() != scope {
+                    return Err(ReadFailure::Protocol);
+                }
                 before_commit(intent);
                 episode.claim_publication(wake)
             })
@@ -406,6 +465,30 @@ mod tests {
     use super::*;
     use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
     use std::{net::TcpListener, thread};
+
+    #[test]
+    fn joined_target_checks_independent_stream_receiver_and_epoch() {
+        let id = |value: &str| Id::new(value).unwrap();
+        let held = Scope::new(
+            id("receiver"),
+            id("origin"),
+            id("conversation"),
+            id("incarnation"),
+            id("schema"),
+            id("epoch-13"),
+        );
+        assert!(validate_joined_target(&held, &id("conversation"), "receiver", 13).is_ok());
+        for (stream, receiver, epoch) in [
+            ("other", "receiver", 13),
+            ("conversation", "other", 13),
+            ("conversation", "receiver", 14),
+        ] {
+            assert!(matches!(
+                validate_joined_target(&held, &id(stream), receiver, epoch),
+                Err(NativeClientError::Refused)
+            ));
+        }
+    }
 
     struct Time;
     impl Clock for Time {

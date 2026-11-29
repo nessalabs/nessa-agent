@@ -1,6 +1,6 @@
 //! Native Rust enrollment/recovery, with one physically retained client KSF worker.
-#[cfg(feature = "test-support")]
-use crate::retained::joined_status::{JoinedEpisode, JoinedStatusFixture};
+#[cfg(feature = "joined-record-pilot")]
+use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
 use nessa_auth::{
     adapters::pairing::{
         ClientAttempt, CryptoRng, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
@@ -324,7 +324,7 @@ impl NativeEnrollmentClient {
         complete: impl FnOnce(Result<NativePairingStatus, NativeClientError>) -> T + Send + 'static,
     ) -> Result<T, NativeClientError> {
         self.status_joined_then(
-            JoinedStatusFixture {
+            JoinedStatusPlan {
                 route,
                 stop,
                 expires_ms,
@@ -337,10 +337,10 @@ impl NativeEnrollmentClient {
         .await
     }
 
-    #[cfg(feature = "test-support")]
+    #[cfg(feature = "joined-record-pilot")]
     pub(crate) async fn status_joined_then<T: Send + 'static>(
         &self,
-        fixture: JoinedStatusFixture,
+        fixture: JoinedStatusPlan,
         received: Option<DisclosedConsent>,
         begin: impl FnOnce() + Send + 'static,
         complete: impl FnOnce(
@@ -352,7 +352,7 @@ impl NativeEnrollmentClient {
             + Send
             + 'static,
     ) -> Result<T, NativeClientError> {
-        let JoinedStatusFixture {
+        let JoinedStatusPlan {
             route,
             stop,
             expires_ms,

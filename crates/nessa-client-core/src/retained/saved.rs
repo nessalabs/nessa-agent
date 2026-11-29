@@ -153,6 +153,21 @@ impl RetainedCache {
             .map_err(|error| cache_failure(&error))
     }
 
+    /// Read the already-held record scope without loading or repairing its fold.
+    /// This selects local evidence only; no current grant is inferred.
+    #[cfg(feature = "joined-record-pilot")]
+    pub fn held_joined_record_scope(
+        &mut self,
+        receiver: &str,
+        conversation: &ConversationId,
+    ) -> Result<Option<Scope>, ReadFailure> {
+        let receiver = Id::new(receiver).map_err(|_| ReadFailure::Protocol)?;
+        let stream = Id::new(conversation.to_string()).map_err(|_| ReadFailure::Protocol)?;
+        self.cache
+            .held_joined_record_scope(&receiver, &stream)
+            .map_err(|error| cache_failure(&error))
+    }
+
     /// Discover the actual saved catalogue scope in one cache snapshot. This
     /// is evidence for target selection, not a claim that a later page shares
     /// the same snapshot. Pages return their own scope and generation.

@@ -9,6 +9,8 @@ description = "Generated native bindings for the shared retained device client"
 crate-type = ["rlib", "cdylib", "staticlib"]
 [features]
 bindgen = ["uniffi/cli"]
+# Rust-only opt-in by trusted host composition; never part of the foreign API.
+joined-record-pilot = ["nessa-client-core/joined-record-pilot"]
 [[bin]]
 name = "nessa-device-bindgen"
 path = "src/bindgen.rs"

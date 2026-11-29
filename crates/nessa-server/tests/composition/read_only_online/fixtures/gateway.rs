@@ -470,7 +470,9 @@ async fn gateway_child() {
         None => prepared,
     };
     let prepared = match mode.as_str() {
-        "record-head-probe" | "record-head-probe-revoked" => prepared.with_record_carrier(),
+        "record-head-probe" | "record-head-probe-revoked" | "record-head-native-pilot" => {
+            prepared.with_record_carrier()
+        }
         "record-page-pair" => prepared.with_record_page_pair(),
         _ => prepared,
     };
@@ -642,8 +644,58 @@ async fn gateway_child() {
     eprintln!("record fixture seed committed; publishing ONLINE_READY");
     println!("ONLINE_READY");
     io::stdout().flush().unwrap();
+    if mode == "record-head-native-pilot" {
+        record_pilot_control(&storage, SessionId::new(setup.conversation).unwrap()).await;
+        return;
+    }
     // Serve until the test kills this process.
     std::future::pending::<()>().await;
+}
+
+async fn record_pilot_control(storage: &RecordStorage, conversation: SessionId) {
+    let mut lines = BufReader::new(stdin()).lines();
+    let mut committed = false;
+    while let Some(action) = lines.next_line().await.unwrap() {
+        assert_eq!(
+            action, "commit",
+            "record pilot only appends its fixture save"
+        );
+        assert!(!committed, "record pilot accepts one append");
+        let append = append_fixture_context(storage, &conversation, 1);
+        if tokio::time::timeout(Duration::from_secs(20), append)
+            .await
+            .is_err()
+        {
+            eprintln!("record fixture append exceeded its 20 s budget");
+            panic!("record pilot append must commit within 20 s");
+        }
+        committed = true;
+        println!("DONE commit");
+        io::stdout().flush().unwrap();
+    }
+}
+
+async fn append_fixture_context(storage: &RecordStorage, conversation: &SessionId, commits: u64) {
+    let lease = storage.open(conversation.clone()).await.unwrap();
+    let loaded = lease.load().await.unwrap();
+    let binding = loaded.binding().clone();
+    let mut snapshot = loaded.into_published(conversation).unwrap().0.unwrap();
+    let before = snapshot.provider_context.clone();
+    snapshot.provider_context = ProviderContext::recorded_after(
+        ExecutionSessionId::new(format!("live-commit-{commits}")).unwrap(),
+        0,
+    );
+    let after = snapshot.provider_context.clone();
+    lease
+        .save_changes(
+            binding,
+            vec![
+                SessionSaveUnit::new(vec![SessionChange::ProviderContext { before, after }])
+                    .unwrap(),
+            ],
+        )
+        .await
+        .unwrap();
 }
 
 /// The two paired devices a live gateway accepts control lines for.
@@ -681,28 +733,7 @@ async fn live_control(
         match line.as_str() {
             "commit" => {
                 commits += 1;
-                let lease = storage.open(conversation.clone()).await.unwrap();
-                let loaded = lease.load().await.unwrap();
-                let binding = loaded.binding().clone();
-                let mut snapshot = loaded.into_published(&conversation).unwrap().0.unwrap();
-                let before = snapshot.provider_context.clone();
-                snapshot.provider_context = ProviderContext::recorded_after(
-                    ExecutionSessionId::new(format!("live-commit-{commits}")).unwrap(),
-                    0,
-                );
-                let after = snapshot.provider_context.clone();
-                lease
-                    .save_changes(
-                        binding,
-                        vec![SessionSaveUnit::new(vec![SessionChange::ProviderContext {
-                            before,
-                            after,
-                        }])
-                        .unwrap()],
-                    )
-                    .await
-                    .unwrap();
-                drop(lease);
+                append_fixture_context(&storage, &conversation, commits).await;
             }
             "revoke" | "revoke b" => {
                 let target = if line == "revoke" { &receiver } else { &second };

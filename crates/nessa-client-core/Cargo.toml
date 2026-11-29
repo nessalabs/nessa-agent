@@ -12,8 +12,10 @@ default = ["cli"]
 # and the retained-sync composition behind them. A peer gateway links this
 # crate for its client without it (ADR 483).
 cli = []
+# Explicit, non-default retained record route; no fixture hooks are selected.
+joined-record-pilot = []
 # Local enrolled binary record process fixture only.
-test-support = []
+test-support = ["joined-record-pilot"]
 
 [[example]]
 name = "read_only_sync"

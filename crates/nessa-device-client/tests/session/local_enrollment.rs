@@ -470,3 +470,43 @@ impl nessa_auth::application::pairing::OwnerPhoneEnrollmentStore for HeldStore {
             .adopt_owner_phone(original, digest, consent, issued)
     }
 }
+
+#[cfg(feature = "joined-record-pilot")]
+#[test]
+fn joined_catch_up_does_not_dial_or_create_an_unheld_transcript() {
+    let root = root();
+    let network = Arc::new(NoNetwork(AtomicUsize::new(0)));
+    let session = compose(
+        root.path(),
+        Arc::new(Store {
+            saved: Saved::Issued,
+        }),
+        network.clone(),
+    );
+    let stamp = session.bind_saved_receiver().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let requested = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
+    let route = JoinedRetainedRoute {
+        relay: listener.local_addr().unwrap(),
+        pin: identity(8).public_spki(),
+        held_conversation: requested.clone(),
+    };
+
+    let mismatch = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
+    assert!(matches!(
+        session.catch_up_joined_record(&route, &stamp, mismatch, ReadStop::new()),
+        Err(SessionFailure::Enrollment(NativeClientError::Refused))
+    ));
+    assert!(matches!(
+        session.catch_up_joined_record(&route, &stamp, requested, ReadStop::new()),
+        Ok(None)
+    ));
+    assert!(matches!(
+        listener.accept(),
+        Err(error) if error.kind() == ErrorKind::WouldBlock
+    ));
+    assert_eq!(network.0.load(Ordering::SeqCst), 0);
+    assert!(!root.path().join("private/cache.sqlite").exists());
+    session.close().unwrap();
+}

@@ -104,7 +104,7 @@ nessa-client-core = { path = "../nessa-client-core", features = ["cli", "test-su
 nessa-agent-install = { path = "../nessa-agent-install", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 # Actual native-session tests share the existing paired gateway process fixture.
-nessa-device-client = { path = "../nessa-device-client" }
+nessa-device-client = { path = "../nessa-device-client", features = ["joined-record-pilot"] }
 # Lets composition tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
