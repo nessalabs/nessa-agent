@@ -194,6 +194,15 @@ describe("issue copy rules", () => {
     ).toBe(copy)
   })
 
+  it("8: a copy followed again is not Live until its new feed answers", () => {
+    const again = subscribing(live())
+    expect(again.phase).not.toBe("live")
+    expect(canMove(again, "1")).toBe(false)
+    const answered = subscribed(again, { feed: again.feed, head: at(10), resumed: true })
+    expect(answered.phase).toBe("live")
+    expect(canMove(answered, "1")).toBe(true)
+  })
+
   it("8: no drags unless live", () => {
     const down = feedDown(live(), { feed: 1, connectionLost: false })
     expect(canMove(down, "1")).toBe(false)

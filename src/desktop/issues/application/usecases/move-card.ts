@@ -6,14 +6,13 @@
 import { issueRefusal, type Issue } from "@nessa/client"
 import { boardMove, type IssueStatusId } from "../../model/board"
 import { canMove } from "../../model/issue-copy"
-import { issuesActions, type IssuesCopy } from "../../adapters/store/issues-slice"
-import type { IssuesGateway } from "../ports"
+import type { IssuesCopy, IssuesEvents, IssuesGateway } from "../ports"
 
 export interface MoveContext {
   readonly project: string
   readonly gateway: IssuesGateway
   readonly copy: () => IssuesCopy
-  readonly dispatch: (action: { type: string; payload?: unknown }) => unknown
+  readonly events: IssuesEvents
   readonly newId: () => string
   /** The project takes its issues from GitHub, so its top-level issues are mirrors. */
   readonly tracked: boolean
@@ -24,9 +23,11 @@ export async function moveCard(
   context: MoveContext,
   move: { issueId: string; to: IssueStatusId; threadId?: string },
 ): Promise<"sent" | "refused" | "not-movable"> {
-  const { project, gateway, copy, dispatch, newId } = context
+  const { project, gateway, copy, events, newId } = context
   const before = copy()
-  const card = Object.hasOwn(before.held, move.issueId) ? before.held[move.issueId] : undefined
+  const card = Object.hasOwn(before.held, move.issueId)
+    ? before.held[move.issueId]
+    : undefined
   if (!card || !canMove(before, move.issueId)) return "not-movable"
   const decided = boardMove(
     { status: card.status, mirror: context.tracked && card.parentId === undefined },
@@ -36,9 +37,7 @@ export async function moveCard(
   const threadId = move.threadId
   if (decided.kind === "pickThread" && threadId === undefined) return "refused"
   const requestId = newId()
-  dispatch(
-    issuesActions.moveSent({ project, issueId: move.issueId, requestId, to: move.to }),
-  )
+  events.moveSent({ project, issueId: move.issueId, requestId, to: move.to })
   const base = { issue: card.issueId, version: card.version }
   let answer: Promise<Issue>
   switch (decided.kind) {
@@ -54,18 +53,14 @@ export async function moveCard(
   }
   try {
     const issue = await answer
-    dispatch(
-      issuesActions.moveSettled({ project, issueId: move.issueId, requestId, issue }),
-    )
+    events.moveSettled({ project, issueId: move.issueId, requestId, issue })
   } catch (error) {
-    dispatch(
-      issuesActions.moveSettled({
-        project,
-        issueId: move.issueId,
-        requestId,
-        refused: issueRefusal(error) ?? null,
-      }),
-    )
+    events.moveSettled({
+      project,
+      issueId: move.issueId,
+      requestId,
+      refused: issueRefusal(error) ?? null,
+    })
   }
   return "sent"
 }

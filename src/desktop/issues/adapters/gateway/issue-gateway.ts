@@ -6,7 +6,7 @@
  * it again.
  */
 import type { IssueApi, SubscriptionApi } from "@nessa/client"
-import type { IssuesGateway } from "../../application/ports"
+import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
 
 /** What the port needs of a connected client. */
 export interface IssueClient {
@@ -41,6 +41,6 @@ export function issueGateway(connected: () => Promise<IssueClient>): IssuesGatew
 export function asIssueClient(client: object): IssueClient {
   const candidate = client as Partial<IssueClient>
   if (candidate.issues === undefined || candidate.subscriptions?.issues === undefined)
-    throw new Error("This gateway client has no issues")
+    throw new IssuesNotOffered()
   return candidate as IssueClient
 }

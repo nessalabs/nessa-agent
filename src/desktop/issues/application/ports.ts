@@ -3,9 +3,11 @@
  * feed, found by the gateway that owns a project. Every call on a project goes
  * through that gateway; nothing here holds issue state.
  */
+import type { FeedCursor, ProjectCopy } from "../model/issue-copy"
 import type {
   Issue,
   IssueCard,
+  IssueEntry,
   IssueChangesFrame,
   IssueCursor,
   IssueEntryAck,
@@ -89,3 +91,69 @@ export interface IssuesDependencies {
 }
 
 export type { IssueCard, IssueCursor }
+
+/** What an open peek or issue page shows beyond the card. */
+export interface IssueDetailData {
+  readonly description: string
+  readonly descriptionCut: boolean
+  readonly entries: readonly IssueEntry[]
+  readonly moreEntries: boolean
+}
+
+/** One project's copy of its issues, as the window holds it. */
+export type IssuesCopy = ProjectCopy<IssueCard, IssueDetailData>
+
+/**
+ * What the use cases tell the window's copy (the Issues slice implements it).
+ * Every event names its project by the qualified id.
+ */
+export interface IssuesEvents {
+  feedSubscribing(at: { project: string }): void
+  feedSubscribed(at: {
+    project: string
+    feed: number
+    head: FeedCursor
+    resumed: boolean
+  }): void
+  feedPage(at: {
+    project: string
+    feed: number
+    issues: readonly IssueCard[]
+    complete: boolean
+    cursor?: number
+  }): void
+  feedFrame(at: {
+    project: string
+    feed: number
+    after: FeedCursor
+    cursor: FeedCursor
+    issues: readonly IssueCard[]
+  }): void
+  feedDown(at: { project: string; feed: number; connectionLost: boolean }): void
+  feedRefused(at: { project: string; feed: number; code: string }): void
+  moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
+  moveSettled(at: {
+    project: string
+    issueId: string
+    requestId: string
+    issue?: Issue
+    refused?: string | null
+  }): void
+  detailReadSent(at: { project: string; issueId: string; at: number }): void
+  detailRead(at: {
+    project: string
+    feed: number
+    issue: Issue
+    entries: readonly IssueEntry[]
+    moreEntries: boolean
+  }): void
+  detailReadFailed(at: { project: string; issueId: string }): void
+}
+
+/** A gateway whose client offers no issues: nothing to follow, and no use asking again. */
+export class IssuesNotOffered extends Error {
+  constructor() {
+    super("This gateway offers no issues")
+    this.name = "IssuesNotOffered"
+  }
+}

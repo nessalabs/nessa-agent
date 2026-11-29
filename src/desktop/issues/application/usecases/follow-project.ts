@@ -8,11 +8,17 @@
  * Reopening a feed is not a retried write: it asks the gateway where the copy
  * stands. A write whose answer was lost is never sent again.
  */
-import { issueRefusal, type IssueChangesFrame, type SubscriptionEnd } from "@nessa/client"
+import { NessaRpcError, type IssueChangesFrame, type SubscriptionEnd } from "@nessa/client"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { doneColumnDays } from "../../model/board"
-import { issuesActions, type IssuesCopy } from "../../adapters/store/issues-slice"
-import type { IssueFeed, IssuesGateway, IssuesTimers } from "../ports"
+import {
+  IssuesNotOffered,
+  type IssueFeed,
+  type IssuesCopy,
+  type IssuesEvents,
+  type IssuesGateway,
+  type IssuesTimers,
+} from "../ports"
 
 export interface FollowContext {
   /** The qualified project id the slice keys the copy by. */
@@ -22,7 +28,7 @@ export interface FollowContext {
   readonly gateway: IssuesGateway
   readonly timers: IssuesTimers
   readonly copy: () => IssuesCopy
-  readonly dispatch: (action: { type: string; payload?: unknown }) => unknown
+  readonly events: IssuesEvents
 }
 
 export interface ProjectFollower {
@@ -36,8 +42,17 @@ export const reopenDelays = [0, 250, 1000, 2000, 5000, 10000] as const
 
 const day = 24 * 60 * 60 * 1000
 
+/** Refusals of a subscribe that may pass when asked again later. */
+const retried = new Set(["subscription_capacity", "issues_unavailable"])
+
+/** The code a subscribe was refused with, or undefined when nothing answered. */
+function refusedWith(error: unknown): string | undefined {
+  if (error instanceof IssuesNotOffered) return "issues_not_offered"
+  return error instanceof NessaRpcError ? error.code : undefined
+}
+
 export function followProject(context: FollowContext): ProjectFollower {
-  const { project, projectId, gateway, timers, copy, dispatch } = context
+  const { project, projectId, gateway, timers, copy, events } = context
   let stopped = false
   let feed: IssueFeed | undefined
   let controller: AbortController | undefined
@@ -55,21 +70,36 @@ export function followProject(context: FollowContext): ProjectFollower {
       const at = detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
-      dispatch(issuesActions.detailReadSent({ project, issueId, at }))
+      events.detailReadSent({ project, issueId, at })
       reading.add(issueId)
       gateway.read(issueId).then(
         (answer) => {
           reading.delete(issueId)
           if (stopped) return
-          dispatch(issuesActions.detailRead({ project, feed: stamp, ...answer }))
+          readFailures = 0
+          events.detailRead({ project, feed: stamp, ...answer })
           look()
         },
         () => {
           reading.delete(issueId)
-          if (!stopped) dispatch(issuesActions.detailReadFailed({ project, issueId }))
+          if (stopped) return
+          events.detailReadFailed({ project, issueId })
+          // A quiet project sends no frame to ask again: ask once more later.
+          retryRead()
         },
       )
     }
+  }
+
+  let readFailures = 0
+  let cancelRetry: (() => void) | undefined
+  function retryRead() {
+    if (cancelRetry) return
+    const delay = reopenDelays[Math.min(++readFailures, reopenDelays.length - 1)] ?? 10_000
+    cancelRetry = timers.after(delay, () => {
+      cancelRetry = undefined
+      look()
+    })
   }
 
   function reopen() {
@@ -93,7 +123,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   function apply(stamp: number, frame: IssueChangesFrame) {
     if (!current(stamp)) return
     const fit = frameFit(copy(), { feed: stamp, after: frame.after })
-    dispatch(issuesActions.feedFrame({ project, feed: stamp, ...frame }))
+    events.feedFrame({ project, feed: stamp, ...frame })
     if (fit === "gap") {
       // A frame is missing: reopen from the copy's own cursor.
       closeFeed()
@@ -107,19 +137,15 @@ export function followProject(context: FollowContext): ProjectFollower {
     if (!current(stamp)) return
     feed = undefined
     if (end.reason === "refused") {
-      dispatch(
-        issuesActions.feedRefused({ project, feed: stamp, code: end.code ?? "refused" }),
-      )
+      events.feedRefused({ project, feed: stamp, code: end.code ?? "refused" })
       stop()
       return
     }
-    dispatch(
-      issuesActions.feedDown({
-        project,
-        feed: stamp,
-        connectionLost: end.reason === "disconnected",
-      }),
-    )
+    events.feedDown({
+      project,
+      feed: stamp,
+      connectionLost: end.reason === "disconnected",
+    })
     reopen()
   }
 
@@ -137,27 +163,25 @@ export function followProject(context: FollowContext): ProjectFollower {
       } catch {
         if (!current(stamp)) return
         // The feed's pages stay valid: reopen and carry on where it stopped.
-        dispatch(issuesActions.feedDown({ project, feed: stamp, connectionLost: false }))
+        events.feedDown({ project, feed: stamp, connectionLost: false })
         closeFeed()
         reopen()
         return
       }
-      dispatch(
-        issuesActions.feedPage({
-          project,
-          feed: stamp,
-          issues: answer.issues,
-          complete: answer.complete,
-          cursor: answer.cursor?.number,
-        }),
-      )
+      events.feedPage({
+        project,
+        feed: stamp,
+        issues: answer.issues,
+        complete: answer.complete,
+        cursor: answer.cursor?.number,
+      })
       look()
     }
   }
 
   async function open() {
     if (stopped || copy().phase === "ended") return
-    dispatch(issuesActions.feedSubscribing({ project }))
+    events.feedSubscribing({ project })
     const before = copy()
     const stamp = before.feed
     // A staged copy follows a head of its own; resume only the copy on screen.
@@ -178,14 +202,16 @@ export function followProject(context: FollowContext): ProjectFollower {
       )
     } catch (error) {
       if (!current(stamp)) return
-      const code = issueRefusal(error)
-      if (code === "issue_not_permitted") {
-        dispatch(issuesActions.feedRefused({ project, feed: stamp, code }))
-        stop()
+      const code = refusedWith(error)
+      if (code === undefined || retried.has(code)) {
+        // No answer: the connection went, and the moves on it with it. A
+        // refusal worth asking again leaves the moves to their own answers.
+        events.feedDown({ project, feed: stamp, connectionLost: code === undefined })
+        reopen()
         return
       }
-      dispatch(issuesActions.feedDown({ project, feed: stamp, connectionLost: true }))
-      reopen()
+      events.feedRefused({ project, feed: stamp, code })
+      stop()
       return
     }
     if (!current(stamp)) {
@@ -194,14 +220,12 @@ export function followProject(context: FollowContext): ProjectFollower {
     }
     feed = opened
     tries = 0
-    dispatch(
-      issuesActions.feedSubscribed({
-        project,
-        feed: stamp,
-        head: opened.head,
-        resumed: opened.resumed,
-      }),
-    )
+    events.feedSubscribed({
+      project,
+      feed: stamp,
+      head: opened.head,
+      resumed: opened.resumed,
+    })
     ready = true
     for (const item of early) {
       if (isEndMark(item)) ended(stamp, item.end)
@@ -216,6 +240,8 @@ export function followProject(context: FollowContext): ProjectFollower {
     stopped = true
     cancelWait?.()
     cancelWait = undefined
+    cancelRetry?.()
+    cancelRetry = undefined
     closeFeed()
   }
 

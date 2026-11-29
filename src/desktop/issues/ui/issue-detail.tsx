@@ -60,20 +60,39 @@ export function IssueDetail({
   const card = Object.hasOwn(copy.held, issueId) ? copy.held[issueId] : undefined
   const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
   const data = detail?.data
-  const [earlier, setEarlier] = useState<readonly IssueEntry[]>([])
-  const [moreEarlier, setMoreEarlier] = useState<boolean | undefined>(undefined)
+  const [earlier, setEarlier] = useState<{
+    readonly entries: readonly IssueEntry[]
+    readonly more: boolean
+    /** The newest page these were read before: they join only that page. */
+    readonly before: readonly IssueEntry[] | undefined
+  }>({ entries: [], more: false, before: undefined })
+  const [reading, setReading] = useState(false)
   const issues = useIssues()
   if (!card) return <p className="issue-detail-gone">This issue is not on the board any more.</p>
-  const entries = [...earlier, ...(data?.entries ?? [])]
-  const more = moreEarlier ?? data?.moreEntries ?? false
+  const newest = data?.entries ?? []
+  // Earlier entries are kept while they still join the newest page; a re-read
+  // that moved the page on would leave a hole between them, so they go and
+  // the person asks for them again.
+  const joined = earlier.before === data?.entries
+  const held = joined ? earlier.entries : []
+  const seen = new Set(newest.map((entry) => entry.entryId))
+  const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
+  const more = joined && held.length > 0 ? earlier.more : (data?.moreEntries ?? false)
   const shown = variant === "peek" ? entries.slice(-20) : entries
   const showEarlier = async () => {
     const before = entries[0]?.entryId
     const gateway = issues.gateway(project)
-    if (!before || !gateway) return
-    const answer = await gateway.read(issueId, { before })
-    setEarlier((held) => [...answer.entries, ...held])
-    setMoreEarlier(answer.moreEntries)
+    if (!before || !gateway || reading) return
+    const page = data?.entries
+    setReading(true)
+    try {
+      const answer = await gateway.read(issueId, { before })
+      setEarlier({ entries: [...answer.entries, ...held], more: answer.moreEntries, before: page })
+    } catch {
+      // Nothing changed; the button stays for another try.
+    } finally {
+      setReading(false)
+    }
   }
   return (
     <article className="issue-detail" data-variant={variant} aria-label={`#${card.number} ${card.title}`}>
@@ -125,7 +144,7 @@ export function IssueDetail({
       </section>
       <section className="issue-timeline" aria-label="Activity">
         {more && variant === "page" ? (
-          <Button variant="ghost" size="sm" onClick={() => void showEarlier()}>
+          <Button variant="ghost" size="sm" disabled={reading} onClick={() => void showEarlier()}>
             Show earlier
           </Button>
         ) : null}

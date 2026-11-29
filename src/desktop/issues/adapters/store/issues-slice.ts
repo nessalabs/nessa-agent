@@ -23,18 +23,11 @@ import {
   subscribed,
   subscribing,
   type FeedCursor,
-  type ProjectCopy,
 } from "../../model/issue-copy"
 
-/** What an open peek or issue page shows beyond the card. */
-export interface IssueDetailData {
-  readonly description: string
-  readonly descriptionCut: boolean
-  readonly entries: readonly IssueEntry[]
-  readonly moreEntries: boolean
-}
+import type { IssueDetailData, IssuesCopy, IssuesEvents } from "../../application/ports"
 
-export type IssuesCopy = ProjectCopy<IssueCard, IssueDetailData>
+export type { IssueDetailData, IssuesCopy }
 
 /** A refusal said once, in the board's words. */
 export interface IssuesNotice {
@@ -53,7 +46,12 @@ const initialState: IssuesState = { projects: {} }
 
 /** The card an answered issue stands for. Counts the issue does not carry keep the card's. */
 export function cardFromIssue(issue: Issue): IssueCard {
-  const { description, descriptionCut: _cut, descriptionSourceBytes: _source, ...fields } = issue
+  const {
+    description,
+    descriptionCut: _cut,
+    descriptionSourceBytes: _source,
+    ...fields
+  } = issue
   return {
     ...fields,
     descriptionBytes: new TextEncoder().encode(description).length,
@@ -64,7 +62,9 @@ export function cardFromIssue(issue: Issue): IssueCard {
 const idle: IssuesCopy = emptyCopy<IssueCard, IssueDetailData>()
 
 function copyOf(state: IssuesState, project: string): IssuesCopy {
-  return (Object.hasOwn(state.projects, project) ? state.projects[project] : undefined) ?? idle
+  return (
+    (Object.hasOwn(state.projects, project) ? state.projects[project] : undefined) ?? idle
+  )
 }
 
 type At<T> = PayloadAction<T & { project: string }>
@@ -231,6 +231,26 @@ const issuesSlice = createSlice({
 
 export const issuesActions = issuesSlice.actions
 export const issuesReducer = issuesSlice.reducer
+
+/** The use cases' events, as this slice's actions. */
+export function issuesEvents(
+  dispatch: (action: { type: string; payload?: unknown }) => unknown,
+): IssuesEvents {
+  const a = issuesActions
+  return {
+    feedSubscribing: (at) => void dispatch(a.feedSubscribing(at)),
+    feedSubscribed: (at) => void dispatch(a.feedSubscribed(at)),
+    feedPage: (at) => void dispatch(a.feedPage(at)),
+    feedFrame: (at) => void dispatch(a.feedFrame(at)),
+    feedDown: (at) => void dispatch(a.feedDown(at)),
+    feedRefused: (at) => void dispatch(a.feedRefused(at)),
+    moveSent: (at) => void dispatch(a.moveSent(at)),
+    moveSettled: (at) => void dispatch(a.moveSettled(at)),
+    detailReadSent: (at) => void dispatch(a.detailReadSent(at)),
+    detailRead: (at) => void dispatch(a.detailRead(at)),
+    detailReadFailed: (at) => void dispatch(a.detailReadFailed(at)),
+  }
+}
 
 /** The copy of one project, by its qualified id; an empty idle copy when none is held. */
 export function selectProjectCopy(

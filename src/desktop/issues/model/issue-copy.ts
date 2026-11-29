@@ -113,7 +113,9 @@ export function subscribing<C extends CardShape, D>(
   return {
     ...copy,
     feed: copy.feed + 1,
-    phase: copy.phase === "idle" ? "loading" : copy.phase,
+    // A copy is Live only while a feed holds it: until this one answers,
+    // nothing may be dragged on what it last showed (rule 8).
+    phase: copy.phase === "idle" ? "loading" : copy.phase === "live" ? "down" : copy.phase,
     details,
   }
 }

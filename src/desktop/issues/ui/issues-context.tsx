@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from "r
 import { useStore } from "react-redux"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import type { IssueStatusId } from "../model/board"
-import { selectProjectCopy, type IssuesState } from "../adapters/store/issues-slice"
+import { issuesEvents, selectProjectCopy, type IssuesState } from "../adapters/store/issues-slice"
 import type { IssuesGateway, IssuesSource, IssuesTimers } from "../application/ports"
 import { followProject, type ProjectFollower } from "../application/usecases/follow-project"
 import { moveCard } from "../application/usecases/move-card"
@@ -71,7 +71,7 @@ export function createIssuesController(
             gateway: projectGateway,
             timers,
             copy: copy(project),
-            dispatch: store.dispatch,
+            events: issuesEvents(store.dispatch),
           }),
         })
       }
@@ -98,7 +98,7 @@ export function createIssuesController(
           project,
           gateway: projectGateway,
           copy: copy(project),
-          dispatch: store.dispatch,
+          events: issuesEvents(store.dispatch),
           newId,
           tracked,
         },

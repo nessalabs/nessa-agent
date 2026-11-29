@@ -41,12 +41,15 @@ export function IssuesBoard({
   project,
   copy,
   tracked,
+  known,
   onMove,
   onOpen,
 }: {
   project: string
   copy: IssuesCopy
   tracked: boolean
+  /** Whether the project's source is known: until it is, nothing moves. */
+  known: boolean
   onMove: (move: { issueId: string; to: IssueStatusId }) => void
   onOpen: (issueId: string) => void
 }) {
@@ -64,7 +67,7 @@ export function IssuesBoard({
   return (
     <KanbanBoard
       className="issues-board"
-      readOnly={copy.phase !== "live"}
+      readOnly={copy.phase !== "live" || !known}
       onCardMove={(move: KanbanMove) => {
         if (move.toColumn === move.fromColumn) return
         onMove({ issueId: move.cardId, to: move.toColumn as IssueStatusId })

@@ -109,6 +109,10 @@ export function refusalText(code: string | undefined): string {
       return "That thread is gone."
     case "issue_too_many_helpers":
       return "It already has 16 helpers."
+    case "issues_not_offered":
+      return "This gateway does not keep issues."
+    case "issues_unavailable":
+      return "The gateway could not read its issues."
     case undefined:
       return "The gateway did not answer. Nothing was sent again."
     default:

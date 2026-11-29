@@ -21,6 +21,7 @@ Checks, per engine:
   board        the Issues layout draws five columns with their counts
   virtual      a column of thousands draws at most a screenful of cards
   peek         Enter on a card opens its peek, with the description read
+  peek-escape  Escape closes the peek and focus is back on the card
   create       New issue opens a card in Todo
   move         Space, Left, Space moves that card to Backlog, and it settles there
   page         Open page shows the issue as a page; Back returns to the board
@@ -78,9 +79,15 @@ await main(meta, async ({ options, rep, url }) => {
       return {}
     })
     const title = "Checked by the issues board script"
-    await attempt(rep, { ...base, name: "create" }, async () => {
+    await attempt(rep, { ...base, name: "peek-escape" }, async () => {
       await page.keyboard.press("Escape")
       await page.locator(".issues-peek").waitFor({ state: "detached" })
+      // Focus goes back to the card the peek was opened from.
+      const back = await page.evaluate(() => document.activeElement?.classList.contains("issue-card"))
+      if (!back) throw new Error("focus did not return to the card after Escape")
+      return {}
+    })
+    await attempt(rep, { ...base, name: "create" }, async () => {
       await page.getByRole("button", { name: "New issue", exact: true }).click()
       await page.getByRole("dialog").locator("textarea").fill(`${title}. More words.`)
       await page.getByRole("dialog").getByRole("button", { name: "Open issue", exact: true }).click()

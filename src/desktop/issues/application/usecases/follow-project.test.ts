@@ -5,12 +5,14 @@
  */
 import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, describe, expect, it } from "vitest"
+import { NessaRpcError } from "@nessa/client"
 import {
   inMemoryIssues,
   type InMemoryIssues,
 } from "../../adapters/in-memory/in-memory-issues"
 import {
   issuesActions,
+  issuesEvents,
   issuesReducer,
   selectProjectCopy,
 } from "../../adapters/store/issues-slice"
@@ -43,7 +45,7 @@ function harness(gateway: InMemoryIssues, project = "default", projectId = "defa
     gateway,
     timers,
     copy,
-    dispatch: store.dispatch,
+    events: issuesEvents(store.dispatch),
   })
   followers.push(follower)
   return { store, copy, follower }
@@ -134,7 +136,7 @@ describe("following a project's issues", () => {
       project: "default",
       gateway,
       copy,
-      dispatch: store.dispatch,
+      events: issuesEvents(store.dispatch),
       newId: () => `r${++ids}`,
       tracked: false,
     }
@@ -171,7 +173,7 @@ describe("following a project's issues", () => {
         project: "default",
         gateway,
         copy,
-        dispatch: store.dispatch,
+        events: issuesEvents(store.dispatch),
         newId: () => "r",
         tracked: false,
       },
@@ -192,5 +194,43 @@ describe("following a project's issues", () => {
     const state = b.store.getState()
     expect(Object.keys(a.copy().held)).toHaveLength(2)
     expect(Object.keys(selectProjectCopy(state, "gw:box:default").held)).toHaveLength(5)
+  })
+
+  it("does not ask again a subscribe refused for good, and does again one that may pass", async () => {
+    for (const [code, asked] of [
+      ["invalid_request", 1],
+      ["issues_unavailable", 2],
+    ] as const) {
+      const gateway = seeded(2)
+      let follows = 0
+      const refusing = Object.create(gateway) as InMemoryIssues
+      refusing.follow = (...args: Parameters<InMemoryIssues["follow"]>) => {
+        follows += 1
+        return follows === 1
+          ? Promise.reject(new NessaRpcError(code, "refused"))
+          : gateway.follow(...args)
+      }
+      const { copy } = harness(refusing)
+      await settle()
+      expect(follows).toBe(asked)
+      expect(copy().phase).toBe(asked === 1 ? "ended" : "live")
+    }
+  })
+
+  it("reads an open detail again after a failed read, with no frame to prompt it", async () => {
+    const gateway = seeded(2)
+    let reads = 0
+    const flaky = Object.create(gateway) as InMemoryIssues
+    flaky.read = (...args: Parameters<InMemoryIssues["read"]>) => {
+      reads += 1
+      return reads === 1 ? Promise.reject(new Error("lost")) : gateway.read(...args)
+    }
+    const { store, copy, follower } = harness(flaky)
+    await settle()
+    store.dispatch(issuesActions.detailOpened({ project: "default", issueId: "iss_1" }))
+    follower.look()
+    await settle()
+    expect(reads).toBe(2)
+    expect(copy().details.iss_1?.data).toBeDefined()
   })
 })

@@ -4,8 +4,8 @@
  * with a way back. The board falls back to the list where five columns do
  * not fit; nothing scrolls sideways.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { useDispatch } from "react-redux"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { shallowEqual, useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
@@ -22,7 +22,7 @@ import {
   DrawerTitle,
 } from "@nessa-ui/react/drawer"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { selectView } from "../../workspace/adapters/store/selectors"
+import { selectInFront, selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { titleFrom } from "../../workspace/model/transcript"
 import { boardFits, refusalText, type IssueStatusId } from "../model/board"
@@ -47,6 +47,15 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
   const [shown, setShown] = useState<Shown>({ kind: "issues" })
   // A different project starts on its issues.
   useEffect(() => setShown({ kind: "issues" }), [project])
+  // A chat brought to the front from anywhere (a notice, the switcher, the
+  // Agents overview) is shown: the workspace owns what is in front.
+  const inFront = useWorkspaceSelector(selectInFront)
+  const seenInFront = useRef(inFront)
+  useEffect(() => {
+    if (seenInFront.current === inFront) return
+    seenInFront.current = inFront
+    if (inFront) setShown({ kind: "panes" })
+  }, [inFront])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
   if (shown.kind === "panes" || !project) {
     return (
@@ -74,39 +83,51 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
   )
 }
 
+/** The width of whichever view element is mounted now, followed as it changes. */
 function useWidth() {
-  const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState<number | null>(null)
-  useEffect(() => {
-    const element = ref.current
+  const observer = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    observer.current?.disconnect()
+    observer.current = null
     if (!element) return
-    const observer = new ResizeObserver(([entry]) => {
+    const next = new ResizeObserver(([entry]) => {
       if (entry) setWidth(entry.contentRect.width)
     })
-    observer.observe(element)
-    return () => observer.disconnect()
+    next.observe(element)
+    observer.current = next
   }, [])
+  useEffect(() => () => observer.current?.disconnect(), [])
   return { ref, width }
 }
 
-/** Whether a project takes its issues from GitHub, read from its source. */
-function useTracked(project: string): boolean {
+/**
+ * Where a project's issues come from, read from its source. Unknown until the
+ * read answers: until then nothing is opened and nothing moves, since a
+ * GitHub project opens its issues on GitHub and its mirrors move by its rules.
+ * The read is asked again each time the copy turns Live.
+ */
+type IssueSource = "unknown" | "nessa" | "github"
+
+function useSource(project: string, phase: IssuesCopy["phase"]): IssueSource {
   const issues = useIssues()
-  const [tracked, setTracked] = useState(false)
+  const [source, setSource] = useState<IssueSource>("unknown")
+  const live = phase === "live"
   useEffect(() => {
-    let live = true
+    if (!live) return
+    let current = true
     issues
       .gateway(project)
       ?.readSource(parseQualifiedId(project).rawId)
       .then(
-        (answer) => live && setTracked(answer.source.kind === "github"),
+        (answer) => current && setSource(answer.source.kind === "github" ? "github" : "nessa"),
         () => undefined,
       )
     return () => {
-      live = false
+      current = false
     }
-  }, [issues, project])
-  return tracked
+  }, [issues, project, live])
+  return source
 }
 
 const phaseWords: Partial<Record<IssuesCopy["phase"], string>> = {
@@ -132,7 +153,8 @@ export function IssuesView({
   const issues = useIssues()
   const dispatch = useDispatch()
   const copy = useCopy(project)
-  const tracked = useTracked(project)
+  const source = useSource(project, copy.phase)
+  const tracked = source === "github"
   const channel = useWorkspaceSelector((state) =>
     state.workspace.channels.find((candidate) => candidate.id === project),
   )
@@ -185,7 +207,7 @@ export function IssuesView({
           </Button>
         </div>
         <div className="issues-page">
-          <IssueDetail project={project} issueId={page} variant="page" onOpenThread={onOpenThread} />
+          <IssueDetail key={page} project={project} issueId={page} variant="page" onOpenThread={onOpenThread} />
         </div>
       </div>
     )
@@ -217,7 +239,7 @@ export function IssuesView({
               </SegmentedControlOption>
               <SegmentedControlOption value="list">List</SegmentedControlOption>
             </SegmentedControl>
-            {tracked ? null : (
+            {source !== "nessa" ? null : (
               <Button size="sm" onClick={said(() => setCreating(true))}>
                 New issue
               </Button>
@@ -253,6 +275,7 @@ export function IssuesView({
             project={project}
             copy={copy}
             tracked={tracked}
+            known={source !== "unknown"}
             onMove={move}
             onOpen={setPeek}
           />
@@ -284,7 +307,7 @@ export function IssuesView({
           </DrawerHeader>
           <DrawerBody>
             {peek ? (
-              <IssueDetail project={project} issueId={peek} variant="peek" onOpenThread={onOpenThread} />
+              <IssueDetail key={peek} project={project} issueId={peek} variant="peek" onOpenThread={onOpenThread} />
             ) : null}
           </DrawerBody>
         </DrawerContent>
@@ -315,11 +338,13 @@ function ThreadPicker({
   onClose: () => void
   onPick: (threadId: string) => void
 }) {
-  const sessions = useWorkspaceSelector((state) =>
-    Object.values(state.workspace.sessions)
-      .filter((session) => session.channelId === project)
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, 50),
+  const sessions = useWorkspaceSelector(
+    (state) =>
+      Object.values(state.workspace.sessions)
+        .filter((session) => session.channelId === project)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 50),
+    shallowEqual,
   )
   return (
     <Dialog
