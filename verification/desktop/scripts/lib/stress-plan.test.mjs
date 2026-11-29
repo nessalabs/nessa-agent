@@ -116,6 +116,25 @@ test("no long conversation is planned when its number is 0", () => {
   assert.ok(!steps.some((step) => step.kind === "long"))
 })
 
+test("each provider conversation runs at default and raised counts, including Ask-only", () => {
+  for (const [agent, scenario] of [
+    ["claude", "full"],
+    ["codex", "ask-only"],
+    ["opencode", "ask-only"],
+  ]) {
+    const agents = (options) =>
+      selectedPlan(knobsFrom(options, {}), "providerConversation", scenario, agent).map(
+        (step) => step.agent,
+      )
+    assert.deepEqual(agents({}), [agent])
+    assert.deepEqual(agents({ providerConversations: "2" }), [agent, agent])
+    assert.throws(
+      () => agents({ providerConversations: "0" }),
+      /No planned stress step matches/,
+    )
+  }
+})
+
 test("numbers come from flags, then NESSA_STRESS_*, then defaults, and a bad one throws", () => {
   assert.equal(knobsFrom({ rounds: "30" }, { NESSA_STRESS_ROUNDS: "5" }).rounds, 30)
   assert.equal(knobsFrom({}, { NESSA_STRESS_ROUNDS: "5" }).rounds, 5)
@@ -261,6 +280,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
       step.kind !== "model" &&
       step.kind !== "pairedCatalogue" &&
       step.kind !== "sharedChat" &&
+      step.kind !== "providerConversation" &&
       !(step.kind === "switch" && steps[index + 1]?.after !== "switch"),
   )
   assert.deepEqual(

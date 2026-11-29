@@ -133,8 +133,8 @@ export function scriptedLaunch(
   return {
     command: {
       argv,
-      stagedRuntime,
-      semanticArgs,
+      stagedRuntime: agent === "opencode" ? [] : stagedRuntime,
+      semanticArgs: agent === "opencode" ? argv.slice(1) : semanticArgs,
       model,
       path: null,
     },
@@ -183,8 +183,8 @@ export async function startGatewayStack(
   } = {},
 ) {
   const agent = options.agent
-  if (!["claude", "codex"].includes(agent))
-    throw new CannotRun(`--agent ${agent}: claude or codex`)
+  if (!["claude", "codex"].includes(agent) && !(agent === "opencode" && scenario))
+    throw new CannotRun(`--agent ${agent}: claude or codex, or opencode with a scenario`)
   const launch =
     scenario || scripted
       ? scriptedLaunch(agent, {

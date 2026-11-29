@@ -53,6 +53,9 @@ on:
       restarts:
         description: Gateway restarts during a running turn.
         default: "4"
+      provider-conversations:
+        description: New provider conversations run through first reply, tool settlement and cold reopen.
+        default: "3"
       threads:
         description: Turns that hand work to another thread and wait for its report.
         default: "6"
@@ -95,6 +98,7 @@ jobs:
       NESSA_STRESS_REVIEWS: ${{ inputs.reviews || '64' }}
       NESSA_STRESS_LARGE: ${{ inputs.large || '3' }}
       NESSA_STRESS_RESTARTS: ${{ inputs.restarts || '4' }}
+      NESSA_STRESS_PROVIDERCONVERSATIONS: ${{ inputs.provider-conversations || '3' }}
       NESSA_STRESS_THREADS: ${{ inputs.threads || '6' }}
       NESSA_STRESS_RESTORES: "2"
       # The chaos check's numbers; its seed is the stress seed.
