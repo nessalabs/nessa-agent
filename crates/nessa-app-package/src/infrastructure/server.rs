@@ -198,7 +198,7 @@ impl ServerClock for SystemServerClock {
 }
 
 /// One server to run: `program script` in `dir`, with `env` set, writing
-/// to `log`.
+/// to the owner-only file at `log`.
 #[derive(Debug)]
 pub struct ServerLaunch {
     /// The runtime: node or bun.
@@ -209,8 +209,8 @@ pub struct ServerLaunch {
     pub dir: PathBuf,
     /// What it is told, and nothing else of Nessa's.
     pub env: Vec<(String, String)>,
-    /// Where its output goes.
-    pub log: File,
+    /// Where its output goes, written afresh.
+    pub log: PathBuf,
 }
 
 /// Starting a server program. A port, so a test can refuse a launch or
@@ -240,12 +240,48 @@ pub trait ServerProcess: Send {
     fn kill(&mut self) -> Result<(), String>;
 }
 
-/// Asking a server on a loopback port to prove it is this launch's. A port,
-/// so a test can play a server that answers, answers wrongly, or never
-/// does; the host composes [`SystemReadyProbe`].
-pub trait ReadyProbe: Send + Sync {
+/// The loopback network a server answers on. A port, so a test can pick
+/// the port and play a server that answers, answers wrongly, or never does;
+/// the host composes [`SystemLoopback`].
+pub trait Loopback: Send + Sync {
+    /// A free port on 127.0.0.1 for the server to listen on.
+    ///
+    /// # Errors
+    /// When none can be had.
+    fn free_port(&self) -> Result<u16, String>;
     /// Whether the server on `port` answers [`READY_PATH`] with `proof`.
     fn answers_ready(&self, port: u16, proof: &str) -> bool;
+}
+
+/// The secret each launch is given. A port, so a test can fix it or have
+/// the system's randomness fail; the host composes [`SystemLaunchTokens`].
+pub trait LaunchTokens: Send + Sync {
+    /// A fresh token, 32 random bytes in hex.
+    ///
+    /// # Errors
+    /// When no randomness can be had.
+    fn token(&self) -> Result<String, String>;
+}
+
+/// The files a server's start reads and writes. A port, so a test can play
+/// a credential that cannot be read, a folder that cannot be written, a
+/// runtime that is not installed, or a log that is gone; the host composes
+/// [`SystemServerFiles`].
+pub trait ServerFiles: Send + Sync {
+    /// The bytes of the credential record at `path`, at most `limit` and one.
+    ///
+    /// # Errors
+    /// When it cannot be read.
+    fn read_credential(&self, path: &Path, limit: usize) -> Result<Vec<u8>, String>;
+    /// Replace the folder `root` with exactly `files`.
+    ///
+    /// # Errors
+    /// When the folder cannot be cleared or a file written.
+    fn replace_folder(&self, root: &Path, files: BTreeMap<PathBuf, Vec<u8>>) -> Result<(), String>;
+    /// The last `bytes` of the log at `path`, or nothing when there is none.
+    fn log_tail(&self, path: &Path, bytes: u64) -> String;
+    /// Where `runtime` is installed, if anywhere.
+    fn find_runtime(&self, runtime: ServerRuntime) -> Option<PathBuf>;
 }
 
 /// Everything outside the process a server's start and stop reach.
@@ -255,8 +291,12 @@ pub struct ServerPorts {
     pub clock: Arc<dyn ServerClock>,
     /// Starting and ending programs.
     pub processes: Arc<dyn ServerProcesses>,
-    /// Readiness on the loopback port.
-    pub ready: Arc<dyn ReadyProbe>,
+    /// The loopback port and readiness on it.
+    pub loopback: Arc<dyn Loopback>,
+    /// Each launch's secret.
+    pub tokens: Arc<dyn LaunchTokens>,
+    /// The launcher folder's files.
+    pub files: Arc<dyn ServerFiles>,
 }
 
 impl ServerPorts {
@@ -265,18 +305,87 @@ impl ServerPorts {
         Self {
             clock: Arc::new(SystemServerClock),
             processes: Arc::new(super::server_process::SystemServerProcesses),
-            ready: Arc::new(SystemReadyProbe),
+            loopback: Arc::new(SystemLoopback),
+            tokens: Arc::new(SystemLaunchTokens),
+            files: Arc::new(SystemServerFiles),
         }
     }
 }
 
-/// Readiness asked over a loopback TCP connection.
+/// Ports and readiness on the computer's own loopback.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SystemReadyProbe;
+pub struct SystemLoopback;
 
-impl ReadyProbe for SystemReadyProbe {
+impl Loopback for SystemLoopback {
+    fn free_port(&self) -> Result<u16, String> {
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .and_then(|listener| listener.local_addr())
+            .map(|address| address.port())
+            .map_err(|error| error.to_string())
+    }
+
     fn answers_ready(&self, port: u16, proof: &str) -> bool {
         answers_ready(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), proof)
+    }
+}
+
+/// Tokens from the operating system's randomness.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemLaunchTokens;
+
+impl LaunchTokens for SystemLaunchTokens {
+    fn token(&self) -> Result<String, String> {
+        let mut bytes = [0_u8; 32];
+        getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+        Ok(hex::encode(bytes))
+    }
+}
+
+/// The computer's own files.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemServerFiles;
+
+impl ServerFiles for SystemServerFiles {
+    fn read_credential(&self, path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+        let file = File::open(path).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        Ok(bytes)
+    }
+
+    fn replace_folder(&self, root: &Path, files: BTreeMap<PathBuf, Vec<u8>>) -> Result<(), String> {
+        let written = || -> io::Result<()> {
+            match fs::remove_dir_all(root) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+            for (path, bytes) in files {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(path, bytes)?;
+            }
+            Ok(())
+        };
+        written().map_err(|error| error.to_string())
+    }
+
+    fn log_tail(&self, path: &Path, bytes: u64) -> String {
+        let Ok(mut file) = File::open(path) else {
+            return String::new();
+        };
+        let length = file.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+        let _ = file.seek(SeekFrom::Start(length.saturating_sub(bytes)));
+        let mut tail = Vec::new();
+        let _ = file.read_to_end(&mut tail);
+        String::from_utf8_lossy(&tail).trim().to_owned()
+    }
+
+    fn find_runtime(&self, runtime: ServerRuntime) -> Option<PathBuf> {
+        find_runtime(runtime)
     }
 }
 
@@ -352,18 +461,26 @@ pub fn start_server(
         .manifest()
         .server()
         .ok_or(ServerRefusal::NotDynamic)?;
-    let record = read_credential(folder)?;
+    let record = ports
+        .files
+        .read_credential(&folder.join(APP_CREDENTIAL), MAX_APP_CREDENTIAL_BYTES)
+        .map_err(|_| ServerRefusal::Credential)
+        .and_then(|bytes| AppCredentialRecord::decode(&bytes))?;
     let program = match runtime {
         Some(program) => program,
-        None => find_runtime(server.runtime()).ok_or(ServerRefusal::NoRuntime(server.runtime()))?,
+        None => ports
+            .files
+            .find_runtime(server.runtime())
+            .ok_or(ServerRefusal::NoRuntime(server.runtime()))?,
     };
     let root = folder.join(SERVER_FOLDER);
-    write_tree(package, server, &root, client)
-        .map_err(|error| ServerRefusal::Files(error.to_string()))?;
-    let port = free_port().map_err(|error| ServerRefusal::Spawn(error.to_string()))?;
-    let token = token().map_err(ServerRefusal::Spawn)?;
+    ports
+        .files
+        .replace_folder(&root, server_files(package, server, &root, client))
+        .map_err(ServerRefusal::Files)?;
+    let port = ports.loopback.free_port().map_err(ServerRefusal::Spawn)?;
+    let token = ports.tokens.token().map_err(ServerRefusal::Spawn)?;
     let log_path = folder.join(SERVER_LOG);
-    let log = private_log(&log_path).map_err(|error| ServerRefusal::Files(error.to_string()))?;
 
     let mut env = vec![
         (
@@ -389,7 +506,7 @@ pub fn start_server(
             script: BOOTSTRAP.to_owned(),
             dir: root,
             env,
-            log,
+            log: log_path.clone(),
         })
         .map_err(ServerRefusal::Spawn)?;
     let mut running = RunningServer {
@@ -403,21 +520,25 @@ pub fn start_server(
     loop {
         match running.process.running() {
             Ok(true) => {}
-            Ok(false) => return Err(ServerRefusal::DidNotStart(log_tail(&log_path))),
+            Ok(false) => {
+                return Err(ServerRefusal::DidNotStart(
+                    ports.files.log_tail(&log_path, LOG_TAIL),
+                ))
+            }
             Err(error) => {
                 return Err(ServerRefusal::DidNotStart(format!(
                     "its state could not be read: {error}"
                 )))
             }
         }
-        if ports.ready.answers_ready(port, &proof) {
+        if ports.loopback.answers_ready(port, &proof) {
             return Ok(running);
         }
         if running.clock.now() >= deadline {
             return Err(ServerRefusal::DidNotStart(format!(
                 "no answer on its port after {} s. {}",
                 START_WAIT.as_secs(),
-                log_tail(&log_path)
+                ports.files.log_tail(&log_path, LOG_TAIL)
             )));
         }
         running.clock.pause(POLL);
@@ -457,46 +578,14 @@ fn answers_ready(address: &SocketAddr, proof: &str) -> bool {
 }
 
 /// The server's log, this user's alone: what it prints may hold secrets.
-fn private_log(path: &Path) -> io::Result<File> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        options.mode(0o600);
-        let file = options.open(path)?;
-        // A log left by an older build keeps its mode on open.
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-        Ok(file)
-    }
-    // On Windows the launcher folder is in the user's own profile, whose
-    // ACL already keeps other users out.
-    #[cfg(not(unix))]
-    options.open(path)
-}
-
-fn read_credential(folder: &Path) -> Result<AppCredentialRecord, ServerRefusal> {
-    let file = File::open(folder.join(APP_CREDENTIAL)).map_err(|_| ServerRefusal::Credential)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_APP_CREDENTIAL_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| ServerRefusal::Credential)?;
-    AppCredentialRecord::decode(&bytes)
-}
-
-/// Write the server's folder afresh: the package's files, then Nessa's
-/// client and the bootstrap, so the package can replace neither.
-fn write_tree(
+/// The server's folder: the package's files, then Nessa's client and the
+/// bootstrap, so the package can replace neither.
+fn server_files(
     package: &VerifiedPackage,
     server: &AppServer,
     root: &Path,
     client: &[u8],
-) -> io::Result<()> {
-    match fs::remove_dir_all(root) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut files: BTreeMap<PathBuf, Vec<u8>> = package
         .assets()
         .map(|(path, bytes)| (root.join(path), bytes.to_vec()))
@@ -508,13 +597,7 @@ fn write_tree(
     );
     files.insert(client_folder.join("index.mjs"), client.to_vec());
     files.insert(root.join(BOOTSTRAP), bootstrap(server.entry()).into_bytes());
-    for (path, bytes) in files {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, bytes)?;
-    }
-    Ok(())
+    files
 }
 
 /// Ends the server when its host does: the host holds its stdin, and a
@@ -532,29 +615,6 @@ fn bootstrap(entry: &str) -> String {
          }}\n\
          await import({entry})\n"
     )
-}
-
-fn free_port() -> io::Result<u16> {
-    Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
-        .local_addr()?
-        .port())
-}
-
-fn token() -> Result<String, String> {
-    let mut bytes = [0_u8; 32];
-    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
-    Ok(hex::encode(bytes))
-}
-
-fn log_tail(path: &Path) -> String {
-    let Ok(mut file) = File::open(path) else {
-        return String::new();
-    };
-    let length = file.metadata().map(|metadata| metadata.len()).unwrap_or(0);
-    let _ = file.seek(SeekFrom::Start(length.saturating_sub(LOG_TAIL)));
-    let mut bytes = Vec::new();
-    let _ = file.read_to_end(&mut bytes);
-    String::from_utf8_lossy(&bytes).trim().to_owned()
 }
 
 /// Where `runtime` is on this computer: on PATH, or where its installers
