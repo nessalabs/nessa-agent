@@ -437,6 +437,9 @@ export const selectorFor = {
   chartState: (state) => `body[data-chart-state="${state}"]`, // the chart app saying where it is
   reviewOutput: (name) => `#${name}`, // what the review app heard back: result, first, hidden-no-ui, hidden-with-ui, again
   linkedAction: (action) => `[data-linked-action="${action}"]`,
+  transcriptMessageFrom: (role) => `${css.message}[data-role="${role}"]`,
+  completedTranscriptStepFor: (id) =>
+    `${css.transcriptStep}[data-status="completed"][data-step-id=${JSON.stringify(id)}]`,
   sessionListRowFor: (id) => `.workspace-list [data-session-row="${id}"]`, // one session's row in the session list
   stressTreeSessionFor: (id) => `.workspace-thread-row[data-session-row="${id}"]`,
   shareAction: (action) => `[data-share-action="${action}"]`, // submit | change | revoke | confirm-revoke | cancel-revoke | restart | retry | close

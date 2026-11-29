@@ -4966,13 +4966,14 @@ const steps = {
       return
     }
     const message = page
-      .locator(`${css.focusedPane} .workspace-message[data-role="agent"]`)
+      .locator(css.focusedPane)
+      .locator(selectorFor.transcriptMessageFrom("agent"))
       .filter({ hasText: expectedToolReply })
     const trace = message.locator(css.transcriptWorkToggle)
     if ((await trace.getAttribute("aria-expanded", { timeout: 10_000 })) !== "true")
       await trace.click({ timeout: 10_000 })
     const completed = message.locator(
-      `${css.transcriptStep}[data-status="completed"][data-step-id=${JSON.stringify(done[0].toolId)}]`,
+      selectorFor.completedTranscriptStepFor(done[0].toolId),
     )
     if (!(await waitFor(() => completed.isVisible(), 10_000)))
       failures.push("the window did not show the completed tool in its own turn")

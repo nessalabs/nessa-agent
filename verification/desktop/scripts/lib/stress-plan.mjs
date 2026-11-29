@@ -14,7 +14,7 @@
 export const KNOBS = {
   providerConversations: {
     default: 1,
-    what: "new conversations per scripted provider, through first reply, tool approval and cold reopen",
+    what: "new conversations per scripted provider, through first reply, tool settlement and cold reopen",
   },
   backgroundTasks: {
     default: 1,

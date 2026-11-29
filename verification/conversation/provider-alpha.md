@@ -9,10 +9,12 @@ run. A scripted provider response does not count toward live acceptance.
 The `providerConversation` step creates a conversation in the desktop window
 with the selected model, waits for its first completed reply, then sends a
 tool request. Codex and Claude request a review and complete that same tool
-after the person clicks Allow once. OpenCode runs a scripted read in plan mode
-without a review. The completed tool must appear in its own transcript turn,
-and the fixture must report the native session ID from the first reply. The
-window reopens the original conversation after the test gateway restarts.
+after the person clicks Allow once. The OpenCode fixture emits a read in plan
+mode and sends no ACP permission request. The browser check verifies that the
+read settles without a human answer and leaves no open review; it does not
+observe whether a review appeared transiently. The completed tool must appear
+in its own transcript turn, and the fixture must report the native session ID
+from the first reply. The window reopens the original conversation after the test gateway restarts.
 The gateway must retain the earlier turns and the ACP fixture must report the
 same native session ID from `session/resume`, not from a fresh session.
 
