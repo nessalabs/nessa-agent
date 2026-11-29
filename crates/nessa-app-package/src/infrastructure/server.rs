@@ -37,6 +37,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -174,13 +175,47 @@ impl std::fmt::Display for ServerRefusal {
     }
 }
 
+/// The time a server's start and stop are measured in, and the waits
+/// between looks. A port, so a test can let the 20 s start and the 2 s stop
+/// pass at once; the host composes [`SystemServerClock`].
+pub trait ServerClock: Send + Sync {
+    /// Now, for measuring how long a start or stop has taken.
+    fn now(&self) -> Instant;
+    /// Wait `pause` before looking again.
+    fn pause(&self, pause: Duration);
+}
+
+/// The computer's own clock and sleep.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemServerClock;
+
+impl ServerClock for SystemServerClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn pause(&self, pause: Duration) {
+        thread::sleep(pause);
+    }
+}
+
 /// A started server. Dropping it ends it.
-#[derive(Debug)]
 pub struct RunningServer {
     child: Child,
     stdin: Option<ChildStdin>,
     port: u16,
     token: String,
+    clock: Arc<dyn ServerClock>,
+}
+
+impl std::fmt::Debug for RunningServer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RunningServer")
+            .field("pid", &self.child.id())
+            .field("port", &self.port)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RunningServer {
@@ -209,12 +244,12 @@ impl Drop for RunningServer {
     fn drop(&mut self) {
         // Its bootstrap ends it when stdin closes; anything left is killed.
         drop(self.stdin.take());
-        let deadline = Instant::now() + STOP_WAIT;
-        while Instant::now() < deadline {
+        let deadline = self.clock.now() + STOP_WAIT;
+        while self.clock.now() < deadline {
             if !matches!(self.child.try_wait(), Ok(None)) {
                 return;
             }
-            thread::sleep(POLL);
+            self.clock.pause(POLL);
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -223,7 +258,8 @@ impl Drop for RunningServer {
 
 /// Start `package`'s server from its launcher `folder`, with `client` as its
 /// `@nessa/client`. `runtime` names the program to run it with; None looks
-/// for the one the package names.
+/// for the one the package names. `clock` measures its start and, once
+/// running, its stop.
 ///
 /// # Errors
 /// A [`ServerRefusal`] saying why it is not running.
@@ -232,6 +268,7 @@ pub fn start_server(
     folder: &Path,
     client: &[u8],
     runtime: Option<PathBuf>,
+    clock: Arc<dyn ServerClock>,
 ) -> Result<RunningServer, ServerRefusal> {
     let server = package
         .manifest()
@@ -287,10 +324,11 @@ pub fn start_server(
         stdin,
         port,
         token,
+        clock,
     };
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let proof = ready_proof(&running.token);
-    let deadline = Instant::now() + START_WAIT;
+    let deadline = running.clock.now() + START_WAIT;
     loop {
         if !running.running() {
             return Err(ServerRefusal::DidNotStart(log_tail(&log_path)));
@@ -298,14 +336,14 @@ pub fn start_server(
         if answers_ready(&address, &proof) {
             return Ok(running);
         }
-        if Instant::now() >= deadline {
+        if running.clock.now() >= deadline {
             return Err(ServerRefusal::DidNotStart(format!(
                 "no answer on its port after {} s. {}",
                 START_WAIT.as_secs(),
                 log_tail(&log_path)
             )));
         }
-        thread::sleep(POLL);
+        running.clock.pause(POLL);
     }
 }
 
@@ -597,6 +635,64 @@ mod tests {
             scope.spawn(|| serve(ready_proof("another")));
             assert!(!answers_ready(&address, &proof));
         });
+    }
+
+    /// Time that passes only when the code under test pauses.
+    struct Passing {
+        at: std::sync::Mutex<Instant>,
+        paused: std::sync::Mutex<Duration>,
+    }
+
+    impl ServerClock for Passing {
+        fn now(&self) -> Instant {
+            *self.at.lock().unwrap()
+        }
+
+        fn pause(&self, pause: Duration) {
+            *self.at.lock().unwrap() += pause;
+            *self.paused.lock().unwrap() += pause;
+            thread::yield_now();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_that_ignores_its_closed_stdin_is_killed_once_the_stop_wait_passes() {
+        let clock = Arc::new(Passing {
+            at: std::sync::Mutex::new(Instant::now()),
+            paused: std::sync::Mutex::new(Duration::ZERO),
+        });
+        // `sleep` never reads stdin, so closing it does not end it.
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let stdin = child.stdin.take();
+        let started = Instant::now();
+        drop(RunningServer {
+            child,
+            stdin,
+            port: 0,
+            token: String::new(),
+            clock: clock.clone(),
+        });
+        let paused = *clock.paused.lock().unwrap();
+        // It waited the whole stop wait, one look past it at most, and no
+        // real time for it.
+        assert!(
+            paused >= STOP_WAIT && paused < STOP_WAIT + POLL,
+            "{paused:?}"
+        );
+        assert!(started.elapsed() < STOP_WAIT, "{:?}", started.elapsed());
+        // Killed and reaped: nothing by that id is left.
+        let alive = Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(!alive.success());
     }
 
     #[test]

@@ -54,7 +54,7 @@ mod host {
 
     use fs2::FileExt;
     use nessa_app_package::{
-        content_type, read_launcher_record, start_server, VerifiedPackage,
+        content_type, read_launcher_record, start_server, SystemServerClock, VerifiedPackage,
         APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
         RUNNING_PID,
     };
@@ -115,7 +115,13 @@ mod host {
         // not start is said in the window, in place of the page.
         let (server, page) = match package.manifest().server() {
             None => (None, Page::Files),
-            Some(_) => match start_server(&package, &folder, APP_CLIENT, None) {
+            Some(_) => match start_server(
+                &package,
+                &folder,
+                APP_CLIENT,
+                None,
+                Arc::new(SystemServerClock),
+            ) {
                 Ok(server) => match server_policy(&server.origin()) {
                     Some(policy) => {
                         let page = Page::WithServer {

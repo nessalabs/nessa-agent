@@ -12,7 +12,9 @@
 use std::io::Read;
 use std::path::PathBuf;
 
-use nessa_app_package::{start_server, verify_inline_package, InlineAsset, InlinePackage};
+use nessa_app_package::{
+    start_server, verify_inline_package, InlineAsset, InlinePackage, SystemServerClock,
+};
 use serde_json::Value;
 
 fn main() -> Result<(), String> {
@@ -53,8 +55,14 @@ fn main() -> Result<(), String> {
             .collect::<Result<_, &str>>()?,
     };
     let verified = verify_inline_package(&inline).map_err(|refusal| format!("{refusal:?}"))?;
-    let server = start_server(&verified, &folder, &read(&client)?, None)
-        .map_err(|refusal| refusal.to_string())?;
+    let server = start_server(
+        &verified,
+        &folder,
+        &read(&client)?,
+        None,
+        std::sync::Arc::new(SystemServerClock),
+    )
+    .map_err(|refusal| refusal.to_string())?;
     println!(
         "{}",
         serde_json::json!({ "origin": server.origin(), "token": server.token() })
