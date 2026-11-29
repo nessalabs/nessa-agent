@@ -276,15 +276,25 @@ mod tests {
 
     #[test]
     fn a_concurrent_caller_cannot_restart_the_copy_or_drop_an_uncertain_result() {
-        let gate = InstallGate::default();
-        let outcome = gate.run(|| {
-            assert!(!gate.try_close());
-            assert_eq!(
-                gate.run(|| panic!("duplicate copy")),
-                AppInstallOutcome::Busy
-            );
-            AppInstallOutcome::Uncertain
+        let gate = std::sync::Arc::new(InstallGate::default());
+        let worker_gate = gate.clone();
+        let (started, wait_for_start) = std::sync::mpsc::channel();
+        let (settle, wait_for_settlement) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            worker_gate.run(|| {
+                started.send(()).unwrap();
+                wait_for_settlement.recv().unwrap();
+                AppInstallOutcome::Uncertain
+            })
         });
+        wait_for_start.recv().unwrap();
+        assert!(!gate.try_close());
+        assert_eq!(
+            gate.run(|| panic!("duplicate copy")),
+            AppInstallOutcome::Busy
+        );
+        settle.send(()).unwrap();
+        let outcome = worker.join().unwrap();
         assert_eq!(outcome, AppInstallOutcome::Uncertain);
         assert_eq!(
             gate.run(|| panic!("cannot retry an unconfirmed copy")),
