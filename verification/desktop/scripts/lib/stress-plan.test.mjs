@@ -10,6 +10,13 @@ test("the same numbers and seed give the same plan, and another seed another", (
   assert.equal(random(7)(), random(7)())
 })
 
+test("default and raised plans exercise gateway pairing", () => {
+  const pairings = (knobs) =>
+    plan(knobs).filter((step) => step.kind === "gatewayPairing").length
+  assert.equal(pairings(knobsFrom({}, {})), 1)
+  assert.equal(pairings(knobsFrom({ gatewayPairings: "4" }, {})), 4)
+})
+
 test("every required step appears as often as its number says", () => {
   const knobs = knobsFrom({ rounds: "40", seed: "9" }, {})
   const steps = plan(knobs)
@@ -54,6 +61,7 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("trace"), knobs.traces)
   assert.equal(count("transcriptView"), knobs.transcriptViews)
   assert.equal(count("notice"), knobs.notices)
+  assert.equal(count("gatewayPairing"), knobs.gatewayPairings)
   assert.equal(count("tunnel"), knobs.tunnels)
   assert.equal(count("drift"), knobs.drifts)
   assert.equal(count("upgrade"), knobs.upgrades)
@@ -198,6 +206,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         traces: "0",
         transcriptViews: "0",
         notices: "0",
+        gatewayPairings: "0",
         tunnels: "0",
         drifts: "0",
         upgrades: "0",

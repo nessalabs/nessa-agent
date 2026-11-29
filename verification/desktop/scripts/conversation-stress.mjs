@@ -8689,6 +8689,70 @@ const steps = {
     if (failures.length === 0) await steps.reply(run, step, failures)
   },
 
+  async gatewayPairing(run, step, failures) {
+    // A gateway invitation needs the native listener, off in this run until
+    // a person turns it on in Settings › Linked devices; it goes off again
+    // once both choices are cancelled.
+    const linked = await run.exclusive(async () => {
+      await openLinkedDevices(run.page)
+      const on = await switchLinking(run, true, failures)
+      if (on) await closeSettings(run.page)
+      return on
+    })
+    if (!linked) return
+    const page = run.page
+    await setSideRail(page, true, failures)
+    if (failures.length) return
+    await page.locator(selectorFor.railItem("devices")).click()
+    await page.locator(css.devicesAddAction).click()
+    const kinds = await page
+      .locator("[data-devices-add]")
+      .evaluateAll((each) =>
+        each.map((button) => button.getAttribute("data-devices-add")),
+      )
+    if (JSON.stringify(kinds) !== JSON.stringify(["gateway", "phone", "cloud"]))
+      failures.push(`Add device offers ${JSON.stringify(kinds)}`)
+    await page.locator(css.devicesBackAction).click()
+    for (const samePerson of [false, true]) {
+      await page.locator(css.devicesAddAction).click()
+      await page.locator(css.devicesGatewayTile).click()
+      if (samePerson) {
+        await page.getByRole("checkbox", { name: "Both gateways belong to me" }).check()
+        await page.getByLabel("Owner access token").fill(run.stack.token())
+      }
+      await page.getByRole("button", { name: "Continue", exact: true }).click()
+      await page.getByRole("button", { name: "Create invitation", exact: true }).click()
+      await page.locator(css.gatewayPairingCode).waitFor({ timeout: 15_000 })
+      const choice = await page.locator(css.gatewayPairingChoice).innerText()
+      if (!choice.includes(samePerson ? "same person" : "no person link"))
+        failures.push("gateway invitation lost its saved choice")
+      if (await page.getByRole("checkbox").count())
+        failures.push("gateway invitation choice remained editable after creation")
+      await page.getByRole("button", { name: "Cancel invitation", exact: true }).click()
+      await page
+        .getByRole("button", { name: "End pairing sign-in" })
+        .waitFor({ state: "hidden" })
+      await page.getByRole("button", { name: "Back", exact: true }).click()
+    }
+    // Linking goes off first: the gateway starts again, and the window's
+    // changes after it (Agents, the rail off) are said on the new connection.
+    await run.exclusive(async () => {
+      await openLinkedDevices(page)
+      if (await switchLinking(run, false, failures)) await closeSettings(page)
+    })
+    await page.locator(selectorFor.railItem("agents")).click()
+    await setSideRail(page, false, failures)
+    await openStressConversation(page, run.main.id, run.main.title)
+    // The restarted gateway holds the window again: an agent reads it.
+    await windowRead(
+      run,
+      run.main.id,
+      step,
+      " after pairing",
+      failures,
+      (said) => said.windows?.length === 1,
+    )
+  },
   async tunnel(run, step, failures) {
     const directory = tunnelDirectory(run)
     const on = await run.exclusive(async () => {

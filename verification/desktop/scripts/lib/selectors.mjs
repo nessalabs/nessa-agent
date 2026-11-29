@@ -19,6 +19,17 @@ const committedQuestions = "[data-committed-questions]"
 
 /** CSS selectors, grouped by the part of the window they belong to. */
 export const css = {
+  gatewayPairingPage: '[data-devices-page="add-gateway"]',
+  gatewayPairingCommand: ".devices-gateway-command",
+  gatewayPairingCode: "[data-gateway-code]",
+  gatewayPairingChoice: "[data-gateway-choice]",
+  gatewayPairingPhase: "[data-gateway-phase]",
+  gatewayPairingFingerprint: "[data-gateway-fingerprint]",
+  gatewayPairingInvitation: "[data-gateway-invitation]",
+  devicesAddAction: '[data-devices-action="add"]',
+  devicesBackAction: '[data-devices-action="back"]',
+  devicesGatewayTile: '[data-devices-add="gateway"]',
+  devicesPhoneTile: '[data-devices-add="phone"]',
   channelSettingsOpen: "[data-channel-settings-open]",
   channelSettingsDialog: "[data-channel-settings]",
   localLifetimes: "[data-local-lifetimes]",
@@ -436,6 +447,7 @@ export const selectorFor = {
   reviewState: (state) => `body[data-review-state="${state}"]`, // the review app saying where it is
   chartState: (state) => `body[data-chart-state="${state}"]`, // the chart app saying where it is
   reviewOutput: (name) => `#${name}`, // what the review app heard back: result, first, hidden-no-ui, hidden-with-ui, again
+  linkedCredential: (id) => `[data-credential="${id}"]`,
   linkedAction: (action) => `[data-linked-action="${action}"]`,
   sessionListRowFor: (id) => `.workspace-list [data-session-row="${id}"]`, // one session's row in the session list
   stressTreeSessionFor: (id) => `.workspace-thread-row[data-session-row="${id}"]`,

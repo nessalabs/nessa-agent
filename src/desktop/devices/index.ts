@@ -1,7 +1,10 @@
 /**
  * Devices: the hub's machine, its clouds and the phones linked to it, as the
- * side rail's Devices page shows them. Composed in `main.tsx` (its gateway)
- * and `desktop-window.tsx` (its page).
+ * side rail's Devices page shows them. `ui/add-gateway.tsx` creates PeerRead
+ * invitations; `adapters/gateway-pairing.ts` owns the separate explicit Human
+ * session. `ui/gateway-invitation.ts` keeps selected page facts together;
+ * `model/gateway-pairing.ts` formats the quoted enrollment command.
+ * Composed in `main.tsx` (its gateway) and `desktop-window.tsx` (its page).
  */
 export {
   devicesGateway,
