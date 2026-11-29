@@ -22,9 +22,18 @@ CREATE TABLE issues (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     version INTEGER NOT NULL CHECK (version >= 0),
+    -- The outside issue this one mirrors, set once when the sync opens it.
+    -- Only a mirror follows its tracker; a link a person added in
+    -- `external` is a reference and never closes, reopens or renames it.
+    mirror_source TEXT CHECK (mirror_source IN ('github')),
+    mirror_reference TEXT,
+    CHECK ((mirror_source IS NULL) = (mirror_reference IS NULL)),
     UNIQUE (organization_id, owner_id, number)
 ) STRICT;
 CREATE INDEX issues_by_owner ON issues (organization_id, owner_id, updated_at DESC);
+CREATE UNIQUE INDEX one_mirror_per_outside_issue
+    ON issues (organization_id, owner_id, project, mirror_source, mirror_reference)
+    WHERE mirror_source IS NOT NULL;
 -- Every assignment an issue has had. An open one has no end. The indexes
 -- hold at most one open lead per issue and one open place per thread.
 CREATE TABLE assignments (
@@ -62,4 +71,23 @@ CREATE TABLE project_sources (
     synced_at INTEGER,
     PRIMARY KEY (organization_id, owner_id, project)
 ) STRICT;
+-- Every Cedar decision on a thread's read or write of an issue, permit,
+-- deny or unavailable, written before the read is answered or the write is
+-- tried. Appended and never changed; kept when the issue moves on.
+CREATE TABLE policy_decisions (
+    seq INTEGER PRIMARY KEY,
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    issue TEXT NOT NULL,
+    issue_version INTEGER NOT NULL CHECK (issue_version >= 0),
+    thread TEXT NOT NULL CHECK (length(thread) BETWEEN 1 AND 256),
+    action TEXT NOT NULL CHECK (action IN ('read', 'post', 'move', 'split')),
+    role TEXT NOT NULL CHECK (role IN ('lead', 'helper', 'none')),
+    closed INTEGER NOT NULL CHECK (closed IN (0, 1)),
+    decision TEXT NOT NULL CHECK (decision IN ('permit', 'deny', 'unavailable')),
+    -- A JSON array of the @id of each policy that decided it.
+    policy_ids TEXT NOT NULL,
+    at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
 PRAGMA user_version = 1;
