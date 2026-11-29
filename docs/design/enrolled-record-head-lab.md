@@ -4,7 +4,7 @@ The lab uses the workspace's single Sync Engine pin
 `341c9b844257403bb297f27d7ed9aecbe93e4406` (Sync Engine #121) and the same typed
 scope as an ordinary Product read. A supplied scope is a selector, not a grant.
 The typed native v1 carrier is compiled but unmounted in ordinary gateway
-composition; no client switches to it. The private fixture uses the same
+composition; no stock client switches to it. The private fixtures use the same
 mount seam, not another selector.
 
 The existing `read_only_online` fixture already starts a gateway with the
@@ -96,3 +96,30 @@ The ordinary Nessa receiver/access epoch gates a product grant. It does
 not prove an origin authority epoch, and cannot substitute for a separately
 trusted origin claim/ledger and stamped receiver commit. Catalogue reads
 retain their separate scope, permission, manifests and deletion coverage.
+
+## Retained native session pilot
+
+This verification-only path reads a warm, already-held conversation. Keep the
+native session as the one owner of the retained checkpoint and current phone
+binding. The pilot does not replace Product refresh, pair a device, or create
+or upgrade a cache. It reopens only an existing current-schema file after Bind.
+Direct and relay are explicit choices,
+not fallbacks. A normal carrier admits one Page; an explicitly configured
+test fixture can exercise two on one connection. The test-only commit intent
+exposes the exact page plan at admission so the fixture can compare what is
+about to be published with the expected cursor and payload.
+
+| State | Event | Effect | Evidence |
+| --- | --- | --- | --- |
+| Warm cache holds the conversation | Approved route selected and current pairing is active | The exact held scope and issued receiver are checked under the existing native session. | Warm direct and relay cases compare committed rows with independent gateway reads. |
+| Route or scope cannot be admitted | Scope, pin, or current pairing is refused | Do not enter the record phase or choose another route. | Joined status and enrolled Head fixture checks. |
+| Held checkpoint missing or unreadable | Attempt to reopen or load it | Refuse without rewriting checkpoint or retained rows. Ordinary refresh owns recovery. | Client-core held checkpoint regression checks no publication or repair. |
+| Page not admitted for publication | Stop or deadline wins | Return without advancing the retained checkpoint. | The pre-stopped native case preserves the original checkpoint; the joined status tests cover stop and deadline ownership. |
+| Page admitted for publication | Observer stops or later close fails | The admitted transaction still owns its outcome. A successful durable commit is not reported as an uncommitted read. | The cache admission and original checkpoint owner checks preserve the admitted outcome. |
+| Checkpoint is durable | A new session reopens the same cache | Resume at the committed checkpoint without replaying the retained prefix. | The direct and relay restart case, and the separate Swift relay verifier's reopened SQLite contents. |
+
+The opt-in Swift verification exports are not part of the stock ABI. The
+normal gateway, installed app, and issued-owner phone path do not select
+this pilot. The shipped Product flows in the Sync state atlas and the
+desktop gateway pairing and linked-devices flows are unchanged; this
+pilot is reachable only in its native lab.

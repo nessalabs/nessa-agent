@@ -264,7 +264,7 @@ impl RetainedEnrollmentClient {
             let path = path.clone();
             let wall = wall.clone();
             let clock = clock.clone();
-            Arc::new(move || RetainedCache::open(&path, wall.clone(), clock.clone()))
+            Arc::new(move || RetainedCache::open_current(&path, wall.clone(), clock.clone()))
         };
         let store = Arc::new(PurgeBeforeEnd::new(
             state,

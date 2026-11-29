@@ -1,4 +1,4 @@
-use nessa_local_database::{open, open_existing, OpenError, Schema, Upgrade};
+use nessa_local_database::{open, open_current, open_existing, OpenError, Schema, Upgrade};
 use std::path::PathBuf;
 
 const DEFINITION: &str = "CREATE TABLE parents (id TEXT PRIMARY KEY) STRICT;
@@ -29,6 +29,45 @@ fn open_existing_leaves_a_missing_file_absent_and_opens_one_that_is_there() {
     drop(open(&path, &schema()).unwrap());
     drop(open_existing(&path, &schema()).unwrap());
     assert!(path.is_file());
+}
+
+#[test]
+fn current_only_open_does_not_create_initialize_or_change_the_journal() {
+    let (_directory, root) = private_directory();
+    let path = root.join("store.sqlite3");
+    assert!(
+        matches!(open_current(&path, &schema()), Err(OpenError::File(error))
+        if error.kind() == std::io::ErrorKind::NotFound)
+    );
+    assert!(!path.exists());
+
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap());
+    assert!(matches!(
+        open_current(&path, &schema()),
+        Err(OpenError::Version {
+            found: 0,
+            expected: 3,
+        })
+    ));
+    assert!(std::fs::read(&path).unwrap().is_empty());
+
+    let connection = open(&path, &schema()).unwrap();
+    let _: String = connection
+        .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))
+        .unwrap();
+    connection
+        .execute("INSERT INTO parents (id) VALUES ('kept')", [])
+        .unwrap();
+    drop(connection);
+    let reopened = open_current(&path, &schema()).unwrap();
+    let journal: String = reopened
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .unwrap();
+    let id: String = reopened
+        .query_row("SELECT id FROM parents", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(journal, "wal");
+    assert_eq!(id, "kept");
 }
 
 #[test]
