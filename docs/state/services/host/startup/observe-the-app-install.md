@@ -6,7 +6,7 @@ status: implemented
 summary: A read can recover an unanswered Move without sending a second Move,
   and a lost connection cannot hide an observed result.
 parent: host-startup
-sourceRevision: "8546ee545619c49f03b516a28566d0bf6c675e59"
+sourceRevision: "9a3251949f298b79a4586b7c40c642345b1ae7b8"
 sources:
   - src/startup/ui/install-required.tsx
   - src-tauri/src/startup.rs
@@ -42,13 +42,14 @@ model:
     OutcomeUnavailable: The outcome record is not acknowledged; publication remains possible.
     DropWorker: The admitted worker disappears without confirming a result.
 modelCheck:
-  sourceRevision: "8546ee545619c49f03b516a28566d0bf6c675e59"
+  sourceRevision: "9a3251949f298b79a4586b7c40c642345b1ae7b8"
   checker: tlc-1.7.4
-  date: 2026-11-29T17:55:02.146Z
+  date: 2026-11-29T18:12:33.828Z
   config: tla/services/host/startup/MacAppInstallRecovery.cfg
-  modelDigest: fa2e50692255b9118840841089830834213ce41bcfeb8720c376226c3433917a
-  states: 1576
+  modelDigest: 36ce15ff5ca899655dbfe8f428e5fe528e39f5b6963af39b33878b1df9cca951
+  states: 1604
   held:
+    - FirstReadCanRecover
     - UnansweredCanRecover
     - TerminalRemainsVisible
     - FailureRetainsExit
@@ -72,7 +73,12 @@ Someone can check or leave a Move that has not answered, without sending another
 ```mermaid card=lifecycle
 stateDiagram-v2
     state "Admission unconfirmed" as AdmissionUnknown
-    [*] --> Prompt
+    [*] --> FirstRead
+    FirstRead --> FirstRead: Check status / replace the read without sending Move
+    FirstRead --> Prompt: First actionable Idle snapshot
+    FirstRead --> Copying: First snapshot shows a copy already admitted
+    FirstRead --> Result: First settled snapshot
+    FirstRead --> Closing: Cancel accepted by the native gate
     Prompt --> AdmissionUnknown: Move / send displayed revision once
     AdmissionUnknown --> AdmissionUnknown: Same-revision Idle or no answer / allow Check status and native-gated Cancel
     AdmissionUnknown --> Copying: Newer native snapshot says Copying / disable Cancel and Move
@@ -92,7 +98,7 @@ stateDiagram-v2
     Failed --> AdmissionUnknown: Explicit Move [fresh observation] / send new revision once
     Result --> Closing: Cancel or Done accepted by the native gate
     Closing --> [*]
-    class Prompt start
+    class FirstRead,Prompt start
     class AdmissionUnknown waiting
     class Copying working
     class Failed,Existing refused
@@ -102,6 +108,8 @@ stateDiagram-v2
 ```
 
 ## Admission and recovery
+
+Before the first snapshot, the screen offers Cancel through the native gate and a read-only Check status that can replace a held read. Move is unavailable until an actionable snapshot arrives.
 
 The renderer keeps the best native snapshot separate from its connection status and the revision it requested. An older snapshot cannot replace a newer one. At the requested revision, Idle or Failed still does not prove the Move was refused: the original command may be queued. The screen offers Check status and Cancel, never another Move at that revision. Check status restarts only observation; a heartbeat at the same revision does not release the request. A renderer reload cannot recall an undelivered command; even if a person explicitly clicks Move again after reload, native admission still checks the revision atomically.
 
@@ -113,6 +121,7 @@ Ownership of the renderer observer and the native wait are separate. A check ret
 
 | Order | Required visible behavior and authority |
 | --- | --- |
+| First observation does not answer | Keep native-gated Cancel and replaceable Check status. Do not offer Move without a snapshot. |
 | Move waits, observer disconnects, Check status reads the same revision | Keep Cancel and Check status. Neither read nor heartbeat sends Move or claims the copy failed. Another Check status can replace a stuck check while admission is still unknown. |
 | Cancel reaches native admission before Move | Native close advances to Closing; delayed Move does not acquire a worker or touch receipts. |
 | Move reserves before Cancel, but the renderer still shows recovery | Native refuses Cancel; the current or next observation shows Copying or its settled result. Cancel does not stop an admitted worker. |
@@ -130,7 +139,7 @@ The retained native offer reserves an attempt before handing it to the blocking 
 
 ## Bounded rule model
 
-The model starts after initial observation, with Idle at revision zero or Failed at revision two. Each trace covers one additional admission, one outstanding Move reply, and one observation sample that can outlive that reply. The Failed start can also receive an old revision-zero request. Check status replaces the outstanding observation sample; a fresh read can then return the same revision. The model permits a Move reply to read the retained state after the worker settles. It uses no fairness. Quiescent states are intentional, so deadlock checking is disabled; none of the rules promises that a command, observer, or worker eventually responds.
+The model starts before the first observation returns, with the host at Idle revision zero or Failed revision two and the renderer holding no snapshot. Each trace covers one additional admission, one outstanding Move reply, and one observation sample that can outlive that reply. The Failed start can also receive an old revision-zero request. Check status replaces the outstanding observation sample; a fresh read can then return the same revision. The model permits a Move reply to read the retained state after the worker settles. It uses no fairness. Quiescent states are intentional, so deadlock checking is disabled; none of the rules promises that a command, observer, or worker eventually responds.
 
 The model samples the native state when a Move reply is delivered; it does not model a captured old Move response racing a newer observation. It retires the old observer atomically, so late delivery after replacement needs an executable regression. It checks refusal as a safety property (the gate cannot enter Closing while Copying), not as a distinct response. The seeded Failed start checks an old request followed by a fresh one, not two simultaneous requests, a full retry, or a reload; those rely on the native gate and executable checks. Publication and cleanup classification are owned by the [native install model](move-to-applications.md); this model checks only the admitted worker and receipt ordering around that report.
 

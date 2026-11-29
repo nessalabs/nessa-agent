@@ -1,5 +1,17 @@
 export const probes = [
   [
+    "Hide Check during the first observation",
+    "FirstReadCanRecover",
+    "MayCheck == ~Terminal(view)",
+    "MayCheck == ~(view = None /\\ sample # None) /\\ ~Terminal(view)",
+  ],
+  [
+    "Disable Cancel before the first snapshot",
+    "FirstReadCanRecover",
+    "MayCancel == view.state",
+    "MayCancel == ~(view = None /\\ sample # None) /\\ view.state",
+  ],
+  [
     "Hide recovery while a Move lacks confirmation",
     "UnansweredCanRecover",
     '(Waiting \\/ transport = "Disconnected" \\/',
@@ -20,8 +32,8 @@ export const probes = [
   [
     "Let a held observation hide Check during a known copy",
     "AdmittedWorkCanRecheck",
-    'view.state = "Copying" \\/ (ConfirmedFailure',
-    '(view.state = "Copying" /\\ transport # "Connected") \\/ (ConfirmedFailure',
+    'view.state = "Copying" \\/ transport = "Checking")',
+    '(view.state = "Copying" /\\ transport # "Connected") \\/ transport = "Checking")',
   ],
   [
     "Accept the revision from before a conclusive failure",

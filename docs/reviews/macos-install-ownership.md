@@ -27,7 +27,7 @@ The catalog accepted 189 pages. The separate whole-atlas coverage report still
 flags only `desktop-gateway-pairing`, also unmodeled on the exact comparison base.
 The new chart rendered in the Nessa Docs browser.
 
-The original hashes apply to the [exact #1533 tree](https://github.com/nessalabs/nessa-agent/tree/8b89461e11ffce5b6d34093f8e299e3b52a5ccc2). Check out that tree to reproduce them. The cumulative candidate uses the same rule set under the name MacAppInstallRecovery. With a built Nessa Docs checkout in `NESSA_DOCS_ROOT` and its checker installed:
+The original hashes apply to the [exact #1533 tree](https://github.com/nessalabs/nessa-agent/tree/8b89461e11ffce5b6d34093f8e299e3b52a5ccc2). Check out that tree to reproduce them. The cumulative candidate retains those rules under the name MacAppInstallRecovery and adds the first-read rule described below. With a built Nessa Docs checkout in `NESSA_DOCS_ROOT` and its checker installed:
 
 ```sh
 node scripts/state-docs/check.mjs --models --page=proposed-install-ownership
@@ -35,7 +35,7 @@ node scripts/state-docs/probe-models.mjs --page=proposed-install-ownership
 ```
 
 Each control in [install-ownership.mjs](../../scripts/state-docs/probes/install-ownership.mjs)
-changes only the specified rule's mechanism in memory. All eleven broke their
+changes only the specified rule's mechanism in memory. The original eleven broke their
 expected rule with no unchecked rules:
 
 | Control | Violation observed |
@@ -152,3 +152,19 @@ native installation, screen recovery and storage publication again held 29
 bounded rules. Gateway service source is unchanged; its independent
 checkpoint was not advanced. This assembly inherits main's newer Cargo
 lock and cannot reuse the exact #1533 package result as its own evidence.
+
+The final main-based review found one additional ordering: the renderer had no
+snapshot and both displayed actions were disabled if the first status read did
+not answer. The [screen owner](../state/services/host/startup/observe-the-app-install.md)
+now starts before the first reply. TLC explored 1,604 states and held 14 rules;
+the two first-read controls independently remove Check status or Cancel while
+the first sample is held, and both violate `FirstReadCanRecover`.
+
+The production browser regression failed in Chromium and WebKit with the
+previous renderer (26/28), and passed with the correction (28/28). It clicks
+Check status before any snapshot, confirms a fresh read restores Move without
+sending it, delivers a retired observer's higher revision, and verifies it has
+no effect. Cancel goes through the host boundary. Native admission, the worker,
+and retained storage are unchanged in this correction, so the native install
+and storage pages keep their earlier source checkpoints. The first-surface and
+screen-recovery checkpoints advance to `9a3251949f298b79a4586b7c40c642345b1ae7b8`.

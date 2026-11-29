@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "8546ee545619c49f03b516a28566d0bf6c675e59"
+sourceRevision: "9a3251949f298b79a4586b7c40c642345b1ae7b8"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -30,9 +30,9 @@ model:
     ShowRefusal: Present or reopen the refusal surface.
     ShowReady: Choose the setup or desktop surface after composition.
 modelCheck:
-  sourceRevision: "8546ee545619c49f03b516a28566d0bf6c675e59"
+  sourceRevision: "9a3251949f298b79a4586b7c40c642345b1ae7b8"
   checker: tlc-1.7.4
-  date: 2026-11-29T17:55:00.068Z
+  date: 2026-11-29T18:12:32.810Z
   config: tla/services/host/startup/HostComposition.cfg
   modelDigest: 2093521738f2cb47d5032f6722d78b72c2279acc928fdfbd784e59cae512b539
   states: 13
@@ -46,7 +46,7 @@ modelCheck:
 ---
 # launch and choose the first surface
 
-When someone opens the packaged Mac app directly from the disk image, or macOS translocates it, Nessa displays a short install prompt with Cancel and Move to Applications. The host publishes a typed install refusal before composing product dependencies or reconciling the gateway. Cancel closes the disk-image copy; restarting the same copy cannot help.
+When someone opens the packaged Mac app directly from the disk image, or macOS translocates it, Nessa displays a short install prompt with Cancel and Check status while it waits for the first snapshot. An actionable snapshot enables Move to Applications. The host publishes a typed install refusal before composing product dependencies or reconciling the gateway. Cancel closes the disk-image copy; restarting the same copy cannot help.
 
 Otherwise, the native host assembles the dependencies required to start Nessa. If that fails, it opens a refusal screen with retry or quit instead of continuing with a partly assembled app.
 

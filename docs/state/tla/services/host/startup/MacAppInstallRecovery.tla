@@ -9,22 +9,22 @@ None == Snapshot("None", -1)
 Advance(state) == Snapshot(state, host.revision + 1)
 Actionable(snapshot) == snapshot.state \in {"Idle", "Failed"}
 Terminal(snapshot) == snapshot.state \in {"Installed", "Uncertain", "Existing"}
-Waiting == requested = view.revision
+Waiting == requested # -1 /\ requested = view.revision
 WireRevision == IF wire = "StaleQueued" THEN 0 ELSE requested
 MayMove == transport = "Connected" /\ Actionable(view) /\ ~Waiting
 MayCancel == view.state \notin {"Copying", "Closing"}
 ConfirmedFailure == view.state = "Failed" /\ ~Waiting
 MayCheck == ~Terminal(view) /\ view.state # "Closing" /\
             (Waiting \/ transport = "Disconnected" \/
-             view.state = "Copying" \/ (ConfirmedFailure /\ transport = "Checking"))
+             view.state = "Copying" \/ transport = "Checking")
 Authoritative == Terminal(view) \/ ConfirmedFailure \/ view.state = "Closing"
 Surface == IF Authoritative THEN view.state ELSE transport
 Accept(snapshot) == IF snapshot.revision > view.revision THEN snapshot ELSE view
 
 Init ==
     /\ host \in {Snapshot("Idle", 0), Snapshot("Failed", 2)}
-    /\ view = host
-    /\ transport = "Connected"
+    /\ view = None
+    /\ transport = "Checking"
     /\ requested = -1
     /\ wire = "None"
     /\ sample = None
@@ -158,6 +158,9 @@ Step ==
           /\ violations' = Violations("Other")
 
 Spec == Init /\ [][Step]_vars
+
+FirstReadCanRecover ==
+    (view = None /\ transport = "Checking") => (~MayMove /\ MayCheck /\ MayCancel)
 
 UnansweredCanRecover ==
     (Waiting /\ Actionable(view)) => (~MayMove /\ MayCheck /\ MayCancel)
