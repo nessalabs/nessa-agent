@@ -2,7 +2,7 @@
 id: gateway-issue-agent-delivery
 title: Hand a person's issue comment to the lead thread
 kind: operation
-status: proposed
+status: implemented
 parent: gateway
 summary: A comment is owed to the lead assignment open when it was written.
   The issues store owns that debt and moves it when the lead changes; the
@@ -15,6 +15,11 @@ sources:
   - crates/nessa-gateway/src/product/issues.rs
   - crates/nessa-conversation/src/application/service/notes.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs
+  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
+  - crates/nessa-conversation/src/application/service/host_notes.rs
+  - crates/nessa-issues/src/application/outbox.rs
+  - crates/nessa-issues/src/infrastructure/outbox.rs
+  - crates/nessa-server/src/composition/issue_notes.rs
 model:
   spec: tla/services/gateway/IssueAgentDelivery.tla
   config: tla/services/gateway/IssueAgentDelivery.cfg
@@ -108,6 +113,12 @@ sequenceDiagram
     S-->>B: a2 is the open lead
     B->>B: turn takes the note
 ```
+
+The relay looks for due rows once a second, at most eight at a time
+(leaving a note opens the thread's agent, so a burst of comments is
+bounded), and once a minute asks about rows left an hour ago. Rows wait in
+the store, so a restart loses none: the relay picks them up where they
+stand, and at startup it ends every open lead whose conversation is gone.
 
 A turn's admission asks the note gate about each pending marked note: is its
 assignment still the open lead? The conversation retires the ones refused,
