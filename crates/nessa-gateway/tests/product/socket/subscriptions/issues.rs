@@ -44,13 +44,12 @@ impl IssueFixture {
     }
 
     /// The gateway started again on the same store file, or on a new one
-    /// when `recreate`.
+    /// when `recreate` (a store made again from nothing, as after its file
+    /// was lost). The old file stays: the old service may still hold it
+    /// open, and Windows does not delete an open file.
     fn restart(&mut self, recreate: bool) {
         if recreate {
-            std::fs::remove_file(&self.path).unwrap();
-            for suffix in ["-wal", "-shm"] {
-                let _ = std::fs::remove_file(format!("{}{suffix}", self.path.display()));
-            }
+            self.path = self.path.with_file_name("issues-recreated.sqlite3");
         }
         self.service = issues_at(&self.path);
         self.state = self.state.clone().with_issues(self.service.clone());
