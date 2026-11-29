@@ -146,8 +146,18 @@ export class Follower {
    * `connect` makes a new client; `limits` is the published
    * `subscriptionLimits`; `random` the run's seeded generator.
    */
-  constructor({ n, connect, limits, random, mainId, deleted = new Set() }) {
+  constructor({
+    n,
+    connect,
+    limits,
+    random,
+    mainId,
+    deleted = new Set(),
+    catchUpMs = 90_000,
+  }) {
     this.n = n
+    /** How long `check` replays a conversation that keeps moving on. */
+    this.catchUpMs = catchUpMs
     /** Conversations the run deleted: their streams end, and they are let go. */
     this.deleted = deleted
     this.connect = connect
@@ -505,22 +515,51 @@ export class Follower {
   async check(reader) {
     for (const [conversationId, held] of this.events) {
       if (this.gone(conversationId)) continue
+      // A conversation at rest can still be written to: work a failure left
+      // owed is retried after a backoff, well after the run settles. What
+      // this follower applied before a replay began was saved before it, so
+      // the replay has all of it. Only events applied after the replay
+      // began may be past its head: then the conversation moved on, and it
+      // is replayed again. An event applied before a replay that the replay
+      // does not have ends the loop at once and fails below.
+      const deadline = Date.now() + this.catchUpMs
       let expected
-      try {
-        expected = await replayEvents(reader, conversationId)
-      } catch (error) {
-        this.fail(error.message)
-        continue
+      let failed = false
+      while (true) {
+        const before = held.ids.length
+        try {
+          expected = await replayEvents(reader, conversationId)
+        } catch (error) {
+          this.fail(error.message)
+          failed = true
+          break
+        }
+        const caughtUp = Date.now() + 30_000
+        while (held.ids.length < expected.length && Date.now() < caughtUp)
+          await sleep(200)
+        const movedOn =
+          expected.length >= before &&
+          held.ids.length > expected.length &&
+          expected.every((id, index) => id === held.ids[index])
+        if (!movedOn) break
+        if (Date.now() >= deadline) {
+          this.fail(
+            `${conversationId}: still taking events ${this.catchUpMs / 1000} s after the run settled`,
+          )
+          failed = true
+          break
+        }
+        await sleep(Math.min(1_000, this.catchUpMs))
       }
-      const deadline = Date.now() + 30_000
-      while (held.ids.length < expected.length && Date.now() < deadline) await sleep(200)
+      if (failed) continue
       const same =
         held.ids.length === expected.length &&
         held.ids.every((id, index) => id === expected[index])
       if (!same) {
         const missing = expected.filter((id) => !held.seen.has(id)).length
+        const extra = held.ids.filter((id) => !expected.includes(id)).length
         this.fail(
-          `${conversationId}: applied ${held.ids.length} events, the conversation has ${expected.length} (${missing} missing)`,
+          `${conversationId}: applied ${held.ids.length} events, the conversation has ${expected.length} (${missing} missing, ${extra} never replayed)`,
         )
       }
     }
