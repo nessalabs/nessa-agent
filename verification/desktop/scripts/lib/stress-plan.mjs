@@ -190,8 +190,7 @@ export const KNOBS = {
     what: "times Devices › Add device › Gateway makes a PeerRead invitation with each choice (no person link, then the same person after an explicit Human sign-in), keeps the choice read-only once made and cancels it, before the conversation goes on",
   },
   issueBoards: {
-    // On once the gateway answers issue.subscribe (the issues server side, #1541).
-    default: 0,
+    default: 1,
     what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
   },
   tunnels: {

@@ -52,20 +52,12 @@ export interface IssuesState {
 const initialState: IssuesState = { projects: {} }
 
 /** The card an answered issue stands for. Counts the issue does not carry keep the card's. */
-export function cardFromIssue(issue: Issue, held: IssueCard | undefined): IssueCard {
-  const {
-    description,
-    descriptionCut: _cut,
-    descriptionSourceBytes: _source,
-    ...fields
-  } = issue
-  const counts = issue as Partial<Pick<IssueCard, "entryCount" | "lastEntryAt">>
+export function cardFromIssue(issue: Issue): IssueCard {
+  const { description, descriptionCut: _cut, descriptionSourceBytes: _source, ...fields } = issue
   return {
     ...fields,
     descriptionBytes: new TextEncoder().encode(description).length,
     helperCount: issue.helpers.length,
-    entryCount: counts.entryCount ?? held?.entryCount ?? 0,
-    lastEntryAt: counts.lastEntryAt ?? held?.lastEntryAt ?? 0,
   }
 }
 
@@ -159,10 +151,7 @@ const issuesSlice = createSlice({
       const waiting = Object.hasOwn(copy.pending, payload.issueId)
         ? copy.pending[payload.issueId]
         : undefined
-      const held = Object.hasOwn(copy.held, payload.issueId)
-        ? copy.held[payload.issueId]
-        : undefined
-      const issue = payload.issue ? cardFromIssue(payload.issue, held) : undefined
+      const issue = payload.issue ? cardFromIssue(payload.issue) : undefined
       const next = update(
         state,
         payload.project,
@@ -214,15 +203,12 @@ const issuesSlice = createSlice({
       }>,
     ) => {
       const copy = copyOf(state, payload.project)
-      const held = Object.hasOwn(copy.held, payload.issue.issueId)
-        ? copy.held[payload.issue.issueId]
-        : undefined
       return update(
         state,
         payload.project,
         detailRead(copy, {
           feed: payload.feed,
-          card: cardFromIssue(payload.issue, held),
+          card: cardFromIssue(payload.issue),
           data: {
             description: payload.issue.description,
             descriptionCut: payload.issue.descriptionCut === true,
