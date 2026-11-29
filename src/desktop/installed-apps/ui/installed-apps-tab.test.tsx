@@ -377,9 +377,9 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   // No window open, but its chats run: it can be stopped.
   expect(notes?.hasAttribute("data-installed-app-running")).toBe(true)
   // An app with no chats says nothing about them.
-  expect(container.querySelector('[data-installed-app="maps"]')?.textContent).not.toContain(
-    "chat",
-  )
+  expect(
+    container.querySelector('[data-installed-app="maps"]')?.textContent,
+  ).not.toContain("chat")
   expect(container.querySelector('[data-installed-app-open="maps"]')).not.toBeNull()
 
   await press('[data-installed-app-stop="notes"]')
@@ -403,9 +403,9 @@ it("stops only the window of an app whose chats are all at rest", async () => {
   host.runningInstalledApps.mockResolvedValue(["notes"])
   draw(gateway)
   await settle()
-  expect(
-    container.querySelector('[data-installed-app="notes"]')?.textContent,
-  ).toContain("1 chat")
+  expect(container.querySelector('[data-installed-app="notes"]')?.textContent).toContain(
+    "1 chat",
+  )
   await press('[data-installed-app-stop="notes"]')
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
   expect(gateway.stop).not.toHaveBeenCalled()

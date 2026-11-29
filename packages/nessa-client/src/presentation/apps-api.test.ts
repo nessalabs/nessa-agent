@@ -192,7 +192,9 @@ it("reads each app's activity whole or not at all, and stops an app's chats", as
 it("refuses activity and stop answers that are not the documented shape", async () => {
   const { session } = requester([
     { apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: 3 }] },
-    { apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: -1, running: 0 }] },
+    {
+      apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: -1, running: 0 }],
+    },
     { requestId: "s1", appId: "notes", stopped: 1.5 },
     { requestId: "s1", appId: "other", stopped: 1 },
   ])
