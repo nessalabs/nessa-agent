@@ -2,7 +2,7 @@ use super::{
     NativeCallError, NativeDeviceSession, NativeEnrollmentFailure, NativeOwnerStatus,
     NativePhoneStamp, NativeReadFailure, NativeReadStop,
 };
-use nessa_client_core::retained::JoinedRecordDisposition;
+use nessa_client_core::retained::{JoinedRecordDisposition, RecordPilotEndpoint};
 use nessa_protocol::conversation::domain::ConversationId;
 use std::{net::SocketAddr, sync::Arc};
 
@@ -43,10 +43,10 @@ impl NativeOwnerRecordRoute {
                 let endpoint: SocketAddr = address
                     .parse()
                     .map_err(|_| NativeCallError::InvalidArgument)?;
-                if endpoint.port() == 0 || endpoint.ip().is_unspecified() {
-                    return Err(NativeCallError::InvalidArgument);
-                }
-                Ok(Some(endpoint))
+                RecordPilotEndpoint::Relay(endpoint)
+                    .validated_address()
+                    .map(Some)
+                    .map_err(|_| NativeCallError::InvalidArgument)
             }
         }
     }

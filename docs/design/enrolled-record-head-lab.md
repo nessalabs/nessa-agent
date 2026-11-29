@@ -153,9 +153,10 @@ iPhone or deployed-relay tests.
 A matching development app may build the `joined-record-app` native
 feature. The app gives the existing native session a conversation, its
 already-bound receiver stamp, a stop latch, and an explicit route. Direct uses
-the original endpoint. Relay is a numeric destination selected by trusted app
-composition, not the Product web tunnel. The native session gets the gateway
-pin from the saved signed original, never from the app request. It does not
+the original endpoint. Relay is a concrete numeric destination selected by
+trusted app composition, not the Product web tunnel. The retained core owns
+endpoint validation for both the native app call and the transport. The native
+session gets the gateway pin from the saved signed original, never from the app request. It does not
 switch routes or invoke ordinary refresh if the selection is refused.
 
 The app receives a typed held-checkpoint, status-only, refusal, read failure, or
