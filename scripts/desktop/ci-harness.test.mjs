@@ -260,9 +260,56 @@ test("every Linux build installs the one list of host build dependencies", () =>
       /apt-get install[^\n]*-dev\b/,
       `${name} installs its own list`,
     )
-    if (/pnpm app:build|check-desktop\.mjs|desktop:smoke/.test(workflow))
-      assert.ok(workflow.includes(install), `${name} builds the host without the list`)
+    assertLinuxHostBuildDependencies(name, workflow, install)
   }
+})
+
+function assertLinuxHostBuildDependencies(name, workflow, install) {
+  let possibleLinuxJobs = workflow
+  for (const [, body] of workflowJobs(workflow)) {
+    if (/^ {4}runs-on: macos-latest\r?$/m.test(body))
+      possibleLinuxJobs = possibleLinuxJobs.replace(body, "")
+  }
+  if (/pnpm app:build|check-desktop\.mjs|desktop:smoke/.test(possibleLinuxJobs))
+    assert.ok(
+      possibleLinuxJobs.includes(install),
+      `${name} builds the host without the list`,
+    )
+}
+
+test("the host dependency guard exempts explicit Mac jobs but checks Linux and matrices", () => {
+  const install = "bash scripts/desktop/install-linux-build-deps.sh"
+  const build = (runner) => `\njobs:
+  build:
+    runs-on: ${runner}
+    steps:
+      - run: pnpm app:build
+`
+  assert.doesNotThrow(() =>
+    assertLinuxHostBuildDependencies("scratch.yml", build("macos-latest"), install),
+  )
+  for (const runner of ["ubuntu-latest", "${{ matrix.os }}"]) {
+    const withoutDependencies = build(runner)
+    assert.throws(
+      () => assertLinuxHostBuildDependencies("build.yml", withoutDependencies, install),
+      /build\.yml builds the host without the list/,
+    )
+    assert.doesNotThrow(() =>
+      assertLinuxHostBuildDependencies(
+        "build.yml",
+        withoutDependencies + `      - run: ${install}\n`,
+        install,
+      ),
+    )
+  }
+  const splitBuild =
+    build("macos-latest").replace("  build:", "  mac_build:") +
+    `      - run: ${install}\n` +
+    build("ubuntu-latest").slice("\njobs:\n".length)
+  assert.throws(
+    () => assertLinuxHostBuildDependencies("mixed.yml", splitBuild, install),
+    /mixed\.yml builds the host without the list/,
+  )
 })
 
 /**
