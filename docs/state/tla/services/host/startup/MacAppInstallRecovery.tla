@@ -159,6 +159,10 @@ Step ==
 
 Spec == Init /\ [][Step]_vars
 
+ReleaseDispatches(pressed, shown) == pressed = "Move" /\ shown = "Move"
+Control == IF MayMove THEN "Move" ELSE IF MayCheck THEN "Check" ELSE "None"
+CheckReleaseCannotMove == ~ReleaseDispatches("Check", Control)
+
 FirstReadCanRecover ==
     (view = None /\ transport = "Checking") => (~MayMove /\ MayCheck /\ MayCancel)
 

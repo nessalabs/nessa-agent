@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "9a3251949f298b79a4586b7c40c642345b1ae7b8"
+sourceRevision: "515d220956ad60ec5a64b1a5908e0f4de45739d8"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -30,9 +30,9 @@ model:
     ShowRefusal: Present or reopen the refusal surface.
     ShowReady: Choose the setup or desktop surface after composition.
 modelCheck:
-  sourceRevision: "9a3251949f298b79a4586b7c40c642345b1ae7b8"
+  sourceRevision: "515d220956ad60ec5a64b1a5908e0f4de45739d8"
   checker: tlc-1.7.4
-  date: 2026-11-29T18:12:32.810Z
+  date: 2026-11-29T18:20:14.790Z
   config: tla/services/host/startup/HostComposition.cfg
   modelDigest: 2093521738f2cb47d5032f6722d78b72c2279acc928fdfbd784e59cae512b539
   states: 13
@@ -76,7 +76,7 @@ stateDiagram-v2
 
 ## Copying Nessa to Applications
 
-The install refusal does not itself copy or launch anything. [Move Nessa to Applications](move-to-applications.md) follows the separate attempt owned by the refused host, including unsupported source, cancellation, copy publication, and an occupied destination.
+The install refusal does not itself copy or launch anything. [Follow the Move to Applications result](observe-the-app-install.md) owns the prompt controls and the status reads. [Move Nessa to Applications](move-to-applications.md) follows the separate attempt owned by the refused host, including unsupported source, cancellation, copy publication, and an occupied destination.
 
 ## Further reading
 

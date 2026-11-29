@@ -168,3 +168,15 @@ no effect. Cancel goes through the host boundary. Native admission, the worker,
 and retained storage are unchanged in this correction, so the native install
 and storage pages keep their earlier source checkpoints. The first-surface and
 screen-recovery checkpoints advance to `9a3251949f298b79a4586b7c40c642345b1ae7b8`.
+
+An independent review of `1d15064` found that the same button could change
+from Check status to Move between mouse-down or Space-down and release. The
+native revision was now fresh, so the host could not distinguish the changed
+intent. Check and Move now use separate DOM controls and the native gate is
+unchanged. The production regression holds the first read, presses Check,
+delivers Idle, and verifies that release sends no Move. A separate activation
+then sends the visible revision once. Chromium and WebKit cover both input
+methods. The bounded model holds 15 rules across 1,604 states, and a control
+that lets the label at release reassign a Check press violates
+`CheckReleaseCannotMove`. The screen and first-surface receipts record this
+correction's committed source.

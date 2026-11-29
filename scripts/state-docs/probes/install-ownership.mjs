@@ -1,5 +1,11 @@
 export const probes = [
   [
+    "Reuse the pressed Check control as Move",
+    "CheckReleaseCannotMove",
+    'pressed = "Move" /\\ shown = "Move"',
+    'shown = "Move"',
+  ],
+  [
     "Hide Check during the first observation",
     "FirstReadCanRecover",
     "MayCheck == ~Terminal(view)",
