@@ -24,9 +24,9 @@ use nessa_issues::application::{
     TextField,
 };
 use nessa_issues::domain::{
-    Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue,
-    Intent, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal,
-    Label, Labels, OpenedValues, Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
+    Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue, Intent,
+    Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
+    Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};

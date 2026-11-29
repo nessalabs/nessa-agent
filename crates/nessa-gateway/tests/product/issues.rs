@@ -276,7 +276,7 @@ fn largest_issue() -> Issue {
                 )
             })
             .collect(),
-        created_by: Actor::Person(PrincipalId::new(&worst(actor_bytes, 0)).unwrap()),
+        created_by: Actor::Person(PrincipalId::new(worst(actor_bytes, 0)).unwrap()),
         created_at: i64::MAX / 2,
         updated_at: i64::MAX / 2,
         version: u64::MAX >> 11,
@@ -367,7 +367,7 @@ fn a_card_is_the_issue_without_its_description() {
     };
     // A list holds as many of the largest cards as fit, and always one.
     let kept = fit(&list, &cards, |card| Some(card));
-    assert!(kept >= 1 && kept < 256);
+    assert!((1..256).contains(&kept));
     let mut full = list;
     full.issues = cards.into_iter().take(kept).collect();
     assert!(json_len(&full) <= BUDGET);

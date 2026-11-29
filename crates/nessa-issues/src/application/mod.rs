@@ -20,6 +20,6 @@ pub use source_ports::{
     SourceStale, SourceState, SourceStore, SyncOutcome,
 };
 pub use sync::{
-    IssueSources, Quiet, RunEnd, RunnerState, SourceNotifier, SourceRefused, SourceView,
-    due, SyncReport, FIRST_WITHIN_MINUTES, PAGES_PER_RUN, SWEEP_PAGE, TIMER_MINUTES,
+    due, IssueSources, Quiet, RunEnd, RunnerState, SourceNotifier, SourceRefused, SourceView,
+    SyncReport, FIRST_WITHIN_MINUTES, PAGES_PER_RUN, SWEEP_PAGE, TIMER_MINUTES,
 };

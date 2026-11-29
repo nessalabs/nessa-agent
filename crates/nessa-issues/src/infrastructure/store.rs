@@ -14,9 +14,9 @@ use crate::application::{
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
-    Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue,
-    ExternalSource, Intent, Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues,
-    Owner, Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
+    Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue, ExternalSource, Intent,
+    Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues, Owner, Priority,
+    ProjectId, Role, Status, Tally, ThreadId, Title,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::{
