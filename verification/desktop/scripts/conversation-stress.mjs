@@ -11373,6 +11373,23 @@ const steps = {
       failures.push(
         `a retry of the raced fork opened ${again.conversationId}, not ${racedId}`,
       )
+    // A fork from another request, once the id is made, is refused: the
+    // made fork is never reopened as that request's own (#1335). The read
+    // below then still finds the one fork, with its copy recorded once.
+    const late = await run.client.conversation
+      .fork(conversationId, { conversationId: racedId, requestId: randomUUID() })
+      .then(
+        (made) => made,
+        (error) => error,
+      )
+    if (!(late instanceof Error))
+      failures.push(
+        `a later fork from another request opened the raced fork ${late.conversationId}`,
+      )
+    else if (late.code !== "submission_conflict")
+      failures.push(
+        `a later fork from another request was refused as ${late.code}, not submission_conflict`,
+      )
     run.checked.push(racedId)
     const racedView = await run.client.conversation.read(racedId)
     const racedForks = racedView.handoffs.filter((each) => each.kind === "fork")
