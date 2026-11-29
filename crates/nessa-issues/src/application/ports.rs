@@ -1,8 +1,8 @@
 //! What the issues service needs from outside: where issues are kept, the
 //! wall clock, and Cedar's answer on what a thread may do to an issue.
 use crate::domain::{
-    AssignmentId, AssignmentRecord, Change, Entry, EntryId, ExternalIssue, ExternalProject, Issue,
-    IssueId, IssueNumber, Owner, ProjectId, Role, Status, ThreadId,
+    AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber, Owner,
+    ProjectId, Role, Status, ThreadId,
 };
 use std::{future::Future, pin::Pin};
 
@@ -104,10 +104,10 @@ pub enum Opening {
     /// A person opens an issue: a top-level one only in a project that
     /// takes its issues from Nessa. Under a parent it opens anywhere.
     InNessaProject,
-    /// The sync opens the one mirror of the outside issue `of` in a tracked
-    /// project. The store keeps `of` as the issue's mirror identity, apart
-    /// from the reference links a person adds.
-    Mirror { of: ExternalIssue },
+    /// The sync opens a mirror of an outside issue in a tracked project. Its
+    /// identity is its mirror link, written in the same transaction
+    /// (`SourceStore::open_mirror`), apart from the references a person adds.
+    Mirror,
     /// A thread splits a sub-issue off `parent`: only while the parent is
     /// still at `version`, still open, and `lead` still leads it.
     Split {
@@ -221,23 +221,6 @@ pub trait IssueStore: Send + Sync {
         assignment: AssignmentId,
     ) -> IssueFuture<'_, bool>;
 
-    /// The open issues a thread is on, with the owner they belong to.
-    /// The issue in `project` that mirrors `of`, open or closed.
-    fn mirror_of(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        of: ExternalIssue,
-    ) -> IssueFuture<'_, Option<Issue>>;
-
-    /// Every open mirror in `project`, with the outside issue it mirrors.
-    /// Not cut to a page: the sync reconciles all of them.
-    fn open_mirrors(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>>;
-
     /// Keep Cedar's decisions, all in one transaction. Answers only once
     /// they are stored; the store task finishes even if the caller has gone.
     fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()>;
@@ -245,78 +228,11 @@ pub trait IssueStore: Send + Sync {
     /// Every decision kept on one of the owner's issues, oldest first.
     fn decisions(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<DecisionRecord>>;
 
+    /// The open issues a thread is on, with the owner they belong to.
     fn assigned_to(&self, thread: ThreadId) -> IssueFuture<'_, Vec<(Owner, Issue)>>;
 
     /// Every assignment the issue has had, ended ones too, oldest first.
     fn assignments(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<AssignmentRecord>>;
-
-    /// The outside project `project` takes its issues from, if any.
-    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>>;
-
-    /// Take `project`'s issues from `source`, or from Nessa when `None`. A
-    /// different outside project starts unread.
-    fn set_source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: Option<ExternalProject>,
-    ) -> IssueFuture<'_, ()>;
-
-    /// Record that `project` was read from `source` at `at`, only while it
-    /// still takes its issues from there.
-    fn mark_synced(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: ExternalProject,
-        at: i64,
-    ) -> IssueFuture<'_, ()>;
-}
-
-/// Where a project takes its issues from, and when it was last read there.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectSource {
-    pub project: ExternalProject,
-    pub synced_at: Option<i64>,
-}
-
-/// One open issue in an outside project, as the tracker tells it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OutsideIssue {
-    pub issue: ExternalIssue,
-    pub title: String,
-    pub body: String,
-}
-
-/// An outside project's open issues. `complete` is false when there were
-/// more than one read may hold, so an issue missing from `issues` may still
-/// be open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenIssues {
-    pub issues: Vec<OutsideIssue>,
-    pub complete: bool,
-}
-
-/// Why an outside project could not be read. Nothing was changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceError {
-    /// No sign-in to that tracker.
-    NotConnected,
-    /// The tracker has no such project, or it is not this sign-in's to read.
-    NotFound,
-    /// The tracker refused the sign-in.
-    Unauthorized,
-    /// The tracker did not answer, or answered with something unreadable.
-    Unreachable,
-}
-
-pub type SourceFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<OpenIssues, SourceError>> + Send + 'a>>;
-
-/// Reads outside trackers. One adapter per tracker sits behind it; it only
-/// ever reads.
-pub trait ExternalIssues: Send + Sync {
-    fn open_issues(&self, project: &ExternalProject) -> SourceFuture<'_>;
 }
 
 /// The wall clock, in milliseconds since the Unix epoch.

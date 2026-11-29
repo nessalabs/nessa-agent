@@ -460,7 +460,6 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
     ));
 }
 
-/// A tracker whose open issues the test sets.
 #[tokio::test]
 async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     let (_directory, service) = service();
@@ -1286,21 +1285,6 @@ impl IssueStore for NoAudit {
     ) -> IssueFuture<'_, Result<(), CommitRefusal>> {
         self.0.append(owner, entry, by)
     }
-    fn mirror_of(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        of: ExternalIssue,
-    ) -> IssueFuture<'_, Option<Issue>> {
-        self.0.mirror_of(owner, project, of)
-    }
-    fn open_mirrors(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>> {
-        self.0.open_mirrors(owner, project)
-    }
     fn record_decisions(&self, _: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
@@ -1312,26 +1296,6 @@ impl IssueStore for NoAudit {
     }
     fn assignments(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<AssignmentRecord>> {
         self.0.assignments(owner, id)
-    }
-    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
-        self.0.source(owner, project)
-    }
-    fn set_source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: Option<ExternalProject>,
-    ) -> IssueFuture<'_, ()> {
-        self.0.set_source(owner, project, source)
-    }
-    fn mark_synced(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: ExternalProject,
-        at: i64,
-    ) -> IssueFuture<'_, ()> {
-        self.0.mark_synced(owner, project, source, at)
     }
 }
 

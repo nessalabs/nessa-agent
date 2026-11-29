@@ -242,8 +242,12 @@ import {
  *               file the gateway never logs; agents and shell commands have
  *               no Nessa GitHub token or git helper while connected or after
  *               Disconnect. A source-authorized gateway tool reads a fixed
- *               repository with the connected token. The audit holds each
- *               sign-in step and no token
+ *               repository with the connected token. A project made with
+ *               the fake repository as its issue source mirrors its issues
+ *               read-only (pull requests left out, a closed one closed),
+ *               follows a title changed on GitHub after issue.sync, and
+ *               refuses an issue of its own. The audit holds each sign-in
+ *               step and no token
  *   voice       Talk while Nessa is locked offers Unlock beside the notice
  *               and then starts the call; with no key saved it fails with
  *               an Add key button beside
@@ -545,6 +549,7 @@ import {
 import {
   FAKE_ACCOUNT,
   FAKE_AVATAR,
+  FAKE_REPOSITORY,
   GITHUB_AVATARS,
   startFakeGithub,
   disposableGithubEnvironment,
@@ -7372,6 +7377,8 @@ const steps = {
         failures.push(
           `the broker made ${github.calls.repository - priorRepositoryReads} repository reads, not one`,
         )
+      if (failures.length) return
+      await githubIssueSource(run, step, failures)
       if (failures.length) return
       await run.exclusive(async () => {
         await openAccounts(run.page)
@@ -16568,6 +16575,115 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     failures.push(
       `an agent started${extra} says ${JSON.stringify(answer)}${shell ? " from its shell tool" : ""}, not ${said}`,
     )
+}
+
+/**
+ * A project that takes its issues from GitHub (nessa-agent#1540): made by
+ * `channel.create` naming the fake repository, armed once the channel is
+ * made, and synced with no window open on it. Its issues are the
+ * repository's, read-only: only open ones are mirrored (a pull request and
+ * an issue already closed are not), a person's own top-level issue is
+ * refused, and a title changed and a close on GitHub are followed after
+ * `issue.sync`. The picker's `github.repositories`
+ * lists what the installation reaches.
+ */
+async function githubIssueSource(run, step, failures) {
+  const github = run.stack.github
+  const call = (method, params) => issueCall(run, method, params)
+  const refusal = (method, params) =>
+    call(method, params).then(
+      () => null,
+      (error) => error?.code ?? explain(error),
+    )
+  const repository = FAKE_REPOSITORY.fullName
+  let made
+  try {
+    made = await call("channel.create", {
+      requestId: `stress-issues-${run.knobs.seed}-${step.index}`,
+      name: `Issues r${step.index}`,
+      agent: run.stack.agent,
+      model: "stress-model",
+      coordinator: false,
+      issues: { kind: "github", repository },
+    })
+  } catch (error) {
+    failures.push(
+      `channel.create with a GitHub issue source was refused: ${explain(error)}`,
+    )
+    return
+  }
+  const project = made.channel.channelId
+  if (made.issues?.kind !== "github" || made.issues?.repositoryId !== FAKE_REPOSITORY.id)
+    failures.push(`channel.create answered the source ${JSON.stringify(made.issues)}`)
+  if (made.issues?.state !== "armed")
+    failures.push(
+      `the source is ${made.issues?.state} once its channel is made, not armed`,
+    )
+  const mirrors = async () =>
+    (await call("issue.list", { projectId: project, includeClosed: true })).issues
+  const byNumber = (issues, number) =>
+    issues.find((issue) => issue.external?.[0]?.reference?.endsWith(`#${number}`))
+  let issues = []
+  const synced = await waitFor(async () => {
+    const source = await call("issue.readSource", { projectId: project })
+    if (source.sync.lastOutcome !== "complete") return false
+    issues = await mirrors()
+    return issues.length >= 1
+  }, 30_000)
+  if (!synced) {
+    const source = await call("issue.readSource", { projectId: project }).catch(explain)
+    failures.push(
+      `the project's first sync did not end with its mirrors: ${JSON.stringify(source)}, ${issues.length} issues`,
+    )
+    return
+  }
+  const open = byNumber(issues, 1)
+  if (issues.length !== 1 || !open)
+    failures.push(
+      `the project mirrors ${JSON.stringify(issues.map((issue) => issue.external))}, not only open issue 1`,
+    )
+  if (open?.title !== "Export button does nothing on Safari" || open?.status === "done")
+    failures.push(
+      `issue 1 mirrors as ${JSON.stringify(open && [open.title, open.status])}`,
+    )
+  if (open?.description?.includes("\r"))
+    failures.push("the mirror kept GitHub's carriage returns")
+  // GitHub owns the project's top-level issues.
+  const own = await refusal("issue.create", { projectId: project, title: "Mine" })
+  if (own !== "issue_project_external")
+    failures.push(`a person's own issue in a GitHub project answered ${own}`)
+  // What GitHub changed is followed, and only on the next read.
+  github.editIssue(1, {
+    title: "Export works on Safari again",
+    state: "closed",
+    state_reason: "completed",
+  })
+  const status = await call("issue.sync", { projectId: project })
+  if (!["idle", "syncing"].includes(status.status?.state))
+    failures.push(`issue.sync answered the runner ${status.status?.state}`)
+  let followed
+  const changed = await waitFor(async () => {
+    followed = byNumber(await mirrors(), 1)
+    return (
+      followed?.title === "Export works on Safari again" && followed?.status === "done"
+    )
+  }, 30_000)
+  if (!changed)
+    failures.push(
+      `the mirror is ${JSON.stringify(followed && [followed.title, followed.status])} after GitHub renamed and closed it`,
+    )
+  if ((await mirrors()).length !== 1) failures.push("a second sync opened another mirror")
+  // The picker reads the installation's repositories, GET only.
+  const listed = await run.client.wire
+    .request("github.repositories", {})
+    .catch((error) => {
+      failures.push(`github.repositories was refused: ${explain(error)}`)
+      return null
+    })
+  if (listed && (!listed.complete || !listed.repositories?.length))
+    failures.push(`github.repositories answered ${JSON.stringify(listed)}`)
+  if (listed && listed.installUrl !== github.installUrl)
+    failures.push(`the picker installs at ${listed.installUrl}, not ${github.installUrl}`)
 }
 
 /** The gateway uses its sign-in for a bounded repository GET, then returns no token. */

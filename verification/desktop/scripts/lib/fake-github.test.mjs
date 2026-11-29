@@ -8,7 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { FAKE_ACCOUNT, startFakeGithub } from "./fake-github.mjs"
+import { FAKE_ACCOUNT, FAKE_REPOSITORY, startFakeGithub } from "./fake-github.mjs"
 
 test("a code is pending until approved, then gives its token once, and the token reads the account", async (t) => {
   const github = await startFakeGithub()
@@ -44,4 +44,47 @@ test("a code is pending until approved, then gives its token once, and the token
     fetch(`${app.apiUrl}/user`, { headers: { authorization: `Bearer ${token}` } })
   assert.deepEqual(await (await user(github.token)).json(), FAKE_ACCOUNT)
   assert.equal((await user("ghu_other")).status, 401)
+})
+
+test("the repository's issues are read by id, oldest change first, from since, and an edit moves one last", async (t) => {
+  const github = await startFakeGithub()
+  t.after(() => github.close())
+  const dir = mkdtempSync(join(tmpdir(), "fake-github-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const app = JSON.parse(readFileSync(github.app(join(dir, "app.json")), "utf8"))
+  const get = async (path) =>
+    (
+      await fetch(`${app.apiUrl}${path}`, {
+        headers: { authorization: `Bearer ${github.token}` },
+      })
+    ).json()
+  const named = await get("/repos/nessalabs/nessa-agent")
+  assert.deepEqual(named, { id: FAKE_REPOSITORY.id, full_name: FAKE_REPOSITORY.fullName })
+  assert.deepEqual(await get(`/repositories/${FAKE_REPOSITORY.id}`), named)
+  const list = (query) => get(`/repositories/${FAKE_REPOSITORY.id}/issues?${query}`)
+  const all = await list("state=all&sort=updated&direction=asc&per_page=50&page=1")
+  assert.deepEqual(
+    all.map((issue) => issue.number),
+    [1, 2, 3],
+  )
+  assert.ok(all[2].pull_request, "a pull request is listed among the issues")
+  github.editIssue(1, { title: "Export works again" })
+  const since = all[2].updated_at
+  const changed = await list(`per_page=50&page=1&since=${since}`)
+  assert.deepEqual(
+    changed.map((issue) => issue.number),
+    [3, 1],
+    "since is inclusive, and the edited issue is the newest change",
+  )
+  assert.equal(
+    (await get(`/repositories/${FAKE_REPOSITORY.id}/issues/1`)).title,
+    "Export works again",
+  )
+  const missing = await fetch(
+    `${app.apiUrl}/repositories/${FAKE_REPOSITORY.id}/issues/99`,
+    {
+      headers: { authorization: `Bearer ${github.token}` },
+    },
+  )
+  assert.equal(missing.status, 404)
 })

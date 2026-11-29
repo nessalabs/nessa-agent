@@ -7,12 +7,15 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::github::application::{GithubCaller, GithubConnections, GithubError};
-use crate::github::domain::{ConnectEnd, GithubStatus};
+use crate::github::application::{
+    GithubCaller, GithubConnections, GithubError, GithubReadError, GithubReadFailure,
+};
+use crate::github::domain::{ConnectEnd, GithubStatus, GithubUserRead};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     GithubAccount, GithubCode, GithubConnectEnd, GithubConnectState, GithubConnection,
-    GithubErrorCode, GithubLiveEvents, GithubLiveEventsParams,
+    GithubErrorCode, GithubLiveEvents, GithubLiveEventsParams, GithubRepositoriesResult,
+    GithubRepository,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
@@ -37,6 +40,9 @@ pub(super) async fn dispatch(
     }
     if frame.method != "github.liveEvents" && frame.params != json!({}) {
         return failure(&frame.id, "invalid_request");
+    }
+    if frame.method == "github.repositories" {
+        return repositories(github, &frame).await;
     }
     let _change = github.changes.lock().await;
     let still_admitted = || {
@@ -117,6 +123,90 @@ pub(super) async fn dispatch(
         }
         Err(error) => failure(&frame.id, code(error).as_str()),
     }
+}
+
+/// The repositories the signed-in person's installations of the app reach,
+/// for choosing a project's issue source: GET reads only, the first
+/// thousand, and whether that was all of them.
+async fn repositories(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    const MOST: usize = 1000;
+    let read = |read| github.connections.read_user(read);
+    let failed = |error: GithubReadError| {
+        let code = match error {
+            GithubReadError::NotConnected => GithubErrorCode::GithubNotConnected,
+            GithubReadError::Api(GithubReadFailure::Unauthorized) => {
+                GithubErrorCode::GithubNotConnected
+            }
+            _ => GithubErrorCode::GithubUnreachable,
+        };
+        failure(&frame.id, code.as_str())
+    };
+    let installations = match read(GithubUserRead::Installations).await {
+        Ok(value) => value,
+        Err(error) => return failed(error),
+    };
+    let Some(listed) = installations["installations"].as_array() else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    let mut complete = installations["total_count"].as_u64() == Some(listed.len() as u64);
+    let mut repositories: Vec<GithubRepository> = Vec::new();
+    'installations: for installation in listed {
+        if !installation["suspended_at"].is_null() {
+            continue;
+        }
+        let Some(id) = installation["id"].as_u64() else {
+            return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+        };
+        for page in 1..=10 {
+            let answer = match read(GithubUserRead::InstallationRepositories {
+                installation: id,
+                page,
+            })
+            .await
+            {
+                Ok(value) => value,
+                Err(error) => return failed(error),
+            };
+            let Some(found) = answer["repositories"].as_array() else {
+                return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+            };
+            for repository in found {
+                let (Some(id), Some(full_name)) =
+                    (repository["id"].as_u64(), repository["full_name"].as_str())
+                else {
+                    continue;
+                };
+                if repositories.iter().any(|known| known.id == id) {
+                    continue;
+                }
+                if repositories.len() == MOST {
+                    complete = false;
+                    break 'installations;
+                }
+                repositories.push(GithubRepository {
+                    id,
+                    full_name: full_name.to_owned(),
+                    private: repository["private"].as_bool().unwrap_or(false),
+                    archived: repository["archived"].as_bool().unwrap_or(false),
+                });
+            }
+            if found.len() < 100 {
+                break;
+            }
+            if page == 10 {
+                complete = false;
+            }
+        }
+    }
+    repositories.sort_by_key(|repository| repository.full_name.to_lowercase());
+    success(
+        &frame.id,
+        &GithubRepositoriesResult {
+            repositories,
+            complete,
+            install_url: github.install_url.clone(),
+        },
+    )
 }
 
 /// What the github methods are given: the sign-in, and where its repositories

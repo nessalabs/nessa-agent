@@ -452,6 +452,11 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "github.repositories": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "peer.enroll": {
       "params": "PeerEnrollParams",
       "grant": "credential.manage",
@@ -898,6 +903,7 @@
     "grants.changed": "GrantsChanged",
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
     "issue.changed": "IssueChanged",
+    "issue.sourceChanged": "IssueSourceChanged",
     "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "workspace.command": "WorkspaceCommand",

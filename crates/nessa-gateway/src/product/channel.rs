@@ -54,17 +54,31 @@ pub(super) async fn dispatch(
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
             let caller = super::conversation::caller(session, params.request_id.clone());
-            match service
-                .create_channel(caller, params.request_id, request)
-                .await
+            match super::issue_source::create_channel(
+                state,
+                caller,
+                params.request_id.clone(),
+                request,
+                params.issues.as_ref(),
+            )
+            .await
             {
-                Ok(channel) => success(
+                Ok((channel, issues)) => success(
                     &frame.id,
                     &ChannelCreateResult {
                         channel: wire_channel(&channel),
+                        issues,
                     },
                 ),
-                Err(error) => refused(&frame.id, error),
+                Err(super::issue_source::CreateRefused::Channel(error)) => {
+                    refused(&frame.id, error)
+                }
+                Err(super::issue_source::CreateRefused::Invalid) => {
+                    failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str())
+                }
+                Err(super::issue_source::CreateRefused::Source(code)) => {
+                    failure(&frame.id, code.as_str())
+                }
             }
         }
         "channel.list" => {

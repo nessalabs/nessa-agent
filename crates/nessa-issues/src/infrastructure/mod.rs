@@ -2,6 +2,7 @@
 //! answer on what a thread may do.
 pub mod cedar;
 mod clock;
+mod sources;
 mod store;
 
 pub use clock::SystemWallClock;
