@@ -503,6 +503,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       let answered = 0
       const connectRemote: RemoteClientConnector = vi.fn(async ({ url }) => {
         dialed.push(url)
+        await box.opening
         if (!box.answers) throw new Error("gateway did not answer")
         const next = clients[answered++]
         if (!next) throw new Error("no more clients")
@@ -511,6 +512,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       const box = {
         state: "running" as CloudBoxRecordedState | undefined,
         answers: true,
+        opening: Promise.resolve() as Promise<void>,
         releaseSleep: () => {},
       }
       const cloudBoxes = {
@@ -639,6 +641,39 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       answer("running")
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(cloudBoxes.wake).not.toHaveBeenCalled()
+      registry.dispose()
+    })
+
+    it("leaves a box woken by hand alone when an older answer says it sleeps", async () => {
+      const { registry, cloudBoxes, box, dialed, row, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      let answer!: (state: CloudBoxRecordedState) => void
+      cloudBoxes.state.mockImplementationOnce(
+        () =>
+          new Promise<CloudBoxRecordedState>((resolve) => {
+            answer = resolve
+          }),
+      )
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
+      // Pressed by a person while the cloud is still being asked. The woken
+      // gateway takes a moment to answer at its new address.
+      let opened!: () => void
+      box.opening = new Promise<void>((resolve) => {
+        opened = resolve
+      })
+      await registry.wake!("gw-moved")
+      await vi.waitFor(() => expect(dialed).toHaveLength(2))
+      // The older answer arrives while the woken entry is still connecting.
+      answer("sleeping")
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      // It is still the woken box connecting, not a parked one.
+      expect(row()?.detail).not.toBe("Sleeping")
+      expect(row()?.status).not.toBe("disconnected")
+      opened()
+      await vi.waitFor(() => expect(row()?.status).toBe("connected"))
+      expect(row()?.detail).toBeUndefined()
+      expect(cloudBoxes.wake).toHaveBeenCalledTimes(1)
       registry.dispose()
     })
 

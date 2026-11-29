@@ -375,9 +375,12 @@ export function createGatewayRegistry(
     if (last !== undefined && now - last < CLOUD_BOX_FIND_INTERVAL_MS) return
     lastFind.set(gatewayId, now)
     const stopsBefore = stops.get(gatewayId) ?? 0
+    // The entry that asked. A Wake, reconnect or new address mounts a new
+    // entry, and an answer meant for this one must not touch that one.
+    const asker = entry
     const say = (detail: string) => {
       const current = remotes.get(gatewayId)
-      if (!current || current.disposed || current.status === "connected") return
+      if (current !== asker || current.disposed || current.status === "connected") return
       current.status = "disconnected"
       current.detail = detail
       current.updatedAtMs = options.now()
@@ -386,7 +389,7 @@ export function createGatewayRegistry(
     /** The box will not answer by itself: stop retrying and say why. */
     const park = (detail: string) => {
       const current = remotes.get(gatewayId)
-      if (!current || current.disposed || current.status === "connected") return
+      if (current !== asker || current.disposed || current.status === "connected") return
       parkEntry(current, detail)
     }
     void (async () => {
@@ -402,7 +405,7 @@ export function createGatewayRegistry(
         return
       }
       const current = remotes.get(gatewayId)
-      if (!current || current.disposed || current.status === "connected") return
+      if (current !== asker || current.disposed || current.status === "connected") return
       // A sleep or delete started while the cloud was asked: it decides.
       if (stopping.has(gatewayId) || (stops.get(gatewayId) ?? 0) !== stopsBefore) return
       switch (state) {

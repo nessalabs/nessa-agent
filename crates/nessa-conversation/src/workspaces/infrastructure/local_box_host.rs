@@ -353,7 +353,7 @@ impl Provider for LocalBoxHost {
             .and_then(|port| port.parse::<u16>().ok())
             .ok_or(Failure::Provider)?;
         self.log(&format!("publish {vm}"));
-        Ok(Some(PublicOrigin::Loopback(own)))
+        PublicOrigin::loopback(own).map(Some)
     }
 }
 
