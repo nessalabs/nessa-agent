@@ -187,3 +187,9 @@ The two-engine focus probe measured 1.17:1 for both Check and Move before the
 styling correction. The keyboard ring now uses the startup surface's light
 foreground; both engines confirm the focused outline is at least 3:1.
 The bounded lifecycle model intentionally does not model color or focus.
+
+The remaining accessibility follow-up uses the existing status region to
+announce when the first actionable Idle snapshot makes Move available. It
+does not focus the newly available command; a separate Tab can reach it,
+and an old Check activation still cannot trigger it. The production focus
+probe checks both the readiness text and the absence of automatic focus.

@@ -6,7 +6,7 @@ status: implemented
 summary: A read can recover an unanswered Move without sending a second Move,
   and a lost connection cannot hide an observed result.
 parent: host-startup
-sourceRevision: "d32844528bb3bb2ae1e54de78713521bf88c4ba5"
+sourceRevision: "39a34fd346ae99350a18eeff886b41dd69596416"
 sources:
   - src/startup/ui/install-required.tsx
   - src/host/startup-screen.css
@@ -43,9 +43,9 @@ model:
     OutcomeUnavailable: The outcome record is not acknowledged; publication remains possible.
     DropWorker: The admitted worker disappears without confirming a result.
 modelCheck:
-  sourceRevision: "d32844528bb3bb2ae1e54de78713521bf88c4ba5"
+  sourceRevision: "39a34fd346ae99350a18eeff886b41dd69596416"
   checker: tlc-1.7.4
-  date: 2026-11-29T18:26:29.714Z
+  date: 2026-11-29T18:31:56.094Z
   config: tla/services/host/startup/MacAppInstallRecovery.cfg
   modelDigest: 941023ccbd194af0563b07ca5e786df39a71bd1934977eea1d7ae443b26ef0a0
   states: 1604
@@ -111,7 +111,7 @@ stateDiagram-v2
 
 ## Admission and recovery
 
-Before the first snapshot, the screen offers Cancel through the native gate and a read-only Check status that can replace a held read. Move is unavailable until an actionable snapshot arrives. Check status and Move are separate controls: a mouse or keyboard activation started on Check status cannot finish as Move, even if the first snapshot arrives before release.
+Before the first snapshot, the screen offers Cancel through the native gate and a read-only Check status that can replace a held read. Move is unavailable until an actionable snapshot arrives. When Idle arrives, the status region announces that Move is available without moving focus onto the new action. Check status and Move are separate controls: a mouse or keyboard activation started on Check status cannot finish as Move, even if the first snapshot arrives before release.
 
 The renderer keeps the best native snapshot separate from its connection status and the revision it requested. An older snapshot cannot replace a newer one. At the requested revision, Idle or Failed still does not prove the Move was refused: the original command may be queued. The screen offers Check status and Cancel, never another Move at that revision. Check status restarts only observation; a heartbeat at the same revision does not release the request. A renderer reload cannot recall an undelivered command; even if a person explicitly clicks Move again after reload, native admission still checks the revision atomically.
 
@@ -124,6 +124,7 @@ Ownership of the renderer observer and the native wait are separate. A check ret
 | Order | Required visible behavior and authority |
 | --- | --- |
 | Press Check status; actionable snapshot arrives before release | Retire the Check control. Releasing the old activation sends no Move; using the newly shown Move requires a separate activation. |
+| First Idle snapshot arrives while Check has keyboard focus | Announce that Move is available without focusing it automatically. Tab can reach the new command. |
 | First observation does not answer | Keep native-gated Cancel and replaceable Check status. Do not offer Move without a snapshot. |
 | Move waits, observer disconnects, Check status reads the same revision | Keep Cancel and Check status. Neither read nor heartbeat sends Move or claims the copy failed. Another Check status can replace a stuck check while admission is still unknown. |
 | Cancel reaches native admission before Move | Native close advances to Closing; delayed Move does not acquire a worker or touch receipts. |
