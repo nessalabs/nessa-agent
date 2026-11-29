@@ -21,6 +21,8 @@ diagramLinks:
   Permissions: desktop-permission-rule-revocation
   Devices: desktop-linked-devices
   GatewayPairing: desktop-gateway-pairing
+  GatewayEntry: desktop-gateway-entry
+  GatewayEntryCloudBox: desktop-gateway-entry-cloud-box
   Sharing: desktop-conversation-sharing
 
   SettingsActions: desktop-settings-action-owners
@@ -71,6 +73,10 @@ flowchart TB
     Feature --> Devices
     GatewayPairing["Pair a gateway with explicit Human sign-in"]
     Feature --> GatewayPairing
+    GatewayEntry["Keep one owner for a remote gateway's status"]
+    Feature --> GatewayEntry
+    GatewayEntryCloudBox["Find a Cloud Box that stopped answering"]
+    Feature --> GatewayEntryCloudBox
     Feature --> Sharing
 
     SettingsActions["Finish or retire a settings action"]
