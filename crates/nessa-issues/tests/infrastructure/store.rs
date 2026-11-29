@@ -48,19 +48,11 @@ fn draft(title: &str) -> NewIssue {
 fn store() -> (tempfile::TempDir, LocalIssueStore) {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
-    nessa_local_storage_dir(&private);
+    nessa_local_storage::create_directory(&private).unwrap();
     let store = LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap();
     (directory, store)
 }
 
-fn nessa_local_storage_dir(path: &std::path::Path) {
-    std::fs::create_dir_all(path).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-}
 
 #[tokio::test]
 async fn numbers_count_per_owner_and_an_issue_reads_back_whole() {

@@ -39,12 +39,7 @@ fn thread(name: &str) -> ThreadId {
 fn service_with(policy: Arc<dyn IssuePolicyEvaluator>) -> (tempfile::TempDir, IssuesService) {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
-    std::fs::create_dir_all(&private).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
     (
         directory,

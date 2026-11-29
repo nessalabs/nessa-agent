@@ -4063,6 +4063,7 @@ dependencies = [
  "cedar-policy",
  "nessa-auth",
  "nessa-local-database",
+ "nessa-local-storage",
  "nessa-timer",
  "serde",
  "serde_json",
