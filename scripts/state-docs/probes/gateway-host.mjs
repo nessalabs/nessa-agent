@@ -8,10 +8,13 @@ export const probes = [
     mutate: (spec) =>
       spec
         .replace("            /\\ holder' = k\n", "            /\\ UNCHANGED holder\n")
-        .replace('/\\ pc[k] # "idle" /\\ holder = k\n    /\\ IF', '/\\ pc[k] # "idle"\n    /\\ IF')
         .replace(
-          "    /\\ holder' = 0 /\\ pc' = [pc EXCEPT ![k] = \"idle\"] /\\ target' = [target EXCEPT ![k] = \"none\"]\n    /\\ UNCHANGED <<cmds",
-          "    /\\ pc' = [pc EXCEPT ![k] = \"idle\"] /\\ target' = [target EXCEPT ![k] = \"none\"]\n    /\\ UNCHANGED <<holder, cmds",
+          '/\\ pc[k] # "idle" /\\ holder = k\n    /\\ IF',
+          '/\\ pc[k] # "idle"\n    /\\ IF',
+        )
+        .replace(
+          '    /\\ holder\' = 0 /\\ pc\' = [pc EXCEPT ![k] = "idle"] /\\ target\' = [target EXCEPT ![k] = "none"]\n    /\\ UNCHANGED <<cmds',
+          '    /\\ pc\' = [pc EXCEPT ![k] = "idle"] /\\ target\' = [target EXCEPT ![k] = "none"]\n    /\\ UNCHANGED <<holder, cmds',
         ),
   },
   {
@@ -24,7 +27,8 @@ export const probes = [
     document: "gateway-app-principal-gate",
     name: "Count a send busy only once its agent shows it",
     expectedRules: ["BusyWithinLimit"],
-    mutate: (spec) => spec.replace('IF how = "send" THEN busy \\cup {c} ELSE busy', "busy"),
+    mutate: (spec) =>
+      spec.replace('IF how = "send" THEN busy \\cup {c} ELSE busy', "busy"),
   },
   {
     document: "gateway-app-principal-gate",
@@ -50,7 +54,8 @@ export const probes = [
     document: "gateway-app-principal-gate",
     name: "Seed the gate after a start before the marks are loaded",
     expectedRules: ["BusyWithinLimit"],
-    mutate: (spec) => spec.replace("loaded == marksLoaded \\/ ~seeded", "loaded == marksLoaded"),
+    mutate: (spec) =>
+      spec.replace("loaded == marksLoaded \\/ ~seeded", "loaded == marksLoaded"),
   },
   {
     document: "gateway-app-principal-teardown",
@@ -67,7 +72,8 @@ export const probes = [
     document: "gateway-app-principal-teardown",
     name: "Uninstall deletes from the catalogue, which lists none yet",
     expectedRules: ["UninstallLeavesNothing"],
-    mutate: (spec) => spec.replace("THEN SettledBusy ELSE Kept", "THEN SettledBusy ELSE {}"),
+    mutate: (spec) =>
+      spec.replace("THEN SettledBusy ELSE Kept", "THEN SettledBusy ELSE {}"),
   },
   {
     document: "gateway-app-principal-teardown",
@@ -76,31 +82,38 @@ export const probes = [
     mutate: (spec) =>
       spec
         .replace("            /\\ ~fenced\n", "            /\\ TRUE\n")
-        .replace('               \\/ /\\ cred = "live"\n', "               \\/ /\\ TRUE\n"),
+        .replace(
+          '               \\/ /\\ cred = "live"\n',
+          "               \\/ /\\ TRUE\n",
+        ),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop leaves a turn owed a retry",
     expectedRules: ["RevokeLeavesNothingRunning"],
-    mutate: (spec) => spec.replace("       /\\ owed' = owed \\ ending\n", "       /\\ UNCHANGED owed\n"),
+    mutate: (spec) =>
+      spec.replace("       /\\ owed' = owed \\ ending\n", "       /\\ UNCHANGED owed\n"),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop leaves detached commands running",
     expectedRules: ["RevokeLeavesNothingRunning"],
-    mutate: (spec) => spec.replace("       /\\ cmds' = cmds \\ ending\n", "       /\\ UNCHANGED cmds\n"),
+    mutate: (spec) =>
+      spec.replace("       /\\ cmds' = cmds \\ ending\n", "       /\\ UNCHANGED cmds\n"),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop does not select a chat whose only work is a command",
     expectedRules: ["RevokeLeavesNothingRunning"],
-    mutate: (spec) => spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup owed"),
+    mutate: (spec) =>
+      spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup owed"),
   },
   {
     document: "gateway-app-principal-teardown",
     name: "Stop does not select a chat whose only work is owed a retry",
     expectedRules: ["RevokeLeavesNothingRunning"],
-    mutate: (spec) => spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup cmds"),
+    mutate: (spec) =>
+      spec.replace("HasWork == work \\cup owed \\cup cmds", "HasWork == work \\cup cmds"),
   },
   {
     document: "gateway-peer-discovery",

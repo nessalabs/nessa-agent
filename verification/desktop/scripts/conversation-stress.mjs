@@ -12205,7 +12205,9 @@ const steps = {
             record.phase === "erased",
         )
       )
-        failures.push("the apps audit has no record of uninstall deleting the app's chats")
+        failures.push(
+          "the apps audit has no record of uninstall deleting the app's chats",
+        )
       await install(appId, ["list"])
       if ((await activity())?.conversations !== 0)
         failures.push(`the app installed again keeps ${JSON.stringify(await activity())}`)
