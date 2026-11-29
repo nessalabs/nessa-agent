@@ -1,0 +1,161 @@
+//! Cedar's answer to what a thread may do to an issue. The schema and
+//! policies are checked in beside this file and validated strictly when the
+//! evaluator is built; any error or diagnostic refuses the write.
+use crate::application::{
+    IssuePolicyEvaluator, PolicyAnswer, PolicyUnavailable, ThreadAction, ThreadFacts,
+};
+use cedar_policy::{
+    Authorizer, Context, Decision, Entities, EntityUid, PolicySet, Request, Schema, ValidationMode,
+    Validator,
+};
+use serde_json::json;
+
+/// Why the bundle could not be built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidPolicies;
+
+pub struct CedarIssuePolicyEvaluator {
+    schema: Schema,
+    policies: PolicySet,
+}
+
+impl CedarIssuePolicyEvaluator {
+    pub fn new() -> Result<Self, InvalidPolicies> {
+        let (schema, _) = Schema::from_cedarschema_str(include_str!("schema.cedarschema"))
+            .map_err(|_| InvalidPolicies)?;
+        let policies: PolicySet = include_str!("policies.cedar")
+            .parse()
+            .map_err(|_| InvalidPolicies)?;
+        if policies
+            .policies()
+            .any(|policy| policy.annotation("id").is_none_or(str::is_empty))
+        {
+            return Err(InvalidPolicies);
+        }
+        if !Validator::new(schema.clone())
+            .validate(&policies, ValidationMode::Strict)
+            .validation_passed()
+        {
+            return Err(InvalidPolicies);
+        }
+        Ok(Self { schema, policies })
+    }
+}
+
+fn uid(value: &str) -> Result<EntityUid, PolicyUnavailable> {
+    value.parse().map_err(|_| PolicyUnavailable)
+}
+
+impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
+    fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        let action = match facts.action {
+            ThreadAction::Post => "Action::\"post\"",
+            ThreadAction::Move => "Action::\"move\"",
+        };
+        let context = json!({
+            "onIssue": facts.role.is_some(),
+            "role": facts.role.map_or("none", |role| role.as_str()),
+            "closed": facts.closed,
+        });
+        let request = Request::new(
+            uid("Thread::\"caller\"")?,
+            uid(action)?,
+            uid("Issue::\"target\"")?,
+            Context::from_json_value(context, None).map_err(|_| PolicyUnavailable)?,
+            Some(&self.schema),
+        )
+        .map_err(|_| PolicyUnavailable)?;
+        let answer = Authorizer::new().is_authorized(&request, &self.policies, &Entities::empty());
+        if answer.diagnostics().errors().next().is_some() {
+            return Err(PolicyUnavailable);
+        }
+        let mut policy_ids: Vec<Box<str>> = answer
+            .diagnostics()
+            .reason()
+            .map(|id| {
+                self.policies
+                    .annotation(id, "id")
+                    .map_or_else(|| id.to_string(), str::to_owned)
+                    .into_boxed_str()
+            })
+            .collect();
+        policy_ids.sort_unstable();
+        let policy_ids = policy_ids.into_boxed_slice();
+        Ok(match answer.decision() {
+            Decision::Allow => PolicyAnswer::Permit { policy_ids },
+            Decision::Deny => PolicyAnswer::Deny { policy_ids },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::Role;
+
+    fn decide(action: ThreadAction, role: Option<Role>, closed: bool) -> PolicyAnswer {
+        CedarIssuePolicyEvaluator::new()
+            .unwrap()
+            .evaluate(ThreadFacts {
+                action,
+                role,
+                closed,
+            })
+            .unwrap()
+    }
+
+    fn permitted(answer: &PolicyAnswer) -> bool {
+        matches!(answer, PolicyAnswer::Permit { .. })
+    }
+
+    #[test]
+    fn the_lead_and_helpers_post_and_only_the_lead_moves_status() {
+        assert!(permitted(&decide(
+            ThreadAction::Post,
+            Some(Role::Lead),
+            false
+        )));
+        assert!(permitted(&decide(
+            ThreadAction::Post,
+            Some(Role::Helper),
+            false
+        )));
+        assert!(permitted(&decide(
+            ThreadAction::Move,
+            Some(Role::Lead),
+            false
+        )));
+        assert!(!permitted(&decide(
+            ThreadAction::Move,
+            Some(Role::Helper),
+            false
+        )));
+    }
+
+    #[test]
+    fn a_thread_not_on_the_issue_or_a_closed_issue_is_refused_by_default_deny() {
+        for answer in [
+            decide(ThreadAction::Post, None, false),
+            decide(ThreadAction::Move, None, false),
+            decide(ThreadAction::Post, Some(Role::Lead), true),
+            decide(ThreadAction::Move, Some(Role::Lead), true),
+        ] {
+            assert_eq!(
+                answer,
+                PolicyAnswer::Deny {
+                    policy_ids: Box::new([])
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_permit_names_the_policy_that_decided() {
+        assert_eq!(
+            decide(ThreadAction::Move, Some(Role::Lead), false),
+            PolicyAnswer::Permit {
+                policy_ids: vec!["issue.thread.move".into()].into_boxed_slice()
+            }
+        );
+    }
+}

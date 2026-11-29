@@ -3949,6 +3949,17 @@ impl ConversationService {
         .await
         .map(Some)
     }
+    /// Whether `caller` may see conversation `id`: the same check a read
+    /// makes, without opening or folding anything. Issues use it before a
+    /// conversation is put on one (nessa-agent#1540).
+    pub async fn admits_viewer(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        self.check_view_access(id, caller).await
+    }
+
     async fn check_view_access(
         &self,
         id: &ConversationId,

@@ -2454,6 +2454,15 @@ async fn dispatch_authorized(
             }
             success(&frame.id, &server_activity(state).await)
         }
+        ProductMethod::IssueCreate
+        | ProductMethod::IssueList
+        | ProductMethod::IssueRead
+        | ProductMethod::IssueUpdate
+        | ProductMethod::IssueSetStatus
+        | ProductMethod::IssueHandOff
+        | ProductMethod::IssueSetHelper
+        | ProductMethod::IssueComment
+        | ProductMethod::IssueLinkExternal => super::issues::dispatch(state, session, frame).await,
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             super::reply_style::dispatch(state, session, frame).await
         }

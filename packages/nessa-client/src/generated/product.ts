@@ -4544,6 +4544,308 @@ export interface TerminalOutput {
   /** The protocol message as JSON text. */
   message: string
 }
+/** Where an issue stands. Handing the lead to a thread from todo or backlog starts the work; only the lead moves working, review and done; closing (done, canceled) ends every assignment. */
+export const IssueStatus = {
+  Backlog: "backlog",
+  Todo: "todo",
+  Working: "working",
+  Review: "review",
+  Done: "done",
+  Canceled: "canceled",
+} as const
+export type IssueStatus = (typeof IssueStatus)[keyof typeof IssueStatus]
+/** How soon an issue matters. */
+export const IssuePriority = {
+  None: "none",
+  Urgent: "urgent",
+  High: "high",
+  Medium: "medium",
+  Low: "low",
+} as const
+export type IssuePriority = (typeof IssuePriority)[keyof typeof IssuePriority]
+/** What a comment is for. */
+export const IssueIntent = {
+  Note: "note",
+  Plan: "plan",
+  Update: "update",
+  Question: "question",
+  Review: "review",
+  Done: "done",
+} as const
+export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
+/** Who did something to an issue. */
+export interface IssueActor {
+  /** person: the issue's owner. thread: a conversation working on it. */
+  kind: "person" | "thread"
+  /** The principal id, or the conversation id. */
+  id: string
+}
+/** An issue in another tracker, linked to this one. Nessa keeps only the link. */
+export interface IssueExternal {
+  /** The tracker the outside issue is in. */
+  source: "github"
+  /** The tracker's own reference: owner/repository#number for GitHub. */
+  reference: string
+}
+/** A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation. */
+export interface IssueAssignment {
+  /** A conversation working on the issue, by its conversation id. */
+  threadId: string
+  /** When the thread was put on the issue, in Unix milliseconds. */
+  startedAt: number
+}
+/** One issue: a durable piece of work in a project, and the threads on it. */
+export interface Issue {
+  /** An issue's identity, minted when it was opened. */
+  issueId: string
+  /** Counted per owner from 1, shown as #n. */
+  number: number
+  /** The project (channel) the issue is in: default for the default channel. */
+  projectId: string
+  /** What the issue is called. */
+  title: string
+  /** What should be true when it is done, in Markdown. */
+  description: string
+  /** Where it stands. */
+  status: IssueStatus
+  /** How soon it matters. */
+  priority: IssuePriority
+  /** Its labels, each once. */
+  labels: string[]
+  /** The issue this is part of; absent for a top-level issue. */
+  parentId?: string
+  /** Outside issues linked to it. */
+  external: IssueExternal[]
+  /** Who opened it. */
+  createdBy: IssueActor
+  /** When it was opened, in Unix milliseconds. */
+  createdAt: number
+  /** When it last changed, in Unix milliseconds. */
+  updatedAt: number
+  /** Moves on by one with every accepted change. A write names the version it read. */
+  version: number
+  /** The thread that leads it; absent when nobody does. */
+  lead?: IssueAssignment
+  /** Threads helping, in the order they joined. */
+  helpers: IssueAssignment[]
+}
+/** A change to the issue, as its timeline records it. Fields a type has no use for are absent. */
+export interface IssueEvent {
+  /** What happened. */
+  change:
+    | "opened"
+    | "statusChanged"
+    | "priorityChanged"
+    | "titleChanged"
+    | "descriptionChanged"
+    | "labelsChanged"
+    | "parentChanged"
+    | "handedTo"
+    | "leadRemoved"
+    | "helperAdded"
+    | "helperRemoved"
+    | "linked"
+    | "unlinked"
+  /** The value before: a status, a priority or a title; for handedTo the thread that led before. */
+  from?: string
+  /** The value after: a status, a priority, a title, or a parent issue id. */
+  to?: string
+  /** A conversation working on the issue, by its conversation id. */
+  threadId?: string
+  /** For linked and unlinked: the tracker. */
+  source?: "github"
+  /** For linked and unlinked: the tracker's reference. */
+  reference?: string
+}
+/** A question the thread asked the owner on this issue. */
+export interface IssueDecision {
+  /** A conversation working on the issue, by its conversation id. */
+  threadId: string
+  /** The decision in that conversation (conversation.decisions), which owns the question and its answer. */
+  decisionId: string
+}
+/** One timeline entry, appended and never edited. */
+export interface IssueEntry {
+  /** The entry's identity. */
+  entryId: string
+  /** When it was written, in Unix milliseconds. */
+  at: number
+  /** Who wrote it. */
+  author: IssueActor
+  /** A comment, or a change to the issue. */
+  kind: "comment" | "event"
+  /** For a comment: what it says, in Markdown. */
+  body?: string
+  /** For a comment: what it is for. */
+  intent?: IssueIntent
+  /** For a question a thread asked: the decision that holds it. */
+  decision?: IssueDecision
+  /** For an event: what changed. */
+  event?: IssueEvent
+}
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written. */
+export const IssueErrorCode = {
+  InvalidRequest: "invalid_request",
+  IssueNotFound: "issue_not_found",
+  IssueStale: "issue_stale",
+  IssueClosed: "issue_closed",
+  IssueStatusMove: "issue_status_move",
+  IssueAlreadyThere: "issue_already_there",
+  IssueNotThere: "issue_not_there",
+  IssueUnchanged: "issue_unchanged",
+  IssueOwnParent: "issue_own_parent",
+  IssueTooManyLinks: "issue_too_many_links",
+  IssueThreadNotFound: "issue_thread_not_found",
+  IssueNotPermitted: "issue_not_permitted",
+  IssuesUnavailable: "issues_unavailable",
+} as const
+export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
+/** Open an issue (issue.create). */
+export interface IssueCreateParams {
+  /** The project (channel) the issue is in: default for the default channel. */
+  projectId: string
+  /** What the issue is called. Trimmed; may not be empty. */
+  title: string
+  /** What should be true when it is done, in Markdown. */
+  description?: string
+  /** How soon it matters; none when absent. */
+  priority?: IssuePriority
+  /** Its labels. */
+  labels?: string[]
+  /** The issue this is part of. */
+  parent?: string
+  /** Outside issues to link. */
+  external?: IssueExternal[]
+  /** Hand the lead to this conversation as the issue opens; it then starts in working. */
+  leadThreadId?: string
+}
+/** The issue opened. */
+export interface IssueCreateResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Which of the caller's issues to list (issue.list), most recently changed first. */
+export interface IssueListParams {
+  /** Only this project's issues. */
+  projectId?: string
+  /** Only issues in this status. */
+  status?: IssueStatus
+  /** Also list done and canceled issues. Implied by status. */
+  includeClosed?: boolean
+}
+/** The caller's issues. */
+export interface IssueListResult {
+  /** Up to 500 issues, most recently changed first. */
+  issues: Issue[]
+}
+/** Read one issue and its timeline (issue.read). */
+export interface IssueReadParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+}
+/** One issue and its timeline. */
+export interface IssueReadResult {
+  /** The issue as it now stands. */
+  issue: Issue
+  /** Its timeline, oldest first, up to the first 1000 entries. */
+  entries: IssueEntry[]
+}
+/** Edit an issue's fields (issue.update). Fields left out stay as they are. */
+export interface IssueUpdateParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** A new title. */
+  title?: string
+  /** A new description. */
+  description?: string
+  /** A new priority. */
+  priority?: IssuePriority
+  /** The labels, replacing the old ones. */
+  labels?: string[]
+  /** The new parent issue, or null for none. */
+  parent?: string | null
+}
+/** The issue as edited. */
+export interface IssueUpdateResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Move an issue's status as its owner (issue.setStatus). */
+export interface IssueSetStatusParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** close: to done. cancel: to canceled. reopen: a closed issue back to todo. park: todo to backlog. unpark: backlog to todo. Closing ends every assignment. */
+  action: "close" | "cancel" | "reopen" | "park" | "unpark"
+}
+/** The issue as moved. */
+export interface IssueSetStatusResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Hand an issue's lead to a thread, or take it back (issue.handOff). */
+export interface IssueHandOffParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** The conversation to lead the issue, or null to take the lead back (work in progress then waits in todo). */
+  threadId: string | null
+}
+/** The issue as handed. */
+export interface IssueHandOffResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Add or remove a helper thread (issue.setHelper). */
+export interface IssueSetHelperParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** A conversation working on the issue, by its conversation id. */
+  threadId: string
+  /** true adds the thread as a helper; false removes it. */
+  helping: boolean
+}
+/** The issue as changed. */
+export interface IssueSetHelperResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
+export interface IssueCommentParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** What the comment says, in Markdown. */
+  body: string
+  /** What it is for; note when absent. */
+  intent?: IssueIntent
+}
+/** The comment written. */
+export interface IssueCommentResult {
+  /** The comment as written. */
+  entry: IssueEntry
+}
+/** Link or unlink an outside issue (issue.linkExternal). */
+export interface IssueLinkExternalParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** The outside issue. */
+  external: IssueExternal
+  /** true links it; false unlinks it. */
+  linked: boolean
+}
+/** The issue as linked. */
+export interface IssueLinkExternalResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const subscriptionLimits = {
   conversationTargets: 8,
@@ -4606,7 +4908,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 160,
+  maxReadyMethods: 169,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -4986,6 +5288,15 @@ export const ProductMethod = {
   TerminalResumeSettings: "terminal.resumeSettings",
   TerminalSetResumeSettings: "terminal.setResumeSettings",
   TerminalForgetSaved: "terminal.forgetSaved",
+  IssueCreate: "issue.create",
+  IssueList: "issue.list",
+  IssueRead: "issue.read",
+  IssueUpdate: "issue.update",
+  IssueSetStatus: "issue.setStatus",
+  IssueHandOff: "issue.handOff",
+  IssueSetHelper: "issue.setHelper",
+  IssueComment: "issue.comment",
+  IssueLinkExternal: "issue.linkExternal",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -5164,6 +5475,15 @@ export const productReadyMethods = [
   "terminal.resumeSettings",
   "terminal.setResumeSettings",
   "terminal.forgetSaved",
+  "issue.create",
+  "issue.list",
+  "issue.read",
+  "issue.update",
+  "issue.setStatus",
+  "issue.handOff",
+  "issue.setHelper",
+  "issue.comment",
+  "issue.linkExternal",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -5328,6 +5648,15 @@ export const productMethodGrants = {
   "terminal.resumeSettings": "credential.manage",
   "terminal.setResumeSettings": "credential.manage",
   "terminal.forgetSaved": "credential.manage",
+  "issue.create": "conversation.write",
+  "issue.list": "conversation.write",
+  "issue.read": "conversation.write",
+  "issue.update": "conversation.write",
+  "issue.setStatus": "conversation.write",
+  "issue.handOff": "conversation.write",
+  "issue.setHelper": "conversation.write",
+  "issue.comment": "conversation.write",
+  "issue.linkExternal": "conversation.write",
 } as const
 export const catalogueWireSchemas = {
   RecordScope: {

@@ -530,5 +530,41 @@
   "replyStyle.set": {
     "readOnly": false,
     "destructive": false
+  },
+  "issue.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issue.update": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.setStatus": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.handOff": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.setHelper": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.comment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issue.linkExternal": {
+    "readOnly": false,
+    "destructive": false
   }
 }

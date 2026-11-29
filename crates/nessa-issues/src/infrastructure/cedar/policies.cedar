@@ -1,0 +1,14 @@
+// What a thread may do to an issue (nessa-issues, IssuePolicyEvaluator).
+// The facts are the thread's place on the issue now and whether the issue
+// is closed. A person's own changes are admitted by the product method's
+// grant, not here.
+
+// A thread on an open issue may post to it: an update, a plan, a question.
+@id("issue.thread.post")
+permit(principal, action == Action::"post", resource)
+when { context.onIssue && !context.closed };
+
+// Only the lead moves an open issue's status.
+@id("issue.thread.move")
+permit(principal, action == Action::"move", resource)
+when { context.role == "lead" && !context.closed };

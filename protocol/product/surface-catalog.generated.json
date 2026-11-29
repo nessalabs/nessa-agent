@@ -1044,6 +1044,69 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "issue.create",
+      "params": "IssueCreateParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.list",
+      "params": "IssueListParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.read",
+      "params": "IssueReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.update",
+      "params": "IssueUpdateParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.setStatus",
+      "params": "IssueSetStatusParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.handOff",
+      "params": "IssueHandOffParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.setHelper",
+      "params": "IssueSetHelperParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.comment",
+      "params": "IssueCommentParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.linkExternal",
+      "params": "IssueLinkExternalParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

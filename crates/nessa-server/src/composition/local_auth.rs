@@ -680,6 +680,9 @@ pub(super) async fn product_state(
     } else if let Some(reason) = crate::terminal::unprepared_reason() {
         tracing::warn!(reason, "terminals unavailable: pty runtime not built");
     }
+    if let Some(issues) = super::issues::compose(namespace) {
+        product = product.with_issues(issues);
+    }
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
     // Composed whether or not native pairing runs: turning it on is how it

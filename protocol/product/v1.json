@@ -219,7 +219,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 160,
+          "maxItems": 169,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11148,6 +11148,739 @@
         }
       },
       "required": ["terminalId", "viewId", "message"]
+    },
+    "IssueStatus": {
+      "type": "string",
+      "enum": ["backlog", "todo", "working", "review", "done", "canceled"],
+      "description": "Where an issue stands. Handing the lead to a thread from todo or backlog starts the work; only the lead moves working, review and done; closing (done, canceled) ends every assignment."
+    },
+    "IssuePriority": {
+      "type": "string",
+      "enum": ["none", "urgent", "high", "medium", "low"],
+      "description": "How soon an issue matters."
+    },
+    "IssueIntent": {
+      "type": "string",
+      "enum": ["note", "plan", "update", "question", "review", "done"],
+      "description": "What a comment is for."
+    },
+    "IssueActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["person", "thread"],
+          "description": "person: the issue's owner. thread: a conversation working on it."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The principal id, or the conversation id."
+        }
+      },
+      "description": "Who did something to an issue."
+    },
+    "IssueExternal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "reference"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["github"],
+          "description": "The tracker the outside issue is in."
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The tracker's own reference: owner/repository#number for GitHub."
+        }
+      },
+      "description": "An issue in another tracker, linked to this one. Nessa keeps only the link."
+    },
+    "IssueAssignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["threadId", "startedAt"],
+      "properties": {
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A conversation working on the issue, by its conversation id."
+        },
+        "startedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the thread was put on the issue, in Unix milliseconds."
+        }
+      },
+      "description": "A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation."
+    },
+    "Issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issueId",
+        "number",
+        "projectId",
+        "title",
+        "description",
+        "status",
+        "priority",
+        "labels",
+        "external",
+        "createdBy",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "helpers"
+      ],
+      "properties": {
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "An issue's identity, minted when it was opened."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Counted per owner from 1, shown as #n."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel) the issue is in: default for the default channel."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the issue is called."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 65536,
+          "x-utf8MaxBytes": 65536,
+          "description": "What should be true when it is done, in Markdown."
+        },
+        "status": { "$ref": "#/$defs/IssueStatus", "description": "Where it stands." },
+        "priority": {
+          "$ref": "#/$defs/IssuePriority",
+          "description": "How soon it matters."
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "One label."
+          },
+          "description": "Its labels, each once."
+        },
+        "parentId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue this is part of; absent for a top-level issue."
+        },
+        "external": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/IssueExternal" },
+          "description": "Outside issues linked to it."
+        },
+        "createdBy": { "$ref": "#/$defs/IssueActor", "description": "Who opened it." },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was opened, in Unix milliseconds."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it last changed, in Unix milliseconds."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on by one with every accepted change. A write names the version it read."
+        },
+        "lead": {
+          "$ref": "#/$defs/IssueAssignment",
+          "description": "The thread that leads it; absent when nobody does."
+        },
+        "helpers": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/IssueAssignment" },
+          "description": "Threads helping, in the order they joined."
+        }
+      },
+      "description": "One issue: a durable piece of work in a project, and the threads on it."
+    },
+    "IssueEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["change"],
+      "properties": {
+        "change": {
+          "type": "string",
+          "enum": [
+            "opened",
+            "statusChanged",
+            "priorityChanged",
+            "titleChanged",
+            "descriptionChanged",
+            "labelsChanged",
+            "parentChanged",
+            "handedTo",
+            "leadRemoved",
+            "helperAdded",
+            "helperRemoved",
+            "linked",
+            "unlinked"
+          ],
+          "description": "What happened."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The value before: a status, a priority or a title; for handedTo the thread that led before."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The value after: a status, a priority, a title, or a parent issue id."
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A conversation working on the issue, by its conversation id."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["github"],
+          "description": "For linked and unlinked: the tracker."
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "For linked and unlinked: the tracker's reference."
+        }
+      },
+      "description": "A change to the issue, as its timeline records it. Fields a type has no use for are absent."
+    },
+    "IssueDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["threadId", "decisionId"],
+      "properties": {
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A conversation working on the issue, by its conversation id."
+        },
+        "decisionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The decision in that conversation (conversation.decisions), which owns the question and its answer."
+        }
+      },
+      "description": "A question the thread asked the owner on this issue."
+    },
+    "IssueEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryId", "at", "author", "kind"],
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^ent_[0-9a-f]{32}$",
+          "description": "The entry's identity."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was written, in Unix milliseconds."
+        },
+        "author": { "$ref": "#/$defs/IssueActor", "description": "Who wrote it." },
+        "kind": {
+          "type": "string",
+          "enum": ["comment", "event"],
+          "description": "A comment, or a change to the issue."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768,
+          "x-utf8MaxBytes": 32768,
+          "description": "For a comment: what it says, in Markdown."
+        },
+        "intent": {
+          "$ref": "#/$defs/IssueIntent",
+          "description": "For a comment: what it is for."
+        },
+        "decision": {
+          "$ref": "#/$defs/IssueDecision",
+          "description": "For a question a thread asked: the decision that holds it."
+        },
+        "event": {
+          "$ref": "#/$defs/IssueEvent",
+          "description": "For an event: what changed."
+        }
+      },
+      "description": "One timeline entry, appended and never edited."
+    },
+    "IssueErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "issue_not_found",
+        "issue_stale",
+        "issue_closed",
+        "issue_status_move",
+        "issue_already_there",
+        "issue_not_there",
+        "issue_unchanged",
+        "issue_own_parent",
+        "issue_too_many_links",
+        "issue_thread_not_found",
+        "issue_not_permitted",
+        "issues_unavailable"
+      ],
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_not_permitted: policy refused this thread's write. issues_unavailable: the issue store could not answer; nothing was written."
+    },
+    "IssueCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "title"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel) the issue is in: default for the default channel."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the issue is called. Trimmed; may not be empty."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 65536,
+          "x-utf8MaxBytes": 65536,
+          "description": "What should be true when it is done, in Markdown."
+        },
+        "priority": {
+          "$ref": "#/$defs/IssuePriority",
+          "description": "How soon it matters; none when absent."
+        },
+        "labels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "One label."
+          },
+          "description": "Its labels."
+        },
+        "parent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue this is part of."
+        },
+        "external": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/IssueExternal" },
+          "description": "Outside issues to link."
+        },
+        "leadThreadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Hand the lead to this conversation as the issue opens; it then starts in working."
+        }
+      },
+      "description": "Open an issue (issue.create)."
+    },
+    "IssueCreateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+      },
+      "description": "The issue opened."
+    },
+    "IssueListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "Only this project's issues."
+        },
+        "status": {
+          "$ref": "#/$defs/IssueStatus",
+          "description": "Only issues in this status."
+        },
+        "includeClosed": {
+          "type": "boolean",
+          "description": "Also list done and canceled issues. Implied by status."
+        }
+      },
+      "description": "Which of the caller's issues to list (issue.list), most recently changed first."
+    },
+    "IssueListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issues"],
+      "properties": {
+        "issues": {
+          "type": "array",
+          "maxItems": 500,
+          "items": { "$ref": "#/$defs/Issue" },
+          "description": "Up to 500 issues, most recently changed first."
+        }
+      },
+      "description": "The caller's issues."
+    },
+    "IssueReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        }
+      },
+      "description": "Read one issue and its timeline (issue.read)."
+    },
+    "IssueReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "entries"],
+      "properties": {
+        "issue": {
+          "$ref": "#/$defs/Issue",
+          "description": "The issue as it now stands."
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/IssueEntry" },
+          "description": "Its timeline, oldest first, up to the first 1000 entries."
+        }
+      },
+      "description": "One issue and its timeline."
+    },
+    "IssueUpdateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "version"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A new title."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 65536,
+          "x-utf8MaxBytes": 65536,
+          "description": "A new description."
+        },
+        "priority": { "$ref": "#/$defs/IssuePriority", "description": "A new priority." },
+        "labels": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "description": "One label."
+          },
+          "description": "The labels, replacing the old ones."
+        },
+        "parent": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The new parent issue, or null for none."
+        }
+      },
+      "description": "Edit an issue's fields (issue.update). Fields left out stay as they are."
+    },
+    "IssueUpdateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+      },
+      "description": "The issue as edited."
+    },
+    "IssueSetStatusParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "version", "action"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["close", "cancel", "reopen", "park", "unpark"],
+          "description": "close: to done. cancel: to canceled. reopen: a closed issue back to todo. park: todo to backlog. unpark: backlog to todo. Closing ends every assignment."
+        }
+      },
+      "description": "Move an issue's status as its owner (issue.setStatus)."
+    },
+    "IssueSetStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+      },
+      "description": "The issue as moved."
+    },
+    "IssueHandOffParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "version", "threadId"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
+        },
+        "threadId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The conversation to lead the issue, or null to take the lead back (work in progress then waits in todo)."
+        }
+      },
+      "description": "Hand an issue's lead to a thread, or take it back (issue.handOff)."
+    },
+    "IssueHandOffResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+      },
+      "description": "The issue as handed."
+    },
+    "IssueSetHelperParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "version", "threadId", "helping"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "A conversation working on the issue, by its conversation id."
+        },
+        "helping": {
+          "type": "boolean",
+          "description": "true adds the thread as a helper; false removes it."
+        }
+      },
+      "description": "Add or remove a helper thread (issue.setHelper)."
+    },
+    "IssueSetHelperResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+      },
+      "description": "The issue as changed."
+    },
+    "IssueCommentParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "body"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768,
+          "x-utf8MaxBytes": 32768,
+          "description": "What the comment says, in Markdown."
+        },
+        "intent": {
+          "$ref": "#/$defs/IssueIntent",
+          "description": "What it is for; note when absent."
+        }
+      },
+      "description": "Comment on an issue as its owner (issue.comment). A comment does not move the version."
+    },
+    "IssueCommentResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry"],
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/IssueEntry",
+          "description": "The comment as written."
+        }
+      },
+      "description": "The comment written."
+    },
+    "IssueLinkExternalParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "version", "external", "linked"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since."
+        },
+        "external": {
+          "$ref": "#/$defs/IssueExternal",
+          "description": "The outside issue."
+        },
+        "linked": { "type": "boolean", "description": "true links it; false unlinks it." }
+      },
+      "description": "Link or unlink an outside issue (issue.linkExternal)."
+    },
+    "IssueLinkExternalResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
+      },
+      "description": "The issue as linked."
     }
   }
 }

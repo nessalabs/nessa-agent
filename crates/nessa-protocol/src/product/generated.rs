@@ -5135,6 +5135,343 @@ pub struct TerminalOutput {
     pub view_id: TerminalViewId,
     pub message: String,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueStatus {
+    #[serde(rename = "backlog")]
+    Backlog,
+    #[serde(rename = "todo")]
+    Todo,
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "review")]
+    Review,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "canceled")]
+    Canceled,
+}
+impl IssueStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Backlog => "backlog",
+            Self::Todo => "todo",
+            Self::Working => "working",
+            Self::Review => "review",
+            Self::Done => "done",
+            Self::Canceled => "canceled",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssuePriority {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "urgent")]
+    Urgent,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "low")]
+    Low,
+}
+impl IssuePriority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Urgent => "urgent",
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueIntent {
+    #[serde(rename = "note")]
+    Note,
+    #[serde(rename = "plan")]
+    Plan,
+    #[serde(rename = "update")]
+    Update,
+    #[serde(rename = "question")]
+    Question,
+    #[serde(rename = "review")]
+    Review,
+    #[serde(rename = "done")]
+    Done,
+}
+impl IssueIntent {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Plan => "plan",
+            Self::Update => "update",
+            Self::Question => "question",
+            Self::Review => "review",
+            Self::Done => "done",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueActor {
+    pub kind: String,
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueExternal {
+    pub source: String,
+    pub reference: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueAssignment {
+    pub thread_id: String,
+    pub started_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Issue {
+    pub issue_id: String,
+    pub number: u64,
+    pub project_id: String,
+    pub title: String,
+    pub description: String,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub external: Vec<IssueExternal>,
+    pub created_by: IssueActor,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<IssueAssignment>,
+    pub helpers: Vec<IssueAssignment>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueEvent {
+    pub change: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueDecision {
+    pub thread_id: String,
+    pub decision_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueEntry {
+    pub entry_id: String,
+    pub at: u64,
+    pub author: IssueActor,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<IssueIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<IssueDecision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<IssueEvent>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "issue_not_found")]
+    IssueNotFound,
+    #[serde(rename = "issue_stale")]
+    IssueStale,
+    #[serde(rename = "issue_closed")]
+    IssueClosed,
+    #[serde(rename = "issue_status_move")]
+    IssueStatusMove,
+    #[serde(rename = "issue_already_there")]
+    IssueAlreadyThere,
+    #[serde(rename = "issue_not_there")]
+    IssueNotThere,
+    #[serde(rename = "issue_unchanged")]
+    IssueUnchanged,
+    #[serde(rename = "issue_own_parent")]
+    IssueOwnParent,
+    #[serde(rename = "issue_too_many_links")]
+    IssueTooManyLinks,
+    #[serde(rename = "issue_thread_not_found")]
+    IssueThreadNotFound,
+    #[serde(rename = "issue_not_permitted")]
+    IssueNotPermitted,
+    #[serde(rename = "issues_unavailable")]
+    IssuesUnavailable,
+}
+impl IssueErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueStale => "issue_stale",
+            Self::IssueClosed => "issue_closed",
+            Self::IssueStatusMove => "issue_status_move",
+            Self::IssueAlreadyThere => "issue_already_there",
+            Self::IssueNotThere => "issue_not_there",
+            Self::IssueUnchanged => "issue_unchanged",
+            Self::IssueOwnParent => "issue_own_parent",
+            Self::IssueTooManyLinks => "issue_too_many_links",
+            Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCreateParams {
+    pub project_id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<IssuePriority>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<Vec<IssueExternal>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_thread_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCreateResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<IssueStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_closed: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueListResult {
+    pub issues: Vec<Issue>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadParams {
+    pub issue: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadResult {
+    pub issue: Issue,
+    pub entries: Vec<IssueEntry>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueUpdateParams {
+    pub issue: String,
+    pub version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<IssuePriority>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueUpdateResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetStatusParams {
+    pub issue: String,
+    pub version: u64,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetStatusResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueHandOffParams {
+    pub issue: String,
+    pub version: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub thread_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueHandOffResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetHelperParams {
+    pub issue: String,
+    pub version: u64,
+    pub thread_id: String,
+    pub helping: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetHelperResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCommentParams {
+    pub issue: String,
+    pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<IssueIntent>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCommentResult {
+    pub entry: IssueEntry,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueLinkExternalParams {
+    pub issue: String,
+    pub version: u64,
+    pub external: IssueExternal,
+    pub linked: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueLinkExternalResult {
+    pub issue: Issue,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
@@ -5373,6 +5710,15 @@ pub mod product_method {
     pub const TERMINAL_RESUME_SETTINGS: &str = "terminal.resumeSettings";
     pub const TERMINAL_SET_RESUME_SETTINGS: &str = "terminal.setResumeSettings";
     pub const TERMINAL_FORGET_SAVED: &str = "terminal.forgetSaved";
+    pub const ISSUE_CREATE: &str = "issue.create";
+    pub const ISSUE_LIST: &str = "issue.list";
+    pub const ISSUE_READ: &str = "issue.read";
+    pub const ISSUE_UPDATE: &str = "issue.update";
+    pub const ISSUE_SET_STATUS: &str = "issue.setStatus";
+    pub const ISSUE_HAND_OFF: &str = "issue.handOff";
+    pub const ISSUE_SET_HELPER: &str = "issue.setHelper";
+    pub const ISSUE_COMMENT: &str = "issue.comment";
+    pub const ISSUE_LINK_EXTERNAL: &str = "issue.linkExternal";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -5568,7 +5914,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 160
+                items.len() <= 169
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -5753,6 +6099,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminal.resumeSettings",
     "terminal.setResumeSettings",
     "terminal.forgetSaved",
+    "issue.create",
+    "issue.list",
+    "issue.read",
+    "issue.update",
+    "issue.setStatus",
+    "issue.handOff",
+    "issue.setHelper",
+    "issue.comment",
+    "issue.linkExternal",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -6139,6 +6494,24 @@ pub enum ProductMethod {
     TerminalSetResumeSettings,
     /// `terminal.forgetSaved`
     TerminalForgetSaved,
+    /// `issue.create`
+    IssueCreate,
+    /// `issue.list`
+    IssueList,
+    /// `issue.read`
+    IssueRead,
+    /// `issue.update`
+    IssueUpdate,
+    /// `issue.setStatus`
+    IssueSetStatus,
+    /// `issue.handOff`
+    IssueHandOff,
+    /// `issue.setHelper`
+    IssueSetHelper,
+    /// `issue.comment`
+    IssueComment,
+    /// `issue.linkExternal`
+    IssueLinkExternal,
 }
 
 impl ProductMethod {
@@ -6305,6 +6678,15 @@ impl ProductMethod {
         ProductMethod::TerminalResumeSettings,
         ProductMethod::TerminalSetResumeSettings,
         ProductMethod::TerminalForgetSaved,
+        ProductMethod::IssueCreate,
+        ProductMethod::IssueList,
+        ProductMethod::IssueRead,
+        ProductMethod::IssueUpdate,
+        ProductMethod::IssueSetStatus,
+        ProductMethod::IssueHandOff,
+        ProductMethod::IssueSetHelper,
+        ProductMethod::IssueComment,
+        ProductMethod::IssueLinkExternal,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -6478,6 +6860,15 @@ impl ProductMethod {
             "terminal.resumeSettings" => Some(ProductMethod::TerminalResumeSettings),
             "terminal.setResumeSettings" => Some(ProductMethod::TerminalSetResumeSettings),
             "terminal.forgetSaved" => Some(ProductMethod::TerminalForgetSaved),
+            "issue.create" => Some(ProductMethod::IssueCreate),
+            "issue.list" => Some(ProductMethod::IssueList),
+            "issue.read" => Some(ProductMethod::IssueRead),
+            "issue.update" => Some(ProductMethod::IssueUpdate),
+            "issue.setStatus" => Some(ProductMethod::IssueSetStatus),
+            "issue.handOff" => Some(ProductMethod::IssueHandOff),
+            "issue.setHelper" => Some(ProductMethod::IssueSetHelper),
+            "issue.comment" => Some(ProductMethod::IssueComment),
+            "issue.linkExternal" => Some(ProductMethod::IssueLinkExternal),
             _ => None,
         }
     }
@@ -6648,6 +7039,15 @@ impl ProductMethod {
             ProductMethod::TerminalResumeSettings => "terminal.resumeSettings",
             ProductMethod::TerminalSetResumeSettings => "terminal.setResumeSettings",
             ProductMethod::TerminalForgetSaved => "terminal.forgetSaved",
+            ProductMethod::IssueCreate => "issue.create",
+            ProductMethod::IssueList => "issue.list",
+            ProductMethod::IssueRead => "issue.read",
+            ProductMethod::IssueUpdate => "issue.update",
+            ProductMethod::IssueSetStatus => "issue.setStatus",
+            ProductMethod::IssueHandOff => "issue.handOff",
+            ProductMethod::IssueSetHelper => "issue.setHelper",
+            ProductMethod::IssueComment => "issue.comment",
+            ProductMethod::IssueLinkExternal => "issue.linkExternal",
         }
     }
 
@@ -6816,6 +7216,15 @@ impl ProductMethod {
             ProductMethod::TerminalResumeSettings => Some("credential.manage"),
             ProductMethod::TerminalSetResumeSettings => Some("credential.manage"),
             ProductMethod::TerminalForgetSaved => Some("credential.manage"),
+            ProductMethod::IssueCreate => Some("conversation.write"),
+            ProductMethod::IssueList => Some("conversation.write"),
+            ProductMethod::IssueRead => Some("conversation.write"),
+            ProductMethod::IssueUpdate => Some("conversation.write"),
+            ProductMethod::IssueSetStatus => Some("conversation.write"),
+            ProductMethod::IssueHandOff => Some("conversation.write"),
+            ProductMethod::IssueSetHelper => Some("conversation.write"),
+            ProductMethod::IssueComment => Some("conversation.write"),
+            ProductMethod::IssueLinkExternal => Some("conversation.write"),
         }
     }
 
@@ -6983,6 +7392,15 @@ impl ProductMethod {
             ProductMethod::TerminalResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalSetResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalForgetSaved => ProductLane::Requests,
+            ProductMethod::IssueCreate => ProductLane::Requests,
+            ProductMethod::IssueList => ProductLane::Requests,
+            ProductMethod::IssueRead => ProductLane::Requests,
+            ProductMethod::IssueUpdate => ProductLane::Requests,
+            ProductMethod::IssueSetStatus => ProductLane::Requests,
+            ProductMethod::IssueHandOff => ProductLane::Requests,
+            ProductMethod::IssueSetHelper => ProductLane::Requests,
+            ProductMethod::IssueComment => ProductLane::Requests,
+            ProductMethod::IssueLinkExternal => ProductLane::Requests,
         }
     }
 
@@ -7526,6 +7944,33 @@ impl ProductMethod {
             ProductMethod::TerminalForgetSaved => ProductParams::TerminalForgetSaved(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::IssueCreate => ProductParams::IssueCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueList => {
+                ProductParams::IssueList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueRead => {
+                ProductParams::IssueRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueUpdate => ProductParams::IssueUpdate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSetStatus => ProductParams::IssueSetStatus(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueHandOff => ProductParams::IssueHandOff(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSetHelper => ProductParams::IssueSetHelper(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueComment => ProductParams::IssueComment(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueLinkExternal => ProductParams::IssueLinkExternal(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -7697,6 +8142,15 @@ pub enum ProductParams {
     TerminalResumeSettings,
     TerminalSetResumeSettings(TerminalResumeSettings),
     TerminalForgetSaved(TerminalForgetSavedParams),
+    IssueCreate(IssueCreateParams),
+    IssueList(IssueListParams),
+    IssueRead(IssueReadParams),
+    IssueUpdate(IssueUpdateParams),
+    IssueSetStatus(IssueSetStatusParams),
+    IssueHandOff(IssueHandOffParams),
+    IssueSetHelper(IssueSetHelperParams),
+    IssueComment(IssueCommentParams),
+    IssueLinkExternal(IssueLinkExternalParams),
 }
 
 impl ProductParams {
@@ -7888,6 +8342,15 @@ impl ProductParams {
             ProductParams::TerminalResumeSettings => ProductMethod::TerminalResumeSettings,
             ProductParams::TerminalSetResumeSettings(_) => ProductMethod::TerminalSetResumeSettings,
             ProductParams::TerminalForgetSaved(_) => ProductMethod::TerminalForgetSaved,
+            ProductParams::IssueCreate(_) => ProductMethod::IssueCreate,
+            ProductParams::IssueList(_) => ProductMethod::IssueList,
+            ProductParams::IssueRead(_) => ProductMethod::IssueRead,
+            ProductParams::IssueUpdate(_) => ProductMethod::IssueUpdate,
+            ProductParams::IssueSetStatus(_) => ProductMethod::IssueSetStatus,
+            ProductParams::IssueHandOff(_) => ProductMethod::IssueHandOff,
+            ProductParams::IssueSetHelper(_) => ProductMethod::IssueSetHelper,
+            ProductParams::IssueComment(_) => ProductMethod::IssueComment,
+            ProductParams::IssueLinkExternal(_) => ProductMethod::IssueLinkExternal,
         }
     }
 }

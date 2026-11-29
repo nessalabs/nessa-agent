@@ -45,6 +45,8 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
+# Issues (nessa-agent#1540), composed in composition/issues.rs.
+nessa-issues = { path = "../nessa-issues" }
 # Turn and decision spans, sent only where config.json turns a sink on.
 nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }
 base64 = "0.22"

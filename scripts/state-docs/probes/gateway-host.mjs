@@ -2,6 +2,33 @@
 // The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
+    document: "gateway-issue-lifecycle",
+    name: "Take an agent write without checking the version it read",
+    expectedRules: ["NoLateWrite"],
+    mutate: (spec) =>
+      spec.replace("Accepts(t) == seen[t] = version /\\ t \\in Assigned", "Accepts(t) == t \\in Assigned"),
+  },
+  {
+    document: "gateway-issue-lifecycle",
+    name: "Close an issue but keep its helpers",
+    expectedRules: ["ClosedHasNobody"],
+    mutate: (spec) =>
+      spec.replace("status' = to /\\ lead' = None /\\ helpers' = {}", "status' = to /\\ lead' = None /\\ UNCHANGED helpers"),
+  },
+  {
+    document: "gateway-issue-lifecycle",
+    name: "Hand the lead to a helper who stays a helper",
+    expectedRules: ["LeadIsNotAHelper"],
+    mutate: (spec) => spec.replace("    /\\ helpers' = helpers \\ {t}\n    /\\ status'", "    /\\ UNCHANGED helpers\n    /\\ status'"),
+  },
+  {
+    document: "gateway-issue-lifecycle",
+    name: "Take the lead back and leave the issue working",
+    expectedRules: ["WorkHasALead"],
+    mutate: (spec) =>
+      spec.replace('status\' = IF status \\in {"working", "review"} THEN "todo" ELSE status', "UNCHANGED status"),
+  },
+  {
     document: "gateway-app-principal-gate",
     name: "Gate not held from the count to the landed effect",
     expectedRules: ["KeptWithinLimit", "BusyWithinLimit"],

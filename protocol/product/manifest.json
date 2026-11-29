@@ -806,6 +806,51 @@
       "params": "TerminalForgetSavedParams",
       "grant": "credential.manage",
       "lane": "requests"
+    },
+    "issue.create": {
+      "params": "IssueCreateParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.list": {
+      "params": "IssueListParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.read": {
+      "params": "IssueReadParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.update": {
+      "params": "IssueUpdateParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.setStatus": {
+      "params": "IssueSetStatusParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.handOff": {
+      "params": "IssueHandOffParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.setHelper": {
+      "params": "IssueSetHelperParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.comment": {
+      "params": "IssueCommentParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.linkExternal": {
+      "params": "IssueLinkExternalParams",
+      "grant": "conversation.write",
+      "lane": "requests"
     }
   },
   "events": {
