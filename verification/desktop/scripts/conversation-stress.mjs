@@ -418,9 +418,15 @@ import {
  *               plan, a 16 KiB update, Review and a split at the version it
  *               read), and the gateway's issue.read holds each write. It is
  *               handed to another thread in the same tick as `--issueComments`
- *               person comments, which all land; the new lead's turn finds it,
- *               and the old lead's late post and move are refused and change
- *               nothing
+ *               person comments, which all land (each answered by an ack, a
+ *               cut body read whole through issue.readText); issue.list
+ *               shows it as a card counting its one split child, whose
+ *               subIssueOpened is on its timeline; the project's
+ *               issue.subscribe feed, followed from before the hand-off,
+ *               sends it again led by the new thread with the comments
+ *               counted, each frame starting where the last ended; the new
+ *               lead's turn finds it, and the old lead's late post and move
+ *               are refused and change nothing
  *
  * Meanwhile `--parallel` background conversations take turns through the
  * gateway (every third one a watch), and `--followers` other clients follow
@@ -2880,6 +2886,54 @@ const prompt = (run, phrase, step, extra = "") =>
  * an `issue` step, which no window surface calls yet.
  */
 const issueCall = (run, method, params) => run.client.wire.request(method, params)
+
+/**
+ * An entry's whole body: a page that could not hold it whole shows its
+ * preview, marked `bodyCut`, and `issue.readText` gives the rest.
+ */
+async function wholeBody(run, issueId, entry) {
+  if (!entry?.bodyCut) return entry?.body
+  const { text } = await issueCall(run, "issue.readText", {
+    issue: issueId,
+    entryId: entry.entryId,
+    field: "body",
+  })
+  return text
+}
+
+/**
+ * Follow one project's issues (`issue.subscribe`): every `issue.changed`
+ * frame of the subscription, in order, from the moment it replies.
+ */
+async function followIssues(run, projectId) {
+  const frames = []
+  let subscriptionId
+  const early = []
+  const off = run.client.wire.onEvent("issue.changed", (payload) => {
+    if (subscriptionId === undefined) early.push(payload)
+    else if (payload?.subscriptionId === subscriptionId) frames.push(payload)
+  })
+  const reply = await issueCall(run, "issue.subscribe", { projectId })
+  subscriptionId = reply.subscriptionId
+  frames.push(...early.filter((each) => each?.subscriptionId === subscriptionId))
+  return {
+    reply,
+    frames,
+    async until(ready, seconds = 30) {
+      const end = Date.now() + seconds * 1000
+      while (Date.now() < end) {
+        const found = frames.find(ready)
+        if (found) return found
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      return undefined
+    },
+    async stop() {
+      off()
+      await issueCall(run, "issue.unsubscribe", { subscriptionId }).catch(() => {})
+    },
+  }
+}
 
 /** The `issue` step's description: past what `read_issue` shows of it. */
 const ISSUE_DESCRIPTION_BYTES = 4096
@@ -10446,7 +10500,7 @@ const steps = {
       !updated ||
       !byLead(updated) ||
       updated.intent !== "update" ||
-      updated.body !== ISSUE_UPDATE
+      (await wholeBody(run, issueId, updated)) !== ISSUE_UPDATE
     )
       failures.push(
         `the 16 KiB update reads back as ${updated ? `${Buffer.byteLength(updated.body ?? "")} bytes, ${updated.intent}` : "missing"}`,
@@ -10461,6 +10515,32 @@ const steps = {
       failures.push(
         `split_issue left ${children.length} parts under the issue: ${JSON.stringify(children.map((each) => [each.title, each.status]))}`,
       )
+    // A list shows cards: no description, but its size and the counts.
+    const card = listed.find((each) => each.issueId === issueId)
+    if (
+      !card ||
+      "description" in card ||
+      card.descriptionBytes !== ISSUE_DESCRIPTION_BYTES
+    )
+      failures.push(
+        `issue.list shows the issue as ${JSON.stringify(card && { ...card, labels: undefined })}`,
+      )
+    if (afterWork.issue.childCount !== 1 || card?.childCount !== 1)
+      failures.push(
+        `the issue counts ${afterWork.issue.childCount} children in issue.read and ${card?.childCount} in issue.list after one split`,
+      )
+    if (
+      !afterWork.entries.some(
+        (each) =>
+          each.event?.change === "subIssueOpened" &&
+          each.event.childId === children[0]?.issueId,
+      )
+    )
+      failures.push("the parent's timeline has no subIssueOpened for the split")
+
+    // The project's feed, followed from before the hand-off: it sends the
+    // issue again once the hand-off and the comments land.
+    const feed = await followIssues(run, "default")
 
     // Handed to the other thread in the same tick as the person's comments:
     // a comment does not move the version, so the hand-off is not stale.
@@ -10488,6 +10568,9 @@ const steps = {
     commented.forEach((each, n) => {
       if (each.status === "rejected")
         failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
+      // A comment is answered by an ack, never its body sent back.
+      else if (!each.value?.entryId || "body" in each.value)
+        failures.push(`comment ${markers[n]} was answered ${JSON.stringify(each.value)}`)
     })
     const afterHand = await issueCall(run, "issue.read", { issue: issueId })
     if (afterHand.issue.lead?.threadId !== next)
@@ -10498,14 +10581,42 @@ const steps = {
       (each) => each.event?.change === "handedTo" && each.event.threadId === next,
     )
     if (handedAt < 0) failures.push("the timeline has no handedTo event for the hand-off")
-    bodies.forEach((body, n) => {
-      const landed = afterHand.entries.filter(
-        (each) =>
-          each.kind === "comment" && each.author?.kind === "person" && each.body === body,
-      )
+    for (const [n, body] of bodies.entries()) {
+      const landed = []
+      for (const each of afterHand.entries)
+        if (
+          each.kind === "comment" &&
+          each.author?.kind === "person" &&
+          (await wholeBody(run, issueId, each)) === body
+        )
+          landed.push(each)
       if (landed.length !== 1)
         failures.push(`comment ${markers[n]} is in issue.read ${landed.length} times`)
-    })
+    }
+    const shown = await feed.until((frame) =>
+      frame.issues?.some(
+        (each) =>
+          each.issueId === issueId &&
+          each.lead?.threadId === next &&
+          each.entryCount >= afterHand.issue.entryCount,
+      ),
+    )
+    if (!shown)
+      failures.push(
+        `issue.subscribe sent no frame with the hand-off and comments: ${JSON.stringify(feed.frames.map((frame) => frame.issues?.map((each) => [each.number, each.lead?.threadId, each.entryCount])))}`,
+      )
+    // Frames follow on: each starts where the one before it ended.
+    for (const [n, frame] of feed.frames.entries()) {
+      const after = n === 0 ? feed.reply.head : feed.frames[n - 1].cursor
+      if (
+        frame.after?.changeSeq !== after?.changeSeq ||
+        frame.cursor.changeSeq <= after.changeSeq
+      )
+        failures.push(
+          `issue.changed frame ${n} runs ${JSON.stringify([frame.after, frame.cursor])} after ${JSON.stringify(after)}`,
+        )
+    }
+    await feed.stop()
     if (failures.length) return
 
     // The new lead finds it with its own tools.
