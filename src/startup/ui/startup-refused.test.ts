@@ -14,6 +14,12 @@ const snapshot = (outcome: AppInstallOutcome): InstallSnapshot => ({
   state: "settled",
   outcome,
 })
+const idle: InstallSnapshot = { state: "idle", revision: 0 }
+const copying: InstallSnapshot = { state: "copying", revision: 1 }
+
+function observeIdle(after: number | null): Promise<InstallSnapshot> {
+  return after === null ? Promise.resolve(idle) : new Promise(() => {})
+}
 
 it("shows the calm screen, logs the reason, and restarts or quits from the icons", async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -30,7 +36,7 @@ it("shows the calm screen, logs the reason, and restarts or quits from the icons
         onTryAgain: tryAgain,
         onQuit: quit,
         onMoveToApplications: async () => snapshot("failed"),
-        observeInstall: async () => null,
+        observeInstall: observeIdle,
       }),
     ),
   )
@@ -73,7 +79,7 @@ it("shows only the install instruction, Cancel and Move to Applications", async 
         onTryAgain: tryAgain,
         onQuit: quit,
         onMoveToApplications: async () => snapshot("failed"),
-        observeInstall: async () => null,
+        observeInstall: observeIdle,
       }),
     ),
   )
@@ -105,7 +111,7 @@ it("keeps one copy in flight and does not imply a launch after installation", as
         onTryAgain: vi.fn(),
         onQuit: quit,
         onMoveToApplications: move,
-        observeInstall: async () => null,
+        observeInstall: observeIdle,
       }),
     ),
   )
@@ -118,6 +124,7 @@ it("keeps one copy in flight and does not imply a launch after installation", as
     button?.click()
   })
   expect(move).toHaveBeenCalledOnce()
+  expect(move).toHaveBeenCalledWith(0)
   expect(button?.disabled).toBe(true)
   expect(container.querySelector("button")?.disabled).toBe(true)
   await React.act(async () => settle(snapshot("installed")))
@@ -140,8 +147,6 @@ it.each([false, true])(
     const settlement = new Promise<InstallSnapshot>((resolve) => {
       deliverSettlement = resolve
     })
-    const idle: InstallSnapshot = { state: "idle", revision: 0 }
-    const copying: InstallSnapshot = { state: "copying", revision: 1 }
     const observeInstall = vi
       .fn()
       .mockResolvedValueOnce(idle)
@@ -177,6 +182,77 @@ it.each([false, true])(
   },
 )
 
+it.each([true, false])(
+  "checks status without repeating Move after observation loss (reply first: %s)",
+  async (replyFirst) => {
+    const container = document.createElement("div")
+    const root = createRoot(container)
+    let reply!: (state: InstallSnapshot) => void
+    let loseObservation!: (error: Error) => void
+    const move = vi.fn(
+      () =>
+        new Promise<InstallSnapshot>((resolve) => {
+          reply = resolve
+        }),
+    )
+    const observe = vi
+      .fn()
+      .mockResolvedValueOnce(idle)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            loseObservation = reject
+          }),
+      )
+      .mockResolvedValueOnce(snapshot("installed"))
+    await React.act(async () =>
+      root.render(
+        React.createElement(StartupRefused, {
+          startup: { state: "install-required" },
+          onTryAgain: vi.fn(),
+          onQuit: vi.fn(),
+          onMoveToApplications: move,
+          observeInstall: observe,
+        }),
+      ),
+    )
+    await React.act(async () => container.querySelectorAll("button")[1]?.click())
+    if (replyFirst) await React.act(async () => reply(copying))
+    await React.act(async () => loseObservation(new Error("IPC lost")))
+    if (!replyFirst) await React.act(async () => reply(copying))
+    const check = container.querySelectorAll("button")[1]
+    expect(check?.textContent).toBe("Check status")
+    await React.act(async () => check?.click())
+    expect(container.querySelector("button")?.textContent).toBe("Done")
+    expect(move).toHaveBeenCalledExactlyOnceWith(0)
+    expect(observe).toHaveBeenLastCalledWith(null)
+    await React.act(async () => root.unmount())
+  },
+)
+
+it("offers Finder guidance without a Move button when native copy authority is absent", async () => {
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const move = vi.fn()
+  await React.act(async () =>
+    root.render(
+      React.createElement(StartupRefused, {
+        startup: { state: "install-required" },
+        onTryAgain: vi.fn(),
+        onQuit: vi.fn(),
+        onMoveToApplications: move,
+        observeInstall: async () => null,
+      }),
+    ),
+  )
+  expect(container.textContent).toContain("Drag Nessa into Applications in Finder")
+  expect(
+    [...container.querySelectorAll("button")].map((button) => button.textContent),
+  ).toEqual(["Cancel"])
+  expect(move).not.toHaveBeenCalled()
+  await React.act(async () => root.unmount())
+})
+
 it.each([
   ["existing", "It wasn’t replaced.", false],
   ["uncertain", "Check Applications before trying again.", false],
@@ -191,7 +267,7 @@ it.each([
         onTryAgain: vi.fn(),
         onQuit: vi.fn(),
         onMoveToApplications: async () => snapshot(outcome),
-        observeInstall: async () => null,
+        observeInstall: observeIdle,
       }),
     ),
   )

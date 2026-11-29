@@ -18,7 +18,7 @@ export function StartupRefused({
   startup: Exclude<HostStartup, { state: "ready" }>
   onTryAgain: () => void
   onQuit: () => void
-  onMoveToApplications: () => Promise<InstallSnapshot | null>
+  onMoveToApplications: (expectedRevision: number) => Promise<InstallSnapshot | null>
   observeInstall: (after: number | null) => Promise<InstallSnapshot | null>
 }) {
   const details = startup.state === "refused" ? startup.details : undefined

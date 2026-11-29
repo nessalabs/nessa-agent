@@ -111,10 +111,14 @@ export async function hostStartup(): Promise<HostStartup> {
   return invoke<HostStartup>("host_startup")
 }
 
-export async function copyNessaToApplications(): Promise<InstallSnapshot | null> {
+export async function copyNessaToApplications(
+  expectedRevision: number,
+): Promise<InstallSnapshot | null> {
   if (!inTauri) return null
   const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<InstallSnapshot | null>("copy_nessa_to_applications")
+  return invoke<InstallSnapshot | null>("copy_nessa_to_applications", {
+    expectedRevision,
+  })
 }
 
 export async function observeNessaInstall(

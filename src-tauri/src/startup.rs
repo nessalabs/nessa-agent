@@ -130,11 +130,12 @@ fn install_offer(
 pub fn copy_nessa_to_applications(
     window: tauri::WebviewWindow,
     startup: State<'_, HostStartup>,
+    expected_revision: u32,
 ) -> Result<Option<install::InstallSnapshot>, &'static str> {
     let Some(offer) = install_offer(&window, startup.inner())? else {
         return Ok(None);
     };
-    Ok(Some(offer.start()))
+    Ok(Some(offer.start(expected_revision)))
 }
 
 #[cfg(target_os = "macos")]

@@ -102,12 +102,14 @@ function fakeHost({ host, installRequired }) {
         const state = installSnapshot()
         if (args.after !== state.revision) return Promise.resolve(state)
         window.observingRevision = args.after
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           listener = resolve
+          window.loseCopyObservation = () => reject(new Error("IPC interrupted"))
         })
       }
       if (installRequired && command === "copy_nessa_to_applications") {
         window.copies = (window.copies ?? 0) + 1
+        window.requestedInstallRevision = args.expectedRevision
         return new Promise(() => {})
       }
       if (installRequired && command === "quit_nessa") {
@@ -387,9 +389,13 @@ await main(
               if (await page.locator(css.startupCode).isVisible())
                 failures.push("the install prompt shows a diagnostic code")
               await move.click()
-              await page.waitForFunction(() => window.copies === 1, null, {
-                timeout: 5000,
-              })
+              await page.waitForFunction(
+                () => window.copies === 1 && window.requestedInstallRevision === 0,
+                null,
+                {
+                  timeout: 5000,
+                },
+              )
               if (
                 !(await page
                   .getByRole("button", { name: "Moving Nessa…" })
@@ -412,7 +418,13 @@ await main(
                 )
               if (await page.evaluate(() => !!window.copies))
                 failures.push("the reloading renderer requested a second copy")
+              await page.evaluate(() => window.loseCopyObservation())
+              const checkStatus = page.getByRole("button", { name: "Check status" })
+              await checkStatus.waitFor({ timeout: 5000 })
               await page.evaluate(() => window.progressCopy("installed"))
+              await checkStatus.click()
+              if (await page.evaluate(() => !!window.copies))
+                failures.push("checking status admitted another copy")
               await page
                 .getByRole("heading", { name: "Nessa is in Applications.", exact: false })
                 .waitFor()

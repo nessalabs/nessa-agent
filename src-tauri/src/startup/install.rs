@@ -71,20 +71,26 @@ impl InstallGate {
         allowed
     }
 
-    fn admit(&self) -> Option<InstallAttempt> {
+    fn admit(&self, expected_revision: u32) -> Option<InstallAttempt> {
         self.0
             .send_if_modified(|snapshot| match snapshot.state {
                 InstallState::Idle
                 | InstallState::Settled {
                     outcome: AppInstallOutcome::Failed,
-                } => snapshot.advance(InstallState::Copying),
+                } if snapshot.revision == expected_revision => {
+                    snapshot.advance(InstallState::Copying)
+                }
                 _ => false,
             })
             .then(|| InstallAttempt(Some(self.0.clone())))
     }
 
-    fn start(&self, dispatch: impl FnOnce(InstallAttempt)) -> InstallSnapshot {
-        if let Some(attempt) = self.admit() {
+    fn start(
+        &self,
+        expected_revision: u32,
+        dispatch: impl FnOnce(InstallAttempt),
+    ) -> InstallSnapshot {
+        if let Some(attempt) = self.admit(expected_revision) {
             dispatch(attempt);
         }
         *self.0.borrow()
@@ -147,6 +153,10 @@ mod receipt {
 
     #[derive(Debug, PartialEq, Eq)]
     pub(super) enum ReceiptCheckpoint {
+        #[cfg(target_os = "macos")]
+        EncodeSource,
+        GenerateAttempt,
+        OpenDirectory,
         Encode,
         Reserve,
         ReopenReservation,
@@ -154,6 +164,7 @@ mod receipt {
         Publish,
     }
 
+    #[derive(Debug)]
     pub(super) struct ReceiptFailure {
         pub(super) checkpoint: ReceiptCheckpoint,
         pub(super) publication: Option<PrivatePublicationStage>,
@@ -167,7 +178,7 @@ mod receipt {
     }
 
     impl ReceiptFailure {
-        fn at(checkpoint: ReceiptCheckpoint, error: &io::Error) -> Self {
+        pub(super) fn at(checkpoint: ReceiptCheckpoint, error: &io::Error) -> Self {
             Self {
                 checkpoint,
                 publication: None,
@@ -178,10 +189,7 @@ mod receipt {
         }
 
         fn reserve(error: io::Error) -> Self {
-            if let Some(reopen) = error
-                .get_ref()
-                .and_then(|inner| inner.downcast_ref::<PrivateReservationReopenFailure>())
-            {
+            if let Some(reopen) = PrivateReservationReopenFailure::from_io(&error) {
                 let mut receipt =
                     Self::at(ReceiptCheckpoint::ReopenReservation, reopen.source_error());
                 receipt.cleanup = reopen.cleanup_error().map(cause);
@@ -217,11 +225,19 @@ mod receipt {
             root: &Path,
             source: &'a serde_json::Value,
             destination: &'static str,
-        ) -> io::Result<Self> {
+        ) -> Result<Self, ReceiptFailure> {
             let mut random = [0u8; 16];
-            getrandom::fill(&mut random).map_err(|error| io::Error::other(error.to_string()))?;
+            getrandom::fill(&mut random).map_err(|error| {
+                ReceiptFailure::at(
+                    ReceiptCheckpoint::GenerateAttempt,
+                    &io::Error::other(error.to_string()),
+                )
+            })?;
             Ok(Self {
-                directory: PrivateDirectory::create_path(root, &root.join("app-install-receipts"))?,
+                directory: PrivateDirectory::create_path(root, &root.join("app-install-receipts"))
+                    .map_err(|error| {
+                        ReceiptFailure::at(ReceiptCheckpoint::OpenDirectory, &error)
+                    })?,
                 attempt: random.iter().map(|byte| format!("{byte:02x}")).collect(),
                 source,
                 destination,
@@ -315,8 +331,8 @@ impl InstallOffer {
         self.gate.try_close()
     }
 
-    pub(super) fn start(self: &std::sync::Arc<Self>) -> InstallSnapshot {
-        self.gate.start(|attempt| {
+    pub(super) fn start(self: &std::sync::Arc<Self>, expected_revision: u32) -> InstallSnapshot {
+        self.gate.start(expected_revision, |attempt| {
             let offer = self.clone();
             drop(tauri::async_runtime::spawn_blocking(move || {
                 attempt.finish(offer.copy())
@@ -326,14 +342,21 @@ impl InstallOffer {
 
     fn copy(&self) -> AppInstallOutcome {
         use crate::platform::{InstallCopyError, InstallCopyReport, APP_INSTALL_DESTINATION};
-        let Ok(source) = serde_json::to_value(self.source.identity()) else {
-            return AppInstallOutcome::Failed;
+        use receipt::{FileInstallReceipt, ReceiptCheckpoint, ReceiptFailure};
+        let source = match serde_json::to_value(self.source.identity()) {
+            Ok(source) => source,
+            Err(error) => {
+                let error = ReceiptFailure::at(ReceiptCheckpoint::EncodeSource, &error.into());
+                tracing::warn!(target: "nessa.install", checkpoint = ?error.checkpoint, source = ?error.source, "private install receipts are unavailable");
+                return AppInstallOutcome::Failed;
+            }
         };
-        let Ok(receipt) =
-            receipt::FileInstallReceipt::new(&self.root, &source, APP_INSTALL_DESTINATION)
-        else {
-            tracing::warn!(target: "nessa.install", "private install receipts are unavailable");
-            return AppInstallOutcome::Failed;
+        let receipt = match FileInstallReceipt::new(&self.root, &source, APP_INSTALL_DESTINATION) {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                tracing::warn!(target: "nessa.install", checkpoint = ?error.checkpoint, source = ?error.source, "private install receipts are unavailable");
+                return AppInstallOutcome::Failed;
+            }
         };
         copy_with_receipt(
             |effect| receipt.record(effect),
@@ -403,7 +426,7 @@ mod tests {
         let blocking = runtime.spawn_blocking(move || {
             let _ = blocked.recv();
         });
-        let admitted = gate.start(|attempt| {
+        let admitted = gate.start(idle.revision, |attempt| {
             assert_eq!(gate.0.borrow().state, InstallState::Copying);
             drop(runtime.spawn_blocking(move || attempt.finish(AppInstallOutcome::Installed)));
         });
@@ -412,7 +435,7 @@ mod tests {
         assert_eq!(admitted, active);
         assert_eq!(runtime.block_on(gate.observe(None)), active);
         assert!(!gate.try_close());
-        assert!(gate.admit().is_none());
+        assert!(gate.admit(active.revision).is_none());
         release.send(()).unwrap();
         let settled = runtime.block_on(gate.observe(Some(active.revision)));
         assert_eq!(
@@ -429,29 +452,33 @@ mod tests {
     fn an_accepted_quit_fences_out_a_queued_copy() {
         let gate = InstallGate::default();
         assert!(gate.try_close());
-        assert!(gate.admit().is_none());
+        assert!(gate.admit(0).is_none());
     }
 
     #[test]
     fn losing_the_worker_reservation_records_uncertainty_without_retry() {
         let gate = InstallGate::default();
-        drop(gate.admit().unwrap());
+        drop(gate.admit(0).unwrap());
         assert_eq!(
             gate.0.borrow().state,
             InstallState::Settled {
                 outcome: AppInstallOutcome::Uncertain
             }
         );
-        assert!(gate.admit().is_none());
+        assert!(gate.admit(2).is_none());
         assert!(gate.try_close());
     }
 
     #[test]
     fn only_a_conclusively_failed_copy_can_be_retried() {
         let gate = InstallGate::default();
-        gate.admit().unwrap().finish(AppInstallOutcome::Failed);
-        gate.admit().unwrap().finish(AppInstallOutcome::Installed);
-        assert!(gate.admit().is_none());
+        gate.admit(0).unwrap().finish(AppInstallOutcome::Failed);
+        let rejected = gate.start(0, |_| panic!("delayed request started a retry"));
+        assert_eq!(rejected.revision, 2);
+        gate.admit(rejected.revision)
+            .unwrap()
+            .finish(AppInstallOutcome::Installed);
+        assert!(gate.admit(4).is_none());
     }
 
     #[test]
