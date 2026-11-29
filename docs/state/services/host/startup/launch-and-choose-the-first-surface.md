@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "281d1e8ccb7fbbe83c69bad36f577a4d2a34e8db"
+sourceRevision: "a4d452e00e12a18dc39c1f8f56e421d78dc3f58f"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/launch/location.rs"
@@ -77,9 +77,10 @@ The panel asks for the copy only after a click and does not pass a source or des
 | Before and event | What the host can say afterward |
 | --- | --- |
 | Install prompt shown; no click, or Cancel | Nothing was installed. Cancel closes the copy on the disk image. |
-| Move wins admission before the worker starts | The host publishes an active attempt before it dispatches the worker. A second Move cannot start a copy. |
+| Move wins admission before the worker starts | The host publishes an active attempt before it dispatches the worker. Move must name the actionable revision on screen; a delayed click cannot become a retry. |
 | Cancel, Restart, or a Tauri exit request wins before Move | The host enters Closing; a later request cannot start a copy or write intent. |
 | A copy is admitted, including while queued or writing its receipt | A renderer can rejoin and follow the host's current state. The host refuses Nessa-controlled Cancel, Restart and Tauri exit requests until settlement. |
+| The renderer loses its observation, or the running image is ineligible for copying | Check status reads the host again without requesting a copy. If the host has no install authority, only the Finder instructions and Cancel are offered. |
 | Intent receipt was not acknowledged, copy and cleanup confirmed failure before publish, or the destination was occupied | This attempt did not install the app. An existing destination is left alone. |
 | Copy published and the outcome receipt was saved | Nessa is in Applications. Open that copy separately. |
 | The destination, temporary cleanup, or final receipt was not confirmed | The app does not claim success. It retains the unconfirmed result for this process even if the window reloads; check Applications. |
