@@ -948,3 +948,103 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
         .unwrap()
         .is_empty());
 }
+
+/// The fields a timeline rebuilds, folded from its `opened` entry on.
+fn replay(entries: &[Entry]) -> crate::domain::OpenedValues {
+    let mut values: Option<crate::domain::OpenedValues> = None;
+    for entry in entries {
+        let EntryKind::Event(event) = &entry.kind else {
+            continue;
+        };
+        if let IssueEvent::Opened(opened) = event {
+            assert!(values.is_none(), "one opened entry");
+            values = Some((**opened).clone());
+            continue;
+        }
+        let values = values.as_mut().expect("opened comes first");
+        match event {
+            IssueEvent::StatusChanged { from, to } => {
+                assert_eq!(values.status, *from);
+                values.status = *to;
+            }
+            IssueEvent::PriorityChanged { from, to } => {
+                assert_eq!(values.priority, *from);
+                values.priority = *to;
+            }
+            IssueEvent::TitleChanged { from, to } => {
+                assert_eq!(&values.title, from);
+                values.title = to.clone();
+            }
+            IssueEvent::DescriptionChanged { from, to } => {
+                assert_eq!(&values.description, from);
+                values.description = to.clone();
+            }
+            IssueEvent::LabelsChanged { from, to } => {
+                assert_eq!(&values.labels, from);
+                values.labels = to.clone();
+            }
+            IssueEvent::ParentChanged { from, to } => {
+                assert_eq!(&values.parent, from);
+                values.parent = to.clone();
+            }
+            IssueEvent::HandedTo { thread, from } => {
+                assert_eq!(&values.lead, from);
+                values.lead = Some(thread.clone());
+            }
+            IssueEvent::LeadRemoved { thread } => {
+                assert_eq!(values.lead.as_ref(), Some(thread));
+                values.lead = None;
+            }
+            IssueEvent::Linked { external } => values.external.push(external.clone()),
+            IssueEvent::Unlinked { external } => values.external.retain(|link| link != external),
+            IssueEvent::HelperAdded { .. }
+            | IssueEvent::HelperRemoved { .. }
+            | IssueEvent::SubIssueOpened { .. } => {}
+            IssueEvent::Opened(_) => unreachable!(),
+        }
+    }
+    values.expect("an opened entry")
+}
+
+#[tokio::test]
+async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
+    let (_directory, service) = service();
+    let parent = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let issue = service
+        .create(owner(), person(), create(Some("first")))
+        .await
+        .unwrap();
+    let id = IssueRef::Id(issue.id.clone());
+    let changes = [
+        PersonChange::Edit(IssueEdit {
+            title: Some(Title::new("Renamed").unwrap()),
+            description: Some(Description::default()),
+            priority: Some(Priority::Low),
+            labels: Some(Labels::new(vec![Label::new("bug").unwrap()]).unwrap()),
+            parent: Some(Some(parent.id.clone())),
+        }),
+        PersonChange::HandTo(thread("second")),
+        PersonChange::Edit(IssueEdit {
+            description: Some(Description::new("Written again").unwrap()),
+            ..IssueEdit::default()
+        }),
+        PersonChange::RemoveLead,
+        PersonChange::Move(PersonMove::Close),
+    ];
+    for change in changes {
+        let now = service.issue(owner(), id.clone()).await.unwrap();
+        service
+            .person_change(owner(), person(), id.clone(), now.version, change)
+            .await
+            .unwrap();
+    }
+    let read = service.read(owner(), id.clone(), None).await.unwrap();
+    assert!(!read.more);
+    let rebuilt = replay(&read.entries);
+    assert_eq!(rebuilt, read.issue.opened());
+    assert_eq!(rebuilt.status, Status::Done);
+    assert_eq!(rebuilt.lead, None);
+}

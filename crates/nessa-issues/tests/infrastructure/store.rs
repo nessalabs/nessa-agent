@@ -354,3 +354,292 @@ async fn every_event_reads_back_as_written() {
         events.into_iter().map(EntryKind::Event).collect::<Vec<_>>()
     );
 }
+
+/// A small deterministic generator, so a failing walk can be replayed.
+struct Walk(u64);
+
+impl Walk {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).unwrap() % below
+    }
+}
+
+async fn retitle(store: &LocalIssueStore, id: &IssueId, title: &str, now: i64) {
+    let issue = store.read(owner("a"), id.clone()).await.unwrap().unwrap();
+    let change = issue
+        .edit(
+            issue.version,
+            crate::domain::IssueEdit {
+                title: Some(Title::new(title).unwrap()),
+                ..crate::domain::IssueEdit::default()
+            },
+            now,
+        )
+        .unwrap();
+    store
+        .commit(owner("a"), issue.version, change, Vec::new())
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn paging_by_change_under_random_writes_never_repeats_and_the_feed_covers_the_rest() {
+    let (_directory, store) = store();
+    let project = ProjectId::new("default").unwrap();
+    let mut ids = Vec::new();
+    for n in 0..40 {
+        ids.push(
+            store
+                .create(owner("a"), draft(&format!("{n}")))
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+        );
+    }
+    let all_filter = crate::application::IssueFilter {
+        include_closed: true,
+        ..crate::application::IssueFilter::default()
+    };
+    for seed in 0..25u64 {
+        let mut walk = Walk(seed);
+        let start = store.head(owner("a")).await.unwrap();
+        let mut seen = std::collections::HashSet::new();
+        let mut before = None;
+        let mut now = 1_000 * i64::try_from(seed).unwrap();
+        loop {
+            let page = store
+                .list(
+                    owner("a"),
+                    all_filter.clone(),
+                    before.clone(),
+                    1 + walk.next(7),
+                )
+                .await
+                .unwrap();
+            assert!(!page.restarted);
+            for issue in &page.issues {
+                assert!(
+                    seen.insert(issue.id.clone()),
+                    "seed {seed}: {} twice",
+                    issue.id.as_str()
+                );
+            }
+            // Writes land between pages: edits and new issues.
+            for _ in 0..walk.next(4) {
+                now += 1;
+                if walk.next(5) == 0 {
+                    ids.push(
+                        store
+                            .create(owner("a"), draft("new"))
+                            .await
+                            .unwrap()
+                            .unwrap()
+                            .id,
+                    );
+                } else {
+                    let id = ids[walk.next(ids.len())].clone();
+                    retitle(&store, &id, &format!("seed {seed} at {now}"), now).await;
+                }
+            }
+            if !page.more {
+                break;
+            }
+            let last = page.issues.last().unwrap();
+            before = Some(IssueCursor {
+                incarnation: page.head.incarnation.clone(),
+                change_seq: last.change_seq,
+            });
+        }
+        // What the walk missed changed after it began: the feed from the
+        // walk's starting head has every one of them.
+        let changed: std::collections::HashSet<_> = store
+            .changed_since(owner("a"), project.clone(), start.change_seq, 10_000)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|issue| issue.id)
+            .collect();
+        for id in &ids {
+            assert!(
+                seen.contains(id) || changed.contains(id),
+                "seed {seed}: {} missed",
+                id.as_str()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_recreated_store_answers_an_old_cursor_as_a_restart() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    let old = {
+        let store = LocalIssueStore::open(&path).unwrap();
+        store
+            .create(owner("a"), draft("One"))
+            .await
+            .unwrap()
+            .unwrap();
+        store
+            .create(owner("a"), draft("Two"))
+            .await
+            .unwrap()
+            .unwrap();
+        store.head(owner("a")).await.unwrap()
+    };
+    // Reopened, the same file keeps its incarnation.
+    let store = LocalIssueStore::open(&path).unwrap();
+    assert_eq!(store.head(owner("a")).await.unwrap(), old);
+    drop(store);
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+    let store = LocalIssueStore::open(&path).unwrap();
+    store
+        .create(owner("a"), draft("Again"))
+        .await
+        .unwrap()
+        .unwrap();
+    let head = store.head(owner("a")).await.unwrap();
+    assert_ne!(head.incarnation, old.incarnation);
+    let page = store
+        .list(owner("a"), Default::default(), Some(old.clone()), 10)
+        .await
+        .unwrap();
+    assert!(page.restarted);
+    assert_eq!(page.issues.len(), 1);
+    // A cursor past the head is a restart too.
+    let ahead = IssueCursor {
+        incarnation: head.incarnation.clone(),
+        change_seq: head.change_seq + 5,
+    };
+    assert!(
+        store
+            .list(owner("a"), Default::default(), Some(ahead), 10)
+            .await
+            .unwrap()
+            .restarted
+    );
+}
+
+fn outbox_states(store: &LocalIssueStore) -> Vec<(String, i64)> {
+    let connection = store.connection.lock().unwrap();
+    let mut statement = connection
+        .prepare("SELECT state, assignment_id FROM issue_note_outbox ORDER BY entry_id")
+        .unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_ends() {
+    let (_directory, store) = store();
+    let mut new = draft("Led");
+    new.issue.status = Status::Working;
+    new.issue.lead = Some(crate::domain::Assignment {
+        id: None,
+        thread: thread("lead"),
+        role: crate::domain::Role::Lead,
+        started_at: 10,
+    });
+    new.opened.kind = EntryKind::Event(IssueEvent::Opened(Box::new(new.issue.opened())));
+    let issue = store.create(owner("a"), new).await.unwrap().unwrap();
+    let assignment = issue.lead.as_ref().unwrap().id.unwrap();
+    assert!(store
+        .lead_assignment_open(owner("a"), issue.id.clone(), assignment)
+        .await
+        .unwrap());
+    let comment = |text: &str| Entry {
+        id: EntryId::mint(),
+        issue: issue.id.clone(),
+        at: 20,
+        author: Actor::Person(PrincipalId::new("a").unwrap()),
+        kind: EntryKind::Comment {
+            body: crate::domain::CommentBody::new(text).unwrap(),
+            intent: crate::domain::Intent::Note,
+            decision: None,
+        },
+    };
+    let surface = crate::application::Appender::Person {
+        surface: "credential".to_owned(),
+    };
+    store
+        .append(owner("a"), comment("please look"), surface.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outbox_states(&store), [("owed".to_owned(), assignment.0)]);
+    // The lead's assignment ends: what it was owed is recalled in the same
+    // transaction, and a comment after that is owed to nobody.
+    let issue = store
+        .read(owner("a"), issue.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .commit(
+            owner("a"),
+            issue.version,
+            issue.remove_lead(issue.version, 30).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!store
+        .lead_assignment_open(owner("a"), issue.id.clone(), assignment)
+        .await
+        .unwrap());
+    store
+        .append(owner("a"), comment("anyone?"), surface)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outbox_states(&store), [("recall".to_owned(), assignment.0)]);
+}
+
+#[tokio::test]
+async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refused() {
+    let (_directory, store) = store();
+    // The service decided "Nessa project" from an earlier read; the source
+    // was set before its insert. The insert's own transaction refuses it.
+    store
+        .connection
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO project_sources (organization_id, owner_id, project, source, reference) \
+             VALUES ('org', 'a', 'default', 'github', 'a/b')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .create(owner("a"), draft("Late"))
+            .await
+            .unwrap()
+            .unwrap_err(),
+        CommitRefusal::SourcedElsewhere
+    );
+    // Nothing was written: no number taken, no change number moved.
+    assert_eq!(store.head(owner("a")).await.unwrap().change_seq, 0);
+    // A mirror, and an issue under a parent, still open there.
+    let mut mirror = draft("Mirror");
+    mirror.only_if = crate::application::Opening::Mirror;
+    let mirror = store.create(owner("a"), mirror).await.unwrap().unwrap();
+    assert_eq!(mirror.number.get(), 1);
+    let mut child = draft("Child");
+    child.issue.parent = Some(mirror.id.clone());
+    store.create(owner("a"), child).await.unwrap().unwrap();
+}
