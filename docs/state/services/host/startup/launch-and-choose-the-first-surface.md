@@ -3,9 +3,9 @@ id: "host-startup-launch-and-choose-the-first-surface"
 title: "launch and choose the first surface"
 kind: "statechart"
 status: "implemented"
-summary: "The native host first assembles the dependencies required to start Nessa."
+summary: "Nessa checks the launch location, then assembles the native host."
 parent: "host-startup"
-sourceRevision: "40130af79e6b13c2aba7a49f19fad14bfaec5a29"
+sourceRevision: "23260d2080e56fa105c596cc0e71e323cf7e04a3"
 sources:
   - "src-tauri/src/launch.rs"
   - "src-tauri/src/startup.rs"
@@ -43,6 +43,7 @@ stateDiagram-v2
     [*] --> CheckingLaunch: Launch native app
     CheckingLaunch --> InstallRequired: Packaged Mac app opened from a disk image or translocated
     InstallRequired --> Exited: Quit
+    InstallRequired --> InstallRequired: Reopen or app link
     CheckingLaunch --> Composing: Normal launch
     Composing --> Refused: Required dependency refused
     Refused --> Composing: Try again / restart app
