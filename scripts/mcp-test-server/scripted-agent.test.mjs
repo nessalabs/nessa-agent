@@ -157,11 +157,14 @@ test("OpenCode scenario reports a completed native read without permission or an
   const set = (configId, value) =>
     agent.request("session/set_config_option", { sessionId, configId, value })
   assert.equal((await set("model", model)).result.configOptions[0].currentValue, model)
+  const prompt = (text) =>
+    agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
+  const beforePlan = await prompt("read")
+  assert.match(beforePlan.error?.message ?? "", /native read requires plan mode/)
+  assert.deepEqual(beforePlan.notes, [])
   assert.equal((await set("mode", "plan")).result.configOptions[1].currentValue, "plan")
   assert.equal((await set("mode", "full-access")).error?.code, -32603)
   assert.equal((await set("model", "unknown")).error?.code, -32603)
-  const prompt = (text) =>
-    agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] })
   const turn = await prompt("read")
   assert.deepEqual(turn.result, { stopReason: "end_turn" })
   assert.equal(turn.notes.length, 3)

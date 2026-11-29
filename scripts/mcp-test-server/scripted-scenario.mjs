@@ -596,6 +596,7 @@ async function runStep(step, ctx) {
     }
     case "opencode-read": {
       if (ctx.agent !== "opencode") return { fail: "the native read requires OpenCode" }
+      if (ctx.mode?.() !== "plan") return { fail: "the native read requires plan mode" }
       const id = ctx.toolId()
       ctx.update({
         sessionUpdate: "tool_call",

@@ -132,7 +132,7 @@ export const SAYS = {
   webhook: "Webhook witness: ",
   model: "Native prompt model: ",
   providerSession: "Provider session: ",
-  providerTool: "Provider tool completed.",
+  providerTool: "Provider tool completed on session ",
   allowed: "Allowed.",
   denied: "Denied.",
   reviewed: "All reviews answered.",
@@ -372,6 +372,7 @@ export function stressScenario({
   const many = Array.from({ length: Math.max(1, reviews) }, (_, index) =>
     review(`Review ${index + 1} of ${reviews}`, { index }, `Allowed ${index + 1}.`),
   )
+  const providerToolReply = `${SAYS.providerTool}\${session.id}`
   return {
     turns: [
       // Before all: the turns carried to a new session quote every phrase.
@@ -447,8 +448,8 @@ export function stressScenario({
         when: STRESS.providerTool,
         steps: [
           ...(agent === "opencode"
-            ? [{ do: "opencode-read" }, { do: "text", chunks: [SAYS.providerTool] }]
-            : [review(PROVIDER_REVIEW, {}, SAYS.providerTool)]),
+            ? [{ do: "opencode-read" }, { do: "text", chunks: [providerToolReply] }]
+            : [review(PROVIDER_REVIEW, {}, providerToolReply)]),
           { do: "end" },
         ],
       },

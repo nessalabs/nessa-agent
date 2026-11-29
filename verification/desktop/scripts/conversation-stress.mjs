@@ -460,7 +460,11 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 import { readWithReviews } from "../../../scripts/conversation-smoke/reviews.mjs"
 import { tinyPng } from "../../../scripts/conversation-smoke/tiny-png.mjs"
-import { MODELS, repoRoot } from "../../../scripts/mcp-test-server/local-gateway.mjs"
+import {
+  MODELS,
+  repoRoot,
+  SERVER,
+} from "../../../scripts/mcp-test-server/local-gateway.mjs"
 import { turnEnded } from "../../../scripts/mcp-test-server/evidence.mjs"
 import {
   SAYS,
@@ -4926,19 +4930,33 @@ const steps = {
         tool.status === "completed" &&
         (needsApproval
           ? tool.toolId === reviewedToolId &&
-            (tool.mcp?.tool === PROVIDER_TOOL || tool.title.includes(PROVIDER_TOOL))
+            tool.mcp?.server === SERVER &&
+            tool.mcp.tool === PROVIDER_TOOL
           : tool.kind === "read" &&
             tool.title === "Read stress-fixture.txt" &&
             tool.details.includes("OpenCode stress fixture read.")),
     )
     const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
-    if (
-      done?.length !== 1 ||
-      before.permissions.length !== 0 ||
-      toolReply !== SAYS.providerTool
-    )
+    if (done?.length !== 1 || before.permissions.length !== 0) {
       failures.push("the action did not settle one matching tool and clear its reviews")
-    await expectShown(page, SAYS.providerTool, failures)
+      return
+    }
+    const expectedToolReply = `${SAYS.providerTool}${sessionId}`
+    if (toolReply !== expectedToolReply) {
+      failures.push("the tool turn did not run on the original native session")
+      return
+    }
+    const message = page
+      .locator(`${css.focusedPane} .workspace-message[data-role="agent"]`)
+      .filter({ hasText: expectedToolReply })
+    const trace = message.locator(css.transcriptWorkToggle)
+    if ((await trace.getAttribute("aria-expanded", { timeout: 10_000 })) !== "true")
+      await trace.click({ timeout: 10_000 })
+    const completed = message
+      .locator(`${css.transcriptStep}[data-status="completed"]`)
+      .filter({ hasText: done[0].title })
+    if (!(await waitFor(() => completed.isVisible(), 10_000)))
+      failures.push("the window did not show the completed tool in its own turn")
     if (failures.length) return
 
     await openStressConversation(page, run.main.id, run.main.title)
@@ -4958,7 +4976,7 @@ const steps = {
     if (failures.length) return
     await openStressConversation(page, id, await titleOf(run, id))
     await expectShown(page, firstReply, failures)
-    await expectShown(page, SAYS.providerTool, failures)
+    await expectShown(page, expectedToolReply, failures)
     if (failures.length) return
 
     const oldTurns = new Set(before.messages.map((turn) => turn.executionId))
