@@ -1,6 +1,6 @@
 //! What each apps method does, in order, against the store and the audit
 //! ports. No method here reads a path, a socket or the clock itself.
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nessa_app_package::{
@@ -205,6 +205,19 @@ pub struct AppActivity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConversationsUnavailable;
 
+/// What one cleanup the owner asked for has done so far, under one request
+/// id. It is carried across that request's retries until its audit record
+/// is written, so nothing it did is counted twice, and nothing is lost to a
+/// later step failing or to a conversation no listing shows any more.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Cleaned {
+    /// Each conversation an erase found to delete.
+    pub selected: BTreeSet<String>,
+    /// What it finished: each turn a stop ended (by conversation and
+    /// execution), each conversation an erase deleted.
+    pub done: BTreeSet<String>,
+}
+
 /// An app's own conversations, as the owner sees and ends them. Only ever
 /// the conversations `app`'s principal owns: never the owner's, never
 /// another app's.
@@ -216,20 +229,24 @@ pub trait AppConversations: Send + Sync {
     ) -> PortFuture<'a, AppActivity, ConversationsUnavailable>;
 
     /// Stop the turn each running one is in, under the command
-    /// `request_id`; how many it stopped. Each ends stopped, as when the
-    /// app or the owner presses Stop in it.
+    /// `request_id`, adding each turn it ended to `cleaned`. Each ends
+    /// stopped, as when the app or the owner presses Stop in it. `Ok` only
+    /// once none is running; `cleaned` keeps what was done either way.
     fn stop_all<'a>(
         &'a self,
         app: &'a AppActor,
         request_id: &'a str,
-    ) -> PortFuture<'a, u64, ConversationsUnavailable>;
+        cleaned: &'a mut Cleaned,
+    ) -> PortFuture<'a, (), ConversationsUnavailable>;
 
-    /// Delete every one, running ones stopped first; how many.
+    /// Delete every one, running ones stopped first, and finish any delete
+    /// `cleaned` selected that did not finish. `Ok` only once none is left.
     fn erase_all<'a>(
         &'a self,
         app: &'a AppActor,
         request_id: &'a str,
-    ) -> PortFuture<'a, u64, ConversationsUnavailable>;
+        cleaned: &'a mut Cleaned,
+    ) -> PortFuture<'a, (), ConversationsUnavailable>;
 }
 
 /// One installed app, as listed.
@@ -322,14 +339,31 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
-    /// What a stop or an erase did that its audit record could not yet say,
-    /// by the owner's request: a retry of that request finds nothing left
-    /// to do, so it records this instead of nothing.
-    unrecorded: Mutex<HashMap<Cleanup, u64>>,
+    /// What each stop or erase has done that is not recorded yet, by the
+    /// owner's request: one that failed partway, or whose record was
+    /// refused, goes on from here when that request is retried.
+    cleanups: Mutex<HashMap<Cleanup, Cleaned>>,
 }
 
 /// One cleanup the owner asked for: its kind, request id and app.
-type Cleanup = (&'static str, String, String);
+type Cleanup = (CleanupKind, String, String);
+
+/// What a cleanup does to an app's conversations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum CleanupKind {
+    Stopped,
+    Erased,
+}
+
+impl CleanupKind {
+    /// The audit record of `done` of them.
+    fn event(self, done: u64) -> AppsEvent {
+        match self {
+            Self::Stopped => AppsEvent::ConversationsStopped { stopped: done },
+            Self::Erased => AppsEvent::ConversationsErased { erased: done },
+        }
+    }
+}
 
 /// A package and what the verifier found in it.
 pub struct Checked {
@@ -344,7 +378,7 @@ impl InstalledApps {
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
-            unrecorded: Mutex::default(),
+            cleanups: Mutex::default(),
         }
     }
 
@@ -557,48 +591,58 @@ impl InstalledApps {
         let (Some(conversations), Some(actor)) = (conversations, self.actor(caller, app)?) else {
             return Ok(0);
         };
-        let stopped = conversations
-            .stop_all(&actor, request_id)
-            .await
-            .map_err(|_| AppsError::ConversationsUnavailable)?;
-        self.record_cleanup(caller, request_id, app, "stopped", stopped, |stopped| {
-            AppsEvent::ConversationsStopped { stopped }
-        })
+        let mut cleaned = self.cleanup(CleanupKind::Stopped, request_id, app);
+        let ran = conversations
+            .stop_all(&actor, request_id, &mut cleaned)
+            .await;
+        self.settle_cleanup(caller, request_id, app, CleanupKind::Stopped, cleaned, ran)
     }
 
-    /// Record that the owner's `request_id` stopped or erased `done` of
-    /// `app`'s conversations, with what an earlier attempt of the same
-    /// request did but could not record. What the record could not say is
-    /// kept for the next attempt, never dropped. How many it recorded.
-    fn record_cleanup(
+    /// What the owner's `request_id` has done so far to `app`'s
+    /// conversations, from an earlier attempt of it, or nothing yet.
+    fn cleanup(&self, kind: CleanupKind, request_id: &str, app: &ExtensionAppId) -> Cleaned {
+        self.cleanups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&(kind, request_id.to_owned(), app.as_str().to_owned()))
+            .unwrap_or_default()
+    }
+
+    /// End one attempt at the owner's cleanup. Once it `ran` to the end,
+    /// what it did in all is recorded, and how many is the answer. Until
+    /// then, or while the record is refused, what it did is kept for the
+    /// retry, never dropped.
+    fn settle_cleanup(
         &self,
         caller: &AppsCaller,
         request_id: &str,
         app: &ExtensionAppId,
-        kind: &'static str,
-        done: u64,
-        event: fn(u64) -> AppsEvent,
+        kind: CleanupKind,
+        cleaned: Cleaned,
+        ran: Result<(), ConversationsUnavailable>,
     ) -> Result<u64, AppsError> {
-        let key = (kind, request_id.to_owned(), app.as_str().to_owned());
-        let mut unrecorded = self
-            .unrecorded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let total = done + unrecorded.remove(&key).unwrap_or(0);
-        if total == 0 {
-            return Ok(0);
-        }
-        let recorded = self.record(
-            &Uuid::new_v4().to_string(),
-            request_id,
-            app.as_str(),
-            caller,
-            event(total),
-        );
+        let done = cleaned.done.len() as u64;
+        let recorded = match ran {
+            Err(ConversationsUnavailable) => Err(AppsError::ConversationsUnavailable),
+            Ok(()) if done == 0 => return Ok(0),
+            Ok(()) => self.record(
+                &Uuid::new_v4().to_string(),
+                request_id,
+                app.as_str(),
+                caller,
+                kind.event(done),
+            ),
+        };
         if recorded.is_err() {
-            unrecorded.insert(key, total);
+            self.cleanups
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(
+                    (kind, request_id.to_owned(), app.as_str().to_owned()),
+                    cleaned,
+                );
         }
-        recorded.map(|()| total)
+        recorded.map(|()| done)
     }
 
     async fn revoke_held(
@@ -850,13 +894,18 @@ impl InstalledApps {
         // What it started goes with it: an app installed again under the
         // same name starts with nothing, and nothing of it runs on.
         if let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) {
-            let erased = conversations
-                .erase_all(&actor, &request_id)
-                .await
-                .map_err(|_| AppsError::ConversationsUnavailable)?;
-            self.record_cleanup(&caller, &request_id, &app, "erased", erased, |erased| {
-                AppsEvent::ConversationsErased { erased }
-            })?;
+            let mut cleaned = self.cleanup(CleanupKind::Erased, &request_id, &app);
+            let ran = conversations
+                .erase_all(&actor, &request_id, &mut cleaned)
+                .await;
+            self.settle_cleanup(
+                &caller,
+                &request_id,
+                &app,
+                CleanupKind::Erased,
+                cleaned,
+                ran,
+            )?;
         }
         let operation_id = Uuid::new_v4().to_string();
         self.record(

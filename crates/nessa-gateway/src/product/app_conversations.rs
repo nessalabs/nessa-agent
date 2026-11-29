@@ -25,13 +25,17 @@ use sha2::{Digest, Sha256};
 use super::conversation::conversation_id;
 use crate::conversation::application::{ConversationCaller, ConversationService};
 use crate::installed_apps::application::{
-    AppActivity, AppActor, AppConversations, ConversationsUnavailable,
+    AppActivity, AppActor, AppConversations, Cleaned, ConversationsUnavailable,
 };
 
 /// The most passes a stop or an erase makes over the app's conversations. One
-/// pass finds them all; a later pass only finds one the app started while
-/// the last pass ran.
-const MAX_PASSES: usize = 4;
+/// pass finds them all; a later pass finds one the app started while the
+/// last pass ran, or a turn still settling after its stop.
+const MAX_PASSES: usize = 8;
+
+/// How long a stop waits between passes: a turn asked to stop ends once its
+/// agent answers the cancel, a moment after the stop is accepted.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The most catalogue pages one count reads: far past the most an app may
 /// keep (`app_use.limits`), so a count that needs more is refused, never
@@ -99,14 +103,16 @@ impl ServiceAppConversations {
         every(&self.service, &caller).await
     }
 
-    /// Stop the turn `conversation` is running, if it still is; whether it
-    /// was.
+    /// Stop the turn `conversation` is running, if it still is, and add it
+    /// to `cleaned`: a turn asked again while it settles is the same turn,
+    /// counted once.
     async fn stop_one(
         &self,
         app: &AppActor,
         request_id: &str,
         conversation: &str,
-    ) -> Result<bool, ConversationsUnavailable> {
+        cleaned: &mut Cleaned,
+    ) -> Result<(), ConversationsUnavailable> {
         let id = conversation_id(conversation).map_err(|_| ConversationsUnavailable)?;
         let reader = Self::caller(app, command_key("running", request_id, conversation))?;
         let Some(execution) = self
@@ -115,22 +121,36 @@ impl ServiceAppConversations {
             .await
             .map_err(|_| ConversationsUnavailable)?
         else {
-            return Ok(false);
+            return Ok(());
         };
         // Stopping a turn can start the message queued behind it, and a
         // later pass stops that one too: each execution gets its own key,
         // and a retry of the owner's request stops the same one under the
         // same key.
-        let caller = Self::caller(
-            app,
-            command_key("stop", request_id, &format!("{conversation}\0{execution}")),
-        )?;
+        let turn = format!("{conversation}\0{execution}");
+        let caller = Self::caller(app, command_key("stop", request_id, &turn))?;
         let store = self.service.commands().ok_or(ConversationsUnavailable)?;
         self.service
             .stop_command_as(store, id, caller.clone(), caller, execution)
             .await
             .map_err(|_| ConversationsUnavailable)?;
-        Ok(true)
+        cleaned.done.insert(turn);
+        Ok(())
+    }
+
+    /// The conversations the app keeps that are running now.
+    async fn running(
+        &self,
+        app: &AppActor,
+        request_id: &str,
+    ) -> Result<Vec<String>, ConversationsUnavailable> {
+        Ok(self
+            .listed(app, "stop", request_id)
+            .await?
+            .into_iter()
+            .filter(|entry| entry.running)
+            .map(|entry| entry.conversation_id)
+            .collect())
     }
 }
 
@@ -162,27 +182,28 @@ impl AppConversations for ServiceAppConversations {
         &'a self,
         app: &'a AppActor,
         request_id: &'a str,
-    ) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        cleaned: &'a mut Cleaned,
+    ) -> PortFuture<'a, (), ConversationsUnavailable> {
         Box::pin(async move {
-            let mut stopped = 0;
-            for _ in 0..MAX_PASSES {
-                let running: Vec<String> = self
-                    .listed(app, "stop", request_id)
-                    .await?
-                    .into_iter()
-                    .filter(|entry| entry.running)
-                    .map(|entry| entry.conversation_id)
-                    .collect();
+            for pass in 0..MAX_PASSES {
+                let running = self.running(app, request_id).await?;
                 if running.is_empty() {
-                    break;
+                    return Ok(());
+                }
+                if pass > 0 {
+                    crate::timer::clock::sleep(SETTLE).await;
                 }
                 for conversation in running {
-                    if self.stop_one(app, request_id, &conversation).await? {
-                        stopped += 1;
-                    }
+                    self.stop_one(app, request_id, &conversation, cleaned)
+                        .await?;
                 }
             }
-            Ok(stopped)
+            // A turn that has not ended is not stopped yet: ask again.
+            if self.running(app, request_id).await?.is_empty() {
+                Ok(())
+            } else {
+                Err(ConversationsUnavailable)
+            }
         })
     }
 
@@ -190,40 +211,43 @@ impl AppConversations for ServiceAppConversations {
         &'a self,
         app: &'a AppActor,
         request_id: &'a str,
-    ) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        cleaned: &'a mut Cleaned,
+    ) -> PortFuture<'a, (), ConversationsUnavailable> {
         Box::pin(async move {
-            let mut erased = 0;
-            for _ in 0..MAX_PASSES {
+            for _ in 0..=MAX_PASSES {
+                // A conversation whose delete began but did not finish is
+                // listed no more, so what was selected is kept, and its
+                // delete is asked again until it finishes.
                 let listed = self.listed(app, "erase", request_id).await?;
-                if listed.is_empty() {
-                    return Ok(erased);
+                cleaned
+                    .selected
+                    .extend(listed.into_iter().map(|entry| entry.conversation_id));
+                let left: Vec<String> = cleaned
+                    .selected
+                    .difference(&cleaned.done)
+                    .cloned()
+                    .collect();
+                if left.is_empty() {
+                    return Ok(());
                 }
-                for entry in listed {
-                    let id = conversation_id(&entry.conversation_id)
-                        .map_err(|_| ConversationsUnavailable)?;
-                    let caller = Self::caller(
-                        app,
-                        command_key("erase", request_id, &entry.conversation_id),
-                    )?;
-                    // Deleting stops a running turn first.
-                    if self
-                        .service
+                for conversation in left {
+                    let id =
+                        conversation_id(&conversation).map_err(|_| ConversationsUnavailable)?;
+                    let caller =
+                        Self::caller(app, command_key("erase", request_id, &conversation))?;
+                    // Deleting stops a running turn first. A repeat finishes
+                    // what an earlier delete began.
+                    self.service
                         .delete(id, caller)
                         .await
-                        .map_err(|_| ConversationsUnavailable)?
-                    {
-                        erased += 1;
-                    }
+                        .map_err(|_| ConversationsUnavailable)?;
+                    cleaned.done.insert(conversation);
                 }
             }
             // Still finding new ones: the app is starting them as fast as
             // they go. Its credential is already revoked, so this ends; ask
             // again.
-            if self.listed(app, "erase", request_id).await?.is_empty() {
-                Ok(erased)
-            } else {
-                Err(ConversationsUnavailable)
-            }
+            Err(ConversationsUnavailable)
         })
     }
 }

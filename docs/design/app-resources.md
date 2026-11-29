@@ -84,4 +84,9 @@ sequenceDiagram
   installed again starts with nothing.
 
 Each of these is recorded in the apps audit (`conversations/audit/apps`),
-with how many it stopped or deleted.
+with how many it stopped or deleted. A stop or a delete counts as done only
+once the turn has ended or the conversation is gone. One that fails partway,
+or whose record is refused, keeps what it did under the owner's request,
+and the owner's retry finishes it and records it whole. That progress is
+held in memory, so a gateway restart in between loses the count, but not
+the conversations' own history of who stopped them.
