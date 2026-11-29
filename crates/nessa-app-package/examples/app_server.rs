@@ -13,7 +13,7 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use nessa_app_package::{
-    start_server, verify_inline_package, InlineAsset, InlinePackage, SystemServerClock,
+    start_server, verify_inline_package, InlineAsset, InlinePackage, ServerPorts,
 };
 use serde_json::Value;
 
@@ -60,7 +60,7 @@ fn main() -> Result<(), String> {
         &folder,
         &read(&client)?,
         None,
-        std::sync::Arc::new(SystemServerClock),
+        &ServerPorts::system(),
     )
     .map_err(|refusal| refusal.to_string())?;
     println!(

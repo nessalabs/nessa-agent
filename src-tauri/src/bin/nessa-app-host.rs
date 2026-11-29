@@ -54,7 +54,7 @@ mod host {
 
     use fs2::FileExt;
     use nessa_app_package::{
-        content_type, read_launcher_record, start_server, SystemServerClock, VerifiedPackage,
+        content_type, read_launcher_record, start_server, ServerPorts, VerifiedPackage,
         APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
         RUNNING_PID,
     };
@@ -115,30 +115,26 @@ mod host {
         // not start is said in the window, in place of the page.
         let (server, page) = match package.manifest().server() {
             None => (None, Page::Files),
-            Some(_) => match start_server(
-                &package,
-                &folder,
-                APP_CLIENT,
-                None,
-                Arc::new(SystemServerClock),
-            ) {
-                Ok(server) => match server_policy(&server.origin()) {
-                    Some(policy) => {
-                        let page = Page::WithServer {
-                            policy,
-                            script: server_script(&server.origin(), server.token()),
-                        };
-                        (Some(server), page)
-                    }
-                    None => (
-                        None,
-                        Page::Failed(
-                            "this Nessa cannot let the app's page reach its server".into(),
+            Some(_) => {
+                match start_server(&package, &folder, APP_CLIENT, None, &ServerPorts::system()) {
+                    Ok(server) => match server_policy(&server.origin()) {
+                        Some(policy) => {
+                            let page = Page::WithServer {
+                                policy,
+                                script: server_script(&server.origin(), server.token()),
+                            };
+                            (Some(server), page)
+                        }
+                        None => (
+                            None,
+                            Page::Failed(
+                                "this Nessa cannot let the app's page reach its server".into(),
+                            ),
                         ),
-                    ),
-                },
-                Err(refusal) => (None, Page::Failed(refusal.to_string())),
-            },
+                    },
+                    Err(refusal) => (None, Page::Failed(refusal.to_string())),
+                }
+            }
         };
         let page = Arc::new(page);
         let server = Arc::new(Mutex::new(server));

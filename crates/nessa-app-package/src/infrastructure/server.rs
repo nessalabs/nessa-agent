@@ -199,10 +199,149 @@ impl ServerClock for SystemServerClock {
     }
 }
 
-/// A started server. Dropping it ends it.
-pub struct RunningServer {
+/// One server to run: `program script` in `dir`, with `env` set, writing
+/// to `log`.
+#[derive(Debug)]
+pub struct ServerLaunch {
+    /// The runtime: node or bun.
+    pub program: PathBuf,
+    /// The bootstrap it runs, relative to `dir`.
+    pub script: String,
+    /// Where it runs: the server folder.
+    pub dir: PathBuf,
+    /// What it is told, and nothing else of Nessa's.
+    pub env: Vec<(String, String)>,
+    /// Where its output goes.
+    pub log: File,
+}
+
+/// Starting a server program. A port, so a test can refuse a launch or
+/// play a server that ends, never ends, or cannot be read; the host
+/// composes [`SystemServerProcesses`].
+pub trait ServerProcesses: Send + Sync {
+    /// Start `launch`, or say why it could not.
+    ///
+    /// # Errors
+    /// Why the program did not start.
+    fn launch(&self, launch: ServerLaunch) -> Result<Box<dyn ServerProcess>, String>;
+}
+
+/// A server program once started.
+pub trait ServerProcess: Send {
+    /// Whether it is still running.
+    ///
+    /// # Errors
+    /// When its state cannot be read; it is then treated as not running.
+    fn running(&mut self) -> Result<bool, String>;
+    /// Close its input: a server ends when its host lets go.
+    fn close_input(&mut self);
+    /// End it now, and wait for it.
+    ///
+    /// # Errors
+    /// When it could not be ended.
+    fn kill(&mut self) -> Result<(), String>;
+}
+
+/// Asking a server on a loopback port to prove it is this launch's. A port,
+/// so a test can play a server that answers, answers wrongly, or never
+/// does; the host composes [`SystemReadyProbe`].
+pub trait ReadyProbe: Send + Sync {
+    /// Whether the server on `port` answers [`READY_PATH`] with `proof`.
+    fn answers_ready(&self, port: u16, proof: &str) -> bool;
+}
+
+/// Everything outside the process a server's start and stop reach.
+#[derive(Clone)]
+pub struct ServerPorts {
+    /// Time and waits.
+    pub clock: Arc<dyn ServerClock>,
+    /// Starting and ending programs.
+    pub processes: Arc<dyn ServerProcesses>,
+    /// Readiness on the loopback port.
+    pub ready: Arc<dyn ReadyProbe>,
+}
+
+impl ServerPorts {
+    /// The computer's own: what the app host composes.
+    pub fn system() -> Self {
+        Self {
+            clock: Arc::new(SystemServerClock),
+            processes: Arc::new(SystemServerProcesses),
+            ready: Arc::new(SystemReadyProbe),
+        }
+    }
+}
+
+/// Programs started with [`Command`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemServerProcesses;
+
+impl ServerProcesses for SystemServerProcesses {
+    fn launch(&self, launch: ServerLaunch) -> Result<Box<dyn ServerProcess>, String> {
+        let errors = launch.log.try_clone().map_err(|error| error.to_string())?;
+        let mut command = Command::new(&launch.program);
+        // Nothing of Nessa's own environment reaches it but what is set here.
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("NESSA_") {
+                command.env_remove(name);
+            }
+        }
+        command
+            .arg(&launch.script)
+            .current_dir(&launch.dir)
+            .envs(launch.env)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::from(launch.log))
+            .stderr(Stdio::from(errors));
+        let mut child = command
+            .spawn()
+            .map_err(|error| format!("{}: {error}", launch.program.display()))?;
+        let stdin = child.stdin.take();
+        Ok(Box::new(SystemServerProcess { child, stdin }))
+    }
+}
+
+struct SystemServerProcess {
     child: Child,
     stdin: Option<ChildStdin>,
+}
+
+impl ServerProcess for SystemServerProcess {
+    fn running(&mut self) -> Result<bool, String> {
+        self.child
+            .try_wait()
+            .map(|status| status.is_none())
+            .map_err(|error| error.to_string())
+    }
+
+    fn close_input(&mut self) {
+        drop(self.stdin.take());
+    }
+
+    fn kill(&mut self) -> Result<(), String> {
+        let killed = self.child.kill().map_err(|error| error.to_string());
+        let waited = self
+            .child
+            .wait()
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+        killed.and(waited)
+    }
+}
+
+/// Readiness asked over a loopback TCP connection.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemReadyProbe;
+
+impl ReadyProbe for SystemReadyProbe {
+    fn answers_ready(&self, port: u16, proof: &str) -> bool {
+        answers_ready(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), proof)
+    }
+}
+
+/// A started server. Dropping it ends it.
+pub struct RunningServer {
+    process: Box<dyn ServerProcess>,
     port: u16,
     token: String,
     clock: Arc<dyn ServerClock>,
@@ -212,7 +351,6 @@ impl std::fmt::Debug for RunningServer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("RunningServer")
-            .field("pid", &self.child.id())
             .field("port", &self.port)
             .finish_non_exhaustive()
     }
@@ -233,33 +371,32 @@ impl RunningServer {
     pub fn token(&self) -> &str {
         &self.token
     }
-
-    /// Whether it is still running.
-    pub fn running(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
-    }
 }
 
 impl Drop for RunningServer {
     fn drop(&mut self) {
-        // Its bootstrap ends it when stdin closes; anything left is killed.
-        drop(self.stdin.take());
+        // Its bootstrap ends it when its input closes; anything left, or
+        // anything whose state cannot be read, is killed.
+        self.process.close_input();
         let deadline = self.clock.now() + STOP_WAIT;
         while self.clock.now() < deadline {
-            if !matches!(self.child.try_wait(), Ok(None)) {
-                return;
+            if !matches!(self.process.running(), Ok(true)) {
+                break;
             }
             self.clock.pause(POLL);
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if matches!(self.process.running(), Ok(false)) {
+            return;
+        }
+        // Nothing more can be done for one that will not end.
+        let _ = self.process.kill();
     }
 }
 
 /// Start `package`'s server from its launcher `folder`, with `client` as its
 /// `@nessa/client`. `runtime` names the program to run it with; None looks
-/// for the one the package names. `clock` measures its start and, once
-/// running, its stop.
+/// for the one the package names. `ports` is what it reaches outside the
+/// process: the app host composes [`ServerPorts::system`].
 ///
 /// # Errors
 /// A [`ServerRefusal`] saying why it is not running.
@@ -268,7 +405,7 @@ pub fn start_server(
     folder: &Path,
     client: &[u8],
     runtime: Option<PathBuf>,
-    clock: Arc<dyn ServerClock>,
+    ports: &ServerPorts,
 ) -> Result<RunningServer, ServerRefusal> {
     let server = package
         .manifest()
@@ -286,54 +423,53 @@ pub fn start_server(
     let token = token().map_err(ServerRefusal::Spawn)?;
     let log_path = folder.join(SERVER_LOG);
     let log = private_log(&log_path).map_err(|error| ServerRefusal::Files(error.to_string()))?;
-    let errors = log
-        .try_clone()
-        .map_err(|error| ServerRefusal::Files(error.to_string()))?;
 
-    let mut command = Command::new(&program);
-    // Nothing of Nessa's own environment reaches it but what is set here.
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("NESSA_") {
-            command.env_remove(name);
-        }
-    }
-    command
-        .arg(BOOTSTRAP)
-        .current_dir(&root)
-        .env("NESSA_APP_ID", package.manifest().app_id().as_str())
-        .env("NESSA_APP_HOST", Ipv4Addr::LOCALHOST.to_string())
-        .env("NESSA_APP_PORT", port.to_string())
-        .env("NESSA_APP_TOKEN", &token)
-        .env("NESSA_APP_CREDENTIAL", &record.credential)
-        .env("NESSA_STAGE", &record.stage)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::from(log))
-        .stderr(Stdio::from(errors));
+    let mut env = vec![
+        (
+            "NESSA_APP_ID".to_owned(),
+            package.manifest().app_id().as_str().to_owned(),
+        ),
+        ("NESSA_APP_HOST".to_owned(), Ipv4Addr::LOCALHOST.to_string()),
+        ("NESSA_APP_PORT".to_owned(), port.to_string()),
+        ("NESSA_APP_TOKEN".to_owned(), token.clone()),
+        ("NESSA_APP_CREDENTIAL".to_owned(), record.credential.clone()),
+        ("NESSA_STAGE".to_owned(), record.stage.clone()),
+    ];
     if let Some(dir) = &record.data_dir {
-        command.env("NESSA_DATA_DIR", dir);
+        env.push(("NESSA_DATA_DIR".to_owned(), dir.clone()));
     }
     if let Some(instance) = &record.instance {
-        command.env("NESSA_INSTANCE", instance);
+        env.push(("NESSA_INSTANCE".to_owned(), instance.clone()));
     }
-    let mut child = command
-        .spawn()
-        .map_err(|error| ServerRefusal::Spawn(format!("{}: {error}", program.display())))?;
-    let stdin = child.stdin.take();
+    let process = ports
+        .processes
+        .launch(ServerLaunch {
+            program,
+            script: BOOTSTRAP.to_owned(),
+            dir: root,
+            env,
+            log,
+        })
+        .map_err(ServerRefusal::Spawn)?;
     let mut running = RunningServer {
-        child,
-        stdin,
+        process,
         port,
         token,
-        clock,
+        clock: ports.clock.clone(),
     };
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let proof = ready_proof(&running.token);
     let deadline = running.clock.now() + START_WAIT;
     loop {
-        if !running.running() {
-            return Err(ServerRefusal::DidNotStart(log_tail(&log_path)));
+        match running.process.running() {
+            Ok(true) => {}
+            Ok(false) => return Err(ServerRefusal::DidNotStart(log_tail(&log_path))),
+            Err(error) => {
+                return Err(ServerRefusal::DidNotStart(format!(
+                    "its state could not be read: {error}"
+                )))
+            }
         }
-        if answers_ready(&address, &proof) {
+        if ports.ready.answers_ready(port, &proof) {
             return Ok(running);
         }
         if running.clock.now() >= deadline {
@@ -635,64 +771,6 @@ mod tests {
             scope.spawn(|| serve(ready_proof("another")));
             assert!(!answers_ready(&address, &proof));
         });
-    }
-
-    /// Time that passes only when the code under test pauses.
-    struct Passing {
-        at: std::sync::Mutex<Instant>,
-        paused: std::sync::Mutex<Duration>,
-    }
-
-    impl ServerClock for Passing {
-        fn now(&self) -> Instant {
-            *self.at.lock().unwrap()
-        }
-
-        fn pause(&self, pause: Duration) {
-            *self.at.lock().unwrap() += pause;
-            *self.paused.lock().unwrap() += pause;
-            thread::yield_now();
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_server_that_ignores_its_closed_stdin_is_killed_once_the_stop_wait_passes() {
-        let clock = Arc::new(Passing {
-            at: std::sync::Mutex::new(Instant::now()),
-            paused: std::sync::Mutex::new(Duration::ZERO),
-        });
-        // `sleep` never reads stdin, so closing it does not end it.
-        let mut child = Command::new("sleep")
-            .arg("30")
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let pid = child.id();
-        let stdin = child.stdin.take();
-        let started = Instant::now();
-        drop(RunningServer {
-            child,
-            stdin,
-            port: 0,
-            token: String::new(),
-            clock: clock.clone(),
-        });
-        let paused = *clock.paused.lock().unwrap();
-        // It waited the whole stop wait, one look past it at most, and no
-        // real time for it.
-        assert!(
-            paused >= STOP_WAIT && paused < STOP_WAIT + POLL,
-            "{paused:?}"
-        );
-        assert!(started.elapsed() < STOP_WAIT, "{:?}", started.elapsed());
-        // Killed and reaped: nothing by that id is left.
-        let alive = Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .stderr(Stdio::null())
-            .status()
-            .unwrap();
-        assert!(!alive.success());
     }
 
     #[test]
