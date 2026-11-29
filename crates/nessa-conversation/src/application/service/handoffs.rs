@@ -61,6 +61,12 @@ pub(super) struct ForkSeed {
     intent: HandoffIntent,
 }
 
+/// Whether `caller`'s request made `record`: the only conversation a fork
+/// may open again, after a stop or as a retry.
+pub(super) fn created_by(record: &Conversation, caller: &ConversationCaller) -> bool {
+    record.creation_action() == caller.action_id && record.creator_surface() == caller.surface_id
+}
+
 impl ConversationService {
     /// Carry the conversation on under `agent` and `model`, in a new native
     /// session given its earlier turns with the next message. Answers
@@ -463,10 +469,10 @@ impl ConversationService {
             .map_err(target)?
         {
             None => {}
-            Some(existing)
-                if existing.creation_action() != caller.action_id
-                    || existing.creator_surface() != caller.surface_id =>
-            {
+            // Refused early, before the source's history is copied. A fork
+            // that makes this id after this read is refused by the creation
+            // that would reopen it, which holds the creation gate.
+            Some(existing) if !created_by(&existing, &caller) => {
                 return Err(CreationFailure::Conflict);
             }
             Some(existing) => {

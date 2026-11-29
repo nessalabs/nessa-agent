@@ -843,6 +843,50 @@ async fn a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_ref
     fixture.retire().await;
 }
 
+/// Row F3, a fork that made the id after another request looked: that
+/// request reaches the creation with the target already saved by the first
+/// fork. The creation refuses it rather than reopening the first's fork as
+/// its own, and the fork keeps the one copy its own request recorded.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let store = fixture.service.commands().unwrap();
+    let fork = new_id();
+    fixture
+        .service
+        .fork(store.clone(), fork.clone(), caller("fork"), source.clone())
+        .await
+        .unwrap();
+
+    // Where the late request stands once its early check found nothing.
+    let late = fixture
+        .service
+        .create_command(
+            store.clone(),
+            fork.clone(),
+            caller("late"),
+            RequestedConversation {
+                fork: true,
+                ..RequestedConversation::default()
+            },
+        )
+        .await;
+    assert!(matches!(late, Err(CreationFailure::Conflict)), "{late:?}");
+    // The fork's own request is still answered by the fork it made.
+    fixture
+        .service
+        .fork(store, fork.clone(), caller("fork"), source)
+        .await
+        .unwrap();
+    let handoffs = fixture.snapshot(&fork).await.handoffs;
+    assert_eq!(handoffs.len(), 1);
+    assert!(matches!(handoffs[0].kind, HandoffKind::Fork { .. }));
+    assert_eq!(fixture.service.inner.records.forks_waiting(), 0);
+    fixture.retire().await;
+}
+
 /// Row W2, owed turns: a turn a restart left owed is carried on by the agent
 /// it was given to, so a switch waits for it. The durable mark says so, read
 /// before resumption has caught up with it after a start.
