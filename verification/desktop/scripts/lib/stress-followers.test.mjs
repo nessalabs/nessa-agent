@@ -848,3 +848,76 @@ test("a probe still fails if a subscription past capacity is accepted", async ()
   assert.match(followed.failures[0], /past 8 was accepted/)
   assert.equal(followed.counts.refusedAsExpected, 0)
 })
+
+/** A reader whose from-start replay of `event` gives the next of `histories` each time. */
+function replaying(histories) {
+  let replays = 0
+  return {
+    get replays() {
+      return replays
+    },
+    subscriptions: {
+      async events(_id, handlers, options) {
+        const ids = histories[Math.min(replays, histories.length - 1)]
+        const head = `head-${ids.length}`
+        if (options.replay) replays += 1
+        queueMicrotask(() => {
+          if (options.replay)
+            handlers.batch({ events: ids.map((id) => ({ id })), cursor: head })
+          handlers.batch({ events: [], cursor: head })
+        })
+        return { async close() {} }
+      },
+    },
+    conversation: {
+      async read() {
+        return { messages: [] }
+      },
+      async list() {
+        return { conversations: [{ conversationId: "main" }] }
+      },
+    },
+  }
+}
+
+function settledFollower(applied, catchUpMs) {
+  const subject = new Follower({
+    n: 0,
+    limits: { conversationTargets: 4 },
+    mainId: "main",
+    catchUpMs,
+  })
+  subject.events.set("event", { ids: applied, seen: new Set(applied), subscription: {} })
+  subject.view.frame = { view: { messages: [] } }
+  subject.list.conversations = ["main"]
+  return subject
+}
+
+test("events written after a replay are replayed again, not counted as never replayed", async () => {
+  // Work a failure left owed is retried after the run settles: the follower
+  // has the retry's turn before the first replay does.
+  const reader = replaying([
+    ["a", "b"],
+    ["a", "b", "c"],
+  ])
+  const failures = await settledFollower(["a", "b", "c"], 5_000).check(reader)
+  assert.deepEqual(failures, [])
+  assert.equal(reader.replays, 2)
+})
+
+test("an applied event no replay ever has is a failure", async () => {
+  const reader = replaying([["a", "b"]])
+  const failures = await settledFollower(["a", "b", "phantom"], 50).check(reader)
+  assert.equal(failures.length, 1)
+  assert.match(
+    failures[0],
+    /applied 3 events, the conversation has 2 \(0 missing, 1 never replayed\)/,
+  )
+})
+
+test("an event out of order is not taken for the conversation moving on", async () => {
+  const reader = replaying([["a", "b"]])
+  const failures = await settledFollower(["b", "a", "c"], 5_000).check(reader)
+  assert.equal(reader.replays, 1)
+  assert.equal(failures.length, 1)
+})
