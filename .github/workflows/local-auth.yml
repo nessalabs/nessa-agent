@@ -380,6 +380,16 @@ jobs:
         # The run builds its VM fixture gateway first (about 4 minutes, with
         # terminals), then 87 steps in about 16; 20 cut a run that held them all.
         timeout-minutes: 30
+      - name: Run the Codex and OpenCode conversation stress scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t zero < <(node --input-type=module -e "import { KNOBS } from './verification/desktop/scripts/lib/stress-plan.mjs'; for (const k of Object.keys(KNOBS)) if (k !== 'seed' && k !== 'providerConversations') console.log('--' + k + '\n0')")
+          for agent in codex opencode; do
+            evidence="$STRESS_EVIDENCE/provider-$agent"
+            pnpm test:e2e:stress -- --agent "$agent" --accessScenario ask-only --only providerConversation --channel bundled "${zero[@]}" --evidence "$evidence" --out "$evidence/result.json" 2>&1 | tee "$evidence.log"
+          done
+        timeout-minutes: 10
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@v4

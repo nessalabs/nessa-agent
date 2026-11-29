@@ -479,6 +479,8 @@ import {
   ASK,
   ACCESS,
   RAISE_REVIEWS,
+  PROVIDER_REVIEW,
+  PROVIDER_TOOL,
   streamWord,
   stressScenario,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
@@ -630,7 +632,9 @@ ${Object.entries(KNOBS)
   .join("\n")}
 
 Options:
-  --agent claude|codex  the harness protocol (default: claude)
+  --agent claude|codex|opencode
+                        the harness protocol (default: claude); OpenCode
+                        runs only providerConversation with Ask-only access
   --model <id>          explicit scripted model; defaults to the shared agent fixture
   --accessScenario full|ask-only
                         full requires advertised Ask/Auto/Full; ask-only requires
@@ -4838,6 +4842,156 @@ const failedModelControl = (...args) => steps.failedControlBody(...args)
 const stuckModelControl = (...args) => steps.stuckControlBody(...args)
 
 const steps = {
+  async providerConversation(run, step, failures) {
+    const { page } = run
+    const model = catalog.models.find((row) => row.modelId === run.stack.profile.model)
+    const firstText = prompt(run, STRESS.providerStart, step, ` ${step.agent}`)
+    await page.keyboard.press(keys.newSession)
+    const home = page.locator(`${css.focusedPane} ${css.paneHome}`)
+    await home.locator(css.field).waitFor({ timeout: 15_000 })
+    await selectStressModel(page, home.locator(css.modelChip), model.displayName)
+    await home.locator(css.field).fill(firstText)
+    await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+    const id = await waitFor(() => selectedStressConversation(page, firstText), 30_000)
+    if (!id) {
+      failures.push("the first send did not create a visible conversation")
+      return
+    }
+    run.checked.push(id)
+    run.failureConversationId = id
+    const { view: initial, turn: first } = await settled(
+      run,
+      id,
+      new Set(),
+      firstText,
+      "completed",
+      failures,
+    )
+    const firstReply = (first?.parts ?? []).map((part) => part.text ?? "").join("")
+    const newPrefix = `${SAYS.providerSession}session/new `
+    const sessionId = firstReply.startsWith(newPrefix)
+      ? firstReply.slice(newPrefix.length)
+      : ""
+    if (
+      !sessionId ||
+      initial?.runtime?.model !== model.modelId ||
+      initial.runtime.agent !== step.agent ||
+      initial.approvalMode !== "ask"
+    )
+      failures.push(
+        "the first reply did not establish a fresh native session on the selected model in Ask",
+      )
+    if (failures.length) return
+    await expectShown(page, firstReply, failures)
+    if (failures.length) return
+
+    const action = prompt(run, STRESS.providerTool, step)
+    const seen = await send(run, id, action, failures)
+    const needsApproval = step.agent !== "opencode"
+    let reviewedToolId
+    if (needsApproval) {
+      const matches = (review, turn) =>
+        review.executionId === turn?.executionId && review.title === PROVIDER_REVIEW
+      const waiting = await untilTurn(
+        run,
+        id,
+        { text: action },
+        (turn, view) => view.permissions.some((review) => matches(review, turn)),
+        30,
+      )
+      const review = waiting.view?.permissions.find((each) => matches(each, waiting.turn))
+      if (!review) {
+        failures.push("the tool request did not open a review on its execution")
+        return
+      }
+      reviewedToolId = review.toolId
+      if (
+        !(await answerCard(run, id, "allow", failures, PROVIDER_REVIEW, {
+          review: review.review,
+        }))
+      )
+        return
+    }
+    const { view: before, turn: toolTurn } = await settled(
+      run,
+      id,
+      seen,
+      action,
+      "completed",
+      failures,
+    )
+    const done = before?.tools.filter(
+      (tool) =>
+        tool.executionId === toolTurn?.executionId &&
+        tool.status === "completed" &&
+        (needsApproval
+          ? tool.toolId === reviewedToolId &&
+            (tool.mcp?.tool === PROVIDER_TOOL || tool.title.includes(PROVIDER_TOOL))
+          : tool.kind === "read" &&
+            tool.title === "Read stress-fixture.txt" &&
+            tool.details.includes("OpenCode stress fixture read.")),
+    )
+    const toolReply = (toolTurn?.parts ?? []).map((part) => part.text ?? "").join("")
+    if (
+      done?.length !== 1 ||
+      before.permissions.length !== 0 ||
+      toolReply !== SAYS.providerTool
+    )
+      failures.push("the action did not settle one matching tool and clear its reviews")
+    await expectShown(page, SAYS.providerTool, failures)
+    if (failures.length) return
+
+    await openStressConversation(page, run.main.id, run.main.title)
+    await run.exclusive(() =>
+      run.restartConsole.during(run.opened, async () => {
+        const old = run.client
+        run.restarts += 1
+        await run.stack.gateway.restart("SIGTERM")
+        old.close()
+        run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+        await run.stack.vault.unlock()
+        const readable = await run.restartConsole.readable(60_000)
+        if (!readable) failures.push("the window did not reconnect after gateway restart")
+        return readable
+      }),
+    )
+    if (failures.length) return
+    await openStressConversation(page, id, await titleOf(run, id))
+    await expectShown(page, firstReply, failures)
+    await expectShown(page, SAYS.providerTool, failures)
+    if (failures.length) return
+
+    const oldTurns = new Set(before.messages.map((turn) => turn.executionId))
+    const text = prompt(run, STRESS.providerReopen, step)
+    await send(run, id, text, failures, oldTurns)
+    const { view: after, turn: resumed } = await settled(
+      run,
+      id,
+      oldTurns,
+      text,
+      "completed",
+      failures,
+    )
+    const resumedReply = (resumed?.parts ?? []).map((part) => part.text ?? "").join("")
+    const expected = `${SAYS.providerSession}session/resume ${sessionId}`
+    if (resumedReply !== expected)
+      failures.push("the reopened conversation did not resume the same native session")
+    else await expectShown(page, expected, failures)
+    if (
+      after?.conversationId !== id ||
+      after.runtime?.model !== model.modelId ||
+      after.runtime.agent !== step.agent ||
+      ![...oldTurns].every((old) =>
+        after.messages.some((turn) => turn.executionId === old),
+      ) ||
+      oldTurns.has(resumed?.executionId)
+    )
+      failures.push(
+        "the follow-up did not extend the same conversation and retained history",
+      )
+    if (!failures.length) await openStressConversation(page, run.main.id, run.main.title)
+  },
+
   async background(run, step, failures) {
     const text = prompt(run, run.backgroundPrefix ?? STRESS.background, step)
     const seen = await send(run, run.main.id, text, failures)
@@ -16881,7 +17035,16 @@ async function atRest(run, ids) {
 async function startStack(options) {
   const profile = stressProfile(options)
   const knobs = knobsFrom(options)
-  const selected = selectedPlan(knobs, options.only, profile.scenario)
+  const selected = selectedPlan(knobs, options.only, profile.scenario, profile.agent)
+  if (
+    profile.agent === "opencode" &&
+    (profile.scenario !== "ask-only" ||
+      selected.some((step) => step.kind !== "providerConversation") ||
+      knobs.parallel > 0)
+  )
+    throw new CannotRun(
+      "OpenCode requires --only providerConversation --accessScenario ask-only --parallel 0",
+    )
   if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
   if (selected.some((step) => step.kind === "pairedCatalogue"))
     await preparePairedCatalogue()
@@ -16959,6 +17122,9 @@ async function startStack(options) {
   // whole run, so every other step also runs with telemetry on.
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
   const environment = {
+    ...(profile.agent === "opencode"
+      ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
+      : {}),
     ...(nativeContext ? { CLAUDE_CONFIG_DIR: nativeContext.baseline } : {}),
     ...(realtime
       ? {
@@ -17117,7 +17283,7 @@ await main(
   meta,
   async ({ options, rep, target: stack }) => {
     const knobs = stack.knobs
-    const planned = selectedPlan(knobs, options.only, stack.profile.scenario)
+    const planned = selectedPlan(knobs, options.only, stack.profile.scenario, stack.agent)
     log(
       `conversation-stress ${JSON.stringify({ ...knobs, profile: stack.profile })}\n${describe(planned)}`,
     )
@@ -17226,7 +17392,8 @@ await main(
         await Promise.all(followers.map((each) => each.start()))
         let stopped = null
         for (const step of planned) {
-          const name = `${String(step.index).padStart(3, "0")} ${step.kind}`
+          const label = step.kind === "providerConversation" ? ` ${step.agent}` : ""
+          const name = `${String(step.index).padStart(3, "0")} ${step.kind}${label}`
           if (stopped) {
             rep.add({ name, ...base, cannotRun: true, error: `not run: ${stopped}` })
             continue

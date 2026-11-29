@@ -12,6 +12,10 @@
 
 /** Every number the check takes: its default, and what it counts. */
 export const KNOBS = {
+  providerConversations: {
+    default: 1,
+    what: "new conversations per scripted provider, through first reply, tool approval and cold reopen",
+  },
   backgroundTasks: {
     default: 1,
     what: "background commands outliving their calling turn and settling the original tool row",
@@ -365,7 +369,7 @@ const MODES = ["ask", "auto", "full"]
  * The many-reviews and large-review turns are about cards being shown, so a
  * switch back to ask comes first when full access is in force.
  */
-export function plan(knobs, accessScenario = "full") {
+export function plan(knobs, accessScenario = "full", agent = "claude") {
   if (!["full", "ask-only"].includes(accessScenario))
     throw new Error(`unknown stress access scenario: ${accessScenario}`)
   const next = random(knobs.seed)
@@ -472,6 +476,7 @@ export function plan(knobs, accessScenario = "full") {
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
+  add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos
@@ -561,11 +566,13 @@ export function describe(steps) {
             ? ` ${step.signal}`
             : step.kind === "long"
               ? ` ${step.turns} turns`
-              : step.answer
-                ? ` ${step.answer} (${step.mode})`
-                : step.after
-                  ? ` after ${step.after}`
-                  : ""
+              : step.kind === "providerConversation"
+                ? ` ${step.agent}`
+                : step.answer
+                  ? ` ${step.answer} (${step.mode})`
+                  : step.after
+                    ? ` after ${step.after}`
+                    : ""
       return `${step.index}. ${step.kind}${extra}`
     })
     .join("\n")
@@ -574,8 +581,8 @@ export function describe(steps) {
 /** Select existing planned steps without changing a single knob or deadline.
  * The unfiltered plan remains the full qualification; a selected run reports
  * its scope explicitly and cannot stand in for the unselected feature checks. */
-export function selectedPlan(knobs, only, accessScenario = "full") {
-  const planned = plan(knobs, accessScenario)
+export function selectedPlan(knobs, only, accessScenario = "full", agent = "claude") {
+  const planned = plan(knobs, accessScenario, agent)
   if (!only) return planned
   const selected = new Set(
     only

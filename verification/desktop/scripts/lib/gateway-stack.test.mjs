@@ -43,6 +43,27 @@ test("a tool launch is the recorded agent, and a scenario launch is not", () => 
   assert.throws(() => scriptedLaunch("claude", {}))
 })
 
+test("OpenCode carries its fixture and recorder paths in its explicit arguments", () => {
+  const directory = mkdtempSync(join(tmpdir(), "opencode-scripted-launch-"))
+  try {
+    const { command, signedOut } = scriptedLaunch("opencode", {
+      scenario: TEXT_REPLY_SCENARIO,
+      evidence: directory,
+    })
+    assert.equal(signedOut, true)
+    assert.deepEqual(command.stagedRuntime, [])
+    assert.deepEqual(command.semanticArgs, command.argv.slice(1))
+    assert.ok(command.semanticArgs.includes(join(directory, "acp.jsonl")))
+    assert.deepEqual(command.semanticArgs.slice(-3), [
+      "opencode",
+      "--scenario",
+      TEXT_REPLY_SCENARIO,
+    ])
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test("focused native context arguments are canonical, stable and Claude only", () => {
   const directory = mkdtempSync(join(tmpdir(), "native-context-launch-"))
   try {

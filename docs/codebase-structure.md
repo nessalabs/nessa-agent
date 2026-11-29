@@ -94,6 +94,10 @@ The conversation stress runner's background pause and confirmed drain live in
 before navigation cleans up the fixture, then reports outcomes through the CLI's
 failure owner. Their sibling tests enforce the drain deadline, release paths,
 capture order, and reporting of both step and cleanup failures.
+The [coding agent alpha checks](../verification/conversation/provider-alpha.md)
+use the same runner for fresh sends, tool settlement, and cold reopening under
+each scripted ACP profile. The procedure records live provider qualification
+separately.
 
 The Tauri command layer is an **adapter**, not a home for logic. A
 `#[tauri::command]` function should read like: deserialise, call one use case,

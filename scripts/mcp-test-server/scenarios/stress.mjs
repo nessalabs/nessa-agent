@@ -18,6 +18,9 @@ export const STRESS = {
   webhook: "stress webhook witness",
   model: "stress model witness",
   permission: "stress permission",
+  providerStart: "stress provider start",
+  providerTool: "stress provider tool",
+  providerReopen: "stress provider reopen",
   listPermission: "stress compact version review",
   listPreview: "stress list preview",
   reviews: "stress reviews",
@@ -128,6 +131,8 @@ export const SAYS = {
   echo: "Echo: ",
   webhook: "Webhook witness: ",
   model: "Native prompt model: ",
+  providerSession: "Provider session: ",
+  providerTool: "Provider tool completed.",
   allowed: "Allowed.",
   denied: "Denied.",
   reviewed: "All reviews answered.",
@@ -329,6 +334,8 @@ export const RAISE_REVIEWS = 3
 
 /** The tool every review asks for: the test server's own, so an allow can run it. */
 const TOOL = "report_rows"
+export const PROVIDER_REVIEW = "Report the rows"
+export const PROVIDER_TOOL = TOOL
 
 const review = (title, args, allowedText, deniedText = SAYS.denied) => ({
   do: "permission",
@@ -360,7 +367,7 @@ export function stressScenario({
   longChunkBytes = 300,
   oversizedChunks = 240,
 } = {}) {
-  if (!["claude", "codex"].includes(agent))
+  if (!["claude", "codex", "opencode"].includes(agent))
     throw new Error("unsupported stress fixture agent")
   const many = Array.from({ length: Math.max(1, reviews) }, (_, index) =>
     review(`Review ${index + 1} of ${reviews}`, { index }, `Allowed ${index + 1}.`),
@@ -425,6 +432,25 @@ export function stressScenario({
       {
         when: STRESS.reply,
         steps: [{ do: "text", chunks: [SAYS.echo, "${prompt.text}"] }, { do: "end" }],
+      },
+      ...[STRESS.providerStart, STRESS.providerReopen].map((when) => ({
+        when,
+        steps: [
+          {
+            do: "text",
+            chunks: [SAYS.providerSession, "${session.opening}", " ", "${session.id}"],
+          },
+          { do: "end" },
+        ],
+      })),
+      {
+        when: STRESS.providerTool,
+        steps: [
+          ...(agent === "opencode"
+            ? [{ do: "opencode-read" }, { do: "text", chunks: [SAYS.providerTool] }]
+            : [review(PROVIDER_REVIEW, {}, SAYS.providerTool)]),
+          { do: "end" },
+        ],
       },
       {
         // The test server's talk app, drawn where the turn shows it: what a
@@ -665,7 +691,7 @@ export function stressScenario({
         when: STRESS.permission,
         steps: [
           { do: "text", chunks: ["Asking: ${prompt.text}"] },
-          review("Report the rows", {}, SAYS.allowed),
+          review(PROVIDER_REVIEW, {}, SAYS.allowed),
           { do: "end" },
         ],
       },

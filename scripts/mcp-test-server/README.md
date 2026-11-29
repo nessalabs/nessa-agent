@@ -151,7 +151,7 @@ Claude's from the keychain). The desktop's real-gateway check runs it with
 `--scripted`. Its design table is on #418, and its tests are
 `scripted-frames.test.mjs` and `scripted-agent.test.mjs`.
 
-`scripted-agent.mjs codex|claude --scenario <file>` runs that file's steps
+`scripted-agent.mjs codex|claude|opencode --scenario <file>` runs that file's steps
 instead of the recorded frames (`scripted-scenario.mjs`). A step emits text,
 asks a permission and follows the answer (allow once, deny once, or a
 withdrawn review), calls an MCP tool, fails the turn, waits for
@@ -164,6 +164,11 @@ plain reply `gateway-window.mjs --scripted` uses, and the turn that calls
 the permission, failure and cancel `scripted-scenarios.mjs` drives. The
 state table is in `scripted-scenario.mjs`, and its tests are
 `scripted-scenario.test.mjs`.
+
+OpenCode is scenario-only. Its `opencode-read` step emits a simulated native
+read and completion under one call ID without accessing a file or asking for
+approval. The [alpha acceptance procedure](../../verification/conversation/provider-alpha.md)
+separates this fixture from a live OpenCode run.
 
 A scenario step can also pause for a number of milliseconds (ended early by
 `session/cancel`), call a tool on another of the session's MCP servers
