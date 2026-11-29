@@ -11374,8 +11374,10 @@ const steps = {
         `a retry of the raced fork opened ${again.conversationId}, not ${racedId}`,
       )
     // A fork from another request, once the id is made, is refused: the
-    // made fork is never reopened as that request's own (#1335). The read
-    // below then still finds the one fork, with its copy recorded once.
+    // made fork is never reopened as that request's own. This is the fork's
+    // early check; the same rule under the creation gate, for a request that
+    // passed that check before the fork was made, is a unit test's to race.
+    // The read below then still finds the one fork, with its copy recorded once.
     const late = await run.client.conversation
       .fork(conversationId, { conversationId: racedId, requestId: randomUUID() })
       .then(

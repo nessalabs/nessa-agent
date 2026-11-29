@@ -516,14 +516,17 @@ export class Follower {
     for (const [conversationId, held] of this.events) {
       if (this.gone(conversationId)) continue
       // A conversation at rest can still be written to: work a failure left
-      // owed is retried after a backoff, well after the run settles. Events
-      // this follower applied past a replay's head are the conversation
-      // moving on, not events the replay lost, so it is replayed again until
-      // the two meet. One that never comes in a replay never meets it.
+      // owed is retried after a backoff, well after the run settles. What
+      // this follower applied before a replay began was saved before it, so
+      // the replay has all of it. Only events applied after the replay
+      // began may be past its head: then the conversation moved on, and it
+      // is replayed again. An event applied before a replay that the replay
+      // does not have ends the loop at once and fails below.
       const deadline = Date.now() + this.catchUpMs
       let expected
       let failed = false
       while (true) {
+        const before = held.ids.length
         try {
           expected = await replayEvents(reader, conversationId)
         } catch (error) {
@@ -531,13 +534,21 @@ export class Follower {
           failed = true
           break
         }
-        const caughtUp = Math.min(Date.now() + 30_000, deadline)
+        const caughtUp = Date.now() + 30_000
         while (held.ids.length < expected.length && Date.now() < caughtUp)
           await sleep(200)
         const movedOn =
+          expected.length >= before &&
           held.ids.length > expected.length &&
           expected.every((id, index) => id === held.ids[index])
-        if (!movedOn || Date.now() >= deadline) break
+        if (!movedOn) break
+        if (Date.now() >= deadline) {
+          this.fail(
+            `${conversationId}: still taking events ${this.catchUpMs / 1000} s after the run settled`,
+          )
+          failed = true
+          break
+        }
         await sleep(Math.min(1_000, this.catchUpMs))
       }
       if (failed) continue
