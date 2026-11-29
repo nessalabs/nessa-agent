@@ -9,7 +9,7 @@ pub use boat_sign_in::{
 };
 pub use cloud_boxes::{
     ActiveWorkChecker, BoxFuture, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxBackend,
-    CloudBoxProvider, CloudBoxStore, CloudBoxes, ProvisionedCloudBox,
+    CloudBoxProvider, CloudBoxStore, CloudBoxes, GatewayProbe, ProvisionedCloudBox,
 };
 pub use workspaces::{
     Agent37Enrollment, ChoiceCause, CloudChoice, Provider, RecoveryAudit, RecoveryEvent, RestCause,

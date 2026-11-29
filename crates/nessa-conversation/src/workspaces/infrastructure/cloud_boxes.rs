@@ -8,7 +8,8 @@ use crate::timer::clock;
 use crate::workspaces::{
     application::{
         ActiveWorkChecker, BoxFuture, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxProvider,
-        CloudBoxStore, Provider, ProvisionedCloudBox, RecoveryAudit, RecoveryEvent, RestCause,
+        CloudBoxStore, GatewayProbe, Provider, ProvisionedCloudBox, RecoveryAudit, RecoveryEvent,
+        RestCause,
     },
     domain::{
         Admitted, Cloud, CloudBoxEndpoint, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
@@ -43,6 +44,21 @@ const BOOTSTRAP_STATUS_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap statu
 /// Busy probe: asks the running server whether any conversation is running or
 /// any terminal is open, and prints `{busy}`; anything it cannot read is busy.
 const BOOTSTRAP_BUSY_CMD: &str = "/opt/nessa/bin/nessa-gateway-bootstrap busy";
+/// What a Cloud Box image installs as `/etc/nessa/gateway.env`
+/// (`install-cloud-box`): the one place the box's gateway port is set.
+const IMAGE_GATEWAY_ENV: &str =
+    include_str!("../../../../../docs/guides/headless-gateway/gateway.env");
+
+/// The loopback port a box's gateway listens on: `NESSA_PORT` in the image's
+/// `gateway.env`. A cloud that serves a VM's port at an address of its own
+/// is asked for this one. The pinned image must carry the same file:
+/// `install-cloud-box` installs it from this checkout.
+pub(crate) fn box_gateway_port() -> Option<u16> {
+    IMAGE_GATEWAY_ENV
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("NESSA_PORT="))
+        .and_then(|port| port.trim().parse().ok())
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -528,6 +544,7 @@ fn map_provider_failure(failure: Failure) -> CloudBoxError {
 pub struct WorkspaceCloudBoxProvider {
     provider: Arc<dyn Provider>,
     pinned_image: Option<&'static str>,
+    probe: Option<Arc<dyn GatewayProbe>>,
 }
 
 impl WorkspaceCloudBoxProvider {
@@ -535,6 +552,60 @@ impl WorkspaceCloudBoxProvider {
         Self {
             provider,
             pinned_image,
+            probe: None,
+        }
+    }
+
+    /// Give each box the cloud's own address for its gateway where the
+    /// cloud has one (Boat's `<subdomain>-<port>.on.boat.dev`), once `probe`
+    /// opens the gateway's socket there. That address stays the same across
+    /// sleeps and wakes, where the helper's quick tunnel gets a new one each
+    /// time it starts.
+    pub fn with_stable_address(mut self, probe: Arc<dyn GatewayProbe>) -> Self {
+        self.probe = Some(probe);
+        self
+    }
+
+    /// The address a client is given for a box whose helper just answered
+    /// `tunnel` (its quick tunnel's): the cloud's own address for the box's
+    /// gateway when the cloud has one and the gateway's socket opens there,
+    /// the tunnel's otherwise. Asked on every create and wake, as the cloud
+    /// may route the address only while the VM runs; the cloud answers the
+    /// same address each time.
+    async fn settled(
+        &self,
+        connection: &CloudConnection,
+        vm: &str,
+        tunnel: CloudBoxEndpoint,
+    ) -> CloudBoxEndpoint {
+        let Some(probe) = &self.probe else {
+            return tunnel;
+        };
+        let Some(port) = box_gateway_port() else {
+            tracing::error!("the image's gateway.env names no NESSA_PORT; using the box's tunnel");
+            return tunnel;
+        };
+        let published = match self.provider.publish(&connection.account(), vm, port).await {
+            Ok(Some(published)) => published,
+            Ok(None) => return tunnel,
+            Err(failure) => {
+                tracing::warn!(
+                    vm,
+                    ?failure,
+                    "the cloud did not serve the box's gateway; using its tunnel"
+                );
+                return tunnel;
+            }
+        };
+        let Ok(url) = CloudBoxUrl::new(published.websocket_url()) else {
+            tracing::warn!(vm, "the cloud served the box's gateway at an address no client can open; using its tunnel");
+            return tunnel;
+        };
+        if probe.opens(&url).await {
+            CloudBoxEndpoint { url }
+        } else {
+            tracing::warn!(vm, %url, "the box's gateway did not open at the cloud's address; using its tunnel");
+            tunnel
         }
     }
 
@@ -672,6 +743,7 @@ impl CloudBoxProvider for WorkspaceCloudBoxProvider {
                 }
             };
 
+            let endpoint = self.settled(connection, &receipt.vm, endpoint).await;
             Ok(ProvisionedCloudBox {
                 vm: receipt.vm,
                 image: spec.image,
@@ -695,9 +767,10 @@ impl CloudBoxProvider for WorkspaceCloudBoxProvider {
             let line = last_json_line(&raw)?;
             let parsed: BootstrapStatusOutput = serde_json::from_str(line)
                 .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))?;
-            Ok(CloudBoxEndpoint {
+            let tunnel = CloudBoxEndpoint {
                 url: CloudBoxUrl::new(parsed.url)?,
-            })
+            };
+            Ok(self.settled(connection, vm, tunnel).await)
         })
     }
 
@@ -720,7 +793,8 @@ impl CloudBoxProvider for WorkspaceCloudBoxProvider {
             );
             let parsed: BootstrapCreateOutput = serde_json::from_str(last_json_line(&raw)?)
                 .map_err(|error| CloudBoxError::BootstrapFailed(error.to_string()))?;
-            enrollment_of(parsed)
+            let (tunnel, credential) = enrollment_of(parsed)?;
+            Ok((self.settled(connection, vm, tunnel).await, credential))
         })
     }
 
@@ -912,7 +986,7 @@ mod tests {
         application::{WorkspaceReceipt, WorkspaceRuntime},
         domain::{
             AdmissionRefusal, AdmissionRejection, BoatConnection, Cloud, CloudAccount,
-            CloudBoxName, CloudBoxState, TemplateRelease, VmSpec,
+            CloudBoxName, CloudBoxState, PublicOrigin, TemplateRelease, VmSpec,
         },
     };
     use async_trait::async_trait;
@@ -938,6 +1012,38 @@ mod tests {
         refusal: Mutex<Option<AdmissionRejection>>,
         removed: Mutex<Vec<String>>,
         fail_remove: AtomicBool,
+        /// What `publish` answers, and the (vm, port) pairs it was asked.
+        published: Mutex<Result<Option<PublicOrigin>, Failure>>,
+        publish_asks: Mutex<Vec<(String, u16)>>,
+    }
+
+    fn fake_provider(output: &str) -> Arc<FakeWorkspaceProvider> {
+        Arc::new(FakeWorkspaceProvider {
+            runtime_output: Mutex::new(output.into()),
+            refusal: Mutex::new(None),
+            removed: Mutex::new(Vec::new()),
+            fail_remove: AtomicBool::new(false),
+            published: Mutex::new(Ok(None)),
+            publish_asks: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Opens the gateway's socket only at the addresses it holds.
+    struct FakeProbe {
+        opens: Mutex<Vec<String>>,
+        asked: Mutex<Vec<String>>,
+    }
+    impl GatewayProbe for FakeProbe {
+        fn opens<'a>(&'a self, url: &'a CloudBoxUrl) -> BoxFuture<'a, bool> {
+            Box::pin(async move {
+                self.asked.lock().unwrap().push(url.as_str().to_owned());
+                self.opens
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|open| open == url.as_str())
+            })
+        }
     }
 
     #[async_trait]
@@ -979,6 +1085,18 @@ mod tests {
             _cause: RestCause,
         ) -> Result<(), Failure> {
             Ok(())
+        }
+        async fn publish(
+            &self,
+            _account: &CloudAccount,
+            vm: &str,
+            port: u16,
+        ) -> Result<Option<PublicOrigin>, Failure> {
+            self.publish_asks
+                .lock()
+                .unwrap()
+                .push((vm.to_owned(), port));
+            self.published.lock().unwrap().clone()
         }
         async fn remove(
             &self,
@@ -1063,14 +1181,7 @@ mod tests {
             BoatConnection::new("tok".into(), "env".into(), "img".into()).unwrap(),
         );
         let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
-        let inner = Arc::new(FakeWorkspaceProvider {
-            runtime_output: Mutex::new(
-                r#"{"url":"wss://gw99.example.com","credential":"tok-99"}"#.into(),
-            ),
-            refusal: Mutex::new(None),
-            removed: Mutex::new(Vec::new()),
-            fail_remove: AtomicBool::new(false),
-        });
+        let inner = fake_provider(r#"{"url":"wss://gw99.example.com","credential":"tok-99"}"#);
         let adapter = WorkspaceCloudBoxProvider::new(inner.clone(), None);
         let provisioned = adapter.create_box(&connection, &id).await.unwrap();
         assert_eq!(provisioned.vm, "vm-99");
@@ -1136,6 +1247,88 @@ mod tests {
             adapter.create_box(&connection, &id).await.unwrap_err(),
             CloudBoxError::CleanupUncertain(_)
         ));
+    }
+
+    #[tokio::test]
+    async fn a_box_gets_the_clouds_own_address_only_once_its_gateway_opens_there() {
+        let connection = CloudConnection::Boat(
+            BoatConnection::new("tok".into(), "env".into(), "img".into()).unwrap(),
+        );
+        let id = CloudBoxId::parse("11111111-2222-3333-4444-555555555555").unwrap();
+        let inner = fake_provider(r#"{"url":"wss://quick-1.example.com","credential":"tok-1"}"#);
+        *inner.published.lock().unwrap() =
+            Ok(Some(PublicOrigin::secure("box-7420.on.boat.dev").unwrap()));
+        let probe = Arc::new(FakeProbe {
+            opens: Mutex::new(vec!["wss://box-7420.on.boat.dev/".into()]),
+            asked: Mutex::new(Vec::new()),
+        });
+        let adapter =
+            WorkspaceCloudBoxProvider::new(inner.clone(), None).with_stable_address(probe.clone());
+
+        // Created and woken, the box is at the cloud's address both times,
+        // though its quick tunnel moved.
+        let provisioned = adapter.create_box(&connection, &id).await.unwrap();
+        assert_eq!(
+            provisioned.endpoint.url.as_str(),
+            "wss://box-7420.on.boat.dev/"
+        );
+        *inner.runtime_output.lock().unwrap() = r#"{"url":"wss://quick-2.example.com"}"#.into();
+        let woken = adapter
+            .wake_box(&connection, "vm-99", &provisioned.admission)
+            .await
+            .unwrap();
+        assert_eq!(woken.url.as_str(), "wss://box-7420.on.boat.dev/");
+        // Enrolled again, it is there too.
+        *inner.runtime_output.lock().unwrap() =
+            r#"{"url":"wss://quick-3.example.com","credential":"tok-2"}"#.into();
+        let (enrolled, _) = adapter
+            .enroll_box(&connection, "vm-99", &provisioned.admission)
+            .await
+            .unwrap();
+        assert_eq!(enrolled.url.as_str(), "wss://box-7420.on.boat.dev/");
+        // Asked on every create and wake, for the gateway's port in the image.
+        assert_eq!(
+            *inner.publish_asks.lock().unwrap(),
+            vec![("vm-99".to_owned(), box_gateway_port().unwrap()); 3]
+        );
+
+        // The socket does not open there (a route that drops the upgrade):
+        // the tunnel's address is used.
+        probe.opens.lock().unwrap().clear();
+        *inner.runtime_output.lock().unwrap() = r#"{"url":"wss://quick-4.example.com"}"#.into();
+        let woken = adapter
+            .wake_box(&connection, "vm-99", &provisioned.admission)
+            .await
+            .unwrap();
+        assert_eq!(woken.url.as_str(), "wss://quick-4.example.com/");
+
+        // The cloud failed or has no address: the tunnel's, and nothing is
+        // probed.
+        for published in [Err(Failure::Provider), Ok(None)] {
+            *inner.published.lock().unwrap() = published;
+            probe.asked.lock().unwrap().clear();
+            let woken = adapter
+                .wake_box(&connection, "vm-99", &provisioned.admission)
+                .await
+                .unwrap();
+            assert_eq!(woken.url.as_str(), "wss://quick-4.example.com/");
+            assert!(probe.asked.lock().unwrap().is_empty());
+        }
+
+        // Without a probe, the cloud is never asked.
+        let plain = WorkspaceCloudBoxProvider::new(inner.clone(), None);
+        inner.publish_asks.lock().unwrap().clear();
+        plain
+            .wake_box(&connection, "vm-99", &provisioned.admission)
+            .await
+            .unwrap();
+        assert!(inner.publish_asks.lock().unwrap().is_empty());
+    }
+
+    /// The port asked for is read from the image's own gateway.env.
+    #[test]
+    fn the_published_port_is_read_from_the_images_gateway_env() {
+        assert_eq!(box_gateway_port(), Some(7420));
     }
 
     #[test]

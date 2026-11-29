@@ -13,5 +13,5 @@ pub use environment::{
 };
 pub use workspace::{
     Assignment, BoatAccount, BoatConnection, BoatGrant, ClaudeSignIn, CleanupOutcome, Cloud,
-    CloudAccount, CloudConnection, Failure, OpenFailure, RefusalDisposition, VmSpec,
+    CloudAccount, CloudConnection, Failure, OpenFailure, PublicOrigin, RefusalDisposition, VmSpec,
 };

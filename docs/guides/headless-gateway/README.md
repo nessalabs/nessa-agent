@@ -117,5 +117,33 @@ its own vault passphrase, owner token and desktop credential on its first
 `create`. Snapshot the VM and pin the image's code in
 `crates/nessa-conversation/src/workspaces/infrastructure/release.rs`.
 
-The quick tunnel's address changes when the box wakes; Desktop takes the new
-one from the wake.
+### The box's address
+
+On every create and wake, the gateway that made the box asks the cloud to
+serve the box's gateway port (`NESSA_PORT` in `gateway.env`, 7420) at an
+address of its own. Boat answers `https://<subdomain>-7420.on.boat.dev`, the
+same one every time for that VM, served publicly with no Boat token in front:
+the box's gateway authenticates every request itself, as it does through the
+tunnel. That address is given to Desktop only after a WebSocket upgrade to its
+`/session` succeeds there and the first frame is the gateway's own session
+challenge, and only when the address is a host under `.on.boat.dev` on the
+default port: Desktop sends the box's credential wherever it points, so an
+answer naming any other host is not used. Otherwise, and on a cloud with no address of its
+own (Agent37 for now), Desktop gets the helper's quick tunnel address, which
+changes each time the tunnel starts.
+
+When a running box stops answering at its address, Desktop asks the gateway
+that made it where the box runs now: the box is woken, which starts whatever
+ended and answers its current address. A sleeping box stays asleep until
+someone presses Wake. A box woken three times in a row without its gateway
+answering is left for the Wake button too.
+
+Two things to know about this address:
+
+- It is predictable and lasts as long as the VM. Anyone who learns it can
+  reach the box's gateway and try to sign in, exactly as at the tunnel
+  address; the gateway's own pairing and credentials are the only lock.
+- The box answers at both addresses: the helper still starts its quick
+  tunnel on every start, even once the published address works. Taking the
+  tunnel away, and unpublishing the port when the probe fails, needs a new
+  box image, and is a follow-up.
