@@ -8,6 +8,7 @@
 import { attempt } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
+import { css, keys, names } from "./lib/selectors.mjs"
 
 const meta = {
   name: "issues-board",
@@ -23,6 +24,7 @@ Checks, per engine:
   create       New issue opens a card in Todo
   move         Space, Left, Space moves that card to Backlog, and it settles there
   page         Open page shows the issue as a page; Back returns to the board
+  settings     Settings › Workspace › Layout offers Issues third, chosen
   list         at 900px wide the board gives way to the list, which j/k move through
   console      no console.error / pageerror`,
 }
@@ -113,6 +115,20 @@ await main(meta, async ({ options, rep, url }) => {
       await page.locator(".issues-page-bar button").click()
       await need(page, ".issues-board", "the board again")
       return {}
+    })
+    await attempt(rep, { ...base, name: "settings" }, async () => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      const group = page.getByRole("radiogroup").first()
+      const labels = (await group.getByRole("radio").allInnerTexts()).map((text) => text.trim())
+      if (labels.at(-1) !== "Issues") throw new Error(`layouts offered: ${labels.join(", ")}`)
+      const chosen = await group.getByRole("radio", { checked: true }).innerText()
+      if (chosen.trim() !== "Issues") throw new Error(`${chosen} is chosen, not Issues`)
+      if (shots) await group.screenshot({ path: `${shots}/issues-settings-${engine}.png` })
+      await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
+      await page.waitForSelector(css.settings, { state: "detached" })
+      return { labels }
     })
     await attempt(rep, { ...base, name: "list" }, async () => {
       await page.setViewportSize({ width: 900, height: 800 })

@@ -1425,7 +1425,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 
 /* Issues: columns of cards. */
-.settings-sketch [data-kind="board"] {
+.settings-sketch > span[data-kind="board"] {
   flex: 1;
   background:
     repeating-linear-gradient(
