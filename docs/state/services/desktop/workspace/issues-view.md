@@ -2,7 +2,7 @@
 id: desktop-workspace-issues-view
 title: Follow a project's issues on the board
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: The Issues layout holds one copy of each project's issues, built
   from snapshot pages bound to a subscription and an ordered change feed;
@@ -10,6 +10,9 @@ summary: The Issues layout holds one copy of each project's issues, built
   takes the copy off screen.
 sources:
   - docs/state/tla/services/desktop/workspace/IssuesView.tla
+  - src/desktop/issues/model/issue-copy.ts
+  - src/desktop/issues/application/usecases/follow-project.ts
+  - src/desktop/issues/adapters/store/issues-slice.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/IssuesView.tla

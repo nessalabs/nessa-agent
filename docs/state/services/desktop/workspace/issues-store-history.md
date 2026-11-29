@@ -2,13 +2,15 @@
 id: desktop-workspace-issues-store-history
 title: Replace the copy when the store's history changes
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: When the feed cannot resume, because the store was recreated or
   restored, the window pages a new copy beside the old one, swaps it in
   when complete, and lets no card be dragged until then.
 sources:
   - docs/state/tla/services/desktop/workspace/IssuesHistory.tla
+  - src/desktop/issues/model/issue-copy.ts
+  - src/desktop/issues/ui/issue-detail.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/IssuesHistory.tla

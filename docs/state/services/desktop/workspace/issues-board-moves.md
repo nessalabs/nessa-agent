@@ -2,13 +2,16 @@
 id: desktop-workspace-issues-board-moves
 title: Move a card and keep the peek current
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: A dragged card is drawn from its own pending move until that move's
   answer, a card with a pending move cannot be dragged again, and the open
   peek reads its issue again whenever the card moves past what it shows.
 sources:
   - docs/state/tla/services/desktop/workspace/IssuesMoves.tla
+  - src/desktop/issues/model/issue-copy.ts
+  - src/desktop/issues/model/board.ts
+  - src/desktop/issues/application/usecases/move-card.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/IssuesMoves.tla
