@@ -15,6 +15,33 @@ enum Address {
     Id(u64),
 }
 
+/// A read of the signed-in person's own GitHub, not of one repository: the
+/// app's installations they can reach, and each one's repositories, for
+/// choosing a project's issue source (nessa-agent#1540).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubUserRead {
+    /// `user/installations`, the first hundred.
+    Installations,
+    /// One page of an installation's repositories, a hundred to a page.
+    InstallationRepositories { installation: u64, page: u32 },
+}
+
+impl GithubUserRead {
+    /// The most an answer may hold, in bytes.
+    pub const ANSWER_LIMIT: usize = 4 * 1024 * 1024;
+
+    /// The path beneath the API host.
+    pub fn path(self) -> String {
+        match self {
+            Self::Installations => "user/installations?per_page=100".to_owned(),
+            Self::InstallationRepositories { installation, page } => format!(
+                "user/installations/{installation}/repositories?per_page=100&page={}",
+                page.max(1)
+            ),
+        }
+    }
+}
+
 /// The read the broker performs within one repository.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubReadKind {

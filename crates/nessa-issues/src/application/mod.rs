@@ -21,5 +21,5 @@ pub use source_ports::{
 };
 pub use sync::{
     IssueSources, Quiet, RunEnd, RunnerState, SourceNotifier, SourceRefused, SourceView,
-    SyncReport, PAGES_PER_RUN, SWEEP_PAGE,
+    due, SyncReport, FIRST_WITHIN_MINUTES, PAGES_PER_RUN, SWEEP_PAGE, TIMER_MINUTES,
 };

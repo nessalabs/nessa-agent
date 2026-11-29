@@ -14,7 +14,9 @@ use super::app::GithubApp;
 use crate::github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubApi, GithubReadFailure, PollAnswer,
 };
-use crate::github::domain::{AccessToken, GithubAccount, GithubReadKind, GithubRepository};
+use crate::github::domain::{
+    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
+};
 use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
 
 /// Shorter than [`CALL_TIMEOUT`], so a connect that never completes fails
@@ -171,6 +173,30 @@ impl GithubApi for GithubHttps {
             .bearer_auth(token.expose());
         let answer = self
             .send_within(request, kind.answer_limit())
+            .await
+            .map_err(|failure| match failure {
+                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                ApiFailure::TooLarge => GithubReadFailure::TooLarge,
+                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
+            })?;
+        repository_answer(&answer)
+    }
+
+    async fn read_user(
+        &self,
+        token: &AccessToken,
+        read: GithubUserRead,
+    ) -> Result<Value, GithubReadFailure> {
+        let url = self.app.at(&self.app.api_url, &read.path());
+        let request = self
+            .client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose());
+        let answer = self
+            .send_within(request, GithubUserRead::ANSWER_LIMIT)
             .await
             .map_err(|failure| match failure {
                 ApiFailure::Unreachable => GithubReadFailure::Unreachable,

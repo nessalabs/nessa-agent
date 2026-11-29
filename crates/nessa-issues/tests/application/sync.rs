@@ -906,3 +906,18 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
         Some(ThreadId::new("lead").unwrap())
     );
 }
+
+#[test]
+fn the_timer_wakes_each_project_once_a_period_and_soon_after_a_restart() {
+    for name in ["a", "b", "c", "default", "ch_x"] {
+        let project = ProjectId::new(name).unwrap();
+        let first = (0..FIRST_WITHIN_MINUTES)
+            .filter(|minute| due(&owner(), &project, *minute))
+            .count();
+        assert_eq!(first, 1, "{name}");
+        let period = (FIRST_WITHIN_MINUTES..FIRST_WITHIN_MINUTES + TIMER_MINUTES)
+            .filter(|minute| due(&owner(), &project, *minute))
+            .count();
+        assert_eq!(period, 1, "{name}");
+    }
+}

@@ -36,6 +36,26 @@ pub const SWEEP_EVERY_MS: i64 = 60 * 60 * 1000;
 /// A pending source whose project was never made is removed after this.
 pub const PENDING_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 
+/// How often the timer wakes a GitHub project's sync, in minutes.
+pub const TIMER_MINUTES: u64 = 15;
+/// After a restart, every project is woken within this many minutes.
+pub const FIRST_WITHIN_MINUTES: u64 = 5;
+
+/// Whether the timer wakes this project at `minute` after startup. Each
+/// project has its own offset, so a gateway's projects are spread over the
+/// period rather than all read at once.
+pub fn due(owner: &Owner, project: &ProjectId, minute: u64) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    owner.hash(&mut hasher);
+    project.hash(&mut hasher);
+    let offset = hasher.finish();
+    if minute < FIRST_WITHIN_MINUTES {
+        return offset % FIRST_WITHIN_MINUTES == minute;
+    }
+    offset.wrapping_add(minute).is_multiple_of(TIMER_MINUTES)
+}
+
 /// Why a source request was not carried out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceRefused {
@@ -356,6 +376,25 @@ impl IssueSources {
         Ok(self.store.armed_github().await?)
     }
 
+    /// One minute of the timer, `minute` minutes after startup: wake each
+    /// armed GitHub project whose turn it is, so every project syncs about
+    /// every [`TIMER_MINUTES`], spread out, and once within the first
+    /// [`FIRST_WITHIN_MINUTES`] after a restart; and once an hour, remove
+    /// pending sources whose project was never made. Answers how many it woke.
+    pub async fn tick(&self, minute: u64) -> Result<usize, SourceRefused> {
+        if minute.is_multiple_of(60) {
+            self.sweep_pending().await?;
+        }
+        let mut woken = 0;
+        for (owner, project, _) in self.armed().await? {
+            if due(&owner, &project, minute) {
+                self.trigger(owner, project);
+                woken += 1;
+            }
+        }
+        Ok(woken)
+    }
+
     /// A live event says repository `repo_id` changed: sync every project
     /// that takes its issues from it. Only a wake; the run reads GitHub.
     pub async fn wake_repository(&self, repo_id: u64) -> Result<usize, SourceRefused> {
@@ -585,6 +624,11 @@ impl Run<'_> {
             if !self.fenced(report, advanced) {
                 return false;
             }
+            // Its mirrors and how far the read is, to the feed now, not
+            // only when the run ends.
+            self.sources
+                .notifier
+                .source_changed(&self.owner, &self.project);
             report.more = changed.full && page == PAGES_PER_RUN;
             if !changed.full {
                 break;

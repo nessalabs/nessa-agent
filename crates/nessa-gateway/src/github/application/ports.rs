@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::super::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
+    GithubUserRead,
 };
 
 /// The secret half of a device authorization, sent back with each poll.
@@ -101,6 +102,15 @@ pub trait GithubApi: Send + Sync {
         repository: &GithubRepository,
         kind: GithubReadKind,
     ) -> Result<Value, GithubReadFailure>;
+    /// One bounded GET of the signed-in person's own installations. An
+    /// adapter that cannot make it answers `InvalidAnswer`.
+    async fn read_user(
+        &self,
+        _token: &AccessToken,
+        _read: GithubUserRead,
+    ) -> Result<Value, GithubReadFailure> {
+        Err(GithubReadFailure::InvalidAnswer)
+    }
 }
 
 /// The store could not be read or written.
