@@ -6,6 +6,14 @@
 
 use std::ffi::{OsStr, OsString};
 
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn requires_macos_install(path: &std::path::Path) -> bool {
+    path.starts_with("/Volumes")
+        || path
+            .components()
+            .any(|part| part.as_os_str() == "AppTranslocation")
+}
+
 /// An argument supplied to an application that accepts none.
 #[derive(Debug, PartialEq, Eq)]
 pub struct UnexpectedArgument(OsString);
@@ -39,6 +47,22 @@ fn shown(argument: &OsStr) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mounted_and_translocated_apps_need_to_be_installed() {
+        for path in [
+            "/Volumes/Nessa/Nessa.app/Contents/MacOS/nessa-app",
+            "/private/var/folders/a/AppTranslocation/b/d/Nessa.app/Contents/MacOS/nessa-app",
+        ] {
+            assert!(requires_macos_install(std::path::Path::new(path)));
+        }
+        for path in [
+            "/Applications/Nessa.app/Contents/MacOS/nessa-app",
+            "/Volumes-other/Nessa.app/Contents/MacOS/nessa-app",
+        ] {
+            assert!(!requires_macos_install(std::path::Path::new(path)));
+        }
+    }
 
     #[test]
     fn an_application_launch_accepts_no_arguments() {

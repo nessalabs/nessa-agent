@@ -1,5 +1,6 @@
 import { useEffect } from "react"
-import { startupCode } from "../../host/startup-refusals"
+import { startupCode, startupRefusalSentence } from "../../host/startup-refusals"
+import type { HostStartup } from "../application/ports"
 import { StartupScreen } from "./startup-screen"
 
 /**
@@ -9,17 +10,26 @@ import { StartupScreen } from "./startup-screen"
  * screen does not show it.
  */
 export function StartupRefused({
-  details,
+  startup,
   onTryAgain,
   onQuit,
 }: {
-  details: string
+  startup: Exclude<HostStartup, { state: "ready" }>
   onTryAgain: () => void
   onQuit: () => void
 }) {
+  const details = startup.state === "refused" ? startup.details : undefined
   useEffect(() => {
     if (details) console.error(`[nessa] ${details}`)
   }, [details])
+  if (startup.state === "install-required")
+    return (
+      <StartupScreen
+        code={startupCode("install-required")}
+        line={startupRefusalSentence("install-required")}
+        onQuit={onQuit}
+      />
+    )
   return (
     <StartupScreen code={startupCode("host")} onRestart={onTryAgain} onQuit={onQuit} />
   )

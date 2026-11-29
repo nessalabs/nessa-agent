@@ -494,6 +494,13 @@ fn assemble_host(
     app: &tauri::AppHandle,
     stage: &str,
 ) -> Result<HostDependencies, startup::StartupRefusal> {
+    #[cfg(target_os = "macos")]
+    if !cfg!(debug_assertions)
+        && std::env::current_exe().is_ok_and(|path| launch::requires_macos_install(&path))
+    {
+        return Err(startup::StartupRefusal::InstallRequired);
+    }
+
     // Registered here rather than in the builder chain because there is
     // nothing to update on a phone: an installed iOS or Android app is
     // replaced by its store, not by itself. This is the plugin's own

@@ -127,6 +127,8 @@ pub const INSTALLED_APPS_CHANGED: &str = "nessa://installed-apps-changed";
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum HostStartup {
     Ready,
+    #[cfg(any(target_os = "macos", test))]
+    InstallRequired,
     /// `details` is the technical reason, for whoever helps the person. The
     /// page shows a plain sentence and keeps this behind "Details".
     Refused {
@@ -469,7 +471,12 @@ mod tests {
             .find("export type HostStartup")
             .expect("the shell is missing HostStartup");
         let declaration = &shell[at..];
-        for piece in ["state: \"ready\"", "state: \"refused\"", "details: string"] {
+        for piece in [
+            "state: \"ready\"",
+            "state: \"install-required\"",
+            "state: \"refused\"",
+            "details: string",
+        ] {
             assert!(
                 declaration.contains(piece),
                 "HostStartup is missing {piece}"

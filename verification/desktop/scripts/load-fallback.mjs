@@ -77,12 +77,18 @@ const scenarios = [
  * Installed before the page's own scripts, as Tauri installs its IPC. Only
  * `panel_size` is ever answered: startup, and everything else, waits forever.
  */
-function fakeHost(host) {
+function fakeHost({ host, installRequired }) {
   if (host === null) return
   let callbacks = 0
   window.__TAURI_INTERNALS__ = {
     transformCallback: () => ++callbacks,
     invoke(command) {
+      if (installRequired && command === "host_startup")
+        return Promise.resolve({ state: "install-required" })
+      if (installRequired && command === "quit_nessa") {
+        window.quits = (window.quits ?? 0) + 1
+        return Promise.resolve()
+      }
       if (command !== "panel_size" || host === "pending") return new Promise(() => {})
       if (host === "refused") return Promise.reject(new Error("refused"))
       return Promise.resolve(host)
@@ -231,7 +237,7 @@ await main(
                   reducedMotion: motion,
                 })
                 try {
-                  await context.addInitScript(fakeHost, scenario.host)
+                  await context.addInitScript(fakeHost, { host: scenario.host })
                   const page = await context.newPage()
                   const errors = []
                   const held = new Set()
@@ -306,6 +312,53 @@ await main(
               },
             )
           }
+        await attempt(
+          rep,
+          { name: "macOS disk-image install guidance", engine, width: 1280 },
+          async () => {
+            const context = await browser.newContext({
+              viewport: { width: 1280, height: 700 },
+            })
+            try {
+              await context.addInitScript(fakeHost, {
+                host: { width: 320, height: 320 },
+                installRequired: true,
+              })
+              const page = await context.newPage()
+              await page.goto(`${origin}/index.html`)
+              const line = page.locator(css.startupLine)
+              const quit = page.getByRole("button", { name: "Quit" })
+              const failures = []
+              await quit.waitFor({ timeout: 8000 })
+              const bounds = await line.boundingBox()
+              if (
+                !bounds ||
+                bounds.x < 960 ||
+                bounds.y < 380 ||
+                bounds.x + bounds.width > 1280 ||
+                bounds.y + bounds.height > 700
+              )
+                failures.push(
+                  "install instructions are outside the visible 320 × 320 panel",
+                )
+              if (
+                (await line.textContent()) !==
+                "Quit Nessa, drag it into Applications, then open it from there."
+              )
+                failures.push("the screen does not tell the user how to install the app")
+              if (await page.getByRole("button", { name: "Restart" }).isVisible())
+                failures.push(
+                  "the screen still offers a restart that cannot fix the refusal",
+                )
+              await quit.click()
+              if ((await page.evaluate(() => window.quits)) !== 1)
+                failures.push("Quit did not call the host once")
+              return { failures, measured: { bounds } }
+            } finally {
+              await context.close()
+            }
+          },
+        )
       } finally {
         await browser.close()
       }

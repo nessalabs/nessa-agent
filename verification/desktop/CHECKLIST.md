@@ -1637,6 +1637,8 @@ mounts, `index.html` shows the fallback on that stage.
   paints over the line, and the page does not scroll. _Check:_ `load-fallback.mjs` (runs the real frontend against
   a fake host whose startup never answers and which fakes `panel_size`).
 
+- [ ] **Opening the Mac app from the disk image explains how to install it.** In the visible panel, the person is told to quit, drag Nessa into Applications, and open it from there. Quit reaches the host once; Restart is not offered. _Check:_ `load-fallback.mjs` (injects the native install-required state).
+
 ## The window's gateway
 
 The desktop app's window reads the local gateway over the panel's credential,
@@ -2772,4 +2774,3 @@ vault dialog blocking the main conversation click.
   leaves the overview and opens its terminal pane with the agent badge and
   status indicator. `terminal-overview.mjs` owns these checks in Chromium and
   WebKit.
-

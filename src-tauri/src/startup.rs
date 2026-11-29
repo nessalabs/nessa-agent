@@ -14,6 +14,8 @@ use tauri::{AppHandle, Manager, State};
 /// which one it was.
 #[derive(Debug)]
 pub enum StartupRefusal {
+    #[cfg(any(target_os = "macos", test))]
+    InstallRequired,
     /// A Tauri plugin would not register.
     Plugin {
         plugin: &'static str,
@@ -37,6 +39,11 @@ pub enum StartupRefusal {
 impl fmt::Display for StartupRefusal {
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            #[cfg(any(target_os = "macos", test))]
+            Self::InstallRequired => write!(
+                output,
+                "Nessa was opened from a disk image or a translocated bundle"
+            ),
             Self::Plugin { plugin, detail } => {
                 write!(output, "the {plugin} plugin did not register: {detail}")
             }
@@ -73,6 +80,8 @@ impl HostStartup {
     fn view(&self) -> host::HostStartup {
         match self {
             Self::Ready => host::HostStartup::Ready,
+            #[cfg(any(target_os = "macos", test))]
+            Self::Refused(StartupRefusal::InstallRequired) => host::HostStartup::InstallRequired,
             Self::Refused(refusal) => host::HostStartup::Refused {
                 details: refusal.to_string(),
             },
@@ -132,6 +141,15 @@ pub fn show_refusal(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_install_refusal_exposes_no_local_path() {
+        assert_eq!(
+            serde_json::to_value(HostStartup::Refused(StartupRefusal::InstallRequired).view())
+                .unwrap(),
+            serde_json::json!({"state": "install-required"})
+        );
+    }
 
     #[test]
     fn a_refusal_reaches_the_page_as_its_details() {
