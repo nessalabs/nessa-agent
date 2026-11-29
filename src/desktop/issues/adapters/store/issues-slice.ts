@@ -5,7 +5,8 @@
  * apply the copy's rules (`model/issue-copy.ts`); the feed follower decides
  * when to call them.
  */
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
+import { createSlice, isAnyOf, type PayloadAction } from "@reduxjs/toolkit"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { Issue, IssueCard, IssueEntry } from "@nessa/client"
 import {
   detailClosed,
@@ -37,12 +38,56 @@ export interface IssuesNotice {
   readonly code?: string
 }
 
+/** Where a project's issues come from, once its source has been read. */
+export type IssueSourceKind = "nessa" | "github"
+
+/** What the Issues layout's content region shows. */
+export type IssuesShown =
+  | { readonly kind: "issues" }
+  | { readonly kind: "page"; readonly issueId: string }
+  | { readonly kind: "panes" }
+
 export interface IssuesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
-  readonly notice?: IssuesNotice
+  /** Each project's source, as last read; absent until a read answers. */
+  readonly sources: Readonly<Record<string, IssueSourceKind>>
+  /** At most one refusal waiting to be said, per project. */
+  readonly notices: Readonly<Record<string, IssuesNotice>>
+  readonly shown: IssuesShown
 }
 
-const initialState: IssuesState = { projects: {} }
+const initialState: IssuesState = {
+  projects: {},
+  sources: {},
+  notices: {},
+  shown: { kind: "issues" },
+}
+
+/**
+ * Going to a chat, a terminal, a draft or a widget — from the sidebar, the
+ * switcher, a notice, the overview or an agent — hands the content region to
+ * the panes, even when what it opens is already in front. Choosing a project
+ * shows its issues.
+ */
+const goesToPanes = isAnyOf(
+  workspaceActions.focusPane,
+  workspaceActions.openSession,
+  workspaceActions.openTerminal,
+  workspaceActions.openedBeside,
+  workspaceActions.openedTerminalBeside,
+  workspaceActions.sessionDropped,
+  workspaceActions.draftCreated,
+  workspaceActions.widgetOpened,
+  workspaceActions.channelOpened,
+)
+const goesToIssues = isAnyOf(workspaceActions.selectChannel)
+
+function withNotice(state: IssuesState, notice: Omit<IssuesNotice, "id">): IssuesState {
+  return {
+    ...state,
+    notices: { ...state.notices, [notice.project]: { id: ++notices, ...notice } },
+  }
+}
 
 /** The card an answered issue stands for. Counts the issue does not carry keep the card's. */
 export function cardFromIssue(issue: Issue): IssueCard {
@@ -126,11 +171,27 @@ const issuesSlice = createSlice({
       const before = copyOf(state, payload.project)
       const next = update(state, payload.project, feedRefused(before, payload))
       if (before.phase === "ended") return next
-      return {
-        ...next,
-        notice: { id: ++notices, project: payload.project, code: payload.code },
-      }
+      return withNotice(next, { project: payload.project, code: payload.code })
     },
+    /** The follower let the feed go: the copy stays on screen, but is not Live. */
+    feedReleased: (state, { payload }: At<{ feed: number }>) =>
+      update(
+        state,
+        payload.project,
+        feedDown(copyOf(state, payload.project), { ...payload, connectionLost: false }),
+      ),
+    sourceRead: (state, { payload }: At<{ kind: IssueSourceKind }>) =>
+      Object.hasOwn(state.sources, payload.project) &&
+      state.sources[payload.project] === payload.kind
+        ? state
+        : { ...state, sources: { ...state.sources, [payload.project]: payload.kind } },
+    /** A move the board could not make, said in the board's words. */
+    moveNotMade: (state, { payload }: At<{ issueId: string; code: string }>) =>
+      withNotice(state, payload),
+    shown: (state, { payload }: PayloadAction<IssuesShown>) => ({
+      ...state,
+      shown: payload,
+    }),
     moveSent: (
       state,
       { payload }: At<{ issueId: string; requestId: string; to: string }>,
@@ -163,15 +224,11 @@ const issuesSlice = createSlice({
       )
       // A refused or lost move is said once; one whose move no longer waits says nothing.
       if (payload.issue || waiting?.requestId !== payload.requestId) return next
-      return {
-        ...next,
-        notice: {
-          id: ++notices,
-          project: payload.project,
-          issueId: payload.issueId,
-          code: payload.refused ?? undefined,
-        },
-      }
+      return withNotice(next, {
+        project: payload.project,
+        issueId: payload.issueId,
+        code: payload.refused ?? undefined,
+      })
     },
     detailOpened: (state, { payload }: At<{ issueId: string }>) =>
       update(
@@ -224,9 +281,23 @@ const issuesSlice = createSlice({
         payload.project,
         detailReadFailed(copyOf(state, payload.project), payload.issueId),
       ),
-    noticeSeen: (state, { payload }: PayloadAction<{ id: number }>) =>
-      state.notice?.id === payload.id ? { projects: state.projects } : state,
+    noticeSeen: (state, { payload }: At<{ id: number }>) => {
+      const held = Object.hasOwn(state.notices, payload.project)
+        ? state.notices[payload.project]
+        : undefined
+      if (held?.id !== payload.id) return state
+      const { [payload.project]: _seen, ...rest } = state.notices
+      return { ...state, notices: rest }
+    },
   },
+  extraReducers: (builder) =>
+    builder
+      .addMatcher(goesToPanes, (state) =>
+        state.shown.kind === "panes" ? state : { ...state, shown: { kind: "panes" } },
+      )
+      .addMatcher(goesToIssues, (state) =>
+        state.shown.kind === "issues" ? state : { ...state, shown: { kind: "issues" } },
+      ),
 })
 
 export const issuesActions = issuesSlice.actions
@@ -244,6 +315,8 @@ export function issuesEvents(
     feedFrame: (at) => void dispatch(a.feedFrame(at)),
     feedDown: (at) => void dispatch(a.feedDown(at)),
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
+    feedReleased: (at) => void dispatch(a.feedReleased(at)),
+    sourceRead: (at) => void dispatch(a.sourceRead(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
     detailReadSent: (at) => void dispatch(a.detailReadSent(at)),
@@ -259,3 +332,24 @@ export function selectProjectCopy(
 ): IssuesCopy {
   return copyOf(state.issues, project)
 }
+
+/** A project's source, or undefined until it has been read. */
+export function selectProjectSource(
+  state: { issues: IssuesState },
+  project: string,
+): IssueSourceKind | undefined {
+  return Object.hasOwn(state.issues.sources, project)
+    ? state.issues.sources[project]
+    : undefined
+}
+
+export function selectProjectNotice(
+  state: { issues: IssuesState },
+  project: string,
+): IssuesNotice | undefined {
+  return Object.hasOwn(state.issues.notices, project)
+    ? state.issues.notices[project]
+    : undefined
+}
+
+export const selectIssuesShown = (state: { issues: IssuesState }) => state.issues.shown

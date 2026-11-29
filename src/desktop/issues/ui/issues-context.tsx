@@ -11,6 +11,7 @@ import type { IssueStatusId } from "../model/board"
 import {
   issuesEvents,
   selectProjectCopy,
+  selectProjectSource,
   type IssuesState,
 } from "../adapters/store/issues-slice"
 import type { IssuesGateway, IssuesSource, IssuesTimers } from "../application/ports"
@@ -36,7 +37,6 @@ export interface IssuesController {
   move(
     project: string,
     move: { issueId: string; to: IssueStatusId; threadId?: string },
-    tracked: boolean,
   ): Promise<"sent" | "refused" | "not-movable">
 }
 
@@ -97,9 +97,11 @@ export function createIssuesController(
     look(project) {
       followers.get(project)?.follower.look()
     },
-    async move(project, move, tracked) {
+    async move(project, move) {
       const projectGateway = gateway(project)
-      if (!projectGateway) return "not-movable"
+      // Until its source is read, a project's mirrors are not told from its own issues.
+      const source = selectProjectSource(store.getState(), project)
+      if (!projectGateway || !source) return "not-movable"
       return moveCard(
         {
           project,
@@ -107,7 +109,7 @@ export function createIssuesController(
           copy: copy(project),
           events: issuesEvents(store.dispatch),
           newId,
-          tracked,
+          tracked: source === "github",
         },
         move,
       )

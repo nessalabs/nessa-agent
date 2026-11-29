@@ -22,14 +22,18 @@ import {
   DrawerTitle,
 } from "@nessa-ui/react/drawer"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { selectInFront, selectView } from "../../workspace/adapters/store/selectors"
+import { selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { titleFrom } from "../../workspace/model/transcript"
 import { boardFits, refusalText, type IssueStatusId } from "../model/board"
 import {
   issuesActions,
+  selectIssuesShown,
   selectProjectCopy,
+  selectProjectNotice,
+  selectProjectSource,
   type IssuesCopy,
+  type IssuesState,
 } from "../adapters/store/issues-slice"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
@@ -37,32 +41,32 @@ import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import "./issues.css"
 
-type Shown = { kind: "issues" } | { kind: "page"; issueId: string } | { kind: "panes" }
+type WithIssues = { issues: IssuesState }
+
+function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
+  return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
+}
 
 function useCopy(project: string): IssuesCopy {
-  return useWorkspaceSelector((state) =>
-    selectProjectCopy(
-      state as unknown as Parameters<typeof selectProjectCopy>[0],
-      project,
-    ),
-  )
+  return useIssuesSelector((state) => selectProjectCopy(state, project))
 }
 
 /** The content region of the Issues layout, handed the panes by the shell. */
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const project = useWorkspaceSelector(selectView).channelId
-  const [shown, setShown] = useState<Shown>({ kind: "issues" })
-  // A different project starts on its issues.
-  useEffect(() => setShown({ kind: "issues" }), [project])
-  // A chat brought to the front from anywhere (a notice, the switcher, the
-  // Agents overview) is shown: the workspace owns what is in front.
-  const inFront = useWorkspaceSelector(selectInFront)
-  const seenInFront = useRef(inFront)
+  // The slice owns what is shown: choosing a project shows its issues, and
+  // going to any chat, terminal or widget shows the panes (`issues-slice.ts`).
+  const shown = useIssuesSelector(selectIssuesShown)
+  const dispatch = useDispatch()
+  const setShown = useCallback(
+    (next: Parameters<typeof issuesActions.shown>[0]) =>
+      dispatch(issuesActions.shown(next)),
+    [dispatch],
+  )
+  // Choosing the layout starts on the issues.
   useEffect(() => {
-    if (seenInFront.current === inFront) return
-    seenInFront.current = inFront
-    if (inFront) setShown({ kind: "panes" })
-  }, [inFront])
+    setShown({ kind: "issues" })
+  }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
   if (shown.kind === "panes" || !project) {
     return (
@@ -112,36 +116,6 @@ function useWidth() {
   return { ref, width }
 }
 
-/**
- * Where a project's issues come from, read from its source. Unknown until the
- * read answers: until then nothing is opened and nothing moves, since a
- * GitHub project opens its issues on GitHub and its mirrors move by its rules.
- * The read is asked again each time the copy turns Live.
- */
-type IssueSource = "unknown" | "nessa" | "github"
-
-function useSource(project: string, phase: IssuesCopy["phase"]): IssueSource {
-  const issues = useIssues()
-  const [source, setSource] = useState<IssueSource>("unknown")
-  const live = phase === "live"
-  useEffect(() => {
-    if (!live) return
-    let current = true
-    issues
-      .gateway(project)
-      ?.readSource(parseQualifiedId(project).rawId)
-      .then(
-        (answer) =>
-          current && setSource(answer.source.kind === "github" ? "github" : "nessa"),
-        () => undefined,
-      )
-    return () => {
-      current = false
-    }
-  }, [issues, project, live])
-  return source
-}
-
 const phaseWords: Partial<Record<IssuesCopy["phase"], string>> = {
   loading: "Loading…",
   down: "Reconnecting…",
@@ -165,7 +139,7 @@ export function IssuesView({
   const issues = useIssues()
   const dispatch = useDispatch()
   const copy = useCopy(project)
-  const source = useSource(project, copy.phase)
+  const source = useIssuesSelector((state) => selectProjectSource(state, project))
   const tracked = source === "github"
   const channel = useWorkspaceSelector((state) =>
     state.workspace.channels.find((candidate) => candidate.id === project),
@@ -177,18 +151,10 @@ export function IssuesView({
   const { ref, width } = useWidth()
   const fits = width === null || boardFits(width)
   const showing = mode === "board" && fits ? "board" : "list"
-  const notice = useWorkspaceSelector(
-    (state) =>
-      (
-        state as unknown as {
-          issues: { notice?: { id: number; project: string; code?: string } }
-        }
-      ).issues.notice,
-  )
-  const ownNotice = notice?.project === project ? notice : undefined
+  const ownNotice = useIssuesSelector((state) => selectProjectNotice(state, project))
   // A notice is said once: it stays until the person's next move.
   const said = (next: () => void) => () => {
-    if (ownNotice) dispatch(issuesActions.noticeSeen({ id: ownNotice.id }))
+    if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
   }
 
@@ -233,12 +199,12 @@ export function IssuesView({
   }
 
   const move = (next: { issueId: string; to: IssueStatusId }) => {
-    if (ownNotice) dispatch(issuesActions.noticeSeen({ id: ownNotice.id }))
+    if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     if (next.to === "working") {
       setPicking(next.issueId)
       return
     }
-    void issues.move(project, next, tracked)
+    void issues.move(project, next)
   }
 
   return (
@@ -294,7 +260,7 @@ export function IssuesView({
             project={project}
             copy={copy}
             tracked={tracked}
-            known={source !== "unknown"}
+            known={source !== undefined}
             onMove={move}
             onOpen={setPeek}
           />
@@ -353,7 +319,15 @@ export function IssuesView({
           onPick={(threadId) => {
             const issueId = picking
             setPicking(null)
-            void issues.move(project, { issueId, to: "working", threadId }, tracked)
+            void issues
+              .move(project, { issueId, to: "working", threadId })
+              .then((made) => {
+                // The board moved on while the person chose: say so, once.
+                if (made !== "sent")
+                  dispatch(
+                    issuesActions.moveNotMade({ project, issueId, code: "not_movable" }),
+                  )
+              })
           }}
         />
       ) : null}

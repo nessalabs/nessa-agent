@@ -111,6 +111,8 @@ export function refusalText(code: string | undefined): string {
       return "It already has 16 helpers."
     case "issues_not_offered":
       return "This gateway does not keep issues."
+    case "not_movable":
+      return "The board changed while you chose. Nothing was moved."
     case "issues_unavailable":
       return "The gateway could not read its issues."
     case undefined:

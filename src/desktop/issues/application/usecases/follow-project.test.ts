@@ -108,7 +108,7 @@ describe("following a project's issues", () => {
     await settle()
     expect(copy().phase).toBe("ended")
     expect(copy().held).toEqual({})
-    expect(store.getState().issues.notice?.code).toBe("issue_not_permitted")
+    expect(store.getState().issues.notices.default?.code).toBe("issue_not_permitted")
     expect(gateway.calls.filter((c) => c === "subscribe")).toHaveLength(1)
   })
 
@@ -159,7 +159,7 @@ describe("following a project's issues", () => {
     await stale
     await settle()
     expect(copy().held.iss_2?.status).toBe("todo")
-    expect(store.getState().issues.notice?.code).toBe("issue_stale")
+    expect(store.getState().issues.notices.default?.code).toBe("issue_stale")
     expect(gateway.calls.filter((c) => c.startsWith("setStatus"))).toHaveLength(2)
   })
 
@@ -232,5 +232,62 @@ describe("following a project's issues", () => {
     await settle()
     expect(reads).toBe(2)
     expect(copy().details.iss_1?.data).toBeDefined()
+  })
+
+  it("ends the feed on a page refused for good instead of asking again", async () => {
+    const gateway = seeded(2)
+    let pages = 0
+    const refusing = Object.create(gateway) as InMemoryIssues
+    refusing.page = () => {
+      pages += 1
+      return Promise.reject(new NessaRpcError("invalid_request", "bad cursor"))
+    }
+    const { copy, store } = harness(refusing)
+    await settle()
+    expect(pages).toBe(1)
+    expect(copy().phase).toBe("ended")
+    expect(store.getState().issues.notices.default?.code).toBe("invalid_request")
+  })
+
+  it("does not read again a detail refused for good", async () => {
+    const gateway = seeded(2)
+    let reads = 0
+    const refusing = Object.create(gateway) as InMemoryIssues
+    refusing.read = () => {
+      reads += 1
+      return Promise.reject(new NessaRpcError("issue_not_found", "gone"))
+    }
+    const { store, follower } = harness(refusing)
+    await settle()
+    store.dispatch(issuesActions.detailOpened({ project: "default", issueId: "iss_1" }))
+    follower.look()
+    await settle()
+    follower.look()
+    await settle()
+    expect(reads).toBe(1)
+  })
+
+  it("reads the source once Live, again after a read that may pass", async () => {
+    const gateway = seeded(1)
+    let reads = 0
+    const flaky = Object.create(gateway) as InMemoryIssues
+    flaky.readSource = (...args: Parameters<InMemoryIssues["readSource"]>) => {
+      reads += 1
+      return reads === 1 ? Promise.reject(new Error("lost")) : gateway.readSource(...args)
+    }
+    const { store } = harness(flaky)
+    await settle()
+    expect(reads).toBe(2)
+    expect(store.getState().issues.sources.default).toBe("nessa")
+  })
+
+  it("leaves the copy on screen but not Live once nothing follows it", async () => {
+    const gateway = seeded(2)
+    const { copy, follower } = harness(gateway)
+    await settle()
+    expect(copy().phase).toBe("live")
+    follower.stop()
+    expect(copy().phase).toBe("down")
+    expect(Object.keys(copy().held)).toHaveLength(2)
   })
 })

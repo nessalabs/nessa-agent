@@ -39,6 +39,9 @@ export function listRows(copy: IssuesCopy): Row[] {
   return rows
 }
 
+/** Rows kept mounted beyond those in view, each way. */
+const overscan = 8
+
 export function IssuesList({
   project,
   copy,
@@ -54,6 +57,8 @@ export function IssuesList({
   const box = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState(480)
   const [active, setActive] = useState<string | null>(null)
+  const list = useRef<HTMLElement>(null)
+  const [top, setTop] = useState(0)
   useEffect(() => {
     const element = box.current
     if (!element) return
@@ -71,14 +76,24 @@ export function IssuesList({
     if (!next) return
     setActive(next.card.issueId)
     const index = rows.indexOf(next)
-    const list = box.current?.querySelector<HTMLElement>(".issues-list-rows")
-    if (list) {
-      const top = index * listRowHeight
-      if (top < list.scrollTop) list.scrollTop = top
-      else if (top + listRowHeight > list.scrollTop + list.clientHeight)
-        list.scrollTop = top + listRowHeight - list.clientHeight
+    const element = list.current
+    if (element) {
+      const at = index * listRowHeight
+      if (at < element.scrollTop) element.scrollTop = at
+      else if (at + listRowHeight > element.scrollTop + element.clientHeight)
+        element.scrollTop = at + listRowHeight - element.clientHeight
     }
   }
+  // The active row is named only while the list has it mounted: a row the
+  // person scrolled far from is not in the page, and an id naming nothing
+  // leaves a screen reader on no option.
+  const activeIndex = active
+    ? rows.findIndex((row) => row.kind === "issue" && row.card.issueId === active)
+    : -1
+  const mounted =
+    activeIndex >= 0 &&
+    activeIndex >= Math.floor(top / listRowHeight) - overscan &&
+    activeIndex < Math.ceil((top + height) / listRowHeight) + overscan
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (event.key === "j" || event.key === "ArrowDown") step(1)
@@ -94,19 +109,21 @@ export function IssuesList({
       className="issues-list"
       role="listbox"
       aria-label="Issues"
-      aria-activedescendant={active ? `issue-row-${active}` : undefined}
+      aria-activedescendant={mounted ? `issue-row-${active}` : undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
       <VirtualList
+        ref={list}
         className="issues-list-rows"
+        onScroll={(event) => setTop(event.currentTarget.scrollTop)}
         items={rows}
         getKey={(row) =>
           row.kind === "group" ? `group-${row.status}` : row.card.issueId
         }
         rowHeight={listRowHeight}
         height={height}
-        overscan={8}
+        overscan={overscan}
       >
         {(row) =>
           row.kind === "group" ? (

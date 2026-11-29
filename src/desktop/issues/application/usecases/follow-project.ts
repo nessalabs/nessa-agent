@@ -46,13 +46,34 @@ export const reopenDelays = [0, 250, 1000, 2000, 5000, 10000] as const
 
 const day = 24 * 60 * 60 * 1000
 
-/** Refusals of a subscribe that may pass when asked again later. */
+/** How long a feed must stay Live before its failed tries are forgotten. */
+export const settledAfter = 10_000
+
+/** Refusals that may pass when asked again later. */
 const retried = new Set(["subscription_capacity", "issues_unavailable"])
 
-/** The code a subscribe was refused with, or undefined when nothing answered. */
-function refusedWith(error: unknown): string | undefined {
-  if (error instanceof IssuesNotOffered) return "issues_not_offered"
-  return error instanceof NessaRpcError ? error.code : undefined
+/**
+ * What one failed request means, for every request the follower makes: with
+ * no answer (the connection went) or a refusal that may pass, it is asked
+ * again later; any other refusal is final, and is not asked again.
+ */
+export type Failure =
+  | { readonly kind: "lost" }
+  | { readonly kind: "retry"; readonly code: string }
+  | { readonly kind: "final"; readonly code: string }
+
+export function failureOf(error: unknown): Failure {
+  if (error instanceof IssuesNotOffered)
+    return { kind: "final", code: "issues_not_offered" }
+  if (!(error instanceof NessaRpcError)) return { kind: "lost" }
+  return retried.has(error.code)
+    ? { kind: "retry", code: error.code }
+    : { kind: "final", code: error.code }
+}
+
+/** The wait before the next try, after this many failed tries in a row. */
+function backoff(failures: number): number {
+  return reopenDelays[Math.min(failures, reopenDelays.length - 1)] ?? 10_000
 }
 
 export function followProject(context: FollowContext): ProjectFollower {
@@ -62,7 +83,13 @@ export function followProject(context: FollowContext): ProjectFollower {
   let controller: AbortController | undefined
   let tries = 0
   let cancelWait: (() => void) | undefined
-  const reading = new Set<string>()
+  let cancelSettled: (() => void) | undefined
+  // Failed reads in a row, per issue; an issue refused for good is not asked again.
+  const readFailures = new Map<string, number>()
+  const readRefused = new Set<string>()
+  let source: "unread" | "reading" | "read" = "unread"
+  let sourceFailures = 0
+  let cancelSource: (() => void) | undefined
 
   const current = (stamp: number) => !stopped && copy().feed === stamp
 
@@ -71,45 +98,98 @@ export function followProject(context: FollowContext): ProjectFollower {
     const now = copy()
     if (now.phase === "replacing" || now.phase === "ended") return
     for (const issueId of Object.keys(now.details)) {
+      if (readRefused.has(issueId) || retries.has(issueId)) continue
       const at = detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
       events.detailReadSent({ project, issueId, at })
-      reading.add(issueId)
       gateway.read(issueId).then(
         (answer) => {
-          reading.delete(issueId)
           if (stopped) return
-          readFailures = 0
+          readFailures.delete(issueId)
           events.detailRead({ project, feed: stamp, ...answer })
           look()
         },
-        () => {
-          reading.delete(issueId)
+        (error: unknown) => {
           if (stopped) return
           events.detailReadFailed({ project, issueId })
+          if (failureOf(error).kind === "final") {
+            // Gone or not this person's to read: the open detail shows what it has.
+            readRefused.add(issueId)
+            return
+          }
           // A quiet project sends no frame to ask again: ask once more later.
-          retryRead()
+          retryRead(issueId)
         },
       )
     }
   }
 
-  let readFailures = 0
-  let cancelRetry: (() => void) | undefined
-  function retryRead() {
-    if (cancelRetry) return
-    const delay =
-      reopenDelays[Math.min(++readFailures, reopenDelays.length - 1)] ?? 10_000
-    cancelRetry = timers.after(delay, () => {
-      cancelRetry = undefined
-      look()
+  const retries = new Map<string, () => void>()
+  function retryRead(issueId: string) {
+    if (retries.has(issueId)) return
+    const failures = (readFailures.get(issueId) ?? 0) + 1
+    readFailures.set(issueId, failures)
+    retries.set(
+      issueId,
+      timers.after(backoff(failures), () => {
+        retries.delete(issueId)
+        look()
+      }),
+    )
+  }
+
+  /**
+   * Reads where the project's issues come from, once per follow, after the
+   * copy is first Live; a read that may pass is asked again with backoff. A
+   * gateway that does not answer the method keeps its issues in Nessa.
+   */
+  function readSource() {
+    if (stopped || source !== "unread") return
+    source = "reading"
+    gateway.readSource(projectId).then(
+      (answer) => {
+        if (stopped) return
+        source = "read"
+        events.sourceRead({
+          project,
+          kind: answer.source.kind === "github" ? "github" : "nessa",
+        })
+      },
+      (error: unknown) => {
+        if (stopped) return
+        const failure = failureOf(error)
+        if (failure.kind === "final") {
+          source = "read"
+          if (failure.code === "unknown_method" || failure.code === "issues_not_offered")
+            events.sourceRead({ project, kind: "nessa" })
+          return
+        }
+        source = "unread"
+        cancelSource = timers.after(backoff(++sourceFailures), () => {
+          cancelSource = undefined
+          readSource()
+        })
+      },
+    )
+  }
+
+  /** Once the copy is Live, forget earlier failures only after it stays up a while. */
+  function settling() {
+    if (stopped || copy().phase !== "live") return
+    readSource()
+    if (cancelSettled) return
+    cancelSettled = timers.after(settledAfter, () => {
+      cancelSettled = undefined
+      if (!stopped && copy().phase === "live" && !cancelWait) tries = 0
     })
   }
 
   function reopen() {
     if (stopped || cancelWait) return
-    const delay = reopenDelays[Math.min(tries, reopenDelays.length - 1)] ?? 10_000
+    cancelSettled?.()
+    cancelSettled = undefined
+    const delay = backoff(tries)
     tries += 1
     cancelWait = timers.after(delay, () => {
       cancelWait = undefined
@@ -165,8 +245,14 @@ export function followProject(context: FollowContext): ProjectFollower {
           ...(at === undefined ? {} : { cursor: { number: at } }),
           closedSince: timers.now() - doneColumnDays * day,
         })
-      } catch {
+      } catch (error) {
         if (!current(stamp)) return
+        const failure = failureOf(error)
+        if (failure.kind === "final") {
+          events.feedRefused({ project, feed: stamp, code: failure.code })
+          stop()
+          return
+        }
         // The feed's pages stay valid: reopen and carry on where it stopped.
         events.feedDown({ project, feed: stamp, connectionLost: false })
         closeFeed()
@@ -180,6 +266,7 @@ export function followProject(context: FollowContext): ProjectFollower {
         complete: answer.complete,
         cursor: answer.cursor?.number,
       })
+      settling()
       look()
     }
   }
@@ -207,15 +294,19 @@ export function followProject(context: FollowContext): ProjectFollower {
       )
     } catch (error) {
       if (!current(stamp)) return
-      const code = refusedWith(error)
-      if (code === undefined || retried.has(code)) {
+      const failure = failureOf(error)
+      if (failure.kind !== "final") {
         // No answer: the connection went, and the moves on it with it. A
         // refusal worth asking again leaves the moves to their own answers.
-        events.feedDown({ project, feed: stamp, connectionLost: code === undefined })
+        events.feedDown({
+          project,
+          feed: stamp,
+          connectionLost: failure.kind === "lost",
+        })
         reopen()
         return
       }
-      events.feedRefused({ project, feed: stamp, code })
+      events.feedRefused({ project, feed: stamp, code: failure.code })
       stop()
       return
     }
@@ -224,7 +315,6 @@ export function followProject(context: FollowContext): ProjectFollower {
       return
     }
     feed = opened
-    tries = 0
     events.feedSubscribed({
       project,
       feed: stamp,
@@ -236,6 +326,7 @@ export function followProject(context: FollowContext): ProjectFollower {
       if (isEndMark(item)) ended(stamp, item.end)
       else apply(stamp, item)
     }
+    settling()
     look()
     await page(stamp, opened.id)
   }
@@ -243,11 +334,13 @@ export function followProject(context: FollowContext): ProjectFollower {
   function stop() {
     if (stopped) return
     stopped = true
-    cancelWait?.()
-    cancelWait = undefined
-    cancelRetry?.()
-    cancelRetry = undefined
+    for (const cancel of [cancelWait, cancelSettled, cancelSource, ...retries.values()])
+      cancel?.()
+    cancelWait = cancelSettled = cancelSource = undefined
+    retries.clear()
     closeFeed()
+    // Nothing follows the copy now: it stays on screen, but is not Live (rule 8).
+    events.feedReleased({ project, feed: copy().feed })
   }
 
   void open()
