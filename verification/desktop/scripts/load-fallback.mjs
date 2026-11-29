@@ -106,7 +106,10 @@ function fakeHost({ host, installRequired, holdFirstInstallRead }) {
           return new Promise((resolve) => {
             window.finishFirstInstallRead = resolve
           })
-        if (window.holdInstallReads) return new Promise(() => {})
+        if (window.holdInstallReads)
+          return new Promise((resolve) => {
+            window.finishHeldInstallRead = resolve
+          })
         const state = installSnapshot()
         if (args.after !== state.revision) return Promise.resolve(state)
         window.observingRevision = args.after
@@ -456,7 +459,7 @@ await main(
           ["unanswered", "unanswered Move has read-only recovery"],
           ["copying", "admitted install can check status while its observer hangs"],
           ["installed", "install result survives observer loss"],
-          ["failed", "failed install stays visible during a pending status check"],
+          ["failed", "failed install announces a fresh same-revision retry once"],
         ]) {
           await attempt(
             rep,
@@ -713,29 +716,123 @@ await main(
                       timeout: 5000,
                     },
                   )
-                  await page.evaluate(async () => {
-                    window.replyToMove({
-                      state: "settled",
-                      revision: 2,
-                      outcome: "failed",
-                    })
-                    await new Promise((resolve) =>
-                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-                    )
-                  })
+                  const failed = { state: "settled", revision: 2, outcome: "failed" }
+                  const status = page.getByRole("status")
+                  await page.evaluate((snapshot) => window.replyToMove(snapshot), failed)
+                  const fallback =
+                    "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder."
+                  await page
+                    .getByRole("heading", { name: fallback, exact: true })
+                    .waitFor()
                   if (
-                    !(await page
-                      .getByRole("heading", {
-                        name: "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder.",
-                      })
-                      .isVisible()) ||
                     !(await checkStatus.isEnabled()) ||
                     !(await cancel.isEnabled()) ||
-                    (await move.isVisible())
+                    (await move.isVisible()) ||
+                    (await status.textContent()) !== fallback
                   )
                     failures.push(
                       "a pending observation hid the confirmed failure or disabled recovery",
                     )
+                  await status.evaluate((region) => {
+                    window.installAnnouncements = []
+                    new MutationObserver(() => {
+                      window.installAnnouncements.push(region.textContent)
+                    }).observe(region, {
+                      childList: true,
+                      characterData: true,
+                      subtree: true,
+                    })
+                  })
+                  const reads = await page.evaluate(async () => {
+                    const count = window.installReads
+                    window.progressCopy("installed")
+                    window.finishHeldInstallRead({ state: "idle", revision: 0 })
+                    await new Promise((resolve) =>
+                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    )
+                    return count
+                  })
+                  await page.waitForFunction(
+                    (count) => window.installReads > count,
+                    reads,
+                  )
+                  if (
+                    (await move.isVisible()) ||
+                    (await done.isVisible()) ||
+                    (await status.textContent()) !== fallback
+                  )
+                    failures.push(
+                      "an older or retired observation changed Failed recovery",
+                    )
+                  if (failures.length) return { failures }
+
+                  await checkStatus.focus()
+                  await page.keyboard.down("Space")
+                  await page.evaluate((snapshot) => {
+                    window.finishHeldInstallRead(snapshot)
+                  }, failed)
+                  await move.waitFor({ timeout: 5000 })
+                  await page.keyboard.up("Space")
+                  const focusedMove = await move.evaluate(
+                    (button) => button === document.activeElement,
+                  )
+                  const retry =
+                    "Nessa couldn’t be copied. You can try Move to Applications again."
+                  if (
+                    (await status.textContent()) !== retry ||
+                    !(await page
+                      .getByRole("heading", { name: retry, exact: true })
+                      .isVisible())
+                  )
+                    failures.push(
+                      "the status region and heading did not offer a truthful retry",
+                    )
+                  if (focusedMove || (await checkStatus.isVisible()))
+                    failures.push(
+                      "Failed retry reused or automatically focused the Move control",
+                    )
+
+                  const duplicate = await page.evaluate((snapshot) => {
+                    const count = window.installReads
+                    window.finishHeldInstallRead(snapshot)
+                    return count
+                  }, failed)
+                  await page.waitForFunction(
+                    (count) => window.installReads > count,
+                    duplicate,
+                  )
+                  const announcements = await page.evaluate(async () => {
+                    await new Promise((resolve) =>
+                      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    )
+                    return window.installAnnouncements
+                  })
+                  if (announcements.length !== 1 || announcements[0] !== retry)
+                    failures.push(
+                      `expected one retry announcement after fresh and duplicate status; got ${JSON.stringify(announcements)}`,
+                    )
+                  if (options.shots && engine === "chromium" && !failures.length) {
+                    mkdirSync(options.shots, { recursive: true })
+                    await page.screenshot({
+                      path: join(options.shots, "install-failed-retry.png"),
+                      clip: { x: 960, y: 380, width: 320, height: 320 },
+                    })
+                  }
+                  if ((await page.evaluate(() => window.copies)) !== 1)
+                    failures.push(
+                      "releasing Check or observing Failed sent an unintended Move",
+                    )
+                  if (failures.length) return { failures }
+                  await move.click({ timeout: 5000 })
+                  await page.waitForFunction(
+                    () => window.copies === 2 && window.requestedInstallRevision === 2,
+                    null,
+                    { timeout: 5000 },
+                  )
+                  return {
+                    failures,
+                    measured: { announcements, focusedMove, copiesBeforeRetry: 1 },
+                  }
                 } else {
                   await page.evaluate(() => window.loseCopyObservation())
                   const before = await page.evaluate(() => window.installReads)

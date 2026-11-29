@@ -36,16 +36,19 @@ function updatePrompt(current: InstallPrompt, event: InstallEvent): InstallPromp
       return { ...current, observation: "checking", session: current.session + 1 }
     case "request":
       return { ...current, requestedAt: event.revision }
-    case "observation":
+    case "observation": {
       if (event.session !== current.session) return current
+      const retainedRevision = current.snapshot?.revision ?? -1
+      if (event.snapshot && event.snapshot.revision < retainedRevision) return current
       return {
         ...current,
         observation: event.observation,
         snapshot:
-          event.snapshot && event.snapshot.revision > (current.snapshot?.revision ?? -1)
+          event.snapshot && event.snapshot.revision > retainedRevision
             ? event.snapshot
             : current.snapshot,
       }
+    }
     case "reply":
       if (event.snapshot) {
         return event.snapshot.revision > (current.snapshot?.revision ?? -1)
@@ -155,7 +158,7 @@ export function InstallRequired({
     status === "disconnected" ||
     status === "copying" ||
     (status === "failed" && observation !== "connected")
-  const text = message(status)
+  const text = message(status, mayMove)
   return (
     <main
       data-nessa-startup-screen=""
@@ -196,7 +199,7 @@ export function InstallRequired({
   )
 }
 
-function message(status: InstallStatus): string {
+function message(status: InstallStatus, mayMove: boolean): string {
   switch (status) {
     case "idle":
     case "checking":
@@ -211,7 +214,9 @@ function message(status: InstallStatus): string {
     case "existing":
       return "There’s already an item named Nessa.app in Applications. It wasn’t replaced."
     case "failed":
-      return "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder."
+      return mayMove
+        ? "Nessa couldn’t be copied. You can try Move to Applications again."
+        : "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder."
     case "unavailable":
       return "Drag Nessa into Applications in Finder to continue."
     case "disconnected":

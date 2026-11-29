@@ -213,13 +213,18 @@ it("keeps a confirmed failure visible and only offers retry after reconnection",
   await React.act(async () => action()?.click())
   await React.act(async () => action()?.click())
   await React.act(async () => reply.resolve(failed))
-  expect(container.textContent).toContain("Nessa couldn’t be copied")
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    "Nessa couldn’t be copied. Cancel and drag it into Applications in Finder.",
+  )
   expect(container.querySelector("button")?.disabled).toBe(false)
   expect(action()?.textContent).toBe("Check status")
   expect(action()?.disabled).toBe(false)
   expect(move).toHaveBeenCalledExactlyOnceWith(0)
   await React.act(async () => action()?.click())
   expect(action()?.textContent).toBe("Move to Applications")
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    "Nessa couldn’t be copied. You can try Move to Applications again.",
+  )
   await React.act(async () => action()?.click())
   expect(move.mock.calls).toEqual([[0], [2]])
   await React.act(async () => root.unmount())
@@ -348,7 +353,7 @@ it("offers Finder guidance without a Move button when native copy authority is a
 it.each([
   ["existing", "It wasn’t replaced.", false],
   ["uncertain", "Check Applications before trying again.", false],
-  ["failed", "drag it into Applications in Finder.", true],
+  ["failed", "Nessa couldn’t be copied. You can try Move to Applications again.", true],
 ] as const)("shows recovery for a %s copy outcome", async (outcome, text, mayRetry) => {
   const container = document.createElement("div")
   const root = createRoot(container)
