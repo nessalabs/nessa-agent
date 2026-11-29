@@ -150,7 +150,7 @@ impl IssueNotes {
             issues,
             conversations: OnceLock::new(),
             clock: Arc::new(|| {
-                std::time::SystemTime::now()
+                nessa_timer::clock::wall_now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |elapsed| {
                         i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
@@ -178,16 +178,16 @@ impl IssueNotes {
 
     async fn run(self: Arc<Self>) {
         self.sweep_dead_leads().await;
-        let mut swept = tokio::time::Instant::now();
+        let mut swept = nessa_timer::clock::now();
         loop {
             // A full batch means more may be due: go again at once.
             let busy = self.pass().await >= BATCH;
             if swept.elapsed() >= SWEEP_EVERY {
                 self.sweep_left().await;
-                swept = tokio::time::Instant::now();
+                swept = nessa_timer::clock::now();
             }
             if !busy {
-                tokio::time::sleep(POLL).await;
+                nessa_timer::clock::sleep(POLL).await;
             }
         }
     }
@@ -227,7 +227,7 @@ impl IssueNotes {
             ActionContext::new(
                 row.actor_principal.as_str(),
                 &row.actor_surface,
-                &format!("{REQUEST_PREFIX}{}", mark.key()),
+                format!("{REQUEST_PREFIX}{}", mark.key()),
             ),
         ) else {
             // A row whose values cannot make a note never will.

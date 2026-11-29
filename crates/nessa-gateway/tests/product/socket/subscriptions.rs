@@ -6292,7 +6292,7 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
             let actor = ActionContext::new(
                 access.principal_id.as_str(),
                 "desktop",
-                &format!("issnote:{key}"),
+                format!("issnote:{key}"),
             )
             .unwrap();
             service
