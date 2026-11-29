@@ -33,9 +33,17 @@ impl Role {
     }
 }
 
-/// An open assignment: a thread on the issue, since when.
+/// An assignment's stable identity, given by the store when it opens. A
+/// comment owed to the lead is owed to this assignment, not to whichever
+/// thread leads later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AssignmentId(pub i64);
+
+/// An open assignment: a thread on the issue, since when. `id` is `None`
+/// until the store keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assignment {
+    pub id: Option<AssignmentId>,
     pub thread: ThreadId,
     pub role: Role,
     pub started_at: i64,
@@ -78,10 +86,24 @@ impl EndReason {
     }
 }
 
+/// The values an issue opened with, kept in its `opened` entry so the
+/// timeline replays from the start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedValues {
+    pub title: Title,
+    pub description: Description,
+    pub status: Status,
+    pub priority: Priority,
+    pub labels: Labels,
+    pub parent: Option<IssueId>,
+    pub external: Vec<ExternalIssue>,
+    pub lead: Option<ThreadId>,
+}
+
 /// What happened to an issue, as its timeline records it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IssueEvent {
-    Opened,
+    Opened(Box<OpenedValues>),
     StatusChanged {
         from: Status,
         to: Status,
@@ -125,6 +147,11 @@ pub enum IssueEvent {
     Unlinked {
         external: ExternalIssue,
     },
+    /// On the parent: an issue opened under it, by a split or a create.
+    SubIssueOpened {
+        child: IssueId,
+        number: IssueNumber,
+    },
 }
 
 /// Why a change was refused. The issue is unchanged.
@@ -146,6 +173,22 @@ pub enum IssueRefusal {
     OwnParent,
     /// An issue links at most [`Issue::MAX_EXTERNAL`] outside issues.
     TooManyLinks,
+    /// An issue has at most [`Issue::MAX_HELPERS`] helpers.
+    TooManyHelpers,
+    /// A mirror's title and description are its tracker's.
+    MirrorField,
+}
+
+/// What the store counts about an issue as it reads it. A change never
+/// sets these; the store keeps them in the transaction that writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Tally {
+    /// Issues directly under this one.
+    pub children: u64,
+    /// Its timeline entries.
+    pub entries: u64,
+    /// When its newest entry was written.
+    pub last_entry_at: i64,
 }
 
 /// An issue, as the store keeps it.
@@ -166,8 +209,16 @@ pub struct Issue {
     pub updated_at: i64,
     /// Moves on by one with every accepted change; a write names the version it read.
     pub version: u64,
+    /// The number of its last reader-visible change, from its owner's one
+    /// counter, given by the store in the transaction that writes; entries
+    /// move it too. A change never sets it.
+    pub change_seq: u64,
+    /// On a mirror whose tracker text was longer than a description holds:
+    /// that text's size. The description is its start.
+    pub description_source_bytes: Option<u64>,
     pub lead: Option<Assignment>,
     pub helpers: Vec<Assignment>,
+    pub tally: Tally,
 }
 
 /// An accepted change: the issue to store, its events, and the assignments it ends.
@@ -209,6 +260,28 @@ pub struct IssueEdit {
 
 impl Issue {
     pub const MAX_EXTERNAL: usize = 16;
+    pub const MAX_HELPERS: usize = 16;
+    /// How many levels deep an issue may sit, counted from the top.
+    pub const MAX_DEPTH: u32 = 8;
+
+    /// The values it opened with, for its `opened` entry.
+    pub fn opened(&self) -> OpenedValues {
+        OpenedValues {
+            title: self.title.clone(),
+            description: self.description.clone(),
+            status: self.status,
+            priority: self.priority,
+            labels: self.labels.clone(),
+            parent: self.parent.clone(),
+            external: self.external.clone(),
+            lead: self.lead.as_ref().map(|lead| lead.thread.clone()),
+        }
+    }
+
+    /// Whether its outside tracker owns its title and description.
+    pub fn is_mirror(&self) -> bool {
+        matches!(self.created_by, Actor::Tracker(_))
+    }
 
     /// Every thread on the issue, lead first.
     pub fn assigned(&self) -> impl Iterator<Item = &Assignment> {
@@ -318,6 +391,7 @@ impl Issue {
             from: self.lead.as_ref().map(|lead| lead.thread.clone()),
         }];
         issue.lead = Some(Assignment {
+            id: None,
             thread,
             role: Role::Lead,
             started_at: now,
@@ -347,8 +421,12 @@ impl Issue {
         if self.role_of(&thread).is_some() {
             return Err(IssueRefusal::AlreadyThere);
         }
+        if self.helpers.len() >= Self::MAX_HELPERS {
+            return Err(IssueRefusal::TooManyHelpers);
+        }
         let mut issue = self.next(now);
         issue.helpers.push(Assignment {
+            id: None,
             thread: thread.clone(),
             role: Role::Helper,
             started_at: now,

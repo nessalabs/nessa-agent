@@ -11245,7 +11245,9 @@
         "version",
         "helpers",
         "changeSeq",
-        "childCount"
+        "childCount",
+        "entryCount",
+        "lastEntryAt"
       ],
       "properties": {
         "issueId": {
@@ -11363,6 +11365,18 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "How many issues are directly under this one."
+        },
+        "entryCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many timeline entries the issue has."
+        },
+        "lastEntryAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When its newest timeline entry was written, in Unix milliseconds."
         }
       },
       "description": "One issue: a durable piece of work in a project, and the threads on it."

@@ -3,21 +3,30 @@
 //! into the crate's values and back; what a change may do is the crate's.
 //! Threads change issues through the `IssueTools` built-in server, not here.
 //!
-//! The statechart is `docs/state/services/gateway/issue-lifecycle.md`.
+//! Every method checks that the caller may use the project the issue is in,
+//! as the channel itself is checked (decision 3). Every answer fits one
+//! frame: a list or a timeline page is cut to [`BUDGET`] at an item, and an
+//! entry that does not fit whole comes with its texts cut to previews, so a
+//! page always holds one item and a write that landed is never answered as
+//! a failure (`issue-timeline.md`, "What a page carries").
+//!
+//! The statecharts are `docs/state/services/gateway/issue-lifecycle.md`,
+//! `issue-timeline.md` and `issue-tree.md`.
 use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::ConversationError;
+use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{
-    CreateIssue, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange, ProjectSource,
-    SourceError,
+    CreateIssue, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
+    ProjectSource, SourceError, TextField,
 };
 use nessa_issues::domain::{
     Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue,
     ExternalProject, Intent, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal,
-    Label, Labels, Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
+    Label, Labels, OpenedValues, Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -25,10 +34,17 @@ use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use serde::de::DeserializeOwned;
 
+/// What one answer may hold: a frame, less room for its envelope.
+pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
+/// How much of a long text a page shows when the whole would not fit.
+pub const PREVIEW_BYTES: usize = 512;
+
 /// Why a request was not carried out, before it is told as a code.
 enum Refused {
     Invalid,
     ThreadNotFound,
+    /// The caller may not use this project (decision 3).
+    Project,
     Issue(IssueError),
     Unavailable,
 }
@@ -64,6 +80,7 @@ pub(super) async fn dispatch(
         "issue.create" => call.create().await,
         "issue.list" => call.list().await,
         "issue.read" => call.read().await,
+        "issue.readText" => call.read_text().await,
         "issue.update" => call.update().await,
         "issue.setStatus" => call.set_status().await,
         "issue.handOff" => call.hand_off().await,
@@ -128,13 +145,32 @@ impl Call<'_> {
         }
     }
 
+    /// Whether the caller may use `project`, asked as the channel's own
+    /// methods ask it. Without conversations only the default project is
+    /// there.
+    async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
+        allowed(self.state, self.session, &self.frame.id, project).await
+    }
+
+    /// The issue `issue` names, in a project the caller may use. An issue
+    /// never moves project, so the check holds for the write that follows.
+    async fn allowed_issue(&self, issue: &str) -> Result<Issue, Refused> {
+        let found = self
+            .service
+            .issue(self.owner.clone(), issue_ref(issue)?)
+            .await?;
+        self.project_allowed(&found.project).await?;
+        Ok(found)
+    }
+
     async fn change(&self, issue: &str, version: u64, change: PersonChange) -> Answer {
+        let id = self.allowed_issue(issue).await?.id;
         let issue = self
             .service
             .person_change(
                 self.owner.clone(),
                 self.author.clone(),
-                issue_ref(issue)?,
+                IssueRef::Id(id),
                 version,
                 change,
             )
@@ -159,12 +195,14 @@ impl Call<'_> {
             return Err(Refused::Invalid);
         }
         let params: wire::IssueCreateParams = self.params()?;
+        let project = ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?;
+        self.project_allowed(&project).await?;
         let lead = match &params.lead_thread_id {
             Some(thread) => Some(self.thread(thread).await?),
             None => None,
         };
         let create = CreateIssue {
-            project: ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?,
+            project,
             title: Title::new(&params.title).map_err(|_| Refused::Invalid)?,
             description: Description::new(params.description.as_deref().unwrap_or(""))
                 .map_err(|_| Refused::Invalid)?,
@@ -189,27 +227,75 @@ impl Call<'_> {
     }
 
     async fn list(&self) -> Answer {
-        if ["projectId", "status", "includeClosed"]
+        if ["projectId", "status", "includeClosed", "before"]
             .iter()
             .any(|field| self.sent_null(field))
         {
             return Err(Refused::Invalid);
         }
         let params: wire::IssueListParams = self.params()?;
+        let project = params
+            .project_id
+            .as_deref()
+            .map(ProjectId::new)
+            .transpose()
+            .map_err(|_| Refused::Invalid)?;
+        if let Some(project) = &project {
+            self.project_allowed(project).await?;
+        }
         let filter = IssueFilter {
-            project: params
-                .project_id
-                .as_deref()
-                .map(ProjectId::new)
-                .transpose()
-                .map_err(|_| Refused::Invalid)?,
+            project,
             include_closed: params.include_closed.unwrap_or(false),
             status: params.status.map(status),
         };
-        let issues = self.service.list(self.owner.clone(), filter).await?;
-        json(&wire::IssueListResult {
-            issues: issues.iter().map(wire_issue).collect(),
-        })
+        let page = self
+            .service
+            .list(
+                self.owner.clone(),
+                filter,
+                params.before.as_ref().map(cursor_from),
+            )
+            .await?;
+        // Across projects, a card of a project the caller may not use is
+        // left out; the cursors still count past it.
+        let mut asked: Vec<(ProjectId, bool)> = Vec::new();
+        let mut cards = Vec::with_capacity(page.issues.len());
+        for issue in &page.issues {
+            let shown = match asked.iter().find(|(seen, _)| seen == &issue.project) {
+                Some((_, shown)) => *shown,
+                None => {
+                    let shown = match self.project_allowed(&issue.project).await {
+                        Ok(()) => true,
+                        Err(Refused::Project) => false,
+                        Err(other) => return Err(other),
+                    };
+                    asked.push((issue.project.clone(), shown));
+                    shown
+                }
+            };
+            cards.push((issue.change_seq, shown.then(|| wire_card(issue))));
+        }
+        let mut result = wire::IssueListResult {
+            issues: Vec::new(),
+            before: None,
+            head: wire_cursor(&page.head),
+            more: page.more,
+            restarted: page.restarted.then_some(true),
+        };
+        let kept = fit(&result, &cards, |(_, card)| card.as_ref());
+        if kept < cards.len() {
+            result.more = true;
+        }
+        result.before = kept.checked_sub(1).map(|last| wire::IssueCursor {
+            incarnation: page.head.incarnation.clone(),
+            change_seq: cards[last].0,
+        });
+        result.issues = cards
+            .into_iter()
+            .take(kept)
+            .filter_map(|(_, card)| card)
+            .collect();
+        json(&result)
     }
 
     async fn read(&self) -> Answer {
@@ -218,14 +304,31 @@ impl Call<'_> {
             None => None,
             Some(entry) => Some(EntryId::new(entry).map_err(|_| Refused::Invalid)?),
         };
+        let id = self.allowed_issue(&params.issue).await?.id;
         let read = self
             .service
-            .read(self.owner.clone(), issue_ref(&params.issue)?, before)
+            .read(self.owner.clone(), IssueRef::Id(id), before)
             .await?;
-        json(&wire::IssueReadResult {
-            issue: wire_issue(&read.issue),
-            entries: read.entries.iter().map(wire_entry).collect(),
-            more_entries: read.more,
+        json(&read_page(&read.issue, &read.entries, read.more))
+    }
+
+    async fn read_text(&self) -> Answer {
+        let params: wire::IssueReadTextParams = self.params()?;
+        let entry = params
+            .entry_id
+            .as_deref()
+            .map(EntryId::new)
+            .transpose()
+            .map_err(|_| Refused::Invalid)?;
+        let field = params.field.as_deref().map(text_field).transpose()?;
+        let id = self.allowed_issue(&params.issue).await?.id;
+        let text = self
+            .service
+            .read_text(self.owner.clone(), IssueRef::Id(id), entry, field)
+            .await?;
+        json(&wire::IssueReadTextResult {
+            bytes: bytes(&text),
+            text,
         })
     }
 
@@ -269,12 +372,7 @@ impl Call<'_> {
     async fn parent_id(&self, parent: &str) -> Result<IssueId, Refused> {
         match issue_ref(parent)? {
             IssueRef::Id(id) => Ok(id),
-            number => Ok(self
-                .service
-                .read(self.owner.clone(), number, None)
-                .await?
-                .issue
-                .id),
+            number => Ok(self.service.issue(self.owner.clone(), number).await?.id),
         }
     }
 
@@ -319,8 +417,9 @@ impl Call<'_> {
             return Err(Refused::Invalid);
         }
         let params: wire::IssueCommentParams = self.params()?;
-        let issue = issue_ref(&params.issue)?;
         let body = CommentBody::new(&params.body).map_err(|_| Refused::Invalid)?;
+        let issue = IssueRef::Id(self.allowed_issue(&params.issue).await?.id);
+        let surface = self.session.context().credential_id().as_str().to_owned();
         let entry = self
             .service
             .comment(
@@ -329,11 +428,14 @@ impl Call<'_> {
                 issue.clone(),
                 body.clone(),
                 params.intent.map(intent).unwrap_or_default(),
+                surface,
             )
             .await?;
         self.tell_lead(issue, &body).await;
         json(&wire::IssueCommentResult {
-            entry: wire_entry(&entry),
+            entry_id: entry.id.as_str().to_owned(),
+            issue_id: entry.issue.as_str().to_owned(),
+            at: millis(entry.at),
         })
     }
 
@@ -344,10 +446,10 @@ impl Call<'_> {
         let Some(conversations) = self.state.conversation.service.as_ref() else {
             return;
         };
-        let Ok(read) = self.service.read(self.owner.clone(), issue, None).await else {
+        let Ok(issue) = self.service.issue(self.owner.clone(), issue).await else {
             return;
         };
-        let Some(lead) = read.issue.lead.as_ref() else {
+        let Some(lead) = issue.lead.as_ref() else {
             return;
         };
         let Ok(conversation) = super::conversation::conversation_id(lead.thread.as_str()) else {
@@ -355,9 +457,9 @@ impl Call<'_> {
         };
         let text = format!(
             "Your person commented on issue #{} \"{}\" ({}):\n\n{}",
-            read.issue.number.get(),
-            read.issue.title.as_str(),
-            read.issue.id.as_str(),
+            issue.number.get(),
+            issue.title.as_str(),
+            issue.id.as_str(),
             body.as_str()
         );
         let caller = super::conversation::caller(self.session, self.frame.id.clone());
@@ -388,13 +490,16 @@ impl Call<'_> {
 }
 
 impl Call<'_> {
-    fn project(&self, id: &str) -> Result<ProjectId, Refused> {
-        ProjectId::new(id).map_err(|_| Refused::Invalid)
+    /// A project the caller may use.
+    async fn project(&self, id: &str) -> Result<ProjectId, Refused> {
+        let project = ProjectId::new(id).map_err(|_| Refused::Invalid)?;
+        self.project_allowed(&project).await?;
+        Ok(project)
     }
 
     async fn read_source(&self) -> Answer {
         let params: wire::IssueReadSourceParams = self.params()?;
-        let project = self.project(&params.project_id)?;
+        let project = self.project(&params.project_id).await?;
         let source = self
             .service
             .source(self.owner.clone(), project.clone())
@@ -404,7 +509,7 @@ impl Call<'_> {
 
     async fn set_source(&self) -> Answer {
         let params: wire::IssueSetSourceParams = self.params()?;
-        let project = self.project(&params.project_id)?;
+        let project = self.project(&params.project_id).await?;
         let source = match (
             params.source.kind.as_str(),
             params.source.repository.as_deref(),
@@ -426,7 +531,7 @@ impl Call<'_> {
         let params: wire::IssueSyncParams = self.params()?;
         let report = self
             .service
-            .sync(self.owner.clone(), self.project(&params.project_id)?)
+            .sync(self.owner.clone(), self.project(&params.project_id).await?)
             .await?;
         let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         json(&wire::IssueSyncResult {
@@ -487,6 +592,7 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
     match refused {
         Refused::Invalid => Code::InvalidRequest,
         Refused::ThreadNotFound => Code::IssueThreadNotFound,
+        Refused::Project => Code::IssueNotPermitted,
         Refused::Unavailable => Code::IssuesUnavailable,
         Refused::Issue(error) => error_code(error),
     }
@@ -507,6 +613,9 @@ pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
         IssueError::Source(SourceError::NotFound) => Code::IssueSourceNotFound,
         IssueError::Source(SourceError::Unauthorized) => Code::IssueSourceUnauthorized,
         IssueError::Source(SourceError::Unreachable) => Code::IssueSourceUnreachable,
+        IssueError::ParentCycle => Code::IssueParentCycle,
+        IssueError::ParentTooDeep => Code::IssueParentTooDeep,
+        IssueError::ParentOtherProject => Code::IssueParentOtherProject,
         IssueError::Refused(refusal) => match refusal {
             IssueRefusal::Stale => Code::IssueStale,
             IssueRefusal::Closed => Code::IssueClosed,
@@ -516,6 +625,8 @@ pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
             IssueRefusal::Unchanged => Code::IssueUnchanged,
             IssueRefusal::OwnParent => Code::IssueOwnParent,
             IssueRefusal::TooManyLinks => Code::IssueTooManyLinks,
+            IssueRefusal::TooManyHelpers => Code::IssueTooManyHelpers,
+            IssueRefusal::MirrorField => Code::IssueMirrorField,
         },
     }
 }
@@ -620,6 +731,18 @@ fn wire_assignment(assignment: &Assignment) -> wire::IssueAssignment {
     }
 }
 
+fn names(labels: &Labels) -> Vec<String> {
+    labels
+        .as_slice()
+        .iter()
+        .map(|label| label.as_str().to_owned())
+        .collect()
+}
+
+fn bytes(text: &str) -> u64 {
+    u64::try_from(text.len()).unwrap_or(u64::MAX)
+}
+
 pub fn wire_issue(issue: &Issue) -> wire::Issue {
     wire::Issue {
         issue_id: issue.id.as_str().to_owned(),
@@ -627,40 +750,179 @@ pub fn wire_issue(issue: &Issue) -> wire::Issue {
         project_id: issue.project.as_str().to_owned(),
         title: issue.title.as_str().to_owned(),
         description: issue.description.as_str().to_owned(),
+        description_cut: issue.description_source_bytes.map(|_| true),
+        description_source_bytes: issue.description_source_bytes,
         status: wire_status(issue.status),
         priority: wire_priority(issue.priority),
-        labels: issue
-            .labels
-            .as_slice()
-            .iter()
-            .map(|label| label.as_str().to_owned())
-            .collect(),
+        labels: names(&issue.labels),
         parent_id: issue.parent.as_ref().map(|id| id.as_str().to_owned()),
         external: issue.external.iter().map(wire_external).collect(),
         created_by: wire_actor(&issue.created_by),
         created_at: millis(issue.created_at),
         updated_at: millis(issue.updated_at),
         version: issue.version,
+        change_seq: issue.change_seq,
         lead: issue.lead.as_ref().map(wire_assignment),
         helpers: issue.helpers.iter().map(wire_assignment).collect(),
+        child_count: issue.tally.children,
+        entry_count: issue.tally.entries,
+        last_entry_at: millis(issue.tally.last_entry_at),
     }
 }
 
-fn wire_event(event: &IssueEvent) -> wire::IssueEvent {
+/// An issue as a list or the feed shows it: everything but its description.
+pub fn wire_card(issue: &Issue) -> wire::IssueCard {
+    wire::IssueCard {
+        issue_id: issue.id.as_str().to_owned(),
+        number: u64::from(issue.number.get()),
+        project_id: issue.project.as_str().to_owned(),
+        title: issue.title.as_str().to_owned(),
+        description_bytes: bytes(issue.description.as_str()),
+        status: wire_status(issue.status),
+        priority: wire_priority(issue.priority),
+        labels: names(&issue.labels),
+        parent_id: issue.parent.as_ref().map(|id| id.as_str().to_owned()),
+        external: issue.external.iter().map(wire_external).collect(),
+        created_by: wire_actor(&issue.created_by),
+        created_at: millis(issue.created_at),
+        updated_at: millis(issue.updated_at),
+        version: issue.version,
+        change_seq: issue.change_seq,
+        lead: issue.lead.as_ref().map(wire_assignment),
+        helpers: issue.helpers.iter().map(wire_assignment).collect(),
+        child_count: issue.tally.children,
+        helper_count: u64::try_from(issue.helpers.len()).unwrap_or(u64::MAX),
+        entry_count: issue.tally.entries,
+        last_entry_at: millis(issue.tally.last_entry_at),
+    }
+}
+
+pub fn wire_cursor(cursor: &IssueCursor) -> wire::IssueCursor {
+    wire::IssueCursor {
+        incarnation: cursor.incarnation.clone(),
+        change_seq: cursor.change_seq,
+    }
+}
+
+pub fn cursor_from(cursor: &wire::IssueCursor) -> IssueCursor {
+    IssueCursor {
+        incarnation: cursor.incarnation.clone(),
+        change_seq: cursor.change_seq,
+    }
+}
+
+fn text_field(value: &str) -> Result<TextField, Refused> {
+    Ok(match value {
+        "description" => TextField::Description,
+        "body" => TextField::Body,
+        "from" => TextField::From,
+        "to" => TextField::To,
+        _ => return Err(Refused::Invalid),
+    })
+}
+
+/// Whether the caller of `request` may use `project`, asked as the channel's
+/// own methods ask it. Without conversations only the default project is
+/// there.
+async fn allowed(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    request: &str,
+    project: &ProjectId,
+) -> Result<(), Refused> {
+    let channel = ChannelId::new(project.as_str()).map_err(|_| Refused::Project)?;
+    let Some(conversations) = state.conversation.service.as_ref() else {
+        return if channel.is_default() {
+            Ok(())
+        } else {
+            Err(Refused::Project)
+        };
+    };
+    let caller = super::conversation::caller(session, request.to_owned());
+    match conversations.admits_channel_use(&caller, &channel).await {
+        Ok(()) => Ok(()),
+        Err(ConversationError::Unavailable) => Err(Refused::Unavailable),
+        Err(_) => Err(Refused::Project),
+    }
+}
+
+/// Whether the caller may use `project`: `Ok(false)` when not, `Err` with
+/// the code to tell when that could not be decided.
+pub(super) async fn project_allowed(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    request: &str,
+    project: &ProjectId,
+) -> Result<bool, wire::IssueErrorCode> {
+    match allowed(state, session, request, project).await {
+        Ok(()) => Ok(true),
+        Err(Refused::Project) => Ok(false),
+        Err(other) => Err(code(&other)),
+    }
+}
+
+/// The start of `text`, at most [`PREVIEW_BYTES`], cut on a character.
+fn preview(text: &str) -> &str {
+    if text.len() <= PREVIEW_BYTES {
+        return text;
+    }
+    let mut end = PREVIEW_BYTES;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// A text as a page shows it: whole, or with `cut` its preview, the
+/// whole's size and a cut mark when it is longer.
+fn shown(text: &str, cut: bool) -> (String, Option<u64>, Option<bool>) {
+    if cut && text.len() > PREVIEW_BYTES {
+        (preview(text).to_owned(), Some(bytes(text)), Some(true))
+    } else {
+        (text.to_owned(), None, None)
+    }
+}
+
+fn wire_opened(values: &OpenedValues, cut: bool) -> wire::IssueOpenedValues {
+    let (description, _, description_cut) = shown(values.description.as_str(), cut);
+    wire::IssueOpenedValues {
+        title: values.title.as_str().to_owned(),
+        description,
+        description_bytes: bytes(values.description.as_str()),
+        description_cut,
+        status: wire_status(values.status),
+        priority: wire_priority(values.priority),
+        labels: names(&values.labels),
+        parent_id: values.parent.as_ref().map(|id| id.as_str().to_owned()),
+        external: values.external.iter().map(wire_external).collect(),
+        lead_thread_id: values.lead.as_ref().map(|lead| lead.as_str().to_owned()),
+    }
+}
+
+/// An event as the wire tells it; with `cut`, its long texts as previews.
+fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
     let mut out = wire::IssueEvent {
         change: String::new(),
         from: None,
         to: None,
-        from_text: None,
-        to_text: None,
+        from_bytes: None,
+        to_bytes: None,
+        from_cut: None,
+        to_cut: None,
         from_labels: None,
         to_labels: None,
         thread_id: None,
         source: None,
         reference: None,
+        child_id: None,
+        child_number: None,
+        opened: None,
     };
     let change = match event {
-        IssueEvent::Opened => "opened",
+        IssueEvent::Opened(values) => {
+            out.opened = Some(wire_opened(values, cut));
+            "opened"
+        }
         IssueEvent::StatusChanged { from, to } => {
             out.from = Some(from.as_str().to_owned());
             out.to = Some(to.as_str().to_owned());
@@ -677,18 +939,17 @@ fn wire_event(event: &IssueEvent) -> wire::IssueEvent {
             "titleChanged"
         }
         IssueEvent::DescriptionChanged { from, to } => {
-            out.from_text = Some(from.as_str().to_owned());
-            out.to_text = Some(to.as_str().to_owned());
+            let (from, from_bytes, from_cut) = shown(from.as_str(), cut);
+            let (to, to_bytes, to_cut) = shown(to.as_str(), cut);
+            out.from = Some(from);
+            out.to = Some(to);
+            out.from_bytes = from_bytes;
+            out.to_bytes = to_bytes;
+            out.from_cut = from_cut;
+            out.to_cut = to_cut;
             "descriptionChanged"
         }
         IssueEvent::LabelsChanged { from, to } => {
-            let names = |labels: &Labels| {
-                labels
-                    .as_slice()
-                    .iter()
-                    .map(|label| label.as_str().to_owned())
-                    .collect()
-            };
             out.from_labels = Some(names(from));
             out.to_labels = Some(names(to));
             "labelsChanged"
@@ -725,18 +986,31 @@ fn wire_event(event: &IssueEvent) -> wire::IssueEvent {
             out.reference = Some(external.reference());
             "unlinked"
         }
+        IssueEvent::SubIssueOpened { child, number } => {
+            out.child_id = Some(child.as_str().to_owned());
+            out.child_number = Some(u64::from(number.get()));
+            "subIssueOpened"
+        }
     };
     out.change = change.to_owned();
     out
 }
 
+/// One entry as the wire tells it, whole.
 pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
+    shaped_entry(entry, false)
+}
+
+/// One entry, with `cut` its long texts as previews.
+fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
     let mut out = wire::IssueEntry {
         entry_id: entry.id.as_str().to_owned(),
         at: millis(entry.at),
         author: wire_actor(&entry.author),
         kind: String::new(),
         body: None,
+        body_bytes: None,
+        body_cut: None,
         intent: None,
         decision: None,
         event: None,
@@ -747,8 +1021,11 @@ pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
             intent,
             decision,
         } => {
+            let (body, body_bytes, body_cut) = shown(body.as_str(), cut);
             out.kind = "comment".to_owned();
-            out.body = Some(body.as_str().to_owned());
+            out.body = Some(body);
+            out.body_bytes = body_bytes;
+            out.body_cut = body_cut;
             out.intent = Some(wire_intent(*intent));
             out.decision = decision.as_ref().map(|decision| wire::IssueDecision {
                 thread_id: decision.thread.as_str().to_owned(),
@@ -757,10 +1034,74 @@ pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
         }
         EntryKind::Event(event) => {
             out.kind = "event".to_owned();
-            out.event = Some(wire_event(event));
+            out.event = Some(wire_event(event, cut));
         }
     }
     out
+}
+
+fn json_len<T: serde::Serialize>(value: &T) -> usize {
+    serde_json::to_vec(value).map_or(usize::MAX, |text| text.len())
+}
+
+/// How many of `items` fit [`BUDGET`] beside `around` (the answer with an
+/// empty list), counting each item's text and a comma. At least one is
+/// always kept. An item `shown` leaves out still counts as kept, at no
+/// cost, so a cursor past it stays right.
+pub(super) fn fit<A: serde::Serialize, I, T: serde::Serialize>(
+    around: &A,
+    items: &[I],
+    shown: impl Fn(&I) -> Option<&T>,
+) -> usize {
+    let mut size = json_len(around);
+    let mut kept = 0;
+    for item in items {
+        let extra = shown(item).map_or(0, |value| json_len(value).saturating_add(1));
+        if kept > 0 && size.saturating_add(extra) > BUDGET {
+            break;
+        }
+        size = size.saturating_add(extra);
+        kept += 1;
+    }
+    kept
+}
+
+/// `issue.read`'s answer: the issue and the newest of `entries` (oldest
+/// first) that fit [`BUDGET`]. An entry that does not fit whole is tried
+/// with its texts cut to previews; the run of newest entries ends at the
+/// first that does not fit either way, except that one is always kept.
+/// `more` is the store's, and true when the budget left some out.
+pub fn read_page(issue: &Issue, entries: &[Entry], more: bool) -> wire::IssueReadResult {
+    let mut page = wire::IssueReadResult {
+        issue: wire_issue(issue),
+        entries: Vec::new(),
+        more_entries: more,
+    };
+    let mut size = json_len(&page);
+    let mut kept: Vec<wire::IssueEntry> = Vec::new();
+    for entry in entries.iter().rev() {
+        let whole = shaped_entry(entry, false);
+        let whole_len = json_len(&whole).saturating_add(1);
+        if size.saturating_add(whole_len) <= BUDGET {
+            size = size.saturating_add(whole_len);
+            kept.push(whole);
+            continue;
+        }
+        let cut = shaped_entry(entry, true);
+        let cut_len = json_len(&cut).saturating_add(1);
+        if kept.is_empty() || size.saturating_add(cut_len) <= BUDGET {
+            size = size.saturating_add(cut_len);
+            kept.push(cut);
+            continue;
+        }
+        break;
+    }
+    if kept.len() < entries.len() {
+        page.more_entries = true;
+    }
+    kept.reverse();
+    page.entries = kept;
+    page
 }
 
 #[cfg(test)]

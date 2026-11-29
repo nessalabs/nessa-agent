@@ -16,8 +16,8 @@ pub use entry::{DecisionRef, Entry, EntryKind};
 pub use external::{ExternalIssue, ExternalProject, ExternalSource, GithubIssueRef, GithubRepo};
 pub use ids::{Actor, EntryId, IssueId, IssueNumber, Owner, ProjectId, ThreadId};
 pub use issue::{
-    AgentMove, Assignment, AssignmentRecord, Change, EndReason, Issue, IssueEdit, IssueEvent,
-    IssueRefusal, PersonMove, Role,
+    AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, EndReason, Issue, IssueEdit,
+    IssueEvent, IssueRefusal, OpenedValues, PersonMove, Role, Tally,
 };
 pub use values::{
     CommentBody, Description, Intent, Label, Labels, Priority, Status, Title, ValueError,

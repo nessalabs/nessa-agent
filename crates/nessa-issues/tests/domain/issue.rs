@@ -23,6 +23,9 @@ fn fresh() -> Issue {
         version: 0,
         lead: None,
         helpers: Vec::new(),
+        change_seq: 0,
+        description_source_bytes: None,
+        tally: crate::domain::Tally::default(),
     }
 }
 

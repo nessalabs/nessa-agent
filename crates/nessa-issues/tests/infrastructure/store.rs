@@ -16,31 +16,36 @@ fn thread(name: &str) -> ThreadId {
 fn draft(title: &str) -> NewIssue {
     let id = IssueId::mint();
     let author = Actor::Person(PrincipalId::new("p").unwrap());
+    let issue = Issue {
+        id: id.clone(),
+        number: IssueNumber::new(1).unwrap(),
+        project: ProjectId::new("default").unwrap(),
+        title: Title::new(title).unwrap(),
+        description: Description::new("Make it so").unwrap(),
+        status: Status::Todo,
+        priority: Priority::High,
+        labels: Labels::new(vec![Label::new("gateway").unwrap()]).unwrap(),
+        parent: None,
+        external: vec![ExternalIssue::parse("github", "a/b#1").unwrap()],
+        created_by: author.clone(),
+        created_at: 10,
+        updated_at: 10,
+        version: 0,
+        lead: None,
+        helpers: Vec::new(),
+        change_seq: 0,
+        description_source_bytes: None,
+        tally: crate::domain::Tally::default(),
+    };
+    let opened = IssueEvent::Opened(Box::new(issue.opened()));
     NewIssue {
-        issue: Issue {
-            id: id.clone(),
-            number: IssueNumber::new(1).unwrap(),
-            project: ProjectId::new("default").unwrap(),
-            title: Title::new(title).unwrap(),
-            description: Description::new("Make it so").unwrap(),
-            status: Status::Todo,
-            priority: Priority::High,
-            labels: Labels::new(vec![Label::new("gateway").unwrap()]).unwrap(),
-            parent: None,
-            external: vec![ExternalIssue::parse("github", "a/b#1").unwrap()],
-            created_by: author.clone(),
-            created_at: 10,
-            updated_at: 10,
-            version: 0,
-            lead: None,
-            helpers: Vec::new(),
-        },
+        issue,
         opened: Entry {
             id: EntryId::mint(),
             issue: id,
             at: 10,
             author,
-            kind: EntryKind::Event(IssueEvent::Opened),
+            kind: EntryKind::Event(opened),
         },
         only_if: crate::application::Opening::InNessaProject,
     }
@@ -97,7 +102,10 @@ async fn numbers_count_per_owner_and_an_issue_reads_back_whole() {
         .is_none());
     let entries = store.entries(owner("a"), first.id, None, 10).await.unwrap();
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].kind, EntryKind::Event(IssueEvent::Opened));
+    assert!(matches!(
+        &entries[0].kind,
+        EntryKind::Event(IssueEvent::Opened(values)) if values.title.as_str() == "One"
+    ));
 }
 
 #[tokio::test]
@@ -201,7 +209,11 @@ async fn a_thread_appends_only_while_it_holds_an_assignment() {
     };
     assert_eq!(
         store
-            .append(owner("a"), post("t1"), Some(thread("t1")))
+            .append(
+                owner("a"),
+                post("t1"),
+                crate::application::Appender::Thread(thread("t1"))
+            )
             .await
             .unwrap(),
         Err(CommitRefusal::Stale)
@@ -217,7 +229,11 @@ async fn a_thread_appends_only_while_it_holds_an_assignment() {
         .unwrap()
         .unwrap();
     store
-        .append(owner("a"), post("t1"), Some(thread("t1")))
+        .append(
+            owner("a"),
+            post("t1"),
+            crate::application::Appender::Thread(thread("t1")),
+        )
         .await
         .unwrap()
         .unwrap();
