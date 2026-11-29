@@ -760,6 +760,123 @@ fn assert_warm_native_session_record_pages(joined: bool, issued_owner: bool) {
     }
 }
 
+#[test]
+fn generated_app_handle_commits_owner_pages_on_explicit_routes() {
+    use nessa_device_client::{
+        NativeDeviceSession, NativeOwnerRecordCatchUp, NativeOwnerRecordRoute, NativeReadStop,
+    };
+    use std::sync::Arc;
+
+    for joined in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut gateway, device) = Device::start_with(
+            directory.path(),
+            if joined {
+                Gateway::start_relayed_issued_owner_pilot
+            } else {
+                Gateway::start_direct_issued_owner_pilot
+            },
+        );
+        if joined {
+            device.wait_registered();
+        }
+        let setup: Setup =
+            serde_json::from_slice(&std::fs::read(device.root.join("setup.json")).unwrap())
+                .unwrap();
+        let profile: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(device.root.join("profile.json")).unwrap())
+                .unwrap();
+        let root = profile["stateRoot"].as_str().unwrap();
+        let state_directory = profile["stateDirectory"].as_str().unwrap();
+        let cache_path = Path::new(root)
+            .join(state_directory)
+            .join("retained.sqlite3");
+        let conversation = ConversationId::new(&setup.conversation).unwrap();
+        let bootstrap = NativeSession::open(
+            Path::new(root),
+            Path::new(state_directory),
+            device.address,
+            None,
+        )
+        .unwrap();
+        let warm = bootstrap.refresh(ReadStop::new()).unwrap();
+        assert!(warm.read().unwrap().result().as_ref().unwrap().complete);
+        let stamp = bootstrap.bind_saved_receiver().unwrap();
+        let baseline = native_retained_progress(&bootstrap, &stamp, &conversation);
+        let before = baseline.downloaded();
+        assert!(before > 0);
+        bootstrap.close().unwrap();
+        drop(bootstrap);
+
+        let open = || {
+            NativeDeviceSession::open(
+                root.to_owned(),
+                state_directory.to_owned(),
+                REFUSED.to_string(),
+                None,
+            )
+            .unwrap()
+        };
+        let owner = open();
+        let stamp = owner.bind_saved_receiver().unwrap();
+        let fetch = || {
+            owner
+                .published_transcript(
+                    stamp.clone(),
+                    conversation.to_string(),
+                    uuid::Uuid::nil().to_string(),
+                )
+                .unwrap()
+        };
+        assert_eq!(fetch().downloaded(), Some(before));
+        gateway.commit_record_pilot();
+
+        for step in 1..=2 {
+            let route = if joined {
+                NativeOwnerRecordRoute::Relay {
+                    address: device.relay().as_str().to_owned(),
+                }
+            } else {
+                NativeOwnerRecordRoute::Direct
+            };
+            let result = owner
+                .catch_up_owner_record(
+                    route,
+                    stamp.clone(),
+                    conversation.to_string(),
+                    Arc::new(NativeReadStop::new()),
+                )
+                .unwrap();
+            assert!(matches!(
+                result,
+                NativeOwnerRecordCatchUp::Page { downloaded, pages: 1, .. } if downloaded == before + step
+            ));
+            assert_eq!(fetch().downloaded(), Some(before + step));
+        }
+        owner.close().unwrap();
+        drop(owner);
+        let reopened = open();
+        let stamp = reopened.bind_saved_receiver().unwrap();
+        assert_eq!(
+            reopened
+                .published_transcript(
+                    stamp,
+                    conversation.to_string(),
+                    uuid::Uuid::nil().to_string()
+                )
+                .unwrap()
+                .downloaded(),
+            Some(before + 2),
+        );
+        reopened.close().unwrap();
+        drop(reopened);
+        assert_eq!(
+            scoped_raw_rows_after(&cache_path, baseline.scope(), before),
+            expected_joined_rows(&device, baseline.scope(), before),
+        );
+    }
+}
+
 fn expected_joined_rows(
     device: &Device,
     scope: &Scope,

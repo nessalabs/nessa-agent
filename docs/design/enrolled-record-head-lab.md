@@ -147,3 +147,19 @@ cache through ordinary Product first. They exercise explicit direct and
 local relay, two bounded Pages against independently read source rows,
 and registry revocation with the retained prefix purged. These are not
 iPhone or deployed-relay tests.
+
+### App-facing native boundary
+
+A matching development app may build the `joined-record-app` native
+feature. The app gives the existing native session a conversation, its
+already-bound receiver stamp, a stop latch, and an explicit route. Direct uses
+the original endpoint. Relay is a numeric destination selected by trusted app
+composition, not the Product web tunnel. The native session gets the gateway
+pin from the saved signed original, never from the app request. It does not
+switch routes or invoke ordinary refresh if the selection is refused.
+
+The app receives a typed held-checkpoint, status-only, refusal, read failure, or
+Page outcome. A Page count of zero reports that no new Page was committed.
+A captured owner status preserves independent settlement
+and purge facts. No default build flag, store, or app refresh path changes from
+this bridge alone.

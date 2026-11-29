@@ -1,7 +1,8 @@
 //! Deliberately unmounted, Rust-only single-target retained catch-up.
 use super::{
     current_owner_phone, ConversationId, Driver, NativeClientError, NativeSession,
-    OwnerPhoneRecoveryFailure, PhoneStamp, ReadStop, SessionFailure, SessionStatus,
+    OwnerPhonePreparation, OwnerPhoneRecoveryFailure, PhoneStamp, ReadStop, SessionFailure,
+    SessionStatus,
 };
 use nessa_client_core::retained::{
     JoinedRecordCompletion, JoinedRecordDisposition, JoinedRecordProgress, JoinedRecordRequest,
@@ -79,13 +80,41 @@ impl NativeSession {
         stamp: &PhoneStamp,
         stop: Arc<ReadStop>,
     ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
+        self.catch_up_owner_with(requested, stamp, stop, |_| (endpoint, pin))
+    }
+
+    #[cfg(feature = "joined-record-app")]
+    pub(crate) fn catch_up_profile_record(
+        &self,
+        relay: Option<SocketAddr>,
+        requested: ConversationId,
+        stamp: &PhoneStamp,
+        stop: Arc<ReadStop>,
+    ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
+        self.catch_up_owner_with(requested, stamp, stop, |expected| {
+            let original = expected.original();
+            let endpoint = match relay {
+                None => RecordPilotEndpoint::Direct(original.endpoint()),
+                Some(address) => RecordPilotEndpoint::Relay(address),
+            };
+            (endpoint, *original.gateway_pin())
+        })
+    }
+
+    fn catch_up_owner_with(
+        &self,
+        requested: ConversationId,
+        stamp: &PhoneStamp,
+        stop: Arc<ReadStop>,
+        select: impl FnOnce(&OwnerPhonePreparation) -> (RecordPilotEndpoint, [u8; 44]),
+    ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
         let mut operation = self.enter(Some(stop.clone()))?;
         if stop.is_stopped() {
             return Err(SessionFailure::Stopped);
         }
         operation
             .driver()
-            .catch_up_issued_owner_record(endpoint, pin, requested, stamp, stop)
+            .catch_up_issued_owner_record(requested, stamp, stop, select)
     }
 
     fn catch_up_record_at(
@@ -132,11 +161,10 @@ impl Driver {
 
     fn catch_up_issued_owner_record(
         &mut self,
-        endpoint: RecordPilotEndpoint,
-        pin: [u8; 44],
         requested: ConversationId,
         stamp: &PhoneStamp,
         stop: Arc<ReadStop>,
+        select: impl FnOnce(&OwnerPhonePreparation) -> (RecordPilotEndpoint, [u8; 44]),
     ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
         let expires_ms = self.clock.elapsed_ms().saturating_add(5_000);
         self.accept_publication(stamp)?;
@@ -147,6 +175,7 @@ impl Driver {
                 ))))
             })?
             .ok_or(SessionFailure::Enrollment(NativeClientError::Refused))?;
+        let (endpoint, pin) = select(&expected);
         self.synchronize_received()
             .map_err(SessionFailure::Enrollment)?;
         let Some(held_scope) = self.take_held_record_scope(stamp, &requested)? else {
