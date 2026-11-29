@@ -84,7 +84,7 @@ use nessa_sync::replication::{
     domain::{Id, Limits, Scope},
 };
 pub(crate) use relay::race;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "joined-record-pilot")]
 pub(crate) use relay::TokioJoinedDial;
 use relay::{connect_any, relay_leg, RelayRoute};
 use std::cell::Cell;
@@ -101,7 +101,7 @@ mod active;
 mod artifact;
 mod device;
 mod follow;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "joined-record-pilot")]
 pub(crate) mod joined_status;
 mod owner;
 pub use follow::{
@@ -126,7 +126,13 @@ pub use artifact::{
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub use device::JoinedRecordCommitFixture;
+#[cfg(feature = "joined-record-pilot")]
+pub use device::{
+    JoinedRecordCompletion, JoinedRecordDisposition, JoinedRecordProgress, JoinedRecordRequest,
+};
 pub use device::{RetainedEnrollmentClient, RetainedEnrollmentStatus, RetainedPurge};
+#[cfg(feature = "joined-record-pilot")]
+pub use joined_status::RecordPilotEndpoint;
 pub use phone::{CataloguePresence, PhoneFence, PhoneLease, PhoneStamp};
 pub use saved::{
     EarlierMiss, RetainedCatalogueEntry, RetainedCataloguePage, RetainedProgress,
@@ -767,7 +773,7 @@ impl GatewayStream for Socket {
 
 // Opt-in only in the process fixture; the normal catalogue and retained
 // refresh still choose Product and have one cache owner.
-#[cfg(feature = "test-support")]
+#[cfg(feature = "joined-record-pilot")]
 #[path = "retained/carrier.rs"]
 mod carrier;
 
@@ -1960,10 +1966,7 @@ impl RetainedCache {
                 complete: run.complete,
             }),
             (Some(Err(RecordDriverError { cause, .. })), None) => match cause {
-                RecordDriverCause::Core(
-                    SyncError::Store(StoreError::ScopeMismatch { .. })
-                    | SyncError::SourceBehindCheckpoint,
-                ) => Err(ReadFailure::ResetRequired),
+                cause if record_requires_reset(&cause) => Err(ReadFailure::ResetRequired),
                 RecordDriverCause::Cache(error) => Err(cache_failure(&error)),
                 RecordDriverCause::Core(SyncError::Store(_)) => {
                     Err(refusal.as_ref().map_or(ReadFailure::Cache, cache_failure))
@@ -2277,6 +2280,17 @@ fn retained_policy_bytes(database_bytes: u64) -> Result<CachePolicy, CacheError>
     )
     .map_err(|_| CacheError::InvalidPolicy)?;
     CachePolicy::new(database_bytes, CHECKPOINT_BYTES, limits)
+}
+
+// The stored cursor cannot continue under this source. Both the ordinary
+// product read and an explicit joined record pull require an explicit reset.
+fn record_requires_reset(cause: &RecordDriverCause) -> bool {
+    matches!(
+        cause,
+        RecordDriverCause::Core(
+            SyncError::Store(StoreError::ScopeMismatch { .. }) | SyncError::SourceBehindCheckpoint
+        )
+    )
 }
 
 /// A cache failure as the caller acts on it: a cache that cannot be read as

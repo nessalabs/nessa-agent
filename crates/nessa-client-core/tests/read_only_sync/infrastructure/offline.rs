@@ -514,6 +514,52 @@ async fn offline_transcript_selection_preserves_saved_scope_and_deletion() {
     );
 }
 
+#[cfg(feature = "joined-record-pilot")]
+#[tokio::test]
+async fn joined_held_scope_snapshot_does_not_repair_checkpoint_and_obeys_delete_fence() {
+    let root = tempfile::tempdir().unwrap();
+    let path = cache_path(root.path(), "joined-held-scope.sqlite3");
+    let (scope, records) = source_records(root.path()).await;
+    let mut writer = cache(&path);
+    writer.apply(plan(&scope, 0, records)).unwrap();
+    let pass = start(&mut writer, 1);
+    CatalogueStore::apply_page(&mut writer, page(pass, vec![value(1, false)])).unwrap();
+
+    let invalid = b"not a retained checkpoint".as_slice();
+    assert_eq!(
+        writer
+            .connection
+            .execute(
+                "UPDATE transcript_checkpoints SET payload=?1",
+                params![invalid],
+            )
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        writer
+            .held_joined_record_scope(scope.receiver(), scope.stream())
+            .unwrap(),
+        Some(scope.clone())
+    );
+    let same: Vec<u8> = writer
+        .connection
+        .query_row("SELECT payload FROM transcript_checkpoints", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(same, invalid);
+
+    let pass = start(&mut writer, 2);
+    CatalogueStore::apply_page(&mut writer, page(pass, vec![value(2, true)])).unwrap();
+    assert_eq!(
+        writer
+            .held_joined_record_scope(scope.receiver(), scope.stream())
+            .unwrap(),
+        None
+    );
+}
+
 #[test]
 fn offline_catalogue_bounds_aggregate_before_payload_acquisition() {
     let root = tempfile::tempdir().unwrap();

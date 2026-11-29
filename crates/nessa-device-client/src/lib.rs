@@ -27,6 +27,8 @@ pub use native_session::*;
 pub use saved::{
     NativeSavedCache, NativeScope, NativeTranscript, NativeTranscriptState, NativeViewError,
 };
+#[cfg(feature = "joined-record-pilot")]
+pub use session::JoinedRetainedRoute;
 pub use session::{
     EnrollmentConnector, EnrollmentEntropy, EnrollmentEntropyFactory, FollowedConversation,
     LocalEnrollment, LocalIssuedEnrollment, NativeSession, SessionArtifact,

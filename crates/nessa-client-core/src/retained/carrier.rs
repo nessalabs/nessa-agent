@@ -1,44 +1,63 @@
-//! Private process-fixture adapter for one retained record page.
+//! Selected native carrier adapter for one retained record page.
 use super::{
-    failure, run_records, CacheError, DeviceEvidence, GatewayConnector, GatewayStream,
-    MonotonicClock, ReadFailure, ReadStop, ReaderAccess, RecordCommitIntent, RelayRoute,
-    RetainedCache, Scope, StoppableConnector, Stopping, HANDSHAKE_MS,
+    cache_failure, record_requires_reset, run_records, CacheError, ReadFailure, RetainedCache,
+    Scope,
+};
+#[cfg(feature = "test-support")]
+use super::{
+    failure, DeviceEvidence, GatewayConnector, GatewayStream, MonotonicClock, ReadStop,
+    ReaderAccess, RelayRoute, StoppableConnector, Stopping, HANDSHAKE_MS,
     PASSIVE_MIN_REQUEST_TIMEOUT_MS,
 };
+#[cfg(feature = "test-support")]
 use crate::read_only_sync::infrastructure::gateway::select_native;
-use nessa_auth::{adapters::pairing::NativeTransport, domain::CredentialId};
+use crate::read_only_sync::{
+    application::driver::{RecordDriverCause, RecordDriverError},
+    infrastructure::cache::RecordCommitIntent,
+};
+use nessa_auth::adapters::pairing::NativeTransport;
+#[cfg(feature = "test-support")]
+use nessa_auth::domain::CredentialId;
+use nessa_protocol::pairing::{
+    wire::{decode_reply, NativePairingReply},
+    NativeFrameError,
+};
+#[cfg(feature = "test-support")]
 use nessa_protocol::{
     conversation::read_scope::validate_passive_read_selector,
-    pairing::{
-        wire::{
-            decode_reply, NativePairingReply, NativePairingRequest, RecordCarrierMode,
-            RecordCarrierOpen,
-        },
-        NativeFrameError,
-    },
+    pairing::wire::{NativePairingRequest, RecordCarrierMode, RecordCarrierOpen},
     product::generated::{MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES},
 };
-use nessa_sync::replication::infrastructure::session::{
-    CapabilityRecordSession, InterruptibleSessionIo, RecordSessionError, SessionInterrupt,
-    SessionLimits,
+#[cfg(feature = "test-support")]
+use nessa_sync::replication::{
+    application::{Access, RecordSource, ScopeAuthorizer},
+    domain::{validate_page, Checkpoint, Page, PageRequest},
 };
 use nessa_sync::replication::{
-    application::{Access, RecordSource, ScopeAuthorizer, SourceError},
-    domain::{validate_page, CapabilitySupport, Checkpoint, Limits, Page, PageRequest},
+    application::{SourceError, StoreError, SyncError},
+    domain::{CapabilitySupport, Limits},
+    infrastructure::session::{
+        CapabilityRecordSession, InterruptibleSessionIo, RecordSessionError, SessionInterrupt,
+        SessionLimits,
+    },
 };
+#[cfg(any(test, feature = "test-support"))]
+use std::io::{Error, ErrorKind};
 use std::{
-    cell::{Cell, RefCell},
-    io::{Error, ErrorKind, Read, Result as IoResult, Write},
-    net::SocketAddr,
-    sync::{atomic::AtomicBool, Arc},
-    time::Duration,
+    cell::Cell,
+    io::{Read, Result as IoResult, Write},
+    sync::Arc,
 };
+#[cfg(feature = "test-support")]
+use std::{cell::RefCell, net::SocketAddr, sync::atomic::AtomicBool, time::Duration};
 
+#[cfg(feature = "test-support")]
 struct ConnectRecord {
     connector: StoppableConnector,
     interrupt: RefCell<Option<Arc<dyn SessionInterrupt>>>,
 }
 
+#[cfg(feature = "test-support")]
 impl GatewayConnector for ConnectRecord {
     fn connect(&self, address: SocketAddr, timeout: Duration) -> IoResult<Box<dyn GatewayStream>> {
         let socket = self.connector.connect_socket(address, timeout)?;
@@ -47,6 +66,7 @@ impl GatewayConnector for ConnectRecord {
     }
 }
 
+#[cfg(feature = "test-support")]
 #[derive(Clone, Copy)]
 enum CutState {
     Waiting,
@@ -57,10 +77,12 @@ enum CutState {
 
 // The one existing driver still owns the request and checkpoint. Arm only for
 // its Page, not the selector, Bind, Head, or any prior scope authorization.
+#[cfg(feature = "test-support")]
 struct PageCutSource<'a, S> {
     source: S,
     cut: &'a Cell<CutState>,
 }
+#[cfg(feature = "test-support")]
 impl<S: RecordSource> RecordSource for PageCutSource<'_, S> {
     fn head(&mut self, scope: &Scope) -> Result<u64, SourceError> {
         self.source.head(scope)
@@ -72,19 +94,44 @@ impl<S: RecordSource> RecordSource for PageCutSource<'_, S> {
     }
 }
 
-struct RecordIo<'a, S: Read + Write> {
+struct RecordIo<S: Read + Write> {
     transport: NativeTransport<S>,
     interrupt: Arc<dyn SessionInterrupt>,
+}
+
+impl<S: Read + Write> Read for RecordIo<S> {
+    fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
+        self.transport.read(bytes)
+    }
+}
+impl<S: Read + Write> Write for RecordIo<S> {
+    fn write(&mut self, bytes: &[u8]) -> IoResult<usize> {
+        self.transport.write(bytes)
+    }
+    fn flush(&mut self) -> IoResult<()> {
+        self.transport.flush()
+    }
+}
+impl<S: Read + Write> InterruptibleSessionIo for RecordIo<S> {
+    fn interrupt_handle(&self) -> Arc<dyn SessionInterrupt> {
+        self.interrupt.clone()
+    }
+}
+
+#[cfg(feature = "test-support")]
+struct CutIo<'a, S: Read + Write> {
+    inner: RecordIo<S>,
     cut: Option<&'a Cell<CutState>>,
 }
-impl<S: Read + Write> Read for RecordIo<'_, S> {
+#[cfg(feature = "test-support")]
+impl<S: Read + Write> Read for CutIo<'_, S> {
     fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
         if !bytes.is_empty() {
             if let Some(cut) = self.cut {
                 match cut.get() {
                     CutState::Page(after) => {
                         // Feed one real decoder byte from the accepted reply.
-                        let count = self.transport.read(&mut bytes[..1])?;
+                        let count = self.inner.read(&mut bytes[..1])?;
                         if count == 1 {
                             cut.set(CutState::Prefix(after));
                         }
@@ -94,7 +141,7 @@ impl<S: Read + Write> Read for RecordIo<'_, S> {
                         // The preceding read has returned to the frame owner.
                         // Stop only this socket and do not expose TLS bytes
                         // that it may already hold beyond that first byte.
-                        self.interrupt.interrupt()?;
+                        self.inner.interrupt.interrupt()?;
                         cut.set(CutState::Interrupted(after));
                         return Err(Error::from(ErrorKind::ConnectionAborted));
                     }
@@ -105,24 +152,27 @@ impl<S: Read + Write> Read for RecordIo<'_, S> {
                 }
             }
         }
-        self.transport.read(bytes)
+        self.inner.read(bytes)
     }
 }
-impl<S: Read + Write> Write for RecordIo<'_, S> {
+#[cfg(feature = "test-support")]
+impl<S: Read + Write> Write for CutIo<'_, S> {
     fn write(&mut self, bytes: &[u8]) -> IoResult<usize> {
-        self.transport.write(bytes)
+        self.inner.write(bytes)
     }
     fn flush(&mut self) -> IoResult<()> {
-        self.transport.flush()
+        self.inner.flush()
     }
 }
-impl<S: Read + Write> InterruptibleSessionIo for RecordIo<'_, S> {
+#[cfg(feature = "test-support")]
+impl<S: Read + Write> InterruptibleSessionIo for CutIo<'_, S> {
     fn interrupt_handle(&self) -> Arc<dyn SessionInterrupt> {
-        self.interrupt.clone()
+        self.inner.interrupt_handle()
     }
 }
 
 impl RetainedCache {
+    #[cfg(feature = "test-support")]
     /// Use an independently discovered and authorized exact scope; a fixture
     /// must opt into the gateway carrier. No shipping caller selects it.
     #[doc(hidden)]
@@ -136,6 +186,7 @@ impl RetainedCache {
         self.enrolled_record_page(access, scope, stop, budget, None)
     }
 
+    #[cfg(feature = "test-support")]
     /// Interrupt a real Page reply after one byte entered the frame decoder.
     /// The receipt is the driver's requested offset, only if interrupt returned
     /// success; it is not evidence about what the remote side sent or retained.
@@ -156,6 +207,7 @@ impl RetainedCache {
         (after, result)
     }
 
+    #[cfg(feature = "test-support")]
     fn enrolled_record_page(
         &mut self,
         access: ReaderAccess<'_>,
@@ -225,24 +277,27 @@ impl RetainedCache {
                 .elapsed_ms()
                 .saturating_add(PASSIVE_MIN_REQUEST_TIMEOUT_MS),
         );
-        let io = RecordIo {
-            transport,
-            interrupt: connector
-                .interrupt
-                .into_inner()
-                .ok_or(ReadFailure::Protocol)?,
+        let io = CutIo {
+            inner: RecordIo {
+                transport,
+                interrupt: connector
+                    .interrupt
+                    .into_inner()
+                    .ok_or(ReadFailure::Protocol)?,
+            },
             cut,
         };
         self.page_on_selected_carrier(scope, io)
     }
 
+    #[cfg(feature = "test-support")]
     fn page_on_selected_carrier<S: Read + Write>(
         &mut self,
         scope: &Scope,
-        io: RecordIo<'_, S>,
+        io: CutIo<'_, S>,
     ) -> Result<(u64, usize), ReadFailure> {
         let cut = io.cut;
-        let session = bind_fixture(io, scope)?;
+        let session = bind_record(io, scope)?;
         let (mut authorizer, mut source) = session.parts();
         let result = match cut {
             Some(cut) => self.one_record_page_for_test(
@@ -258,56 +313,66 @@ impl RetainedCache {
         result
     }
 
-    pub(super) fn retain_selected_page_for_test<S: Read + Write, P>(
-        &mut self,
+    pub(super) fn retain_selected_page<S: Read + Write, P>(
         transport: NativeTransport<S>,
         interrupt: Arc<dyn SessionInterrupt>,
         scope: &Scope,
+        open_cache: impl FnOnce() -> Result<Self, ReadFailure>,
         claim: impl FnOnce(RecordCommitIntent<'_>) -> Result<P, ReadFailure>,
     ) -> Result<(u64, usize), ReadFailure> {
-        let session = bind_fixture(
+        let session = bind_record(
             RecordIo {
                 transport,
                 interrupt,
-                cut: None,
             },
             scope,
         )?;
-        let (mut authorizer, mut source) = session.parts();
-        let policy = self.policy.suffix_page();
-        let limits = Limits::new(1, policy.max_payload_bytes(), policy.max_record_bytes())
-            .map_err(|_| ReadFailure::Protocol)?;
-        let refusal = Cell::new(None);
-        let run = {
-            let mut records = self.cache.records_with_admission(|intent| {
-                claim(intent).map_err(|reason| {
-                    refusal.set(Some(reason));
-                    CacheError::Unavailable
-                })
-            });
-            run_records(
-                scope,
-                &mut authorizer,
-                &mut source,
-                &mut records,
-                limits,
-                1,
-                self.wall.as_ref(),
-            )
-        };
-        // An already admitted durable outcome outlives the transport.
+        // Do not open the private cache until the exact record Bind succeeds.
+        let result = (|| {
+            let mut cache = open_cache()?;
+            let (mut authorizer, mut source) = session.parts();
+            let policy = cache.policy.suffix_page();
+            let limits = Limits::new(1, policy.max_payload_bytes(), policy.max_record_bytes())
+                .map_err(|_| ReadFailure::Protocol)?;
+            let refusal = Cell::new(None);
+            let run = {
+                let mut records = cache.cache.records_with_admission(|intent| {
+                    claim(intent).map_err(|reason| {
+                        refusal.set(Some(reason));
+                        CacheError::Unavailable
+                    })
+                });
+                run_records(
+                    scope,
+                    &mut authorizer,
+                    &mut source,
+                    &mut records,
+                    limits,
+                    1,
+                    cache.wall.as_ref(),
+                )
+            };
+            let local = cache.cache.take_refusal();
+            let result = run
+                .map(|run| (run.downloaded, run.pages))
+                .map_err(|error| joined_record_failure(error, local.as_ref()));
+            match (refusal.get(), result) {
+                (_, Err(ReadFailure::CacheUncertain)) => Err(ReadFailure::CacheUncertain),
+                (Some(reason), _) => Err(reason),
+                (None, result) => result,
+            }
+        })();
+        // Close an accepted binding even if opening the cache failed; close
+        // cannot turn an already admitted durable result into a failed write.
         let _ = session.close();
-        match refusal.get() {
-            Some(reason) => Err(reason),
-            None => self.record_fixture_result(run),
-        }
+        result
     }
 }
 
-fn bind_fixture<'a, S: Read + Write>(
-    io: RecordIo<'a, S>,
+fn bind_record<S: InterruptibleSessionIo>(
+    io: S,
     scope: &Scope,
-) -> Result<CapabilityRecordSession<RecordIo<'a, S>>, ReadFailure> {
+) -> Result<CapabilityRecordSession<S>, ReadFailure> {
     CapabilityRecordSession::connect(
         io,
         scope.clone(),
@@ -320,6 +385,7 @@ fn bind_fixture<'a, S: Read + Write>(
     .map_err(bind_failure)
 }
 
+#[cfg(feature = "test-support")]
 /// Read one verified Page on the accepted fixture transport. No store is
 /// supplied, so validation cannot publish the returned copy of the records.
 pub(super) fn read_selected_page_for_test<S: Read + Write>(
@@ -331,9 +397,8 @@ pub(super) fn read_selected_page_for_test<S: Read + Write>(
     let io = RecordIo {
         transport,
         interrupt,
-        cut: None,
     };
-    let session = bind_fixture(io, scope)?;
+    let session = bind_record(io, scope)?;
     let result = (|| {
         fence()?;
         let (mut authorizer, mut source) = session.parts();
@@ -389,6 +454,32 @@ pub(super) fn accept_selection(
     }
 }
 
+// This mapper is only for the selected joined read. The direct and
+// partial-frame fixtures retain their existing result adapters.
+fn joined_record_failure(error: RecordDriverError, local: Option<&CacheError>) -> ReadFailure {
+    if matches!(error.freshness_failure, Some(CacheError::Uncertain)) {
+        return ReadFailure::CacheUncertain;
+    }
+    if record_requires_reset(&error.cause) {
+        return ReadFailure::ResetRequired;
+    }
+    match error.cause {
+        RecordDriverCause::Cache(error) => cache_failure(&error),
+        RecordDriverCause::Core(error) => match error {
+            SyncError::Denied => ReadFailure::Refused,
+            SyncError::Unverifiable => ReadFailure::Unreachable,
+            SyncError::WrongAccessScope => ReadFailure::ResetRequired,
+            SyncError::Source(error) => bind_failure(RecordSessionError::Source(error)),
+            SyncError::Store(StoreError::Uncertain) => ReadFailure::CacheUncertain,
+            SyncError::Store(_) => local.map_or(ReadFailure::Cache, cache_failure),
+            SyncError::Incompatible(_)
+            | SyncError::InvalidAccessResponse
+            | SyncError::Validation(_) => ReadFailure::Protocol,
+            SyncError::SourceBehindCheckpoint => ReadFailure::ResetRequired,
+        },
+    }
+}
+
 fn bind_failure(error: RecordSessionError) -> ReadFailure {
     match error {
         RecordSessionError::Source(SourceError::Denied) => ReadFailure::Refused,
@@ -428,6 +519,86 @@ mod tests {
                 Err(ReadFailure::Unreachable)
             );
         }
+    }
+
+    #[test]
+    fn joined_page_result_retains_source_and_durable_failure_boundaries() {
+        let classify = |cause, freshness_failure, local: Option<&CacheError>| {
+            joined_record_failure(
+                RecordDriverError {
+                    cause,
+                    freshness_failure,
+                    captured_check: None,
+                },
+                local,
+            )
+        };
+        let id = |value: &str| crate::retained::Id::new(value).unwrap();
+        let scope = |epoch| {
+            Scope::new(
+                id("receiver"),
+                id("origin"),
+                id("conversation"),
+                id("incarnation"),
+                id("schema"),
+                id(epoch),
+            )
+        };
+        for (cause, expected) in [
+            (SyncError::Denied, ReadFailure::Refused),
+            (SyncError::Unverifiable, ReadFailure::Unreachable),
+            (SyncError::WrongAccessScope, ReadFailure::ResetRequired),
+            (SyncError::Source(SourceError::Denied), ReadFailure::Refused),
+            (
+                SyncError::Source(SourceError::Unavailable),
+                ReadFailure::Unreachable,
+            ),
+            (
+                SyncError::Source(SourceError::Pruned),
+                ReadFailure::ResetRequired,
+            ),
+            (
+                SyncError::Source(SourceError::InvalidRequest),
+                ReadFailure::Protocol,
+            ),
+            (
+                SyncError::SourceBehindCheckpoint,
+                ReadFailure::ResetRequired,
+            ),
+            (
+                SyncError::Store(StoreError::ScopeMismatch {
+                    saved: Box::new(scope("epoch-1")),
+                    requested: Box::new(scope("epoch-2")),
+                }),
+                ReadFailure::ResetRequired,
+            ),
+            (
+                SyncError::Store(StoreError::Uncertain),
+                ReadFailure::CacheUncertain,
+            ),
+            (SyncError::Store(StoreError::Stale), ReadFailure::Cache),
+        ] {
+            assert_eq!(
+                classify(RecordDriverCause::Core(cause), None, None),
+                expected
+            );
+        }
+        assert_eq!(
+            classify(
+                RecordDriverCause::Core(SyncError::Denied),
+                Some(CacheError::Uncertain),
+                None
+            ),
+            ReadFailure::CacheUncertain
+        );
+        assert_eq!(
+            classify(
+                RecordDriverCause::Core(SyncError::Store(StoreError::Failed)),
+                None,
+                Some(&CacheError::Quota)
+            ),
+            ReadFailure::Quota
+        );
     }
 
     #[test]

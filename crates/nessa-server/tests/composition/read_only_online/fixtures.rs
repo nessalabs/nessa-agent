@@ -19,8 +19,10 @@ use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 use uuid::Uuid;
 
 const GATEWAY: &str = "composition::read_only_online_tests::fixtures::gateway::gateway_child";
@@ -74,10 +76,59 @@ pub(super) struct Gateway {
     child: Child,
     // Retained so a live gateway can answer later control lines; the other
     // modes print nothing after readiness.
-    output: BufReader<ChildStdout>,
+    output: GatewayOutput,
     control: Option<ChildStdin>,
     stderr: StderrTail,
 }
+
+enum GatewayOutput {
+    Pipe(BufReader<ChildStdout>),
+    RecordPilot(RecordPilotOutput),
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum RecordPilotReply {
+    Ready,
+    Committed,
+}
+
+struct RecordPilotOutput {
+    replies: Receiver<RecordPilotReply>,
+    reader: Option<JoinHandle<()>>,
+}
+
+impl RecordPilotOutput {
+    fn spawn(stdout: ChildStdout) -> Self {
+        // Only readiness and one bounded successful append.
+        let (sender, replies) = sync_channel(2);
+        let reader = std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { return };
+                let reply = match line.trim() {
+                    "ONLINE_READY" => RecordPilotReply::Ready,
+                    "DONE commit" => RecordPilotReply::Committed,
+                    _ => continue,
+                };
+                if sender.try_send(reply).is_err() {
+                    return;
+                }
+            }
+        });
+        Self {
+            replies,
+            reader: Some(reader),
+        }
+    }
+
+    fn expect(&self, expected: RecordPilotReply) {
+        let actual = self
+            .replies
+            .recv_timeout(Duration::from_secs(30))
+            .unwrap_or_else(|error| panic!("record pilot did not send {expected:?}: {error}"));
+        assert_eq!(actual, expected);
+    }
+}
+
 impl Gateway {
     pub(super) fn start(root: &Path) -> Self {
         Self::start_mode(root, "")
@@ -89,6 +140,19 @@ impl Gateway {
     /// is registered at it; the relay's address is in `relay-address`.
     pub(super) fn start_relayed(root: &Path, mode: &str) -> Self {
         Self::spawn(root, mode, Stdio::null(), Some("here"))
+    }
+    /// A relayed record pilot fixture that can append one complete save.
+    pub(super) fn start_relayed_record_pilot(root: &Path) -> Self {
+        Self::spawn(
+            root,
+            "record-head-native-pilot",
+            Stdio::piped(),
+            Some("here"),
+        )
+    }
+    /// A direct record pilot fixture with no relay dispatcher.
+    pub(super) fn start_direct_record_pilot(root: &Path) -> Self {
+        Self::spawn(root, "record-head-native-pilot", Stdio::piped(), None)
     }
     /// A gateway in `mode` registered at the relay the test serves at
     /// `relay`, which outlives it.
@@ -145,7 +209,21 @@ impl Gateway {
             .unwrap();
         let control = child.stdin.take();
         let mut stderr = StderrTail::spawn(child.stderr.take().unwrap());
-        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let stdout = child.stdout.take().unwrap();
+        if mode == "record-head-native-pilot" {
+            let output = RecordPilotOutput::spawn(stdout);
+            let gateway = Self {
+                child,
+                output: GatewayOutput::RecordPilot(output),
+                control,
+                stderr,
+            };
+            if let GatewayOutput::RecordPilot(output) = &gateway.output {
+                output.expect(RecordPilotReply::Ready);
+            }
+            return gateway;
+        }
+        let mut output = BufReader::new(stdout);
         let mut line = String::new();
         loop {
             line.clear();
@@ -159,20 +237,36 @@ impl Gateway {
         }
         Self {
             child,
-            output,
+            output: GatewayOutput::Pipe(output),
             control,
             stderr,
         }
     }
-    /// Ask a live gateway to act and wait until it reports the effect done.
-    pub(super) fn act(&mut self, action: &str) {
+    fn send_control(&mut self, action: &str) {
         let control = self.control.as_mut().expect("live gateway control");
         writeln!(control, "{action}").unwrap();
         control.flush().unwrap();
+    }
+
+    /// Append one fixture record and require its post-commit acknowledgement.
+    pub(super) fn commit_record_pilot(&mut self) {
+        self.send_control("commit");
+        let GatewayOutput::RecordPilot(output) = &self.output else {
+            panic!("record pilot control requires a record pilot gateway");
+        };
+        output.expect(RecordPilotReply::Committed);
+    }
+
+    /// Ask a live gateway to act and wait until it reports the effect done.
+    pub(super) fn act(&mut self, action: &str) {
+        self.send_control(action);
+        let GatewayOutput::Pipe(output) = &mut self.output else {
+            panic!("live control requires a live gateway");
+        };
         let mut line = String::new();
         loop {
             line.clear();
-            if self.output.read_line(&mut line).unwrap() == 0 {
+            if output.read_line(&mut line).unwrap() == 0 {
                 let status = self.child.wait().unwrap();
                 panic!(
                     "gateway ended during {action} ({status}): {}",
@@ -236,6 +330,11 @@ impl Drop for Gateway {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let GatewayOutput::RecordPilot(output) = &mut self.output {
+            if let Some(reader) = output.reader.take() {
+                let _ = reader.join();
+            }
+        }
         let diagnostics = self.stderr.finish();
         if std::thread::panicking() {
             // Only these fixture-owned lines contain typed read state and timing.

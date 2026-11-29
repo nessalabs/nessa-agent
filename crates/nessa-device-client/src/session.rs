@@ -51,6 +51,11 @@ use std::{
 use tokio::runtime::{Builder, Runtime};
 use uuid::Uuid;
 
+#[cfg(feature = "joined-record-pilot")]
+mod joined;
+#[cfg(feature = "joined-record-pilot")]
+pub use joined::JoinedRetainedRoute;
+
 /// Session admission/configuration failure, independent of a completed status's
 /// purge effect. Enrollment payloads preserve their original typed meaning.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -37,14 +37,24 @@ pub(crate) enum EarlierFold {
     Page(ConversationEarlier),
 }
 
-/// The existing cache transaction about to publish durable progress in a fixture.
-#[cfg(feature = "test-support")]
+/// The existing cache transaction about to publish durable record progress.
+#[cfg(feature = "joined-record-pilot")]
 #[doc(hidden)]
 pub enum RecordCommitIntent<'a> {
     /// An authorized, validated record page.
     Page(&'a CommitPlan),
     /// A cold cache recording an authoritative empty head for this exact scope.
     EmptyHead(&'a Scope),
+}
+
+#[cfg(feature = "joined-record-pilot")]
+impl RecordCommitIntent<'_> {
+    pub(crate) fn scope(&self) -> &Scope {
+        match self {
+            Self::Page(plan) => plan.expected().scope(),
+            Self::EmptyHead(scope) => scope,
+        }
+    }
 }
 
 struct LoadedTranscript {
@@ -421,7 +431,7 @@ impl ReadOnlyCache {
         Ok(())
     }
 
-    #[cfg(feature = "test-support")]
+    #[cfg(feature = "joined-record-pilot")]
     pub(crate) fn records_with_admission<'a, P: 'a>(
         &'a mut self,
         admit: impl FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError> + 'a,
@@ -604,13 +614,13 @@ impl ReplicaStore for ReadOnlyCache {
     }
 }
 
-#[cfg(feature = "test-support")]
+#[cfg(feature = "joined-record-pilot")]
 struct AdmittedRecords<'a, F> {
     cache: &'a mut ReadOnlyCache,
     admit: Option<F>,
 }
 
-#[cfg(feature = "test-support")]
+#[cfg(feature = "joined-record-pilot")]
 impl<F, P> ReplicaStore for AdmittedRecords<'_, F>
 where
     F: FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError>,
@@ -628,7 +638,7 @@ where
     }
 }
 
-#[cfg(feature = "test-support")]
+#[cfg(feature = "joined-record-pilot")]
 impl<F, P> TranscriptCache for AdmittedRecords<'_, F>
 where
     F: FnOnce(RecordCommitIntent<'_>) -> Result<P, CacheError>,
