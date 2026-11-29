@@ -137,6 +137,8 @@ export function followProject(context: FollowContext): ProjectFollower {
   const again = retrier(timers)
   // Details refused for good while open; reopening the detail asks again.
   const refused = new Set<string>()
+  // Details this follower has read, so a closed one's wait and count are dropped.
+  const asked = new Set<string>()
   let source: "unread" | "reading" | "read" = "unread"
 
   const alive = (stamp: number, mine: number) =>
@@ -145,25 +147,33 @@ export function followProject(context: FollowContext): ProjectFollower {
   function look() {
     if (stopped) return
     const now = copy()
-    for (const issueId of refused)
-      if (!Object.hasOwn(now.details, issueId)) refused.delete(issueId)
+    // A closed detail starts over when it is opened again: no refusal, no wait.
+    for (const issueId of asked) {
+      if (Object.hasOwn(now.details, issueId)) continue
+      asked.delete(issueId)
+      refused.delete(issueId)
+      again.forget(detailKey(issueId))
+    }
     if (now.phase === "replacing" || now.phase === "ended") return
     for (const issueId of Object.keys(now.details)) {
       if (refused.has(issueId) || again.waiting(detailKey(issueId))) continue
       const at = detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
+      // An answer read for a feed that has since been replaced is not this copy's.
+      const mine = () => !stopped && copy().feed === stamp
+      asked.add(issueId)
       events.detailReadSent({ project, issueId, at })
       gateway.read(issueId).then(
         (answer) => {
-          if (stopped) return
+          if (!mine()) return
           again.succeeded(detailKey(issueId))
           events.detailRead({ project, feed: stamp, ...answer })
           look()
         },
         (error: unknown) => {
-          if (stopped) return
-          events.detailReadFailed({ project, issueId })
+          if (!mine()) return
+          events.detailReadFailed({ project, feed: stamp, issueId })
           if (failureOf(error).kind === "final") {
             // Gone or not this person's to read: the open detail shows what it has.
             refused.add(issueId)

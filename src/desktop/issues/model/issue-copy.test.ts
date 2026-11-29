@@ -5,6 +5,7 @@ import {
   detailNeedsRead,
   detailOpened,
   detailRead,
+  detailReadFailed,
   detailReadSent,
   emptyCopy,
   feedDown,
@@ -235,5 +236,13 @@ describe("issue copy rules", () => {
     copy = detailRead(copy, { feed: 1, card: card("1", 4), data: "old" })
     expect(copy.details["1"]?.data).toBe("new")
     expect(detailNeedsRead(copy, "1")).toBeUndefined()
+  })
+
+  it("9: a read that failed on an earlier feed leaves the current one's request", () => {
+    let copy = detailReadSent(detailOpened(live(), "1"), "1", 4)
+    copy = detailReadFailed(copy, { feed: 0, issueId: "1" })
+    expect(copy.details["1"]?.requested).toBe(4)
+    copy = detailReadFailed(copy, { feed: 1, issueId: "1" })
+    expect(copy.details["1"]?.requested).toBe(0)
   })
 })

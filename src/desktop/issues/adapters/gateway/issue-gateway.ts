@@ -14,6 +14,9 @@ export interface IssueClient {
   readonly subscriptions: Pick<SubscriptionApi, "issues">
 }
 
+/** The gateway keeps text with \n line endings and refuses a \r; text pasted from elsewhere may carry one. */
+const unixLines = (text: string) => text.replace(/\r\n?/g, "\n")
+
 export function issueGateway(connected: () => Promise<IssueClient>): IssuesGateway {
   const issues = async () => (await connected()).issues
   return {
@@ -23,10 +26,16 @@ export function issueGateway(connected: () => Promise<IssueClient>): IssuesGatew
       (await issues()).page(subscriptionId, options),
     read: async (issueId, options) => (await issues()).read(issueId, options),
     readText: async (params) => (await issues()).readText(params),
-    create: async (params) => (await issues()).create(params),
+    create: async (params) =>
+      (await issues()).create(
+        params.description === undefined
+          ? params
+          : { ...params, description: unixLines(params.description) },
+      ),
     setStatus: async (params) => (await issues()).setStatus(params),
     handOff: async (params) => (await issues()).handOff(params),
-    comment: async (params) => (await issues()).comment(params),
+    comment: async (params) =>
+      (await issues()).comment({ ...params, body: unixLines(params.body) }),
     readSource: async (projectId) => (await issues()).readSource(projectId),
     setSource: async (params) => (await issues()).setSource(params),
     sync: async (projectId) => (await issues()).sync(projectId),

@@ -400,13 +400,14 @@ export function detailRead<C extends CardShape, D>(
   }
 }
 
-/** A read that failed lets the next frame ask again. */
+/** A read that failed lets the next frame ask again; one sent on another feed changes nothing. */
 export function detailReadFailed<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
-  issueId: string,
+  failed: { feed: number; issueId: string },
 ): ProjectCopy<C, D> {
+  const { issueId } = failed
   const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
-  if (!detail) return copy
+  if (!detail || failed.feed !== copy.feed) return copy
   return {
     ...copy,
     details: { ...copy.details, [issueId]: { ...detail, requested: detail.changeSeq } },

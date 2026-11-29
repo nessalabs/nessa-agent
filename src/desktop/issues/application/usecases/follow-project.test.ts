@@ -16,7 +16,7 @@ import {
   issuesReducer,
   selectProjectCopy,
 } from "../../adapters/store/issues-slice"
-import { followProject, type ProjectFollower } from "./follow-project"
+import { followProject, settledAfter, type ProjectFollower } from "./follow-project"
 import { moveCard } from "./move-card"
 
 const settle = async (rounds = 20) => {
@@ -40,7 +40,8 @@ afterEach(() => {
 function manualTimers() {
   const due: { ms: number; run: () => void; cancelled: boolean }[] = []
   return {
-    waits: () => due.map((wait) => wait.ms),
+    /** The waits asked for and still pending. */
+    waits: () => due.filter((wait) => !wait.cancelled).map((wait) => wait.ms),
     /** Runs every wait asked for so far that is still pending, in order. */
     runDue() {
       for (const wait of due.splice(0)) if (!wait.cancelled) wait.run()
@@ -350,11 +351,23 @@ describe("following a project's issues", () => {
       clock.runDue()
     }
     expect(copy().phase).toBe("live")
-    // Live, but not yet for long: a drop now waits as the third failure would.
-    expect(clock.waits()).toContain(10_000)
+    expect(clock.waits()).toEqual([settledAfter])
+    // Live, but not for long: a drop now waits as a third failure in a row does.
     gateway.drop()
     await settle()
-    expect(clock.waits()).toContain(1000)
+    expect(clock.waits()).toEqual([1000])
+    clock.runDue()
+    for (let round = 0; round < 3 && copy().phase !== "live"; round += 1) {
+      await settle()
+      clock.runDue()
+    }
+    await settle()
+    expect(copy().phase).toBe("live")
+    // Run only the settle wait, then drop: the feed starts over at 0 ms.
+    clock.runDue()
+    gateway.drop()
+    await settle()
+    expect(clock.waits()).toEqual([0])
   })
 
   it("drops what a feed it closed still sends", async () => {

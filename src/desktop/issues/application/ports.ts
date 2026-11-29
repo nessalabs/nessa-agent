@@ -152,7 +152,7 @@ export interface IssuesEvents {
     entries: readonly IssueEntry[]
     moreEntries: boolean
   }): void
-  detailReadFailed(at: { project: string; issueId: string }): void
+  detailReadFailed(at: { project: string; feed: number; issueId: string }): void
 }
 
 /** A gateway whose client offers no issues: nothing to follow, and no use asking again. */

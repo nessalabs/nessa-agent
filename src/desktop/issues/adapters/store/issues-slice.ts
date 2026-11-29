@@ -288,11 +288,11 @@ const issuesSlice = createSlice({
         }),
       )
     },
-    detailReadFailed: (state, { payload }: At<{ issueId: string }>) =>
+    detailReadFailed: (state, { payload }: At<{ feed: number; issueId: string }>) =>
       update(
         state,
         payload.project,
-        detailReadFailed(copyOf(state, payload.project), payload.issueId),
+        detailReadFailed(copyOf(state, payload.project), payload),
       ),
     noticeSeen: (state, { payload }: At<{ id: number }>) => {
       const held = Object.hasOwn(state.notices, payload.project)
