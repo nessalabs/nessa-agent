@@ -16388,8 +16388,12 @@ async function strandedStaysReadable(run, step, id, text) {
   const { conversations } = await run.client.conversation.list({})
   if (!conversations.some((each) => each.conversationId === id))
     failures.push("the conversation placed on a worker is no longer listed")
+  const transcript = (messages) =>
+    messages.map(({ executionId, userText }) => [executionId, userText])
+  let before
   try {
     const view = await run.client.conversation.read(id)
+    before = transcript(view.messages)
     if (!view.messages.some((each) => each.userText === text))
       failures.push("the conversation placed on a worker lost its history")
   } catch (error) {
@@ -16406,6 +16410,15 @@ async function strandedStaysReadable(run, step, id, text) {
     failures.push(
       `a message to the conversation placed on a worker was ${refused ? `refused ${explain(refused)}` : "taken"}, not refused environment_not_configured`,
     )
+  try {
+    const after = transcript((await run.client.conversation.read(id)).messages)
+    if (before && JSON.stringify(after) !== JSON.stringify(before))
+      failures.push("the refused send changed the conversation placed on a worker")
+  } catch (error) {
+    failures.push(
+      `the conversation placed on a worker cannot be re-read: ${explain(error)}`,
+    )
+  }
   return failures
 }
 
