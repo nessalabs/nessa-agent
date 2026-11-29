@@ -2,13 +2,15 @@
 id: desktop-gateway-entry-cloud-box
 title: Find a Cloud Box that stopped answering
 kind: statechart
-status: proposed
+status: implemented
 summary: A lost Cloud Box connection asks the cloud where the box is. A running
   box is woken, a sleeping or ended one is left. A wake or sleep holds the entry
   until the cloud answers, and a lookup sent before one started changes nothing.
 parent: desktop-workspace
 sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
 sources:
+  - src/desktop/workspace/model/gateway-entry.ts
+  - src/desktop/workspace/model/gateway-entry.test.ts
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.test.ts
 diagramLinks: {}
@@ -45,9 +47,9 @@ model:
 modelCheck:
   sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
   checker: tlc-1.7.4
-  date: 2026-11-29T10:25:13.920Z
+  date: 2026-11-29T10:45:00.123Z
   config: tla/services/desktop/workspace/CloudBoxFind.cfg
-  modelDigest: 2baf95634474f0d1a760feb50d45f7654ec4c2c62aa34c02b08656ca6536f011
+  modelDigest: bb7177f760eed3c6f961aa62bb396ef664e2ebf73ed0346eba9c17437c069a7d
   states: 292
   held:
     - TypeOK
@@ -61,7 +63,7 @@ modelCheck:
 ---
 # Find a Cloud Box that stopped answering
 
-This is the cloud half of [one owner for a remote gateway's status](gateway-entry.md). When a Cloud Box's connection closes or cannot open, the entry asks the gateway that made the box where it is, and acts on the answer. The person's Wake and Sleep go through the same reducer. The design is not built yet.
+This is the cloud half of [one owner for a remote gateway's status](gateway-entry.md). When a Cloud Box's connection closes or cannot open, the entry asks the gateway that made the box where it is, and acts on the answer. The person's Wake and Sleep go through the same reducer, `stepGatewayEntry` in `src/desktop/workspace/model/gateway-entry.ts`.
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
@@ -90,6 +92,8 @@ stateDiagram-v2
     Gone --> Waking: Wake pressed
     Silent --> Waking: Wake pressed
     WakeFailed --> Waking: Wake pressed
+    Connected --> Waking: Wake pressed
+    Connecting --> Waking: Wake pressed
 ~~~
 
 ## Asking where the box is
@@ -98,7 +102,9 @@ One lookup is out at a time, and at most one every 30 seconds. A running box is 
 
 ## A wake or sleep holds the entry
 
-The reducer can drop an answer, but it cannot undo what the cloud already did. So a wake holds the entry in Waking, and a sleep in Stopping, until the cloud answers it. Meanwhile nothing else is offered: no Sleep during a wake, no Wake during a sleep, and no Reconnect, since a lookup under the new mount could not tell that the box is about to change. The registry also refuses to pair the gateway again, or to remove it, while one is out: either would replace the entry with a new reducer that holds nothing. Delete is a stop exactly like Sleep, held in Deleting, and ends in Remove; it is left out of the model to stay inside the checker's state limit.
+The reducer can drop an answer, but it cannot undo what the cloud already did. So a wake holds the entry in Waking, and a sleep in Stopping, until the cloud answers it. Meanwhile nothing else is offered: no Sleep during a wake, no Wake during a sleep, and no Reconnect, since a lookup under the new mount could not tell that the box is about to change. The registry also refuses to pair the gateway again, or to remove it, while one is out: either would replace the entry with a new reducer that holds nothing. Delete is a stop exactly like Sleep, held in Deleting, and ends in Remove; it is left out of the model to stay inside the checker's state limit. A delete that fails goes back to a new mount, or to Refused if the credentials were refused before it started, so a refusal survives it.
+
+Wake is offered whenever nothing is carried out, even while connected: a gateway with no Cloud Box wakes its machine the same way, and the person may know better than the row.
 
 Starting a wake or sleep also makes the lookup that is still out stale: its answer was read from the box before the change. In the code this is a ticket the reducer gives each lookup and bumps when a wake or sleep starts. A lookup sent under an older mount needs no other fence: no wake or sleep outlives its mount or its entry, so it reports a box that nothing changed since.
 
@@ -116,7 +122,7 @@ Starting a wake or sleep also makes the lookup that is still out stale: its answ
 
 The canonical run uses a cap of one auto-wake so that its negative controls fit the checker's 2,000-state limit. The same model passes with a cap of two (477 states) and with the product's cap of three (662 states) when run directly with TLC 1.7.4 outside the harness. Seven negative controls each remove one guard (the stale ticket, the cap, the two holds, the Reconnect hold, the pairing hold, the one-lookup rule) and each breaks its rule. The Reconnect control also leaves out pairing again, only to fit the state limit. The next state of the model has at most two jobs out; the design never has more, so the bound only stops a broken design.
 
-The model assumes only this entry wakes or sleeps the box. If another device wakes it while the row says Sleeping, the row stays Sleeping until a Wake or Reconnect: these rules say what this entry's own answers can do, not what the world does. The 30 second throttle and the next lookup after an unknown answer are timing, not safety, and the reducer's tests check them.
+The model assumes only this entry wakes or sleeps the box. If another device wakes it while the row says Sleeping, the row stays Sleeping until a Wake or Reconnect: these rules say what this entry's own answers can do, not what the world does. The 30 second throttle and the next lookup after an unknown answer are timing, not safety, and the reducer's tests check them. The reducer's own random-order test (`gateway-entry.test.ts`) replays the models' rules against the code: a small world answers jobs from the box as it is, in any order, lets every old mount speak, and lets the cloud end the box, over 3,000 seeds.
 
 ## Review findings and how they were resolved
 

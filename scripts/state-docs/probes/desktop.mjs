@@ -68,8 +68,8 @@ export const probes = [
     expectedRules: ["OneEffect"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ phase \\in {"Lost", "Asleep", "Silent", "WakeFailed", "Gone"}',
-        '/\\ phase \\in {"Lost", "Asleep", "Silent", "WakeFailed", "Gone", "Stopping"}',
+        'PressWake ==\n  /\\ phase \\in Phases \\ {"Waking", "Stopping"}',
+        'PressWake ==\n  /\\ phase \\in Phases \\ {"Waking"}',
       ),
   },
   {
@@ -91,7 +91,10 @@ export const probes = [
     name: "Pair the gateway again while a wake or sleep is carried out",
     expectedRules: ["OneEffect"],
     mutate: (spec) =>
-      spec.replace('PressRepair ==\n  /\\ phase \\notin {"Waking", "Stopping"}\n', "PressRepair ==\n"),
+      spec.replace(
+        'PressRepair ==\n  /\\ phase \\notin {"Waking", "Stopping"}\n',
+        "PressRepair ==\n",
+      ),
   },
   {
     document: "desktop-gateway-entry-cloud-box",

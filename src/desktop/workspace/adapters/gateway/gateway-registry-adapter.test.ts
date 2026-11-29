@@ -702,6 +702,58 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       registry.dispose()
     })
 
+    it("holds the entry while a sleep is carried out: no Reconnect, pairing again or removal (#1531)", async () => {
+      const { registry, cloudBoxes, box, dialed, row } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      const sleeping = registry.sleepCloudBox!("gw-moved")
+      await vi.waitFor(() => expect(cloudBoxes.sleep).toHaveBeenCalledTimes(1))
+
+      registry.reconnect("gw-moved")
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(dialed).toHaveLength(1)
+      await expect(registry.remove("gw-moved")).rejects.toMatchObject({
+        reason: "offline",
+      })
+      await expect(registry.wake!("gw-moved")).rejects.toMatchObject({
+        reason: "offline",
+      })
+      await expect(
+        registry.add({
+          label: "Again",
+          url: "wss://box-quick-1.example.com",
+          credential: "tok",
+        }),
+      ).rejects.toMatchObject({ reason: "offline" })
+      expect(row()).toBeDefined()
+      expect(cloudBoxes.wake).not.toHaveBeenCalled()
+
+      // Once the cloud answers, the row is asleep and nothing it refused ran.
+      // Only the attempt to pair again dialed, and the entry kept its mount.
+      box.releaseSleep()
+      await sleeping
+      expect(row()?.detail).toBe("Sleeping")
+      expect(dialed).toHaveLength(2)
+      await registry.remove("gw-moved")
+      expect(row()).toBeUndefined()
+      registry.dispose()
+    })
+
+    it("asks again on the mount's next failure after the box was still being made (#1531)", async () => {
+      const { registry, cloudBoxes, box, clock, drop } = movingBox()
+      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      box.state = "provisioning"
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(cloudBoxes.wake).not.toHaveBeenCalled()
+      box.state = "running"
+      clock.now += CLOUD_BOX_FIND_INTERVAL_MS
+      drop(0)
+      await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(cloudBoxes.wake).toHaveBeenCalledTimes(1))
+      registry.dispose()
+    })
+
     it(`wakes a box at most ${CLOUD_BOX_AUTO_WAKES} times by itself, then asks for Wake`, async () => {
       const { registry, cloudBoxes, box, clock, row, drop } = movingBox()
       await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })

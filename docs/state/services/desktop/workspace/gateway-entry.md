@@ -2,13 +2,15 @@
 id: desktop-gateway-entry
 title: Keep one owner for a remote gateway's status
 kind: statechart
-status: proposed
+status: implemented
 summary: One reducer per remote gateway entry decides its status. Each mount of
   its connection carries a version, and an event from an older mount, or any
   event after a refusal, changes nothing.
 parent: desktop-workspace
 sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
 sources:
+  - src/desktop/workspace/model/gateway-entry.ts
+  - src/desktop/workspace/model/gateway-entry.test.ts
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.test.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
@@ -80,9 +82,9 @@ work:
 modelCheck:
   sourceRevision: "440bfa355ddd6aaf7c6c18f427e9296169914fb9"
   checker: tlc-1.7.4
-  date: 2026-11-29T10:25:14.883Z
+  date: 2026-11-29T10:45:01.140Z
   config: tla/services/desktop/workspace/GatewayEntry.cfg
-  modelDigest: 91b660e19ba161429e4279081a31b9399bde0c3d5becd35f8cb4b81c0cfd4432
+  modelDigest: 9e122f4c0d6921e180c4a8e4de31fd3e13ad83616be75f9f99d36488ebf0c36f
   states: 39
   held:
     - TypeOK
@@ -93,7 +95,7 @@ modelCheck:
 ---
 # Keep one owner for a remote gateway's status
 
-The Desktop window keeps one entry for each remote gateway it connects to, such as a Cloud Box. The entry's status is what its row shows: connecting, connected, sleeping, waking, refused. Today several pieces of code write that status, each guarding against the others with its own map or flag. This page is the design that replaces them with one reducer per entry. It is not built yet.
+The Desktop window keeps one entry for each remote gateway it connects to, such as a Cloud Box. The entry's status is what its row shows: connecting, connected, sleeping, waking, refused. Today several pieces of code write that status, each guarding against the others with its own map or flag. This page is the design that replaces them with one reducer per entry: `stepGatewayEntry` in `src/desktop/workspace/model/gateway-entry.ts`, a pure function the registry adapter calls for every event and whose effects it runs.
 
 The reducer has two fences. Every connection event carries the version of the mount it came from, and only the current mount's events apply. Every lookup the entry sends goes stale as soon as a wake or sleep starts, and a stale lookup's answer changes nothing. A wake or sleep also holds the entry in Waking or Stopping until the cloud answers it, because no fence can undo what the cloud already did. The cloud half is on its own page: [Find a Cloud Box that stopped answering](gateway-entry-cloud-box.md).
 

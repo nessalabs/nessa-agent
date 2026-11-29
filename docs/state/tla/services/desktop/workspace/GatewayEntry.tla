@@ -70,7 +70,7 @@ CloudEnds ==
 \* The person. Wake and Reconnect clear a wrong gateway; refused
 \* credentials only end with pairing again, which is a new entry.
 PressWake ==
-  /\ phase \in {"Lost", "Parked", "WrongGateway"}
+  /\ phase \in Phases \ {"Busy", "Refused"}
   /\ phase' = "Busy" /\ refusal' = IF refusal = "identity" THEN "none" ELSE refusal
   /\ UNCHANGED <<gen, mounts, fresh>>
 

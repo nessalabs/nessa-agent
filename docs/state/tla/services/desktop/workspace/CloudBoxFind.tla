@@ -113,8 +113,10 @@ Says ==
   /\ UNCHANGED box
 
 \* The person. Nothing is offered while a wake or sleep is carried out.
+\* Wake is offered whenever nothing is carried out, even while connected:
+\* a gateway with no Cloud Box wakes its machine the same way.
 PressWake ==
-  /\ phase \in {"Lost", "Asleep", "Silent", "WakeFailed", "Gone"}
+  /\ phase \in Phases \ {"Waking", "Stopping"}
   /\ phase' = "Waking" /\ jobs' = Starting(jobs, "wake")
   /\ autoWakes' = 0 /\ sleptByPerson' = FALSE
   /\ UNCHANGED box
