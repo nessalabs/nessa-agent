@@ -13,18 +13,18 @@
 //!             what the request asks for (`full`, a channel, an
 //!             environment, linked files), for the operations
 //!             the owner approved? ─────────────────────────────── no ──▶ forbidden
-//!         ──▶ create, send or steer: Cedar `appCredential.use` admits it
-//!             with what the app already keeps and runs? ────────── no ──▶ app_limit_reached
 //!         ──▶ conversation handler, as the app's own principal
 //! ```
+//!
+//! How much an app may keep and run is not decided here: the conversation
+//! service asks Cedar (`appCredential.use`) where a create or a send takes
+//! effect, and answers `app_limit_reached` itself (`principals`).
 //!
 //! The app's principal is its own (`app:<hash of owner, organization,
 //! audience, app>`), so the conversation access policy admits it only to
 //! conversations it created: never the owner's, never another app's. The
 //! ordinary dispatcher is never reached, so nothing else on the socket
 //! (terminals, windows, settings, credentials, notices) is served.
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::Message;
@@ -33,14 +33,12 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AppCallVerdict, AppUsage, AuthenticateAppSession,
-    ReadCurrentAppSession, ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{ApprovalMode, ConversationCreateParams};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::Value;
-use tokio::sync::OwnedMutexGuard;
 use tokio::time::{interval, timeout, MissedTickBehavior};
 
 use super::socket::{close_reason, close_session, failure, send};
@@ -108,16 +106,14 @@ async fn current(
     .map_err(|_| AccessError::Unavailable)?
 }
 
-/// Policy's answer to the app calling `method`, asking for `asks`, with
-/// what it already uses (`usage`, for a call that could add to it), now.
-/// `Err` when the session must end.
+/// Policy's answer to the app calling `method`, asking for `asks`, now:
+/// `Ok(false)` refuses this one call, `Err` ends the session.
 async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
     asks: &[AppCallAsk],
-    usage: Option<AppUsage>,
-) -> Result<AppCallVerdict, AccessError> {
+) -> Result<bool, AccessError> {
     let Some(credentials) = state
         .accounts
         .apps
@@ -127,159 +123,22 @@ async fn admit(
     else {
         return Err(AccessError::CredentialRevoked);
     };
-    timeout(
+    match timeout(
         state.settings.handshake_timeout(),
         AdmitAppCall {
             credentials: credentials.sessions(),
             clock: state.clock.as_ref(),
             policy: state.policy.as_ref(),
         }
-        .execute(session, method, asks, usage),
+        .execute(session, method, asks),
     )
     .await
     .map_err(|_| AccessError::Unavailable)?
-}
-
-/// How long a run this gateway admitted for an app counts as running when
-/// its count does not show it yet. A send is answered once it is accepted,
-/// a moment before its turn is in progress.
-const STARTED_GRACE_SECONDS: u64 = 30;
-
-/// Each app's admissions. One app's creates, sends and steers are admitted
-/// one at a time across all its sockets, from its count to the call that
-/// count admitted, so two of them never pass on the same count
-/// (`app_use.limits`). One entry per app that has called, never removed:
-/// as many as there are installed apps.
-#[derive(Default)]
-pub struct AppAdmissions {
-    apps: tokio::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<Started>>>>,
-}
-
-/// The runs admitted for one app that its count may not show yet: the
-/// conversation each started in, and when it was admitted.
-#[derive(Default)]
-pub(super) struct Started(HashMap<String, u64>);
-
-impl Started {
-    /// The conversations running now: those the count shows, and those
-    /// admitted to start a run that it does not show yet. A started run
-    /// leaves the ledger once the count shows it, its conversation is gone
-    /// (`kept`), or the grace ends.
-    fn with(&mut self, kept: &HashSet<&str>, counted: &HashSet<&str>, now: u64) -> HashSet<String> {
-        self.0.retain(|id, at| {
-            kept.contains(id.as_str())
-                && !counted.contains(id.as_str())
-                && now.saturating_sub(*at) < STARTED_GRACE_SECONDS
-        });
-        counted
-            .iter()
-            .map(|id| (*id).to_owned())
-            .chain(self.0.keys().cloned())
-            .collect()
+    {
+        Ok(_) => Ok(true),
+        Err(AccessError::Denied) => Ok(false),
+        Err(error) => Err(error),
     }
-}
-
-impl AppAdmissions {
-    /// `app`'s admission, held until the call it admits is answered.
-    async fn hold(&self, app: &str) -> OwnedMutexGuard<Started> {
-        let held = Arc::clone(self.apps.lock().await.entry(app.to_owned()).or_default());
-        held.lock_owned().await
-    }
-}
-
-/// The calls that could add to what an app keeps or runs, with the
-/// conversation a send or steer goes to: `None` for any other call.
-fn counted(frame: &RequestFrame) -> Option<Option<String>> {
-    match frame.method.as_str() {
-        "conversation.create" => Some(None),
-        "conversation.send" | "conversation.steer" => Some(Some(
-            frame
-                .params
-                .get("conversationId")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
-        )),
-        _ => None,
-    }
-}
-
-/// What the app already keeps and runs, for a call to `target` that could
-/// add to it (`app_use.limits`), counting the runs `started` holds that the
-/// count does not show yet: `Ok(None)` when nothing runs here, `Err` when
-/// its conversations could not be counted.
-async fn usage(
-    state: &ProductRouteState,
-    session: &ScopedAppSession,
-    frame: &RequestFrame,
-    target: Option<&str>,
-    started: &mut Started,
-) -> Result<Option<AppUsage>, ()> {
-    let Some(service) = state.conversation.service.as_ref() else {
-        // Nothing runs here, and the call is answered that.
-        return Ok(None);
-    };
-    let caller = super::conversation::caller(session.app_identity(), frame.id.clone());
-    let every = super::app_conversations::every(service, &caller)
-        .await
-        .map_err(|_| ())?;
-    let kept: HashSet<&str> = every
-        .iter()
-        .map(|entry| entry.conversation_id.as_str())
-        .collect();
-    let counted: HashSet<&str> = every
-        .iter()
-        .filter(|entry| entry.running)
-        .map(|entry| entry.conversation_id.as_str())
-        .collect();
-    let running = started.with(&kept, &counted, state.clock.unix_seconds());
-    Ok(Some(AppUsage {
-        conversations: every.len() as u64,
-        running: running.len() as u64,
-        starts_run: target.is_some_and(|target| !running.contains(target)),
-    }))
-}
-
-/// Count, admit and answer one call that could add to what the app keeps
-/// or runs, holding the app's admission throughout, so its other sockets
-/// count after this call has taken effect.
-async fn admitted_use(
-    state: &ProductRouteState,
-    session: &ScopedAppSession,
-    frame: RequestFrame,
-    asks: &[AppCallAsk],
-    target: Option<String>,
-    client: &str,
-) -> Result<OutgoingMessage, AccessError> {
-    let app = session
-        .app_identity()
-        .context()
-        .principal_id()
-        .as_str()
-        .to_owned();
-    let mut started = state.conversation.app_admissions.hold(&app).await;
-    let Ok(usage) = usage(state, session, &frame, target.as_deref(), &mut started).await else {
-        return Ok(failure(&frame.id, "app_conversations_unavailable"));
-    };
-    let starts_run = usage.is_some_and(|usage| usage.starts_run);
-    Ok(
-        match admit(state, session, &frame.method, asks, usage).await? {
-            AppCallVerdict::Admitted(_) => {
-                let response = answer(state, session, frame, client).await;
-                if let (
-                    true,
-                    Some(target),
-                    OutgoingMessage::Response(ResponseFrame { ok: true, .. }),
-                ) = (starts_run, target, &response)
-                {
-                    started.0.insert(target, state.clock.unix_seconds());
-                }
-                response
-            }
-            AppCallVerdict::Refused => failure(&frame.id, "forbidden"),
-            AppCallVerdict::OverLimit => failure(&frame.id, "app_limit_reached"),
-        },
-    )
 }
 
 /// Serve one app session, one request at a time, until the app goes, its
@@ -297,9 +156,9 @@ pub(super) async fn serve<S>(
     // The methods it is offered are the ones policy admits now.
     let mut methods = Vec::new();
     for method in APP_METHODS {
-        match admit(&state, &session, method, &[], None).await {
-            Ok(AppCallVerdict::Admitted(_)) => methods.push(method.to_owned()),
-            Ok(AppCallVerdict::Refused | AppCallVerdict::OverLimit) => {}
+        match admit(&state, &session, method, &[]).await {
+            Ok(true) => methods.push(method.to_owned()),
+            Ok(false) => {}
             Err(error) => {
                 close_session(write_timeout, &mut socket, close_reason(error)).await;
                 return;
@@ -378,22 +237,10 @@ pub(super) async fn serve<S>(
         } else {
             match asks(&mut frame) {
                 Err(code) => failure(&frame.id, code),
-                Ok(asks) => match counted(&frame) {
-                    Some(target) => {
-                        match admitted_use(&state, &session, frame, &asks, target, &client).await {
-                            Ok(response) => response,
-                            Err(error) => break Some(close_reason(error)),
-                        }
-                    }
-                    None => match admit(&state, &session, &frame.method, &asks, None).await {
-                        Ok(AppCallVerdict::Admitted(_)) => {
-                            answer(&state, &session, frame, &client).await
-                        }
-                        Ok(AppCallVerdict::Refused | AppCallVerdict::OverLimit) => {
-                            failure(&frame.id, "forbidden")
-                        }
-                        Err(error) => break Some(close_reason(error)),
-                    },
+                Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
+                    Ok(true) => answer(&state, &session, frame, &client).await,
+                    Ok(false) => failure(&frame.id, "forbidden"),
+                    Err(error) => break Some(close_reason(error)),
                 },
             }
         };

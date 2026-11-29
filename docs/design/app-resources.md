@@ -43,15 +43,30 @@ the owner approves, with its own policy, never a side effect of another.
 
 One runaway app cannot crowd out the owner or another app. The defaults are
 high, so they stop a runaway rather than ration ordinary use. Cedar holds
-them (`app_use.limits`), so tightening one is a policy change, and the
-gateway counts the app's own conversations for each call that could add to
-them:
+them (`app_use.limits`), so tightening one is a policy change. The
+conversation service asks where a create or a send takes effect, once a
+replay of a call that already took effect has been answered:
 
 - An app keeps at most **10,000** conversations. One more
   `conversation.create` is refused `app_limit_reached` until it deletes one.
 - At most **32** of them run at a time. A send or steer that would start a
   33rd run is refused `app_limit_reached` until one ends. A call that starts
   no run, such as a send to a conversation already running, is not held back.
+
+```text
+create / send (not a replay) ──▶ an app's principal? ── no ──▶ go on
+    └─ yes ─▶ take the app's gate, held until the create or send has landed
+              fenced? ──────────────────────────────── yes ─▶ revoked
+              Cedar appCredential.use(kept, running) ─ no ──▶ app_limit_reached
+              go on, counted kept or running from now
+```
+
+The gate is the one place that knows what an app has at work: a
+conversation joins it as its work is admitted, and leaves once its own agent
+shows nothing unsettled. One app's creates and sends wait for each other;
+another app's and the owner's never do. What it keeps is what the catalogue
+lists, plus each conversation created since the start that the catalogue
+does not list yet (a row is listed once its summary is written).
 
 ## Stopping and teardown
 
@@ -60,33 +75,37 @@ sequenceDiagram
     actor Owner
     participant S as Settings
     participant G as Gateway
-    participant C as App's conversations
+    participant C as Conversation service
     Owner->>S: Stop
     S->>G: apps.stop
-    G->>C: stop each running turn, as the app
-    G-->>S: stopped N
+    G->>C: stop_principal, as the app
+    C-->>G: stopped N, each settled
     Owner->>S: Uninstall
     S->>G: apps.uninstall
     G->>G: revoke the app's credential
-    G->>C: delete each conversation, as the app
+    G->>C: fence_principal (waits for any admitted call to land)
+    G->>C: delete_principal, as the app
     G->>G: remove the package
     G-->>S: removed
 ```
 
-- **Stop** (`apps.stop`) ends every running turn the app started. Each ends
-  stopped, as when Stop is pressed in it. The app keeps its credential.
+- **Stop** (`apps.stop`) closes every conversation the app has at work. A
+  message on its way finishes landing first and settles on the stopped
+  agent, and what was queued goes with it. The app keeps its credential.
 - **Revoke** (`apps.revokeCredentials`) ends its credential, so its session
-  is closed at its next request. Then it stops what the app left running, so
-  nothing it started goes on.
-- **Uninstall** (`apps.uninstall`) revokes, then deletes every conversation
-  the app kept, then removes its package. If its conversations cannot be
-  deleted, it stays installed and the owner asks again. The same app
-  installed again starts with nothing.
+  is closed at its next request. Then it fences the app, so nothing more of
+  it is admitted, and stops what it left running.
+- **Uninstall** (`apps.uninstall`) revokes and fences, then deletes every
+  conversation the app kept, then removes its package. A conversation is
+  deleted once its tombstone is written: from then on it is gone to every
+  command, and the service finishes its erasure itself. If its conversations
+  cannot be deleted, it stays installed and the owner asks again. The same
+  app installed again starts with nothing.
 
-Each of these is recorded in the apps audit (`conversations/audit/apps`),
-with how many it stopped or deleted. A stop or a delete counts as done only
-once the turn has ended or the conversation is gone. One that fails partway,
-or whose record is refused, keeps what it did under the owner's request,
-and the owner's retry finishes it and records it whole. That progress is
-held in memory, so a gateway restart in between loses the count, but not
-the conversations' own history of who stopped them.
+Each of these steps is the conversation service's own. The gateway keeps no
+count, ledger or retry state of them. A retry simply asks again: a stop finds
+nothing more running, a delete finds nothing more kept. Each is recorded in
+the apps audit (`conversations/audit/apps`) as done (`stopped` or `erased`),
+once it is. The fence lives in memory until a new credential is issued; a
+gateway restart drops it, and the revoked credential then refuses the app
+on its own.

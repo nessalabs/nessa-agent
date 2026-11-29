@@ -2031,8 +2031,6 @@ pub enum AppsErrorCode {
     AppCredentialsUnavailable,
     #[serde(rename = "app_conversations_unavailable")]
     AppConversationsUnavailable,
-    #[serde(rename = "app_limit_reached")]
-    AppLimitReached,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2050,7 +2048,6 @@ impl AppsErrorCode {
             Self::AppCredentialConflict => "app_credential_conflict",
             Self::AppCredentialsUnavailable => "app_credentials_unavailable",
             Self::AppConversationsUnavailable => "app_conversations_unavailable",
-            Self::AppLimitReached => "app_limit_reached",
         }
     }
 }

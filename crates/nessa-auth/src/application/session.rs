@@ -3,7 +3,7 @@
 //! fresh state and own invalidation/expiry handling for open connections.
 mod app;
 pub use app::{
-    AdmitAppCall, AppCallAsk, AppCallVerdict, AppUsage, AuthenticateAppSession,
+    AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
     ReadCurrentAppSession, ScopedAppSession,
 };
 

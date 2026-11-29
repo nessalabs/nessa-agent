@@ -105,6 +105,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::MessageQuotaExceeded => "message-quota-exceeded",
         E::DrivePolicyUnenforceable => "drive-policy-unenforceable",
         E::Revoked => "revoked",
+        E::PrincipalLimitReached => "principal-limit-reached",
+        E::PrincipalFenced => "principal-fenced",
         E::RevokedAfterSave => "revoked-after-save",
         E::UnavailableAfterSave => "unavailable-after-save",
         E::DeletionIncomplete(failures) => return deletion(out, failures),

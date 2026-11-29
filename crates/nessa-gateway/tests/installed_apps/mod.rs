@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::application::{
     AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppsAudit, AppsCaller,
-    AppsError, AppsEvent, AppsRecord, AuditUnavailable, Cleaned, ConversationsUnavailable,
+    AppsError, AppsEvent, AppsRecord, AuditUnavailable, ConversationsUnavailable,
     CredentialRefusal, InstalledApps, IssuedAppCredential,
 };
 use super::infrastructure::SqliteAppStore;
@@ -490,7 +490,8 @@ impl AppCredentialAuthority for Principals {
 struct Chats {
     /// (principal, conversation, running)
     held: Mutex<Vec<(String, String, bool)>>,
-    asked: Mutex<Vec<(AppActor, String)>>,
+    asked: Mutex<Vec<(AppActor, &'static str)>>,
+    fenced: Mutex<Vec<String>>,
     fails: Mutex<bool>,
     /// The next stop or erase does one, then fails.
     partway: Mutex<bool>,
@@ -512,6 +513,16 @@ impl Chats {
             .map(|(_, conversation, running)| (conversation.clone(), *running))
             .collect()
     }
+    fn is_fenced(&self, principal: &str) -> bool {
+        self.fenced.lock().unwrap().iter().any(|p| p == principal)
+    }
+    fn ask(&self, app: &AppActor, what: &'static str) -> Result<(), ConversationsUnavailable> {
+        self.asked.lock().unwrap().push((app.clone(), what));
+        if *self.fails.lock().unwrap() {
+            return Err(ConversationsUnavailable);
+        }
+        Ok(())
+    }
 }
 
 impl AppConversations for Chats {
@@ -531,66 +542,65 @@ impl AppConversations for Chats {
             })
         })
     }
-    fn stop_all<'a>(
-        &'a self,
-        app: &'a AppActor,
-        request_id: &'a str,
-        cleaned: &'a mut Cleaned,
-    ) -> PortFuture<'a, (), ConversationsUnavailable> {
-        self.asked
-            .lock()
-            .unwrap()
-            .push((app.clone(), format!("stop {request_id}")));
-        let ran = self.act(
-            app,
-            |held, conversation| {
-                let running = held.iter_mut().find(|(owner, id, running)| {
-                    *owner == app.principal_id && id == conversation && *running
-                });
-                if let Some((_, _, running)) = running {
-                    *running = false;
-                }
-            },
-            |(_, _, running)| *running,
-            cleaned,
-        );
+    fn fence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable> {
+        let asked = self.ask(app, "fence");
+        if asked.is_ok() {
+            self.fenced.lock().unwrap().push(app.principal_id.clone());
+        }
+        Box::pin(async move { asked })
+    }
+    fn unfence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable> {
+        let asked = self.ask(app, "unfence");
+        if asked.is_ok() {
+            self.fenced
+                .lock()
+                .unwrap()
+                .retain(|principal| *principal != app.principal_id);
+        }
+        Box::pin(async move { asked })
+    }
+    fn stop_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        let ran = self.ask(app, "stop").and_then(|()| {
+            self.act(
+                app,
+                |held, conversation| {
+                    let running = held.iter_mut().find(|(owner, id, running)| {
+                        *owner == app.principal_id && id == conversation && *running
+                    });
+                    if let Some((_, _, running)) = running {
+                        *running = false;
+                    }
+                },
+                |(_, _, running)| *running,
+            )
+        });
         Box::pin(async move { ran })
     }
-    fn erase_all<'a>(
-        &'a self,
-        app: &'a AppActor,
-        request_id: &'a str,
-        cleaned: &'a mut Cleaned,
-    ) -> PortFuture<'a, (), ConversationsUnavailable> {
-        self.asked
-            .lock()
-            .unwrap()
-            .push((app.clone(), format!("erase {request_id}")));
-        let ran = self.act(
-            app,
-            |held, conversation| {
-                held.retain(|(owner, id, _)| !(*owner == app.principal_id && id == conversation));
-            },
-            |_| true,
-            cleaned,
-        );
+    fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        let ran = self.ask(app, "erase").and_then(|()| {
+            self.act(
+                app,
+                |held, conversation| {
+                    held.retain(|(owner, id, _)| {
+                        !(*owner == app.principal_id && id == conversation)
+                    });
+                },
+                |_| true,
+            )
+        });
         Box::pin(async move { ran })
     }
 }
 
 impl Chats {
-    /// Do `one` to each of `app`'s conversations that `picks`, adding it to
-    /// `cleaned`; with `partway`, only to the first, then fail.
+    /// Do `one` to each of `app`'s conversations that `picks`; how many.
+    /// With `partway`, only to the first, then fail.
     fn act(
         &self,
         app: &AppActor,
         one: impl Fn(&mut Vec<(String, String, bool)>, &str),
         picks: impl Fn(&(String, String, bool)) -> bool,
-        cleaned: &mut Cleaned,
-    ) -> Result<(), ConversationsUnavailable> {
-        if *self.fails.lock().unwrap() {
-            return Err(ConversationsUnavailable);
-        }
+    ) -> Result<u64, ConversationsUnavailable> {
         let partway = std::mem::take(&mut *self.partway.lock().unwrap());
         let mut held = self.held.lock().unwrap();
         let picked: Vec<String> = held
@@ -598,14 +608,15 @@ impl Chats {
             .filter(|chat| chat.0 == app.principal_id && picks(chat))
             .map(|(_, id, _)| id.clone())
             .collect();
+        let mut done = 0;
         for conversation in picked {
             one(&mut held, &conversation);
-            cleaned.done.insert(conversation);
+            done += 1;
             if partway {
                 return Err(ConversationsUnavailable);
             }
         }
-        Ok(())
+        Ok(done)
     }
 }
 
@@ -674,16 +685,18 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
     );
     assert_eq!(
         events(&audit).last(),
-        Some(&AppsEvent::ConversationsStopped { stopped: 1 })
+        Some(&AppsEvent::ConversationsStopped)
     );
-    // Nothing running: stopped none, and nothing more is recorded.
+    // A stop alone fences nothing: the app may start more.
+    assert!(!chats.is_fenced("app:owner:calendar"));
+    // Nothing running: stopped none, and the owner's stop is still recorded.
     let recorded = events(&audit).len();
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s2".into(), id("calendar"))
             .await,
         Ok(0)
     );
-    assert_eq!(events(&audit).len(), recorded);
+    assert_eq!(events(&audit).len(), recorded + 1);
     // An app that is not installed has nothing to stop.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s3".into(), id("maps"))
@@ -710,11 +723,21 @@ async fn revoking_an_app_stops_what_it_left_running() {
         Ok(1)
     );
     assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
+    // Fenced before the stop, so nothing it was admitted to start is left.
+    let asked: Vec<_> = chats
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, what)| *what)
+        .collect();
+    assert_eq!(asked, ["fence", "stop"]);
+    assert!(chats.is_fenced("app:owner:notes"));
     assert_eq!(
         events(&audit)[events(&audit).len() - 2..],
         [
             AppsEvent::CredentialsRevoked { revoked: 1 },
-            AppsEvent::ConversationsStopped { stopped: 1 },
+            AppsEvent::ConversationsStopped,
         ]
     );
 }
@@ -738,14 +761,20 @@ async fn a_revocation_that_cannot_be_recorded_still_stops_what_the_app_left_runn
         };
         // The lost record is the answer, and the revoked app runs nothing.
         assert_eq!(answered, Err(AppsError::AuditUnavailable));
-        assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
+        assert!(chats.is_fenced("app:owner:notes"));
+        if uninstall {
+            assert!(chats.of("app:owner:notes").is_empty());
+        } else {
+            assert_eq!(chats.of("app:owner:notes"), [("n1".into(), false)]);
+        }
     }
 }
 
 #[tokio::test]
-async fn a_cleanup_its_record_lost_is_recorded_by_the_retry() {
-    // Stop: the first attempt stops the chat, its record is refused, and
-    // the retry, finding nothing left running, records what the first did.
+async fn a_record_lost_is_written_by_the_retry() {
+    // Stop: the first attempt stops the chat and its record is refused.
+    // The retry finds nothing running and records the stop: the record
+    // says it was done, not a count the first attempt would have to keep.
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let chats = Chats::default();
@@ -761,11 +790,11 @@ async fn a_cleanup_its_record_lost_is_recorded_by_the_retry() {
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
             .await,
-        Ok(1)
+        Ok(0)
     );
     assert_eq!(
         events(&audit).last(),
-        Some(&AppsEvent::ConversationsStopped { stopped: 1 })
+        Some(&AppsEvent::ConversationsStopped)
     );
 
     // Uninstall: the revocation is recorded, the erase's record is refused,
@@ -782,15 +811,16 @@ async fn a_cleanup_its_record_lost_is_recorded_by_the_retry() {
         Err(AppsError::AuditUnavailable)
     );
     assert!(chats.of("app:owner:notes").is_empty());
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
     *audit.refuse_from.lock().unwrap() = None;
     apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
         .await
         .unwrap();
-    assert!(events(&audit).contains(&AppsEvent::ConversationsErased { erased: 1 }));
+    assert!(events(&audit).contains(&AppsEvent::ConversationsErased));
 }
 
 #[tokio::test]
-async fn a_cleanup_that_fails_partway_is_finished_and_recorded_whole_by_the_retry() {
+async fn a_cleanup_that_fails_partway_is_finished_by_the_retry() {
     let (_folder, apps, audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let chats = Chats::default();
@@ -798,25 +828,26 @@ async fn a_cleanup_that_fails_partway_is_finished_and_recorded_whole_by_the_retr
     chats.hold("app:owner:notes", "n2", true);
     // Stop ends one, then fails: nothing is recorded yet.
     *chats.partway.lock().unwrap() = true;
+    let recorded = events(&audit).len();
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
             .await,
         Err(AppsError::ConversationsUnavailable)
     );
-    let recorded = events(&audit).len();
-    // The retry ends the other, and records both.
+    assert_eq!(events(&audit).len(), recorded);
+    // The retry ends the other, and records the stop.
     assert_eq!(
         apps.stop(owner(), Some(&chats), "s1".into(), id("notes"))
             .await,
-        Ok(2)
+        Ok(1)
     );
     assert_eq!(
         events(&audit)[recorded..],
-        [AppsEvent::ConversationsStopped { stopped: 2 }]
+        [AppsEvent::ConversationsStopped]
     );
 
     // Uninstall deletes one, then fails: the app stays, and the retry
-    // deletes the other and records both before it goes.
+    // deletes the other and records it before it goes.
     *chats.partway.lock().unwrap() = true;
     assert_eq!(
         apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
@@ -829,7 +860,7 @@ async fn a_cleanup_that_fails_partway_is_finished_and_recorded_whole_by_the_retr
         .await
         .unwrap();
     assert!(chats.of("app:owner:notes").is_empty());
-    assert!(events(&audit).contains(&AppsEvent::ConversationsErased { erased: 2 }));
+    assert!(events(&audit).contains(&AppsEvent::ConversationsErased));
 }
 
 #[tokio::test]
@@ -863,7 +894,7 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
         recorded[recorded.len() - 4..],
         [
             AppsEvent::CredentialsRevoked { revoked: 1 },
-            AppsEvent::ConversationsErased { erased: 2 },
+            AppsEvent::ConversationsErased,
             AppsEvent::UninstallRequested {
                 package_version: "1.0.0".into()
             },

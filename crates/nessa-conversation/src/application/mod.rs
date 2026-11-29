@@ -322,6 +322,7 @@ pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
+pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{TerminalOrigin, TerminalPlace};
 pub use session_key::conversation_session;
 pub use share_grants::{

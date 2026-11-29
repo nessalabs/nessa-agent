@@ -10,6 +10,8 @@ mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
 mod parent_stop;
+mod principals;
+pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod records;
 mod reply_styles;
 mod running;
@@ -1228,6 +1230,9 @@ struct Inner {
     /// The deletion inventory, asked after a tombstone commits. Unbound, a
     /// delete still fences and finishes; the inventory is unchanged.
     fence_capture: Arc<OnceLock<Arc<dyn FenceCapture>>>,
+    /// Governed principals' gates: what each keeps and runs, and whether it
+    /// is fenced (`principals`).
+    principals: principals::Principals,
 }
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
@@ -1730,6 +1735,7 @@ impl ConversationService {
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
+                principals: principals::Principals::default(),
             }),
         })
     }
@@ -1943,12 +1949,22 @@ impl ConversationService {
                 Err(error) => return Err(error),
             }
         };
+        // A governed principal's new conversation is admitted under its
+        // gate, held until its record is written: the next create it makes,
+        // and a fence, find this one (`principals`). A repeat of a create
+        // that already took effect was answered above, from its record.
+        let principal = service.admit_principal(&caller, None).await?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service
             .pin_reply_style(&id, &caller, channel.as_ref())
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
+        if let Some(mut admitted) = principal {
+            if outcome.disposition == super::ConversationCreationDisposition::Created {
+                admitted.created(&id);
+            }
+        }
         let record = &outcome.conversation;
         validate_target(&id, record)?;
         service.access().admit(record, &caller).map_err(|cause| {
@@ -4504,6 +4520,18 @@ impl ConversationService {
                 }
                 (original, saved_initiation, known, non_default_mode)
             };
+            // New work of a governed principal (an installed app) is admitted
+            // under its gate, held until this future ends, past the enqueue:
+            // the next call it makes, and a fence, find this one landed
+            // (`principals`). A message the agent already has is not new.
+            let mut principal = if known {
+                None
+            } else {
+                service.admit_principal(&caller, Some(&id)).await?
+            };
+            if let Some(admitted) = principal.as_mut() {
+                admitted.working(&id);
+            }
             // Checked above, and again by the agent as it admits the turn:
             // its attachment can fail in between, and a turn admitted then
             // would run at the mode the agent was opened with.
@@ -8429,6 +8457,10 @@ mod opening_diagnostics_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/deletion.rs"]
 mod deletion_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/principals.rs"]
+mod principal_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/creation_metadata.rs"]

@@ -499,6 +499,14 @@ pub(super) async fn product_state(
                 .service
                 .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
             built.service.bind_credential_devices(store.clone());
+            // How much an installed app keeps and runs is decided where its
+            // work takes effect, by its own credential's policy.
+            built.service.bind_principal_admission(Arc::new(
+                super::app_credentials::AppUsageAdmission {
+                    store: store.clone(),
+                    policy: policy.clone(),
+                },
+            ));
             (
                 Some((
                     built.service,

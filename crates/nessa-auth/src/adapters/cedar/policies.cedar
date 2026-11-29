@@ -351,8 +351,9 @@ when {
 // to stop a runaway rather than to ration ordinary use: an app keeps at
 // most 10000 conversations, and at most 32 of them run at a time. A call
 // that would start a 33rd run, or make a 10001st conversation, is refused
-// until one ends or is deleted. Tighten them here. The gateway counts the app's own conversations for
-// each call that could start a run; the limits are here alone.
+// until one ends or is deleted. Tighten them here. The conversation service
+// counts the app's own conversations where each create or send takes
+// effect, and asks here; the limits are here alone.
 @id("app_use.limits")
 permit (
     principal is Nessa::Actor,

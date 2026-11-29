@@ -332,7 +332,11 @@ fn app_principal(
         hash.update((part.len() as u64).to_be_bytes());
         hash.update(part.as_bytes());
     }
-    PrincipalId::new(format!("app:{}", URL_SAFE_NO_PAD.encode(hash.finalize())))
+    PrincipalId::new(format!(
+        "{}{}",
+        crate::application::app_credential::APP_PRINCIPAL_PREFIX,
+        URL_SAFE_NO_PAD.encode(hash.finalize())
+    ))
 }
 
 /// An existing subject must have retained approvals from this same
@@ -481,7 +485,7 @@ mod tests {
     use crate::application::{
         ports::{PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential},
         session::{
-            AdmitAppCall, AppCallAsk, AppCallVerdict, AppUsage, AuthenticateAppSession,
+            AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
             AuthenticateSession, ReadCurrentAppSession, ResumeSession,
         },
     };
@@ -839,10 +843,7 @@ mod tests {
             "conversation.steer",
         ] {
             assert!(
-                matches!(
-                    ready(admit.execute(&session, method, &[], None)),
-                    Ok(AppCallVerdict::Admitted(_))
-                ),
+                ready(admit.execute(&session, method, &[])).is_ok(),
                 "{method}"
             );
         }
@@ -855,8 +856,8 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    ready(admit.execute(&session, method, &[], None)),
-                    Ok(AppCallVerdict::Refused)
+                    ready(admit.execute(&session, method, &[])),
+                    Err(AccessError::Denied)
                 ),
                 "{method}"
             );
@@ -872,67 +873,67 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    ready(admit.execute(&session, method, &[ask], None)),
-                    Ok(AppCallVerdict::Refused)
+                    ready(admit.execute(&session, method, &[ask])),
+                    Err(AccessError::Denied)
                 ),
                 "{method} {ask:?}"
             );
         }
-        // How much it already uses is policy's too: a 33rd run waits for
-        // one of 32 to end, and a call that starts none is not held back.
-        let usage = |running, starts_run| {
-            Some(AppUsage {
-                conversations: 10,
-                running,
-                starts_run,
-            })
+        // How much it already has is policy's too, asked by the credential
+        // alone where the work takes effect: a 33rd at work waits for one of
+        // 32 to settle, and a call that starts none is not held back.
+        let usage = AdmitAppUsage {
+            credentials: &store,
+            clock: &clock,
+            policy: &policy,
         };
-        for (running, starts_run, admitted) in [
+        let credential = session.context().credential_id().clone();
+        let principal = session.context().principal_id().clone();
+        assert!(crate::application::app_credential::is_app_principal(
+            &principal
+        ));
+        let admits = |kept, busy, creates, starts_work| {
+            ready(usage.execute(
+                &principal,
+                &credential,
+                AppUsage {
+                    kept,
+                    busy,
+                    creates,
+                    starts_work,
+                },
+            ))
+            .unwrap()
+        };
+        for (busy, starts_work, admitted) in [
             (31, true, true),
             (32, true, false),
             (90, true, false),
             (32, false, true),
         ] {
-            let verdict = ready(admit.execute(
-                &session,
-                "conversation.send",
-                &[],
-                usage(running, starts_run),
-            ))
-            .unwrap();
             assert_eq!(
-                matches!(verdict, AppCallVerdict::Admitted(_)),
+                admits(10, busy, false, starts_work),
                 admitted,
-                "{running} running, starts a run: {starts_run}"
+                "{busy} at work, starts work: {starts_work}"
             );
-            if !admitted {
-                assert_eq!(verdict, AppCallVerdict::OverLimit);
-            }
         }
         // It keeps at most 10000 conversations: the 10001st is refused.
-        for (conversations, admitted) in [(9_999, true), (10_000, false)] {
-            let verdict = ready(admit.execute(
-                &session,
-                "conversation.create",
-                &[],
-                Some(AppUsage {
-                    conversations,
-                    running: 0,
-                    starts_run: false,
-                }),
-            ))
-            .unwrap();
-            assert_eq!(
-                matches!(verdict, AppCallVerdict::Admitted(_)),
-                admitted,
-                "{conversations} kept"
-            );
-        }
-        // A call it may not make is refused as that, whatever it uses.
-        assert_eq!(
-            ready(admit.execute(&session, "conversation.read", &[], usage(0, false))).unwrap(),
-            AppCallVerdict::Refused
-        );
+        assert!(admits(9_999, 0, true, false));
+        assert!(!admits(10_000, 0, true, false));
+        // Its credential speaks only for its own principal.
+        assert!(matches!(
+            ready(usage.execute(
+                &PrincipalId::new("owner").unwrap(),
+                &credential,
+                AppUsage {
+                    kept: 0,
+                    busy: 0,
+                    creates: true,
+                    starts_work: false,
+                },
+            )),
+            Err(AccessError::IdentityMismatch)
+        ));
         store
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-app-call".into(),
@@ -942,7 +943,21 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            ready(admit.execute(&session, "conversation.list", &[], None)),
+            ready(admit.execute(&session, "conversation.list", &[])),
+            Err(AccessError::CredentialRevoked)
+        ));
+        // A revoked credential is not asked about at all.
+        assert!(matches!(
+            ready(usage.execute(
+                &principal,
+                &credential,
+                AppUsage {
+                    kept: 0,
+                    busy: 0,
+                    creates: true,
+                    starts_work: false,
+                },
+            )),
             Err(AccessError::CredentialRevoked)
         ));
     }

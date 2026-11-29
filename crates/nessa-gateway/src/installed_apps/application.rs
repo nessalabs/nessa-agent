@@ -1,7 +1,6 @@
 //! What each apps method does, in order, against the store and the audit
 //! ports. No method here reads a path, a socket or the clock itself.
-use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use nessa_app_package::{
     encode_inline_package, scaffold_inline_package, verify_inline_package, InlinePackage,
@@ -205,22 +204,10 @@ pub struct AppActivity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConversationsUnavailable;
 
-/// What one cleanup the owner asked for has done so far, under one request
-/// id. It is carried across that request's retries until its audit record
-/// is written, so nothing it did is counted twice, and nothing is lost to a
-/// later step failing or to a conversation no listing shows any more.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Cleaned {
-    /// Each conversation an erase found to delete.
-    pub selected: BTreeSet<String>,
-    /// What it finished: each turn a stop ended (by conversation and
-    /// execution), each conversation an erase deleted.
-    pub done: BTreeSet<String>,
-}
-
 /// An app's own conversations, as the owner sees and ends them. Only ever
 /// the conversations `app`'s principal owns: never the owner's, never
-/// another app's.
+/// another app's. The conversation service decides each answer where the
+/// work takes effect; nothing here counts, waits, or remembers.
 pub trait AppConversations: Send + Sync {
     /// How many it keeps and how many are running.
     fn activity<'a>(
@@ -228,25 +215,20 @@ pub trait AppConversations: Send + Sync {
         app: &'a AppActor,
     ) -> PortFuture<'a, AppActivity, ConversationsUnavailable>;
 
-    /// Stop the turn each running one is in, under the command
-    /// `request_id`, adding each turn it ended to `cleaned`. Each ends
-    /// stopped, as when the app or the owner presses Stop in it. `Ok` only
-    /// once none is running; `cleaned` keeps what was done either way.
-    fn stop_all<'a>(
-        &'a self,
-        app: &'a AppActor,
-        request_id: &'a str,
-        cleaned: &'a mut Cleaned,
-    ) -> PortFuture<'a, (), ConversationsUnavailable>;
+    /// Refuse its every create and send from now on, once each already
+    /// admitted has landed, so a stop or a delete after this finds all of
+    /// it.
+    fn fence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable>;
 
-    /// Delete every one, running ones stopped first, and finish any delete
-    /// `cleaned` selected that did not finish. `Ok` only once none is left.
-    fn erase_all<'a>(
-        &'a self,
-        app: &'a AppActor,
-        request_id: &'a str,
-        cleaned: &'a mut Cleaned,
-    ) -> PortFuture<'a, (), ConversationsUnavailable>;
+    /// Admit its work again: it was issued a credential anew.
+    fn unfence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable>;
+
+    /// Stop each running one, as when Stop is pressed in it; how many.
+    /// Answers once each has settled.
+    fn stop_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
+
+    /// Delete every one; how many. `Ok` once none is left to any command.
+    fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
 /// One installed app, as listed.
@@ -302,14 +284,10 @@ pub enum AppsEvent {
         revoked: usize,
     },
     /// The owner stopped the app's running conversations, or revoking or
-    /// uninstalling it did.
-    ConversationsStopped {
-        stopped: u64,
-    },
-    /// Uninstalling deleted the app's conversations.
-    ConversationsErased {
-        erased: u64,
-    },
+    /// uninstalling it did: none of it was left running.
+    ConversationsStopped,
+    /// Uninstalling deleted the app's conversations: none of it was left.
+    ConversationsErased,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,30 +317,6 @@ pub struct InstalledApps {
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
-    /// What each stop or erase has done that is not recorded yet, by the
-    /// owner's request: one that failed partway, or whose record was
-    /// refused, goes on from here when that request is retried.
-    cleanups: Mutex<HashMap<Cleanup, Cleaned>>,
-}
-
-/// One cleanup the owner asked for: its kind, request id and app.
-type Cleanup = (CleanupKind, String, String);
-
-/// What a cleanup does to an app's conversations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum CleanupKind {
-    Stopped,
-    Erased,
-}
-
-impl CleanupKind {
-    /// The audit record of `done` of them.
-    fn event(self, done: u64) -> AppsEvent {
-        match self {
-            Self::Stopped => AppsEvent::ConversationsStopped { stopped: done },
-            Self::Erased => AppsEvent::ConversationsErased { erased: done },
-        }
-    }
 }
 
 /// A package and what the verifier found in it.
@@ -378,7 +332,6 @@ impl InstalledApps {
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
-            cleanups: Mutex::default(),
         }
     }
 
@@ -401,6 +354,7 @@ impl InstalledApps {
         &self,
         owner: &AuthenticatedSession,
         caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<IssuedAppCredential, AppsError> {
@@ -461,6 +415,15 @@ impl InstalledApps {
             }
             return Err(error);
         }
+        // A fence a revoke left is lifted only once it holds a credential
+        // anew; a fence that cannot be lifted leaves the app refused, never
+        // admitted beyond what was decided.
+        if let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) {
+            conversations
+                .unfence(&actor)
+                .await
+                .map_err(|ConversationsUnavailable| AppsError::ConversationsUnavailable)?;
+        }
         Ok(issued)
     }
 
@@ -475,41 +438,93 @@ impl InstalledApps {
         app: ExtensionAppId,
     ) -> Result<usize, AppsError> {
         let _change = self.changes.lock().await;
-        let revoked = self
-            .revoke_or_stop(conversations, &caller, &request_id, &app)
-            .await?;
-        self.stop_held(conversations, &caller, &request_id, &app)
-            .await?;
-        Ok(revoked)
+        self.revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
+            .await
     }
 
-    /// Revoke every credential `app` holds. A lost audit record leaves the
-    /// revocation standing, so what the app left running is stopped before
-    /// the lost record is answered: audit never keeps its turns going. A
-    /// retry under the same request id writes the record.
-    async fn revoke_or_stop(
+    /// Revoke every credential `app` holds, fence its conversations, and
+    /// stop or erase them: each step is the service's own, and each is
+    /// taken whatever a record before it met. A lost record is answered
+    /// once the work is done, so audit never keeps its turns going, and a
+    /// retry under the same request id writes it.
+    async fn revoke_and_end(
         &self,
         conversations: Option<&dyn AppConversations>,
         caller: &AppsCaller,
         request_id: &str,
         app: &ExtensionAppId,
+        end: End,
     ) -> Result<usize, AppsError> {
-        match self
-            .revoke_held(caller, request_id.to_owned(), app.clone())
+        let Some(credentials) = self.credentials.as_ref() else {
+            return Ok(0);
+        };
+        let revoked = credentials
+            .revoke_all(
+                caller.organization_id.clone(),
+                caller.principal_id.clone(),
+                request_id.to_owned(),
+                app.clone(),
+            )
             .await
-        {
-            Err(AppsError::AuditUnavailable) => {
-                if let Err(error) = self.stop_held(conversations, caller, request_id, app).await {
-                    tracing::warn!(
-                        app = app.as_str(),
-                        ?error,
-                        "a revoked app's running conversations could not all be stopped"
-                    );
-                }
-                Err(AppsError::AuditUnavailable)
-            }
-            revoked => revoked,
+            .map_err(credential_error)?;
+        let revoke_recorded = if revoked > 0 {
+            self.record(
+                &Uuid::new_v4().to_string(),
+                request_id,
+                app.as_str(),
+                caller,
+                AppsEvent::CredentialsRevoked { revoked },
+            )
+        } else {
+            Ok(())
+        };
+        if let (Some(conversations), Some(actor)) = (conversations, self.actor(caller, app)?) {
+            self.end_conversations(conversations, &actor, caller, request_id, app, end)
+                .await?;
         }
+        revoke_recorded.map(|()| revoked)
+    }
+
+    /// Fence `actor`'s conversations, then stop or erase them, and record
+    /// that it was done; how many.
+    async fn end_conversations(
+        &self,
+        conversations: &dyn AppConversations,
+        actor: &AppActor,
+        caller: &AppsCaller,
+        request_id: &str,
+        app: &ExtensionAppId,
+        end: End,
+    ) -> Result<u64, AppsError> {
+        let unavailable = |ConversationsUnavailable| AppsError::ConversationsUnavailable;
+        let (done, event) = match end {
+            End::Stop => (
+                conversations.stop_all(actor).await.map_err(unavailable)?,
+                AppsEvent::ConversationsStopped,
+            ),
+            End::Fence => {
+                conversations.fence(actor).await.map_err(unavailable)?;
+                (
+                    conversations.stop_all(actor).await.map_err(unavailable)?,
+                    AppsEvent::ConversationsStopped,
+                )
+            }
+            End::Erase => {
+                conversations.fence(actor).await.map_err(unavailable)?;
+                (
+                    conversations.erase_all(actor).await.map_err(unavailable)?,
+                    AppsEvent::ConversationsErased,
+                )
+            }
+        };
+        self.record(
+            &Uuid::new_v4().to_string(),
+            request_id,
+            app.as_str(),
+            caller,
+            event,
+        )?;
+        Ok(done)
     }
 
     /// The app as its own conversations know it, acted for by `owner`;
@@ -577,105 +592,11 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         }
-        self.stop_held(conversations, &caller, &request_id, &app)
-            .await
-    }
-
-    async fn stop_held(
-        &self,
-        conversations: Option<&dyn AppConversations>,
-        caller: &AppsCaller,
-        request_id: &str,
-        app: &ExtensionAppId,
-    ) -> Result<u64, AppsError> {
-        let (Some(conversations), Some(actor)) = (conversations, self.actor(caller, app)?) else {
+        let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) else {
             return Ok(0);
         };
-        let mut cleaned = self.cleanup(CleanupKind::Stopped, request_id, app);
-        let ran = conversations
-            .stop_all(&actor, request_id, &mut cleaned)
-            .await;
-        self.settle_cleanup(caller, request_id, app, CleanupKind::Stopped, cleaned, ran)
-    }
-
-    /// What the owner's `request_id` has done so far to `app`'s
-    /// conversations, from an earlier attempt of it, or nothing yet.
-    fn cleanup(&self, kind: CleanupKind, request_id: &str, app: &ExtensionAppId) -> Cleaned {
-        self.cleanups
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&(kind, request_id.to_owned(), app.as_str().to_owned()))
-            .unwrap_or_default()
-    }
-
-    /// End one attempt at the owner's cleanup. Once it `ran` to the end,
-    /// what it did in all is recorded, and how many is the answer. Until
-    /// then, or while the record is refused, what it did is kept for the
-    /// retry, never dropped.
-    fn settle_cleanup(
-        &self,
-        caller: &AppsCaller,
-        request_id: &str,
-        app: &ExtensionAppId,
-        kind: CleanupKind,
-        cleaned: Cleaned,
-        ran: Result<(), ConversationsUnavailable>,
-    ) -> Result<u64, AppsError> {
-        let done = cleaned.done.len() as u64;
-        let recorded = match ran {
-            Err(ConversationsUnavailable) => Err(AppsError::ConversationsUnavailable),
-            Ok(()) if done == 0 => return Ok(0),
-            Ok(()) => self.record(
-                &Uuid::new_v4().to_string(),
-                request_id,
-                app.as_str(),
-                caller,
-                kind.event(done),
-            ),
-        };
-        if recorded.is_err() {
-            self.cleanups
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(
-                    (kind, request_id.to_owned(), app.as_str().to_owned()),
-                    cleaned,
-                );
-        }
-        recorded.map(|()| done)
-    }
-
-    async fn revoke_held(
-        &self,
-        caller: &AppsCaller,
-        request_id: String,
-        app: ExtensionAppId,
-    ) -> Result<usize, AppsError> {
-        let Some(credentials) = self.credentials.as_ref() else {
-            return Ok(0);
-        };
-        let revoked = credentials
-            .revoke_all(
-                caller.organization_id.clone(),
-                caller.principal_id.clone(),
-                request_id.clone(),
-                app.clone(),
-            )
+        self.end_conversations(conversations, &actor, &caller, &request_id, &app, End::Stop)
             .await
-            .map_err(credential_error)?;
-        // The revocation stands either way; a lost record is reported, and a
-        // retry under the same request id answers what it revoked, so the
-        // record is written then.
-        if revoked > 0 {
-            self.record(
-                &Uuid::new_v4().to_string(),
-                &request_id,
-                app.as_str(),
-                caller,
-                AppsEvent::CredentialsRevoked { revoked },
-            )?;
-        }
-        Ok(revoked)
     }
 
     /// The starter package for a new app: static, or with a server that
@@ -889,24 +810,10 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         };
-        self.revoke_or_stop(conversations, &caller, &request_id, &app)
-            .await?;
         // What it started goes with it: an app installed again under the
         // same name starts with nothing, and nothing of it runs on.
-        if let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) {
-            let mut cleaned = self.cleanup(CleanupKind::Erased, &request_id, &app);
-            let ran = conversations
-                .erase_all(&actor, &request_id, &mut cleaned)
-                .await;
-            self.settle_cleanup(
-                &caller,
-                &request_id,
-                &app,
-                CleanupKind::Erased,
-                cleaned,
-                ran,
-            )?;
-        }
+        self.revoke_and_end(conversations, &caller, &request_id, &app, End::Erase)
+            .await?;
         let operation_id = Uuid::new_v4().to_string();
         self.record(
             &operation_id,
@@ -947,6 +854,17 @@ impl InstalledApps {
         )?;
         Ok(app_id)
     }
+}
+
+/// What revoking an app, or the owner, ends of its conversations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// Stop what runs; it may start more.
+    Stop,
+    /// Fence it, then stop what runs: a revoke.
+    Fence,
+    /// Fence it, then delete every one: an uninstall.
+    Erase,
 }
 
 fn reason(error: AppsError) -> &'static str {

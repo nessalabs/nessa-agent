@@ -165,7 +165,13 @@ pub(super) async fn dispatch(
                 return failure(&id, "invalid_request");
             };
             match apps
-                .issue_credential(session, caller_of(session), params.request_id.clone(), app)
+                .issue_credential(
+                    session,
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    app,
+                )
                 .await
             {
                 Ok(issued) => success(&id, &issued_result(params, issued)),

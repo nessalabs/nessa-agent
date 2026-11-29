@@ -143,8 +143,6 @@ pub struct ConversationRoutes {
     /// Reconciles the deletion inventory after `conversation.unshare`.
     /// Absent, the grant is still revoked.
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
-    /// Each installed app's admissions, shared by all its sockets.
-    pub app_admissions: Arc<super::app_session::AppAdmissions>,
 }
 
 /// What a passive read or a subscription reads without opening an Agent,
