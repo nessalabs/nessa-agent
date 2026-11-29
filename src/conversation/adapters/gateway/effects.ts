@@ -180,6 +180,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   attachment_cleanup_unavailable: "attachment-cleanup-unavailable",
   conversation_not_found: "conversation-not-found",
   conversation_capacity: "conversation-capacity",
+  app_limit_reached: "app-limit-reached",
   agent_not_configured: "agent-not-configured",
   agent_unsupported: "agent-unsupported",
   model_unavailable: "model-unavailable",
@@ -302,6 +303,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   image_too_large: "unavailable",
   audit_unavailable: "unavailable",
   conversation_capacity: "unavailable",
+  app_limit_reached: "unavailable",
   conversation_closed: "unavailable",
   conversation_not_found: "unavailable",
   // A creation's refusal; no read is ever answered with it.

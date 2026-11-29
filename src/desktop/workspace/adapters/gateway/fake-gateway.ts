@@ -1250,6 +1250,9 @@ function fakeApps(): import("@nessa/client").AppsApi {
         .map(({ review }) => ({
           appId: review.appId,
           packageVersion: review.packageVersion,
+          // A starter signs in to nothing, so it starts no chats.
+          conversations: 0,
+          running: 0,
         }))
         .sort((a, b) => a.appId.localeCompare(b.appId)),
     read: async (appId) => {
@@ -1265,6 +1268,10 @@ function fakeApps(): import("@nessa/client").AppsApi {
       throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
     },
     revokeCredentials: async () => 0,
+    stop: async (appId) => {
+      if (!installed.has(appId)) throw new Error("app_not_installed")
+      return 0
+    },
   }
 }
 

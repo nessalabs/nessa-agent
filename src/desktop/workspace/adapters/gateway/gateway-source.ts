@@ -2751,6 +2751,7 @@ function reasonFor(
     case ConversationErrorCode.ApprovalRequestConflict:
     case ConversationErrorCode.TurnRunning:
     case ConversationErrorCode.ConversationCapacity:
+    case ConversationErrorCode.AppLimitReached:
     case ConversationErrorCode.ConversationClosed:
     case ConversationErrorCode.ConversationStorageUnavailable:
     case ConversationErrorCode.TemporarilyUnavailable:

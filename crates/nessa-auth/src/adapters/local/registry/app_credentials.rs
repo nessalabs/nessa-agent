@@ -58,6 +58,23 @@ pub(super) struct AppIssueCommit<'a> {
 }
 
 impl LocalCredentialStore {
+    /// The principal `app` has under this registry's owner, in
+    /// `organization` at `audience`: the one its credentials sign in as, and
+    /// the owner of every conversation it starts. The same whether or not
+    /// it holds a credential now, so the owner can still find and stop what
+    /// it started after a revoke.
+    pub fn app_principal_for(
+        &self,
+        organization: &OrganizationId,
+        audience: &AudienceId,
+        app: &ExtensionAppId,
+    ) -> Result<PrincipalId, LocalStoreError> {
+        let owner = self
+            .with_published_registry(owner_principal)
+            .map_err(|_| LocalStoreError::Corrupt)?;
+        app_principal(&owner, organization, audience, app).map_err(|_| LocalStoreError::Corrupt)
+    }
+
     /// Commit the app and exact operations selected by an authenticated owner.
     /// This is a local auth operation, not a Product method. The approved
     /// credential is not accepted by the ordinary Product verifier.
@@ -315,7 +332,11 @@ fn app_principal(
         hash.update((part.len() as u64).to_be_bytes());
         hash.update(part.as_bytes());
     }
-    PrincipalId::new(format!("app:{}", URL_SAFE_NO_PAD.encode(hash.finalize())))
+    PrincipalId::new(format!(
+        "{}{}",
+        crate::application::app_credential::APP_PRINCIPAL_PREFIX,
+        URL_SAFE_NO_PAD.encode(hash.finalize())
+    ))
 }
 
 /// An existing subject must have retained approvals from this same
@@ -464,8 +485,8 @@ mod tests {
     use crate::application::{
         ports::{PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential},
         session::{
-            AdmitAppCall, AppCallAsk, AuthenticateAppSession, AuthenticateSession,
-            ReadCurrentAppSession, ResumeSession,
+            AdmitAppCall, AdmitAppUsage, AppCallAsk, AppUsage, AuthenticateAppSession,
+            AuthenticateSession, ReadCurrentAppSession, ResumeSession,
         },
     };
     use crate::{
@@ -792,7 +813,10 @@ mod tests {
         )
         .unwrap();
         let mut approval = request("app-call", "notes", AppCapability::List);
-        approval.capabilities = AppCapabilities::new(AppCapability::List, &[AppCapability::Send]);
+        approval.capabilities = AppCapabilities::new(
+            AppCapability::List,
+            &[AppCapability::Send, AppCapability::Create],
+        );
         let IssueCredentialOutcome::Issued { evidence, .. } =
             ready(store.issue_app(&owner, approval, &clock, &policy)).unwrap()
         else {
@@ -814,6 +838,7 @@ mod tests {
         };
         for method in [
             "conversation.list",
+            "conversation.create",
             "conversation.send",
             "conversation.steer",
         ] {
@@ -823,7 +848,6 @@ mod tests {
             );
         }
         for method in [
-            "conversation.create",
             "conversation.read",
             "conversation.stop",
             "conversation.delete",
@@ -855,6 +879,61 @@ mod tests {
                 "{method} {ask:?}"
             );
         }
+        // How much it already has is policy's too, asked by the credential
+        // alone where the work takes effect: a 33rd at work waits for one of
+        // 32 to settle, and a call that starts none is not held back.
+        let usage = AdmitAppUsage {
+            credentials: &store,
+            clock: &clock,
+            policy: &policy,
+        };
+        let credential = session.context().credential_id().clone();
+        let principal = session.context().principal_id().clone();
+        assert!(crate::application::app_credential::is_app_principal(
+            &principal
+        ));
+        let admits = |kept, busy, creates, starts_work| {
+            ready(usage.execute(
+                &principal,
+                &credential,
+                AppUsage {
+                    kept,
+                    busy,
+                    creates,
+                    starts_work,
+                },
+            ))
+            .unwrap()
+        };
+        for (busy, starts_work, admitted) in [
+            (31, true, true),
+            (32, true, false),
+            (90, true, false),
+            (32, false, true),
+        ] {
+            assert_eq!(
+                admits(10, busy, false, starts_work),
+                admitted,
+                "{busy} at work, starts work: {starts_work}"
+            );
+        }
+        // It keeps at most 10000 conversations: the 10001st is refused.
+        assert!(admits(9_999, 0, true, false));
+        assert!(!admits(10_000, 0, true, false));
+        // Its credential speaks only for its own principal.
+        assert!(matches!(
+            ready(usage.execute(
+                &PrincipalId::new("owner").unwrap(),
+                &credential,
+                AppUsage {
+                    kept: 0,
+                    busy: 0,
+                    creates: true,
+                    starts_work: false,
+                },
+            )),
+            Err(AccessError::IdentityMismatch)
+        ));
         store
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-app-call".into(),
@@ -865,6 +944,20 @@ mod tests {
             .unwrap();
         assert!(matches!(
             ready(admit.execute(&session, "conversation.list", &[])),
+            Err(AccessError::CredentialRevoked)
+        ));
+        // A revoked credential is not asked about at all.
+        assert!(matches!(
+            ready(usage.execute(
+                &principal,
+                &credential,
+                AppUsage {
+                    kept: 0,
+                    busy: 0,
+                    creates: true,
+                    starts_work: false,
+                },
+            )),
             Err(AccessError::CredentialRevoked)
         ));
     }

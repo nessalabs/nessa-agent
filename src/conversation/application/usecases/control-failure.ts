@@ -142,6 +142,8 @@ function nothingWasDone(
       return "The gateway has no such channel, so nothing was done."
     case "conversation-capacity":
       return "The gateway has too many conversations open, so nothing was done. Close one and try again shortly."
+    case "app-limit-reached":
+      return "This app already has as many conversations as it may keep or run, so nothing was done. Stop or delete some of them in Settings › Apps, then try again."
     case "model-unavailable":
       return "This gateway cannot run this conversation's selected model, so nothing was done."
     case "approval-mode-unavailable":

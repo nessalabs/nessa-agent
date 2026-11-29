@@ -10,6 +10,8 @@ mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
 mod parent_stop;
+mod principals;
+pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod records;
 mod reply_styles;
 mod running;
@@ -1211,6 +1213,10 @@ struct Inner {
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
     unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
+    /// The marks as they were read once after this start, into `records`:
+    /// by resumption, or by a principal's gate first if it is used sooner
+    /// (`resumption::load_unfinished_marks`).
+    loaded_marks: tokio::sync::OnceCell<resumption::LoadedMarks>,
     /// How long a failure's retry waits (`resumption`), bound with the marks.
     failure_backoff: OnceLock<resumption::FailureBackoff>,
     /// Woken when a failure retry is scheduled, so the retry loop waits for
@@ -1228,6 +1234,9 @@ struct Inner {
     /// The deletion inventory, asked after a tombstone commits. Unbound, a
     /// delete still fences and finishes; the inventory is unchanged.
     fence_capture: Arc<OnceLock<Arc<dyn FenceCapture>>>,
+    /// Governed principals' gates: what each keeps and runs, and whether it
+    /// is fenced (`principals`).
+    principals: principals::Principals,
 }
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
@@ -1724,12 +1733,14 @@ impl ConversationService {
                 commands: Arc::new(OnceLock::new()),
                 note_authors: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
+                loaded_marks: tokio::sync::OnceCell::new(),
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
+                principals: principals::Principals::default(),
             }),
         })
     }
@@ -1943,6 +1954,11 @@ impl ConversationService {
                 Err(error) => return Err(error),
             }
         };
+        // A governed principal's new conversation is admitted under its
+        // gate, held until its record is written: the next create it makes,
+        // and a fence, find this one by its record (`principals`). A repeat of a create
+        // that already took effect was answered above, from its record.
+        let _principal = service.admit_principal(&caller, None).await?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         // How its agent talks is fixed now, before it exists.
         service
@@ -4504,6 +4520,18 @@ impl ConversationService {
                 }
                 (original, saved_initiation, known, non_default_mode)
             };
+            // New work of a governed principal (an installed app) is admitted
+            // under its gate, held until this future ends, past the enqueue:
+            // the next call it makes, and a fence, find this one landed
+            // (`principals`). A message the agent already has is not new.
+            let mut principal = if known {
+                None
+            } else {
+                service.admit_principal(&caller, Some(&id)).await?
+            };
+            if let Some(admitted) = principal.as_mut() {
+                admitted.working(&id);
+            }
             // Checked above, and again by the agent as it admits the turn:
             // its attachment can fail in between, and a turn admitted then
             // would run at the mode the agent was opened with.
@@ -6522,7 +6550,10 @@ impl ConversationService {
                 .await;
         }
         let actor = deletion_actor(&deletion)?;
-        if let Err(error) = self.stop_background_tasks(Some(&id), &actor).await {
+        if let Err(error) = self
+            .stop_background_tasks(background_tasks::CommandStop::Deleted(&id), &actor)
+            .await
+        {
             return Err(ConversationError::DeletionIncomplete(Box::new(
                 DeletionFailures {
                     background_tasks: Some(error),
@@ -7144,7 +7175,9 @@ impl ConversationService {
         // behind. Each binding bounds its own wait
         // (`retirement_waits_for_abandoned_agent_deletions_to_settle`).
         self.inner.provider_sessions.settled().await;
-        let background = self.stop_background_tasks(None, actor).await;
+        let background = self
+            .stop_background_tasks(background_tasks::CommandStop::Gateway, actor)
+            .await;
         if let Err(error) = background {
             tracing::error!(?error, "background task cleanup remains unconfirmed");
             return retired.and(Err(ConversationError::Unavailable));
@@ -8429,6 +8462,10 @@ mod opening_diagnostics_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/deletion.rs"]
 mod deletion_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/principals.rs"]
+mod principal_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/creation_metadata.rs"]

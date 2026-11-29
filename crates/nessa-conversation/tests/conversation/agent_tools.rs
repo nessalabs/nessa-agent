@@ -3211,3 +3211,72 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     let reopened = LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap();
     assert!(reopened.pending().await.unwrap().is_empty());
 }
+
+/// A governed principal's chat whose turn has settled, with an ask waiting
+/// that auto-pick will answer, is still at work: the answer arrives from
+/// the service with no credential, so it must find the chat busy. The
+/// principal's stop pauses that ask, leaving it for a person.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_stop() {
+    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    struct GovernAll;
+    impl crate::application::PrincipalAdmission for GovernAll {
+        fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
+            true
+        }
+        fn admit<'a>(
+            &'a self,
+            _: &'a ConversationCaller,
+            _: crate::application::PrincipalUsage,
+        ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+            Box::pin(async { Ok(true) })
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    service.bind_principal_admission(Arc::new(GovernAll));
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+    };
+    let ask = OwnerAsk {
+        ask_id: "0123456789abcdef0123456789abcdef".into(),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        // Not yet due, so nothing answers it during the test.
+        asked_at_ms: u64::MAX / 2,
+        access: None,
+        summary: None,
+        auto_pick: Some(AutoPick::Allowed),
+    };
+    let busy = |service: ConversationService| async move {
+        service
+            .principal_activity(&caller("activity"))
+            .await
+            .unwrap()
+            .busy
+    };
+    // The turn asked, then settled: the ask is what is left of its work.
+    record_ask(&service, metadata.as_ref(), &source, &ask).await;
+    assert_eq!(busy(service.clone()).await, 1);
+    assert_eq!(service.stop_principal(&caller("stop")).await.unwrap(), 1);
+    let decision = service
+        .decisions(source.clone(), caller("decisions"))
+        .await
+        .unwrap()
+        .remove(0);
+    assert!(decision.auto_pick_paused);
+    assert_eq!(busy(service.clone()).await, 0);
+}

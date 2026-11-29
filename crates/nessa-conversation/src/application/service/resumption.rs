@@ -40,6 +40,15 @@ use nessa_sdk::application::agent_execution::{
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// The marks read once after a start ([`ConversationService::load_unfinished_marks`]).
+#[derive(Default)]
+pub(super) struct LoadedMarks {
+    /// Those to resume at once: none waits for a failure retry.
+    due: Vec<ConversationId>,
+    /// How many there were.
+    count: usize,
+}
 use uuid::Uuid;
 
 /// How long a failure's retry waits: `first` after the first failure in a
@@ -194,26 +203,11 @@ impl ConversationService {
     /// # Errors
     /// The store's error when the marks cannot be read at all.
     pub async fn resume_unfinished(&self) -> Result<usize, ConversationError> {
-        let Some(marks) = self.inner.unfinished_turns.get() else {
+        if self.inner.unfinished_turns.get().is_none() {
             return Ok(0);
-        };
-        let marked = marks.marked().await?;
-        let count = marked.len();
-        let now = self.inner.clock.unix_milliseconds();
-        let mut due = Vec::with_capacity(count);
-        for mark in marked {
-            // A retry still waiting is the retry loop's to run.
-            let waiting = mark.retry_at_ms.filter(|at| *at > now);
-            self.inner.records.with(&mark.conversation_id, |kept| {
-                kept.unfinished = Some(Retry {
-                    failures: mark.failures,
-                    at_ms: waiting,
-                });
-            });
-            if waiting.is_none() {
-                due.push(mark.conversation_id);
-            }
         }
+        let loaded = self.load_unfinished_marks().await?;
+        let (due, count) = (loaded.due.clone(), loaded.count);
         self.inner.retry_scheduled.notify_one();
         stream::iter(due)
             .for_each_concurrent(RESUME_CONCURRENCY, |id| async move {
@@ -224,6 +218,42 @@ impl ConversationService {
             })
             .await;
         Ok(count)
+    }
+
+    /// Read the marks into memory, once after a start: what resumes a
+    /// conversation outside a principal's gate is counted by it from then
+    /// on (`principals::has_work`). Resumption reads them first, unless a
+    /// principal's gate is used sooner. Read again only while it fails.
+    ///
+    /// # Errors
+    /// The store's error when the marks cannot be read.
+    pub(super) async fn load_unfinished_marks(&self) -> Result<&LoadedMarks, ConversationError> {
+        self.inner
+            .loaded_marks
+            .get_or_try_init(|| async {
+                let Some(marks) = self.inner.unfinished_turns.get() else {
+                    return Ok(LoadedMarks::default());
+                };
+                let marked = marks.marked().await?;
+                let count = marked.len();
+                let now = self.inner.clock.unix_milliseconds();
+                let mut due = Vec::with_capacity(count);
+                for mark in marked {
+                    // A retry still waiting is the retry loop's to run.
+                    let waiting = mark.retry_at_ms.filter(|at| *at > now);
+                    self.inner.records.with(&mark.conversation_id, |kept| {
+                        kept.unfinished = Some(Retry {
+                            failures: mark.failures,
+                            at_ms: waiting,
+                        });
+                    });
+                    if waiting.is_none() {
+                        due.push(mark.conversation_id);
+                    }
+                }
+                Ok(LoadedMarks { due, count })
+            })
+            .await
     }
 
     /// Open `id` and resume what it owes. When that cannot be done now (it
@@ -829,7 +859,7 @@ impl ConversationService {
     }
 
     /// `id`'s unfinished mark and retry, when this run has written or read one.
-    fn marked(&self, id: &ConversationId) -> Option<Retry> {
+    pub(super) fn marked(&self, id: &ConversationId) -> Option<Retry> {
         self.inner
             .records
             .read(id, |kept| kept.and_then(|kept| kept.unfinished))

@@ -8,21 +8,22 @@ use std::sync::Arc;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{LocalCredentialStore, LocalStoreError};
 use nessa_auth::application::app_credential::{
-    AppCapabilities, AppCredentials, IssueAppCredential,
+    is_app_principal, AppCapabilities, AppCredentials, IssueAppCredential,
 };
 use nessa_auth::application::credential_admin::{
     CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, ListCredentialsRequest,
     RevokeCredentialRequest,
 };
 use nessa_auth::application::ports::{Clock, PortFuture};
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_auth::application::session::{AdmitAppUsage, AppUsage, AuthenticatedSession};
+use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
 use nessa_types::app_identity::ExtensionAppId;
 use uuid::Uuid;
 
 use super::local_auth::SystemClock;
+use crate::conversation::application::{ConversationCaller, PrincipalAdmission, PrincipalUsage};
 use crate::installed_apps::application::{
-    AppCredentialAuthority, CredentialRefusal, IssuedAppCredential,
+    AppCredentialAuthority, AppsCaller, CredentialRefusal, IssuedAppCredential,
 };
 
 /// How long an app's credential lasts. The owner issues a new one by
@@ -184,8 +185,65 @@ impl AppCredentialAuthority for LocalAppCredentials {
     fn sessions(&self) -> &dyn AppCredentials {
         self.store.as_ref()
     }
+
+    fn principal(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<String, CredentialRefusal> {
+        let organization = OrganizationId::new(&owner.organization_id)
+            .map_err(|_| CredentialRefusal::Unavailable)?;
+        let audience =
+            AudienceId::new(&owner.audience_id).map_err(|_| CredentialRefusal::Unavailable)?;
+        self.store
+            .app_principal_for(&organization, &audience, app)
+            .map(|principal| principal.as_str().to_owned())
+            .map_err(|_| CredentialRefusal::Unavailable)
+    }
 }
 
 #[cfg(all(test, unix))]
 #[path = "../../tests/composition/app_credentials.rs"]
 mod tests;
+
+/// How much an installed app may keep and run, asked by the conversation
+/// service where its create or send takes effect: Cedar
+/// `appCredential.use`, of the credential the app signed in with.
+pub(super) struct AppUsageAdmission {
+    pub(super) store: Arc<LocalCredentialStore>,
+    pub(super) policy: Arc<CedarPolicyEvaluator>,
+}
+
+impl PrincipalAdmission for AppUsageAdmission {
+    fn governs(&self, principal: &PrincipalId) -> bool {
+        is_app_principal(principal)
+    }
+
+    fn admit<'a>(
+        &'a self,
+        caller: &'a ConversationCaller,
+        usage: PrincipalUsage,
+    ) -> PortFuture<'a, bool, ()> {
+        Box::pin(async move {
+            // An app's surface is the credential it signed in with.
+            let credential = CredentialId::new(&caller.surface_id).map_err(|_| ())?;
+            AdmitAppUsage {
+                credentials: self.store.as_ref(),
+                clock: &SystemClock,
+                policy: self.policy.as_ref(),
+            }
+            .execute(
+                &caller.principal_id,
+                &credential,
+                AppUsage {
+                    kept: usage.kept,
+                    busy: usage.busy,
+                    creates: usage.creates,
+                    starts_work: usage.starts_work,
+                },
+            )
+            .await
+            .map_err(|_| ())
+        })
+    }
+}

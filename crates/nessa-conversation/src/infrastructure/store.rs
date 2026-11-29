@@ -1443,6 +1443,30 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)
         })
     }
+    fn owned(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT id FROM conversations WHERE organization = ?1 AND owner = ?2
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
+                                       WHERE d.conversation_id = conversations.id)
+                     ORDER BY id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([organization, owner], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            rows.map(|id| {
+                ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
+            })
+            .collect()
+        })
+    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,

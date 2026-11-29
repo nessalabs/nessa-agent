@@ -231,7 +231,12 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(
         payload(dispatch(&state, &session, request("5", "apps.installed")).await),
-        json!({ "apps": [{ "appId": "notes", "packageVersion": "1.0.0" }] })
+        json!({ "apps": [{
+            "appId": "notes",
+            "packageVersion": "1.0.0",
+            "conversations": 0,
+            "running": 0,
+        }] })
     );
     let read = payload(
         dispatch(
@@ -292,7 +297,7 @@ async fn shapes_are_checked_before_anything_is_kept() {
 mod credentials {
     use super::*;
     use crate::installed_apps::application::{
-        AppCredentialAuthority, AppsEvent, CredentialRefusal, IssuedAppCredential,
+        AppCredentialAuthority, AppsCaller, AppsEvent, CredentialRefusal, IssuedAppCredential,
     };
     use nessa_auth::application::app_credential::{
         AppCapabilities, AppCapability, AppCredentialSnapshot, AppCredentials,
@@ -366,6 +371,13 @@ mod credentials {
         }
         fn sessions(&self) -> &dyn AppCredentials {
             self
+        }
+        fn principal(
+            &self,
+            owner: &AppsCaller,
+            app: &ExtensionAppId,
+        ) -> Result<String, CredentialRefusal> {
+            Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
         }
     }
 
@@ -574,7 +586,12 @@ mod credentials {
         );
         assert_eq!(
             payload(fixture.call("apps.installed", json!({})).await),
-            json!({ "apps": [{ "appId": "notes", "packageVersion": "1.0.0" }] }),
+            json!({ "apps": [{
+            "appId": "notes",
+            "packageVersion": "1.0.0",
+            "conversations": 0,
+            "running": 0,
+        }] }),
             "an app that could still sign in is not removed"
         );
         fixture.store.revoke_fails.store(false, Ordering::SeqCst);

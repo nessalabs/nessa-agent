@@ -46,7 +46,11 @@ export type AppsApi = {
     reviewedDigest: string,
     requestId: string,
   ): Promise<InstalledApp>
-  /** Every installed app, in identity order. Empty means none is installed. */
+  /**
+   * Every installed app, in identity order, with how many conversations it
+   * keeps and runs when they could be counted. Empty means none is
+   * installed.
+   */
   installed(): Promise<readonly InstalledApp[]>
   /** One installed app's verified package, to render it. */
   read(appId: string): Promise<CheckedAppPackage>
@@ -61,8 +65,16 @@ export type AppsApi = {
    * credential the app held before is revoked. The secret is answered once.
    */
   issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
-  /** Revoke every credential issued to `appId`; how many were live. */
+  /**
+   * Revoke every credential issued to `appId`, then stop what it left
+   * running; how many credentials were live.
+   */
   revokeCredentials(appId: string, requestId: string): Promise<number>
+  /**
+   * Stop every running conversation `appId` started; how many. Each ends
+   * stopped. The app keeps its credential and may start more.
+   */
+  stop(appId: string, requestId: string): Promise<number>
 }
 
 /** A package and what the gateway's verifier found in it. */
@@ -207,6 +219,18 @@ export function createAppsApi(session: RpcRequester): AppsApi {
         throw new Error("Invalid app credential revoke response")
       return answer.revoked as number
     },
+    stop: async (appId, requestId) => {
+      const answer = await session.request(ProductMethod.AppsStop, { requestId, appId })
+      if (
+        !isRecord(answer) ||
+        !exactKeys(answer, ["requestId", "appId", "stopped"]) ||
+        answer.requestId !== requestId ||
+        answer.appId !== appId ||
+        !count(answer.stopped)
+      )
+        throw new Error("Invalid app stop response")
+      return answer.stopped as number
+    },
   }
 }
 
@@ -237,15 +261,32 @@ function text(value: unknown): value is string {
   return typeof value === "string" && value !== ""
 }
 
+const INSTALLED_KEYS = ["appId", "packageVersion"] as const
+const ACTIVITY_KEYS = ["conversations", "running"] as const
+
 function installedApp(value: unknown): InstalledApp {
+  if (!isRecord(value) || !text(value.appId) || !text(value.packageVersion))
+    throw new Error("Invalid installed app")
+  // Its activity is answered whole or not at all: absent when it could not
+  // be counted.
+  const counted = ACTIVITY_KEYS.every((key) => Object.hasOwn(value, key))
   if (
-    !isRecord(value) ||
-    !exactKeys(value, ["appId", "packageVersion"]) ||
-    !text(value.appId) ||
-    !text(value.packageVersion)
+    !exactKeys(value, counted ? [...INSTALLED_KEYS, ...ACTIVITY_KEYS] : INSTALLED_KEYS) ||
+    (counted && !ACTIVITY_KEYS.every((key) => count(value[key])))
   )
     throw new Error("Invalid installed app")
-  return { appId: value.appId, packageVersion: value.packageVersion }
+  return counted
+    ? {
+        appId: value.appId,
+        packageVersion: value.packageVersion,
+        conversations: value.conversations as number,
+        running: value.running as number,
+      }
+    : { appId: value.appId, packageVersion: value.packageVersion }
+}
+
+function count(value: unknown): boolean {
+  return Number.isSafeInteger(value) && (value as number) >= 0
 }
 
 const RUNTIMES: readonly string[] = Object.values(AppServerRuntime)

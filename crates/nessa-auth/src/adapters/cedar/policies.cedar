@@ -345,3 +345,27 @@ when {
     resource.appCapabilities.contains("send") &&
     ["conversation.send", "conversation.steer"].contains(resource.appMethod)
 };
+
+// How much one app may keep and run at once, so one runaway app cannot
+// crowd out the owner's own work or another app's. The defaults are high,
+// to stop a runaway rather than to ration ordinary use: an app keeps at
+// most 10000 conversations, and at most 32 of them run at a time. A call
+// that would start a 33rd run, or make a 10001st conversation, is refused
+// until one ends or is deleted. Tighten them here. The conversation service
+// counts the app's own conversations where each create or send takes
+// effect, and asks here; the limits are here alone.
+@id("app_use.limits")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.use",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appMethod && resource has appConversations &&
+    resource has appRunning && resource has appStartsRun &&
+    (resource.appMethod != "conversation.create" || resource.appConversations < 10000) &&
+    (!resource.appStartsRun || resource.appRunning < 32)
+};

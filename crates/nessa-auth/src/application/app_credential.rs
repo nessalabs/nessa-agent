@@ -156,6 +156,15 @@ pub trait AppCredentials: Send + Sync {
     ) -> PortFuture<'a, AppCredentialSnapshot>;
 }
 
+/// The namespace every app principal is minted in.
+pub const APP_PRINCIPAL_PREFIX: &str = "app:";
+
+/// Whether `principal` is named as an app's own: the cheap test for whose
+/// work is governed. Only an app credential held by it proves it is one.
+pub fn is_app_principal(principal: &PrincipalId) -> bool {
+    principal.as_str().starts_with(APP_PRINCIPAL_PREFIX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

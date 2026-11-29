@@ -78,6 +78,9 @@ enum Stop {
     ConversationDeleted {
         initiator: Initiator,
     },
+    ConversationStopped {
+        initiator: Initiator,
+    },
     GatewayStopped {
         initiator: Initiator,
     },
@@ -115,6 +118,9 @@ impl Stop {
             TaskStop::ConversationDeleted(initiator) => Self::ConversationDeleted {
                 initiator: Initiator::encode(initiator),
             },
+            TaskStop::ConversationStopped(initiator) => Self::ConversationStopped {
+                initiator: Initiator::encode(initiator),
+            },
             TaskStop::GatewayStopped(initiator) => Self::GatewayStopped {
                 initiator: Initiator::encode(initiator),
             },
@@ -131,6 +137,9 @@ impl Stop {
             },
             Self::ConversationDeleted { initiator } => {
                 TaskStop::ConversationDeleted(initiator.decode()?)
+            }
+            Self::ConversationStopped { initiator } => {
+                TaskStop::ConversationStopped(initiator.decode()?)
             }
             Self::GatewayStopped { initiator } => TaskStop::GatewayStopped(initiator.decode()?),
         })

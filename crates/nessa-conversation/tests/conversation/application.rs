@@ -3017,6 +3017,13 @@ impl ConversationRepository for GatedCreateRepository {
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         self.inner.thread_closed(id)
     }
+    fn owned(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.inner.owned(organization, owner)
+    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,

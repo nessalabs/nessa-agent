@@ -467,6 +467,36 @@ async fn a_conversation_with_no_agent_is_never_created() {
 }
 
 #[tokio::test]
+async fn an_owner_holds_every_record_of_its_without_a_tombstone_summarized_or_not() {
+    let Opened {
+        _directory, store, ..
+    } = opened();
+    let (kept, gone, theirs) = (new_id(), new_id(), new_id());
+    // None of them has a summary: the catalogue lists none of them.
+    store.create(owned(&kept)).await.unwrap();
+    store.create(owned(&gone)).await.unwrap();
+    store
+        .create(owned_by(&theirs, "org", "bob", 1))
+        .await
+        .unwrap();
+    store
+        .record_deletion(&gone, deletion("delete-gone"))
+        .await
+        .unwrap();
+    let alice = |organization: &str| {
+        let store = &store;
+        let organization = OrganizationId::new(organization).unwrap();
+        async move {
+            ConversationRepository::owned(store, &organization, &PrincipalId::new("alice").unwrap())
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(alice("org").await, vec![kept]);
+    assert!(alice("other-org").await.is_empty());
+}
+
+#[tokio::test]
 async fn a_tombstone_outlives_reopening_and_its_identity_is_never_created_again() {
     let Opened {
         _directory,

@@ -185,6 +185,11 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     // answered revoked again.
     case ConversationErrorCode.Revoked:
       return true
+    // An installed app over what it may keep or run is refused under its
+    // gate, before the create writes a record or the message reaches the
+    // agent.
+    case ConversationErrorCode.AppLimitReached:
+      return true
     // `temporarily_unavailable` is the one worth naming: a supervising task
     // also reports it when work it had already admitted was lost, so it is not
     // a refusal at all. The rest are either certainly after dispatch, or not

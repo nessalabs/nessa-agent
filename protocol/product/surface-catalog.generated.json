@@ -107,6 +107,10 @@
     {
       "method": "apps.revokeCredentials",
       "reason": "Revoking an app's credentials is the owner's choice in Nessa's Settings, and uninstalling does it. No agent, CLI or MCP call revokes them."
+    },
+    {
+      "method": "apps.stop",
+      "reason": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
     }
   ],
   "methods": [

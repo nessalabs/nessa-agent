@@ -160,6 +160,19 @@ pub(crate) struct AppCall {
     /// What the request itself asks for, beyond the method, as policy
     /// spells it (`fullAccess`, `channel`, `environment`, `linkedFiles`).
     pub(crate) asks: Vec<String>,
+    /// What the app already uses, when the call is asked about its limits
+    /// (`appCredential.use`).
+    pub(crate) usage: Option<AppCallUsage>,
+}
+
+/// An app's conversations as one call finds them: facts for policy's
+/// limits, not a verdict.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct AppCallUsage {
+    pub(crate) conversations: u64,
+    pub(crate) running: u64,
+    /// The call would start a run in a conversation that is not running.
+    pub(crate) starts_run: bool,
 }
 
 impl Resource {
