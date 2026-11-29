@@ -282,14 +282,23 @@ pub(super) fn join_after_active(
     requested_stream: &Id,
     reactor: &tokio::runtime::Handle,
 ) -> std::result::Result<JoinedRecordSelection, NativeClientError> {
+    let reader = super::RetainedDeviceReader::from_current(status, state)?
+        .ok_or(NativeClientError::Refused)?;
+    join_with_reader(reader, target, requested_stream, reactor)
+}
+
+pub(super) fn join_with_reader(
+    reader: super::RetainedDeviceReader,
+    target: JoinedRecordTarget<'_>,
+    requested_stream: &Id,
+    reactor: &tokio::runtime::Handle,
+) -> std::result::Result<JoinedRecordSelection, NativeClientError> {
     let JoinedRecordTarget {
         held_scope,
         route,
         episode,
         wake,
     } = target;
-    let reader = super::RetainedDeviceReader::from_current(status, state)?
-        .ok_or(NativeClientError::Refused)?;
     let address = route.address();
     let access = reader.access(address, "joined-record-fixture");
     if &access.pin != route.pin() {

@@ -346,12 +346,113 @@ impl RetainedEnrollmentClient {
                 state,
                 expected,
                 received,
+                |result, _, _| match result {
+                    Ok(value) => RetainedOwnerStatus::recovered(value.recovered, None, None),
+                    Err(error) => RetainedOwnerStatus::recovery_failed(error),
+                },
             )
             .await?;
-        Ok(match result {
-            Ok(value) => RetainedOwnerStatus::recovered(value, None, None),
-            Err(error) => RetainedOwnerStatus::recovery_failed(error),
-        })
+        Ok(result)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    #[doc(hidden)]
+    pub async fn catch_up_issued_owner_at(
+        &self,
+        request: JoinedRecordRequest,
+        expected: Arc<OwnerPhonePreparation>,
+        received: Option<DisclosedConsent>,
+    ) -> Result<
+        (
+            RetainedOwnerStatus,
+            JoinedRecordDisposition<JoinedRecordProgress>,
+        ),
+        NativeClientError,
+    > {
+        let JoinedRecordRequest {
+            endpoint,
+            pin,
+            held_scope,
+            requested,
+            stop,
+            expires_ms,
+        } = request;
+        let state = self.original.clone().ok_or(NativeClientError::NoPending)?;
+        let requested_stream =
+            Id::new(requested.to_string()).map_err(|_| NativeClientError::Refused)?;
+        let route = || {
+            super::joined_status::JoinedStatusRoute::for_endpoint(
+                endpoint,
+                pin,
+                Arc::new(super::TokioJoinedDial),
+            )
+            .map_err(|error| NativeClientError::Io(error.kind()))
+        };
+        let status_route = route()?;
+        let selected_route = route()?;
+        let wake = nessa_protocol::pairing::socket::WakeEndpoint::new(selected_route.address());
+        let open = self.open_retained.clone();
+        self.client
+            .recover_joined_issued_owner(
+                JoinedStatusPlan {
+                    route: status_route,
+                    stop,
+                    expires_ms,
+                    continuation: Some(wake.clone()),
+                },
+                state,
+                expected,
+                received,
+                move |result, episode, reactor| {
+                    let result = match result {
+                        Ok(value) => value,
+                        Err(error) => {
+                            return (
+                                RetainedOwnerStatus::recovery_failed(error),
+                                JoinedRecordDisposition::StatusOnly,
+                            )
+                        }
+                    };
+                    let record = match result.issued {
+                        None => JoinedRecordDisposition::StatusOnly,
+                        Some(issued) => match super::RetainedDeviceReader::from_issued(
+                            result.recovered.status(),
+                            issued,
+                        )
+                        .and_then(|reader| reader.ok_or(NativeClientError::Refused))
+                        .and_then(|reader| {
+                            super::joined_status::join_with_reader(
+                                reader,
+                                JoinedRecordTarget {
+                                    held_scope: &held_scope,
+                                    route: selected_route,
+                                    episode,
+                                    wake,
+                                },
+                                &requested_stream,
+                                reactor,
+                            )
+                        }) {
+                            Ok(selection) => JoinedRecordDisposition::Page(
+                                super::joined_status::retain_joined_record_page(
+                                    selection,
+                                    || open(),
+                                    |_| {},
+                                )
+                                .map(|(downloaded, pages)| {
+                                    JoinedRecordProgress { downloaded, pages }
+                                }),
+                            ),
+                            Err(error) => JoinedRecordDisposition::SelectionRefused(error),
+                        },
+                    };
+                    (
+                        RetainedOwnerStatus::recovered(result.recovered, None, None),
+                        record,
+                    )
+                },
+            )
+            .await
     }
 
     /// Recover and explicitly reconcile owner enrollment within one physical permit.

@@ -24,7 +24,9 @@ use nessa_auth::{
 };
 use nessa_client_core::pairing::{OwnerPhoneSettlement, OwnerPhoneSettlementFailure};
 #[cfg(feature = "joined-record-pilot")]
-use nessa_client_core::retained::{IssuedOwnerRecoveryRequest, RecordPilotEndpoint};
+use nessa_client_core::retained::{
+    IssuedOwnerRecoveryRequest, JoinedRecordDisposition, JoinedRecordRequest, RecordPilotEndpoint,
+};
 use nessa_local_storage::create_directory_beneath;
 use nessa_protocol::pairing::{
     wire::{self, NativePairingRequest},
@@ -32,6 +34,8 @@ use nessa_protocol::pairing::{
 };
 #[cfg(feature = "joined-record-pilot")]
 use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
+#[cfg(feature = "joined-record-pilot")]
+use nessa_sync::replication::domain::{Id, Scope};
 use std::{
     fs,
     net::TcpListener,
@@ -424,6 +428,22 @@ impl Fixture {
                     assert!(wire.request().is_none());
                     continue;
                 }
+                #[cfg(feature = "joined-record-pilot")]
+                if matches!(reply, Reply::RecordRefused) {
+                    let NativePairingRequest::OpenRecordCarrierV1(open) =
+                        wire::decode_request(&channel.receive_envelope().unwrap()).unwrap()
+                    else {
+                        panic!("expected the record carrier");
+                    };
+                    assert_eq!(open.credential.as_str(), "issued");
+                    assert_eq!(open.access_epoch, u64::MAX);
+                    assert_eq!(open.scope.receiver().as_str(), "receiver");
+                    assert!(matches!(open.mode, wire::RecordCarrierMode::Page));
+                    channel
+                        .send_envelope(&wire::encode_refused().unwrap())
+                        .unwrap();
+                    continue;
+                }
                 let NativePairingRequest::RecoverOwnerPhone { request_id, digest } =
                     wire::decode_request(&channel.receive_envelope().unwrap()).unwrap()
                 else {
@@ -509,6 +529,8 @@ impl Fixture {
                     Reply::WrongDigest => {
                         wire::encode_owner_phone_recovery(request_id, [99; 32], public, &status)
                     }
+                    #[cfg(feature = "joined-record-pilot")]
+                    Reply::RecordRefused => unreachable!(),
                     Reply::WrongVariant => wire::encode_status(public, &status),
                     Reply::Refused => wire::encode_refused(),
                 }
@@ -525,6 +547,8 @@ enum Reply {
     Terminal,
     Product,
     ReadRefused,
+    #[cfg(feature = "joined-record-pilot")]
+    RecordRefused,
     /// Accept the product handshake and hold it until the client stops.
     HoldHandshake,
     /// Accept the product open and drop the connection before a session exists.
@@ -629,7 +653,7 @@ fn captured(status: SessionStatus) -> RetainedOwnerStatus {
 
 #[cfg(feature = "joined-record-pilot")]
 #[test]
-fn issued_owner_recovers_on_the_explicit_relay_without_settling_again() {
+fn issued_owner_uses_the_explicit_relay_and_only_active_status_reaches_carrier() {
     let fixture = Fixture::new(Mode::Good);
     let parent = fixture.parent();
     let original_peer = fixture.peer(vec![Reply::Active]);
@@ -698,7 +722,12 @@ fn issued_owner_recovers_on_the_explicit_relay_without_settling_again() {
     );
     let peer = fixture.peer_at(
         relay,
-        vec![Reply::Active],
+        vec![
+            Reply::Active,
+            Reply::Terminal,
+            Reply::Active,
+            Reply::RecordRefused,
+        ],
         Arc::new(AtomicBool::new(false)),
         move |socket| {
             assert!(read_frame(socket).ok() == Some(RelayFrame::Connect { key }));
@@ -711,6 +740,46 @@ fn issued_owner_recovers_on_the_explicit_relay_without_settling_again() {
         NativePairingStatus::Active { .. }
     ));
     assert!(recovered.settlement().is_none() && recovered.purge().is_none());
+    let requested = ConversationId::new("8e024fc9-0c9d-4952-8427-bcb2b3b07f8f").unwrap();
+    let scope = Scope::new(
+        Id::new("receiver").unwrap(),
+        Id::new("gateway").unwrap(),
+        Id::new(requested.to_string()).unwrap(),
+        Id::new("incarnation").unwrap(),
+        Id::new("schema").unwrap(),
+        Id::new(format!("epoch-{}", u64::MAX)).unwrap(),
+    );
+    let catch_up = || {
+        runtime
+            .block_on(client.catch_up_issued_owner_at(
+                JoinedRecordRequest {
+                    endpoint: RecordPilotEndpoint::Relay(address),
+                    pin,
+                    held_scope: scope.clone(),
+                    requested: requested.clone(),
+                    stop: ReadStop::new(),
+                    expires_ms: nessa_protocol::clock::Clock::elapsed_ms(clock.as_ref()) + 5_000,
+                },
+                fixture.proof.clone(),
+                None,
+            ))
+            .unwrap()
+    };
+    let (terminal, record) = catch_up();
+    assert!(matches!(
+        terminal.recovery().unwrap().status(),
+        NativePairingStatus::Terminal { .. }
+    ));
+    assert!(matches!(record, JoinedRecordDisposition::StatusOnly));
+    let (active, record) = catch_up();
+    assert!(matches!(
+        active.recovery().unwrap().status(),
+        NativePairingStatus::Active { .. }
+    ));
+    assert!(matches!(
+        record,
+        JoinedRecordDisposition::Page(Err(ReadFailure::Refused))
+    ));
     peer.join().unwrap();
     assert_eq!(fixture.state.adoption.load(Ordering::SeqCst), 1);
     assert_eq!(fixture.state.generic.load(Ordering::SeqCst), 0);

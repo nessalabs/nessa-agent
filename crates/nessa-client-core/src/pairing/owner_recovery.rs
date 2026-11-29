@@ -180,14 +180,27 @@ impl NativeEnrollmentClient {
 }
 
 #[cfg(feature = "joined-record-pilot")]
+pub(crate) struct JoinedOwnerRecovered {
+    pub(crate) recovered: OwnerPhoneRecovered,
+    pub(crate) issued: Option<DeviceCredential>,
+}
+
+#[cfg(feature = "joined-record-pilot")]
 impl NativeEnrollmentClient {
-    pub(crate) async fn recover_joined_issued_owner(
+    pub(crate) async fn recover_joined_issued_owner<T: Send + 'static>(
         &self,
         plan: JoinedStatusPlan,
         state: Arc<dyn OwnerPhoneState>,
         expected: Arc<OwnerPhonePreparation>,
         received: Option<DisclosedConsent>,
-    ) -> Result<Result<OwnerPhoneRecovered, OwnerPhoneRecoveryFailure>, NativeClientError> {
+        complete: impl FnOnce(
+                Result<JoinedOwnerRecovered, OwnerPhoneRecoveryFailure>,
+                JoinedEpisode,
+                &tokio::runtime::Handle,
+            ) -> T
+            + Send
+            + 'static,
+    ) -> Result<T, NativeClientError> {
         let JoinedStatusPlan {
             route,
             stop,
@@ -221,17 +234,25 @@ impl NativeEnrollmentClient {
                     .join(&episode, wake, &reactor)
                     .map_err(|error| NativeClientError::Io(error.kind()))?;
                 let recovered = recover_on_stream(stream, &deadline, restored, received.as_ref())?;
-                if matches!(recovered.status(), NativePairingStatus::Active { .. }) {
+                let issued = if matches!(recovered.status(), NativePairingStatus::Active { .. }) {
+                    let current = restore_owner(state, recovered.preparation())
+                        .map_err(OwnerPhoneRecoveryFailure::Preparation)?;
+                    if current.bound != Some(recovered.status().public()) {
+                        return Err(conflict().into());
+                    }
                     let selected = issued_owner_phone(state, &recovered)?;
                     if selected.credential() != issued.credential()
                         || selected.receiver() != issued.receiver()
                     {
                         return Err(conflict().into());
                     }
-                }
-                Ok(recovered)
+                    Some(selected)
+                } else {
+                    None
+                };
+                Ok(JoinedOwnerRecovered { recovered, issued })
             })();
-            Ok(result)
+            Ok(complete(result, episode, &reactor))
         })
         .await
     }
