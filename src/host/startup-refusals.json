@@ -9,10 +9,9 @@
     "script-unserved": "STARTUP_MODULE",
     "still-compiling": "STARTUP_COMPILE",
     "runtime": "STARTUP_PAGE",
-    "host": "STARTUP_HOST",
-    "install-required": "STARTUP_INSTALL"
+    "host": "STARTUP_HOST"
   },
-  "install-required": "Quit Nessa, drag it into Applications, then open it from there.",
+  "install-required": "Move Nessa to Applications to continue.",
   "not-provisioned": "This window was started without the local server. Run `just start`, or `just server`, which creates the chat credential on first run.",
   "not-ready": "The local server’s startup failed. Restart Nessa; host.log says why.",
   "still-starting": "The local server is still starting. This window connects when it is up.",

@@ -1,21 +1,25 @@
 import { useEffect } from "react"
-import { startupCode, startupRefusalSentence } from "../../host/startup-refusals"
-import type { HostStartup } from "../application/ports"
+import { startupCode } from "../../host/startup-refusals"
+import type { HostStartup, InstallSnapshot } from "../application/ports"
+import { InstallRequired } from "./install-required"
 import { StartupScreen } from "./startup-screen"
 
 /**
  * What the panel shows when the host could not put itself together.
  * Generic refusals show Restart and Quit and log the technical reason.
- * An uninstalled Mac bundle instead shows the install instruction and Quit.
  */
 export function StartupRefused({
   startup,
   onTryAgain,
   onQuit,
+  onMoveToApplications,
+  observeInstall,
 }: {
   startup: Exclude<HostStartup, { state: "ready" }>
   onTryAgain: () => void
   onQuit: () => void
+  onMoveToApplications: (expectedRevision: number) => Promise<InstallSnapshot | null>
+  observeInstall: (after: number | null) => Promise<InstallSnapshot | null>
 }) {
   const details = startup.state === "refused" ? startup.details : undefined
   useEffect(() => {
@@ -23,9 +27,9 @@ export function StartupRefused({
   }, [details])
   if (startup.state === "install-required")
     return (
-      <StartupScreen
-        code={startupCode("install-required")}
-        line={startupRefusalSentence("install-required")}
+      <InstallRequired
+        move={onMoveToApplications}
+        observe={observeInstall}
         onQuit={onQuit}
       />
     )

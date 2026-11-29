@@ -188,6 +188,18 @@ public final class NativeSessionWorker: @unchecked Sendable {
             try capture(try session.refresh(stop: stop))
         }
     }
+    #if NESSA_JOINED_RECORD_APP
+    public func catchUpOwnerRecord<Value: Sendable>(
+        route: NativeOwnerRecordRoute, stamp: NativePhoneStamp, conversation: String,
+        capture: @escaping @Sendable (NativeOwnerRecordCatchUp) throws -> Value
+    ) async throws -> Value {
+        try await perform { session, stop in
+            try capture(try session.catchUpOwnerRecord(
+                route: route, stamp: stamp, conversation: conversation, stop: stop))
+        }
+    }
+    #endif
+
     public func bindSavedReceiver() async throws -> NativePhoneStamp {
         try await bindSavedReceiver(capture: { $0 })
     }
