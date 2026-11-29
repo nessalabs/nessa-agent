@@ -412,15 +412,14 @@ await main(
               await page.waitForFunction(() => window.observingRevision === 1, null, {
                 timeout: 5000,
               })
-              const moving = page.getByRole("button", { name: "Moving Nessa…" })
-              if (!(await cancel.isDisabled()) || !(await moving.isDisabled()))
+              const checkStatus = page.getByRole("button", { name: "Check status" })
+              if (!(await cancel.isDisabled()) || !(await checkStatus.isEnabled()))
                 failures.push(
-                  "the reloading renderer did not observe native copy admission",
+                  "the admitted copy did not keep read-only recovery and disable Cancel",
                 )
               if (await page.evaluate(() => !!window.copies))
                 failures.push("the reloading renderer requested a second copy")
               await page.evaluate(() => window.loseCopyObservation())
-              const checkStatus = page.getByRole("button", { name: "Check status" })
               await checkStatus.waitFor({ timeout: 5000 })
               if (!(await cancel.isDisabled()))
                 failures.push(
@@ -447,6 +446,7 @@ await main(
         )
         for (const [scenario, name] of [
           ["unanswered", "unanswered Move has read-only recovery"],
+          ["copying", "admitted install can check status while its observer hangs"],
           ["installed", "install result survives observer loss"],
           ["failed", "failed install stays visible during a pending status check"],
         ]) {
@@ -479,7 +479,29 @@ await main(
                   { timeout: 5000 },
                 )
                 const failures = []
-                if (scenario === "installed") {
+                if (scenario === "copying") {
+                  await page.evaluate(() => {
+                    window.replyToMove({ state: "copying", revision: 1 })
+                    sessionStorage.setItem("nessa-install-attempt", "installed")
+                  })
+                  await page
+                    .getByRole("heading", {
+                      name: "Moving Nessa to Applications…",
+                    })
+                    .waitFor({ timeout: 5000 })
+                  if (
+                    !(await checkStatus.isVisible()) ||
+                    !(await cancel.isDisabled()) ||
+                    (await move.isVisible())
+                  ) {
+                    failures.push(
+                      "a held observer left an admitted copy without read-only recovery",
+                    )
+                  } else {
+                    await checkStatus.click({ timeout: 5000 })
+                    await done.waitFor({ timeout: 5000 })
+                  }
+                } else if (scenario === "installed") {
                   await page.evaluate(() =>
                     window.replyToMove({
                       state: "settled",
@@ -582,7 +604,7 @@ await main(
                 if (
                   options.shots &&
                   engine === "chromium" &&
-                  scenario !== "failed" &&
+                  (scenario === "installed" || scenario === "unanswered") &&
                   !failures.length
                 ) {
                   mkdirSync(options.shots, { recursive: true })

@@ -262,9 +262,10 @@ it.each([false, true])(
     await React.act(async () => restored.render(render()))
     expect(container.querySelector("button")?.disabled).toBe(alreadyAdmitted)
     if (!alreadyAdmitted) await React.act(async () => deliverAdmission(copying))
-    expect(
-      [...container.querySelectorAll("button")].every((button) => button.disabled),
-    ).toBe(true)
+    const [cancel, check] = container.querySelectorAll("button")
+    expect(cancel?.disabled).toBe(true)
+    expect(check?.textContent).toBe("Check status")
+    expect(check?.disabled).toBe(false)
     await React.act(async () => deliverSettlement(snapshot("installed")))
     expect(container.querySelector("button")?.textContent).toBe("Done")
     expect(move).toHaveBeenCalledOnce()

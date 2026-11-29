@@ -152,9 +152,9 @@ export function InstallRequired({
   const canCheck =
     status === "unconfirmed" ||
     status === "disconnected" ||
-    ((status === "copying" || status === "failed") && observation !== "connected")
-  const offerCopy =
-    mayMove || status === "checking" || (status === "copying" && !canCheck)
+    status === "copying" ||
+    (status === "failed" && observation !== "connected")
+  const offerCopy = mayMove || status === "checking"
   const text = message(status)
   return (
     <main
@@ -179,11 +179,7 @@ export function InstallRequired({
             disabled={pending && !canCheck}
             onClick={canCheck ? checkStatus : () => void copy()}
           >
-            {canCheck
-              ? "Check status"
-              : status === "copying"
-                ? "Moving Nessa…"
-                : "Move to Applications"}
+            {canCheck ? "Check status" : "Move to Applications"}
           </button>
         )}
       </div>
