@@ -442,11 +442,32 @@ export const probes = [
   {
     document: "host-startup-launch-and-choose-the-first-surface",
     name: "Start a gateway without required host composition",
-    expectedRules: ["RequiredBeforeGateway"],
+    expectedRules: ["RequiredBeforeGateway", "RefusalSurface"],
     mutate: (spec) =>
-      spec
-        .replaceAll("required' = (phase' = \"Ready\")", "required' = FALSE")
-        .replaceAll("/\\ required /\\ gateway", "/\\ gateway"),
+      spec.replace(
+        'StartGateway ==\n  /\\ phase = "Ready"\n  /\\ required',
+        'StartGateway ==\n  /\\ phase \\in {"Ready", "Refused"}',
+      ),
+  },
+  {
+    document: "host-startup-launch-and-choose-the-first-surface",
+    name: "Compose even when the packaged launch location requires installation",
+    expectedRules: ["InstallLocationNeverComposes"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF location = "InstallLocation" THEN "InstallRequired" ELSE "Composing"',
+        '"Composing"',
+      ),
+  },
+  {
+    document: "host-startup-launch-and-choose-the-first-surface",
+    name: "Show the desktop on either refusal route",
+    expectedRules: ["RefusalSurface", "InstallRefusalSurface"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF phase = "InstallRequired" THEN "InstallPrompt" ELSE "Refusal"',
+        '"Desktop"',
+      ),
   },
   {
     document: "gateway-conversation",
@@ -493,15 +514,85 @@ export const probes = [
     expectedRules: ["RetainWhileNeeded"],
     mutate: (spec) => spec.replaceAll("~draft /\\ ~preview /\\ retained", "retained"),
   },
-  {
+  ...[
+    [
+      "Accept a plan for a different fingerprint",
+      "AcceptedPlanIsCorrelated",
+      '    /\\ candidate = "Correlated"\n',
+      '    /\\ (candidate = "Correlated" \\/ (candidate = "WrongFingerprint" /\\ owner = "Current" /\\ identity = "Match"))\n',
+    ],
+    [
+      "Publish early Ready before the plan is acknowledged",
+      "ReadyNeedsPlan",
+      '    /\\ stage.plan = "Accepted"\n    /\\ identity = "Match"',
+      '    /\\ stage.plan # "Refused"\n    /\\ identity = "Match"',
+    ],
+    [
+      "Publish Ready without matching the live service",
+      "ReadyNeedsIdentity",
+      '    /\\ identity = "Match"\n    /\\ owner = "Current"',
+      '    /\\ owner = "Current"',
+    ],
+    [
+      "Attempt dispatch after a refused plan",
+      "PlanBeforeCopy",
+      '    /\\ stage.launches = 0\n    /\\ stage.plan = "Accepted"\n    /\\ \\/ stage\' = [stage EXCEPT !.launches = 1, !.worker = "Running",',
+      '    /\\ stage.launches = 0\n    /\\ \\/ /\\ stage.plan = "Accepted"\n          /\\ stage\' = [stage EXCEPT !.launches = 1, !.worker = "Running",',
+    ],
+    [
+      "Dispatch the copy before deciding and releasing early Ready",
+      "EarlyDecisionBeforeLaunch",
+      '    /\\ stage.early # "Undecided"\n',
+      "",
+    ],
+    [
+      "Record an outcome from a finished progress bar rather than a worker result",
+      "CompletionNeedsResult",
+      '    /\\ stage.result # "None"',
+      '    /\\ (stage.result # "None" \\/ stage.progress = "Settled")',
+    ],
+    [
+      "Change the Ready revision when the copy progress bar settles",
+      "EarlyReadySurvivesProgress",
+      '!.progress = "Settled"]',
+      '!.progress = "Settled", !.revision = @ + 1]',
+    ],
+    [
+      "Leave early Ready in place after outcome acknowledgement fails",
+      "FailedAuditReplacesEarlyReady",
+      'ELSE IF identity = "Match" /\\ ~AuditFailed THEN',
+      'ELSE IF identity = "Match" /\\ stage.completion # "Rejected" /\\ stage.observation # "Rejected" /\\ stage.plan # "Refused" THEN',
+    ],
+    [
+      "Fail a matching gateway after an acknowledged physical copy failure",
+      "AcknowledgedWorkerFailureKeepsReady",
+      'ELSE IF identity = "Match" /\\ ~AuditFailed THEN',
+      'ELSE IF identity = "Match" /\\ ~AuditFailed /\\ stage.result # "Failed" THEN',
+    ],
+    [
+      "Let maintenance prune while the copy still holds the label lock",
+      "NoPruneDuringCopy",
+      "    /\\ ~stage.labelLock\n",
+      "",
+    ],
+    [
+      "Replay a stage launch while recovering an interrupted plan",
+      "RecoveryDoesNotReplay",
+      '!.recovery = "Observed"]',
+      '!.recovery = "Observed", !.launches = @ + 1]',
+    ],
+    [
+      "Prune a directory when settling an interrupted staging plan",
+      "RecoveryDoesNotPrune",
+      '!.recovery = "Observed"]',
+      '!.recovery = "Observed", !.prune = "Recovery"]',
+    ],
+  ].map(([name, rule, before, after]) => ({
     document: "host-startup-recover-or-update-the-managed-gateway",
-    name: "Start deferred copying without a durable plan",
-    expectedRules: ["PlanBeforeCopy"],
-    mutate: (spec) =>
-      spec
-        .replaceAll("plan' = (phase' = \"Accepted\")", "plan' = FALSE")
-        .replaceAll("/\\ plan /\\ ready", "/\\ ready"),
-  },
+    name,
+    expectedRules: [rule],
+    mutate: (spec) => spec.replace(before, after),
+  })),
   {
     document: "host-startup-bootstrap-and-diagnose-access-through-the-cli",
     name: "Choose the wider requested or caller credential lifetime",
