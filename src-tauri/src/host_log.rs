@@ -123,7 +123,7 @@ pub fn signing_facts(executable: &Path) -> SigningFacts {
     SigningFacts {
         app_bundle: text.contains(".app/Contents/MacOS/")
             || text.contains(".app\\Contents\\MacOS\\"),
-        app_translocated: crate::launch::is_app_translocated(executable),
+        app_translocated: crate::launch_location::is_app_translocated(executable),
     }
 }
 

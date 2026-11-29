@@ -21,6 +21,8 @@ mod host_log;
 mod host_refusal;
 mod installed_apps;
 mod launch;
+#[path = "launch/location.rs"]
+mod launch_location;
 mod linger;
 mod links;
 mod local_data;

@@ -8,6 +8,7 @@ parent: "host-startup"
 sourceRevision: "f3af1fdee3a21ef617df0604e78ba9156dc61c9e"
 sources:
   - "src-tauri/src/launch.rs"
+  - "src-tauri/src/launch/location.rs"
   - "src-tauri/src/startup.rs"
   - "src-tauri/src/startup/install.rs"
   - "src-tauri/src/platform/macos/install.rs"
