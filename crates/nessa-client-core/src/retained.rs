@@ -954,9 +954,27 @@ impl RetainedCache {
         wall: Arc<dyn WallClock>,
         clock: Arc<dyn MonotonicClock>,
     ) -> Result<Self, ReadFailure> {
+        Self::open_retained_with(path, keep_bytes, wall, clock, ReadOnlyCache::open)
+    }
+
+    #[cfg(feature = "joined-record-pilot")]
+    fn open_current(
+        path: &Path,
+        wall: Arc<dyn WallClock>,
+        clock: Arc<dyn MonotonicClock>,
+    ) -> Result<Self, ReadFailure> {
+        Self::open_retained_with(path, CACHE_BYTES, wall, clock, ReadOnlyCache::open_current)
+    }
+
+    fn open_retained_with(
+        path: &Path,
+        keep_bytes: u64,
+        wall: Arc<dyn WallClock>,
+        clock: Arc<dyn MonotonicClock>,
+        open: impl FnOnce(&Path, CachePolicy, Arc<dyn WallClock>) -> Result<ReadOnlyCache, CacheError>,
+    ) -> Result<Self, ReadFailure> {
         let policy = retained_policy_bytes(keep_bytes).map_err(|error| cache_failure(&error))?;
-        let cache = ReadOnlyCache::open(path, policy, wall.clone())
-            .map_err(|error| cache_failure(&error))?;
+        let cache = open(path, policy, wall.clone()).map_err(|error| cache_failure(&error))?;
         Ok(Self {
             cache,
             policy,
