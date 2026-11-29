@@ -163,3 +163,10 @@ Page outcome. A Page count of zero reports that no new Page was committed.
 A captured owner status preserves independent settlement
 and purge facts. No default build flag, store, or app refresh path changes from
 this bridge alone.
+
+For development packages, run
+`./scripts/build-native-device.sh FRESH_DESTINATION --owner-record-app`.
+The option selects the same Rust feature on device, simulator, and macOS
+and enables the matching Swift worker in the generated package. Omitting
+the option builds the stock native library and worker. A consuming app
+still has to explicitly select the development path for a warm conversation.
