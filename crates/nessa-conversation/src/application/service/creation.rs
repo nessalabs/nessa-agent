@@ -312,6 +312,12 @@ impl ConversationService {
             .admit(&record, caller)
             .map_err(ConversationError::from)
             .map_err(CreationFailure::Target)?;
+        // Checked here, under the creation gate, and not only before the
+        // fork placed its seed: a fork that made this id since that check
+        // has saved it by now, and this request did not make it.
+        if requested.fork && !super::handoffs::created_by(&record, caller) {
+            return Err(CreationFailure::Conflict);
+        }
         self.create(
             id.clone(),
             caller.clone(),
