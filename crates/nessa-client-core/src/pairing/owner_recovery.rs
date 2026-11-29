@@ -2,6 +2,8 @@
 //! Public receipts retain facts, and the physical client owns all network work.
 use super::owner_phone::{proof, validate, OwnerPhonePreparation, OwnerPhonePreparationError};
 use super::{NativeClientError, NativeEnrollmentClient};
+#[cfg(feature = "joined-record-pilot")]
+use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport},
     application::pairing::{
@@ -9,10 +11,14 @@ use nessa_auth::{
         OwnerPhoneEnrollmentKind, OwnerPhoneEnrollmentStore, OwnerPhoneOriginalStore,
         PendingEnrollment, PrivateKeyMaterial, PrivateStateError,
     },
-    domain::pairing::{DisclosedConsent, PairingError, PublicIntent},
+    domain::pairing::{DisclosedConsent, OwnerPhoneRequest, PairingError, PublicIntent},
 };
+#[cfg(feature = "joined-record-pilot")]
+use nessa_protocol::pairing::socket::WakeEndpoint;
 use nessa_protocol::pairing::{
-    socket::{begin_enrollment_phase, check_deadline, DeadlineStream, NativeDeadline},
+    socket::{
+        begin_enrollment_phase, check_deadline, DeadlineStream, NativeDeadline, NativeSocket,
+    },
     wire::{NativePairingReply, NativePairingRequest, NativePairingStatus, NativeWireError},
     EnrollmentChannel,
 };
@@ -164,21 +170,7 @@ impl NativeEnrollmentClient {
                 let (stream, deadline) = DeadlineStream::new(stream, clock, endpoint)
                     .map_err(super::client::physical_error)?;
                 stream.blocking().map_err(super::client::physical_error)?;
-                let mut observed = None;
-                let channel = NativeTransport::connect_observed(
-                    stream,
-                    &restored.identity,
-                    GatewayTrust::Pinned(*restored.preparation.original().gateway_pin()),
-                    |error| observed = Some(NativeClientError::Handshake(error)),
-                )
-                .map_err(|error| observed.unwrap_or(NativeClientError::Handshake(error)))?;
-                let mut channel = EnrollmentChannel::new(channel);
-                begin_enrollment_phase(&deadline).map_err(super::client::physical_error)?;
-                let status = exchange(&mut channel, &deadline, &restored, received.as_ref())?;
-                Ok(OwnerPhoneRecovered {
-                    preparation: restored.preparation,
-                    status,
-                })
+                recover_on_stream(stream, &deadline, restored, received.as_ref())
             })();
             // The physical task owns both the same-state Arc and all factual completion.
             Ok(complete(result, pending, state.as_ref()))
@@ -187,8 +179,126 @@ impl NativeEnrollmentClient {
     }
 }
 
-fn exchange(
-    channel: &mut EnrollmentChannel<DeadlineStream>,
+#[cfg(feature = "joined-record-pilot")]
+pub(crate) struct JoinedOwnerRecovered {
+    pub(crate) recovered: OwnerPhoneRecovered,
+    pub(crate) issued: Option<DeviceCredential>,
+}
+
+#[cfg(feature = "joined-record-pilot")]
+impl NativeEnrollmentClient {
+    pub(crate) async fn recover_joined_issued_owner<T: Send + 'static>(
+        &self,
+        plan: JoinedStatusPlan,
+        state: Arc<dyn OwnerPhoneState>,
+        expected: Arc<OwnerPhonePreparation>,
+        received: Option<DisclosedConsent>,
+        complete: impl FnOnce(
+                Result<JoinedOwnerRecovered, OwnerPhoneRecoveryFailure>,
+                JoinedEpisode,
+                &tokio::runtime::Handle,
+                &dyn ClientPendingStore,
+                &dyn OwnerPhoneState,
+            ) -> T
+            + Send
+            + 'static,
+    ) -> Result<T, NativeClientError> {
+        let JoinedStatusPlan {
+            route,
+            stop,
+            expires_ms,
+            continuation,
+        } = plan;
+        let wake = WakeEndpoint::new(route.address());
+        let episode = JoinedEpisode::new(self.clock.clone(), stop, expires_ms);
+        let reactor = tokio::runtime::Handle::current();
+        let mut endpoints = vec![wake.clone()];
+        endpoints.extend(continuation);
+        self.dispatch_owned(endpoints, move |ending| {
+            let result = (|| {
+                let state = state.as_ref();
+                let restored = restore_owner(state, &expected)
+                    .map_err(OwnerPhoneRecoveryFailure::Preparation)?;
+                let original = restored.preparation.original();
+                if !route.matches_owner(original.endpoint(), original.gateway_pin()) {
+                    return Err(NativeClientError::Refused.into());
+                }
+                let intent = restored.bound.ok_or(NativeClientError::NoPending)?;
+                let issued = load_issued_owner(state)?;
+                correlate_key_pin_public(
+                    issued.key(),
+                    issued.gateway_pin(),
+                    issued.intent(),
+                    original,
+                    intent,
+                )?;
+                let (stream, deadline, _) = route
+                    .join(&episode, wake, &reactor)
+                    .map_err(|error| NativeClientError::Io(error.kind()))?;
+                let recovered = recover_on_stream(stream, &deadline, restored, received.as_ref())?;
+                let status = recovered.status();
+                let active = matches!(status, NativePairingStatus::Active { .. });
+                let issued = if active || matches!(status, NativePairingStatus::Terminal { .. }) {
+                    let current = restore_owner(state, recovered.preparation())
+                        .map_err(OwnerPhoneRecoveryFailure::Preparation)?;
+                    if current.bound != Some(status.public()) {
+                        return Err(conflict().into());
+                    }
+                    let selected = if active {
+                        issued_owner_phone(state, &recovered)?
+                    } else {
+                        let selected = load_issued_owner(state)?;
+                        correlate_key_pin_public(
+                            selected.key(),
+                            selected.gateway_pin(),
+                            selected.intent(),
+                            current.preparation.original(),
+                            status.public(),
+                        )?;
+                        selected
+                    };
+                    if selected.credential() != issued.credential()
+                        || selected.receiver() != issued.receiver()
+                    {
+                        return Err(conflict().into());
+                    }
+                    active.then_some(selected)
+                } else {
+                    None
+                };
+                Ok(JoinedOwnerRecovered { recovered, issued })
+            })();
+            Ok(complete(result, episode, &reactor, ending, state.as_ref()))
+        })
+        .await
+    }
+}
+
+fn recover_on_stream<S: NativeSocket>(
+    stream: DeadlineStream<S>,
+    deadline: &NativeDeadline,
+    restored: RestoredOwner,
+    received: Option<&DisclosedConsent>,
+) -> Result<OwnerPhoneRecovered, OwnerPhoneRecoveryFailure> {
+    let mut observed = None;
+    let channel = NativeTransport::connect_observed(
+        stream,
+        &restored.identity,
+        GatewayTrust::Pinned(*restored.preparation.original().gateway_pin()),
+        |error| observed = Some(NativeClientError::Handshake(error)),
+    )
+    .map_err(|error| observed.unwrap_or(NativeClientError::Handshake(error)))?;
+    let mut channel = EnrollmentChannel::new(channel);
+    begin_enrollment_phase(deadline).map_err(super::client::physical_error)?;
+    let status = exchange(&mut channel, deadline, &restored, received)?;
+    Ok(OwnerPhoneRecovered {
+        preparation: restored.preparation,
+        status,
+    })
+}
+
+fn exchange<S: NativeSocket>(
+    channel: &mut EnrollmentChannel<DeadlineStream<S>>,
     deadline: &NativeDeadline,
     restored: &RestoredOwner,
     received: Option<&DisclosedConsent>,
@@ -299,17 +409,17 @@ fn correlate_key_pin_public(
     key: &PrivateKeyMaterial,
     pin: &[u8; 44],
     public: PublicIntent,
-    recovered: &OwnerPhoneRecovered,
+    original: &OwnerPhoneRequest,
+    expected_public: PublicIntent,
 ) -> Result<(), NativeClientError> {
     // This private bounded zeroizing copy stays native; Auth owns key derivation.
     let identity = NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new(
         *key.expose_bytes(),
     )))
     .map_err(NativeClientError::Crypto)?;
-    let original = recovered.preparation.original();
     if identity.device_key() != original.device_key()
         || pin != original.gateway_pin()
-        || public != recovered.status.public()
+        || public != expected_public
     {
         return Err(conflict());
     }
@@ -319,7 +429,13 @@ fn correlate_enrollment(
     saved: &PendingEnrollment,
     recovered: &OwnerPhoneRecovered,
 ) -> Result<(), NativeClientError> {
-    correlate_key_pin_public(saved.key(), saved.gateway_pin(), saved.intent(), recovered)
+    correlate_key_pin_public(
+        saved.key(),
+        saved.gateway_pin(),
+        saved.intent(),
+        recovered.preparation.original(),
+        recovered.status.public(),
+    )
 }
 /// Reload the actual selected issued record and correlate the complete owned recovery.
 /// Callers must use this same returned record, not reload another record for selection.
@@ -328,14 +444,7 @@ pub fn issued_owner_phone(
     state: &dyn OwnerPhoneState,
     recovered: &OwnerPhoneRecovered,
 ) -> Result<DeviceCredential, NativeClientError> {
-    let pending = state.load_pending().map_err(NativeClientError::Storage)?;
-    let issued = state
-        .load_credential()
-        .map_err(NativeClientError::Storage)?
-        .ok_or(NativeClientError::NoPending)?;
-    if pending.is_some() {
-        return Err(conflict());
-    }
+    let issued = load_issued_owner(state)?;
     let NativePairingStatus::Active {
         credential,
         receiver,
@@ -351,8 +460,20 @@ pub fn issued_owner_phone(
         issued.key(),
         issued.gateway_pin(),
         issued.intent(),
-        recovered,
+        recovered.preparation.original(),
+        recovered.status.public(),
     )?;
+    Ok(issued)
+}
+fn load_issued_owner(state: &dyn OwnerPhoneState) -> Result<DeviceCredential, NativeClientError> {
+    let pending = state.load_pending().map_err(NativeClientError::Storage)?;
+    let issued = state
+        .load_credential()
+        .map_err(NativeClientError::Storage)?
+        .ok_or(NativeClientError::NoPending)?;
+    if pending.is_some() {
+        return Err(conflict());
+    }
     Ok(issued)
 }
 fn correlate_saved(

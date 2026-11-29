@@ -159,9 +159,29 @@ impl ResourceAttributes<'_> {
                         .map(|ask| RestrictedExpression::new_string(ask.clone())),
                 ),
             );
+            if let Some(usage) = call.usage {
+                attrs.insert(
+                    "appConversations".to_owned(),
+                    RestrictedExpression::new_long(clamp_long(usage.conversations)),
+                );
+                attrs.insert(
+                    "appRunning".to_owned(),
+                    RestrictedExpression::new_long(clamp_long(usage.running)),
+                );
+                attrs.insert(
+                    "appStartsRun".to_owned(),
+                    RestrictedExpression::new_bool(usage.starts_run),
+                );
+            }
         }
         attrs
     }
+}
+
+/// A count as a Cedar long: one past what a long holds is still past every
+/// limit a policy names.
+fn clamp_long(count: u64) -> i64 {
+    i64::try_from(count).unwrap_or(i64::MAX)
 }
 
 /// A membership role as the policies spell it.

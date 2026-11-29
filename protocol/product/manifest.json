@@ -357,6 +357,11 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "apps.stop": {
+      "params": "AppsStopParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "phone.endpoint": {
       "params": "PhoneEndpointParams",
       "grant": "server.read",

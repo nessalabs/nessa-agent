@@ -4,8 +4,10 @@ use super::{
     OwnerPhoneRecoveryFailure, PhoneStamp, ReadStop, SessionFailure, SessionStatus,
 };
 use nessa_client_core::retained::{
-    JoinedRecordCompletion, JoinedRecordProgress, JoinedRecordRequest, RecordPilotEndpoint,
+    JoinedRecordCompletion, JoinedRecordDisposition, JoinedRecordProgress, JoinedRecordRequest,
+    RecordPilotEndpoint, RetainedOwnerStatus,
 };
+use nessa_sync::replication::domain::Scope;
 use std::{net::SocketAddr, sync::Arc};
 
 /// Explicit route and target selected by trusted local host composition.
@@ -19,6 +21,11 @@ pub struct JoinedRetainedRoute {
     /// The exact host-selected conversation whose existing checkpoint may be used.
     pub held_conversation: ConversationId,
 }
+
+type IssuedOwnerCatchUp = (
+    RetainedOwnerStatus,
+    JoinedRecordDisposition<JoinedRecordProgress>,
+);
 
 impl NativeSession {
     /// Catch up at most one already-held record Page on an explicitly selected relay.
@@ -63,6 +70,24 @@ impl NativeSession {
         )
     }
 
+    #[doc(hidden)]
+    pub fn catch_up_issued_owner_record(
+        &self,
+        endpoint: RecordPilotEndpoint,
+        pin: [u8; 44],
+        requested: ConversationId,
+        stamp: &PhoneStamp,
+        stop: Arc<ReadStop>,
+    ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
+        let mut operation = self.enter(Some(stop.clone()))?;
+        if stop.is_stopped() {
+            return Err(SessionFailure::Stopped);
+        }
+        operation
+            .driver()
+            .catch_up_issued_owner_record(endpoint, pin, requested, stamp, stop)
+    }
+
     fn catch_up_record_at(
         &self,
         endpoint: RecordPilotEndpoint,
@@ -88,6 +113,68 @@ impl NativeSession {
 }
 
 impl Driver {
+    fn take_held_record_scope(
+        &mut self,
+        stamp: &PhoneStamp,
+        requested: &ConversationId,
+    ) -> Result<Option<Scope>, SessionFailure> {
+        let Some(cache) = self.cache.as_mut() else {
+            return Ok(None);
+        };
+        let scope = cache
+            .held_joined_record_scope(stamp.receiver(), requested)
+            .map_err(SessionFailure::Cache)?;
+        if scope.is_some() {
+            drop(self.cache.take());
+        }
+        Ok(scope)
+    }
+
+    fn catch_up_issued_owner_record(
+        &mut self,
+        endpoint: RecordPilotEndpoint,
+        pin: [u8; 44],
+        requested: ConversationId,
+        stamp: &PhoneStamp,
+        stop: Arc<ReadStop>,
+    ) -> Result<Option<IssuedOwnerCatchUp>, SessionFailure> {
+        let expires_ms = self.clock.elapsed_ms().saturating_add(5_000);
+        self.accept_publication(stamp)?;
+        let expected = current_owner_phone(self.state.as_ref())
+            .map_err(|error| {
+                SessionFailure::Owner(Arc::new(SessionStatus::Owner(Err(
+                    OwnerPhoneRecoveryFailure::Preparation(error),
+                ))))
+            })?
+            .ok_or(SessionFailure::Enrollment(NativeClientError::Refused))?;
+        self.synchronize_received()
+            .map_err(SessionFailure::Enrollment)?;
+        let Some(held_scope) = self.take_held_record_scope(stamp, &requested)? else {
+            return Ok(None);
+        };
+        let result = self
+            .runtime
+            .block_on(self.enrollment.catch_up_issued_owner_at(
+                JoinedRecordRequest {
+                    endpoint,
+                    pin,
+                    held_scope,
+                    requested,
+                    stop,
+                    expires_ms,
+                },
+                Arc::new(expected),
+                self.received.clone(),
+            ))
+            .map_err(SessionFailure::Enrollment)?;
+        let status = SessionStatus::Owner(Ok(result.0.clone()));
+        if let Some(value) = status.observation() {
+            self.remember(value);
+        }
+        self.note_binding(&status);
+        Ok(Some(result))
+    }
+
     fn catch_up_joined_record(
         &mut self,
         endpoint: RecordPilotEndpoint,
@@ -114,21 +201,9 @@ impl Driver {
         }
         self.synchronize_received()
             .map_err(SessionFailure::Enrollment)?;
-        // The pilot never opens, migrates or repairs a cache before the Bind.
-        // A caller without the existing open retained owner has no pilot target.
-        let Some(cache) = self.cache.as_mut() else {
+        let Some(held_scope) = self.take_held_record_scope(stamp, held_conversation)? else {
             return Ok(None);
         };
-        let Some(held_scope) = cache
-            .held_joined_record_scope(stamp.receiver(), held_conversation)
-            .map_err(SessionFailure::Cache)?
-        else {
-            return Ok(None);
-        };
-        // No connection/transaction survives the physical ownership handoff.
-        // The operation guard still serializes this Driver; close can signal
-        // through Gate and cannot report the Driver released while this runs.
-        drop(self.cache.take());
         let result = self
             .runtime
             .block_on(self.enrollment.catch_up_joined_record(

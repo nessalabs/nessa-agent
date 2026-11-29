@@ -713,6 +713,22 @@ impl ConversationRepository for MemoryRepository {
         let closed = self.closed_threads.lock().unwrap().contains(id);
         Box::pin(async move { Ok(closed) })
     }
+    fn owned(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let mut owned: Vec<_> = self
+            .records
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|record| record.deletion().is_none() && record.allows(organization, owner))
+            .map(|record| record.id().clone())
+            .collect();
+        owned.sort_by_key(ToString::to_string);
+        Box::pin(async move { Ok(owned) })
+    }
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         if self.verification_unreadable.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::Metadata) });

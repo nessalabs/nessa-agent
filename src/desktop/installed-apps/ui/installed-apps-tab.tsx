@@ -42,8 +42,10 @@ import {
  * Open ── apps.read ──▶ host verifies again, places, runs it (own process; a
  *         dynamic app's server is the one thing its page reaches) ── a dynamic
  *         app whose launcher holds no credential is issued one first
- * Stop ── host ends it      Uninstall ── Stop, apps.uninstall, launcher removed
- * each list read ── host keeps only the listed apps' launchers
+ * Stop ── host ends it, and apps.stop ends the chats it left running
+ * Uninstall ── Stop, apps.uninstall (its chats go too), launcher removed
+ * each list read ── host keeps only the listed apps' launchers; each app's
+ *     chats, counted by the gateway, are said under its name
  * ```
  *
  * The gateway is the one authority on what is installed; the host on which
@@ -226,9 +228,18 @@ export function InstalledAppsTab() {
       await openInstalledApp(appId, pkg, review.digest)
     })
 
-  const stop = (appId: string) =>
-    run(`stop:${appId}`, async () => {
-      await stopInstalledApp(appId)
+  // Stop ends the app and what it is doing: its window, and every chat it
+  // started that is still running. The gateway is always asked: the count
+  // shown may be older than a chat the app started since, or missing.
+  const stop = (app: InstalledApp) =>
+    run(`stop:${app.appId}`, async () => {
+      await stopInstalledApp(app.appId)
+      if (!gateway) return
+      try {
+        await gateway.stop(app.appId, requestId())
+      } finally {
+        reread()
+      }
     })
 
   const uninstall = (appId: string) =>
@@ -269,20 +280,24 @@ export function InstalledAppsTab() {
         />
       )}
       {apps.map((app) => {
-        const running_ = running.includes(app.appId)
+        const open_ = running.includes(app.appId)
+        const running_ = open_ || !!app.running
         return (
           <ItemRow
             key={app.appId}
             leading={<AppTile name={app.appId} />}
             label={app.appId}
+            detail={chats(app)}
             data-installed-app={app.appId}
             data-installed-app-running={running_ ? "" : undefined}
+            data-installed-app-chats={app.conversations?.toString()}
+            data-installed-app-chats-running={app.running?.toString()}
             control={
               <span className="settings-installed-app-actions">
                 {running_ ? (
                   <RowAction
                     disabled={!!busy}
-                    onClick={() => void stop(app.appId)}
+                    onClick={() => void stop(app)}
                     data-installed-app-stop={app.appId}
                   >
                     {busy === `stop:${app.appId}` ? "Stopping…" : "Stop"}
@@ -361,6 +376,14 @@ export function InstalledAppsTab() {
       )}
     </Group>
   )
+}
+
+/** The chats an app started, in a few words; nothing when it has none. */
+function chats(app: InstalledApp): string | undefined {
+  const kept = app.conversations ?? 0
+  if (kept === 0) return undefined
+  const words = kept === 1 ? "1 chat" : `${kept} chats`
+  return app.running ? `${words}, ${app.running} running` : words
 }
 
 /** An app's tile: its first letter until apps carry their own icon. */

@@ -16,6 +16,10 @@
 //!         ──▶ conversation handler, as the app's own principal
 //! ```
 //!
+//! How much an app may keep and run is not decided here: the conversation
+//! service asks Cedar (`appCredential.use`) where a create or a send takes
+//! effect, and answers `app_limit_reached` itself (`principals`).
+//!
 //! The app's principal is its own (`app:<hash of owner, organization,
 //! audience, app>`), so the conversation access policy admits it only to
 //! conversations it created: never the owner's, never another app's. The
@@ -102,8 +106,8 @@ async fn current(
     .map_err(|_| AccessError::Unavailable)?
 }
 
-/// Whether the app may call `method`, asking for `asks`, now: `Ok(true)`
-/// admitted, `Ok(false)` refused by policy, `Err` when the session must end.
+/// Policy's answer to the app calling `method`, asking for `asks`, now:
+/// `Ok(false)` refuses this one call, `Err` ends the session.
 async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
@@ -119,7 +123,7 @@ async fn admit(
     else {
         return Err(AccessError::CredentialRevoked);
     };
-    let decided = timeout(
+    match timeout(
         state.settings.handshake_timeout(),
         AdmitAppCall {
             credentials: credentials.sessions(),
@@ -129,8 +133,8 @@ async fn admit(
         .execute(session, method, asks),
     )
     .await
-    .map_err(|_| AccessError::Unavailable)?;
-    match decided {
+    .map_err(|_| AccessError::Unavailable)?
+    {
         Ok(_) => Ok(true),
         Err(AccessError::Denied) => Ok(false),
         Err(error) => Err(error),

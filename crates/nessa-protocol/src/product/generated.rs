@@ -1928,6 +1928,10 @@ pub struct AppsInstallParams {
 pub struct InstalledApp {
     pub app_id: String,
     pub package_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversations: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1986,6 +1990,19 @@ pub struct AppsRevokeCredentialsResult {
     pub app_id: String,
     pub revoked: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsStopParams {
+    pub request_id: String,
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsStopResult {
+    pub request_id: String,
+    pub app_id: String,
+    pub stopped: u64,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppsErrorCode {
     #[serde(rename = "apps_not_configured")]
@@ -2012,6 +2029,8 @@ pub enum AppsErrorCode {
     AppCredentialConflict,
     #[serde(rename = "app_credentials_unavailable")]
     AppCredentialsUnavailable,
+    #[serde(rename = "app_conversations_unavailable")]
+    AppConversationsUnavailable,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -2028,6 +2047,7 @@ impl AppsErrorCode {
             Self::AppRequestsNothing => "app_requests_nothing",
             Self::AppCredentialConflict => "app_credential_conflict",
             Self::AppCredentialsUnavailable => "app_credentials_unavailable",
+            Self::AppConversationsUnavailable => "app_conversations_unavailable",
         }
     }
 }
@@ -5263,6 +5283,7 @@ pub mod product_method {
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
     pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
+    pub const APPS_STOP: &str = "apps.stop";
     pub const PHONE_ENDPOINT: &str = "phone.endpoint";
     pub const PHONE_AUTHORIZE: &str = "phone.authorize";
     pub const PHONE_STATUS: &str = "phone.status";
@@ -5547,7 +5568,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 159
+                items.len() <= 160
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -5642,6 +5663,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.uninstall",
     "apps.issueCredential",
     "apps.revokeCredentials",
+    "apps.stop",
     "phone.endpoint",
     "phone.authorize",
     "phone.status",
@@ -5937,6 +5959,8 @@ pub enum ProductMethod {
     AppsIssueCredential,
     /// `apps.revokeCredentials`
     AppsRevokeCredentials,
+    /// `apps.stop`
+    AppsStop,
     /// `phone.endpoint`
     PhoneEndpoint,
     /// `phone.authorize`
@@ -6191,6 +6215,7 @@ impl ProductMethod {
         ProductMethod::AppsUninstall,
         ProductMethod::AppsIssueCredential,
         ProductMethod::AppsRevokeCredentials,
+        ProductMethod::AppsStop,
         ProductMethod::PhoneEndpoint,
         ProductMethod::PhoneAuthorize,
         ProductMethod::PhoneStatus,
@@ -6361,6 +6386,7 @@ impl ProductMethod {
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
             "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
+            "apps.stop" => Some(ProductMethod::AppsStop),
             "phone.endpoint" => Some(ProductMethod::PhoneEndpoint),
             "phone.authorize" => Some(ProductMethod::PhoneAuthorize),
             "phone.status" => Some(ProductMethod::PhoneStatus),
@@ -6532,6 +6558,7 @@ impl ProductMethod {
             ProductMethod::AppsUninstall => "apps.uninstall",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
             ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
+            ProductMethod::AppsStop => "apps.stop",
             ProductMethod::PhoneEndpoint => "phone.endpoint",
             ProductMethod::PhoneAuthorize => "phone.authorize",
             ProductMethod::PhoneStatus => "phone.status",
@@ -6699,6 +6726,7 @@ impl ProductMethod {
             ProductMethod::AppsUninstall => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
             ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
+            ProductMethod::AppsStop => Some("credential.manage"),
             ProductMethod::PhoneEndpoint => Some("server.read"),
             ProductMethod::PhoneAuthorize => Some("credential.manage"),
             ProductMethod::PhoneStatus => Some("credential.manage"),
@@ -6865,6 +6893,7 @@ impl ProductMethod {
             ProductMethod::AppsUninstall => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
             ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
+            ProductMethod::AppsStop => ProductLane::Requests,
             ProductMethod::PhoneEndpoint => ProductLane::Requests,
             ProductMethod::PhoneAuthorize => ProductLane::Requests,
             ProductMethod::PhoneStatus => ProductLane::Requests,
@@ -7199,6 +7228,9 @@ impl ProductMethod {
             ProductMethod::AppsRevokeCredentials => ProductParams::AppsRevokeCredentials(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AppsStop => {
+                ProductParams::AppsStop(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
             ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -7575,6 +7607,7 @@ pub enum ProductParams {
     AppsUninstall(AppsUninstallParams),
     AppsIssueCredential(AppsIssueCredentialParams),
     AppsRevokeCredentials(AppsRevokeCredentialsParams),
+    AppsStop(AppsStopParams),
     PhoneEndpoint(PhoneEndpointParams),
     PhoneAuthorize(PhoneAuthorizeParams),
     PhoneStatus(PhoneStatusParams),
@@ -7759,6 +7792,7 @@ impl ProductParams {
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
             ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
+            ProductParams::AppsStop(_) => ProductMethod::AppsStop,
             ProductParams::PhoneEndpoint(_) => ProductMethod::PhoneEndpoint,
             ProductParams::PhoneAuthorize(_) => ProductMethod::PhoneAuthorize,
             ProductParams::PhoneStatus(_) => ProductMethod::PhoneStatus,

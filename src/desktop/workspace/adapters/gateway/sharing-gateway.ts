@@ -75,6 +75,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.ConversationNotFound]: "not-found",
   [ConversationErrorCode.TemporarilyUnavailable]: "busy",
   [ConversationErrorCode.ConversationCapacity]: "busy",
+  [ConversationErrorCode.AppLimitReached]: "busy",
   [ConversationErrorCode.ConversationStorageUnavailable]: "storage",
   [ConversationErrorCode.ConversationStateUnreadable]: "storage",
   [ConversationErrorCode.DeferredSourceUnavailable]: "other",

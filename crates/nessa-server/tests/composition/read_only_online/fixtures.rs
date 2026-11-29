@@ -90,6 +90,7 @@ enum GatewayOutput {
 enum RecordPilotReply {
     Ready,
     Committed,
+    Revoked,
 }
 
 struct RecordPilotOutput {
@@ -99,14 +100,14 @@ struct RecordPilotOutput {
 
 impl RecordPilotOutput {
     fn spawn(stdout: ChildStdout) -> Self {
-        // Only readiness and one bounded successful append.
-        let (sender, replies) = sync_channel(2);
+        let (sender, replies) = sync_channel(3);
         let reader = std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { return };
                 let reply = match line.trim() {
                     "ONLINE_READY" => RecordPilotReply::Ready,
                     "DONE commit" => RecordPilotReply::Committed,
+                    "DONE revoke" => RecordPilotReply::Revoked,
                     _ => continue,
                 };
                 if sender.try_send(reply).is_err() {
@@ -154,6 +155,19 @@ impl Gateway {
     pub(super) fn start_direct_record_pilot(root: &Path) -> Self {
         Self::spawn(root, "record-head-native-pilot", Stdio::piped(), None)
     }
+    pub(super) fn start_relayed_issued_owner_pilot(root: &Path) -> Self {
+        Self::spawn(
+            root,
+            "record-head-owner-pilot",
+            Stdio::piped(),
+            Some("here"),
+        )
+    }
+
+    pub(super) fn start_direct_issued_owner_pilot(root: &Path) -> Self {
+        Self::spawn(root, "record-head-owner-pilot", Stdio::piped(), None)
+    }
+
     /// A gateway in `mode` registered at the relay the test serves at
     /// `relay`, which outlives it.
     pub(super) fn start_relayed_at(root: &Path, mode: &str, relay: &str) -> Self {
@@ -210,7 +224,7 @@ impl Gateway {
         let control = child.stdin.take();
         let mut stderr = StderrTail::spawn(child.stderr.take().unwrap());
         let stdout = child.stdout.take().unwrap();
-        if mode == "record-head-native-pilot" {
+        if matches!(mode, "record-head-native-pilot" | "record-head-owner-pilot") {
             let output = RecordPilotOutput::spawn(stdout);
             let gateway = Self {
                 child,
@@ -255,6 +269,14 @@ impl Gateway {
             panic!("record pilot control requires a record pilot gateway");
         };
         output.expect(RecordPilotReply::Committed);
+    }
+
+    pub(super) fn revoke_record_pilot(&mut self) {
+        self.send_control("revoke");
+        let GatewayOutput::RecordPilot(output) = &self.output else {
+            panic!("record pilot control requires a record pilot gateway");
+        };
+        output.expect(RecordPilotReply::Revoked);
     }
 
     /// Ask a live gateway to act and wait until it reports the effect done.

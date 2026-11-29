@@ -93,6 +93,18 @@
                 "type": "String"
               },
               "required": false
+            },
+            "appConversations": {
+              "type": "Long",
+              "required": false
+            },
+            "appRunning": {
+              "type": "Long",
+              "required": false
+            },
+            "appStartsRun": {
+              "type": "Boolean",
+              "required": false
             }
           },
           "additionalAttributes": false
@@ -189,6 +201,21 @@
         }
       },
       "appCredential.call": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "appCredential.use": {
         "appliesTo": {
           "principalTypes": [
             "Actor"

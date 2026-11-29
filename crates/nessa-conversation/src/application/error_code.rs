@@ -90,6 +90,8 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::Capacity | ConversationError::ThreadLimit => {
             ConversationErrorCode::ConversationCapacity
         }
+        ConversationError::PrincipalLimitReached => ConversationErrorCode::AppLimitReached,
+        ConversationError::PrincipalFenced => ConversationErrorCode::Revoked,
         ConversationError::Unavailable
         | ConversationError::Retirement(_)
         | ConversationError::RetirementAdmission { .. } => {

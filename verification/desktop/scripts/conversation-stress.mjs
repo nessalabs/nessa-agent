@@ -12109,6 +12109,70 @@ const steps = {
         await run.client.apps.uninstall(listOnly, randomUUID())
       }
 
+      // The owner sees what it is doing, as its own: one chat, then that
+      // chat running. Stop ends the run, and leaves the chat.
+      const activity = async () =>
+        (await run.client.apps.installed()).find((each) => each.appId === appId)
+      const runningNow = (count) =>
+        waitFor(async () => ((await activity())?.running === count ? true : null), 20_000)
+      const waiting = prompt(run, STRESS.wait, step, " from an app")
+      await app.conversation.submit(app.conversation.prepare(own, waiting))
+      if (!(await runningNow(1)))
+        failures.push(
+          `the owner sees the app ${JSON.stringify(await activity())}, not 1 running`,
+        )
+      if ((await activity())?.conversations !== 1)
+        failures.push(
+          `the owner counts ${JSON.stringify(await activity())}, not the app's 1 chat`,
+        )
+      const stopped = await run.client.apps.stop(appId, randomUUID())
+      if (stopped !== 1)
+        failures.push(`apps.stop stopped ${stopped}, not the app's 1 run`)
+      await settled(
+        { ...run, client: app },
+        own,
+        new Set(),
+        waiting,
+        "cancelled",
+        failures,
+      )
+      if (!(await runningNow(0)))
+        failures.push(`after Stop the app still runs ${JSON.stringify(await activity())}`)
+
+      // Several of its chats run at once, far under its limit (Cedar
+      // app_use.limits, 32 at a time, checked by the policy tests); a call
+      // while they run is not held back.
+      for (let index = 0; index < 3; index += 1) {
+        const id = randomUUID()
+        await app.conversation.create({ conversationId: id, agent: run.stack.agent })
+        await app.conversation.submit(
+          app.conversation.prepare(
+            id,
+            prompt(run, STRESS.wait, step, ` from an app, ${index}`),
+          ),
+        )
+      }
+      if (!(await runningNow(3)))
+        failures.push(`the app's 3 runs show as ${JSON.stringify(await activity())}`)
+      if ((await refusal(app.conversation.list({}))) !== "allowed")
+        failures.push("an app running 3 chats could not list them")
+
+      // Revoking it stops everything it left running, not only its session.
+      await run.client.apps.revokeCredentials(appId, randomUUID())
+      if (!(await runningNow(0)))
+        failures.push(
+          `after a revoke the app still runs ${JSON.stringify(await activity())}`,
+        )
+      if (
+        !audit().some(
+          (record) =>
+            record.kind === "app_conversations" &&
+            record.appId === appId &&
+            record.phase === "stopped",
+        )
+      )
+        failures.push("the apps audit has no record of the revoke stopping its runs")
+
       // Uninstalling revokes: the open session ends, and the credential
       // signs in no more.
       await run.client.apps.uninstall(appId, randomUUID())
@@ -12131,6 +12195,23 @@ const steps = {
         )
       )
         failures.push("the apps audit has no revoked credential record")
+      // Its chats went with it: the same app installed again starts with
+      // none.
+      if (
+        !audit().some(
+          (record) =>
+            record.kind === "app_conversations" &&
+            record.appId === appId &&
+            record.phase === "erased",
+        )
+      )
+        failures.push(
+          "the apps audit has no record of uninstall deleting the app's chats",
+        )
+      await install(appId, ["list"])
+      if ((await activity())?.conversations !== 0)
+        failures.push(`the app installed again keeps ${JSON.stringify(await activity())}`)
+      await run.client.apps.uninstall(appId, randomUUID())
     } finally {
       app.close()
     }

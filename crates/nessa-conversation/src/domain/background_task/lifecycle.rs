@@ -16,6 +16,9 @@ pub enum TaskStop {
         initiator: TaskInitiator,
     },
     ConversationDeleted(TaskInitiator),
+    /// Its conversation's work was stopped as a whole: its principal's
+    /// revoke, or its owner's stop of everything that principal runs.
+    ConversationStopped(TaskInitiator),
     GatewayStopped(TaskInitiator),
 }
 

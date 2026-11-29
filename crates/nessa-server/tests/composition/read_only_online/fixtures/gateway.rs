@@ -23,11 +23,15 @@ use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
+use nessa_auth::application::pairing::OwnerPhoneReservation;
+
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
-use nessa_auth::domain::pairing::ConsentClass;
+use nessa_auth::domain::pairing::{
+    ConsentClass, OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource,
+};
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId, Resource, ResourceId};
-use nessa_client_core::retained::RetainedEnrollmentClient;
+use nessa_client_core::{pairing::prepare_owner_phone, retained::RetainedEnrollmentClient};
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
@@ -333,9 +337,15 @@ async fn gateway_child() {
     };
     // The real native composition: key restored or first published, then the
     // listener, on the address the first start chose and every restart keeps.
-    let address: SocketAddr = match std::fs::read_to_string(root.join("native-address")) {
-        Ok(address) => address.parse().unwrap(),
-        Err(_) => "127.0.0.1:0".parse().unwrap(),
+    let mode = std::env::var("NESSA_ONLINE_GATE").unwrap_or_default();
+    let issued_owner = mode == "record-head-owner-pilot";
+    let (address, listener) = match std::fs::read_to_string(root.join("native-address")) {
+        Ok(address) => (address.parse().unwrap(), None),
+        Err(_) if issued_owner => {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            (listener.local_addr().unwrap(), Some(listener))
+        }
+        Err(_) => ("127.0.0.1:0".parse().unwrap(), None),
     };
     // `NESSA_ONLINE_RELAY`: the gateway registered at a real relay, so a
     // reader whose direct dial fails reads through it, whatever the mode.
@@ -381,7 +391,6 @@ async fn gateway_child() {
         Id::new(&gateway).unwrap(),
         Handle::current(),
     ));
-    let mode = std::env::var("NESSA_ONLINE_GATE").unwrap_or_default();
     // Gated reads need the receiver, known after the first start pairs.
     let receiver_slot = Arc::new(OnceLock::new());
     let heads = Arc::new(HeadHold::default());
@@ -402,7 +411,11 @@ async fn gateway_child() {
             owner_phone_policy: Arc::new(
                 crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
             ),
-            owner_phone_receivers: None,
+            owner_phone_receivers: if issued_owner {
+                Some(receivers.clone())
+            } else {
+                None
+            },
             verifier: auth.clone(),
             access: auth.clone(),
             clock: Arc::new(SystemClock),
@@ -470,11 +483,16 @@ async fn gateway_child() {
         None => prepared,
     };
     let prepared = match mode.as_str() {
-        "record-head-probe" | "record-head-probe-revoked" | "record-head-native-pilot" => {
-            prepared.with_record_carrier()
-        }
+        "record-head-probe"
+        | "record-head-probe-revoked"
+        | "record-head-native-pilot"
+        | "record-head-owner-pilot" => prepared.with_record_carrier(),
         "record-page-pair" => prepared.with_record_page_pair(),
         _ => prepared,
+    };
+    let prepared = match listener {
+        Some(listener) => prepared.keep_bound_socket(listener),
+        None => prepared,
     };
     let bound = bind(prepared, RuntimeDependencies::default().clock, state)
         .await
@@ -497,8 +515,11 @@ async fn gateway_child() {
             .execute(&evidence, &AudienceId::new(gateway.clone()).unwrap())
             .await
             .unwrap();
-            let (receiver, epoch, credential, claimed_device_key) =
-                pair_device(&commands, &session, root, native, "device").await;
+            let (receiver, epoch, credential, claimed_device_key) = if issued_owner {
+                pair_issued_owner(&commands, &session, root, native, &gateway).await
+            } else {
+                pair_device(&commands, &session, root, native, "device").await
+            };
             // Live mode follows two devices on this one gateway (L8); only
             // it pays for the second pairing.
             let (second_receiver, second_credential) = if mode == "live" {
@@ -644,22 +665,43 @@ async fn gateway_child() {
     eprintln!("record fixture seed committed; publishing ONLINE_READY");
     println!("ONLINE_READY");
     io::stdout().flush().unwrap();
-    if mode == "record-head-native-pilot" {
-        record_pilot_control(&storage, SessionId::new(setup.conversation).unwrap()).await;
+    if matches!(
+        mode.as_str(),
+        "record-head-native-pilot" | "record-head-owner-pilot"
+    ) {
+        record_pilot_control(&storage, &setup, issued_owner.then_some(auth.as_ref())).await;
         return;
     }
     // Serve until the test kills this process.
     std::future::pending::<()>().await;
 }
 
-async fn record_pilot_control(storage: &RecordStorage, conversation: SessionId) {
+async fn record_pilot_control(
+    storage: &RecordStorage,
+    setup: &Setup,
+    owner_registry: Option<&LocalCredentialStore>,
+) {
+    let conversation = SessionId::new(setup.conversation.clone()).unwrap();
     let mut lines = BufReader::new(stdin()).lines();
     let mut committed = false;
+    let mut revoked = false;
     while let Some(action) = lines.next_line().await.unwrap() {
-        assert_eq!(
-            action, "commit",
-            "record pilot only appends its fixture save"
-        );
+        if action == "revoke" {
+            assert!(!revoked, "record pilot accepts one revocation");
+            let auth = owner_registry.expect("only the issued owner fixture can revoke here");
+            auth.revoke_sync(RevokeCredentialRequest {
+                request_id: uuid(),
+                issuer_principal_id: setup.owner.clone(),
+                credential_id: setup.credential.clone(),
+                revoked_at: SystemClock.unix_seconds(),
+            })
+            .unwrap();
+            revoked = true;
+            println!("DONE revoke");
+            io::stdout().flush().unwrap();
+            continue;
+        }
+        assert_eq!(action, "commit");
         assert!(!committed, "record pilot accepts one append");
         let append = append_fixture_context(storage, &conversation, 1);
         if tokio::time::timeout(Duration::from_secs(20), append)
@@ -797,6 +839,73 @@ fn note_relay(root: &Path, address: String) -> RelayAddress {
     }
     private_write(&noted, address.as_bytes());
     RelayAddress::try_from(address).unwrap()
+}
+
+async fn pair_issued_owner(
+    commands: &PairingOwnerCommands,
+    session: &AuthenticatedSession,
+    root: &Path,
+    native: SocketAddr,
+    gateway: &str,
+) -> (String, u64, String, [u8; 32]) {
+    let context = session.context();
+    let source = OwnerPhoneSource::new(
+        context.principal_id().clone(),
+        context.membership_id().clone(),
+        context.audience_id().clone(),
+        context.credential_id().clone(),
+        Resource::new(
+            context.organization_id().clone(),
+            ResourceId::new(gateway).unwrap(),
+        ),
+    )
+    .unwrap();
+    let (address, pin) = commands.native_endpoint().unwrap();
+    assert_eq!(address, native);
+    let reservation = OwnerPhoneReservation::new(
+        OwnerPhoneRequestId::new([31; 16]).unwrap(),
+        OwnerPhoneContext::new(source, pin, native).unwrap(),
+    );
+    let directory = Path::new("device");
+    nessa_local_storage::create_directory_beneath(root, directory).unwrap();
+    let device = Arc::new(FilePairingState::open(root, directory).unwrap());
+    let expected =
+        Arc::new(prepare_owner_phone(device.as_ref(), reservation, &mut OsEntropy).unwrap());
+    let active = commands
+        .authorize_phone(session, expected.original().clone(), *expected.signature())
+        .await
+        .unwrap();
+    assert!(active.stopped.is_none());
+    let client = RetainedEnrollmentClient::owner_phone(
+        device,
+        root.join(directory).join("retained.sqlite3"),
+        Arc::new(SystemClock),
+        RuntimeDependencies::default().clock,
+    )
+    .unwrap();
+    let status = client
+        .status_owner_phone(TcpStream::connect(native).unwrap(), expected.clone(), None)
+        .await
+        .unwrap();
+    let Some(NativePairingStatus::Active {
+        credential,
+        receiver,
+        access_epoch,
+        ..
+    }) = status.status_if_settled()
+    else {
+        panic!("signed owner authorization must issue an actual settled receiver");
+    };
+    assert!(status.purge().is_none());
+    assert_eq!(active.access_epoch, Some(*access_epoch));
+    assert_eq!(active.original.record().credential(), Some(credential));
+    client.shutdown().await;
+    (
+        receiver.as_str().to_owned(),
+        *access_epoch,
+        credential.as_str().to_owned(),
+        *expected.original().device_key().bytes(),
+    )
 }
 
 /// Pair one device through the real listener, its private state under

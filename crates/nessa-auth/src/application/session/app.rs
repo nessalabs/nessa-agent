@@ -8,7 +8,10 @@ use crate::{
         origin::CredentialOrigin,
         ports::{AccessError, Clock, CredentialEvidence, Decision, PolicyEvaluator},
     },
-    domain::{Action, AppCall, AudienceId, AuthContext, Resource, ResourceId},
+    domain::{
+        Action, AppCall, AppCallUsage, AudienceId, AuthContext, CredentialId, PrincipalId,
+        Resource, ResourceId,
+    },
 };
 
 /// Authenticated app identity. This is not an ordinary session and grants
@@ -155,6 +158,19 @@ impl AppCallAsk {
     }
 }
 
+/// What an app already has, as the conversation service finds it where a
+/// create or a send takes effect: how many conversations it keeps, how many
+/// of them have work not yet settled, and what this call would add.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AppUsage {
+    pub kept: u64,
+    pub busy: u64,
+    /// The call makes a new conversation.
+    pub creates: bool,
+    /// The call starts work in a conversation that has none.
+    pub starts_work: bool,
+}
+
 /// Whether an app session may call `method` now: its credential is still
 /// current, and policy admits the method, with what the request `asks`, for
 /// the operations its owner approved. `Denied` is a refusal of this one
@@ -188,12 +204,9 @@ impl AdmitAppCall<'_> {
         )
         .with_app_call(AppCall {
             method: method.to_owned(),
-            capabilities: binding
-                .capabilities()
-                .iter()
-                .map(|capability| capability.as_str().to_owned())
-                .collect(),
+            capabilities: capabilities(&binding),
             asks: asks.iter().map(|ask| ask.as_str().to_owned()).collect(),
+            usage: None,
         });
         match self
             .policy
@@ -203,4 +216,86 @@ impl AdmitAppCall<'_> {
             _ => Err(AccessError::Denied),
         }
     }
+}
+
+/// Whether the app `principal`, signed in with `credential`, may have one more
+/// conversation, or start work in one more, given its `usage`
+/// (`appCredential.use`, policy `app_use.limits`). Asked by the conversation
+/// service where the create or the send takes effect, after a replay of a
+/// request that already did was answered from its receipt. `Ok(false)` is
+/// over a limit; an error is that it could not be decided, or the
+/// credential is no longer current.
+pub struct AdmitAppUsage<'a> {
+    pub credentials: &'a dyn AppCredentials,
+    pub clock: &'a dyn Clock,
+    pub policy: &'a dyn PolicyEvaluator,
+}
+
+impl AdmitAppUsage<'_> {
+    pub async fn execute(
+        &self,
+        principal: &PrincipalId,
+        credential: &CredentialId,
+        usage: AppUsage,
+    ) -> Result<bool, AccessError> {
+        let AppCredentialSnapshot { access, binding } =
+            self.credentials.read_app(credential).await?;
+        let held = &access.credential;
+        // The work is counted as `principal`'s: only its own credential
+        // speaks for it.
+        if held.principal_id() != principal {
+            return Err(AccessError::IdentityMismatch);
+        }
+        let context = AuthContext::new(
+            held.principal_id().clone(),
+            held.organization_id().clone(),
+            access.membership.id().clone(),
+            held.id().clone(),
+            held.audience_id().clone(),
+        )
+        .with_verified_app(binding.app().clone());
+        let identity = AuthenticatedSession {
+            context,
+            expires_at: held.expires_at(),
+            auth_revision: access.revision,
+        };
+        validate_current(&identity, &access, self.clock)?;
+        let action = Action::new("appCredential.use").map_err(|_| AccessError::Unavailable)?;
+        let call = Resource::new(
+            held.organization_id().clone(),
+            ResourceId::new(held.audience_id().as_str()).map_err(|_| AccessError::Unavailable)?,
+        )
+        .with_app_call(AppCall {
+            method: if usage.creates {
+                "conversation.create"
+            } else {
+                "conversation.send"
+            }
+            .to_owned(),
+            capabilities: capabilities(&binding),
+            asks: Vec::new(),
+            usage: Some(AppCallUsage {
+                conversations: usage.kept,
+                running: usage.busy,
+                starts_run: usage.starts_work,
+            }),
+        });
+        match self
+            .policy
+            .evaluate(identity.context(), &action, &call, &access)
+        {
+            Ok(Decision::Allow) => Ok(true),
+            Ok(_) | Err(AccessError::Denied) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// The operations the owner approved, as policy spells them.
+fn capabilities(binding: &AppCredentialBinding) -> Vec<String> {
+    binding
+        .capabilities()
+        .iter()
+        .map(|capability| capability.as_str().to_owned())
+        .collect()
 }

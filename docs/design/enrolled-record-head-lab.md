@@ -119,7 +119,31 @@ about to be published with the expected cursor and payload.
 | Checkpoint is durable | A new session reopens the same cache | Resume at the committed checkpoint without replaying the retained prefix. | The direct and relay restart case, and the separate Swift relay verifier's reopened SQLite contents. |
 
 The opt-in Swift verification exports are not part of the stock ABI. The
-normal gateway, installed app, and issued-owner phone path do not select
-this pilot. The shipped Product flows in the Sync state atlas and the
-desktop gateway pairing and linked-devices flows are unchanged; this
-pilot is reachable only in its native lab.
+normal gateway and installed app do not select this pilot. The shipped
+Product flows in the Sync state atlas and the desktop gateway pairing and
+linked-devices flows are unchanged; this pilot is reachable only in its native lab.
+
+
+## Issued owner over an explicit carrier
+
+The opt-in native entry reuses the same receiver stamp, exclusive session
+owner, and held scope. It does not use ordinary enrollment Status for an
+issued owner. It recovers the exact signed original under pinned TLS, then
+uses the current correlated issued credential in the same physical worker.
+Both legs share the same stop and absolute deadline. Direct requires the
+original endpoint; relay is explicitly chosen by trusted local composition
+and is never a fallback. The gateway still admits Bind and Page independently.
+
+| State | Event | Effect |
+| --- | --- | --- |
+| Held receiver and scope | Route, original, issued record or recovery reply cannot be correlated | No record connection, settlement, or purge. |
+| Correlated Active | Selected record carrier opens and Page is admitted | The existing strict warm-cache path may publish this Page. |
+| Stop or deadline before record publication | No terminal observation was captured | Do not advance the checkpoint. |
+| Correlated terminal observation captured | The issued binding still matches | No record connection; hand the observation to existing purge-before-end. This cleanup is independent of Page stop or expiry. |
+| Terminal purge succeeded | Native session consumes the receipt | Release the receiver lease; a purge failure remains distinct and does not acknowledge enrollment removal. |
+
+The disposable gateway tests issue a real signed profile and warm the same
+cache through ordinary Product first. They exercise explicit direct and
+local relay, two bounded Pages against independently read source rows,
+and registry revocation with the retained prefix purged. These are not
+iPhone or deployed-relay tests.
