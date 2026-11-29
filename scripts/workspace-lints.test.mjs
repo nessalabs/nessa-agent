@@ -211,8 +211,10 @@ function productionChildren(text) {
  * `#[allow]` written on a production `mod name;` declaration.
  */
 function reachesChildModules(text) {
-  const lint = /(?:allow|expect)\([^\]]*clippy::disallowed_(?:methods|types)/
-  const inner = new RegExp(`^\\s*#!\\[${lint.source}`, "m")
+  const lint = /\b(?:allow|expect)\([^\]]*clippy::disallowed_(?:methods|types)/
+  // An inner attribute counts whether written plainly or under a
+  // `cfg_attr(condition, ...)`: on that condition it covers children too.
+  const inner = new RegExp(`^\\s*#!\\[[^\\]]*?${lint.source}`, "m")
   const children = productionChildren(text)
   return (
     (inner.test(text) && children.length > 0) ||
@@ -282,6 +284,18 @@ test("the opt-out readers see what clippy sees", () => {
   assert.equal(
     reachesChildModules("#![allow(clippy::disallowed_types)]\nmod child {}\n"),
     false,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#![cfg_attr(unix, allow(clippy::disallowed_types))]\nmod child;\n",
+    ),
+    true,
+  )
+  assert.equal(
+    reachesChildModules(
+      "#![cfg_attr(\n    not(test),\n    expect(clippy::disallowed_methods)\n)]\npub mod child;\n",
+    ),
+    true,
   )
   assert.equal(
     reachesChildModules("#[allow(clippy::disallowed_methods)]\nmod service;\n"),
