@@ -15,7 +15,8 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
    (tabs, conversation, turn) — not internal metaphors outsiders would not say.
    Use plain words for types, fields, and methods. Name the domain concept or
    action directly; avoid jargon such as “disposition” when “session state” says
-   what the code holds. Explain necessary lifecycle distinctions in short comments.
+   what the code holds. Explain necessary lifecycle distinctions in the owning
+   documentation and verify them in tests.
 3. **Boundaries hold.** The change sits in the module that owns the rule. No
    new leaks across host / shell / domain / platform (see
    [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
@@ -438,6 +439,19 @@ behavior from a proposed correction, and preserve the original head, environment
 results, and unresolved work when adding a diagram to an existing comment.
 A diagram explains a contract; it does not replace its design table or regression
 evidence.
+
+## Source comments
+
+Do not add prose comments or commented-out code to implementation, tests, or
+scripts. Make the code clear through names, types, and structure. Put design
+rationale in the owning documentation and verify invariants in tests.
+
+Keep machine-read directives, required license and generator notices, and
+documentation required by the [SDK API documentation](#sdk-api-documentation)
+rule or a toolchain gate. Do not disable a check to remove a comment it
+requires. Keep required source comments narrowly scoped to that requirement.
+This rule applies to new work; remove existing comments in dedicated cleanup
+changes rather than unrelated feature changes.
 
 ## Organization across the repository
 
