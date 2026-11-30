@@ -172,9 +172,7 @@ function PlaceRow({
     <SidebarMenuItem
       size="xs"
       className={
-        glyph === "agents"
-          ? "issues-side-row agents-overview-entry"
-          : "issues-side-row"
+        glyph === "agents" ? "issues-side-row agents-overview-entry" : "issues-side-row"
       }
       data-row=""
       isActive={current}
