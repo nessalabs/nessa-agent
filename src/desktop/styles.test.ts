@@ -643,7 +643,7 @@ it("draws a pill, a short fade and a focus ring from the window's tokens, not fr
   }
 })
 
-it("defines every token the menus and the pickers read on :root, because they sit outside every surface", () => {
+it("defines every token the menus, the pickers and the Issues dialogs read on :root, because they sit outside every surface", () => {
   // A `var()` with no value drops its whole declaration: a menu closed without its
   // fade, the model picker lost its selected row (both caught in review), and the picker's
   // rise never played at the base commit, for the same reason. Menus and the model picker portal to <body>.
@@ -659,9 +659,13 @@ it("defines every token the menus and the pickers read on :root, because they si
   const onRoot = defined(scope)
   expect(onRoot.size).toBeGreaterThan(0)
   const menu = readFileSync(new URL("./ui/menu/menu.css", import.meta.url), "utf8")
+  const issues = readFileSync(new URL("./issues/ui/issues.css", import.meta.url), "utf8")
   const portalled = [
     ...rules(menu),
     ...rules(styles).filter(({ selector }) => /\.desktop-popover/.test(selector)),
+    ...rules(issues).filter(
+      ({ selector }) => !/\.issues-(?:view|panes|back)\b/.test(selector),
+    ),
   ]
   // What the portalled rules define themselves (the popover material) is theirs.
   const own = new Set(portalled.flatMap(({ body }) => [...defined(body)]))

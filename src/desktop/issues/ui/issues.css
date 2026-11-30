@@ -821,13 +821,138 @@
   color: var(--desktop-muted);
 }
 
-.issue-subs-line {
+.issue-subs {
+  margin: 26px 0 0;
+}
+
+.issue-subs-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 16px 0 0;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.issue-subs-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.issue-subs-count {
   color: var(--desktop-muted);
   font-size: 12.5px;
+}
+
+.issue-subs-meter {
+  flex: none;
+  width: 80px;
+  min-width: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--issues-line);
+}
+
+.issue-subs-meter [data-slot="meter-fill"] {
+  background: var(--issues-done);
+}
+
+.issue-subs-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-sub {
+  display: grid;
+  grid-template-columns: 16px 46px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  height: 36px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: default;
+  transition: background-color 80ms ease;
+}
+
+@media (hover: hover) {
+  .issue-sub:hover {
+    background: var(--desktop-hover);
+  }
+}
+
+.issue-sub:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
+}
+
+.issue-sub .issues-column-ring {
+  justify-self: center;
+}
+
+.issue-sub-number {
+  color: var(--desktop-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-sub-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-sub-who {
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.issue-sub-avatar {
+  width: 16px;
+  height: 16px;
+}
+
+.issue-sub-none {
+  color: var(--desktop-faint);
+}
+
+.issue-sub-placeholder {
+  display: flex;
+  align-items: center;
+  height: 36px;
+}
+
+.issue-sub-placeholder span {
+  width: 60%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--issues-surface);
+}
+
+.issue-subs-more,
+.issue-subs-refused {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.issue-subs-more:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
 }
 
 .issue-detail-quiet,

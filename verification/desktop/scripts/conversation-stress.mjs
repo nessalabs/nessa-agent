@@ -4958,6 +4958,97 @@ const unsignedSwitch = (...args) => steps.unsignedSwitchBody(...args)
 const failedModelControl = (...args) => steps.failedControlBody(...args)
 const stuckModelControl = (...args) => steps.stuckControlBody(...args)
 
+/**
+ * The new issue gets two sub-issues through the gateway, one closed: its
+ * peek says "1 of 2 done" with both rows, the open one first. Closing the
+ * other on the gateway moves the tally to "2 of 2 done" from the feed alone,
+ * and a row peeks its sub-issue.
+ */
+async function subIssueRows(run, card, title, failures) {
+  const page = run.page
+  const issues = run.client.issues
+  const listed = await issues.list({ includeClosed: true })
+  const parent = listed.issues.find((each) => each.title === title)
+  if (!parent) {
+    failures.push("the stress issue is not in issue.list")
+    return
+  }
+  const made = async (suffix) => {
+    const answer = await issues.create({
+      projectId: parent.projectId,
+      title: `${title} ${suffix}`,
+      parent: parent.issueId,
+    })
+    return answer.issue ?? answer
+  }
+  const first = await made("part one")
+  const second = await made("part two")
+  await issues.setStatus({
+    issue: first.issueId,
+    version: first.version,
+    action: "close",
+  })
+  await card.focus()
+  await page.keyboard.press("Enter")
+  const section = page.locator(".issues-peek .issue-subs")
+  await section.waitFor({ timeout: 10_000 })
+  const reads = (done) =>
+    page
+      .waitForFunction(
+        ({ done, parts }) => {
+          const subs = document.querySelector(".issues-peek .issue-subs")
+          const count = subs?.querySelector(".issue-subs-count")?.textContent
+          const rows = [...(subs?.querySelectorAll(".issue-sub") ?? [])].map((row) => [
+            row.getAttribute("data-status"),
+            row.querySelector(".issue-sub-title")?.textContent,
+          ])
+          const meter = subs
+            ?.querySelector("[role='meter']")
+            ?.getAttribute("aria-valuenow")
+          return (
+            count === `${done} of 2 done` &&
+            meter === String(done * 50) &&
+            rows.length === 2 &&
+            parts.every((part) => rows.some(([, text]) => text?.endsWith(part)))
+          )
+        },
+        { done, parts: ["part one", "part two"] },
+        { timeout: 15_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      )
+  if (!(await reads(1))) {
+    failures.push(
+      `the peek's sub-issues read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+    )
+    return
+  }
+  const order = await section
+    .locator(".issue-sub")
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-status")))
+  if (JSON.stringify(order) !== JSON.stringify(["todo", "done"]))
+    failures.push(`sub-issue rows stood in ${JSON.stringify(order)}`)
+  await issues.setStatus({
+    issue: second.issueId,
+    version: second.version,
+    action: "close",
+  })
+  if (!(await reads(2)))
+    failures.push(
+      `after closing on the gateway the sub-issues read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+    )
+  await section.locator(".issue-sub", { hasText: "part one" }).click()
+  await page
+    .locator(".issues-peek h1, .issues-peek h2", { hasText: `${title} part one` })
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => failures.push("a sub-issue row did not peek its sub-issue"))
+  await page.keyboard.press("Escape")
+  await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+}
+
 const steps = {
   async providerConversation(run, step, failures) {
     const { page } = run
@@ -9154,6 +9245,7 @@ const steps = {
     await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
     await page.keyboard.press("Escape")
     await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+    await subIssueRows(run, card, title, failures)
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },

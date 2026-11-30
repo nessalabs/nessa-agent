@@ -14,7 +14,7 @@ import {
   boardMove,
   type IssueStatusId,
 } from "../model/board"
-import { canMove, shownStatus } from "../model/issue-copy"
+import { boardCards, canMove, shownStatus } from "../model/issue-copy"
 import { inTab, type IssueTab } from "../model/issue-list"
 import type { IssuesCopy } from "../adapters/store/issues-store"
 import { IssueCardFace } from "./issue-card"
@@ -22,7 +22,7 @@ import { IssueCardFace } from "./issue-card"
 export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
   const columns: Record<string, IssueCard[]> = {}
   for (const column of boardColumns) columns[column.id] = []
-  for (const card of Object.values(copy.held)) {
+  for (const card of boardCards(copy)) {
     const status = shownStatus(copy, card)
     if (Object.hasOwn(columns, status)) columns[status]?.push(card)
   }

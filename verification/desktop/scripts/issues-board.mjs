@@ -19,6 +19,9 @@ Checks, per engine:
   peek         Space peeks the active row, with its description read
   peek-escape  Escape closes the peek and focus is back on the list
   page         Enter opens the issue's page; Back returns to the list
+  sub-issues   a parent's page says "1 of 5 done" over an 80x3 bar, five 36px
+               rows by status with the child closed long ago last; a row opens
+               its page, and that child is not on the list
   board        Board shows five columns with their counts
   virtual      a column of thousands draws at most a screenful of cards
   move         Space, Left, Space moves the new card to Backlog, and it settles
@@ -175,6 +178,63 @@ await main(meta, async ({ options, rep, url }) => {
       await page.getByRole("button", { name: "Back to the issues" }).click()
       await need(page, ".issues-list", "the list after Back")
       return {}
+    })
+    await attempt(rep, { ...base, name: "sub-issues" }, async () => {
+      const parent = page.locator(".issues-list-row", { hasText: "Gateways everywhere" })
+      await parent.first().click()
+      const section = page.locator(".issues-page .issue-subs")
+      await section.waitFor()
+      await page.waitForFunction(
+        () =>
+          document.querySelector(".issues-page .issue-subs")?.dataset.reading ===
+            undefined &&
+          document.querySelectorAll(".issues-page .issue-sub").length === 5,
+      )
+      const read = await section.evaluate((root) => {
+        const meter = root.querySelector("[role='meter']")
+        const fill = meter?.querySelector("[data-slot='meter-fill']")
+        const rows = [...root.querySelectorAll(".issue-sub")]
+        return {
+          count: root.querySelector(".issue-subs-count")?.textContent,
+          meter: meter?.getBoundingClientRect().width,
+          meterHeight: meter?.getBoundingClientRect().height,
+          fill: fill?.getBoundingClientRect().width,
+          heights: rows.map((row) => row.getBoundingClientRect().height),
+          order: rows.map((row) => row.getAttribute("data-status")),
+          last: rows.at(-1)?.querySelector(".issue-sub-title")?.textContent,
+          noOne: rows.filter((row) => row.textContent?.includes("No one")).length,
+        }
+      })
+      if (read.count !== "1 of 5 done") throw new Error(`the tally reads ${read.count}`)
+      if (Math.round(read.meter) !== 80 || Math.round(read.meterHeight) !== 3)
+        throw new Error(`the bar is ${read.meter}x${read.meterHeight}`)
+      if (Math.abs(read.fill - 16) > 1)
+        throw new Error(`the bar fills ${read.fill}px of 80`)
+      if (read.heights.some((height) => Math.round(height) !== 36))
+        throw new Error(`rows are ${read.heights.join(", ")}px tall`)
+      const order = ["working", "working", "working", "todo", "done"]
+      if (JSON.stringify(read.order) !== JSON.stringify(order))
+        throw new Error(`rows stand ${read.order.join(", ")}`)
+      if (!read.last?.startsWith("Declare two gateways"))
+        throw new Error(`the old done child is missing: last row ${read.last}`)
+      if (read.noOne !== 1) throw new Error(`${read.noOne} rows say No one`)
+      if (shots) {
+        await section.scrollIntoViewIfNeeded()
+        await page.screenshot({ path: `${shots}/issues-sub-issues-${engine}.png` })
+      }
+      await section.locator(".issue-sub").last().click()
+      await page
+        .locator(".issues-page .issue-detail-title", { hasText: "Declare two gateways" })
+        .waitFor()
+      await page.getByRole("button", { name: "Back to the issues" }).click()
+      await need(page, ".issues-list", "the list after a sub-issue")
+      await page.getByRole("tab", { name: /^All/ }).click()
+      const leaked = await page
+        .locator(".issues-list-row", { hasText: "Declare two gateways" })
+        .count()
+      await page.getByRole("tab", { name: /^Active/ }).click()
+      if (leaked) throw new Error("a sub-issue closed long ago is on the list")
+      return read
     })
     await attempt(rep, { ...base, name: "board" }, async () => {
       await page.getByRole("tab", { name: /^All/ }).click()

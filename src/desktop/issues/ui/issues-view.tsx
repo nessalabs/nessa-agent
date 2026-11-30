@@ -24,7 +24,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
-import { shownStatus } from "../model/issue-copy"
+import { boardCards, shownStatus } from "../model/issue-copy"
 import {
   inTab,
   issueTabs,
@@ -191,11 +191,11 @@ export function IssuesView({
     [copy],
   )
   const rows = useMemo(
-    () => listRows(Object.values(copy.held), { tab, query, status, waiting }),
+    () => listRows(boardCards(copy), { tab, query, status, waiting }),
     [copy, tab, query, status, waiting],
   )
   const counts = useMemo(
-    () => tabCounts(Object.values(copy.held).map((card) => shownStatus(copy, card))),
+    () => tabCounts(boardCards(copy).map((card) => shownStatus(copy, card))),
     [copy],
   )
   const order = useMemo(() => listOrder(rows), [rows])
@@ -328,9 +328,9 @@ export function IssuesView({
   const boardCopy = {
     ...copy,
     held: Object.fromEntries(
-      Object.entries(copy.held).filter(
-        ([, card]) => inTab(tab, status(card)) && matches(card, query),
-      ),
+      boardCards(copy)
+        .filter((card) => inTab(tab, status(card)) && matches(card, query))
+        .map((card) => [card.issueId, card]),
     ),
   }
 

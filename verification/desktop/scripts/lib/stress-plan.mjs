@@ -191,7 +191,7 @@ export const KNOBS = {
   },
   issueBoards: {
     default: 1,
-    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
+    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, given two sub-issues on the gateway whose rows and done tally follow the feed in the peek, and the window goes back to three columns",
   },
   tunnels: {
     default: 1,

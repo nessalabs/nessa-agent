@@ -158,6 +158,23 @@ export interface IssuesEvents {
     moreEntries: boolean
   }): void
   detailReadFailed(at: { project: string; feed: number; issueId: string }): void
+  childRowsSent(at: { project: string; parent: string; epoch: number }): void
+  childRowsPage(at: {
+    project: string
+    feed: number
+    parent: string
+    epoch: number
+    issues: readonly IssueCard[]
+    complete: boolean
+    cursor?: number
+  }): void
+  childRowsFailed(at: {
+    project: string
+    feed: number
+    parent: string
+    epoch: number
+    final: boolean
+  }): void
 }
 
 export class IssuesNotOffered extends Error {
