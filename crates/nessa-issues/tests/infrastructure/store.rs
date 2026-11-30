@@ -16,31 +16,36 @@ fn thread(name: &str) -> ThreadId {
 fn draft(title: &str) -> NewIssue {
     let id = IssueId::mint();
     let author = Actor::Person(PrincipalId::new("p").unwrap());
+    let issue = Issue {
+        id: id.clone(),
+        number: IssueNumber::new(1).unwrap(),
+        project: ProjectId::new("default").unwrap(),
+        title: Title::new(title).unwrap(),
+        description: Description::new("Make it so").unwrap(),
+        status: Status::Todo,
+        priority: Priority::High,
+        labels: Labels::new(vec![Label::new("gateway").unwrap()]).unwrap(),
+        parent: None,
+        external: vec![ExternalIssue::parse("github", "a/b#1").unwrap()],
+        created_by: author.clone(),
+        created_at: 10,
+        updated_at: 10,
+        version: 0,
+        lead: None,
+        helpers: Vec::new(),
+        change_seq: 0,
+        description_source_bytes: None,
+        tally: crate::domain::Tally::default(),
+    };
+    let opened = IssueEvent::Opened(Box::new(issue.opened()));
     NewIssue {
-        issue: Issue {
-            id: id.clone(),
-            number: IssueNumber::new(1).unwrap(),
-            project: ProjectId::new("default").unwrap(),
-            title: Title::new(title).unwrap(),
-            description: Description::new("Make it so").unwrap(),
-            status: Status::Todo,
-            priority: Priority::High,
-            labels: Labels::new(vec![Label::new("gateway").unwrap()]).unwrap(),
-            parent: None,
-            external: vec![ExternalIssue::parse("github", "a/b#1").unwrap()],
-            created_by: author.clone(),
-            created_at: 10,
-            updated_at: 10,
-            version: 0,
-            lead: None,
-            helpers: Vec::new(),
-        },
+        issue,
         opened: Entry {
             id: EntryId::mint(),
             issue: id,
             at: 10,
             author,
-            kind: EntryKind::Event(IssueEvent::Opened),
+            kind: EntryKind::Event(opened),
         },
         only_if: crate::application::Opening::InNessaProject,
     }
@@ -97,7 +102,10 @@ async fn numbers_count_per_owner_and_an_issue_reads_back_whole() {
         .is_none());
     let entries = store.entries(owner("a"), first.id, None, 10).await.unwrap();
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].kind, EntryKind::Event(IssueEvent::Opened));
+    assert!(matches!(
+        &entries[0].kind,
+        EntryKind::Event(IssueEvent::Opened(values)) if values.title.as_str() == "One"
+    ));
 }
 
 #[tokio::test]
@@ -178,7 +186,7 @@ async fn closing_ends_assignments_and_the_thread_no_longer_finds_the_issue() {
 }
 
 #[tokio::test]
-async fn a_thread_appends_only_while_it_holds_an_assignment() {
+async fn a_thread_appends_only_while_it_holds_the_place_it_was_permitted_on() {
     let (_directory, store) = store();
     let issue = store
         .create(owner("a"), draft("One"))
@@ -201,7 +209,11 @@ async fn a_thread_appends_only_while_it_holds_an_assignment() {
     };
     assert_eq!(
         store
-            .append(owner("a"), post("t1"), Some(thread("t1")))
+            .append(
+                owner("a"),
+                post("t1"),
+                crate::application::Appender::Thread(lead_post("t1"))
+            )
             .await
             .unwrap(),
         Err(CommitRefusal::Stale)
@@ -217,7 +229,11 @@ async fn a_thread_appends_only_while_it_holds_an_assignment() {
         .unwrap()
         .unwrap();
     store
-        .append(owner("a"), post("t1"), Some(thread("t1")))
+        .append(
+            owner("a"),
+            post("t1"),
+            crate::application::Appender::Thread(lead_post("t1")),
+        )
         .await
         .unwrap()
         .unwrap();
@@ -337,4 +353,548 @@ async fn every_event_reads_back_as_written() {
         read,
         events.into_iter().map(EntryKind::Event).collect::<Vec<_>>()
     );
+}
+
+/// A small deterministic generator, so a failing walk can be replayed.
+struct Walk(u64);
+
+impl Walk {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).unwrap() % below
+    }
+}
+
+async fn retitle(store: &LocalIssueStore, id: &IssueId, title: &str, now: i64) {
+    let issue = store.read(owner("a"), id.clone()).await.unwrap().unwrap();
+    let change = issue
+        .edit(
+            issue.version,
+            crate::domain::IssueEdit {
+                title: Some(Title::new(title).unwrap()),
+                ..crate::domain::IssueEdit::default()
+            },
+            now,
+        )
+        .unwrap();
+    store
+        .commit(owner("a"), issue.version, change, Vec::new())
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn paging_by_change_under_random_writes_never_repeats_and_the_feed_covers_the_rest() {
+    let (_directory, store) = store();
+    let project = ProjectId::new("default").unwrap();
+    let mut ids = Vec::new();
+    for n in 0..40 {
+        ids.push(
+            store
+                .create(owner("a"), draft(&format!("{n}")))
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+        );
+    }
+    let all_filter = crate::application::IssueFilter {
+        include_closed: true,
+        ..crate::application::IssueFilter::default()
+    };
+    for seed in 0..25u64 {
+        let mut walk = Walk(seed);
+        let start = store.head(owner("a")).await.unwrap();
+        let mut seen = std::collections::HashSet::new();
+        let mut before = None;
+        let mut now = 1_000 * i64::try_from(seed).unwrap();
+        loop {
+            let page = store
+                .list(
+                    owner("a"),
+                    all_filter.clone(),
+                    before.clone(),
+                    1 + walk.next(7),
+                )
+                .await
+                .unwrap();
+            assert!(!page.restarted);
+            for issue in &page.issues {
+                assert!(
+                    seen.insert(issue.id.clone()),
+                    "seed {seed}: {} twice",
+                    issue.id.as_str()
+                );
+            }
+            // Writes land between pages: edits and new issues.
+            for _ in 0..walk.next(4) {
+                now += 1;
+                if walk.next(5) == 0 {
+                    ids.push(
+                        store
+                            .create(owner("a"), draft("new"))
+                            .await
+                            .unwrap()
+                            .unwrap()
+                            .id,
+                    );
+                } else {
+                    let id = ids[walk.next(ids.len())].clone();
+                    retitle(&store, &id, &format!("seed {seed} at {now}"), now).await;
+                }
+            }
+            if !page.more {
+                break;
+            }
+            let last = page.issues.last().unwrap();
+            before = Some(IssueCursor {
+                incarnation: page.head.incarnation.clone(),
+                change_seq: last.change_seq,
+            });
+        }
+        // What the walk missed changed after it began: the feed from the
+        // walk's starting head has every one of them.
+        let changed: std::collections::HashSet<_> = store
+            .changed_since(owner("a"), project.clone(), start.change_seq, 10_000)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|issue| issue.id)
+            .collect();
+        for id in &ids {
+            assert!(
+                seen.contains(id) || changed.contains(id),
+                "seed {seed}: {} missed",
+                id.as_str()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_recreated_store_answers_an_old_cursor_as_a_restart() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    let old = {
+        let store = LocalIssueStore::open(&path).unwrap();
+        store
+            .create(owner("a"), draft("One"))
+            .await
+            .unwrap()
+            .unwrap();
+        store
+            .create(owner("a"), draft("Two"))
+            .await
+            .unwrap()
+            .unwrap();
+        store.head(owner("a")).await.unwrap()
+    };
+    // Reopened, the same file keeps its incarnation.
+    let store = LocalIssueStore::open(&path).unwrap();
+    assert_eq!(store.head(owner("a")).await.unwrap(), old);
+    drop(store);
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+    let store = LocalIssueStore::open(&path).unwrap();
+    store
+        .create(owner("a"), draft("Again"))
+        .await
+        .unwrap()
+        .unwrap();
+    let head = store.head(owner("a")).await.unwrap();
+    assert_ne!(head.incarnation, old.incarnation);
+    let page = store
+        .list(owner("a"), Default::default(), Some(old.clone()), 10)
+        .await
+        .unwrap();
+    assert!(page.restarted);
+    assert_eq!(page.issues.len(), 1);
+    // A cursor past the head is a restart too.
+    let ahead = IssueCursor {
+        incarnation: head.incarnation.clone(),
+        change_seq: head.change_seq + 5,
+    };
+    assert!(
+        store
+            .list(owner("a"), Default::default(), Some(ahead), 10)
+            .await
+            .unwrap()
+            .restarted
+    );
+}
+
+fn outbox_states(store: &LocalIssueStore) -> Vec<(String, i64)> {
+    let connection = store.connection.lock().unwrap();
+    let mut statement = connection
+        .prepare("SELECT state, assignment_id FROM issue_note_outbox ORDER BY entry_id")
+        .unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_ends() {
+    let (_directory, store) = store();
+    let mut new = draft("Led");
+    new.issue.status = Status::Working;
+    new.issue.lead = Some(crate::domain::Assignment {
+        id: None,
+        thread: thread("lead"),
+        role: crate::domain::Role::Lead,
+        started_at: 10,
+    });
+    new.opened.kind = EntryKind::Event(IssueEvent::Opened(Box::new(new.issue.opened())));
+    let issue = store.create(owner("a"), new).await.unwrap().unwrap();
+    let assignment = issue.lead.as_ref().unwrap().id.unwrap();
+    assert!(store
+        .lead_assignment_open(owner("a"), issue.id.clone(), assignment)
+        .await
+        .unwrap());
+    let comment = |text: &str| Entry {
+        id: EntryId::mint(),
+        issue: issue.id.clone(),
+        at: 20,
+        author: Actor::Person(PrincipalId::new("a").unwrap()),
+        kind: EntryKind::Comment {
+            body: crate::domain::CommentBody::new(text).unwrap(),
+            intent: crate::domain::Intent::Note,
+            decision: None,
+        },
+    };
+    let surface = crate::application::Appender::Person {
+        surface: "credential".to_owned(),
+    };
+    store
+        .append(owner("a"), comment("please look"), surface.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outbox_states(&store), [("owed".to_owned(), assignment.0)]);
+    // The lead's assignment ends: what it was owed is recalled in the same
+    // transaction, and a comment after that is owed to nobody.
+    let issue = store
+        .read(owner("a"), issue.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .commit(
+            owner("a"),
+            issue.version,
+            issue.remove_lead(issue.version, 30).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!store
+        .lead_assignment_open(owner("a"), issue.id.clone(), assignment)
+        .await
+        .unwrap());
+    store
+        .append(owner("a"), comment("anyone?"), surface)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outbox_states(&store), [("recall".to_owned(), assignment.0)]);
+}
+
+#[tokio::test]
+async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refused() {
+    let (_directory, store) = store();
+    // The service decided "Nessa project" from an earlier read; the source
+    // was set before its insert. The insert's own transaction refuses it.
+    store
+        .connection
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO project_sources (organization_id, owner_id, project, source, reference) \
+             VALUES ('org', 'a', 'default', 'github', 'a/b')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .create(owner("a"), draft("Late"))
+            .await
+            .unwrap()
+            .unwrap_err(),
+        CommitRefusal::SourcedElsewhere
+    );
+    // Nothing was written: no number taken, no change number moved.
+    assert_eq!(store.head(owner("a")).await.unwrap().change_seq, 0);
+    // A mirror, and an issue under a parent, still open there.
+    let mut mirror = draft("Mirror");
+    mirror.only_if = crate::application::Opening::Mirror {
+        of: ExternalIssue::parse("github", "a/b#1").unwrap(),
+    };
+    let mirror = store.create(owner("a"), mirror).await.unwrap().unwrap();
+    assert_eq!(mirror.number.get(), 1);
+    let mut child = draft("Child");
+    child.issue.parent = Some(mirror.id.clone());
+    store.create(owner("a"), child).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_closed_issue_commented_on_after_the_cutoff_is_in_the_closed_page() {
+    let (_directory, store) = store();
+    let project = ProjectId::new("default").unwrap();
+    let issue = store
+        .create(owner("a"), draft("Closed"))
+        .await
+        .unwrap()
+        .unwrap();
+    let closed = store
+        .commit(
+            owner("a"),
+            0,
+            issue.person_move(0, PersonMove::Close, 20).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(closed.status.is_closed());
+    // A comment after the cutoff moves its timeline, not its fields.
+    store
+        .append(
+            owner("a"),
+            Entry {
+                id: EntryId::mint(),
+                issue: issue.id.clone(),
+                at: 100,
+                author: Actor::Person(PrincipalId::new("a").unwrap()),
+                kind: EntryKind::Comment {
+                    body: crate::domain::CommentBody::new("still here").unwrap(),
+                    intent: crate::domain::Intent::Note,
+                    decision: None,
+                },
+            },
+            crate::application::Appender::Person {
+                surface: "credential".to_owned(),
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let page = store
+        .by_number(owner("a"), project.clone(), 0, Some(50), 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        page.issues.len(),
+        1,
+        "closed before the cutoff, written after it"
+    );
+    let later = store
+        .by_number(owner("a"), project, 0, Some(101), 10)
+        .await
+        .unwrap();
+    assert!(later.issues.is_empty());
+}
+
+async fn move_under(store: &LocalIssueStore, id: &IssueId, parent: Option<&IssueId>, now: i64) {
+    let issue = store.read(owner("a"), id.clone()).await.unwrap().unwrap();
+    let change = issue
+        .edit(
+            issue.version,
+            crate::domain::IssueEdit {
+                parent: Some(parent.cloned()),
+                ..crate::domain::IssueEdit::default()
+            },
+            now,
+        )
+        .unwrap();
+    store
+        .commit(owner("a"), issue.version, change, Vec::new())
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_closed_page() {
+    let (_directory, store) = store();
+    let project = ProjectId::new("default").unwrap();
+    let parent = store
+        .create(owner("a"), draft("Closed parent"))
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .commit(
+            owner("a"),
+            0,
+            parent.person_move(0, PersonMove::Close, 20).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let child = store
+        .create(owner("a"), draft("Child"))
+        .await
+        .unwrap()
+        .unwrap();
+    let closed_in = |page: &crate::application::NumberPage| {
+        page.issues.iter().any(|issue| issue.id == parent.id)
+    };
+    // Moving a child in changes the parent's child count, not its fields.
+    move_under(&store, &child.id, Some(&parent.id), 100).await;
+    let page = store
+        .by_number(owner("a"), project.clone(), 0, Some(50), 10)
+        .await
+        .unwrap();
+    assert!(closed_in(&page), "a child moved in after the cutoff");
+    // Moving it out again does too.
+    move_under(&store, &child.id, None, 200).await;
+    let page = store
+        .by_number(owner("a"), project.clone(), 0, Some(150), 10)
+        .await
+        .unwrap();
+    assert!(closed_in(&page), "a child moved out after the cutoff");
+    let later = store
+        .by_number(owner("a"), project, 0, Some(201), 10)
+        .await
+        .unwrap();
+    assert!(!closed_in(&later));
+}
+
+/// What Cedar permits a lead's post on.
+fn lead_post(name: &str) -> crate::application::Decided {
+    crate::application::Decided {
+        thread: thread(name),
+        facts: crate::application::ThreadFacts {
+            action: crate::application::ThreadAction::Post,
+            role: Some(crate::domain::Role::Lead),
+            closed: false,
+        },
+    }
+}
+
+#[tokio::test]
+async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
+    use crate::application::{Decided, Opening, ThreadAction, ThreadFacts};
+    let (_directory, store) = store();
+    let issue = store
+        .create(owner("a"), draft("Facts"))
+        .await
+        .unwrap()
+        .unwrap();
+    let helping = store
+        .commit(
+            owner("a"),
+            issue.version,
+            issue.add_helper(issue.version, thread("t1"), 10).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    // Cedar decides each write on t1 as a helper.
+    let decided = |action: ThreadAction, on: &crate::domain::Issue| Decided {
+        thread: thread("t1"),
+        facts: ThreadFacts::of(action, on, &thread("t1")),
+    };
+    let post = decided(ThreadAction::Post, &helping);
+    let moving = decided(ThreadAction::Move, &helping);
+    let split = decided(ThreadAction::Split, &helping);
+    assert_eq!(post.facts.role, Some(crate::domain::Role::Helper));
+    // Then, before any write lands, t1 is handed the lead. It still holds
+    // an assignment and a write could be at the new version, but it is
+    // not the place any decision was made on.
+    let led = store
+        .commit(
+            owner("a"),
+            helping.version,
+            helping.hand_to(helping.version, thread("t1"), 20).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let comment = || Entry {
+        id: EntryId::mint(),
+        issue: issue.id.clone(),
+        at: 30,
+        author: Actor::Thread(thread("t1")),
+        kind: EntryKind::Comment {
+            body: crate::domain::CommentBody::new("Half done").unwrap(),
+            intent: crate::domain::Intent::Update,
+            decision: None,
+        },
+    };
+    assert_eq!(
+        store
+            .append(
+                owner("a"),
+                comment(),
+                crate::application::Appender::Thread(post)
+            )
+            .await
+            .unwrap(),
+        Err(CommitRefusal::Stale)
+    );
+    let start = led
+        .agent_move(led.version, crate::domain::AgentMove::Submit, 40)
+        .unwrap();
+    assert_eq!(
+        store
+            .commit_decided(owner("a"), led.version, start.clone(), Vec::new(), moving)
+            .await
+            .unwrap()
+            .map(|_| ()),
+        Err(CommitRefusal::Stale)
+    );
+    let mut sub = draft("Sub");
+    sub.issue.parent = Some(issue.id.clone());
+    sub.only_if = Opening::Split {
+        parent: issue.id.clone(),
+        version: led.version,
+        decided: split,
+    };
+    assert_eq!(
+        store.create(owner("a"), sub).await.unwrap().map(|_| ()),
+        Err(CommitRefusal::Stale)
+    );
+    // Decided again on the facts as they stand, each lands.
+    store
+        .append(
+            owner("a"),
+            comment(),
+            crate::application::Appender::Thread(decided(ThreadAction::Post, &led)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let now = store
+        .read(owner("a"), issue.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    let start = now
+        .agent_move(now.version, crate::domain::AgentMove::Submit, 50)
+        .unwrap();
+    store
+        .commit_decided(
+            owner("a"),
+            now.version,
+            start,
+            Vec::new(),
+            decided(ThreadAction::Move, &now),
+        )
+        .await
+        .unwrap()
+        .unwrap();
 }

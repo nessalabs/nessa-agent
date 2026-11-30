@@ -822,6 +822,11 @@
       "grant": "conversation.write",
       "lane": "requests"
     },
+    "issue.readText": {
+      "params": "IssueReadTextParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
     "issue.update": {
       "params": "IssueUpdateParams",
       "grant": "conversation.write",
@@ -866,6 +871,21 @@
       "params": "IssueSyncParams",
       "grant": "conversation.write",
       "lane": "requests"
+    },
+    "issue.subscribe": {
+      "params": "IssueSubscribeParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.page": {
+      "params": "IssuePageParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.unsubscribe": {
+      "params": "IssueUnsubscribeParams",
+      "grant": "conversation.write",
+      "lane": "requests"
     }
   },
   "events": {
@@ -877,6 +897,8 @@
     "conversation.subscriptionEnded": "ConversationSubscriptionEnded",
     "grants.changed": "GrantsChanged",
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
+    "issue.changed": "IssueChanged",
+    "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "workspace.command": "WorkspaceCommand",
     "conversation.events": "ConversationEvents",

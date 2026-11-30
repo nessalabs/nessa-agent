@@ -459,6 +459,7 @@ const subscriptionLimitNames = [
   "conversationTargets",
   "listTargets",
   "grantTargets",
+  "issueTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -475,6 +476,7 @@ if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
 rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
 rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`
+rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimits.issueTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId

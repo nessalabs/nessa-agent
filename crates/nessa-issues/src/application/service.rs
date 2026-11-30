@@ -9,17 +9,20 @@
 //! ```
 //! Arrows are calls.
 use super::ports::{
-    CommitRefusal, DecisionRecord, ExternalIssues, IssueFilter, IssuePolicyEvaluator, IssueStore,
-    NewIssue, Opening, OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource, SourceError,
-    StoreError, ThreadAction, ThreadFacts, WallClock,
+    Appender, CommitRefusal, Decided, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter,
+    IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, OutsideIssue,
+    PolicyAnswer, PolicyUnavailable, ProjectSource, SourceError, StoreError, ThreadAction,
+    ThreadFacts, WallClock,
 };
 use crate::domain::{
-    Actor, AgentMove, AssignmentRecord, Change, CommentBody, DecisionRef, Description, Entry,
-    EntryId, EntryKind, ExternalIssue, ExternalProject, Intent, Issue, IssueEdit, IssueEvent,
-    IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove, Priority, ProjectId, Status,
-    ThreadId, Title,
+    Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
+    Description, Entry, EntryId, EntryKind, ExternalIssue, ExternalProject, Intent, Issue,
+    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove, Priority,
+    ProjectId, Role, Status, Tally, ThreadId, Title,
 };
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use tokio::sync::Notify;
 
 /// Why a read or a write did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +46,13 @@ pub enum IssueError {
     NoSource,
     /// The outside tracker could not be read. Nothing was changed.
     Source(SourceError),
+    /// The issue would end up under itself.
+    ParentCycle,
+    /// The issue, with everything under it, would sit deeper than
+    /// [`Issue::MAX_DEPTH`] levels.
+    ParentTooDeep,
+    /// A parent is in the same project.
+    ParentOtherProject,
 }
 
 impl From<StoreError> for IssueError {
@@ -66,6 +76,9 @@ impl From<CommitRefusal> for IssueError {
             CommitRefusal::Stale => Self::Stale,
             CommitRefusal::Missing => Self::NotFound,
             CommitRefusal::SourcedElsewhere => Self::SourcedElsewhere,
+            CommitRefusal::ParentCycle => Self::ParentCycle,
+            CommitRefusal::ParentTooDeep => Self::ParentTooDeep,
+            CommitRefusal::ParentOtherProject => Self::ParentOtherProject,
         }
     }
 }
@@ -104,9 +117,10 @@ pub enum PersonChange {
     Unlink(ExternalIssue),
 }
 
-/// An issue with its newest timeline entries, oldest first. `more` says
-/// older entries exist; read them by passing the oldest entry here as
-/// `before`.
+/// An issue with its newest timeline entries, oldest first, read in one
+/// transaction. `more` says older entries exist; read them by passing the
+/// oldest entry here as `before`. The answer's own byte budget may hold
+/// fewer: its writer drops the oldest and says `more`.
 #[derive(Debug, Clone)]
 pub struct IssueRead {
     pub issue: Issue,
@@ -114,27 +128,58 @@ pub struct IssueRead {
     pub more: bool,
 }
 
-/// Bounds on what one read returns.
-pub const MAX_LIST: usize = 500;
+/// At most this many issues in one page of a list or the feed.
+pub const MAX_LIST: usize = 256;
 /// At most this many entries in one page of a person's read.
 pub const MAX_ENTRIES: usize = 100;
-/// The text one page of a person's read may carry, description included.
-/// With the largest description and the largest entry (an edit of the
-/// largest description, before and after) one page still fits a frame,
-/// and always holds at least one entry.
-pub const PAGE_TEXT_BYTES: usize = 40 * 1024;
 
-/// About how much text an entry carries.
-fn text_bytes(entry: &Entry) -> usize {
-    const OVERHEAD: usize = 256;
-    OVERHEAD
-        + match &entry.kind {
-            EntryKind::Comment { body, .. } => body.as_str().len(),
-            EntryKind::Event(IssueEvent::DescriptionChanged { from, to }) => {
-                from.as_str().len() + to.as_str().len()
-            }
-            EntryKind::Event(_) => 0,
+/// Which whole text of an issue to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextField {
+    Description,
+    Body,
+    From,
+    To,
+}
+
+/// One wake per project, kept only while someone follows it. A write wakes
+/// the project it changed; a follower registers before it reads, so a
+/// write during or after the read leaves it woken (`target.rs`, row S7).
+#[derive(Default)]
+struct Wakes {
+    projects: Mutex<HashMap<(String, String, String), Weak<Notify>>>,
+}
+
+impl Wakes {
+    fn key(owner: &Owner, project: &ProjectId) -> (String, String, String) {
+        (
+            owner.organization().as_str().to_owned(),
+            owner.principal().as_str().to_owned(),
+            project.as_str().to_owned(),
+        )
+    }
+
+    fn watch(&self, owner: &Owner, project: &ProjectId) -> Arc<Notify> {
+        let mut projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
+        projects.retain(|_, wake| wake.strong_count() > 0);
+        let key = Self::key(owner, project);
+        if let Some(wake) = projects.get(&key).and_then(Weak::upgrade) {
+            return wake;
         }
+        let wake = Arc::new(Notify::new());
+        projects.insert(key, Arc::downgrade(&wake));
+        wake
+    }
+
+    fn wake(&self, owner: &Owner, project: &ProjectId) {
+        let projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(wake) = projects
+            .get(&Self::key(owner, project))
+            .and_then(Weak::upgrade)
+        {
+            wake.notify_waiters();
+        }
+    }
 }
 
 /// What one read of a project's outside tracker changed.
@@ -160,6 +205,7 @@ pub struct IssuesService {
     /// One read of an outside tracker at a time, so two cannot both open the
     /// same outside issue.
     syncing: Arc<tokio::sync::Mutex<()>>,
+    wakes: Arc<Wakes>,
 }
 
 impl IssuesService {
@@ -174,7 +220,27 @@ impl IssuesService {
             clock,
             external: None,
             syncing: Arc::new(tokio::sync::Mutex::new(())),
+            wakes: Arc::new(Wakes::default()),
         }
+    }
+
+    /// The wake of `project`'s issues: notified after every write that may
+    /// have changed one. Hold it while following the project.
+    pub fn watch(&self, owner: &Owner, project: &ProjectId) -> Arc<Notify> {
+        self.wakes.watch(owner, project)
+    }
+
+    /// Wake whoever follows `project`. Every write here calls it; a write
+    /// made elsewhere (a source's state) calls it too.
+    pub fn wake(&self, owner: &Owner, project: &ProjectId) {
+        self.wakes.wake(owner, project);
+    }
+
+    /// Wake `project`'s followers after a write, whatever its answer: a
+    /// write whose answer was lost may still have landed.
+    fn woke<T>(&self, owner: &Owner, project: &ProjectId, answer: T) -> T {
+        self.wake(owner, project);
+        answer
     }
 
     /// Read outside trackers through `external`.
@@ -241,6 +307,21 @@ impl IssuesService {
         parent: Option<IssueId>,
         only_if: Opening,
     ) -> Result<Issue, IssueError> {
+        self.open_with(owner, author, create, parent, only_if, None)
+            .await
+    }
+
+    /// Open an issue, its description cut from a longer tracker text of
+    /// `source_bytes` when given.
+    async fn open_with(
+        &self,
+        owner: Owner,
+        author: Actor,
+        create: CreateIssue,
+        parent: Option<IssueId>,
+        only_if: Opening,
+        source_bytes: Option<u64>,
+    ) -> Result<Issue, IssueError> {
         let now = self.clock.now_millis();
         let id = IssueId::mint();
         let mut external: Vec<ExternalIssue> = Vec::new();
@@ -252,13 +333,25 @@ impl IssuesService {
         if external.len() > Issue::MAX_EXTERNAL {
             return Err(IssueError::Refused(IssueRefusal::TooManyLinks));
         }
+        // With a lead it opens Working under that thread, in the same
+        // transaction: never opened first and handed over in a second write.
+        let lead = create.lead.map(|thread| Assignment {
+            id: None,
+            thread,
+            role: Role::Lead,
+            started_at: now,
+        });
         let issue = Issue {
             id: id.clone(),
             number: IssueNumber::new(1).map_err(|_| IssueError::Unavailable)?,
             project: create.project,
             title: create.title,
             description: create.description,
-            status: Status::Todo,
+            status: if lead.is_some() {
+                Status::Working
+            } else {
+                Status::Todo
+            },
             priority: create.priority,
             labels: create.labels,
             parent,
@@ -267,10 +360,19 @@ impl IssuesService {
             created_at: now,
             updated_at: now,
             version: 0,
-            lead: None,
+            change_seq: 0,
+            description_source_bytes: source_bytes,
+            lead,
             helpers: Vec::new(),
+            tally: Tally::default(),
         };
-        let opened = self.entry(&id, &author, now, EntryKind::Event(IssueEvent::Opened));
+        let opened = self.entry(
+            &id,
+            &author,
+            now,
+            EntryKind::Event(IssueEvent::Opened(Box::new(issue.opened()))),
+        );
+        let project = issue.project.clone();
         let created = self
             .store
             .create(
@@ -281,20 +383,8 @@ impl IssuesService {
                     only_if,
                 },
             )
-            .await??;
-        match create.lead {
-            None => Ok(created),
-            Some(lead) => {
-                self.person_change(
-                    owner,
-                    author,
-                    IssueRef::Id(created.id),
-                    0,
-                    PersonChange::HandTo(lead),
-                )
-                .await
-            }
-        }
+            .await;
+        Ok(self.woke(&owner, &project, created)??)
     }
 
     /// An issue and the newest of its entries older than `before` that fit
@@ -305,23 +395,19 @@ impl IssuesService {
         issue: IssueRef,
         before: Option<EntryId>,
     ) -> Result<IssueRead, IssueError> {
-        let issue = self.resolve(&owner, issue).await?;
-        let mut entries = self
+        let id = match issue {
+            IssueRef::Id(id) => id,
+            number => self.resolve(&owner, number).await?.id,
+        };
+        let (issue, mut entries) = self
             .store
-            .entries(owner, issue.id.clone(), before, MAX_ENTRIES + 1)
-            .await?;
-        let mut budget = PAGE_TEXT_BYTES.saturating_sub(issue.description.as_str().len());
-        let mut keep = 0;
-        for entry in entries.iter().rev() {
-            let bytes = text_bytes(entry);
-            if keep == MAX_ENTRIES || (keep > 0 && bytes > budget) {
-                break;
-            }
-            budget = budget.saturating_sub(bytes);
-            keep += 1;
+            .page(owner, id, before, MAX_ENTRIES + 1)
+            .await?
+            .ok_or(IssueError::NotFound)?;
+        let more = entries.len() > MAX_ENTRIES;
+        if more {
+            entries.remove(0);
         }
-        let more = entries.len() > keep;
-        entries.drain(..entries.len() - keep);
         Ok(IssueRead {
             issue,
             entries,
@@ -329,8 +415,79 @@ impl IssuesService {
         })
     }
 
-    pub async fn list(&self, owner: Owner, filter: IssueFilter) -> Result<Vec<Issue>, IssueError> {
-        Ok(self.store.list(owner, filter, MAX_LIST).await?)
+    /// The issue `issue` names, as it stands.
+    pub async fn issue(&self, owner: Owner, issue: IssueRef) -> Result<Issue, IssueError> {
+        self.resolve(&owner, issue).await
+    }
+
+    /// One page of the owner's issues, most recently changed first, below
+    /// `before`.
+    pub async fn list(
+        &self,
+        owner: Owner,
+        filter: IssueFilter,
+        before: Option<IssueCursor>,
+    ) -> Result<IssuePage, IssueError> {
+        Ok(self.store.list(owner, filter, before, MAX_LIST).await?)
+    }
+
+    /// The store's incarnation and its newest change number for `owner`.
+    pub async fn head(&self, owner: Owner) -> Result<IssueCursor, IssueError> {
+        Ok(self.store.head(owner).await?)
+    }
+
+    /// Up to `limit` of `project`'s issues changed after `after`, lowest
+    /// change number first.
+    pub async fn changed_since(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        after: u64,
+        limit: usize,
+    ) -> Result<Vec<Issue>, IssueError> {
+        Ok(self
+            .store
+            .changed_since(owner, project, after, limit)
+            .await?)
+    }
+
+    /// One page of `project`'s issues by number, above `above`.
+    pub async fn by_number(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        above: u32,
+        closed_since: Option<i64>,
+    ) -> Result<NumberPage, IssueError> {
+        Ok(self
+            .store
+            .by_number(owner, project, above, closed_since, MAX_LIST)
+            .await?)
+    }
+
+    /// One whole text of an issue: its description, or one entry's body,
+    /// or a description edit's `from` or `to` (an `opened` entry's
+    /// description is its `to`).
+    pub async fn read_text(
+        &self,
+        owner: Owner,
+        issue: IssueRef,
+        entry: Option<EntryId>,
+        field: Option<TextField>,
+    ) -> Result<String, IssueError> {
+        let issue = self.resolve(&owner, issue).await?;
+        let Some(entry) = entry else {
+            return match field {
+                None | Some(TextField::Description) => Ok(issue.description.as_str().to_owned()),
+                Some(_) => Err(IssueError::NotFound),
+            };
+        };
+        let entry = self
+            .store
+            .entry(owner, issue.id, entry)
+            .await?
+            .ok_or(IssueError::NotFound)?;
+        entry_text(&entry, field).ok_or(IssueError::NotFound)
     }
 
     /// A change by the issue's owner, based on version `base`.
@@ -345,6 +502,19 @@ impl IssuesService {
         let issue = self.resolve(&owner, issue).await?;
         let now = self.clock.now_millis().max(issue.updated_at);
         let change = match change {
+            // A mirror's title and description are its tracker's: only the
+            // tracker changes them (decision 4).
+            PersonChange::Edit(edit)
+                if issue.is_mirror()
+                    && !matches!(author, Actor::Tracker(_))
+                    && (edit.title.as_ref().is_some_and(|t| t != &issue.title)
+                        || edit
+                            .description
+                            .as_ref()
+                            .is_some_and(|d| d != &issue.description)) =>
+            {
+                Err(IssueRefusal::MirrorField)
+            }
             PersonChange::Edit(edit) => {
                 if let Some(Some(parent)) = &edit.parent {
                     self.resolve(&owner, IssueRef::Id(parent.clone())).await?;
@@ -360,10 +530,17 @@ impl IssuesService {
             PersonChange::Unlink(external) => issue.unlink(base, &external, now),
         }?;
         let entries = self.event_entries(&author, &change);
-        Ok(self.store.commit(owner, base, change, entries).await??)
+        let project = issue.project.clone();
+        let committed = self
+            .store
+            .commit(owner.clone(), base, change, entries)
+            .await;
+        Ok(self.woke(&owner, &project, committed)??)
     }
 
-    /// A comment by the issue's owner.
+    /// A comment by the issue's owner, from `surface`. When the issue has
+    /// a lead, the comment is owed to that lead's assignment in the same
+    /// transaction (the agents phase's relay delivers it).
     pub async fn comment(
         &self,
         owner: Owner,
@@ -371,6 +548,7 @@ impl IssuesService {
         issue: IssueRef,
         body: CommentBody,
         intent: Intent,
+        surface: String,
     ) -> Result<Entry, IssueError> {
         let issue = self.resolve(&owner, issue).await?;
         let entry = self.entry(
@@ -383,8 +561,62 @@ impl IssuesService {
                 decision: None,
             },
         );
-        self.store.append(owner, entry.clone(), None).await??;
+        let appended = self
+            .store
+            .append(owner.clone(), entry.clone(), Appender::Person { surface })
+            .await;
+        self.woke(&owner, &issue.project, appended)??;
         Ok(entry)
+    }
+
+    /// Whether `assignment` is still `issue`'s open lead assignment.
+    pub async fn lead_assignment_open(
+        &self,
+        owner: Owner,
+        issue: IssueId,
+        assignment: AssignmentId,
+    ) -> Result<bool, IssueError> {
+        Ok(self
+            .store
+            .lead_assignment_open(owner, issue, assignment)
+            .await?)
+    }
+
+    /// End lead `assignment` of `issue` because its thread is gone, only
+    /// while it is still the open lead: `leadRemoved`, and Working or
+    /// Review goes back to Todo. `None` when it had already ended. A write
+    /// that lands between the read and the commit is read again.
+    pub async fn end_dead_lead(
+        &self,
+        owner: Owner,
+        issue: IssueId,
+        assignment: AssignmentId,
+    ) -> Result<Option<Issue>, IssueError> {
+        const ATTEMPTS: usize = 4;
+        for _ in 0..ATTEMPTS {
+            let current = self.resolve(&owner, IssueRef::Id(issue.clone())).await?;
+            let Some(lead) = current
+                .lead
+                .as_ref()
+                .filter(|lead| lead.id == Some(assignment))
+            else {
+                return Ok(None);
+            };
+            let author = Actor::Thread(lead.thread.clone());
+            let now = self.clock.now_millis().max(current.updated_at);
+            let change = current.remove_lead(current.version, now)?;
+            let entries = self.event_entries(&author, &change);
+            let committed = self
+                .store
+                .commit(owner.clone(), current.version, change, entries)
+                .await;
+            match self.woke(&owner, &current.project, committed)? {
+                Ok(ended) => return Ok(Some(ended)),
+                Err(CommitRefusal::Stale) => continue,
+                Err(refusal) => return Err(refusal.into()),
+            }
+        }
+        Err(IssueError::Stale)
     }
 
     /// The open issues a thread is on, each one Cedar lets it read.
@@ -394,11 +626,7 @@ impl IssuesService {
         let decided: Vec<_> = on
             .into_iter()
             .map(|(owner, issue)| {
-                let facts = ThreadFacts {
-                    action: ThreadAction::Read,
-                    role: issue.role_of(&thread),
-                    closed: issue.status.is_closed(),
-                };
+                let facts = ThreadFacts::of(ThreadAction::Read, &issue, &thread);
                 let answer = self.policy.evaluate(facts);
                 let record = DecisionRecord {
                     owner,
@@ -427,14 +655,15 @@ impl IssuesService {
     }
 
     /// The issue `issue` names among those `thread` is on, once Cedar has
-    /// decided the thread may take `action` on it. The decision is stored
-    /// before this answers, permit or not.
+    /// decided the thread may take `action` on it, with the facts it was
+    /// permitted on for the write to carry. The decision is stored before
+    /// this answers, permit or not.
     async fn thread_issue(
         &self,
         thread: &ThreadId,
         issue: &IssueRef,
         action: ThreadAction,
-    ) -> Result<(Owner, Issue), IssueError> {
+    ) -> Result<(Owner, Issue, Decided), IssueError> {
         let (owner, issue) = self
             .store
             .assigned_to(thread.clone())
@@ -445,11 +674,7 @@ impl IssuesService {
                 IssueRef::Number(number) => &candidate.number == number,
             })
             .ok_or(IssueError::NotFound)?;
-        let facts = ThreadFacts {
-            action,
-            role: issue.role_of(thread),
-            closed: issue.status.is_closed(),
-        };
+        let facts = ThreadFacts::of(action, &issue, thread);
         let answer = self.policy.evaluate(facts);
         let record = DecisionRecord {
             owner: owner.clone(),
@@ -462,7 +687,14 @@ impl IssuesService {
         };
         self.store.record_decisions(vec![record]).await?;
         match answer {
-            Ok(PolicyAnswer::Permit { .. }) => Ok((owner, issue)),
+            Ok(PolicyAnswer::Permit { .. }) => Ok((
+                owner,
+                issue,
+                Decided {
+                    thread: thread.clone(),
+                    facts,
+                },
+            )),
             Ok(PolicyAnswer::Deny { policy_ids }) => Err(IssueError::NotPermitted { policy_ids }),
             Err(PolicyUnavailable) => Err(IssueError::PolicyUnavailable),
         }
@@ -477,7 +709,7 @@ impl IssuesService {
         intent: Intent,
         decision: Option<String>,
     ) -> Result<Entry, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, decided) = self
             .thread_issue(&thread, &issue, ThreadAction::Post)
             .await?;
         let entry = self.entry(
@@ -493,9 +725,11 @@ impl IssuesService {
                 }),
             },
         );
-        self.store
-            .append(owner, entry.clone(), Some(thread))
-            .await??;
+        let appended = self
+            .store
+            .append(owner.clone(), entry.clone(), Appender::Thread(decided))
+            .await;
+        self.woke(&owner, &issue.project, appended)??;
         Ok(entry)
     }
 
@@ -506,7 +740,7 @@ impl IssuesService {
         issue: IssueRef,
         limit: usize,
     ) -> Result<IssueRead, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, _) = self
             .thread_issue(&thread, &issue, ThreadAction::Read)
             .await?;
         let mut entries = self
@@ -532,7 +766,7 @@ impl IssuesService {
         issue: IssueRef,
         entry: Option<EntryId>,
     ) -> Result<String, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, _) = self
             .thread_issue(&thread, &issue, ThreadAction::Read)
             .await?;
         let Some(entry) = entry else {
@@ -550,8 +784,9 @@ impl IssuesService {
     /// The lead opens a sub-issue under an issue it leads, decided on the
     /// parent at version `base`. It opens in Todo with nobody on it, in the
     /// parent's project, for the owner to hand out. The store opens it only
-    /// while the parent is still at `base`, open, and led by this thread, so
-    /// a hand-off or close between the check and the insert refuses it. In a
+    /// while the parent is still at `base` and the facts Cedar permitted the
+    /// split on still hold, so a hand-off or close between the decision and
+    /// the insert refuses it. In a
     /// project that takes its issues from an outside tracker the sub-issue
     /// is Nessa's own, under the parent mirror.
     pub async fn thread_split(
@@ -563,7 +798,7 @@ impl IssuesService {
         description: Description,
         priority: Priority,
     ) -> Result<Issue, IssueError> {
-        let (owner, parent) = self
+        let (owner, parent, decided) = self
             .thread_issue(&thread, &parent, ThreadAction::Split)
             .await?;
         if parent.version != base {
@@ -572,7 +807,7 @@ impl IssuesService {
         let guard = Opening::Split {
             parent: parent.id.clone(),
             version: base,
-            lead: thread.clone(),
+            decided,
         };
         self.open(
             owner,
@@ -601,16 +836,18 @@ impl IssuesService {
         base: u64,
         to: AgentMove,
     ) -> Result<Issue, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, decided) = self
             .thread_issue(&thread, &issue, ThreadAction::Move)
             .await?;
         let now = self.clock.now_millis().max(issue.updated_at);
         let change = issue.agent_move(base, to, now)?;
         let entries = self.event_entries(&Actor::Thread(thread), &change);
-        // Every assignment change moves the version on, so a commit at `base`
-        // can only land while the thread still holds the place it was
-        // decided on.
-        Ok(self.store.commit(owner, base, change, entries).await??)
+        let project = issue.project.clone();
+        let committed = self
+            .store
+            .commit_decided(owner.clone(), base, change, entries, decided)
+            .await;
+        Ok(self.woke(&owner, &project, committed)??)
     }
 
     /// Where `project` takes its issues from: `None` for Nessa itself.
@@ -670,10 +907,11 @@ impl IssuesService {
                 .await?;
             match mirror {
                 None => {
+                    let (description, source_bytes) = outside_body(outside);
                     let create = CreateIssue {
                         project: project.clone(),
                         title,
-                        description: outside_body(outside),
+                        description,
                         priority: Priority::None,
                         labels: Labels::default(),
                         parent: None,
@@ -683,8 +921,15 @@ impl IssuesService {
                     let only_if = Opening::Mirror {
                         of: outside.issue.clone(),
                     };
-                    self.open(owner.clone(), author.clone(), create, None, only_if)
-                        .await?;
+                    self.open_with(
+                        owner.clone(),
+                        author.clone(),
+                        create,
+                        None,
+                        only_if,
+                        source_bytes,
+                    )
+                    .await?;
                     report.created += 1;
                 }
                 Some(issue) => {
@@ -791,6 +1036,26 @@ impl IssuesService {
 #[path = "../../tests/application/service.rs"]
 mod tests;
 
+/// One whole text an entry holds.
+fn entry_text(entry: &Entry, field: Option<TextField>) -> Option<String> {
+    match (&entry.kind, field) {
+        (EntryKind::Comment { body, .. }, None | Some(TextField::Body)) => {
+            Some(body.as_str().to_owned())
+        }
+        (EntryKind::Event(IssueEvent::DescriptionChanged { from, .. }), Some(TextField::From)) => {
+            Some(from.as_str().to_owned())
+        }
+        (
+            EntryKind::Event(IssueEvent::DescriptionChanged { to, .. }),
+            None | Some(TextField::To),
+        ) => Some(to.as_str().to_owned()),
+        (EntryKind::Event(IssueEvent::Opened(values)), None | Some(TextField::To)) => {
+            Some(values.description.as_str().to_owned())
+        }
+        _ => None,
+    }
+}
+
 /// The tracker's title as an issue title: one line, within bounds.
 fn outside_title(outside: &OutsideIssue) -> Title {
     let line: String = outside
@@ -802,9 +1067,21 @@ fn outside_title(outside: &OutsideIssue) -> Title {
         .unwrap_or_else(|_| Title::new("Untitled").expect("a fixed title is valid"))
 }
 
-/// The tracker's text as a description, cut to fit.
-fn outside_body(outside: &OutsideIssue) -> Description {
-    Description::new(&cut(&outside.body, Description::MAX_BYTES)).unwrap_or_default()
+/// The tracker's text as a description: line ends made `\n`, other
+/// control characters but tabs dropped, then cut to fit. With the tracker
+/// text's size when it was cut, so a reader knows part of it is missing.
+fn outside_body(outside: &OutsideIssue) -> (Description, Option<u64>) {
+    let text: String = outside
+        .body
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
+        .collect();
+    let kept = cut(&text, Description::MAX_BYTES);
+    let source_bytes = (kept.len() < text.trim().len())
+        .then(|| u64::try_from(outside.body.len()).unwrap_or(u64::MAX));
+    (Description::new(&kept).unwrap_or_default(), source_bytes)
 }
 
 fn cut(value: &str, max: usize) -> String {

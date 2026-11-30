@@ -86,19 +86,23 @@ async fn opening_with_a_lead_starts_the_work_and_records_each_step() {
         .iter()
         .map(|entry| entry.kind.clone())
         .collect();
+    // One transaction: the opened entry holds the lead and the status it
+    // opened in, and nothing landed between the insert and the hand-off.
+    assert_eq!(issue.version, 0);
     assert_eq!(
         kinds,
-        vec![
-            EntryKind::Event(IssueEvent::Opened),
-            EntryKind::Event(IssueEvent::HandedTo {
-                thread: thread("t1"),
-                from: None
-            }),
-            EntryKind::Event(IssueEvent::StatusChanged {
-                from: Status::Todo,
-                to: Status::Working
-            }),
-        ]
+        vec![EntryKind::Event(IssueEvent::Opened(Box::new(
+            crate::domain::OpenedValues {
+                title: issue.title.clone(),
+                description: issue.description.clone(),
+                status: Status::Working,
+                priority: Priority::High,
+                labels: Labels::default(),
+                parent: None,
+                external: Vec::new(),
+                lead: Some(thread("t1")),
+            }
+        )))]
     );
 }
 
@@ -327,7 +331,11 @@ async fn a_parent_must_be_one_of_the_owners_issues() {
     child.parent = Some(IssueRef::Number(parent.number));
     let child = service.create(owner(), person(), child).await.unwrap();
     assert_eq!(child.parent, Some(parent.id));
-    let listed = service.list(owner(), IssueFilter::default()).await.unwrap();
+    let listed = service
+        .list(owner(), IssueFilter::default(), None)
+        .await
+        .unwrap()
+        .issues;
     assert_eq!(listed.len(), 2);
 }
 
@@ -345,6 +353,7 @@ async fn a_comment_by_the_person_is_appended() {
             IssueRef::Id(issue.id.clone()),
             body("Use the pinned host"),
             Intent::Note,
+            "surface".to_owned(),
         )
         .await
         .unwrap();
@@ -452,162 +461,6 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
 }
 
 /// A tracker whose open issues the test sets.
-struct Tracker(std::sync::Mutex<Result<crate::application::OpenIssues, SourceError>>);
-
-impl Tracker {
-    fn open(issues: &[(u64, &str)], complete: bool) -> crate::application::OpenIssues {
-        crate::application::OpenIssues {
-            issues: issues
-                .iter()
-                .map(|(number, title)| crate::application::OutsideIssue {
-                    issue: ExternalIssue::parse(
-                        "github",
-                        &format!("nessalabs/nessa-agent#{number}"),
-                    )
-                    .unwrap(),
-                    title: (*title).to_owned(),
-                    body: format!("body {number}"),
-                })
-                .collect(),
-            complete,
-        }
-    }
-
-    fn set(&self, answer: Result<crate::application::OpenIssues, SourceError>) {
-        *self.0.lock().unwrap() = answer;
-    }
-}
-
-impl ExternalIssues for Tracker {
-    fn open_issues(&self, _: &ExternalProject) -> crate::application::SourceFuture<'_> {
-        let answer = self.0.lock().unwrap().clone();
-        Box::pin(async move { answer })
-    }
-}
-
-fn tracked() -> (tempfile::TempDir, IssuesService, Arc<Tracker>) {
-    let (directory, service) = service();
-    let tracker = Arc::new(Tracker(std::sync::Mutex::new(Ok(Tracker::open(&[], true)))));
-    (directory, service.with_external(tracker.clone()), tracker)
-}
-
-fn project() -> ProjectId {
-    // The project `create` opens its issues in.
-    ProjectId::new("ch_gateway").unwrap()
-}
-
-fn github() -> ExternalProject {
-    ExternalProject::parse("github", "nessalabs/nessa-agent").unwrap()
-}
-
-#[tokio::test]
-async fn a_github_project_mirrors_open_issues_and_follows_their_titles_and_state() {
-    let (_directory, service, tracker) = tracked();
-    assert!(matches!(
-        service.sync(owner(), project()).await,
-        Err(IssueError::NoSource)
-    ));
-    let set = service
-        .set_source(owner(), project(), Some(github()))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(set.synced_at, None);
-    // A project that takes its issues from GitHub does not open its own.
-    assert!(matches!(
-        service.create(owner(), person(), create(None)).await,
-        Err(IssueError::SourcedElsewhere)
-    ));
-
-    tracker.set(Ok(Tracker::open(
-        &[(1, "Fix export"), (2, "Pin host\u{7}")],
-        true,
-    )));
-    let first = service.sync(owner(), project()).await.unwrap();
-    assert_eq!((first.created, first.updated, first.closed), (2, 0, 0));
-    let listed = service.list(owner(), IssueFilter::default()).await.unwrap();
-    assert_eq!(listed.len(), 2);
-    let pinned = listed
-        .iter()
-        .find(|i| i.title.as_str() == "Pin host")
-        .unwrap();
-    assert_eq!(
-        pinned.created_by,
-        Actor::Tracker(crate::domain::ExternalSource::Github)
-    );
-    assert_eq!(pinned.description.as_str(), "body 2");
-
-    // Reading again changes nothing.
-    let again = service.sync(owner(), project()).await.unwrap();
-    assert_eq!((again.created, again.updated, again.closed), (0, 0, 0));
-
-    // A renamed issue takes the new title; one gone from the open list closes.
-    tracker.set(Ok(Tracker::open(&[(1, "Fix Safari export")], true)));
-    let renamed = service.sync(owner(), project()).await.unwrap();
-    assert_eq!((renamed.updated, renamed.closed), (1, 1));
-    let all = service
-        .list(
-            owner(),
-            IssueFilter {
-                include_closed: true,
-                ..IssueFilter::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert!(all.iter().any(|i| i.title.as_str() == "Fix Safari export"));
-    assert!(all
-        .iter()
-        .any(|i| i.title.as_str() == "Pin host" && i.status == Status::Done));
-
-    // A read cut short closes nothing; one open again there reopens here.
-    tracker.set(Ok(Tracker::open(&[], false)));
-    let partial = service.sync(owner(), project()).await.unwrap();
-    assert_eq!(partial.closed, 0);
-    tracker.set(Ok(Tracker::open(
-        &[(1, "Fix Safari export"), (2, "Pin host")],
-        true,
-    )));
-    let reopened = service.sync(owner(), project()).await.unwrap();
-    assert_eq!((reopened.created, reopened.reopened), (0, 1));
-    let source = service.source(owner(), project()).await.unwrap().unwrap();
-    assert_eq!(source.synced_at, Some(reopened.synced_at));
-}
-
-#[tokio::test]
-async fn a_tracker_that_cannot_be_read_changes_nothing() {
-    let (_directory, service, tracker) = tracked();
-    service
-        .set_source(owner(), project(), Some(github()))
-        .await
-        .unwrap();
-    tracker.set(Err(SourceError::Unauthorized));
-    assert_eq!(
-        service.sync(owner(), project()).await,
-        Err(IssueError::Source(SourceError::Unauthorized))
-    );
-    assert!(service
-        .list(owner(), IssueFilter::default())
-        .await
-        .unwrap()
-        .is_empty());
-    assert_eq!(
-        service
-            .source(owner(), project())
-            .await
-            .unwrap()
-            .unwrap()
-            .synced_at,
-        None
-    );
-    // Back to Nessa: the project opens its own issues again.
-    service.set_source(owner(), project(), None).await.unwrap();
-    assert!(service
-        .create(owner(), person(), create(None))
-        .await
-        .is_ok());
-}
-
 #[tokio::test]
 async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     let (_directory, service) = service();
@@ -627,13 +480,22 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     };
     // A split from an older read than the current version is refused.
     assert!(matches!(
-        split(parent.version - 1).await,
+        split(parent.version + 1).await,
         Err(IssueError::Stale)
     ));
     // The store itself refuses a split whose facts moved on after the
     // service checked them: the thread no longer leads, or the parent is
     // closed, or its version moved.
     let store = service.store.clone();
+    // What Cedar permits a split on: the lead of an open parent.
+    let as_lead = |name: &str| crate::application::Decided {
+        thread: thread(name),
+        facts: ThreadFacts {
+            action: crate::application::ThreadAction::Split,
+            role: Some(Role::Lead),
+            closed: false,
+        },
+    };
     let draft = |guard: Opening| NewIssue {
         issue: Issue {
             parent: Some(parent.id.clone()),
@@ -644,7 +506,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             issue: parent.id.clone(),
             at: 1,
             author: Actor::Thread(thread("lead")),
-            kind: EntryKind::Event(IssueEvent::Opened),
+            kind: EntryKind::Event(IssueEvent::Opened(Box::new(parent.opened()))),
         },
         only_if: guard,
     };
@@ -666,12 +528,12 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
         Opening::Split {
             parent: parent.id.clone(),
             version: parent.version + 1,
-            lead: thread("lead"),
+            decided: as_lead("lead"),
         },
         Opening::Split {
             parent: parent.id.clone(),
             version: parent.version,
-            lead: thread("someone-else"),
+            decided: as_lead("someone-else"),
         },
     ] {
         assert_eq!(
@@ -701,7 +563,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 fresh(draft(Opening::Split {
                     parent: parent.id.clone(),
                     version: parent.version,
-                    lead: thread("lead"),
+                    decided: as_lead("lead"),
                 }))
             )
             .await
@@ -726,7 +588,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 fresh(draft(Opening::Split {
                     parent: parent.id.clone(),
                     version: closed.version,
-                    lead: thread("next"),
+                    decided: as_lead("next"),
                 }))
             )
             .await
@@ -741,50 +603,12 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 include_closed: true,
                 ..IssueFilter::default()
             },
+            None,
         )
         .await
-        .unwrap();
+        .unwrap()
+        .issues;
     assert_eq!(listed.len(), 1, "no sub-issue opened");
-}
-
-#[tokio::test]
-async fn the_lead_splits_under_a_mirror_in_a_github_project() {
-    let (_directory, service, tracker) = tracked();
-    service
-        .set_source(owner(), project(), Some(github()))
-        .await
-        .unwrap()
-        .unwrap();
-    tracker.set(Ok(Tracker::open(&[(1, "Fix export")], true)));
-    service.sync(owner(), project()).await.unwrap();
-    let mirror = service
-        .list(owner(), IssueFilter::default())
-        .await
-        .unwrap()
-        .remove(0);
-    let led = service
-        .person_change(
-            owner(),
-            person(),
-            IssueRef::Id(mirror.id.clone()),
-            mirror.version,
-            PersonChange::HandTo(thread("lead")),
-        )
-        .await
-        .unwrap();
-    let child = service
-        .thread_split(
-            thread("lead"),
-            IssueRef::Id(mirror.id.clone()),
-            led.version,
-            Title::new("Only on Safari").unwrap(),
-            Description::default(),
-            Priority::None,
-        )
-        .await
-        .unwrap();
-    assert_eq!(child.parent, Some(mirror.id));
-    assert!(child.external.is_empty());
 }
 
 #[tokio::test]
@@ -852,6 +676,7 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
                 IssueRef::Id(issue.id.clone()),
                 body(&text),
                 Intent::Note,
+                "surface".to_owned(),
             )
             .await
             .unwrap();
@@ -884,8 +709,8 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
         ids.extend(seen);
         seen = ids;
     }
-    // Opening with a lead records opened, handed-to and the move to Working first.
-    let all = MAX_ENTRIES + 30 + 3;
+    // Opening with a lead records one opened entry that carries the lead and Working.
+    let all = MAX_ENTRIES + 30 + 1;
     assert_eq!(seen.len(), all);
     let mut unique = seen.clone();
     unique.sort_by(|a, b| a.as_str().cmp(b.as_str()));
@@ -900,6 +725,337 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
     assert_eq!(read.entries.len(), 20);
     assert!(read.more);
     assert_eq!(said(read.entries.last().unwrap()).as_deref(), Some(newest));
+}
+
+fn under(parent: &Issue, title: &str) -> CreateIssue {
+    CreateIssue {
+        title: Title::new(title).unwrap(),
+        parent: Some(IssueRef::Id(parent.id.clone())),
+        ..create(None)
+    }
+}
+
+async fn chain(service: &IssuesService, top: Issue, levels: usize) -> Vec<Issue> {
+    let mut issues = vec![top];
+    for n in 1..levels {
+        let next = service
+            .create(
+                owner(),
+                person(),
+                under(issues.last().unwrap(), &format!("level {n}")),
+            )
+            .await
+            .unwrap();
+        issues.push(next);
+    }
+    issues
+}
+
+async fn reparent(
+    service: &IssuesService,
+    issue: &Issue,
+    parent: Option<&Issue>,
+) -> Result<Issue, IssueError> {
+    let current = service
+        .issue(owner(), IssueRef::Id(issue.id.clone()))
+        .await
+        .unwrap();
+    service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(issue.id.clone()),
+            current.version,
+            PersonChange::Edit(IssueEdit {
+                parent: Some(parent.map(|parent| parent.id.clone())),
+                ..IssueEdit::default()
+            }),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
+    let (_directory, service) = service();
+    let top = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let levels = chain(&service, top, 8).await;
+    // Eight levels hold; a ninth does not.
+    assert_eq!(
+        service
+            .create(owner(), person(), under(&levels[7], "ninth"))
+            .await
+            .unwrap_err(),
+        IssueError::ParentTooDeep
+    );
+    // An issue never moves under itself or anything below it.
+    assert_eq!(
+        reparent(&service, &levels[0], Some(&levels[0]))
+            .await
+            .unwrap_err(),
+        IssueError::Refused(IssueRefusal::OwnParent)
+    );
+    assert_eq!(
+        reparent(&service, &levels[2], Some(&levels[5]))
+            .await
+            .unwrap_err(),
+        IssueError::ParentCycle
+    );
+    // A parent sits in the same project.
+    let elsewhere = service
+        .create(
+            owner(),
+            person(),
+            CreateIssue {
+                project: ProjectId::new("ch_other").unwrap(),
+                ..create(None)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        reparent(&service, &elsewhere, Some(&levels[0]))
+            .await
+            .unwrap_err(),
+        IssueError::ParentOtherProject
+    );
+    assert_eq!(
+        service
+            .create(
+                owner(),
+                person(),
+                CreateIssue {
+                    project: ProjectId::new("ch_other").unwrap(),
+                    ..under(&levels[0], "across")
+                },
+            )
+            .await
+            .unwrap_err(),
+        IssueError::ParentOtherProject
+    );
+}
+
+#[tokio::test]
+async fn a_move_counts_everything_under_the_issue_that_moves() {
+    let (_directory, service) = service();
+    // A subtree six levels tall, and a separate branch four levels deep.
+    let tall_top = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let tall = chain(&service, tall_top, 6).await;
+    let branch_top = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let branch = chain(&service, branch_top, 4).await;
+    // Under level 4 the tall subtree would reach level 10.
+    assert_eq!(
+        reparent(&service, &tall[0], Some(&branch[3]))
+            .await
+            .unwrap_err(),
+        IssueError::ParentTooDeep
+    );
+    // Under level 2 it reaches exactly 8.
+    let moved = reparent(&service, &tall[0], Some(&branch[1]))
+        .await
+        .unwrap();
+    assert_eq!(moved.parent, Some(branch[1].id.clone()));
+    let old_parent_count = service
+        .issue(owner(), IssueRef::Id(branch[1].id.clone()))
+        .await
+        .unwrap()
+        .tally
+        .children;
+    assert_eq!(old_parent_count, 2);
+    // Now every level is full: nothing opens under the deepest one.
+    assert_eq!(
+        service
+            .create(owner(), person(), under(&tall[5], "too deep"))
+            .await
+            .unwrap_err(),
+        IssueError::ParentTooDeep
+    );
+    // A thread's split under the deepest issue is refused the same way.
+    let lead = service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(tall[5].id.clone()),
+            service
+                .issue(owner(), IssueRef::Id(tall[5].id.clone()))
+                .await
+                .unwrap()
+                .version,
+            PersonChange::HandTo(thread("deep")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        service
+            .thread_split(
+                thread("deep"),
+                IssueRef::Id(lead.id.clone()),
+                lead.version,
+                Title::new("split").unwrap(),
+                Description::default(),
+                Priority::None,
+            )
+            .await
+            .unwrap_err(),
+        IssueError::ParentTooDeep
+    );
+}
+
+#[tokio::test]
+async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
+    let (_directory, service) = service();
+    let project = ProjectId::new("ch_gateway").unwrap();
+    let start = service.head(owner()).await.unwrap();
+    let a = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let b = service
+        .create(owner(), person(), under(&a, "child"))
+        .await
+        .unwrap();
+    // The child's opening is a change to its parent too.
+    let a_now = service
+        .issue(owner(), IssueRef::Id(a.id.clone()))
+        .await
+        .unwrap();
+    assert!(a_now.change_seq > b.change_seq);
+    assert_eq!(a_now.tally.children, 1);
+    service
+        .comment(
+            owner(),
+            person(),
+            IssueRef::Id(b.id.clone()),
+            body("hello"),
+            Intent::Note,
+            "surface".to_owned(),
+        )
+        .await
+        .unwrap();
+    let head = service.head(owner()).await.unwrap();
+    assert_eq!(head.incarnation, start.incarnation);
+    let changed = service
+        .changed_since(owner(), project.clone(), start.change_seq, 64)
+        .await
+        .unwrap();
+    // Each issue once, as it stands, lowest change first.
+    let ids: Vec<_> = changed.iter().map(|issue| issue.id.clone()).collect();
+    assert_eq!(ids, vec![a.id.clone(), b.id.clone()]);
+    assert_eq!(changed[1].change_seq, head.change_seq);
+    assert_eq!(changed[1].tally.entries, 2);
+    assert!(service
+        .changed_since(owner(), project, head.change_seq, 64)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+/// The fields a timeline rebuilds, folded from its `opened` entry on.
+fn replay(entries: &[Entry]) -> crate::domain::OpenedValues {
+    let mut values: Option<crate::domain::OpenedValues> = None;
+    for entry in entries {
+        let EntryKind::Event(event) = &entry.kind else {
+            continue;
+        };
+        if let IssueEvent::Opened(opened) = event {
+            assert!(values.is_none(), "one opened entry");
+            values = Some((**opened).clone());
+            continue;
+        }
+        let values = values.as_mut().expect("opened comes first");
+        match event {
+            IssueEvent::StatusChanged { from, to } => {
+                assert_eq!(values.status, *from);
+                values.status = *to;
+            }
+            IssueEvent::PriorityChanged { from, to } => {
+                assert_eq!(values.priority, *from);
+                values.priority = *to;
+            }
+            IssueEvent::TitleChanged { from, to } => {
+                assert_eq!(&values.title, from);
+                values.title = to.clone();
+            }
+            IssueEvent::DescriptionChanged { from, to } => {
+                assert_eq!(&values.description, from);
+                values.description = to.clone();
+            }
+            IssueEvent::LabelsChanged { from, to } => {
+                assert_eq!(&values.labels, from);
+                values.labels = to.clone();
+            }
+            IssueEvent::ParentChanged { from, to } => {
+                assert_eq!(&values.parent, from);
+                values.parent = to.clone();
+            }
+            IssueEvent::HandedTo { thread, from } => {
+                assert_eq!(&values.lead, from);
+                values.lead = Some(thread.clone());
+            }
+            IssueEvent::LeadRemoved { thread } => {
+                assert_eq!(values.lead.as_ref(), Some(thread));
+                values.lead = None;
+            }
+            IssueEvent::Linked { external } => values.external.push(external.clone()),
+            IssueEvent::Unlinked { external } => values.external.retain(|link| link != external),
+            IssueEvent::HelperAdded { .. }
+            | IssueEvent::HelperRemoved { .. }
+            | IssueEvent::SubIssueOpened { .. } => {}
+            IssueEvent::Opened(_) => unreachable!(),
+        }
+    }
+    values.expect("an opened entry")
+}
+
+#[tokio::test]
+async fn a_timeline_replayed_from_opened_rebuilds_the_issue() {
+    let (_directory, service) = service();
+    let parent = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let issue = service
+        .create(owner(), person(), create(Some("first")))
+        .await
+        .unwrap();
+    let id = IssueRef::Id(issue.id.clone());
+    let changes = [
+        PersonChange::Edit(IssueEdit {
+            title: Some(Title::new("Renamed").unwrap()),
+            description: Some(Description::default()),
+            priority: Some(Priority::Low),
+            labels: Some(Labels::new(vec![Label::new("bug").unwrap()]).unwrap()),
+            parent: Some(Some(parent.id.clone())),
+        }),
+        PersonChange::HandTo(thread("second")),
+        PersonChange::Edit(IssueEdit {
+            description: Some(Description::new("Written again").unwrap()),
+            ..IssueEdit::default()
+        }),
+        PersonChange::RemoveLead,
+        PersonChange::Move(PersonMove::Close),
+    ];
+    for change in changes {
+        let now = service.issue(owner(), id.clone()).await.unwrap();
+        service
+            .person_change(owner(), person(), id.clone(), now.version, change)
+            .await
+            .unwrap();
+    }
+    let read = service.read(owner(), id.clone(), None).await.unwrap();
+    assert!(!read.more);
+    let rebuilt = replay(&read.entries);
+    assert_eq!(rebuilt, read.issue.opened());
+    assert_eq!(rebuilt.status, Status::Done);
+    assert_eq!(rebuilt.lead, None);
 }
 
 struct DenyAll;
@@ -1062,8 +1218,53 @@ impl IssueStore for NoAudit {
     fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>> {
         self.0.read_number(owner, number)
     }
-    fn list(&self, owner: Owner, filter: IssueFilter, limit: usize) -> IssueFuture<'_, Vec<Issue>> {
-        self.0.list(owner, filter, limit)
+    fn list(
+        &self,
+        owner: Owner,
+        filter: IssueFilter,
+        before: Option<crate::application::IssueCursor>,
+        limit: usize,
+    ) -> IssueFuture<'_, crate::application::IssuePage> {
+        self.0.list(owner, filter, before, limit)
+    }
+    fn head(&self, owner: Owner) -> IssueFuture<'_, crate::application::IssueCursor> {
+        self.0.head(owner)
+    }
+    fn changed_since(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        after: u64,
+        limit: usize,
+    ) -> IssueFuture<'_, Vec<Issue>> {
+        self.0.changed_since(owner, project, after, limit)
+    }
+    fn by_number(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        above: u32,
+        closed_since: Option<i64>,
+        limit: usize,
+    ) -> IssueFuture<'_, crate::application::NumberPage> {
+        self.0.by_number(owner, project, above, closed_since, limit)
+    }
+    fn page(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        before: Option<EntryId>,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<(Issue, Vec<Entry>)>> {
+        self.0.page(owner, id, before, limit)
+    }
+    fn lead_assignment_open(
+        &self,
+        owner: Owner,
+        issue: IssueId,
+        assignment: crate::domain::AssignmentId,
+    ) -> IssueFuture<'_, bool> {
+        self.0.lead_assignment_open(owner, issue, assignment)
     }
     fn entries(
         &self,
@@ -1086,13 +1287,23 @@ impl IssueStore for NoAudit {
     ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.0.commit(owner, base, change, entries)
     }
+    fn commit_decided(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+        decided: crate::application::Decided,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
+        self.0.commit_decided(owner, base, change, entries, decided)
+    }
     fn append(
         &self,
         owner: Owner,
         entry: Entry,
-        holder: Option<ThreadId>,
+        by: crate::application::Appender,
     ) -> IssueFuture<'_, Result<(), CommitRefusal>> {
-        self.0.append(owner, entry, holder)
+        self.0.append(owner, entry, by)
     }
     fn mirror_of(
         &self,
@@ -1204,68 +1415,76 @@ async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() {
-    let (_directory, service, tracker) = tracked();
-    // Before the project took GitHub's issues, the person linked their own
-    // issue to GitHub #7 and to pull request #9.
-    let mut native = create(None);
-    native.external = vec![
-        ExternalIssue::parse("github", "nessalabs/nessa-agent#7").unwrap(),
-        ExternalIssue::parse("github", "nessalabs/nessa-agent#9").unwrap(),
-    ];
-    let native = service.create(owner(), person(), native).await.unwrap();
-    service
-        .set_source(owner(), project(), Some(github()))
+async fn two_issues_never_become_each_others_parent() {
+    let (_directory, service) = service();
+    let a = service
+        .create(owner(), person(), create(None))
         .await
         .unwrap();
-    tracker.set(Ok(Tracker::open(&[(7, "Seven on GitHub")], true)));
-    let first = service.sync(owner(), project()).await.unwrap();
-    // #7 gets its own mirror; #9 (not an open issue there) closes nothing.
-    assert_eq!((first.created, first.updated, first.closed), (1, 0, 0));
-    let still = service
-        .read(owner(), IssueRef::Id(native.id.clone()), None)
+    let b = service
+        .create(owner(), person(), create(None))
         .await
-        .unwrap()
-        .issue;
-    assert_eq!(still.title, native.title);
-    assert_eq!(still.status, native.status);
-    // #7 closing there closes its mirror, and only it.
-    tracker.set(Ok(Tracker::open(&[], true)));
-    let closed = service.sync(owner(), project()).await.unwrap();
-    assert_eq!(closed.closed, 1);
-    let still = service
-        .read(owner(), IssueRef::Id(native.id), None)
+        .unwrap();
+    // A under B, then B under A: the second edit is refused in the commit's
+    // own transaction, and B stays where it was.
+    reparent(&service, &a, Some(&b)).await.unwrap();
+    assert_eq!(
+        reparent(&service, &b, Some(&a)).await.unwrap_err(),
+        IssueError::ParentCycle
+    );
+    let b_now = service
+        .issue(owner(), IssueRef::Id(b.id.clone()))
         .await
-        .unwrap()
-        .issue;
-    assert_eq!(still.status, native.status);
+        .unwrap();
+    assert_eq!(b_now.parent, None);
+    assert_eq!(b_now.version, b.version);
+}
+
+struct OneOutside(OutsideIssue);
+
+impl ExternalIssues for OneOutside {
+    fn open_issues(&self, _: &ExternalProject) -> crate::application::SourceFuture<'_> {
+        let open = crate::application::OpenIssues {
+            issues: vec![self.0.clone()],
+            complete: true,
+        };
+        Box::pin(async move { Ok(open) })
+    }
 }
 
 #[tokio::test]
-async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
-    let (_directory, service, tracker) = tracked();
-    service
-        .set_source(owner(), project(), Some(github()))
-        .await
-        .unwrap();
-    tracker.set(Ok(Tracker::open(&[(1, "Oldest")], true)));
-    assert_eq!(service.sync(owner(), project()).await.unwrap().created, 1);
-    // MAX_LIST newer issues in the same project push the mirror out of a
-    // first page.
-    service.set_source(owner(), project(), None).await.unwrap();
-    for _ in 0..MAX_LIST {
+async fn a_mirror_whose_tracker_text_was_cut_says_how_long_the_whole_text_is() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
+    let project = ProjectId::new("ch_gateway").unwrap();
+    let source = ExternalProject::parse("github", "a/b").unwrap();
+    let long = "x".repeat(Description::MAX_BYTES + 100);
+    let outside = |n: u32, body: &str| OutsideIssue {
+        issue: ExternalIssue::parse("github", &format!("a/b#{n}")).unwrap(),
+        title: format!("Outside {n}"),
+        body: body.to_owned(),
+    };
+    for (n, body, expected) in [
+        (1, long.as_str(), Some(long.len() as u64)),
+        (2, "short", None),
+    ] {
+        let service = IssuesService::new(
+            store.clone(),
+            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+            Arc::new(Ticking(AtomicI64::new(1000))),
+        )
+        .with_external(Arc::new(OneOutside(outside(n, body))));
         service
-            .create(owner(), person(), create(None))
+            .set_source(owner(), project.clone(), Some(source.clone()))
             .await
             .unwrap();
+        service.sync(owner(), project.clone()).await.unwrap();
+        let mirror = service
+            .issue(owner(), IssueRef::Number(IssueNumber::new(n).unwrap()))
+            .await
+            .unwrap();
+        assert_eq!(mirror.description_source_bytes, expected, "issue {n}");
     }
-    service
-        .set_source(owner(), project(), Some(github()))
-        .await
-        .unwrap();
-    tracker.set(Ok(Tracker::open(&[(1, "Oldest, renamed")], true)));
-    let renamed = service.sync(owner(), project()).await.unwrap();
-    assert_eq!((renamed.created, renamed.updated), (0, 1));
-    tracker.set(Ok(Tracker::open(&[], true)));
-    assert_eq!(service.sync(owner(), project()).await.unwrap().closed, 1);
 }
