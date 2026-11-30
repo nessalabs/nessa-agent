@@ -9229,6 +9229,12 @@ const steps = {
         })
     } finally {
       await chooseLayout(page, "Three columns")
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
       await openStressConversation(page, run.main.id, run.main.title)
     }
   },
