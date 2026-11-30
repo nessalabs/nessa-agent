@@ -2,7 +2,12 @@ import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "
 import { useDispatch } from "react-redux"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { SidebarFrame } from "../../workspace"
-import { selectChannel as chooseChannel } from "../../workspace/adapters/store/commands"
+import {
+  selectChannel as chooseChannel,
+  showContent,
+  showOverviewGroup,
+} from "../../workspace/adapters/store/commands"
+import type { AgentsGroup } from "../../workspace/model/overview/agents-glance"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import {
   selectChannels,
@@ -58,6 +63,11 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const go = (next: IssuesShown) => dispatch(issuesActions.shown(next))
+  const overview = (group: AgentsGroup | null) => {
+    go({ kind: "agents", filter: group === "needsYou" ? "needsYou" : "all" })
+    dispatch(showOverviewGroup({ group }))
+    dispatch(showContent({ content: "agents" }))
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const rows = [...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
     const at = rows.indexOf(document.activeElement as HTMLElement)
@@ -98,7 +108,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             current={isPlace(current, "agents")}
             count={`${running} running`}
             countLabel={`${running} running`}
-            onClick={() => go({ kind: "agents", filter: "all" })}
+            onClick={() => overview(null)}
           />
           {needs > 0 ? (
             <PlaceRow
@@ -108,7 +118,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               count={String(needs)}
               countLabel={`${needs} ${needs === 1 ? "waits" : "wait"} on you`}
               tone="ask"
-              onClick={() => go({ kind: "agents", filter: "needsYou" })}
+              onClick={() => overview("needsYou")}
             />
           ) : null}
         </ul>
@@ -159,7 +169,11 @@ function PlaceRow({
   return (
     <SidebarMenuItem
       size="xs"
-      className="issues-side-row"
+      className={
+        glyph === "agents" || glyph === "needsYou"
+          ? "issues-side-row agents-overview-entry"
+          : "issues-side-row"
+      }
       data-row=""
       isActive={current}
       style={{ "--issues-count-chars": count.length } as CSSProperties}

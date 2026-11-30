@@ -127,9 +127,16 @@ describe("the Issues sidebar", () => {
     await act(async () => root.unmount())
   })
 
-  it("shows Needs you only while a decision waits", async () => {
-    const { root } = await render({ waiting: true })
+  it("shows Needs you only while a decision waits, and opens the Agents overview on it", async () => {
+    const { root, store } = await render({ waiting: true })
     expect(rows()).toContain("Needs you, 1 waits on you")
+    await act(async () => row("Needs you")?.click())
+    expect(store.getState().workspace.content).toBe("agents")
+    expect(store.getState().workspace.overview.group).toBe("needsYou")
+    expect(current()).toEqual([expect.stringMatching(/^Needs you/)])
+    await act(async () => row("Agents")?.click())
+    expect(store.getState().workspace.content).toBe("agents")
+    expect(store.getState().workspace.overview.group).toBeNull()
     await act(async () => root.unmount())
   })
 
