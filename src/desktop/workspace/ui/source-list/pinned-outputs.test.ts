@@ -25,6 +25,13 @@ describe("a pinned output", () => {
       }
   })
 
+  it("opens nothing when a newer version of its name is what the view shows", () => {
+    const [pin] = pinOutput([], "s", file("a.html", "1"))
+    expect(pinKey(pin, [file("a.html", "3"), file("a.html", "1")])).toBeNull()
+    expect(pinKey(pin, [file("a.html", "3")])).toBeNull()
+    expect(pinKey(pin, [file("b.html", "2")])).toBe(publishedKeys([pin])[0].key)
+  })
+
   it("falls back to the newest file of its name before the listing is read", () => {
     const [pin] = pinOutput([], "s", file("a.html", "1"))
     expect(pinKey(pin, undefined)).toBe(publishedKeys([pin])[0].key)

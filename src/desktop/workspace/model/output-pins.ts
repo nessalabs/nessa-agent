@@ -59,6 +59,17 @@ export function unpinOutput(
     : pins
 }
 
+export type PinListing = "shown" | "replaced" | "unlisted"
+
+export function pinListing(
+  pin: OutputPin,
+  published: readonly Pick<FilePart, "name" | "digest">[],
+): PinListing {
+  const newest = published.find((file) => file.name === pin.name)
+  if (!newest) return "unlisted"
+  return newest.digest === pin.digest ? "shown" : "replaced"
+}
+
 export function keptPins(
   pins: readonly OutputPin[],
   removed: (sessionId: string) => boolean,
@@ -68,8 +79,9 @@ export function keptPins(
     if (removed(pin.sessionId)) return false
     const listed = listing(pin.sessionId)
     if (!listed?.published) return true
-    const complete = listed.published.length >= (listed.publishedTotal ?? 0)
-    return !complete || listed.published.some((file) => samePin(pin, pin.sessionId, file))
+    const shown = pinListing(pin, listed.published)
+    if (shown !== "unlisted") return shown === "shown"
+    return listed.published.length < (listed.publishedTotal ?? 0)
   })
   return kept.length === pins.length ? pins : kept
 }

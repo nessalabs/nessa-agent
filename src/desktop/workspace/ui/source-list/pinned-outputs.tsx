@@ -2,7 +2,7 @@ import { IconButton } from "../../../ui/icon-button"
 import { openView, unpinOutput } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOutputPins, selectTranscript } from "../../adapters/store/selectors"
-import { samePin, type OutputPin } from "../../model/output-pins"
+import { pinListing, type OutputPin } from "../../model/output-pins"
 import type { FilePart } from "../../model/transcript"
 import { publishedKeys } from "../chrome/chat-context"
 import { SidebarRow } from "./sidebar-row"
@@ -30,6 +30,7 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
     return (
       view?.kind === "outputs" &&
       view.sessionId === pin.sessionId &&
+      key !== null &&
       view.tabs.active === key
     )
   })
@@ -39,7 +40,7 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
       : null,
   )
   return (
-    <div role="listitem" data-pinned-output={key}>
+    <div role="listitem" data-pinned-output={key ?? ""}>
       <SidebarRow
         icon="file"
         label={pin.name}
@@ -58,9 +59,10 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
             }}
           />
         }
-        onClick={() =>
-          dispatch(openView({ kind: "outputs", sessionId: pin.sessionId, file: key }))
-        }
+        onClick={() => {
+          if (key !== null)
+            dispatch(openView({ kind: "outputs", sessionId: pin.sessionId, file: key }))
+        }}
       />
     </div>
   )
@@ -69,9 +71,7 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
 export function pinKey(
   pin: OutputPin,
   published: readonly Pick<FilePart, "name" | "digest">[] | undefined,
-): string {
-  const listed = publishedKeys(published ?? []).find(({ file }) =>
-    samePin(pin, pin.sessionId, file),
-  )
-  return (listed ?? publishedKeys([pin])[0]).key
+): string | null {
+  if (published && pinListing(pin, published) === "replaced") return null
+  return publishedKeys([pin])[0].key
 }

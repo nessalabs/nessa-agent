@@ -139,7 +139,7 @@ describe("pins", () => {
     }
   })
 
-  it("drops a pin only on evidence: its session removed, or a complete listing without it", () => {
+  it("drops a pin only on evidence: its session removed, a newer version shown under its name, or a complete listing without it", () => {
     const pins = [
       pinOutput([], "a", file(0))[0],
       pinOutput([], "b", file(1))[0],
@@ -151,6 +151,7 @@ describe("pins", () => {
         "complete-with",
         "complete-without",
         "partial-without",
+        "partial-replaced",
       ]) {
         const kept = keptPins(
           pins,
@@ -158,16 +159,20 @@ describe("pins", () => {
           (id) => {
             if (id !== "b" || listed === undefined) return undefined
             const published =
-              listed.endsWith("with") && !listed.endsWith("without") ? [file(1)] : []
+              listed === "partial-replaced"
+                ? [{ ...file(1), digest: "newer" }]
+                : listed.endsWith("with") && !listed.endsWith("without")
+                  ? [file(1)]
+                  : []
             return {
               published,
-              publishedTotal: listed === "partial-without" ? 5 : published.length,
+              publishedTotal: listed.startsWith("partial") ? 5 : published.length,
             }
           },
         )
         expect(kept.some((pin) => pin.sessionId === "a")).toBe(!removedA)
         expect(kept.some((pin) => pin.sessionId === "b")).toBe(
-          listed !== "complete-without",
+          listed !== "complete-without" && listed !== "partial-replaced",
         )
         expect(kept.some((pin) => pin.sessionId === "c")).toBe(true)
         if (kept.length === pins.length) expect(kept).toBe(pins)
