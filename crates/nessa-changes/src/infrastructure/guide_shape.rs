@@ -46,7 +46,9 @@ impl<'i> jsonschema::Keyword<'i> for Utf8MaxBytes {
         if self.is_valid(instance) {
             Ok(())
         } else {
-            Err(jsonschema::ValidationError::custom("exceeds the UTF-8 byte bound"))
+            Err(jsonschema::ValidationError::custom(
+                "exceeds the UTF-8 byte bound",
+            ))
         }
     }
 

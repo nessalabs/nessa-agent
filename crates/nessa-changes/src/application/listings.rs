@@ -89,7 +89,10 @@ where
     loop {
         let joined = {
             let mut roots = running.roots.lock().unwrap_or_else(PoisonError::into_inner);
-            let waiting = roots.get_mut(&running.key).map(std::mem::take).unwrap_or_default();
+            let waiting = roots
+                .get_mut(&running.key)
+                .map(std::mem::take)
+                .unwrap_or_default();
             if waiting.is_empty() {
                 roots.remove(&running.key);
                 running.settled = true;

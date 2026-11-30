@@ -25,7 +25,11 @@ pub fn outline(value: &Value) -> Option<GuideOutline> {
         );
     }
     let sequence = |sequence: &Sequence| SequenceOutline {
-        actors: sequence.actors.iter().map(|actor| actor.id.clone()).collect(),
+        actors: sequence
+            .actors
+            .iter()
+            .map(|actor| actor.id.clone())
+            .collect(),
         steps: sequence
             .steps
             .iter()
@@ -33,7 +37,12 @@ pub fn outline(value: &Value) -> Option<GuideOutline> {
             .collect(),
     };
     let flow = &guide.overview.flow;
-    let sequences = flow.before.iter().chain(flow.after.iter()).map(sequence).collect();
+    let sequences = flow
+        .before
+        .iter()
+        .chain(flow.after.iter())
+        .map(sequence)
+        .collect();
     Some(GuideOutline {
         parts: guide.parts.len(),
         refs,

@@ -15,7 +15,7 @@ mod listing;
 mod path;
 mod text;
 
-pub use blob::{blob_id, ObjectFormat, ObjectId};
+pub use blob::{blob_id, BlobHasher, ObjectFormat, ObjectId};
 pub use guide::{
     check_range, GuideOutline, GuideRef, GuideRefusal, RangeCheck, SequenceOutline, Side,
     MAX_GUIDE_BYTES, MAX_GUIDE_PARTS, MAX_MISSING_NAMED, MIN_GUIDE_PARTS,

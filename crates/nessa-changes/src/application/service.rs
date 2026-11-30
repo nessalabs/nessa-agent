@@ -21,6 +21,8 @@ pub enum ChangesError {
     GitUnavailable,
     GitFailed(String),
     Guide(GuideRefusal),
+    /// The folder is not in a repository, so there is no listing to name.
+    Unavailable,
     StoreUnavailable,
 }
 
@@ -101,7 +103,9 @@ impl ChangesService {
         match self.reader.open(folder).await? {
             Opened::FolderMissing => Ok(ChangesRead::FolderMissing),
             Opened::NotRepository => Ok(ChangesRead::NotRepository),
-            Opened::Repository(repository) => Ok(ChangesRead::Ready(self.listed(repository).await?)),
+            Opened::Repository(repository) => {
+                Ok(ChangesRead::Ready(self.listed(repository).await?))
+            }
         }
     }
 
@@ -123,7 +127,11 @@ impl ChangesService {
     /// One file's two sides. One read and one hash, never a listing: when
     /// the file no longer hashes to `new_blob`, or `old_blob` is gone, the
     /// answer is `Changed`.
-    pub async fn file(&self, folder: &Path, request: FileRequest) -> Result<FileAnswer, ChangesError> {
+    pub async fn file(
+        &self,
+        folder: &Path,
+        request: FileRequest,
+    ) -> Result<FileAnswer, ChangesError> {
         let path = RepoPath::parse(&request.path)
             .ok_or_else(|| ChangesError::InvalidRequest("path".into()))?;
         let blob = |text: Option<String>| match text {
@@ -134,7 +142,7 @@ impl ChangesService {
         };
         let (old_blob, new_blob) = (blob(request.old_blob)?, blob(request.new_blob)?);
         let Opened::Repository(repository) = self.reader.open(folder).await? else {
-            return Ok(FileAnswer::Changed);
+            return Err(ChangesError::Unavailable);
         };
         let read = self
             .reader
@@ -152,7 +160,16 @@ impl ChangesService {
                     Held::Bytes(bytes)
                 }
             }
-            (Some(id), WorktreeRead::Commit(Some(commit))) if commit == *id => return Ok(FileAnswer::Binary),
+            (Some(id), WorktreeRead::Commit(Some(commit))) if commit == *id => {
+                return Ok(FileAnswer::Binary)
+            }
+            (Some(id), WorktreeRead::TooLarge { .. }) => {
+                if self.reader.hash(&repository, &path).await?.as_ref() == Some(id) {
+                    Held::TooLarge
+                } else {
+                    return Ok(FileAnswer::Changed);
+                }
+            }
             (Some(_), _) => return Ok(FileAnswer::Changed),
         };
         let old = match &old_blob {
@@ -167,14 +184,21 @@ impl ChangesService {
     }
 
     /// The guide kept for the repository that holds `folder`, if any.
-    pub async fn guide(&self, folder: &Path) -> Result<Option<StoredGuide>, ChangesError> {
+    /// `None` when the folder is in no repository; else its root and the
+    /// guide kept for it, if any.
+    pub async fn guide(
+        &self,
+        folder: &Path,
+    ) -> Result<Option<(PathBuf, Option<StoredGuide>)>, ChangesError> {
         let Opened::Repository(repository) = self.reader.open(folder).await? else {
             return Ok(None);
         };
-        self.guides
+        let kept = self
+            .guides
             .guide(&repository.root)
             .await
-            .map_err(|_| ChangesError::StoreUnavailable)
+            .map_err(|_| ChangesError::StoreUnavailable)?;
+        Ok(Some((repository.root, kept)))
     }
 
     /// Check `guide` against a listing that started after this call, and
@@ -186,7 +210,7 @@ impl ChangesService {
         conversation: &str,
         version: &str,
         guide: Value,
-    ) -> Result<ChangeVersion, ChangesError> {
+    ) -> Result<(PathBuf, ChangeVersion), ChangesError> {
         let written_for = ChangeVersion::parse(version)
             .ok_or_else(|| ChangesError::InvalidRequest("version".into()))?;
         let shown = outline(&guide)
@@ -199,11 +223,7 @@ impl ChangesService {
         }
         let repository = match self.reader.open(folder).await? {
             Opened::Repository(repository) => repository,
-            Opened::NotRepository | Opened::FolderMissing => {
-                return Err(ChangesError::InvalidRequest(
-                    "the chat's folder is not in a git repository".into(),
-                ))
-            }
+            Opened::NotRepository | Opened::FolderMissing => return Err(ChangesError::Unavailable),
         };
         let lock = self.guide_lock(&repository.root);
         let _held = lock.lock().await;
@@ -226,7 +246,7 @@ impl ChangesService {
             )
             .await
             .map_err(|_| ChangesError::StoreUnavailable)?;
-        Ok(written_for)
+        Ok((repository.root, written_for))
     }
 
     fn guide_lock(&self, root: &Path) -> Arc<tokio::sync::Mutex<()>> {
@@ -247,12 +267,15 @@ impl ChangesService {
         let text = |bytes: Vec<u8>| (!is_binary(&bytes)).then(|| line_count(&bytes));
         let file = listing.file(&range.path);
         Ok(match (range.side, file) {
-            (Side::Old, Some(ChangedFile { old_blob: Some(id), .. })) => {
-                match self.reader.blob(repository, id, MAX_HASHED_BYTES).await? {
-                    BlobRead::Bytes(bytes) => text(bytes),
-                    _ => None,
-                }
-            }
+            (
+                Side::Old,
+                Some(ChangedFile {
+                    old_blob: Some(id), ..
+                }),
+            ) => match self.reader.blob(repository, id, MAX_HASHED_BYTES).await? {
+                BlobRead::Bytes(bytes) => text(bytes),
+                _ => None,
+            },
             (Side::New, Some(file)) => match self
                 .reader
                 .worktree(repository, &file.path, MAX_HASHED_BYTES)
@@ -280,7 +303,9 @@ fn answer(old: Held, new: Held) -> FileAnswer {
     }
     let text = |side: Held| match side {
         Held::None => Ok(None),
-        Held::Bytes(bytes) if !is_binary(&bytes) => String::from_utf8(bytes).map(Some).map_err(|_| ()),
+        Held::Bytes(bytes) if !is_binary(&bytes) => {
+            String::from_utf8(bytes).map(Some).map_err(|_| ())
+        }
         _ => Err(()),
     };
     match (text(old), text(new)) {
@@ -291,9 +316,14 @@ fn answer(old: Held, new: Held) -> FileAnswer {
 
 /// The listing computation: the only place a listing, and so a version, is
 /// made.
-async fn list(reader: &dyn RepositoryReader, repository: &RepositoryRoot) -> Result<ReadyChange, SourceError> {
+async fn list(
+    reader: &dyn RepositoryReader,
+    repository: &RepositoryRoot,
+) -> Result<ReadyChange, SourceError> {
     let facts = reader.base(repository).await?;
-    let tracked = reader.tracked(repository, facts.base_commit.as_ref()).await?;
+    let tracked = reader
+        .tracked(repository, facts.base_commit.as_ref())
+        .await?;
     let untracked = reader.untracked(repository, MAX_UNTRACKED_FILES).await?;
     enum Candidate {
         Tracked(super::ports::TrackedRow),
@@ -315,15 +345,9 @@ async fn list(reader: &dyn RepositoryReader, repository: &RepositoryRoot) -> Res
     candidates.truncate(MAX_LISTED_FILES);
     let mut files = Vec::with_capacity(candidates.len());
     for (path, candidate) in candidates {
-        let read = |kind| async move {
-            match kind {
-                WorktreeKind::Deleted => Ok(WorktreeRead::Missing),
-                _ => reader.worktree(repository, &path, MAX_HASHED_BYTES).await,
-            }
-        };
         files.push(match candidate {
             Candidate::Tracked(row) => {
-                let new_side = side(repository, read(row.kind).await?);
+                let new_side = tracked_side(reader, repository, &path, row.kind).await?;
                 ChangedFile {
                     path: row.path,
                     old_path: row.old_path,
@@ -340,12 +364,7 @@ async fn list(reader: &dyn RepositoryReader, repository: &RepositoryRoot) -> Res
                 }
             }
             Candidate::Untracked(found) => {
-                let kind = if found.nested_repository {
-                    WorktreeKind::Gitlink
-                } else {
-                    WorktreeKind::File
-                };
-                let worktree = read(kind).await?;
+                let worktree = reader.worktree(repository, &path, MAX_HASHED_BYTES).await?;
                 let (additions, binary) = match &worktree {
                     WorktreeRead::Bytes(bytes) if is_binary(bytes) => (0, true),
                     WorktreeRead::Bytes(bytes) => (line_count(bytes), false),
@@ -372,6 +391,25 @@ async fn list(reader: &dyn RepositoryReader, repository: &RepositoryRoot) -> Res
         root: repository.root.clone(),
         listing: Listing::new(facts.base_commit.clone(), files, truncated),
         repository: facts,
+    })
+}
+
+async fn tracked_side(
+    reader: &dyn RepositoryReader,
+    repository: &RepositoryRoot,
+    path: &RepoPath,
+    kind: WorktreeKind,
+) -> Result<NewSide, SourceError> {
+    Ok(match kind {
+        WorktreeKind::Deleted => NewSide::Absent,
+        WorktreeKind::Gitlink => side(
+            repository,
+            reader.worktree(repository, path, MAX_HASHED_BYTES).await?,
+        ),
+        WorktreeKind::File => reader
+            .hash(repository, path)
+            .await?
+            .map_or(NewSide::Absent, NewSide::Blob),
     })
 }
 

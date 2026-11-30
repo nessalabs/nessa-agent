@@ -38,8 +38,9 @@ pub enum NewSide {
     Blob(ObjectId),
     /// A nested repository, by its `HEAD` commit; `None` while it has none.
     Commit(Option<ObjectId>),
-    /// A file too large to read, by its size and modification time.
-    TooLarge { size: u64, modified: i128 },
+    /// An untracked file too large to read, by its size and modification
+    /// time in nanoseconds since the epoch.
+    TooLarge { size: u64, modified: u64 },
     /// Nothing: the path was deleted.
     Absent,
 }
@@ -69,6 +70,15 @@ pub struct ChangedFile {
 impl ChangedFile {
     pub fn new_blob(&self) -> Option<&ObjectId> {
         self.new_side.blob()
+    }
+
+    /// `size:mtime` for a file too large to hash; it stands in for the new
+    /// blob.
+    pub fn large_stamp(&self) -> Option<String> {
+        match self.new_side {
+            NewSide::TooLarge { size, modified } => Some(format!("{size}:{modified}")),
+            _ => None,
+        }
     }
 }
 
@@ -119,7 +129,11 @@ impl Listing {
     /// The listing of `files` against `base_commit` (`None`: the empty tree),
     /// sorted by path, one row a path, at most [`MAX_LISTED_FILES`].
     /// `truncated` says the caller already left files out.
-    pub fn new(base_commit: Option<ObjectId>, mut files: Vec<ChangedFile>, truncated: bool) -> Self {
+    pub fn new(
+        base_commit: Option<ObjectId>,
+        mut files: Vec<ChangedFile>,
+        truncated: bool,
+    ) -> Self {
         files.sort_by(|a, b| a.path.cmp(&b.path));
         files.dedup_by(|later, earlier| later.path == earlier.path);
         let truncated = truncated || files.len() > MAX_LISTED_FILES;
@@ -182,11 +196,14 @@ fn version_of(base: Option<&ObjectId>, files: &[ChangedFile], truncated: bool) -
     for file in files {
         field(&mut hash, file.path.as_str());
         field(&mut hash, file.status.as_str());
-        field(&mut hash, file.old_blob.as_ref().map_or("", ObjectId::as_str));
+        field(
+            &mut hash,
+            file.old_blob.as_ref().map_or("", ObjectId::as_str),
+        );
         let new = match &file.new_side {
             NewSide::Blob(id) => format!("blob {id}"),
             NewSide::Commit(id) => format!("commit {}", id.as_ref().map_or("", ObjectId::as_str)),
-            NewSide::TooLarge { size, modified } => format!("large {size} {modified}"),
+            NewSide::TooLarge { .. } => format!("large {}", file.large_stamp().unwrap_or_default()),
             NewSide::Absent => "absent".to_owned(),
         };
         field(&mut hash, &new);

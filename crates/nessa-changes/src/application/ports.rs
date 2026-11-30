@@ -80,7 +80,7 @@ pub struct Untracked {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorktreeRead {
     Bytes(Vec<u8>),
-    TooLarge { size: u64, modified: i128 },
+    TooLarge { size: u64, modified: u64 },
     Commit(Option<ObjectId>),
     Missing,
 }
@@ -114,6 +114,14 @@ pub trait RepositoryReader: Send + Sync {
         path: &'a RepoPath,
         most: u64,
     ) -> ChangesFuture<'a, WorktreeRead>;
+    /// The blob id of what is at `path` now, however large: the file's
+    /// bytes, or a symlink's link text. `None` when nothing hashable is
+    /// there.
+    fn hash<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        path: &'a RepoPath,
+    ) -> ChangesFuture<'a, Option<ObjectId>>;
     fn blob<'a>(
         &'a self,
         repository: &'a RepositoryRoot,

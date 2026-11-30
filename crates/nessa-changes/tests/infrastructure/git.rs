@@ -38,7 +38,12 @@ fn git(dir: &Path, args: &[&str]) {
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
         .env("GIT_COMMITTER_EMAIL", "t@example.com")
-        .args(["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -88,7 +93,10 @@ async fn ready(service: &ChangesService, dir: &Path) -> Arc<ReadyChange> {
 }
 
 fn row<'a>(ready: &'a ReadyChange, path: &str) -> &'a crate::domain::ChangedFile {
-    ready.listing.file(path).unwrap_or_else(|| panic!("{path} is not listed"))
+    ready
+        .listing
+        .file(path)
+        .unwrap_or_else(|| panic!("{path} is not listed"))
 }
 
 async fn file(service: &ChangesService, dir: &Path, ready: &ReadyChange, path: &str) -> FileAnswer {
@@ -132,13 +140,34 @@ async fn edits_renames_deletes_and_untracked_files_are_listed_and_git_is_untouch
     let before = git_files(dir.path());
     let service = service();
     let ready = ready(&service, dir.path()).await;
-    let paths: Vec<&str> = ready.listing.files().iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, ["a.txt", "c.txt", "dir/inner.txt", "new.txt", "renamed.txt"]);
+    let paths: Vec<&str> = ready
+        .listing
+        .files()
+        .iter()
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        ["a.txt", "c.txt", "dir/inner.txt", "new.txt", "renamed.txt"]
+    );
     assert_eq!(row(&ready, "a.txt").status, ChangedStatus::Modified);
-    assert_eq!((row(&ready, "a.txt").additions, row(&ready, "a.txt").deletions), (2, 1));
+    assert_eq!(
+        (
+            row(&ready, "a.txt").additions,
+            row(&ready, "a.txt").deletions
+        ),
+        (2, 1)
+    );
     assert_eq!(row(&ready, "c.txt").status, ChangedStatus::Added);
     assert_eq!(row(&ready, "renamed.txt").status, ChangedStatus::Renamed);
-    assert_eq!(row(&ready, "renamed.txt").old_path.as_ref().unwrap().as_str(), "b.txt");
+    assert_eq!(
+        row(&ready, "renamed.txt")
+            .old_path
+            .as_ref()
+            .unwrap()
+            .as_str(),
+        "b.txt"
+    );
     assert_eq!(row(&ready, "new.txt").status, ChangedStatus::Added);
     assert_eq!(row(&ready, "new.txt").additions, 2);
     assert_eq!(row(&ready, "dir/inner.txt").additions, 1);
@@ -183,7 +212,10 @@ async fn a_file_edited_after_the_listing_answers_changed() {
     let service = service();
     let ready = ready(&service, dir.path()).await;
     write(dir.path(), "a.txt", b"edited again\n");
-    assert_eq!(file(&service, dir.path(), &ready, "a.txt").await, FileAnswer::Changed);
+    assert_eq!(
+        file(&service, dir.path(), &ready, "a.txt").await,
+        FileAnswer::Changed
+    );
     let again = self::ready(&service, dir.path()).await;
     assert_ne!(again.listing.version(), ready.listing.version());
 }
@@ -198,8 +230,14 @@ async fn binary_files_are_marked_and_answer_binary() {
     assert!(row(&ready, "a.txt").binary);
     assert!(row(&ready, "blob.bin").binary);
     assert_eq!(row(&ready, "blob.bin").additions, 0);
-    assert_eq!(file(&service, dir.path(), &ready, "a.txt").await, FileAnswer::Binary);
-    assert_eq!(file(&service, dir.path(), &ready, "blob.bin").await, FileAnswer::Binary);
+    assert_eq!(
+        file(&service, dir.path(), &ready, "a.txt").await,
+        FileAnswer::Binary
+    );
+    assert_eq!(
+        file(&service, dir.path(), &ready, "blob.bin").await,
+        FileAnswer::Binary
+    );
 }
 
 #[tokio::test]
@@ -243,8 +281,14 @@ async fn symlinks_are_their_link_text_even_when_dangling() {
     let service = service();
     let ready = ready(&service, dir.path()).await;
     let format = ObjectFormat::Sha1;
-    assert_eq!(row(&ready, "link").new_blob(), Some(&crate::domain::blob_id(format, b"a.txt")));
-    assert_eq!(row(&ready, "dangling").new_blob(), Some(&crate::domain::blob_id(format, b"nowhere")));
+    assert_eq!(
+        row(&ready, "link").new_blob(),
+        Some(&crate::domain::blob_id(format, b"a.txt"))
+    );
+    assert_eq!(
+        row(&ready, "dangling").new_blob(),
+        Some(&crate::domain::blob_id(format, b"nowhere"))
+    );
     assert_eq!(
         file(&service, dir.path(), &ready, "dangling").await,
         FileAnswer::Ready {
@@ -290,7 +334,10 @@ async fn a_nested_repository_is_a_submodule_by_its_head() {
     let found = row(&ready, "nested");
     assert_eq!(found.status, ChangedStatus::Submodule);
     assert!(matches!(found.new_side, NewSide::Commit(Some(_))));
-    assert_eq!(file(&service, dir.path(), &ready, "nested").await, FileAnswer::Binary);
+    assert_eq!(
+        file(&service, dir.path(), &ready, "nested").await,
+        FileAnswer::Binary
+    );
 }
 
 #[tokio::test]
@@ -300,7 +347,11 @@ async fn crlf_against_an_lf_base_is_modified_and_a_clean_filter_never_runs() {
     let command = format!("touch {} && cat", marker.display());
     git(dir.path(), &["config", "filter.mark.clean", &command]);
     git(dir.path(), &["config", "core.autocrlf", "true"]);
-    write(dir.path(), ".gitattributes", b"*.txt filter=mark text eol=lf\n");
+    write(
+        dir.path(),
+        ".gitattributes",
+        b"*.txt filter=mark text eol=lf\n",
+    );
     write(dir.path(), "a.txt", b"one\r\ntwo\r\n");
     let service = service();
     let ready = ready(&service, dir.path()).await;
@@ -347,7 +398,10 @@ async fn an_unborn_head_compares_staged_and_untracked_files_with_nothing() {
 async fn a_folder_outside_a_repository_and_a_missing_folder_say_so() {
     let dir = TempDir::new().unwrap();
     let service = service();
-    assert_eq!(service.read(dir.path()).await.unwrap(), ChangesRead::NotRepository);
+    assert_eq!(
+        service.read(dir.path()).await.unwrap(),
+        ChangesRead::NotRepository
+    );
     assert_eq!(
         service.read(&dir.path().join("gone")).await.unwrap(),
         ChangesRead::FolderMissing
@@ -390,13 +444,19 @@ async fn a_missing_git_is_unavailable() {
         Arc::new(Guides::default()),
         Arc::new(SchemaGuideShape::new()),
     );
-    assert_eq!(service.read(dir.path()).await, Err(ChangesError::GitUnavailable));
+    assert_eq!(
+        service.read(dir.path()).await,
+        Err(ChangesError::GitUnavailable)
+    );
 }
 
 #[test]
 fn versions_parse_and_old_gits_are_refused() {
     assert_eq!(parse_version("git version 2.43.0\n"), Some((2, 43)));
-    assert_eq!(parse_version("git version 2.39.5 (Apple Git-154)"), Some((2, 39)));
+    assert_eq!(
+        parse_version("git version 2.39.5 (Apple Git-154)"),
+        Some((2, 39))
+    );
     assert!(parse_version("git version 2.39.5").unwrap() < MIN_GIT);
     assert_eq!(parse_version("nonsense"), None);
 }
@@ -416,4 +476,28 @@ fn diff_output_with_a_rename_and_a_binary_parses() {
     assert_eq!(rows[1].old_path.as_ref().unwrap().as_str(), "old.txt");
     assert_eq!(rows[2].kind, WorktreeKind::Gitlink);
     assert_eq!(parse_diff(b":garbage\0"), None);
+}
+
+#[tokio::test]
+async fn a_large_tracked_file_is_hashed_and_answers_too_large() {
+    let dir = repository();
+    write(dir.path(), "big.txt", &vec![b'a'; 1024 * 1024 + 7]);
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-qm", "big"]);
+    let mut changed = vec![b'b'; 1024 * 1024 + 9];
+    changed.push(b'\n');
+    write(dir.path(), "big.txt", &changed);
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    let big = row(&ready, "big.txt");
+    assert_eq!(big.status, ChangedStatus::Modified);
+    assert_eq!(
+        big.new_blob(),
+        Some(&crate::domain::blob_id(ObjectFormat::Sha1, &changed))
+    );
+    assert_eq!(big.large_stamp(), None);
+    assert_eq!(
+        file(&service, dir.path(), &ready, "big.txt").await,
+        FileAnswer::TooLarge { limit: 524_288 }
+    );
 }

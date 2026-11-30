@@ -109,11 +109,9 @@ impl GuideOutline {
         }
         for sequence in &self.sequences {
             let declared: HashSet<&str> = sequence.actors.iter().map(String::as_str).collect();
-            if let Some((from, to)) = sequence
-                .steps
-                .iter()
-                .find(|(from, to)| !declared.contains(from.as_str()) || !declared.contains(to.as_str()))
-            {
+            if let Some((from, to)) = sequence.steps.iter().find(|(from, to)| {
+                !declared.contains(from.as_str()) || !declared.contains(to.as_str())
+            }) {
                 return Err(GuideRefusal::BadSequence(format!("{from} -> {to}")));
             }
         }
@@ -170,7 +168,8 @@ impl GuideOutline {
 /// Whether `range` lies inside a side of `lines` lines; `None` lines means
 /// the side has no text to point into.
 pub fn check_range(range: &RangeCheck, lines: Option<u64>) -> Result<(), GuideRefusal> {
-    let inside = lines.is_some_and(|lines| 1 <= range.start && range.start <= range.end && range.end <= lines);
+    let inside = lines
+        .is_some_and(|lines| 1 <= range.start && range.start <= range.end && range.end <= lines);
     if inside {
         Ok(())
     } else {
