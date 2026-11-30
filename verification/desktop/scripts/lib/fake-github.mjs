@@ -14,6 +14,12 @@
  *   GET  /repositories/{id}/issues  its issues changed since `since`, oldest
  *                                   created first, a pull request among them
  *   GET  /repositories/{id}/issues/{n}  one of them, or 404
+ *   GET  /repos/nessalabs/nessa-agent/issues/{n}[/timeline]  one issue, and
+ *                                   issue 1's timeline naming pull request 3
+ *   GET  /repos/nessalabs/nessa-agent/pulls/3[/reviews]  that pull request
+ *                                   and one approval
+ *   GET  /repos/nessalabs/nessa-agent/commits/{sha}/check-runs  its checks,
+ *                                   one running until `finishChecks()`
  * ```
  *
  * The issues are what a project that takes its issues from the repository
@@ -77,7 +83,9 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
   let latest = null
   let repositoryCount = 1
   let repositoryFailure = false
-  const calls = { device: 0, poll: 0, user: 0, repository: 0, issues: 0 }
+  const calls = { device: 0, poll: 0, user: 0, repository: 0, issues: 0, linked: 0 }
+  const head = "a".repeat(40)
+  let checksDone = false
   let clock = Math.floor(Date.now() / 1000) - 3600
   const iso = (seconds) => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
   const stamp = () => iso((clock += 1))
@@ -150,6 +158,69 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
           return json(response, 401, { message: "Bad credentials" })
         return json(response, 200, repository)
       }
+      const named = `/repos/${FAKE_REPOSITORY.fullName}/`
+      if (request.method === "GET" && url.pathname.startsWith(named)) {
+        if (request.headers.authorization !== `Bearer ${token}`)
+          return json(response, 401, { message: "Bad credentials" })
+        calls.linked += 1
+        const rest = url.pathname.slice(named.length)
+        const issue = rest.match(/^issues\/(\d+)$/)
+        if (issue && issues.has(Number(issue[1])))
+          return json(response, 200, issues.get(Number(issue[1])))
+        if (rest === "issues/1/timeline")
+          return json(response, 200, [
+            { event: "labeled" },
+            {
+              event: "cross-referenced",
+              source: {
+                issue: {
+                  number: 3,
+                  pull_request: {},
+                  repository: { full_name: FAKE_REPOSITORY.fullName },
+                },
+              },
+            },
+          ])
+        if (/^issues\/\d+\/timeline$/.test(rest)) return json(response, 200, [])
+        if (rest === "pulls/3")
+          return json(response, 200, {
+            state: "open",
+            draft: false,
+            title: "Fix the export menu on Safari",
+            commits: 2,
+            base: { ref: "main" },
+            head: { sha: head },
+            mergeable: true,
+            merged: false,
+            merged_at: null,
+          })
+        if (rest === "pulls/3/reviews")
+          return json(response, 200, [
+            { user: { login: "stress-reviewer" }, state: "APPROVED" },
+          ])
+        if (rest === `commits/${head}/check-runs`)
+          return json(response, 200, {
+            total_count: 2,
+            check_runs: [
+              {
+                name: "Unit tests",
+                status: "completed",
+                conclusion: "success",
+                started_at: "2026-11-30T10:00:00Z",
+                completed_at: "2026-11-30T10:06:12Z",
+              },
+              checksDone
+                ? {
+                    name: "Desktop stress",
+                    status: "completed",
+                    conclusion: "success",
+                    started_at: "2026-11-30T10:00:00Z",
+                    completed_at: "2026-11-30T10:09:41Z",
+                  }
+                : { name: "Desktop stress", status: "in_progress", conclusion: null },
+            ],
+          })
+      }
       const byId = `/repositories/${FAKE_REPOSITORY.id}`
       if (request.method === "GET" && url.pathname.startsWith(byId)) {
         if (request.headers.authorization !== `Bearer ${token}`)
@@ -206,6 +277,10 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
       const issue = issues.get(number)
       if (!issue) throw new Error(`no issue ${number}`)
       Object.assign(issue, changes, { updated_at: now() })
+    },
+    /** The running check on pull request 3 finishes, and passes. */
+    finishChecks() {
+      checksDone = true
     },
     /** The code the last device-code call handed out, or null. */
     userCode: () => (latest ? codes.get(latest).userCode : null),
