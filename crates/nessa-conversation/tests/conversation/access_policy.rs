@@ -291,7 +291,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::ReadTurns
             | AccessAction::AskOwner
             | AccessAction::RequestAccess
-            | AccessAction::CloseCreated => AccessSubject::AgentTurn {
+            | AccessAction::CloseCreated
+            | AccessAction::PublishFile => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
                 owner_initiated: true,
@@ -2173,4 +2174,44 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         assert!(!review(&ext_a, &live_default));
         assert!(!review(&ext_b, &live_ext_a));
     }
+}
+
+#[test]
+fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
+    let policy = policy();
+    let (org, elsewhere, owner) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+    );
+    let ask = |organization, conversation: &Conversation, owner_initiated| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal: &owner,
+                owner_initiated,
+                conversation: "source",
+            },
+            action: AccessAction::PublishFile,
+            resource: on(conversation),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    let live = conversation("org", "owner", false);
+    for owner_initiated in [true, false] {
+        assert!(matches!(
+            ask(&org, &live, owner_initiated),
+            AccessDecision::Allow { .. }
+        ));
+    }
+    assert!(matches!(
+        ask(&elsewhere, &live, true),
+        AccessDecision::Deny(_)
+    ));
+    let others = conversation("org", "someone-else", false);
+    assert!(matches!(ask(&org, &others, true), AccessDecision::Deny(_)));
+    let deleted = conversation("org", "owner", true);
+    assert!(matches!(ask(&org, &deleted, true), AccessDecision::Deny(_)));
 }
