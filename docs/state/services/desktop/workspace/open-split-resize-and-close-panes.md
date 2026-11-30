@@ -5,8 +5,12 @@ kind: "operation"
 status: "implemented"
 summary: "Opening beside a pane first looks for space on the right, then below."
 parent: "desktop-workspace"
-sourceRevision: "3db7cdea6b545e18545799f590c058646ab9d620"
+sourceRevision: "f40ecc7a1e758521351fc628dc453dcad6b093e0"
 sources:
+  - "src/desktop/workspace/ui/previews/browser-pane.tsx"
+  - "src/desktop/workspace/ui/previews/browser-pane.css"
+  - "src-tauri/src/preview_pane.rs"
+  - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/panes/panes.css"
   - "src/desktop/styles.test.ts"
   - "src/desktop/workspace/application/usecases/panes.ts"
@@ -93,6 +97,19 @@ stateDiagram-v2
         Four panes and three columns bound arrangement.
         Pane arrangement is not persisted at restart.
     end note
+```
+
+## Browse from a conversation
+
+**Pane Actions → Open Browser Pane** opens a web address in a native child view. A pane at least 48rem wide shows the conversation beside the browser. In a narrower pane the browser uses the conversation area, and closing it reveals the same chat and draft. Back, Forward and Reload act on the child view. **Open in browser** hands its current address to the operating system, including changes made by the website.
+
+```mermaid
+stateDiagram-v2
+    Chat --> AddressBar: Open Browser Pane
+    AddressBar --> Browsing: Visit HTTP or HTTPS address
+    Browsing --> Browsing: Navigate or open current URL externally
+    Browsing --> Chat: Close browser pane
+    AddressBar --> Chat: Close browser pane
 ```
 
 ## Further reading
