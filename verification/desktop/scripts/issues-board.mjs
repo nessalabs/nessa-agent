@@ -235,6 +235,11 @@ await main(meta, async ({ options, rep, url }) => {
         await section.scrollIntoViewIfNeeded()
         await page.screenshot({ path: `${shots}/issues-sub-issues-${engine}.png` })
       }
+      const oldChild = await section
+        .locator(".issue-sub")
+        .last()
+        .locator(".issue-sub-number")
+        .textContent()
       await section.locator(".issue-sub").last().click()
       await page
         .locator(".issues-page .issue-detail-title", { hasText: "Declare two gateways" })
@@ -243,7 +248,8 @@ await main(meta, async ({ options, rep, url }) => {
       await need(page, ".issues-list", "the list after a sub-issue")
       await page.getByRole("tab", { name: /^All/ }).click()
       const leaked = await page
-        .locator(".issues-list-row", { hasText: "Declare two gateways" })
+        .locator(".issues-list-row .issue-number")
+        .filter({ hasText: new RegExp(`^${oldChild}$`) })
         .count()
       await page.getByRole("tab", { name: /^Active/ }).click()
       if (leaked) throw new Error("a sub-issue closed long ago is on the list")
