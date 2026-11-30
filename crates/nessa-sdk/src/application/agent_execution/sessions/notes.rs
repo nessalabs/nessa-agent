@@ -5,7 +5,7 @@
 //! ```text
 //! NoteRequest ──admit(snapshot, now)──▶ NoteRecord appended to SessionSnapshot::notes
 //!      │                  │
-//!      │                  └─▶ NoteRefusal::{Full, RateLimited, Conflict}
+//!      │                  └─▶ NoteRefusal::{Full, Busy, RateLimited, Conflict}
 //!      └─▶ the same request already recorded ──▶ that record, unchanged
 //! ```
 //!
@@ -421,6 +421,9 @@ pub(super) enum NoteRefusal {
     Conflict,
     /// The conversation keeps its most notes.
     Full,
+    /// The conversation holds its most pending notes. A turn that delivers
+    /// some frees room again.
+    Busy,
     /// The author left its most notes in the current window.
     RateLimited,
 }
@@ -463,7 +466,7 @@ pub(super) fn admit(
             .count()
             >= NoteRecord::MAX_PENDING
     {
-        return Err(NoteRefusal::Full);
+        return Err(NoteRefusal::Busy);
     }
     // A note accepted later than now, by a clock since set back, counts too:
     // setting the clock back never makes room.

@@ -204,34 +204,26 @@ impl IssueNotes {
         let left: Result<(NoteRecord, NoteState), HostNoteError> = service
             .leave_host_note(id, access(row, &mark), actor, host_mark, note_text(row))
             .await;
-        match left {
-            Ok(_) => {
+        match settled(&left) {
+            Settled::Left => {
                 let _ = self
                     .outbox
                     .mark_left(row.entry.clone(), row.assignment, now)
                     .await;
             }
-            Err(HostNoteError::Conversation(
-                ConversationError::Deleted | ConversationError::NotFound,
-            )) => {
+            Settled::Dead => {
                 let _ = self
                     .outbox
                     .mark_dead(row.entry.clone(), row.assignment, now)
                     .await;
             }
-            Err(HostNoteError::Full) => {
+            Settled::Owed => {
                 let _ = self
                     .outbox
                     .settle(row.entry.clone(), row.assignment, OutboxState::Owed)
                     .await;
             }
-            Err(HostNoteError::RateLimited) => {
-                let _ = self
-                    .outbox
-                    .defer(row.entry.clone(), now + backoff(row.attempts), now)
-                    .await;
-            }
-            Err(HostNoteError::Conversation(_)) => {
+            Settled::Later => {
                 let _ = self
                     .outbox
                     .defer(row.entry.clone(), now + backoff(row.attempts), now)
@@ -394,6 +386,27 @@ fn owner_caller(owner: &Owner) -> ConversationCaller {
         principal_id: owner.principal().clone(),
         surface_id: "nessa-issues".into(),
         action_id: "issnote-sweep".into(),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Settled {
+    Left,
+    Dead,
+    Owed,
+    Later,
+}
+
+fn settled<T>(left: &Result<T, HostNoteError>) -> Settled {
+    match left {
+        Ok(_) => Settled::Left,
+        Err(HostNoteError::Conversation(
+            ConversationError::Deleted | ConversationError::NotFound,
+        )) => Settled::Dead,
+        Err(HostNoteError::Full) => Settled::Owed,
+        Err(HostNoteError::Busy | HostNoteError::RateLimited | HostNoteError::Conversation(_)) => {
+            Settled::Later
+        }
     }
 }
 
