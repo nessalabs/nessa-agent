@@ -19,6 +19,8 @@ const marker = randomUUID()
 const seen = []
 const result = Promise.withResolvers()
 const service = createServer(async (request, response) => {
+  // Keep the initial navigation uncommitted while the native host polls the URL.
+  if (request.url === "/pending") return
   if (request.method === "POST" && request.url === "/seen") {
     let data = ""
     for await (const chunk of request) {
@@ -97,6 +99,20 @@ const driver = `
         (sidebar && chat && chat.clientWidth>=280 && chat.getBoundingClientRect().right<=rect.left+1) &&
         document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===slot
     },"readable browser layout")
+    // Read the same native child that the address bar polls, before WebKit
+    // has a document. This used to panic on the desktop event-loop thread.
+    const { previewPane } = await import("/src/host/window.ts")
+    const pendingKey = crypto.randomUUID()
+    try {
+      await previewPane(pendingKey, {kind:"show", url:"${origin}/pending", bounds:null})
+      const initial = await previewPane(pendingKey, {kind:"read"})
+      if (!["", "about:blank", "${origin}/pending"].includes(initial.url))
+        throw Error("Unexpected URL while the first response was pending")
+    } finally {
+      await previewPane(pendingKey, {kind:"close"})
+    }
+    visit("GII")
+    await until(()=>!control("Reload").disabled,"single-label navigation accepted")
     visit("${origin}/first")
     await until(async()=>(await visits()).some(v=>v.url==="${origin}/first"),"first page")
     await until(()=>address().value==="${origin}/first","first address")
