@@ -1,9 +1,3 @@
-// Finite negative controls for the desktop's Issues view, in three models:
-// the feed (one project's copy whole and newest from snapshot pages and
-// change frames, and ended by refused access), the board's moves and the
-// open peek, and the store's history (incarnation and restore).
-// Each mutation removes one rule; expected invariant names come from TLC
-// counterexamples, and the harness checks them again.
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
@@ -135,8 +129,6 @@ export const probes = [
     document: moves,
     name: "Write the dragged card into the held copy before the gateway answers",
     expectedRules: ["HeldIsReal", "PeekFollows"],
-    // held[i] = ver[i] plays no part in the break; it keeps the broken model
-    // inside the checker's state limit.
     mutate: (spec) =>
       spec.replace(
         "  /\\ overlay' = overlay \\cup {i}\n  /\\ UNCHANGED <<ver, phase, held, high, detail, dhigh, dreads>>",
