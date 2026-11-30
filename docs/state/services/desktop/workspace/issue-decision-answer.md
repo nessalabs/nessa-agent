@@ -3,6 +3,7 @@ id: desktop-workspace-issue-decision-answer
 title: Answer a decision inside an issue
 kind: statechart
 status: implemented
+sourceRevision: "e290e1327dba50abc3aba03849f71c0a8ddf9f13"
 parent: desktop-workspace
 summary: A question a thread asks on an issue is answered right in the issue's
   timeline, through the same one answers holder as the Needs you viewer, so an
@@ -16,6 +17,7 @@ sources:
   - src/desktop/workspace/ui/chrome/decisions-source.tsx
   - src/desktop/issues/model/question-entry.ts
   - src/desktop/issues/ui/sections/question-entry.tsx
+  - src/desktop/issues/ui/issue-detail.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/IssueDecisionAnswer.tla
@@ -57,7 +59,8 @@ its ask id). The comment shows how the question stands:
 
 "Something else? Write it below." binds the issue's comment box to that ask:
 it says "Answering Agent in your own words", Send answers the ask with the
-person's words, and Cancel or Escape lets it go back to a comment. Picking a
+person's words, and Cancel or Escape lets it go back to a comment, with any
+comment the person had typed still in it. Picking a
 choice takes the answer back from the box. A plain comment is never an answer.
 
 ## Who owns what
