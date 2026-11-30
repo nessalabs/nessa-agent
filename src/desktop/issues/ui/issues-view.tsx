@@ -45,13 +45,7 @@ import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker, useProjectThreads } from "./thread-picker"
-import {
-  IssueKeys,
-  IssuePeek,
-  NoRows,
-  phaseWords,
-  typedOutsideAField,
-} from "./issues-parts"
+import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
 import "./issues.css"
 import { ThreadAvatar } from "./thread-avatar"
 import { useWidth } from "./use-width"
@@ -433,11 +427,7 @@ export function IssuesView({
           ).length === 0 ? (
           <EmptyState
             title="No issues yet"
-            description={
-              tracked
-                ? "Open issues on GitHub show up here."
-                : "Say what should be true when it is done, and hand it to a thread."
-            }
+            description={tracked ? "Open issues on GitHub show up here." : undefined}
           />
         ) : showing === "board" ? (
           <IssuesBoard
@@ -462,7 +452,6 @@ export function IssuesView({
           />
         )}
       </div>
-      <IssueKeys canCreate={canCreate} />
       {peek ? (
         <IssuePeek
           project={project}

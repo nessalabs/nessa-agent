@@ -216,26 +216,6 @@
   min-height: 0;
 }
 
-.issues-keys {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  height: 36px;
-  padding: 0 20px;
-  color: var(--desktop-faint);
-  font-size: 12px;
-}
-
-.issues-keys span {
-  margin-right: 8px;
-}
-
-.issues-keys span:last-child {
-  margin-right: 0;
-}
-
 .issues-column-ring {
   display: block;
   flex: none;
