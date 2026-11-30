@@ -5,9 +5,13 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "3f0392b148ee998bf2df949bced96f5a61059769"
+sourceRevision: "81b8000f4960ebf222d02330668c8841a345670f"
 sources:
   - package.json
+  - scripts/check-changed.mjs
+  - scripts/check-frontend-changed.mjs
+  - scripts/pre-push.mjs
+  - .github/workflows/local-auth.yml
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
   - scripts/state-docs/coverage.mjs
@@ -61,6 +65,7 @@ use the repository's normal setup and the prerequisites of their owning guide.
 | Command | What it checks |
 | --- | --- |
 | `pnpm scripts:test` | Developer script tests. |
+| `pnpm scripts:cloud:test` | Cloud startup and repair fixtures, separate from the local aggregate. |
 | `pnpm frontend:check` | Frontend formatting, lint, contracts, types, tests and build. |
 | `pnpm architecture` | Module boundaries and architecture rules. |
 | `pnpm agents:check` | Pinned agent runtime tooling. |
@@ -91,6 +96,26 @@ use the repository's normal setup and the prerequisites of their owning guide.
 | `pnpm docs:state:probes` | Pass each original model, then falsify expected rules with finite safety weakenings. |
 | `pnpm docs:state:models` | Linked TLC models; optional explicit install and save flags. |
 | `pnpm docs:state:test` | Command behavior, synthetic catalogs and opt-in real TLC controls. |
+
+## Local push checks
+
+The pre-push hook compares the checkout with the commits being pushed before
+running any checks. It refuses dirty checkouts and non-HEAD commits. Use
+`pnpm check:changed --plan --push --git` to see the checks it will select.
+`pnpm check:changed` without `--push` still selects the larger package checks
+for a local review.
+
+A frontend source change checks formatting and lint on the changed files,
+then runs the related Vitest tests and the owning TypeScript check. Browser
+harness changes also run their helper tests. Unknown paths retain the broad
+`pnpm check` fallback. This is local feedback, not a replacement for the full
+hosted frontend build and test gate.
+
+Cloud startup fixtures use Bash, Python and tar against an isolated tool
+fixture. The local hook runs them for cloud startup and its preparation inputs.
+The required Linux frontend job runs them separately from `pnpm frontend:check`;
+neither that command nor `pnpm check` runs them indirectly. To check cloud setup
+locally without the rest of the repository suites, run `pnpm scripts:cloud:test`.
 
 ## What to run next
 
@@ -136,6 +161,10 @@ This page inventories the manifest and the cited verification guides. The
 [latest recorded qualification](../../provenance.md#integrated-main-qualification-2026-11-02)
 records actual local checks and exclusions. Listing an entry point here does not
 claim its suite passed.
+
+The current source review covers local push selection and hosted ownership of
+the frontend and cloud test suites. It does not requalify browser evidence or
+product lifecycle models.
 
 
 ## Reader-quality correction (2026-11-03)
