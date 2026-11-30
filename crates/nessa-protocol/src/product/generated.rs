@@ -813,9 +813,16 @@ pub struct ChangeSmallerGroup {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmallerRest {
+    pub label: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangeSmaller {
     pub summary: String,
     pub groups: Vec<ChangeSmallerGroup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<ChangeSmallerRest>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

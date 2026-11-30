@@ -1086,7 +1086,7 @@
         "guide_bad_sequence",
         "guide_too_large"
       ],
-      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame."
+      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame."
     },
     "ChangesReadParams": {
       "type": "object",
@@ -1752,6 +1752,21 @@
       },
       "required": ["label", "files"]
     },
+    "ChangeSmallerRest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every listed file no part or group names, so a guide for a change of hundreds of files still reads back in one frame.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "What to call the rest, for example Other files."
+        }
+      },
+      "required": ["label"]
+    },
     "ChangeSmaller": {
       "type": "object",
       "additionalProperties": false,
@@ -1770,6 +1785,10 @@
           "maxItems": 16,
           "description": "Groups, in order.",
           "minItems": 1
+        },
+        "rest": {
+          "$ref": "#/$defs/ChangeSmallerRest",
+          "description": "Optional catch-all: when present, every listed file that no part or group names belongs here, and the guide is complete without naming them. The app lists those files under its label in path order, after the named groups."
         }
       },
       "required": ["summary", "groups"]
@@ -1777,7 +1796,7 @@
     "ChangeGuide": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The agent's explanation of a change, written for one version. Every listed file is in at least one part or group. The gateway refuses a guide whose changes.guide.read answer would pass 61,440 bytes of JSON (guide_too_large), so it is always read back in one frame.",
+      "description": "The agent's explanation of a change, written for one version. Every listed file is in at least one part or group, or covered by smaller.rest. The gateway refuses a guide whose changes.guide.read answer would pass 61,440 bytes of JSON (guide_too_large), so it is always read back in one frame.",
       "properties": {
         "overview": {
           "$ref": "#/$defs/ChangeOverview",

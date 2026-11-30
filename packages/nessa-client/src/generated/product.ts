@@ -487,7 +487,7 @@ export const ChangedStatus = {
   Submodule: "submodule",
 } as const
 export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
-/** Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
+/** Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
 export const ChangesErrorCode = {
   InvalidRequest: "invalid_request",
   ConversationNotFound: "conversation_not_found",
@@ -688,14 +688,21 @@ export interface ChangeSmallerGroup {
   /** The files. */
   files: FileRef[]
 }
+/** Every listed file no part or group names, so a guide for a change of hundreds of files still reads back in one frame. */
+export interface ChangeSmallerRest {
+  /** What to call the rest, for example Other files. */
+  label: string
+}
 /** Files outside the core parts, shown last as Smaller changes. */
 export interface ChangeSmaller {
   /** Plain-text summary. */
   summary: string
   /** Groups, in order. */
   groups: ChangeSmallerGroup[]
+  /** Optional catch-all: when present, every listed file that no part or group names belongs here, and the guide is complete without naming them. The app lists those files under its label in path order, after the named groups. */
+  rest?: ChangeSmallerRest
 }
-/** The agent's explanation of a change, written for one version. Every listed file is in at least one part or group. The gateway refuses a guide whose changes.guide.read answer would pass 61,440 bytes of JSON (guide_too_large), so it is always read back in one frame. */
+/** The agent's explanation of a change, written for one version. Every listed file is in at least one part or group, or covered by smaller.rest. The gateway refuses a guide whose changes.guide.read answer would pass 61,440 bytes of JSON (guide_too_large), so it is always read back in one frame. */
 export interface ChangeGuide {
   /** What the change is. */
   overview: ChangeOverview

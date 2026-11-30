@@ -225,7 +225,12 @@ One function checks a guide for both writers:
 2. every `path` is a file of that version, else `guide_unknown_path`;
 3. every listed file is in at least one part or group, else
    `guide_incomplete` (at most 20 missing paths named); when the listing is
-   `truncated`, only listed files count;
+   `truncated`, only listed files count. When `smaller.rest` is present it
+   covers every listed file no part or group names, and this check passes:
+   naming every path cannot fit the 61,440-byte read-back once a change
+   passes about 800 files, so the agent names the files that matter and
+   leaves the rest to `rest.label`, which the app lists in path order after
+   the named groups;
 4. 1 to 6 core parts, else `guide_parts_out_of_range` (this check owns the
    rule; the schema bounds `parts` only at 64 to cap the payload);
 5. every `lines` range starts at or before its end and is inside its file

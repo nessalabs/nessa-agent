@@ -184,11 +184,16 @@ if (
     ],
     [
       "ChangeGuide",
-      [guide],
+      [
+        guide,
+        { ...guide, smaller: { ...guide.smaller, rest: { label: "Other files" } } },
+      ],
       [
         { ...guide, overview: { ...guide.overview, points: ["a", "b"] } },
         { ...guide, overview: { ...guide.overview, title: "😀".repeat(81) } },
         { ...guide, smaller: null },
+        { ...guide, smaller: { ...guide.smaller, rest: {} } },
+        { ...guide, smaller: { ...guide.smaller, rest: { label: "" } } },
       ],
     ],
   ]) {
