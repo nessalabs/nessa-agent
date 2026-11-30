@@ -286,6 +286,27 @@ test("desktop helper ownership covers the client's runtime and SDK model data", 
   assert.deepEqual(plan(["crates/nessa-sdk/src/lib.rs"], { push: true }).commands, [
     "sdk:check",
   ])
+  assert.deepEqual(plan(["protocol/defaults/github-app.json"], { push: true }).commands, [
+    "verify:desktop:test",
+    "check",
+  ])
+})
+
+test("seeded desktop helpers retain ownership across frontend feature boundaries", () => {
+  for (const file of [
+    "src/onboarding/model/onboarding.ts",
+    "src/host/startup-timing.json",
+  ]) {
+    assert.deepEqual(plan([file], { push: true }).commands, [
+      "frontend:changed",
+      "verify:desktop:test",
+      "typecheck",
+    ])
+    assert.deepEqual(plan([file, "pnpm-lock.yaml"], { push: true }).commands, [
+      "verify:desktop:test",
+      "check",
+    ])
+  }
 })
 
 test("generated Rust and TypeScript artifacts run the same protocol drift check", () => {
@@ -348,14 +369,17 @@ test("generated Rust and TypeScript artifacts run the same protocol drift check"
     ["server:fmt:check", "server:clippy", "server:test"],
   )
   for (const file of [
+    "scripts/check-protocol.mjs",
+    "scripts/check-product-protocol.mjs",
     "scripts/generate-protocol-types.mjs",
     "scripts/generate-product-protocol.mjs",
     "scripts/product-protocol/outputs.mjs",
+    "scripts/product-protocol/protocol-generation.test.mjs",
   ]) {
     assert.deepEqual(plan([file], { push: true }).commands, [
-      "frontend:changed",
       "scripts:push:test",
       "protocol:check",
+      "check",
     ])
   }
 })
@@ -373,6 +397,7 @@ test("changing root test cannot substitute for the webhook owner's check", () =>
   ])
   assert.deepEqual(plan(["vite.config.ts", webhook], { push: true }).commands, [
     "frontend:changed",
+    "verify:desktop:test",
     "typecheck",
     "test",
     "test:github-webhooks",
@@ -419,6 +444,7 @@ test("a manifest change is narrow only for push-owned scripts, and runs the chan
     "scripts:cloud:test",
     "scripts:ui-tooling:test",
     "verify:desktop:test",
+    "protocol:check",
     "test:github-webhooks",
   ]) {
     const next = { scripts: { ...base.scripts, [command]: 'node -e "process.exit(1)"' } }
@@ -462,7 +488,7 @@ test("literal Git names keep their spelling instead of borrowing CLI ownership",
   assert.equal(plan(["README.md "], { push: true, git: true }).tier, "full")
   assert.deepEqual(
     plan(["src/file with spaces.ts"], { push: true, git: true }).commands,
-    ["frontend:changed", "typecheck"],
+    ["frontend:changed", "verify:desktop:test", "typecheck"],
   )
   assert.deepEqual(
     plan(["scripts/cloud/startup.test.mjs", "src\\scratch.ts"], { push: true, git: true })

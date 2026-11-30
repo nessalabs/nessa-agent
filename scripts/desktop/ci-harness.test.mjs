@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
+import { productOutputs, protocolOutputs } from "../product-protocol/outputs.mjs"
 import { RELEASE_TARGETS, releaseBundles } from "./release-assets.mjs"
 
 test("local-auth integration harness is locked to its declared tools", () => {
@@ -47,7 +48,11 @@ test("gateway staging covers canonical source paths consumed by protocol generat
     ))
       inputs.add(match[1])
   assert.ok(inputs.size > 0, "generation declares canonical source inputs")
-  for (const input of inputs)
+  for (const input of [
+    ...inputs,
+    ...Object.values(protocolOutputs).map(({ path }) => path),
+    ...Object.values(productOutputs),
+  ])
     assert.ok(
       files.has(input) || trees.some((tree) => input.startsWith(`${tree}/`)),
       `gateway cut is missing ${input}`,

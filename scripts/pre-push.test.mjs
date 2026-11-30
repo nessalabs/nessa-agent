@@ -201,6 +201,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     test: "pnpm test:github-webhooks",
     "test:github-webhooks":
       "node -e \"process.exit(require('fs').existsSync('packages/github-webhooks/fail') ? 7 : 0)\"",
+    "verify:desktop:test": 'node -e ""',
     typecheck: 'node -e ""',
   }
   write("package.json", JSON.stringify({ scripts }))
@@ -228,7 +229,10 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   git("-c", "commit.gpgsign=false", "commit", "-m", "failing check")
   const failing = push()
   assert.notEqual(failing.status, 0)
-  assert.match(failing.stderr, /running pnpm frontend:changed, pnpm typecheck/)
+  assert.match(
+    failing.stderr,
+    /running pnpm frontend:changed, pnpm verify:desktop:test, pnpm typecheck/,
+  )
   assert.match(failing.stderr, /refused: a selected check failed/)
 
   git("rm", "-q", "src/fail")
@@ -241,7 +245,10 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   rmSync(join(work, "scratch.txt"))
   const clean = push()
   assert.equal(clean.status, 0, clean.stderr)
-  assert.match(clean.stderr, /running pnpm frontend:changed, pnpm typecheck/)
+  assert.match(
+    clean.stderr,
+    /running pnpm frontend:changed, pnpm verify:desktop:test, pnpm typecheck/,
+  )
 
   // From a linked worktree git runs the hook with GIT_DIR set; the check
   // above exits 4 if it reaches it.
@@ -254,7 +261,10 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   })
   const linked = push(tree, "side")
   assert.equal(linked.status, 0, linked.stderr)
-  assert.match(linked.stderr, /running pnpm frontend:changed, pnpm typecheck/)
+  assert.match(
+    linked.stderr,
+    /running pnpm frontend:changed, pnpm verify:desktop:test, pnpm typecheck/,
+  )
 
   git("checkout", "-b", "wrapper", "main")
   write(
