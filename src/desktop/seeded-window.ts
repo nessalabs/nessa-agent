@@ -13,10 +13,14 @@ import {
   SeededWorkspaceRefusal,
   type WorkspaceSource,
 } from "./workspace"
+import type { IssuesSource } from "./issues/application/ports"
+import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 
 export interface SeededWindow {
   readonly workspace: WorkspaceSource
   readonly now: () => number
+  /** The seeded desktop project's issues; `issues=N` adds N more for the board's scale checks. */
+  readonly issues: IssuesSource
 }
 
 function schedule(now: () => number) {
@@ -44,10 +48,20 @@ export function seededWindow(search: string): SeededWindow {
         transcripts: new Map(built.transcripts),
       }),
       now,
+      issues: sampleIssues(now, {
+        projectIds: ["load-desktop"],
+        count: issueCount(new URLSearchParams(search).get("issues")),
+      }),
     }
   } catch (error) {
     if (error instanceof SeededWorkspaceRefusal)
       document.documentElement.dataset.seededRefusal = error.reason
     throw error
   }
+}
+
+/** How many seeded issues a page asks for: a whole number up to 20,000, else none. */
+function issueCount(value: string | null): number {
+  if (value === null || !/^\d{1,5}$/.test(value)) return 0
+  return Math.min(Number(value), 20_000)
 }

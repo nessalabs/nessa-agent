@@ -18,6 +18,7 @@ const cursor = { incarnation: "store", position: "7" }
 const view: ConversationView = {
   conversationId,
   artifacts: [],
+  artifactsTotal: 0,
   notes: [],
   unreadable: [],
   unreadableTruncated: false,
@@ -221,7 +222,11 @@ describe("subscription API", () => {
     await bothAdmitted
     for (
       let count = 0;
-      count < subscriptionLimits.conversationTargets + subscriptionLimits.listTargets + 2;
+      count <
+      subscriptionLimits.conversationTargets +
+        subscriptionLimits.listTargets +
+        subscriptionLimits.issueTargets +
+        2;
       count++
     ) {
       // Empty filtered batches still introduce identities and must be bounded.

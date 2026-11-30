@@ -27,7 +27,7 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
 6. **Checks that touch the change pass.** Formatters, linters, and the relevant
    `cargo` / `pnpm` suites for what you edited. `pnpm install` turns on a
    pre-push hook ([scripts/pre-push.mjs](scripts/pre-push.mjs)) that runs what
-   `pnpm check:changed --plan --git` selects and refuses the push when one
+   `pnpm check:changed --plan --push --git` selects and refuses the push when one
    fails. A Rust rule every crate holds goes in the `[workspace.lints]` table of
    the root [Cargo.toml](Cargo.toml), with one line on why.
 7. **Degrade honestly.** Survivable edge failures stay survivable (log and
@@ -189,9 +189,11 @@ A reviewer is the second pair of eyes, not the first.
   outside that claim becomes its own issue or task with a disposition, not part
   of this fix.
 - **Design before patch.** A fix that adds a state, an ordering, or a rule goes
-  through gate 15's table first. When two rounds in a row find new cases in the
-  same component, stop patching it: revisit its design with its owner, and
-  prefer removing behaviour to adding it.
+  through gate 15's table first. Every round, before patching, ask whether its
+  findings and the earlier ones share one cause (the list under bounded rounds
+  below), and fix that cause when they do. When two rounds in a row find new
+  cases in the same component, stop patching it: revisit its design with its
+  owner, and prefer removing behaviour to adding it.
 - **Stop rule.** The loop ends when a full round reports nothing at any
   priority. Each round gets a fresh reviewer and the current dispositions.
 - **Bounded rounds.** A code review runs at most three rounds. Findings still

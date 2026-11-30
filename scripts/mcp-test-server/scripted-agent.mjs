@@ -644,7 +644,7 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
             id: randomUUID(),
             // Read only by a turn that says them: any other prompt may quote
             // text that looks like arguments, as a fork's copied history does.
-            ...(JSON.stringify(matched.steps).includes("${prompt.arguments}")
+            ...(/\$\{prompt\.arguments[.}]/.test(JSON.stringify(matched.steps))
               ? { arguments: promptArguments(text) }
               : {}),
             ...(JSON.stringify(matched.steps).includes("${prompt.source")

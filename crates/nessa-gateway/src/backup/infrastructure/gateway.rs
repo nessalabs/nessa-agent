@@ -1,7 +1,8 @@
 //! Read one namespace into the writer inventory.
 //!
 //! Admission is held only while each store is pinned: a SQLite read snapshot
-//! for a database, including `conversations/channels.sqlite3`, a copy of a
+//! for a database, including `conversations/channels.sqlite3` and
+//! `conversations/issues.sqlite3`, a copy of a
 //! small file, or an open descriptor and its length for a directory, JSONL,
 //! or relay file. Bodies of those descriptors
 //! are read after admission is released, and only up to the length recorded
@@ -93,8 +94,15 @@ pub async fn capture_namespace(
         Box::new(GrantRows {
             facts: facts.clone(),
         }),
-        Box::new(ChannelFile {
+        Box::new(DatabaseFile {
+            kind: StoreKind::Channels,
+            name: "channels.sqlite3",
             path: namespace.join("conversations").join("channels.sqlite3"),
+        }),
+        Box::new(DatabaseFile {
+            kind: StoreKind::Issues,
+            name: "issues.sqlite3",
+            path: namespace.join("conversations").join("issues.sqlite3"),
         }),
         Box::new(NotesFile {
             files: canonical.clone(),
@@ -717,42 +725,48 @@ impl PinnedStore for CanonicalPin {
     }
 }
 
-struct ChannelFile {
+/// One private SQLite file the cut copies whole: `channels.sqlite3` and
+/// `issues.sqlite3`. Restore installs the image at the same name.
+struct DatabaseFile {
+    kind: StoreKind,
+    name: &'static str,
     path: PathBuf,
 }
 
 #[async_trait]
-impl ExportSource for ChannelFile {
+impl ExportSource for DatabaseFile {
     fn kind(&self) -> StoreKind {
-        StoreKind::Channels
+        self.kind
     }
 
     async fn pin(&self) -> Result<Box<dyn PinnedStore>, ()> {
         // A read snapshot, same as the other SQLite stores. The image is
         // copied after admission is released.
-        Ok(Box::new(ChannelPin::open(&self.path).await?))
+        Ok(Box::new(
+            DatabasePin::open(self.kind, self.name, &self.path).await?,
+        ))
     }
 }
 
-struct ChannelPin {
-    state: ChannelPinState,
+struct DatabasePin {
+    kind: StoreKind,
+    name: &'static str,
+    state: DatabasePinState,
 }
 
-enum ChannelPinState {
+enum DatabasePinState {
     Absent,
     Open(SqliteSnapshot),
     Failed,
 }
 
-impl ChannelPin {
-    async fn open(path: &Path) -> Result<Self, ()> {
-        // A symlink is not the channel database. Following it would publish
-        // a file outside this namespace.
+impl DatabasePin {
+    async fn open(kind: StoreKind, name: &'static str, path: &Path) -> Result<Self, ()> {
         let state = match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == ErrorKind::NotFound => ChannelPinState::Absent,
-            Err(_) => ChannelPinState::Failed,
+            Err(error) if error.kind() == ErrorKind::NotFound => DatabasePinState::Absent,
+            Err(_) => DatabasePinState::Failed,
             Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
-                ChannelPinState::Failed
+                DatabasePinState::Failed
             }
             Ok(_) => {
                 let path = path.to_path_buf();
@@ -760,62 +774,56 @@ impl ChannelPin {
                     .await
                     .map_err(|_| ())?;
                 match opened {
-                    Ok(snapshot) => ChannelPinState::Open(snapshot),
-                    Err(()) => ChannelPinState::Failed,
+                    Ok(snapshot) => DatabasePinState::Open(snapshot),
+                    Err(()) => DatabasePinState::Failed,
                 }
             }
         };
-        Ok(Self { state })
+        Ok(Self { kind, name, state })
     }
 }
 
 #[async_trait]
-impl PinnedStore for ChannelPin {
+impl PinnedStore for DatabasePin {
     async fn read(&mut self) -> Result<SourceCut, ()> {
-        let state = std::mem::replace(&mut self.state, ChannelPinState::Failed);
+        let (kind, name) = (self.kind, self.name);
+        let state = std::mem::replace(&mut self.state, DatabasePinState::Failed);
         match state {
-            ChannelPinState::Absent => absent(StoreKind::Channels),
-            ChannelPinState::Failed => skipped_file(StoreKind::Channels, "channels.sqlite3"),
-            ChannelPinState::Open(snapshot) => {
+            DatabasePinState::Absent => absent(kind),
+            DatabasePinState::Failed => skipped_file(kind, name),
+            DatabasePinState::Open(snapshot) => {
                 let copied = tokio::task::spawn_blocking(move || snapshot.database_image())
                     .await
                     .map_err(|_| ())?;
                 match copied {
-                    Ok(DatabaseImage::Ready(bytes)) => publish_channel_image(bytes),
+                    Ok(DatabaseImage::Ready(bytes)) => publish_database_image(kind, name, bytes),
                     Ok(DatabaseImage::Bounded) => finish(
-                        StoreKind::Channels,
+                        kind,
                         "bounded",
                         vec![],
-                        vec![SkippedRecord::new(
-                            StoreKind::Channels,
-                            "channels.sqlite3",
-                            SkipReason::Bounded,
-                        )
-                        .map_err(|_| ())?],
+                        vec![SkippedRecord::new(kind, name, SkipReason::Bounded).map_err(|_| ())?],
                     ),
-                    Err(()) => skipped_file(StoreKind::Channels, "channels.sqlite3"),
+                    Err(()) => skipped_file(kind, name),
                 }
             }
         }
     }
 }
 
-fn publish_channel_image(bytes: Vec<u8>) -> Result<SourceCut, ()> {
+fn publish_database_image(
+    kind: StoreKind,
+    name: &'static str,
+    bytes: Vec<u8>,
+) -> Result<SourceCut, ()> {
     let watermark = nessa_backup::domain::Fingerprint::of(&bytes).hex();
     if content_is_secret(&bytes) {
         let mut records = Vec::new();
         let mut skipped = Vec::new();
-        withhold(
-            StoreKind::Channels,
-            "channels.sqlite3",
-            bytes,
-            &mut records,
-            &mut skipped,
-        );
-        return finish(StoreKind::Channels, &watermark, records, skipped);
+        withhold(kind, name, bytes, &mut records, &mut skipped);
+        return finish(kind, &watermark, records, skipped);
     }
-    let record = public(StoreKind::Channels, "channels.sqlite3", bytes)?;
-    finish(StoreKind::Channels, &watermark, vec![record], vec![])
+    let record = public(kind, name, bytes)?;
+    finish(kind, &watermark, vec![record], vec![])
 }
 
 struct NotesFile {

@@ -483,6 +483,15 @@
           }
         }
       },
+      "conversation.publish_file": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.request_access": {
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
@@ -568,6 +577,24 @@
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Catalogue", "Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "changes.read": {
+        "appliesTo": {
+          "principalTypes": ["Person", "AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "changes.guide_write": {
+        "appliesTo": {
+          "principalTypes": ["Person", "AgentTurn"],
+          "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"
           }

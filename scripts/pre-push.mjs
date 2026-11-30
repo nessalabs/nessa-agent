@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The pre-push hook (`.githooks/pre-push`): runs the checks that
- * `pnpm check:changed --plan --git` selects, and refuses the push when one
+ * `pnpm check:changed --plan --push --git` selects, and refuses the push when one
  * fails.
  *
  * The checks read the checkout, but the push sends commits. So the hook runs
@@ -86,13 +86,13 @@ export function checkEnvironment(env, localVariables) {
 /** The plan `check:changed` makes for this branch against main. */
 function changedPlan(env) {
   const script = fileURLToPath(new URL("./check-changed.mjs", import.meta.url))
-  const result = spawnSync(process.execPath, [script, "--plan", "--git"], {
+  const result = spawnSync(process.execPath, [script, "--plan", "--push", "--git"], {
     encoding: "utf8",
     env,
     stdio: ["ignore", "pipe", "inherit"],
   })
   if (result.error) throw result.error
-  if (result.status !== 0) throw new Error("check:changed --plan --git failed")
+  if (result.status !== 0) throw new Error("check:changed --plan --push --git failed")
   return JSON.parse(result.stdout)
 }
 

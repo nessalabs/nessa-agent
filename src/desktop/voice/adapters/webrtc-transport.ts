@@ -83,52 +83,10 @@ const microphoneRefused =
 const microphoneUnanswered =
   "macOS didn’t answer for the microphone. Check System Settings › Privacy & Security › Microphone, then try again."
 
-/**
- * The microphone, asked for once with a time limit. A stream that arrives
- * after the limit, or after the call ended, is stopped as it arrives.
- */
-function askMicrophone(signal: AbortSignal): Promise<MediaStream> {
-  return new Promise<MediaStream>((resolve, reject) => {
-    let late = false
-    const giveUp = (sentence: string) => {
-      late = true
-      clearTimeout(timer)
-      signal.removeEventListener("abort", aborted)
-      reject(new TransportRefused(sentence))
-    }
-    const aborted = () => giveUp("Couldn’t connect the call. Try again.")
-    // A call ended before it asked never asks.
-    if (signal.aborted)
-      return reject(new TransportRefused("Couldn’t connect the call. Try again."))
-    const timer = setTimeout(() => giveUp(microphoneUnanswered), MICROPHONE_TIMEOUT_MS)
-    signal.addEventListener("abort", aborted, { once: true })
-    let asked: Promise<MediaStream>
-    try {
-      asked = navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
-    } catch (error) {
-      // No microphone at all in this web view.
-      console.warn("Voice: the microphone can’t be asked for", error)
-      return giveUp(microphoneRefused)
-    }
-    asked.then(
-      (stream) => {
-        if (late) {
-          for (const track of stream.getTracks()) track.stop()
-          return
-        }
-        clearTimeout(timer)
-        signal.removeEventListener("abort", aborted)
-        resolve(stream)
-      },
-      (error: unknown) => {
-        if (late) return
-        console.warn("Voice: the microphone was refused", error)
-        giveUp(microphoneRefused)
-      },
-    )
-  })
+const callEnded = "Couldn’t connect the call. Try again."
+
+function stopTracks(tracks: readonly MediaStreamTrack[]): void {
+  for (const track of tracks) track.stop()
 }
 
 function meter(context: AudioContext, stream: MediaStream): () => number {
@@ -147,41 +105,81 @@ function meter(context: AudioContext, stream: MediaStream): () => number {
 export function webrtcTransport(): RealtimeTransport {
   return {
     async connect(call: VoiceCall, signal: AbortSignal): Promise<RealtimeConnection> {
+      if (signal.aborted) throw new TransportRefused(callEnded)
       const audio = new Audio()
       audio.autoplay = true
-      let microphone: MediaStream
-      try {
-        microphone = await askMicrophone(signal)
-      } catch (error) {
-        throw error instanceof TransportRefused
-          ? error
-          : new TransportRefused(microphoneRefused)
-      }
-      // Everything below is let go of by `release`, which owns the microphone
-      // from here on: a constructor that throws still stops it.
+      let microphoneTracks: readonly MediaStreamTrack[] = []
       let peer: RTCPeerConnection | null = null
       let context: AudioContext | null = null
       let input = () => 0
       let output = () => 0
       let listener: (event: RealtimeEvent) => void = () => {}
       let closedListener: () => void = () => {}
-      // One owner of letting go: whichever of an end, a drop or a failed
-      // connect comes first releases, and the others find it done.
+      let cancelPermission: (() => void) | null = null
       let released = false
       const release = () => {
         if (released) return false
         released = true
         signal.removeEventListener("abort", aborted)
-        for (const track of microphone.getTracks()) track.stop()
+        stopTracks(microphoneTracks)
+        microphoneTracks = []
         audio.srcObject = null
         peer?.close()
         void context?.close().catch(() => {})
         return true
       }
+      const aborted = () => {
+        if (cancelPermission) cancelPermission()
+        else release()
+      }
+      signal.addEventListener("abort", aborted)
+      const microphone = await new Promise<MediaStream>((resolve, reject) => {
+        const finishPermission = () => {
+          clearTimeout(timer)
+          cancelPermission = null
+        }
+        const refuse = (sentence: string) => {
+          finishPermission()
+          release()
+          reject(new TransportRefused(sentence))
+        }
+        const timer = setTimeout(
+          () => refuse(microphoneUnanswered),
+          MICROPHONE_TIMEOUT_MS,
+        )
+        cancelPermission = () => refuse(callEnded)
+        let asked: Promise<MediaStream>
+        try {
+          asked = navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          })
+        } catch (error) {
+          console.warn("Voice: the microphone can’t be asked for", error)
+          return refuse(microphoneRefused)
+        }
+        asked.then(
+          (stream) => {
+            const tracks = stream.getTracks()
+            if (released) return stopTracks(tracks)
+            microphoneTracks = tracks
+            finishPermission()
+            resolve(stream)
+          },
+          (error: unknown) => {
+            if (released) return
+            console.warn("Voice: the microphone was refused", error)
+            refuse(microphoneRefused)
+          },
+        )
+      })
+      if (released) throw new TransportRefused(callEnded)
+
       let opened = false
       let answered = false
-      const aborted = () => release()
-      signal.addEventListener("abort", aborted)
       let channel: RTCDataChannel
       let stage: Stage = "setup"
       try {
@@ -199,7 +197,7 @@ export function webrtcTransport(): RealtimeTransport {
           audio.srcObject = stream
           output = meter(meters, stream)
         })
-        for (const track of microphone.getTracks()) connection.addTrack(track, microphone)
+        for (const track of microphoneTracks) connection.addTrack(track, microphone)
         channel = connection.createDataChannel("oai-events")
         channel.addEventListener("message", (message) => {
           answered = true
@@ -244,6 +242,7 @@ export function webrtcTransport(): RealtimeTransport {
         const answer = await response.text()
         if (released) throw new Error("ended while connecting")
         await connection.setRemoteDescription({ type: "answer", sdp: answer })
+        if (released) throw new Error("ended while connecting")
         stage = "open"
         await new Promise<void>((resolve, reject) => {
           if (channel.readyState === "open") return resolve()
@@ -271,9 +270,7 @@ export function webrtcTransport(): RealtimeTransport {
         const ended = signal.aborted
         release()
         if (!ended) console.warn(`Voice: the call failed at ${stage}`, error)
-        throw new TransportRefused(
-          ended ? "Couldn’t connect the call. Try again." : failed[stage],
-        )
+        throw new TransportRefused(ended ? callEnded : failed[stage])
       }
       opened = true
       return {

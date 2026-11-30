@@ -7,13 +7,13 @@ import {
   useRef,
   useState,
 } from "react"
-import { sendMessage } from "../../adapters/store/commands"
+import { sendMessage, toggleChatDetails } from "../../adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { selectPaneSession } from "../../adapters/store/selectors"
+import { selectChatDetailsCard, selectPaneSession } from "../../adapters/store/selectors"
 import type { ComposerSelection } from "../../application/workspace-state"
 import {
   useRememberedSession,
@@ -28,7 +28,7 @@ import type { PaneFrame } from "../../../split-panes"
 import type { PanePlacement } from "../../../split-panes/model/pane-sizing"
 import { Conversation, PaneHome } from "./conversation"
 import { PaneHeader } from "./pane-header"
-import { ChatContext } from "../chrome/chat-context"
+import { ChatDetailsCard } from "./chat-details-card"
 import { useFilledAfterFirstPaint } from "./use-filled-after-first-paint"
 import { usePaneFocus } from "./use-pane-focus"
 
@@ -44,10 +44,9 @@ import { usePaneFocus } from "./use-pane-focus"
  * new session's first message replaces its home with the conversation; the
  * workspace's focus owner follows the removed field.
  *
- * Its header's Chat context button shows everything about the chat in a
- * column on the pane's right, inside the chat's own space, beside the
- * conversation. It is this pane's: it stays as the pane shows another chat,
- * and shows that chat's.
+ * Its header's chat details button opens a card under it, inside the chat,
+ * ending above the composer. It is this pane's: it stays as the pane shows
+ * another chat, and shows that chat's.
  */
 export const Pane = memo(function Pane({
   placement,
@@ -78,18 +77,18 @@ export const Pane = memo(function Pane({
   const listed = sessionTitle !== undefined
   const showHome = useShownDraft(id, liveSession, listed)
   const [headingVisible, setHeadingVisible] = useState(false)
-  const [contextShown, setContextShown] = useState(false)
+  const card = useWorkspaceSelector((state) => selectChatDetailsCard(state, key))
   const contextId = useId()
-  // A new session's home has no Chat context, so its header offers none.
   const contextAvailable = listed && !showHome
+  const contextShown = card !== null && contextAvailable
   const context = useMemo(
     () => ({
       available: contextAvailable,
       shown: contextShown,
       id: contextId,
-      onToggle: () => setContextShown((shown) => !shown),
+      onToggle: () => dispatch(toggleChatDetails({ pane: key, instant: false })),
     }),
-    [contextAvailable, contextShown, contextId],
+    [contextAvailable, contextShown, contextId, dispatch, key],
   )
   const filled = useFilledAfterFirstPaint()
 
@@ -159,11 +158,7 @@ export const Pane = memo(function Pane({
         titleShown={listed && !headingVisible}
         context={context}
       />
-      <div
-        className="workspace-pane-body"
-        data-split-through
-        data-context={(contextShown && filled && contextAvailable) || undefined}
-      >
+      <div className="workspace-pane-body" data-split-through>
         {!filled ? null : showHome ? (
           <div
             key={`home-${id}`}
@@ -183,14 +178,8 @@ export const Pane = memo(function Pane({
             onArrivalDone={finishArrival}
           />
         ) : null}
-        {contextShown && filled && contextAvailable ? (
-          <aside
-            id={contextId}
-            className="workspace-pane-context"
-            aria-label="Chat context"
-          >
-            <ChatContext sessionId={id} />
-          </aside>
+        {filled && contextAvailable ? (
+          <ChatDetailsCard id={contextId} sessionId={id} card={card} />
         ) : null}
       </div>
     </article>

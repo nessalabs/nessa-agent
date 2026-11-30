@@ -1,11 +1,13 @@
 /**
  * How the window lays out its workspace, chosen in Settings › Workspace ›
- * Layout: three columns (sidebar, a channel's session list, chat), or
- * sessions listed under their channels in the sidebar.
+ * Layout: three columns (sidebar, a channel's session list, chat), sessions
+ * listed under their channels in the sidebar, or a project's issues beside the
+ * sidebar (`src/desktop/issues/`).
  */
 export const workspaceLayouts = [
   { id: "columns", label: "Three columns" },
   { id: "sidebar", label: "Sessions in sidebar" },
+  { id: "issues", label: "Issues" },
 ] as const
 
 export type WorkspaceLayoutId = (typeof workspaceLayouts)[number]["id"]

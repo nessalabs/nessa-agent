@@ -64,12 +64,20 @@ pub use state::{InvalidSessionSettings, ProductDependencies, ProductRouteState, 
 
 mod agent37;
 mod boat;
+mod changes;
 mod channel;
 mod cloud;
 mod cloud_boxes;
 mod conversation;
 mod github;
 mod installed_apps;
+mod issue_github;
+mod issue_source;
+mod issues;
+pub use issues::{
+    entry_preview as issue_entry_preview, error_code as issue_error_code,
+    wire_entry as issue_entry_wire, wire_issue as issue_wire,
+};
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;

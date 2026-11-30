@@ -9,6 +9,9 @@
  * window and the gateway's view can be read for exactly that round.
  */
 
+/** Where a publish turn writes the file it publishes, under its folder. */
+export const PUBLISHED_PATH = "stress-outputs/report.md"
+
 /** The phrase each kind of turn is asked by. */
 export const STRESS = {
   report: "[Thread report]",
@@ -38,6 +41,11 @@ export const STRESS = {
   limit: "stress usage limit",
   signIn: "stress sign in",
   delegate: "stress delegate",
+  /**
+   * Writes a file in its folder and publishes it to Outputs twice, with new
+   * bytes the second time, then asks for a file outside the folder.
+   */
+  publish: "stress publish file",
   parentStop: "stress parent stop",
   ownedChild: "stress owned child",
   ownedSeed: "stress owned seed",
@@ -85,6 +93,117 @@ export const STRESS = {
    * label, sent once the access is raised.
    */
   approved: "Approve",
+  /**
+   * The issue tools in one turn (`nessa-issues`), on the issue the agent
+   * leads: found with `my_issues`, read, planned, updated with
+   * {@link ISSUE_UPDATE_BYTES}, moved to Review and split, each write at the
+   * version it read.
+   */
+  issueWork: "stress issue work",
+  /** The issues the agent is on (`my_issues`), said back. */
+  issueMine: "stress issue mine",
+  /**
+   * A post and a move on the issue the prompt names (`${prompt.arguments}`),
+   * at the version it names, with `keepErrors`: a thread taken off the issue
+   * says back its refusals.
+   */
+  issueLate: "stress issue late",
+  /**
+   * A turn that holds for {@link ISSUE_NOTES_HOLD_MS} and then says
+   * {@link SAYS.issueNoted}: running while comments race a hand-off. The
+   * notes it took are read from the conversation's records, not its words.
+   */
+  issueNotes: "stress issue notes",
+  /**
+   * `ask_on_issue` on the issue the prompt names (`${prompt.arguments}`),
+   * said back with `keepErrors`.
+   */
+  issueAsk: "stress issue ask",
+  /**
+   * The change tools in one turn: `read_changes`, then `set_change_guide`
+   * with {@link CHANGE_GUIDE} at the version it read, both said back.
+   */
+  changes: "stress changes",
+}
+
+/**
+ * The guide a `changes` turn writes: one part naming `a.txt` (lines 1 to 2)
+ * and a smaller group naming `new.txt`, the two files the check changes.
+ */
+export const CHANGE_GUIDE = {
+  overview: {
+    title: "Stress change",
+    summary: "One edit and one new file.",
+    points: ["a.txt grows", "new.txt is new", "nothing else moves"],
+    flow: {
+      before: {
+        actors: [
+          { id: "app", label: "App" },
+          { id: "file", label: "a.txt" },
+        ],
+        steps: [{ from: "app", to: "file", label: "reads" }],
+      },
+      after: {
+        actors: [
+          { id: "app", label: "App" },
+          { id: "file", label: "a.txt" },
+        ],
+        steps: [{ from: "app", to: "file", label: "reads more" }],
+      },
+    },
+  },
+  parts: [
+    {
+      title: "The edit",
+      body: "a.txt gains a line.",
+      files: [{ path: "a.txt", lines: { start: 1, end: 2 } }],
+    },
+  ],
+  smaller: {
+    summary: "A new file.",
+    groups: [{ label: "New", files: [{ path: "new.txt" }] }],
+  },
+}
+
+/** How long an `issueNotes` turn runs before it answers. */
+export const ISSUE_NOTES_HOLD_MS = 1_500
+
+/** The plan an `issueWork` turn posts. */
+export const ISSUE_PLAN =
+  "Plan: read the issue, post an update, move it to Review, split a part."
+
+/** The bytes of the update an `issueWork` turn posts: the most one post holds. */
+export const ISSUE_UPDATE_BYTES = 16_384
+
+const ISSUE_UPDATE_HEAD = "Update: "
+
+/** The update an `issueWork` turn posts, {@link ISSUE_UPDATE_BYTES} long. */
+export const ISSUE_UPDATE =
+  ISSUE_UPDATE_HEAD + "u".repeat(ISSUE_UPDATE_BYTES - ISSUE_UPDATE_HEAD.length)
+
+/** The title of the part an `issueWork` turn splits off. */
+export const ISSUE_SPLIT_TITLE = "Split part"
+
+/**
+ * What an issue turn said after its `SAYS` phrase: one `name=value` line per
+ * thing it saved, each value JSON where it parses and the raw text where it
+ * does not (a reference the turn could not fill stays as written).
+ */
+export function issueSaid(text, says) {
+  const at = text.indexOf(says)
+  if (at < 0) return null
+  const out = {}
+  for (const line of text.slice(at + says.length).split("\n")) {
+    const eq = line.indexOf("=")
+    if (eq <= 0) continue
+    const raw = line.slice(eq + 1)
+    try {
+      out[line.slice(0, eq)] = JSON.parse(raw)
+    } catch {
+      out[line.slice(0, eq)] = raw
+    }
+  }
+  return out
 }
 
 /** What the `requestAccess` turn asks for, and why. */
@@ -144,6 +263,8 @@ export const SAYS = {
   beforeFailure: "Before the failure.",
   failure: "the stress scenario failed this turn",
   delegated: "Delegated to ",
+  /** The first and second digests, the second's `kept`, and the outside file's refusal. */
+  published: "Published: ",
   awaited: "Awaited ",
   closed: "Closing this thread: ",
   provenance: "Provenance: ",
@@ -182,6 +303,15 @@ export const SAYS = {
   ranAt: ", ran at ",
   channelPrompt: "System prompt: ",
   huddle: "Talk board: ",
+  /** Then {@link issueSaid}'s lines. */
+  issueWorked: "Issue tools: ",
+  issueMine: "Issues mine: ",
+  issueLate: "Issue late: ",
+  /** Fixed: it never echoes the prompt or the notes. */
+  issueNoted: "Issue notes read.",
+  issueAsked: "Issue asked: ",
+  /** Then `listed=` and `guided=` lines: the two tool results. */
+  changes: "Change tools: ",
 }
 
 /**
@@ -891,6 +1021,49 @@ export function stressScenario({
         steps: [{ do: "usage-limit" }],
       },
       {
+        when: STRESS.publish,
+        steps: [
+          { do: "write", path: PUBLISHED_PATH, text: "first ${prompt.text}\n" },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: PUBLISHED_PATH },
+            save: "first",
+          },
+          { do: "write", path: PUBLISHED_PATH, text: "second ${prompt.text}\n" },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: PUBLISHED_PATH },
+            save: "second",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: "/etc/hosts" },
+            save: "outside",
+            keepErrors: true,
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.published,
+              "${first.digest}",
+              " | ",
+              "${second.digest}",
+              " | ",
+              "${second.kept}",
+              " | ",
+              "${outside.error}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
         when: STRESS.delegate,
         steps: [
           {
@@ -966,6 +1139,171 @@ export function stressScenario({
               "${prompt.text}",
               SAYS.ranAt,
               "${configuration.mode}",
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueWork,
+        steps: [
+          ...[
+            ["my_issues", {}, "mine"],
+            ["read_issue", { issueId: "${mine.issues.0.issueId}" }, "read"],
+            [
+              "post_to_issue",
+              { issueId: "${read.issue.issueId}", body: ISSUE_PLAN, intent: "plan" },
+              "plan",
+            ],
+            [
+              "post_to_issue",
+              { issueId: "${read.issue.issueId}", body: ISSUE_UPDATE, intent: "update" },
+              "big",
+            ],
+            [
+              "move_issue",
+              {
+                issueId: "${read.issue.issueId}",
+                version: "${read.issue.version}",
+                to: "review",
+              },
+              "moved",
+            ],
+            ["read_issue", { issueId: "${read.issue.issueId}" }, "again"],
+            [
+              "split_issue",
+              {
+                issueId: "${read.issue.issueId}",
+                version: "${again.issue.version}",
+                title: ISSUE_SPLIT_TITLE,
+              },
+              "child",
+            ],
+            ["read_text", { issueId: "${read.issue.issueId}" }, "text"],
+          ].map(([tool, args, save]) => ({
+            do: "tool",
+            server: "nessa-issues",
+            tool,
+            arguments: args,
+            save,
+          })),
+          {
+            do: "text",
+            chunks: [
+              SAYS.issueWorked,
+              ...["mine", "read", "plan", "big", "moved", "again", "child", "text"].map(
+                (name) => `\n${name}=\${${name}}`,
+              ),
+            ],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueMine,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "my_issues",
+            arguments: {},
+            save: "mine",
+          },
+          { do: "text", chunks: [SAYS.issueMine, "\nmine=${mine}"] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueNotes,
+        steps: [
+          { do: "pause", ms: ISSUE_NOTES_HOLD_MS },
+          { do: "text", chunks: [SAYS.issueNoted] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.changes,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "read_changes",
+            arguments: {},
+            save: "listed",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "set_change_guide",
+            arguments: { version: "${listed.version}", guide: CHANGE_GUIDE },
+            save: "guided",
+            keepErrors: true,
+          },
+          {
+            do: "text",
+            chunks: [SAYS.changes, "\nlisted=${listed}", "\nguided=${guided}"],
+          },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueAsk,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "ask_on_issue",
+            arguments: {
+              issueId: "${prompt.arguments.issueId}",
+              question: "Ship the Safari fix first?",
+              choices: [
+                {
+                  label: `${STRESS.answer} Safari first`,
+                  consequence: "The Safari export is fixed first.",
+                },
+                {
+                  label: `${STRESS.answer} Firefox first`,
+                  consequence: "The Firefox upload is fixed first.",
+                },
+              ],
+              recommended: 0,
+              reason: "Most reports come from Safari.",
+            },
+            save: "ask",
+            keepErrors: true,
+          },
+          { do: "text", chunks: [SAYS.issueAsked, "\nask=${ask}"] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueLate,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "post_to_issue",
+            arguments: { issueId: "${prompt.arguments.issueId}", body: "A late note." },
+            save: "post",
+            keepErrors: true,
+          },
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "move_issue",
+            arguments: {
+              issueId: "${prompt.arguments.issueId}",
+              version: "${prompt.arguments.version}",
+              to: "working",
+            },
+            save: "move",
+            keepErrors: true,
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.issueLate,
+              "\npost=${post}\nmove=${move}\nasked=${prompt.arguments}",
             ],
           },
           { do: "end" },

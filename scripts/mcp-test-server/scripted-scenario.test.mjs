@@ -1356,3 +1356,56 @@ test("a turn that names the credentials is told the GitHub sign-in as fingerprin
   assert.equal(await said(signedIn), `token=${print} git=${print}`)
   assert.equal(await said(bare), "token=none git=none")
 })
+
+test("a write step saves text under the session's folder and refuses a path that leaves it", async () => {
+  const parsed = parseScenario({
+    turns: [
+      {
+        steps: [
+          { do: "write", path: "out/plan.md", text: "# ${prompt.text}\n" },
+          { do: "text", chunks: ["done"] },
+        ],
+      },
+    ],
+  })
+  const folder = mkdtempSync(join(tmpdir(), "scripted-write-"))
+  try {
+    const said = []
+    const outcome = await runSteps(parsed.turns[0].steps, {
+      agent: "claude",
+      saved: new Map([
+        ["session", { cwd: folder }],
+        ["prompt", { text: "Plan" }],
+      ]),
+      cancelled: () => false,
+      messageId: () => "m",
+      update: (frame) => said.push(frame),
+    })
+    assert.equal(outcome.stopReason, "end_turn")
+    assert.equal(readFileSync(join(folder, "out/plan.md"), "utf8"), "# Plan\n")
+    assert.equal(said.length, 1)
+    const unopened = await runSteps(parsed.turns[0].steps, {
+      agent: "claude",
+      saved: new Map(),
+      cancelled: () => false,
+      messageId: () => "m",
+      update: () => {},
+    })
+    assert.match(unopened.fail, /folder the session was opened in/)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+  for (const path of ["../x", "/etc/x", "a/../b", "./a", "", "a//b"])
+    assert.throws(
+      () => parseScenario({ turns: [{ steps: [{ do: "write", path, text: "x" }] }] }),
+      /inside the session's folder/,
+    )
+  assert.throws(() =>
+    parseScenario({ turns: [{ steps: [{ do: "write", path: "a", text: 1 }] }] }),
+  )
+  assert.throws(() =>
+    parseScenario({
+      turns: [{ steps: [{ do: "write", path: "a", text: "x", mode: 1 }] }],
+    }),
+  )
+})

@@ -114,18 +114,21 @@ pub use transcript::{
     CommittedViewState,
 };
 pub(crate) mod validation;
-pub use artifacts::{ArtifactName, ArtifactRecord, ArtifactValueError, PublishedFile};
+pub use artifacts::{
+    published_files, ArtifactName, ArtifactRecord, ArtifactValueError, PublishedFile,
+};
 pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason};
 pub use handoffs::{HandoffId, HandoffIntent, HandoffKind, HandoffRecord};
 pub use leases::{CurrentLease, CurrentLeaseState, LeaseRecord};
 pub use manager::{
-    ArtifactRecordError, LeaseCommit, LeaseRecordError, NoteRecordError, SessionManager,
+    ArtifactRecordError, LeaseCommit, LeaseRecordError, NoteRecordError, NoteWithdrawal,
+    SessionManager,
 };
 pub(crate) use manager::{AttachedProvider, AttachmentOpenFailureSource, NoteIntake};
 pub use message_commit_clock::{MessageCommitClock, MessageCommitSleep};
 pub use notes::{
-    NoteCandidates, NoteDelivery, NoteId, NoteRecord, NoteRequest, NoteRetiredRecord,
-    NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError,
+    HostMark, NoteCandidates, NoteDelivery, NoteId, NoteIdentity, NoteRecord, NoteRequest,
+    NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText, NoteValueError,
 };
 pub use storage::{
     CancellationDecision, CommittedSession, DeclineDecision, InvocationCancellationEvent,

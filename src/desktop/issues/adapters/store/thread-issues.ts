@@ -1,0 +1,56 @@
+import { createSelector } from "@reduxjs/toolkit"
+import type { IssueCard } from "@nessa/client"
+import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
+import type { IssuesCopy } from "./issues-slice"
+
+export interface ThreadIssue {
+  readonly project: string
+  readonly issueId: string
+  readonly number: number
+  readonly title: string
+  readonly status: IssueCard["status"]
+  readonly role: "lead" | "helper"
+}
+
+type WithProjects = {
+  issues: { copies: { projects: Readonly<Record<string, IssuesCopy>> } }
+}
+
+const none: readonly ThreadIssue[] = []
+
+const byThread = createSelector(
+  [(state: WithProjects) => state.issues.copies.projects],
+  (projects) => {
+    const index = new Map<string, ThreadIssue[]>()
+    const add = (thread: string, issue: ThreadIssue) => {
+      const listed = index.get(thread)
+      if (listed) listed.push(issue)
+      else index.set(thread, [issue])
+    }
+    for (const [project, copy] of Object.entries(projects)) {
+      const gatewayId = parseQualifiedId(project).gatewayId
+      for (const card of Object.values(copy.held)) {
+        const at = (role: ThreadIssue["role"]): ThreadIssue => ({
+          project,
+          issueId: card.issueId,
+          number: card.number,
+          title: card.title,
+          status: card.status,
+          role,
+        })
+        if (card.lead) add(qualifyEntityId(gatewayId, card.lead.threadId), at("lead"))
+        for (const helper of card.helpers)
+          add(qualifyEntityId(gatewayId, helper.threadId), at("helper"))
+      }
+    }
+    for (const listed of index.values()) listed.sort((a, b) => a.number - b.number)
+    return index as ReadonlyMap<string, readonly ThreadIssue[]>
+  },
+)
+
+export function selectIssuesOfThread(
+  state: WithProjects,
+  qualifiedSessionId: string,
+): readonly ThreadIssue[] {
+  return byThread(state).get(qualifiedSessionId) ?? none
+}

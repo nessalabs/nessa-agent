@@ -25,6 +25,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::operational_limits::OperationalLimits;
 use nessa_attachments::application::HeldReads;
+use nessa_changes::application::ChangesService;
 
 /// One capacity pool per gateway lane, shared by every socket.
 ///
@@ -53,6 +54,9 @@ pub struct Admission {
     /// Ranges waiting on the held-file store's read slots never hold the
     /// requests every other ordinary method needs.
     artifact_reads: Arc<Semaphore>,
+    /// git runs over the owner's repositories: a slow one never holds the
+    /// requests every other ordinary method needs.
+    change_reads: Arc<Semaphore>,
     /// A delete can take minutes — it may launch the agent to ask it about
     /// its own record of the session — and a burst of them must never be what
     /// keeps a permission answer, a cancel, or a close from being admitted
@@ -73,6 +77,7 @@ impl Admission {
             record_reads: Arc::new(Semaphore::new(limits.record_reads())),
             upload_begins: Arc::new(Semaphore::new(limits.upload_begins())),
             artifact_reads: Arc::new(Semaphore::new(HeldReads::CONCURRENT_READS)),
+            change_reads: Arc::new(Semaphore::new(ChangesService::CONCURRENT_READS)),
             deletions: Arc::new(Semaphore::new(limits.deletions())),
             installs: Arc::new(Semaphore::new(1)),
         }
@@ -88,6 +93,7 @@ impl Admission {
             ProductLane::Deletions => Some(&self.deletions),
             ProductLane::UploadBegins => Some(&self.upload_begins),
             ProductLane::ArtifactReads => Some(&self.artifact_reads),
+            ProductLane::ChangeReads => Some(&self.change_reads),
         }
     }
 
@@ -101,6 +107,7 @@ impl Admission {
             ProductLane::Deletions => "server.deletions",
             ProductLane::UploadBegins => "server.upload_begins",
             ProductLane::ArtifactReads => "server.artifact_reads",
+            ProductLane::ChangeReads => "server.change_reads",
         }
     }
 
@@ -163,6 +170,7 @@ impl Admission {
             ProductLane::Deletions => self.deletions = pool,
             ProductLane::UploadBegins => self.upload_begins = pool,
             ProductLane::ArtifactReads => self.artifact_reads = pool,
+            ProductLane::ChangeReads => self.change_reads = pool,
         }
     }
 }

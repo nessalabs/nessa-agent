@@ -11,6 +11,8 @@ test("probe command fails clearly on bare Node when its renderer is absent", () 
     [["--page=../fixture"], "invalid-arguments"],
     [["--page=one", "--page=one"], "invalid-arguments"],
     [["--page=known-page"], "renderer-required"],
+    [["--registered"], "renderer-required"],
+    [["--registered", "--page=known-page"], "invalid-arguments"],
   ]) {
     const result = spawnSync(process.execPath, [script, ...args], {
       env: { ...process.env, NESSA_DOCS_ROOT: "" },

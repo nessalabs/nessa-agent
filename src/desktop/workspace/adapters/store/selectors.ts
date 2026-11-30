@@ -8,6 +8,7 @@
  * No view selects the workspace as a whole; that would render the whole
  * window for every change.
  */
+import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
 import type { ChatPanel } from "../../model/chat-panel"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
@@ -508,6 +509,14 @@ export const selectSectionCollapsed = (state: Root, sectionId: string) =>
   state.workspace.tree.collapsedSections.includes(sectionId)
 export const selectChatContextFolded = (state: Root) =>
   state.workspace.tree.chatContextFolded
+
+export const selectChatDetailsCard = (state: Root, pane: number) =>
+  cardOpenOn(state.workspace.chatDetails, pane)
+
+export const selectChatView = (state: Root) => state.workspace.chatDetails.view
+
+export const selectWorkspaceKeysSuspended = (state: Root) =>
+  workspaceKeysSuspended(state.workspace.chatDetails)
 
 export interface ListGroup {
   readonly id: string

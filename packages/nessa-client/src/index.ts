@@ -45,7 +45,38 @@ export {
   type ViewFrame,
   type ViewSubscriptionHandlers,
   type EventSubscriptionHandlers,
+  type IssueApi,
+  type IssueChangesFrame,
+  type IssueFeedHandlers,
+  type IssueSourceFrame,
+  type IssueGithubFrame,
+  type IssueFeedSubscription,
 } from "./presentation/index.js"
+export { issueRefusal } from "./application/issue-error.js"
+export { issueBounds } from "./presentation/index.js"
+export {
+  IssueErrorCode,
+  IssuePriority,
+  IssueStatus,
+  type Issue,
+  type IssueActor,
+  type IssueAssignment,
+  type IssueCard,
+  type IssueCursor,
+  type IssueEntry,
+  type IssueEntryAck,
+  type IssueEvent,
+  type IssueExternal,
+  type IssueGithubCheck,
+  type IssueGithubIssue,
+  type IssueGithubPull,
+  type IssueGithubRefresh,
+  type IssuePageResult,
+  type IssueReadGithubResult,
+  type IssueReadResult,
+  type IssueSource,
+  type IssueSourceResult,
+} from "./generated/product.js"
 export type {
   NessaClientConnectOptions,
   ProductConnectOptions,
@@ -246,6 +277,7 @@ export {
   type GithubAccount,
   type GithubCode,
   type GithubConnection,
+  type GithubRepositoriesResult,
 } from "./generated/product.js"
 export { type CheckedAppPackage } from "./presentation/apps-api.js"
 export {
@@ -555,6 +587,22 @@ export {
 
 export type { DevicesApi } from "./presentation/devices-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
+export type { ChangesApi } from "./presentation/changes-api.js"
+export {
+  ChangedStatus,
+  ChangesErrorCode,
+  type ChangedFile,
+  type ChangeGuide,
+  type ChangesFileParams,
+  type ChangesFileResult,
+  type ChangesGuideReadResult,
+  type ChangesGuideSetParams,
+  type ChangesGuideSetResult,
+  type ChangesReadParams,
+  type ChangesReadResult,
+  type ChangesRepository,
+  type ChangesTotals,
+} from "./generated/product.js"
 export type { DeviceDisk, DeviceMachine, DevicesListResult } from "./generated/product.js"
 export type {
   ReplyStyleChoice,

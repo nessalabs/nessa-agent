@@ -1,0 +1,58 @@
+import {
+  issueBounds,
+  type GithubApi,
+  type IssueApi,
+  type SubscriptionApi,
+} from "@nessa/client"
+import { gatewayChannelId } from "../../../workspace/adapters/gateway/gateway-views"
+import { parseQualifiedId } from "../../../workspace/model/gateway-id"
+import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
+
+export interface IssueClient {
+  readonly issues: IssueApi
+  readonly subscriptions: Pick<SubscriptionApi, "issues">
+  readonly github?: Pick<GithubApi, "repositories">
+}
+
+export function gatewayProjectId(project: string): string {
+  return gatewayChannelId(parseQualifiedId(project).rawId) ?? "default"
+}
+
+export function issueGateway(connected: () => Promise<IssueClient>): IssuesGateway {
+  const issues = async () => (await connected()).issues
+  return {
+    bounds: issueBounds,
+    follow: async (project, events, options) =>
+      (await connected()).subscriptions.issues(
+        gatewayProjectId(project),
+        events,
+        options,
+      ),
+    page: async (subscriptionId, options) =>
+      (await issues()).page(subscriptionId, options),
+    read: async (issueId, options) => (await issues()).read(issueId, options),
+    readText: async (params) => (await issues()).readText(params),
+    create: async ({ project, ...params }) =>
+      (await issues()).create({ ...params, projectId: gatewayProjectId(project) }),
+    setStatus: async (params) => (await issues()).setStatus(params),
+    handOff: async (params) => (await issues()).handOff(params),
+    comment: async (params) => (await issues()).comment(params),
+    readSource: async (project) => (await issues()).readSource(gatewayProjectId(project)),
+    setSource: async ({ project, ...params }) =>
+      (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),
+    sync: async (project) => (await issues()).sync(gatewayProjectId(project)),
+    readGithub: async (issueId, refresh) => (await issues()).readGithub(issueId, refresh),
+    repositories: async () => {
+      const { github } = await connected()
+      if (!github) throw new IssuesNotOffered()
+      return github.repositories()
+    },
+  }
+}
+
+export function asIssueClient(client: object): IssueClient {
+  const candidate = client as Partial<IssueClient>
+  if (candidate.issues === undefined || candidate.subscriptions?.issues === undefined)
+    throw new IssuesNotOffered()
+  return candidate as IssueClient
+}

@@ -79,6 +79,9 @@ pub struct ConversationView {
     /// conversation does, and whether the bytes are still held is asked
     /// when they are fetched.
     pub artifacts: Vec<ConversationArtifact>,
+    /// How many names the conversation published files under, of which
+    /// [`Self::artifacts`] lists the newest record of each newest name.
+    pub artifacts_total: u32,
     /// Notes left in the conversation, the newest
     /// `nessa_projection::MAX_VIEW_NOTES` in the order
     /// they were left. Empty before any was left.
@@ -1633,6 +1636,7 @@ pub enum ConversationNoteState {
 pub enum ConversationNoteRetiredReason {
     Expired,
     PermissionLost,
+    Withdrawn,
 }
 /// A point after which the conversation's agent ran in a native session that
 /// had not seen the turns before it: a switch to another agent or model, or

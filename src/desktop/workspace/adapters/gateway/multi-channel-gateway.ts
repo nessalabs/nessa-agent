@@ -62,6 +62,7 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
   }
 
   return {
+    issueSources: true,
     async create(draft: ChannelDraft, requestId: string): Promise<Channel> {
       const targetGatewayId = draft.gatewayId ?? LOCAL_GATEWAY_ID
       const gateway = resolveGateway(targetGatewayId)

@@ -385,7 +385,13 @@ impl CompositionRoot {
             .github
             .as_ref()
             .and_then(|github| github.live.clone())
-            .and_then(|live| super::github_relay::start(&config, live));
+            .and_then(|live| {
+                let sources = product
+                    .issues
+                    .as_ref()
+                    .and_then(|issues| issues.sources().cloned());
+                super::github_relay::start(&config, live, sources)
+            });
         let shutdown_product = product.clone();
         let mut router = http::router(product).layer(Extension(endpoint_identity));
         if let Some(identity) = &desktop_identity {

@@ -36,6 +36,7 @@ import type { WindowArrangement } from "../model/shown-window"
 import type { SessionView } from "../model/session-groups"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
+import { noChatDetails, type ChatDetails } from "../model/chat-details"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
 import {
@@ -265,6 +266,7 @@ export interface WorkspaceState {
    * drawn stays the window's (`panelOpen`).
    */
   readonly panelSet: { readonly count: number; readonly open: boolean }
+  readonly chatDetails: ChatDetails
   readonly view: SessionView
   /**
    * What fills the content region: the panes, the Agents overview over
@@ -307,6 +309,8 @@ export interface WorkspaceState {
   readonly channelMaking: {
     readonly creatable: boolean
     readonly pickable: boolean
+    /** The channel source takes where a new channel's issues come from. */
+    readonly sources: boolean
     readonly home: string | null
   }
   /** The "New channel" flow, while it is open (`usecases/channel-creation.ts`). */
@@ -521,6 +525,7 @@ export const initialWorkspace: WorkspaceState = {
   },
   arrangement: null,
   panelOpen: false,
+  chatDetails: noChatDetails,
   tree: {
     collapsedSections: [],
     chatContextFolded: [],
@@ -529,7 +534,7 @@ export const initialWorkspace: WorkspaceState = {
   },
   shareable: false,
   share: null,
-  channelMaking: { creatable: false, pickable: false, home: null },
+  channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
   renaming: null,
   deleteAsked: null,
@@ -658,7 +663,13 @@ export function overviewShownIds(state: WorkspaceState): string[] {
  */
 export function shownIds(state: WorkspaceState): Set<string> {
   const held = state.heldSession === null ? [] : [state.heldSession]
-  return new Set([...paneIds(state.panes), ...overviewShownIds(state), ...held])
+  const viewed = state.chatDetails.view ? [state.chatDetails.view.sessionId] : []
+  return new Set([
+    ...paneIds(state.panes),
+    ...overviewShownIds(state),
+    ...held,
+    ...viewed,
+  ])
 }
 
 /**

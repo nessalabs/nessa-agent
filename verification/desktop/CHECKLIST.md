@@ -15,6 +15,19 @@ desktop surface_ and the workspace section).
 Every scripted item runs in **Chromium and WebKit** unless it says otherwise.
 The app ships in WKWebView; Chrome alone is not evidence.
 
+## Talk microphone handoff
+
+- [ ] **An aborted Talk attempt releases only its own microphone tracks.**
+  Abort between permission grant and the capture continuation stops both granted
+  tracks before peer setup. A late grant for the old attempt leaves the
+  reconnected attempt's tracks running until its own close. Abort during an
+  outstanding answer stops the tracks immediately and refuses the connection
+  when the answer returns, whether or not its data channel is already open.
+  _Check:_ [`talk-permission-handoff.mjs`](scripts/talk-permission-handoff.mjs),
+  with deterministic media and peer fixtures, and the `voice` step of
+  `conversation-stress.mjs` for Talk, Pause, Resume and End through the window
+  with a scripted provider. Contract: [Talk permission handoff](../../docs/state/services/desktop/workspace/talk-permission-handoff.md).
+
 ## Seeded workspace load
 
 Opt-in. Not part of `run-all`. The contract is
@@ -1141,6 +1154,23 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   Use Night Scene, offered only with a picture, takes it back; a file that is
   not an image is refused with why, in that pane's header (issue #320).
   _Check:_ `responsive.mjs --only header-picture`, and `safe-area.mjs`.
+
+## Chat details card and focus views
+
+- [ ] **The card sits under the pane's header and ends 12px above the composer, and Outputs works by number.**
+  The card opens under its pane's header, ends at least 12px above the
+  composer and stays inside its pane. Escape closes it and puts focus back
+  on its button. View all opens Outputs on the newest file, whose tab is
+  selected and whose Markdown is drawn. A picture picked in the tree opens a
+  second tab, in front, decoded at its natural size. Delete closes that tab
+  and the first comes back to the front. Save… takes focus, focus stays in
+  the view, and the view stays inside the window. ⌥⌘I opens no card while a
+  view is open. Show chat puts the chat beside the view without overlap.
+  _Check:_ [`chat-details.mjs`](scripts/chat-details.mjs) at 1440×900 and
+  1000×600 over `fixtures/chat-details/`, and the `chatDetails` step of
+  `conversation-stress.mjs` for the card and Decisions over a real gateway.
+  Screens beside the mock: `chat-details-shots.mjs --mock <mock folder>`.
+  Contract: [chat details card and focus view](../../docs/state/services/desktop/workspace/chat-details-card-and-focus-view.md).
 
 ## Decisions
 
