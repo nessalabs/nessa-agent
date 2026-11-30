@@ -8,7 +8,7 @@ import {
   selectProjectCopy,
   selectSourceKind,
   type IssuesState,
-} from "../adapters/store/issues-slice"
+} from "../adapters/store/issues-store"
 import type { IssuesGateway, IssuesSource, IssuesTimers } from "../application/ports"
 import {
   followProject,

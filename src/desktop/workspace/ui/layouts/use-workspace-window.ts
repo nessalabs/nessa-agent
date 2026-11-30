@@ -331,7 +331,8 @@ function useWorkspaceChrome(region: SidebarRegion) {
   // workspace until Escape or its button; a full view hides it.
   const [panelPlace, setPanelPlace] = usePanelPreference()
   const [panelMaximized, setPanelMaximized] = useState(false)
-  const panelOpen = panelPlace.open && shownRailItem === undefined
+  const panelOpen =
+    region.rightPanel !== false && panelPlace.open && shownRailItem === undefined
   if (!panelOpen && panelMaximized) setPanelMaximized(false)
   usePanelHeldByChat(panelMaximized, setPanelMaximized)
   usePanelAsked(panelPlace, setPanelPlace)
@@ -514,13 +515,13 @@ function useWorkspaceSwitcher(
             dispatch(toggleSessionList())
           },
           togglePanel: () => {
-            if (switcher) return false
+            if (switcher || region.rightPanel === false) return false
             togglePanel()
           },
           // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
           showOverview: () => {
             if (switcher) return false
-            dispatch(showContent({ content: "agents" }))
+            dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
           },
           // Searching the list brings it back first; with no list, it is a jump.
           search: () => {

@@ -471,7 +471,7 @@ fn a_conversation_holds_at_most_sixty_four_notes_waiting_for_a_turn() {
         delivery: NoteDelivery::NextTurn,
         ..request("next", "x")
     };
-    assert_eq!(admit(&saved, next.clone(), now), Err(NoteRefusal::Full));
+    assert_eq!(admit(&saved, next.clone(), now), Err(NoteRefusal::Busy));
     assert!(matches!(
         admit(&saved, request("recorded", "x"), now),
         Ok(NoteAdmission::New(_))

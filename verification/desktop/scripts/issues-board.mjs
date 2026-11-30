@@ -6,23 +6,26 @@ import { css, keys, names } from "./lib/selectors.mjs"
 
 const meta = {
   name: "issues-board",
-  summary: "Issues layout: board, virtual columns, list fallback, peek and page",
+  summary: "Issues layout: list, new issue, peek, page, board and list fallback",
   defaults: { engine: "chromium,webkit", layout: "issues" },
   help: `
 Usage: node verification/desktop/scripts/issues-board.mjs [options] [--shots <dir>]
 
 Checks, per engine:
-  board        the Issues layout draws five columns with their counts
+  list         the Issues layout opens on the list, grouped, with tab counts,
+               and no right-panel toggle in the titlebar;
+               j/k move the active row
+  create       New issue is one prompt; Create issue adds a row under Todo
+  peek         Space peeks the active row, with its description read
+  peek-escape  Escape closes the peek and focus is back on the list
+  page         Enter opens the issue's page; Back returns to the list
+  board        Board shows five columns with their counts
   virtual      a column of thousands draws at most a screenful of cards
-  peek         Enter on a card opens its peek, with the description read
-  peek-escape  Escape closes the peek and focus is back on the card
-  create       New issue opens a card in Todo
-  move         Space, Left, Space moves that card to Backlog, and it settles there
-  page         Open page shows the issue as a page; Back returns to the board
+  move         Space, Left, Space moves the new card to Backlog, and it settles
   settings     Settings › Workspace › Layout offers Issues third, chosen
   source       the project's settings change its issues to a GitHub repository,
-               and the board stops offering New issue
-  list         at 900px wide the board gives way to the list, which j/k move through
+               and the bar stops offering New issue
+  narrow       at 900px wide the board gives way to the list
   console      no console.error / pageerror`,
 }
 
@@ -36,13 +39,146 @@ await main(meta, async ({ options, rep, url }) => {
     const base = { engine, layout: "issues" }
     const seeded = new URL(url)
     let opened
-    const loaded = await attempt(rep, { ...base, name: "board" }, async () => {
+    const title = "Checked by the issues board script"
+    const loaded = await attempt(rep, { ...base, name: "list" }, async () => {
       opened = await openPage(browser, {
         url: seeded.href,
         layout: "issues",
         readySelector: ".issues-view",
       })
       const { page } = opened
+      await need(page, ".issues-list", "the list")
+      await page.waitForFunction(
+        () => document.querySelectorAll(".issues-list-row").length > 0,
+      )
+      const groups = await page.locator(".issues-list-group").count()
+      if (groups === 0) throw new Error("the list has no groups")
+      const panelToggles = await page.locator(".workspace-titlebar-trailing").count()
+      if (panelToggles !== 0) throw new Error("the titlebar offers the right panel")
+      const tabs = await page.locator(".issues-tab").allInnerTexts()
+      if (!/^Active\s*\d+/.test(tabs[0]?.trim() ?? ""))
+        throw new Error(`tabs read ${tabs.join(" | ")}`)
+      await page.locator(".issues-list").focus()
+      await page.keyboard.press("j")
+      await page.keyboard.press("j")
+      const active = await page.locator(".issues-list-row[data-active]").count()
+      if (active !== 1) throw new Error(`${active} rows active after j j`)
+      const chosen = await page.locator(".issues-list-row[data-active]").innerText()
+      await page.getByRole("tab", { name: /^Done/ }).click()
+      await page.locator(".issues-list").focus()
+      await page.keyboard.press("Enter")
+      await page.keyboard.press("Space")
+      await page.waitForTimeout(300)
+      if (await page.locator(".issues-peek, .issues-page").count())
+        throw new Error(`a hidden row opened from the Done tab: ${chosen.split("\n")[0]}`)
+      await page.getByRole("tab", { name: /^Active/ }).click()
+      if (shots) await page.screenshot({ path: `${shots}/issues-list-${engine}.png` })
+      return { groups, tabs: tabs.length }
+    })
+    if (!loaded.ok) {
+      await opened?.close()
+      return
+    }
+    const { page } = opened
+    await attempt(rep, { ...base, name: "create" }, async () => {
+      await page.getByRole("button", { name: "New issue", exact: true }).click()
+      const dialog = page.getByRole("dialog")
+      await dialog.locator("textarea").fill(`${title}. More words.`)
+      const top = await page
+        .locator(".issues-new")
+        .evaluate((each) => each.getBoundingClientRect().top / innerHeight)
+      if (top > 0.2) throw new Error(`the prompt opens ${Math.round(top * 100)}% down`)
+      await page.waitForFunction(() => {
+        const surface = document.querySelector(".issues-new [data-slot='dialog-surface']")
+        return surface && getComputedStyle(surface).opacity === "1"
+      })
+      if (shots) await page.screenshot({ path: `${shots}/issues-new-${engine}.png` })
+      await dialog.getByRole("button", { name: "Create issue", exact: true }).click()
+      await page.locator(".issues-new").waitFor({ state: "detached" })
+      const row = page.locator(".issues-list-row", { hasText: title })
+      await row.waitFor()
+      const status = await row.locator(".issues-column-ring").getAttribute("data-status")
+      if (status !== "todo") throw new Error(`a new issue stood in ${status}`)
+      return {}
+    })
+    await attempt(rep, { ...base, name: "peek" }, async () => {
+      await page.locator(".issues-list").focus()
+      await page.keyboard.press("j")
+      await page.keyboard.press("Space")
+      await need(page, ".issues-peek .issue-detail", "the peek")
+      await page.waitForFunction(
+        () =>
+          !document
+            .querySelector(".issues-peek .issue-detail")
+            ?.textContent?.includes("Reading"),
+      )
+      if (shots) await page.screenshot({ path: `${shots}/issues-peek-${engine}.png` })
+      const closesOnAButton = await page.evaluate(() => {
+        const button = document.querySelector(".issues-peek-body button")
+        if (!button) return "no button"
+        const press = new KeyboardEvent("keydown", {
+          key: " ",
+          bubbles: true,
+          cancelable: true,
+        })
+        button.dispatchEvent(press)
+        return press.defaultPrevented
+      })
+      if (closesOnAButton !== false)
+        throw new Error(`Space on a peek button: ${closesOnAButton}`)
+      await need(page, ".issues-peek .issue-detail", "the peek after Space on a button")
+      return {}
+    })
+    await attempt(rep, { ...base, name: "peek-escape" }, async () => {
+      await page.keyboard.press("Escape")
+      await page.locator(".issues-peek").waitFor({ state: "detached" })
+      const back = await page
+        .waitForFunction(
+          () => document.activeElement?.classList.contains("issues-list"),
+          undefined,
+          { timeout: 2_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      if (!back) throw new Error("focus did not return to the list after Escape")
+      return {}
+    })
+    await attempt(rep, { ...base, name: "page" }, async () => {
+      await page.keyboard.press("Enter")
+      await need(page, ".issues-page .issue-detail", "the issue page")
+      const focused = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest(".issues-view[data-showing='page']")),
+      )
+      if (!focused) throw new Error("focus is not on the issue page after Enter")
+      await need(page, ".issues-page .issue-owner", "the owner line")
+      await need(page, ".issues-page .issue-comment-box", "the comment box")
+      await page.waitForFunction(
+        () =>
+          !document
+            .querySelector(".issues-page .issue-detail")
+            ?.textContent?.includes("Reading"),
+      )
+      if (shots) await page.screenshot({ path: `${shots}/issues-page-${engine}.png` })
+      await page.keyboard.press("Escape")
+      await need(page, ".issues-list", "the list again")
+      const listFocused = await page
+        .waitForFunction(
+          () => document.activeElement?.classList.contains("issues-list"),
+          undefined,
+          { timeout: 2_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      if (!listFocused) throw new Error("focus did not return to the list from the page")
+      await page.keyboard.press("Enter")
+      await need(page, ".issues-page .issue-detail", "the issue page again")
+      await page.getByRole("button", { name: "Back to the issues" }).click()
+      await need(page, ".issues-list", "the list after Back")
+      return {}
+    })
+    await attempt(rep, { ...base, name: "board" }, async () => {
+      await page.getByRole("tab", { name: /^All/ }).click()
+      await page.getByRole("button", { name: "Board", exact: true }).click()
       await need(page, ".issues-board", "the board")
       await page.waitForFunction(
         () => document.querySelectorAll(".issue-card").length > 0,
@@ -50,14 +186,17 @@ await main(meta, async ({ options, rep, url }) => {
       const heads = await page.locator(".issues-column-name").allTextContents()
       if (heads.join(",") !== "Backlog,Todo,Working,Review,Done")
         throw new Error(`columns are ${heads.join(",")}`)
+      await page.getByRole("tab", { name: /^Active/ }).click()
+      const active = await page.locator(".issues-column-name").allTextContents()
+      if (active.join(",") !== "Todo,Working,Review")
+        throw new Error(`the Active tab's board shows ${active.join(",")}`)
+      await page.getByRole("tab", { name: /^All/ }).click()
+      await page.waitForFunction(
+        () => document.querySelectorAll(".issues-column-name").length === 5,
+      )
       if (shots) await page.screenshot({ path: `${shots}/issues-board-${engine}.png` })
       return { columns: heads.length }
     })
-    if (!loaded.ok) {
-      await opened?.close()
-      return
-    }
-    const { page } = opened
     await attempt(rep, { ...base, name: "virtual" }, async () => {
       const counts = await page.locator(".issues-column-count").allTextContents()
       const drawn = await page.locator(".issue-card").count()
@@ -65,50 +204,6 @@ await main(meta, async ({ options, rep, url }) => {
       if (total > 200 && drawn >= total)
         throw new Error(`drew ${drawn} of ${total} cards`)
       return { total, drawn }
-    })
-    await attempt(rep, { ...base, name: "peek" }, async () => {
-      await page.locator(".issue-card").first().focus()
-      await page.keyboard.press("Enter")
-      await need(page, ".issues-peek .issue-detail", "the peek")
-      await page.waitForFunction(
-        () =>
-          !document
-            .querySelector(".issues-peek .issue-detail-description")
-            ?.textContent?.includes("Reading"),
-      )
-      await page.waitForFunction(() => {
-        const box = document.querySelector(".issues-peek")?.getBoundingClientRect()
-        return (
-          box && Math.abs(box.right - innerWidth) < 1 && Math.abs(box.width - 420) < 1
-        )
-      })
-      if (shots) await page.screenshot({ path: `${shots}/issues-peek-${engine}.png` })
-      return {}
-    })
-    const title = "Checked by the issues board script"
-    await attempt(rep, { ...base, name: "peek-escape" }, async () => {
-      await page.keyboard.press("Escape")
-      await page.locator(".issues-peek").waitFor({ state: "detached" })
-      const back = await page.evaluate(() =>
-        document.activeElement?.classList.contains("issue-card"),
-      )
-      if (!back) throw new Error("focus did not return to the card after Escape")
-      return {}
-    })
-    await attempt(rep, { ...base, name: "create" }, async () => {
-      await page.getByRole("button", { name: "New issue", exact: true }).click()
-      await page.getByRole("dialog").locator("textarea").fill(`${title}. More words.`)
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Open issue", exact: true })
-        .click()
-      const card = page.locator(".issue-card", { hasText: title })
-      await card.waitFor()
-      const status = await card.evaluate((each) =>
-        each.closest("[data-status]")?.getAttribute("data-status"),
-      )
-      if (status !== "todo") throw new Error(`a new issue stood in ${status}`)
-      return {}
     })
     await attempt(rep, { ...base, name: "move" }, async () => {
       const card = page.locator(".issue-card", { hasText: title })
@@ -125,17 +220,6 @@ await main(meta, async ({ options, rep, url }) => {
           !found.querySelector("[data-pending]")
         )
       }, title)
-      await card.focus()
-      await page.keyboard.press("Enter")
-      await need(page, ".issues-peek .issue-detail", "the peek")
-      return {}
-    })
-    await attempt(rep, { ...base, name: "page" }, async () => {
-      await page.getByRole("button", { name: "Open page" }).click()
-      await need(page, ".issues-page .issue-detail", "the issue page")
-      if (shots) await page.screenshot({ path: `${shots}/issues-page-${engine}.png` })
-      await page.locator(".issues-page-bar button").click()
-      await need(page, ".issues-board", "the board again")
       return {}
     })
     await attempt(rep, { ...base, name: "settings" }, async () => {
@@ -193,15 +277,10 @@ await main(meta, async ({ options, rep, url }) => {
       )
       return {}
     })
-    await attempt(rep, { ...base, name: "list" }, async () => {
+    await attempt(rep, { ...base, name: "narrow" }, async () => {
       await page.setViewportSize({ width: 900, height: 800 })
       await need(page, ".issues-list", "the list")
-      await page.locator(".issues-list").focus()
-      await page.keyboard.press("j")
-      await page.keyboard.press("j")
-      const active = await page.locator(".issues-list-row[data-active]").count()
-      if (active !== 1) throw new Error(`${active} rows active after j j`)
-      if (shots) await page.screenshot({ path: `${shots}/issues-list-${engine}.png` })
+      if (shots) await page.screenshot({ path: `${shots}/issues-narrow-${engine}.png` })
       return {}
     })
     await attempt(rep, { ...base, name: "console" }, async () => {

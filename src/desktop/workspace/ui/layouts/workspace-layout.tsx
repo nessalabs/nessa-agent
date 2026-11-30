@@ -4,6 +4,7 @@
  * the content mark, the switcher — keeps that subscription itself.
  */
 import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react"
+import type { UnknownAction } from "@reduxjs/toolkit"
 import { EdgePeekStrip } from "../../../ui/edge-peek-strip"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { FlipScope, type SplitPanesSource } from "../../../split-panes"
@@ -47,6 +48,7 @@ export interface SidebarRegion {
     readonly variant: "channels" | "tree"
     readonly defaultWidth: number
     readonly limits: ColumnLimits
+    readonly view?: ComponentType<{ open: boolean }>
   }
   readonly sessionList: boolean
   /** Which layout this is, as the window tells the person's agents. */
@@ -56,6 +58,8 @@ export interface SidebarRegion {
    * view, handed the panes to show when it shows a chat (the Issues layout).
    */
   readonly content?: ComponentType<{ panes: ReactNode }>
+  readonly rightPanel?: boolean
+  readonly showAgents?: () => UnknownAction
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {
@@ -185,15 +189,17 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                           className="workspace-titlebar-space"
                           data-tauri-drag-region
                         />
-                        <div className="workspace-titlebar-trailing">
-                          {panelOpen ? (
-                            <PanelMaximize
-                              maximized={panelMaximized}
-                              onToggle={onTogglePanelMaximized}
-                            />
-                          ) : null}
-                          <PanelToggle shown={panelOpen} onToggle={onTogglePanel} />
-                        </div>
+                        {region.rightPanel === false ? null : (
+                          <div className="workspace-titlebar-trailing">
+                            {panelOpen ? (
+                              <PanelMaximize
+                                maximized={panelMaximized}
+                                onToggle={onTogglePanelMaximized}
+                              />
+                            ) : null}
+                            <PanelToggle shown={panelOpen} onToggle={onTogglePanel} />
+                          </div>
+                        )}
                       </>
                     )}
                   </WorkspaceTitlebar>
@@ -336,9 +342,14 @@ const Columns = memo(function Columns({
   onListDragMove: (delta: number) => void
 }) {
   const limits = region.sidebar.limits
+  const Sidebar = region.sidebar.view
   return (
     <>
-      <SourceList variant={region.sidebar.variant} open={sidebarOpen} />
+      {Sidebar === undefined ? (
+        <SourceList variant={region.sidebar.variant} open={sidebarOpen} />
+      ) : (
+        <Sidebar open={sidebarOpen} />
+      )}
       {sidebarOpen ? (
         <ResizeEdge
           label="Resize Sidebar"

@@ -9,7 +9,7 @@ import type { OwnerAsk } from "../../model/workspace-index"
 import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
 import type { DecisionSource } from "../../application/ports"
 import { DecisionsProvider } from "../chrome/decisions-source"
-import { DecisionsHost } from "./decisions-view"
+import { DecisionsHost, type DecisionTarget, type IssueLink } from "./decisions-view"
 
 let root: Root
 let host: HTMLDivElement
@@ -38,7 +38,11 @@ const ask = (askId: string, undo: "easy" | "no"): OwnerAsk => ({
   reason: `Why yes on ${askId}.`,
 })
 
-async function open(on?: string, decisions?: DecisionSource) {
+async function open(
+  on?: DecisionTarget,
+  decisions?: DecisionSource,
+  extra: { title?: string; issueLink?: IssueLink; onClose?: () => void } = {},
+) {
   const index = testIndex()
   const source = fakeSource({
     ...index,
@@ -59,7 +63,13 @@ async function open(on?: string, decisions?: DecisionSource) {
       <Provider store={store}>
         <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
           <DecisionsProvider source={decisions}>
-            <DecisionsHost open on={on} onClose={() => {}} />
+            <DecisionsHost
+              open
+              on={on}
+              onClose={extra.onClose ?? (() => {})}
+              title={extra.title}
+              issueLink={extra.issueLink}
+            />
           </DecisionsProvider>
         </ClockProvider>
       </Provider>,
@@ -83,7 +93,7 @@ const sends = (source: ReturnType<typeof fakeSource>) =>
   source.calls.filter((call) => call[0] === "send")
 
 it("opens on the named chat's decision, with its brief beside it", async () => {
-  await open("b")
+  await open({ sessionId: "b" })
   expect(
     view()
       .querySelector("[data-decisions-decide]")
@@ -96,8 +106,35 @@ it("opens on the named chat's decision, with its brief beside it", async () => {
   expect(brief.querySelector('[data-fact="undo"]')).not.toBeNull()
 })
 
+it("opens on a named ask, and goes to the issue it was asked on, closing first", async () => {
+  const steps: string[] = []
+  await open({ askId: "two" }, undefined, {
+    title: "Needs you",
+    onClose: () => steps.push("closed"),
+    issueLink: (sessionId, askId) =>
+      sessionId === "b"
+        ? { label: `Open issue #4 (${askId})`, open: () => steps.push("issue") }
+        : null,
+  })
+  expect(
+    view()
+      .querySelector("[data-decisions-decide]")
+      ?.getAttribute("data-decisions-decide"),
+  ).toBe("two")
+  expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Needs you")
+  const link = find<HTMLButtonElement>("[data-decisions-issue]", view())
+  expect(link.textContent).toBe("Open issue #4 (two)")
+  await act(async () => link.click())
+  expect(steps).toEqual(["closed", "issue"])
+})
+
+it("shows no issue link for a decision that has none", async () => {
+  await open({ sessionId: "a" }, undefined, { issueLink: () => null })
+  expect(view().querySelector("[data-decisions-issue]")).toBeNull()
+})
+
 it("sends nothing on a pick, and the picked label on Decide, then shows the next", async () => {
-  const source = await open("a")
+  const source = await open({ sessionId: "a" })
   const send = find<HTMLButtonElement>("[data-decisions-send]", view())
   expect(send.disabled).toBe(true)
   await act(async () =>
@@ -120,7 +157,7 @@ it("sends nothing on a pick, and the picked label on Decide, then shows the next
 })
 
 it("sends the person's own words for Something else", async () => {
-  const source = await open("a")
+  const source = await open({ sessionId: "a" })
   await act(async () => find<HTMLElement>("[data-decisions-choice-own]", view()).click())
   const input = find<HTMLInputElement>("[data-decisions-own]", view())
   expect(document.activeElement).toBe(input)
@@ -185,7 +222,7 @@ it("leaves a replaced ask unticked in Accept all, so nothing unseen is sent", as
 })
 
 it("moves focus to the next decision's choices after Decide", async () => {
-  await open("a")
+  await open({ sessionId: "a" })
   await act(async () => find('[data-decisions-choice="No one"]', view()).click())
   await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
   await act(async () => settle(10))
@@ -210,7 +247,7 @@ it("shows auto-pick's countdown and Wait for me beside the choices", async () =>
       return true
     },
   }
-  await open("a", decisions)
+  await open({ sessionId: "a" }, decisions)
   await act(async () => settle(10))
   const line = find("[data-decisions-decide] [data-auto-pick-line]", view())
   expect(line.getAttribute("data-auto-pick-line")).toBe("due")

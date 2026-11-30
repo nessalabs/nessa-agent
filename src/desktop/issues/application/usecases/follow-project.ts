@@ -194,7 +194,12 @@ export function followProject(context: FollowContext): ProjectFollower {
       stop()
       return
     }
-    events.feedDown({ project, feed: stamp, connectionLost: failure.kind === "lost" })
+    events.feedDown({
+      project,
+      feed: stamp,
+      connectionLost: failure.kind === "lost",
+      ...(failure.kind === "retry" ? { code: failure.code } : {}),
+    })
     closeFeed()
     again.later(feedKey, () => void open())
   }

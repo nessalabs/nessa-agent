@@ -615,6 +615,7 @@ pub fn wire_issue(issue: &Issue) -> wire::Issue {
         lead: issue.lead.as_ref().map(wire_assignment),
         helpers: issue.helpers.iter().map(wire_assignment).collect(),
         child_count: issue.tally.children,
+        done_children: issue.tally.done_children,
         entry_count: issue.tally.entries,
         last_entry_at: millis(issue.tally.last_entry_at),
     }
@@ -640,6 +641,7 @@ pub fn wire_card(issue: &Issue) -> wire::IssueCard {
         lead: issue.lead.as_ref().map(wire_assignment),
         helpers: issue.helpers.iter().map(wire_assignment).collect(),
         child_count: issue.tally.children,
+        done_children: issue.tally.done_children,
         helper_count: u64::try_from(issue.helpers.len()).unwrap_or(u64::MAX),
         entry_count: issue.tally.entries,
         last_entry_at: millis(issue.tally.last_entry_at),

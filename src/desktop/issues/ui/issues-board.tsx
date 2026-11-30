@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useMemo, type CSSProperties } from "react"
 import {
   KanbanBoard,
   KanbanCard,
@@ -15,7 +15,8 @@ import {
   type IssueStatusId,
 } from "../model/board"
 import { canMove, shownStatus } from "../model/issue-copy"
-import type { IssuesCopy } from "../adapters/store/issues-slice"
+import { inTab, type IssueTab } from "../model/issue-list"
+import type { IssuesCopy } from "../adapters/store/issues-store"
 import { IssueCardFace } from "./issue-card"
 
 export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
@@ -31,6 +32,7 @@ export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
 
 export function IssuesBoard({
   project,
+  tab,
   copy,
   tracked,
   known,
@@ -38,6 +40,7 @@ export function IssuesBoard({
   onOpen,
 }: {
   project: string
+  tab: IssueTab
   copy: IssuesCopy
   tracked: boolean
   known: boolean
@@ -45,6 +48,7 @@ export function IssuesBoard({
   onOpen: (issueId: string) => void
 }) {
   const columns = useMemo(() => cardsByColumn(copy), [copy])
+  const shown = boardColumns.filter((column) => inTab(tab, column.id))
   const accepts = (move: KanbanAcceptsMove): boolean | string => {
     const card = Object.hasOwn(copy.held, move.cardId)
       ? copy.held[move.cardId]
@@ -60,13 +64,14 @@ export function IssuesBoard({
   return (
     <KanbanBoard
       className="issues-board"
+      style={{ "--issues-columns": shown.length } as CSSProperties}
       readOnly={copy.phase !== "live" || !known}
       onCardMove={(move: KanbanMove) => {
         if (move.toColumn === move.fromColumn) return
         onMove({ issueId: move.cardId, to: move.toColumn as IssueStatusId })
       }}
     >
-      {boardColumns.map((column) => {
+      {shown.map((column) => {
         const cards = columns[column.id] ?? []
         return (
           <KanbanColumn

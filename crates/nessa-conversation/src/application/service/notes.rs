@@ -151,7 +151,7 @@ impl ConversationService {
             .await
             .map_err(|error| match error {
                 NoteRecordError::Conflict => ConversationError::IdempotencyConflict,
-                NoteRecordError::Full | NoteRecordError::RateLimited => {
+                NoteRecordError::Full | NoteRecordError::Busy | NoteRecordError::RateLimited => {
                     ConversationError::MessageQuotaExceeded
                 }
                 NoteRecordError::NotLoaded => ConversationError::Unavailable,

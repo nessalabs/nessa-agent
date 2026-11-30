@@ -1,5 +1,4 @@
-import { createSlice, isAnyOf, type PayloadAction } from "@reduxjs/toolkit"
-import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Issue, IssueCard, IssueEntry } from "@nessa/client"
 import {
   detailClosed,
@@ -47,37 +46,17 @@ export type IssueSourceKind = "nessa" | "github"
 
 export type KnownSource = SourceSeen | "unreadable"
 
-export type IssuesShown =
-  | { readonly kind: "issues" }
-  | { readonly kind: "page"; readonly project: string; readonly issueId: string }
-  | { readonly kind: "panes" }
-
-export interface IssuesState {
+export interface CopiesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
   readonly notices: Readonly<Record<string, IssuesNotice>>
-  readonly shown: IssuesShown
 }
 
-const initialState: IssuesState = {
+const initialState: CopiesState = {
   projects: {},
   notices: {},
-  shown: { kind: "issues" },
 }
 
-const goesToPanes = isAnyOf(
-  workspaceActions.focusPane,
-  workspaceActions.openSession,
-  workspaceActions.openTerminal,
-  workspaceActions.openedBeside,
-  workspaceActions.openedTerminalBeside,
-  workspaceActions.sessionDropped,
-  workspaceActions.draftCreated,
-  workspaceActions.widgetOpened,
-  workspaceActions.channelOpened,
-)
-const goesToIssues = isAnyOf(workspaceActions.selectChannel)
-
-function withNotice(state: IssuesState, notice: Omit<IssuesNotice, "id">): IssuesState {
+function withNotice(state: CopiesState, notice: Omit<IssuesNotice, "id">): CopiesState {
   return {
     ...state,
     notices: { ...state.notices, [notice.project]: { id: ++notices, ...notice } },
@@ -100,7 +79,7 @@ export function cardFromIssue(issue: Issue): IssueCard {
 
 const idle: IssuesCopy = emptyCopy<IssueCard, IssueDetailData>()
 
-function copyOf(state: IssuesState, project: string): IssuesCopy {
+function copyOf(state: CopiesState, project: string): IssuesCopy {
   return (
     (Object.hasOwn(state.projects, project) ? state.projects[project] : undefined) ?? idle
   )
@@ -108,7 +87,7 @@ function copyOf(state: IssuesState, project: string): IssuesCopy {
 
 type At<T> = PayloadAction<T & { project: string }>
 
-function update(state: IssuesState, project: string, next: IssuesCopy): IssuesState {
+function update(state: CopiesState, project: string, next: IssuesCopy): CopiesState {
   if (Object.hasOwn(state.projects, project) && state.projects[project] === next)
     return state
   return { ...state, projects: { ...state.projects, [project]: next } }
@@ -116,8 +95,8 @@ function update(state: IssuesState, project: string, next: IssuesCopy): IssuesSt
 
 let notices = 0
 
-const issuesSlice = createSlice({
-  name: "issues",
+const copiesSlice = createSlice({
+  name: "issues/copies",
   initialState,
   reducers: {
     feedSubscribing: (state, { payload }: At<object>) =>
@@ -159,7 +138,10 @@ const issuesSlice = createSlice({
         payload.project,
         frameArrived(copyOf(state, payload.project), payload),
       ),
-    feedDown: (state, { payload }: At<{ feed: number; connectionLost: boolean }>) =>
+    feedDown: (
+      state,
+      { payload }: At<{ feed: number; connectionLost: boolean; code?: string }>,
+    ) =>
       update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
     feedRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
       const before = copyOf(state, payload.project)
@@ -210,10 +192,6 @@ const issuesSlice = createSlice({
       state,
       { payload }: At<{ issueId: string; code: string; text?: string }>,
     ) => withNotice(state, payload),
-    shown: (state, { payload }: PayloadAction<IssuesShown>) => ({
-      ...state,
-      shown: payload,
-    }),
     moveSent: (
       state,
       { payload }: At<{ issueId: string; requestId: string; to: string }>,
@@ -311,23 +289,17 @@ const issuesSlice = createSlice({
       return { ...state, notices: rest }
     },
   },
-  extraReducers: (builder) =>
-    builder
-      .addMatcher(goesToPanes, (state) =>
-        state.shown.kind === "panes" ? state : { ...state, shown: { kind: "panes" } },
-      )
-      .addMatcher(goesToIssues, (state) =>
-        state.shown.kind === "issues" ? state : { ...state, shown: { kind: "issues" } },
-      ),
 })
 
-export const issuesActions = issuesSlice.actions
-export const issuesReducer = issuesSlice.reducer
+export const copiesActions = copiesSlice.actions
+export const copiesReducer = copiesSlice.reducer
+
+type WithCopies = { issues: { copies: CopiesState } }
 
 export function issuesEvents(
   dispatch: (action: { type: string; payload?: unknown }) => unknown,
 ): IssuesEvents {
-  const a = issuesActions
+  const a = copiesActions
   return {
     feedSubscribing: (at) => void dispatch(a.feedSubscribing(at)),
     feedSubscribed: (at) => void dispatch(a.feedSubscribed(at)),
@@ -348,22 +320,19 @@ export function issuesEvents(
   }
 }
 
-export function selectProjectCopy(
-  state: { issues: IssuesState },
-  project: string,
-): IssuesCopy {
-  return copyOf(state.issues, project)
+export function selectProjectCopy(state: WithCopies, project: string): IssuesCopy {
+  return copyOf(state.issues.copies, project)
 }
 
 export function selectProjectSource(
-  state: { issues: IssuesState },
+  state: WithCopies,
   project: string,
 ): KnownSource | undefined {
-  return currentSource(copyOf(state.issues, project))
+  return currentSource(copyOf(state.issues.copies, project))
 }
 
 export function selectSourceKind(
-  state: { issues: IssuesState },
+  state: WithCopies,
   project: string,
 ): IssueSourceKind | "unreadable" | undefined {
   const source = selectProjectSource(state, project)
@@ -371,7 +340,7 @@ export function selectSourceKind(
 }
 
 export function selectSourceSync(
-  state: { issues: IssuesState },
+  state: WithCopies,
   project: string,
 ): SourceSeen["sync"] | undefined {
   const source = selectProjectSource(state, project)
@@ -379,12 +348,9 @@ export function selectSourceSync(
 }
 
 export function selectProjectNotice(
-  state: { issues: IssuesState },
+  state: WithCopies,
   project: string,
 ): IssuesNotice | undefined {
-  return Object.hasOwn(state.issues.notices, project)
-    ? state.issues.notices[project]
-    : undefined
+  const { notices } = state.issues.copies
+  return Object.hasOwn(notices, project) ? notices[project] : undefined
 }
-
-export const selectIssuesShown = (state: { issues: IssuesState }) => state.issues.shown
