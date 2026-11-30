@@ -419,12 +419,20 @@ fn next_seq(transaction: &Transaction<'_>, owner: &Owner) -> Result<i64, StoreEr
 }
 
 /// Give `issue` its next change number: a reader-visible part of it moved.
-fn stamp(transaction: &Transaction<'_>, owner: &Owner, issue: &IssueId) -> Result<(), StoreError> {
+/// Give `issue` the next change number, and note `at` as when a reader
+/// last saw it change: every change a reader sees goes through here, so
+/// a closed issue's cutoff (`by_number`) reads it, whatever changed.
+fn stamp(
+    transaction: &Transaction<'_>,
+    owner: &Owner,
+    issue: &IssueId,
+    at: i64,
+) -> Result<(), StoreError> {
     let seq = next_seq(transaction, owner)?;
     transaction
         .execute(
-            "UPDATE issues SET change_seq = ?2 WHERE id = ?1",
-            params![issue.as_str(), seq],
+            "UPDATE issues SET change_seq = ?2, changed_at = max(changed_at, ?3) WHERE id = ?1",
+            params![issue.as_str(), seq, at],
         )
         .map_err(failed)?;
     Ok(())
@@ -983,7 +991,7 @@ pub(crate) fn insert_issue(
             }),
         };
         add_entries(transaction, parent, &[noted])?;
-        stamp(transaction, owner, parent)?;
+        stamp(transaction, owner, parent, opened.at)?;
     }
     read_id(transaction, owner, &issue.id)?
         .map(Ok)
@@ -1074,10 +1082,10 @@ pub(crate) fn commit_in(
     end_assignments(transaction, &change.issue.id, &change.ended, now)?;
     open_assignments(transaction, &change.issue)?;
     add_entries(transaction, &change.issue.id, &entries)?;
-    stamp(transaction, owner, &change.issue.id)?;
+    stamp(transaction, owner, &change.issue.id, now)?;
     if let Some((from, to)) = moved {
         for parent in [from, to].into_iter().flatten() {
-            stamp(transaction, owner, &parent)?;
+            stamp(transaction, owner, &parent, now)?;
         }
     }
     read_id(transaction, owner, &change.issue.id)?
@@ -1159,7 +1167,7 @@ fn append_in(
             )
             .map_err(failed)?;
     }
-    stamp(transaction, owner, &entry.issue)?;
+    stamp(transaction, owner, &entry.issue, entry.at)?;
     Ok(Ok(()))
 }
 
@@ -1509,7 +1517,7 @@ impl IssueStore for LocalIssueStore {
                      WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
                      AND number > ?4 \
                      AND (status NOT IN ('done', 'canceled') \
-                          OR (?5 IS NOT NULL AND max(updated_at, last_entry_at) >= ?5)) \
+                          OR (?5 IS NOT NULL AND max(updated_at, changed_at) >= ?5)) \
                      ORDER BY number LIMIT ?6",
                     columns("")
                 ),
