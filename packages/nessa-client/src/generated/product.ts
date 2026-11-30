@@ -542,11 +542,11 @@ export interface ChangedFile {
   deletions: number
   /** git's binary guess for the file (a NUL byte in either side, as git diff --numstat reports it; for an untracked file, the same guess over its bytes). A file not marked binary can still be answered binary by changes.file when a side is not UTF-8. */
   binary: boolean
-  /** Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file or submodule, and for an untracked file over 1 MiB, which carries largeStamp instead. */
+  /** Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file or submodule, and for an untracked working-tree side over 1 MiB, which carries largeStamp instead. */
   newBlob: string | null
   /** Git blob id in the base (the gitlink's commit for a submodule). Null for an added file, and for a submodule that is not in the base. */
   oldBlob: string | null
-  /** For an untracked file over 1 MiB, which is not hashed: its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks). */
+  /** For a file over 1 MiB whose working-tree side is untracked, which is not hashed (an added file, or a modified row a path deleted from the index but still on disk became): its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks). */
   largeStamp: string | null
 }
 /** Sums over every listed file of the listing, not only this page. */

@@ -60,7 +60,8 @@ files only: an unstaged move is a delete and an untracked add.
 Untracked files come from `git ls-files -o --exclude-standard -z`, at most 500.
 A path appears at most once. When the tracked diff deletes a path that is
 also untracked (after `git rm --cached`), the two are one `modified` row: the
-old side from the base, the new side hashed from disk. An untracked nested
+old side from the base, the new side hashed from disk (or, over 1 MiB, given a
+`largeStamp` like any large untracked file). An untracked nested
 repository is listed by its folder's path without the trailing `/` git
 prints. A path over 1,024 bytes is not listed and makes the listing
 `truncated`, as more than 2,000 files or 500 untracked ones do.
@@ -266,7 +267,8 @@ on which fields are present:
   `submodule`, and is null otherwise; `oldBlob` is null for `added` and set
   for `modified`, `deleted` and `renamed`; `newBlob` is null for `deleted`;
   a `submodule` has at least one of the two; and `largeStamp` is set only for
-  an `added` file with no `newBlob`.
+  an `added` or `modified` row whose untracked working-tree side has no
+  `newBlob`.
 
 `scripts/check-product-protocol.mjs` checks that the schema refuses each
 contradictory combination.

@@ -148,6 +148,7 @@ if (
         { ...modified, status: "submodule", oldBlob: null },
         { ...modified, status: "submodule", newBlob: null },
         { ...modified, status: "submodule", oldPath: "old/sm" },
+        { ...modified, newBlob: null, largeStamp: "2000000:1" },
       ],
       [
         { ...modified, status: "renamed" },
@@ -155,7 +156,8 @@ if (
         { ...modified, status: "added" },
         { ...modified, oldBlob: null },
         { ...modified, status: "deleted" },
-        { ...modified, newBlob: null, largeStamp: "2000000:1" },
+        { ...modified, largeStamp: "2000000:1" },
+        { ...modified, status: "deleted", newBlob: null, largeStamp: "2000000:1" },
         { ...modified, status: "added", oldBlob: null, largeStamp: "2000000:1" },
         { ...modified, status: "submodule", oldBlob: null, newBlob: null },
         { ...modified, path: "nested/" },

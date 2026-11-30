@@ -1201,7 +1201,7 @@
           "minLength": 40,
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
-          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file or submodule, and for an untracked file over 1 MiB, which carries largeStamp instead."
+          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file or submodule, and for an untracked working-tree side over 1 MiB, which carries largeStamp instead."
         },
         "oldBlob": {
           "type": ["string", "null"],
@@ -1216,7 +1216,7 @@
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
           "pattern": "^[0-9]+:[0-9]+$",
-          "description": "For an untracked file over 1 MiB, which is not hashed: its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks)."
+          "description": "For a file over 1 MiB whose working-tree side is untracked, which is not hashed (an added file, or a modified row a path deleted from the index but still on disk became): its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks)."
         }
       },
       "required": [
@@ -1293,7 +1293,7 @@
               "properties": {
                 "largeStamp": { "type": "string" },
                 "newBlob": { "type": "null" },
-                "status": { "const": "added" }
+                "status": { "enum": ["added", "modified"] }
               }
             }
           ]
