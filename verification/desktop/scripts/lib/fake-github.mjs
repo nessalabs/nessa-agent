@@ -78,9 +78,15 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
   let repositoryCount = 1
   let repositoryFailure = false
   const calls = { device: 0, poll: 0, user: 0, repository: 0, issues: 0 }
-  // Seconds apart and in the past, so each edit is a later change.
+  // The seeded issues are seconds apart and an hour in the past. An edit is
+  // stamped now, as GitHub stamps it, and never before the last stamp, so
+  // each one is a later change. A sync reads from a watermark that trails
+  // the clock by minutes, so an edit stamped in the past would never be
+  // listed again.
   let clock = Math.floor(Date.now() / 1000) - 3600
-  const stamp = () => new Date((clock += 1) * 1000).toISOString().replace(/\.\d+Z$/, "Z")
+  const iso = (seconds) => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
+  const stamp = () => iso((clock += 1))
+  const now = () => iso((clock = Math.max(clock + 1, Math.floor(Date.now() / 1000))))
   const issues = new Map(
     SEED_ISSUES.map((issue) => [
       issue.number,
@@ -201,11 +207,11 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
       repositoryCount = count
       repositoryFailure = failed
     },
-    /** A person on GitHub changes issue `number`: its `updated_at` moves on. */
+    /** A person on GitHub changes issue `number`: its `updated_at` is now. */
     editIssue(number, changes) {
       const issue = issues.get(number)
       if (!issue) throw new Error(`no issue ${number}`)
-      Object.assign(issue, changes, { updated_at: stamp() })
+      Object.assign(issue, changes, { updated_at: now() })
     },
     /** The code the last device-code call handed out, or null. */
     userCode: () => (latest ? codes.get(latest).userCode : null),

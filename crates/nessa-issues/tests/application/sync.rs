@@ -841,6 +841,27 @@ async fn a_made_project_arms_what_it_asked_for_not_what_a_refused_create_put() {
 }
 
 #[tokio::test]
+async fn creates_of_one_project_take_turns_and_the_turn_is_let_go() {
+    let world = world();
+    let first = world.sources.making(owner(), project()).await;
+    let sources = world.sources.clone();
+    let second = tokio::spawn(async move { sources.making(owner(), project()).await });
+    tokio::task::yield_now().await;
+    assert!(!second.is_finished(), "the second waits for the first");
+    // Another project is not held up.
+    drop(
+        world
+            .sources
+            .making(owner(), ProjectId::new("ch_other").unwrap())
+            .await,
+    );
+    drop(first);
+    drop(second.await.unwrap());
+    // Once nobody holds it, the turn is gone, and taken again at once.
+    drop(world.sources.making(owner(), project()).await);
+}
+
+#[tokio::test]
 async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
     let world = world();
     // Two creates under one request: the second made the project with beta.
