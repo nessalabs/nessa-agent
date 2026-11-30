@@ -2156,6 +2156,43 @@ mod artifact_records {
     }
 
     #[tokio::test]
+    async fn a_release_whose_save_failed_is_a_success_once_saved() {
+        let (manager, lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("store") })
+            .await
+            .is_err());
+        let failing = &lease.fail_save;
+        let outcome = manager
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                failing.store(true, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert!(matches!(outcome, Err(ArtifactRemoveError::Storage(_))));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+        assert!(lease
+            .load()
+            .await
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .unreleased
+            .is_empty());
+    }
+
+    #[tokio::test]
     async fn a_refused_artifact_retains_nothing() {
         let (manager, lease) = leased().await;
         let saves = lease.changes.lock().unwrap().len();

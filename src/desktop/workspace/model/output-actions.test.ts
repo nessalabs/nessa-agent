@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   appIdFor,
@@ -67,6 +68,18 @@ describe("the Outputs menu", () => {
             html && size > 0 && size <= INSTALL_PAGE_MAX_BYTES,
           )
         }
+  })
+
+  it("offers a page only up to the size the gateway's page starter takes", () => {
+    const source = readFileSync(
+      new URL(
+        "../../../../crates/nessa-app-package/src/infrastructure/inline.rs",
+        import.meta.url,
+      ),
+      "utf8",
+    )
+    const bound = /MAX_INLINE_PAGE_BYTES: usize = (\d+) \* 1024;/.exec(source)
+    expect(Number(bound?.[1]) * 1024).toBe(INSTALL_PAGE_MAX_BYTES)
   })
 
   it("offers only Refresh with no file open", () => {

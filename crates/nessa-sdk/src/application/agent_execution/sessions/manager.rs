@@ -1780,7 +1780,8 @@ impl SessionManager {
     /// a release that failed. `release` answers whether it let go of a hold.
     /// A publish records under this lock only while the hold is there
     /// ([`Self::record_artifact`]), so no record outlives the bytes. Changes
-    /// still waiting from a failed save are saved before anything is let go.
+    /// still waiting from a failed save are saved before anything is let go;
+    /// when they settle `file`'s owed release, saving them is the success.
     ///
     /// # Errors
     /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded;
@@ -1801,10 +1802,15 @@ impl SessionManager {
         let mut evidence = self.evidence.lock().await;
         let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
         let recorded = snapshot.artifacts.iter().any(|record| &record.file == file);
+        let settled_unsaved = evidence.pending.iter().any(|unit| {
+            unit.changes().iter().any(
+                |change| matches!(change, SessionChange::ArtifactReleased(owed) if owed == file),
+            )
+        });
         self.save_observed(&mut evidence)
             .await
             .map_err(ArtifactRemoveError::Storage)?;
-        let mut released = false;
+        let mut released = settled_unsaved;
         if recorded {
             self.release_owed(&mut evidence, None, &release).await?;
             evidence

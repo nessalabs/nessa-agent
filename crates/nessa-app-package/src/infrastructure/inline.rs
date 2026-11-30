@@ -11,6 +11,11 @@ use crate::{
 
 const MAX_INLINE_BYTES: usize = 44 * 1024;
 const MAX_INLINE_ASSETS: usize = 8;
+/// The largest page [`scaffold_inline_page_package`] takes under any app id
+/// of up to 64 bytes and a version of up to 16: the inline profile less what
+/// the starter adds around the page. A client offers to install a page only
+/// up to this size.
+pub const MAX_INLINE_PAGE_BYTES: usize = 40 * 1024;
 const MAX_ENCODED_BYTES: usize = MAX_INLINE_BYTES.div_ceil(3) * 4;
 
 /// One held asset in the inline authoring profile.
@@ -248,10 +253,13 @@ mod tests {
             ),
             Err(InlineRefusal::InlineLimit)
         );
-        let large = vec![b'a'; 40 * 1024];
-        assert!(
-            scaffold_inline_page_package("report".to_owned(), "1.0.0".to_owned(), &large).is_ok()
-        );
+        let largest = vec![b'a'; MAX_INLINE_PAGE_BYTES];
+        assert!(scaffold_inline_page_package(
+            "a".repeat(64),
+            "9999.9999.99999".to_owned(),
+            &largest
+        )
+        .is_ok());
     }
 
     #[test]

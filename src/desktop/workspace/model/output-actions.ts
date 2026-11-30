@@ -9,7 +9,7 @@ export interface OutputHost {
   readonly delete: boolean
 }
 
-export const INSTALL_PAGE_MAX_BYTES = 44 * 1024
+export const INSTALL_PAGE_MAX_BYTES = 40 * 1024
 
 const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"])
 
