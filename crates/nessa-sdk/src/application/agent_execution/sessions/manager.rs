@@ -175,6 +175,9 @@ pub enum NoteRecordError {
     /// The conversation already keeps [`NoteRecord::MAX_PER_CONVERSATION`]
     /// notes. Nothing was retained.
     Full,
+    /// The conversation already holds [`NoteRecord::MAX_PENDING`] pending
+    /// notes. Nothing was retained, and a turn that delivers some frees room.
+    Busy,
     /// The author already left [`NoteRecord::MAX_PER_AUTHOR_IN_WINDOW`] notes
     /// in the last [`NoteRecord::RATE_WINDOW_MS`]. Nothing was retained.
     RateLimited,
@@ -190,6 +193,7 @@ impl fmt::Display for NoteRecordError {
                 formatter.write_str("the request already left another note in the conversation")
             }
             Self::Full => formatter.write_str("the conversation keeps its most notes"),
+            Self::Busy => formatter.write_str("the conversation holds its most pending notes"),
             Self::RateLimited => formatter.write_str("the author left its most notes for now"),
             Self::Storage(error) => write!(formatter, "note not saved: {error}"),
         }
@@ -1771,6 +1775,7 @@ impl SessionManager {
             }
             Err(NoteRefusal::Conflict) => return Err(NoteRecordError::Conflict),
             Err(NoteRefusal::Full) => return Err(NoteRecordError::Full),
+            Err(NoteRefusal::Busy) => return Err(NoteRecordError::Busy),
             Err(NoteRefusal::RateLimited) => return Err(NoteRecordError::RateLimited),
         };
         // A note already retained whose write failed is written now, so the
