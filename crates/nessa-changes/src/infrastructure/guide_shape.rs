@@ -1,4 +1,5 @@
 use crate::application::GuideShape;
+use crate::domain::GuideOutline;
 use serde_json::{json, Value};
 
 const SCHEMA_JSON: &str = include_str!("../../../../protocol/product/v1.json");
@@ -36,6 +37,10 @@ impl Default for SchemaGuideShape {
 impl GuideShape for SchemaGuideShape {
     fn accepts(&self, guide: &Value) -> bool {
         self.validator.is_valid(guide)
+    }
+
+    fn outline(&self, guide: &Value) -> Option<GuideOutline> {
+        super::outline::outline(guide)
     }
 }
 

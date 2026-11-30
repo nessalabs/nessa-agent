@@ -10,7 +10,7 @@ fn the_domain_bounds_agree_with_the_published_schema() {
     let defs = &schema()["$defs"];
     assert_eq!(
         defs["ChangesReadResult"]["properties"]["files"]["maxItems"],
-        json!(crate::application::wire::MAX_PAGE_ROWS)
+        json!(crate::infrastructure::wire::MAX_PAGE_ROWS)
     );
     assert_eq!(
         defs["ChangesPath"]["x-utf8MaxBytes"],

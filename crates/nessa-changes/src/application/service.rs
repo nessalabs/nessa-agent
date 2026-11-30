@@ -1,5 +1,4 @@
 use super::listings::Listings;
-use super::outline::outline;
 use super::ports::{
     BaseFacts, BlobRead, GuideShape, GuideStore, Opened, RepositoryReader, RepositoryRoot,
     SourceError, StoredGuide, WorktreeKind, WorktreeRead,
@@ -349,7 +348,9 @@ impl ChangesService {
     ) -> Result<(PathBuf, ChangeVersion), ChangesError> {
         let written_for = ChangeVersion::parse(version)
             .ok_or_else(|| ChangesError::InvalidRequest("version".into()))?;
-        let shown = outline(&guide)
+        let shown = self
+            .shape
+            .outline(&guide)
             .ok_or_else(|| ChangesError::InvalidRequest("guide is not a ChangeGuide".into()))?;
         shown.check_shape().map_err(ChangesError::Guide)?;
         if !self.shape.accepts(&guide) {

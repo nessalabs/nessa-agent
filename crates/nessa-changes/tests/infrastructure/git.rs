@@ -679,11 +679,11 @@ async fn a_page_fits_the_frame_and_the_next_page_follows_on() {
     let mut offset = 0;
     let mut seen = 0;
     loop {
-        let page = crate::application::wire::read_result(Some(&read), offset).unwrap();
+        let page = crate::infrastructure::wire::read_result(Some(&read), offset).unwrap();
         let rows = page.files.as_ref().unwrap().len();
-        assert!((1..=crate::application::wire::MAX_PAGE_ROWS).contains(&rows));
+        assert!((1..=crate::infrastructure::wire::MAX_PAGE_ROWS).contains(&rows));
         assert!(
-            serde_json::to_vec(&page).unwrap().len() <= crate::application::wire::MAX_PAGE_BYTES
+            serde_json::to_vec(&page).unwrap().len() <= crate::infrastructure::wire::MAX_PAGE_BYTES
         );
         seen += rows;
         match page.next {
@@ -692,7 +692,7 @@ async fn a_page_fits_the_frame_and_the_next_page_follows_on() {
         }
     }
     assert_eq!(seen, ready.listing.files().len());
-    assert!(crate::application::wire::read_result(Some(&read), seen as u64).is_none());
+    assert!(crate::infrastructure::wire::read_result(Some(&read), seen as u64).is_none());
     assert!(matches!(
         service
             .read_page(dir.path(), ready.listing.version().as_str())

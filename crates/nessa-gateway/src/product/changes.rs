@@ -6,7 +6,8 @@
 use super::{socket::success, state::ProductRouteState};
 use crate::conversation::application::{ChangesFailure, ConversationChanges, ConversationService};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_changes::application::{wire as changes_wire, ChangesError, FileRequest, FileSide};
+use nessa_changes::application::{ChangesError, FileRequest, FileSide};
+use nessa_changes::infrastructure::wire as changes_wire;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ChangeGuide, ChangesErrorCode, ChangesFileParams, ChangesGuideReadParams,

@@ -1,4 +1,4 @@
-use crate::domain::{ChangeVersion, ChangedStatus, ObjectFormat, ObjectId, RepoPath};
+use crate::domain::{ChangeVersion, ChangedStatus, GuideOutline, ObjectFormat, ObjectId, RepoPath};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -164,4 +164,5 @@ pub trait GuideStore: Send + Sync {
 /// bound included.
 pub trait GuideShape: Send + Sync {
     fn accepts(&self, guide: &Value) -> bool;
+    fn outline(&self, guide: &Value) -> Option<GuideOutline>;
 }
