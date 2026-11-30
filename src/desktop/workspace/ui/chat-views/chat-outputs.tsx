@@ -1,5 +1,4 @@
 import { useMemo } from "react"
-import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import {
   activateFileTab,
@@ -33,6 +32,7 @@ export function ChatOutputs({
   const dispatch = useWorkspaceDispatch()
   const transcript = useWorkspaceSelector((state) => selectTranscript(state, sessionId))
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const read = useReadHeldFile(sessionId)
   const keyed = useMemo(
     () => publishedKeys(transcript?.published ?? []),
@@ -48,13 +48,7 @@ export function ChatOutputs({
         mimeType: file.mimeType,
         size: file.size,
         version: file.digest,
-        meta: [
-          file.name,
-          formatFileSize(file.size),
-          publisher ? `Published by ${publisher}` : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        ...(publisher ? { meta: `Published by ${publisher}` } : {}),
       })),
     [keyed, publisher],
   )
@@ -89,6 +83,7 @@ export function ChatOutputs({
             if (!next) frame.onClose()
           }}
           title="Outputs"
+          description={title}
           data-outputs-view=""
           data-file-kind={active ? extension(active.name) : undefined}
           sidebar={{

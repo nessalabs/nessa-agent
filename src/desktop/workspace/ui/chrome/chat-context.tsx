@@ -134,7 +134,7 @@ function Outputs({
           type="button"
           className="chat-context-row chat-context-go chat-context-all"
           data-chat-context-open="outputs"
-          onClick={() => open()}
+          onClick={() => open(publishedKeys(published)[0]?.key)}
         >
           <span className="chat-context-name">View all {total}</span>
           <DesktopIcon
