@@ -43,6 +43,9 @@ pub enum SyncOutcome {
     NotFound,
     Unreachable,
     RateLimited,
+    /// More changed since the watermark than one scan may list (a bulk
+    /// import): nothing past it was taken, and the next scan starts over.
+    TooManyChanges,
 }
 
 impl SyncOutcome {
@@ -55,6 +58,7 @@ impl SyncOutcome {
             Self::NotFound => "not_found",
             Self::Unreachable => "unreachable",
             Self::RateLimited => "rate_limited",
+            Self::TooManyChanges => "too_many_changes",
         }
     }
 
@@ -67,6 +71,7 @@ impl SyncOutcome {
             "not_found" => Self::NotFound,
             "unreachable" => Self::Unreachable,
             "rate_limited" => Self::RateLimited,
+            "too_many_changes" => Self::TooManyChanges,
             _ => return None,
         })
     }
@@ -92,9 +97,11 @@ pub struct SourceRow {
     pub kind: SourceKind,
     pub state: SourceState,
     pub version: u64,
-    /// The latest `updated_at` (Unix seconds) the sync applied, every
-    /// change before it included. The next read asks from that second.
-    pub cursor: Option<i64>,
+    /// Every change on GitHub before this time (Unix seconds) has been
+    /// applied. The next scan lists what changed from it on.
+    pub watermark: Option<i64>,
+    /// The scan under way, if one is.
+    pub scan: Option<Scan>,
     /// Issues read so far by this version's first sync.
     pub read: u64,
     pub synced_at: Option<i64>,
@@ -105,10 +112,30 @@ pub struct SourceRow {
     pub swept_at: Option<i64>,
     pub sweep_after: u64,
     pub pending_since: Option<i64>,
-    /// The page the next read starts at, from `cursor`. Past 1 only after
-    /// a run whose full pages all sat in the cursor's second, so the next
-    /// run reads on past them instead of again.
-    pub next_page: u32,
+}
+
+/// One pass over the issues changed since `since`, listed oldest created
+/// first. That order never moves under the scan: an issue's creation time
+/// is fixed, one changed meanwhile stays in the listing, and a new one
+/// lands at its end. So `offset`, the entries listed so far (pull requests
+/// counted), stays a true position however many share one second.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scan {
+    pub since: Option<i64>,
+    /// When it started (Unix seconds), less a margin for the clocks: what
+    /// changes from here on is listed by the next scan.
+    pub began: i64,
+    pub offset: u32,
+    /// The earliest change it listed but could not take: the next scan
+    /// starts no later.
+    pub floor: Option<i64>,
+}
+
+impl Scan {
+    /// Where the next scan starts once this one has listed everything.
+    pub fn watermark(&self) -> i64 {
+        self.floor.map_or(self.began, |floor| floor.min(self.began))
+    }
 }
 
 impl SourceRow {
@@ -176,6 +203,18 @@ pub trait SourceStore: Send + Sync {
         at: i64,
     ) -> IssueFuture<'_, Result<SourceRow, SourceStale>>;
 
+    /// Keep `kind` pending for a project about to be made, in one
+    /// transaction: stored when there is none, left as it is when an armed
+    /// source is there (another create made the project first) or the same
+    /// one is, and in place of any other pending one otherwise.
+    fn put_pending(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        kind: SourceKind,
+        at: i64,
+    ) -> IssueFuture<'_, SourceRow>;
+
     /// A pending source, armed: its project exists now. The version stays.
     fn arm(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>>;
 
@@ -219,16 +258,16 @@ pub trait SourceStore: Send + Sync {
         seeing: Seeing,
     ) -> IssueFuture<'_, Result<Option<Issue>, Fenced>>;
 
-    /// Move the cursor on, say which page the next read starts at, and
-    /// count what the first sync read.
+    /// Record how far the scan is, or, with `scan` none, that it listed
+    /// everything and the watermark moved; and count what was read.
     fn advance(
         &self,
         owner: Owner,
         project: ProjectId,
         version: u64,
-        cursor: Option<i64>,
+        watermark: Option<i64>,
+        scan: Option<Scan>,
         read: u64,
-        next_page: u32,
     ) -> IssueFuture<'_, Result<(), Fenced>>;
 
     /// How a run ended, at `at`. `synced` marks the source synced then.
@@ -304,22 +343,21 @@ pub struct OutsideIssue {
     pub url: String,
 }
 
-/// One page of a repository's issues changed since a cursor, the oldest
-/// change first. `full` says the page held all it could, so more may
-/// follow. Pull requests are already left out, but `listed_through` is the
-/// latest `updated_at` the page listed, theirs included, so a run of pages
-/// that hold only pull requests still moves the cursor on.
+/// One page of a repository's issues changed since a time, the oldest
+/// created first. `listed` counts every entry GitHub listed, pull requests
+/// too, which are left out of `issues`; `full` says the page held all it
+/// could, so more may follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedPage {
     pub issues: Vec<OutsideIssue>,
+    pub listed: u32,
     pub full: bool,
-    pub listed_through: Option<i64>,
 }
 
 /// One outside issue read by its own number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Look {
-    Found(OutsideState),
+    Found(OutsideIssue),
     /// 404 or 410: deleted, or no longer this sign-in's to read.
     Missing,
     /// Transferred elsewhere.
@@ -356,8 +394,9 @@ pub trait ExternalIssues: Send + Sync {
     fn resolve(&self, name: &GithubRepo) -> SourceFuture<'_, RepoIdentity>;
     /// The repository GitHub numbers `id`.
     fn repository(&self, id: u64) -> SourceFuture<'_, RepoIdentity>;
-    /// Page `page` of its issues changed at or after `since`.
-    fn changed(&self, id: u64, since: Option<i64>, page: u32) -> SourceFuture<'_, ChangedPage>;
+    /// Its issues changed at or after `since`, oldest created first, from
+    /// the `offset`th entry on: one page, as large as the tracker answers.
+    fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage>;
     /// Its issue `number`.
     fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look>;
 }

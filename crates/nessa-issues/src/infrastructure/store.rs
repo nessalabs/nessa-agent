@@ -290,6 +290,21 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         .prepare("SELECT count(*) FROM issues WHERE parent = ?1")
         .and_then(|mut statement| statement.query_row(params![row.id], |r| r.get(0)))
         .map_err(failed)?;
+    // The one authority on whether it is a mirror: its mirror link.
+    let mirror_of: Option<String> = connection
+        .query_row(
+            "SELECT reference FROM issue_links WHERE issue = ?1 AND role = 'mirror'",
+            params![row.id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let mirror_of = mirror_of
+        .map(|reference| {
+            ExternalIssue::parse(ExternalSource::Github.as_str(), &reference)
+                .map_err(|_| unreadable("mirror link"))
+        })
+        .transpose()?;
     let count = |value: i64, what: &str| u64::try_from(value).map_err(|_| unreadable(what));
     Ok(Issue {
         id: IssueId::new(&row.id).map_err(bad)?,
@@ -308,6 +323,7 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
             .transpose()
             .map_err(bad)?,
         external,
+        mirror_of,
         created_by: actor(&row.created_by_kind, &row.created_by)?,
         created_at: row.created_at,
         updated_at: row.updated_at,

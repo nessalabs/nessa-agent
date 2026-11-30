@@ -63,6 +63,33 @@ pub struct TrackerText {
     pub hash: String,
 }
 
+impl super::Issue {
+    /// Take the tracker's title and text, each only where it differs. The
+    /// description and the size of the text it was cut from go together,
+    /// so one is never left from an earlier text.
+    pub fn take_from_tracker(
+        &self,
+        base: u64,
+        title: Option<super::Title>,
+        text: Option<&TrackerText>,
+        now: i64,
+    ) -> Result<super::Change, super::IssueRefusal> {
+        let mut change = self.edit(
+            base,
+            super::IssueEdit {
+                title,
+                description: text.map(|text| text.description.clone()),
+                ..super::IssueEdit::default()
+            },
+            now,
+        )?;
+        if let Some(text) = text {
+            change.issue.description_source_bytes = text.cut_from;
+        }
+        Ok(change)
+    }
+}
+
 /// Line endings as `\n`; every other control character but a tab removed.
 fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n")

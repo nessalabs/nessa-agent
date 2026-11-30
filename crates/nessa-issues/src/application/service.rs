@@ -340,6 +340,7 @@ impl IssuesService {
             labels: create.labels,
             parent,
             external,
+            mirror_of: None,
             created_by: author.clone(),
             created_at: now,
             updated_at: now,
@@ -511,11 +512,8 @@ impl IssuesService {
             PersonChange::RemoveLead => issue.remove_lead(base, now),
             PersonChange::Move(to) => issue.person_move(base, to, now),
             PersonChange::Link(external) => issue.link(base, external, now),
-            // A mirror's own link, the first it was opened with, is the
-            // tracker's.
-            PersonChange::Unlink(external)
-                if issue.is_mirror() && issue.external.first() == Some(&external) =>
-            {
+            // A mirror's own link is the tracker's.
+            PersonChange::Unlink(external) if issue.mirror_of.as_ref() == Some(&external) => {
                 Err(IssueRefusal::MirrorField)
             }
             PersonChange::Unlink(external) => issue.unlink(base, &external, now),

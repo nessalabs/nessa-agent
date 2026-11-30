@@ -155,7 +155,7 @@ impl ExternalIssues for Github {
         Box::pin(async move { answer })
     }
 
-    fn changed(&self, id: u64, since: Option<i64>, page: u32) -> SourceFuture<'_, ChangedPage> {
+    fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage> {
         self.changed_calls.fetch_add(1, Ordering::SeqCst);
         let hold = self.hold.lock().unwrap().take();
         Box::pin(async move {
@@ -173,31 +173,27 @@ impl ExternalIssues for Github {
                 .filter(|(_, issue)| since.is_none_or(|since| issue.updated_at >= since))
                 .map(|(number, issue)| (*number, issue.clone()))
                 .collect();
-            listed.sort_by_key(|(number, issue)| (issue.updated_at, *number));
-            let skip = (page as usize - 1) * self.per_page;
-            let listed: Vec<(u64, GhIssue)> =
-                listed.into_iter().skip(skip).take(self.per_page).collect();
+            // Oldest created first: on this GitHub, by number.
+            listed.sort_by_key(|(number, _)| *number);
+            let listed: Vec<(u64, GhIssue)> = listed
+                .into_iter()
+                .skip(offset as usize)
+                .take(self.per_page)
+                .collect();
             let full = listed.len() == self.per_page;
-            let listed_through = listed.iter().map(|(_, issue)| issue.updated_at).max();
+            let count = u32::try_from(listed.len()).unwrap();
             let issues: Vec<OutsideIssue> = listed
                 .into_iter()
                 .filter(|(_, issue)| !issue.pull)
-                .map(|(number, issue)| OutsideIssue {
-                    number,
-                    title: issue.title,
-                    body: issue.body,
-                    state: issue.state,
-                    updated_at: issue.updated_at,
-                    url: format!("https://github.com/x/y/issues/{number}"),
-                })
+                .map(|(number, issue)| outside(number, issue))
                 .collect();
             if let Some(number) = self.touch_after_page.lock().unwrap().take() {
                 self.change(number, |issue| issue.title.push_str(" (edited)"));
             }
             Ok(ChangedPage {
-                full,
                 issues,
-                listed_through,
+                listed: count,
+                full,
             })
         })
     }
@@ -211,11 +207,22 @@ impl ExternalIssues for Github {
                 return Ok(Look::Missing);
             }
             Ok(match self.issues.lock().unwrap().get(&number) {
-                Some(issue) => Look::Found(issue.state),
+                Some(issue) => Look::Found(outside(number, issue.clone())),
                 None => Look::Missing,
             })
         })();
         Box::pin(async move { answer })
+    }
+}
+
+fn outside(number: u64, issue: GhIssue) -> OutsideIssue {
+    OutsideIssue {
+        number,
+        title: issue.title,
+        body: issue.body,
+        state: issue.state,
+        updated_at: issue.updated_at,
+        url: format!("https://github.com/x/y/issues/{number}"),
     }
 }
 
@@ -241,8 +248,8 @@ impl ExternalIssues for Hub {
             None => Box::pin(async { Err(SourceError::NotFound) }),
         }
     }
-    fn changed(&self, id: u64, since: Option<i64>, page: u32) -> SourceFuture<'_, ChangedPage> {
-        self.by_id(id).unwrap().changed(id, since, page)
+    fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage> {
+        self.by_id(id).unwrap().changed(id, since, offset)
     }
     fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look> {
         match self.by_id(id) {
@@ -540,8 +547,8 @@ async fn a_change_during_a_read_is_taken_next_run_and_a_second_is_never_applied_
     world
         .a
         .change(1, |issue| issue.title = "Fix export on Safari".into());
-    // Another issue changed in the very second the cursor stands on.
-    let cursor = world.row().await.cursor.unwrap();
+    // Another issue changed in that very second.
+    let cursor = world.a.issues.lock().unwrap()[&1].updated_at;
     world.a.issues.lock().unwrap().insert(
         2,
         GhIssue {
@@ -554,7 +561,7 @@ async fn a_change_during_a_read_is_taken_next_run_and_a_second_is_never_applied_
     );
     let next = world.run().await;
     assert_eq!((next.renamed, next.created), (1, 1), "{next:?}");
-    // The cursor second is read again, and nothing is applied twice.
+    // What was taken is listed again, and nothing is applied twice.
     let versions: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
     assert_eq!(world.run().await, SyncReport::default());
     let after: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
@@ -591,7 +598,7 @@ async fn a_run_whose_source_moved_on_mid_read_keeps_nothing() {
         assert_eq!(report.ended, Some(RunEnd::SourceMoved), "{report:?}");
         assert!(world.all().await.is_empty(), "no mirror from the old run");
         let row = world.row().await;
-        assert_eq!(row.cursor, None);
+        assert_eq!((row.watermark, row.scan), (None, None));
         assert_eq!(row.synced_at, None);
         assert_eq!(row.outcome, None);
         assert_eq!(row.version, if back_to_a { 3 } else { 2 });
@@ -801,15 +808,14 @@ async fn a_big_repository_pages_over_several_runs_and_saves_its_place() {
     }
     world.track("nessalabs/alpha").await;
     let first = world.run().await;
-    // Each page is asked from the cursor, so it lists the cursor's issue again.
-    assert_eq!((first.created, first.more), (491, true));
+    assert_eq!((first.created, first.more), (500, true));
     let row = world.row().await;
     assert_eq!(
         (row.outcome, row.read, row.synced_at),
-        (Some(SyncOutcome::Paging), 491, None)
+        (Some(SyncOutcome::Paging), 500, None)
     );
     let second = world.run().await;
-    assert_eq!((second.created, second.more), (29, false), "{second:?}");
+    assert_eq!((second.created, second.more), (20, false), "{second:?}");
     assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
     for number in [1, 500, 501, 520] {
         assert_eq!(
@@ -829,9 +835,10 @@ async fn pages_of_only_pull_requests_still_move_the_read_on() {
     world.track("nessalabs/alpha").await;
     let first = world.run().await;
     assert_eq!((first.created, first.more), (0, true), "{first:?}");
-    assert!(
-        world.row().await.cursor.is_some(),
-        "the cursor moved past them"
+    assert_eq!(
+        world.row().await.scan.map(|scan| scan.offset),
+        Some(500),
+        "the scan counts the pull requests it listed"
     );
     let second = world.run().await;
     assert_eq!((second.created, second.more), (1, false), "{second:?}");
@@ -859,20 +866,39 @@ async fn full_pages_all_in_one_second_are_read_past_on_the_next_run() {
     }
     world.a.open(521, "After them");
     world.track("nessalabs/alpha").await;
-    // The first page moves the cursor to that second; every page after it
-    // is asked from there and sits wholly in it, so they go by offset.
+    // Listed oldest created first, an order a shared second does not move.
     let first = world.run().await;
-    assert_eq!((first.created, first.more), (450, true), "{first:?}");
-    let row = world.row().await;
-    assert_eq!((row.cursor, row.next_page), (Some(second), 10));
+    assert_eq!((first.created, first.more), (500, true), "{first:?}");
+    assert_eq!(world.row().await.scan.map(|scan| scan.offset), Some(500));
     let next = world.run().await;
-    assert_eq!((next.created, next.more), (71, false), "{next:?}");
+    assert_eq!((next.created, next.more), (21, false), "{next:?}");
     let row = world.row().await;
-    assert_eq!(
-        row.next_page, 1,
-        "the cursor moved on, so the read starts over from it"
-    );
+    assert_eq!(row.scan, None, "the scan listed everything");
+    assert!(row.watermark.is_some());
     assert_eq!(world.mirror(521).await.title.as_str(), "After them");
+}
+
+#[tokio::test]
+async fn a_close_in_the_same_second_as_the_last_look_is_still_followed() {
+    let world = world();
+    world.a.open(1, "Fix export");
+    world.track("nessalabs/alpha").await;
+    world.run().await;
+    // GitHub closes it and edits it in the very second already taken.
+    {
+        let mut issues = world.a.issues.lock().unwrap();
+        let issue = issues.get_mut(&1).unwrap();
+        issue.state = OutsideState::Closed;
+        issue.title = "Fix export now".into();
+    }
+    let report = world.run().await;
+    assert_eq!((report.closed, report.renamed), (1, 1), "{report:?}");
+    let mirror = world.mirror(1).await;
+    assert!(mirror.status.is_closed());
+    assert_eq!(mirror.title.as_str(), "Fix export now");
+    // Listed again unchanged, it writes nothing.
+    assert_eq!(world.run().await, SyncReport::default());
+    assert_eq!(world.mirror(1).await.version, mirror.version);
 }
 
 #[tokio::test]

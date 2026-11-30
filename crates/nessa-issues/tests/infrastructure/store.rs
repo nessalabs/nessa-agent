@@ -27,6 +27,7 @@ fn draft(title: &str) -> NewIssue {
         labels: Labels::new(vec![Label::new("gateway").unwrap()]).unwrap(),
         parent: None,
         external: vec![ExternalIssue::parse("github", "a/b#1").unwrap()],
+        mirror_of: None,
         created_by: author.clone(),
         created_at: 10,
         updated_at: 10,
@@ -768,4 +769,25 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
         .await
         .unwrap();
     assert!(!closed_in(&later));
+}
+
+#[test]
+fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    drop(LocalIssueStore::open(&path).unwrap());
+    // The shape before this one, which never shipped, stood at version 2.
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_update(None, "user_version", 2)
+        .unwrap();
+    match LocalIssueStore::open(&path) {
+        Err(nessa_local_database::OpenError::Version { found, expected }) => {
+            assert_eq!((found, expected), (2, 3));
+        }
+        Err(other) => panic!("{other}"),
+        Ok(_) => panic!("an older file opened"),
+    }
 }

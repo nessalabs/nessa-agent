@@ -169,7 +169,9 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     }
     // Frames first, at once: changes after a resumed cursor are already due.
     let mut due = true;
-    let mut source_due = false;
+    // The source as it stands now, once the frames are out: what changed while
+    // no feed was open is told too.
+    let mut source_due = true;
     loop {
         if due {
             match feed.frames(&request).await {

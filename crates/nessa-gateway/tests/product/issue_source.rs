@@ -9,7 +9,8 @@ fn row(kind: SourceKind, state: SourceState) -> SourceRow {
         kind,
         state,
         version: 3,
-        cursor: Some(1_795_990_289),
+        watermark: Some(1_795_990_289),
+        scan: None,
         read: 120,
         synced_at: None,
         outcome: Some(SyncOutcome::Paging),
@@ -17,7 +18,6 @@ fn row(kind: SourceKind, state: SourceState) -> SourceRow {
         swept_at: None,
         sweep_after: 0,
         pending_since: None,
-        next_page: 1,
     }
 }
 

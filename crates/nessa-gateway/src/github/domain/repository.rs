@@ -53,10 +53,11 @@ pub enum GithubReadKind {
     PullRequest(u64),
     /// One page of the repository's issues, open and closed, changed at or
     /// after `since` (Unix seconds; from the start when `None`), the oldest
-    /// change first, for a project that takes its issues from it
-    /// (nessa-agent#1540). GitHub lists pull requests among them. Pages
-    /// count from 1 up to [`GithubReadKind::MAX_ISSUE_PAGE`]; a page holds
-    /// [`GithubReadKind::MIN_PER_PAGE`] to [`GithubReadKind::ISSUES_PER_PAGE`].
+    /// created first, an order a change never moves, for a project that
+    /// takes its issues from it (nessa-agent#1540). GitHub lists pull
+    /// requests among them. A page holds [`GithubReadKind::MIN_PER_PAGE`] to
+    /// [`GithubReadKind::ISSUES_PER_PAGE`], and starts before the
+    /// [`GithubReadKind::MAX_ISSUE_ENTRIES`]th entry.
     IssuesSince {
         since: Option<i64>,
         page: u32,
@@ -69,8 +70,9 @@ impl GithubReadKind {
     pub const ISSUES_PER_PAGE: u32 = 50;
     /// The fewest a smaller page is cut down to.
     pub const MIN_PER_PAGE: u32 = 5;
-    /// The furthest page one listing goes to.
-    pub const MAX_ISSUE_PAGE: u32 = 100;
+    /// How far into one listing a page may start, in entries, whatever the
+    /// page size: a smaller page never reaches less far.
+    pub const MAX_ISSUE_ENTRIES: u32 = 100_000;
 
     /// The most an answer to this read may hold, in bytes. A GitHub issue
     /// body runs to about 256 KB, so one issue may be large.
@@ -161,9 +163,10 @@ impl GithubRepository {
                 since,
                 page,
                 per_page,
-            } if (1..=GithubReadKind::MAX_ISSUE_PAGE).contains(&page)
+            } if page >= 1
                 && (GithubReadKind::MIN_PER_PAGE..=GithubReadKind::ISSUES_PER_PAGE)
-                    .contains(&per_page) =>
+                    .contains(&per_page)
+                && (page - 1).saturating_mul(per_page) < GithubReadKind::MAX_ISSUE_ENTRIES =>
             {
                 let since = match since {
                     None => String::new(),
@@ -175,7 +178,7 @@ impl GithubRepository {
                     }
                 };
                 format!(
-                    "{root}/issues?state=all&sort=updated&direction=asc&per_page={per_page}&page={page}{since}"
+                    "{root}/issues?state=all&sort=created&direction=asc&per_page={per_page}&page={page}{since}"
                 )
             }
             _ => return Err(GithubReadInputError::Number),
@@ -283,13 +286,13 @@ mod tests {
         };
         assert_eq!(
             repo.path(since(None, 2, 50)).unwrap(),
-            "repos/nessalabs/nessa-agent/issues?state=all&sort=updated&direction=asc&per_page=50&page=2"
+            "repos/nessalabs/nessa-agent/issues?state=all&sort=created&direction=asc&per_page=50&page=2"
         );
         let by_id = GithubRepository::by_id(7_000_123).unwrap();
         assert_eq!(by_id.owner(), None);
         assert_eq!(
             by_id.path(since(Some(1_764_454_289), 1, 25)).unwrap(),
-            "repositories/7000123/issues?state=all&sort=updated&direction=asc&per_page=25&page=1&since=2025-11-29T22:11:29Z"
+            "repositories/7000123/issues?state=all&sort=created&direction=asc&per_page=25&page=1&since=2025-11-29T22:11:29Z"
         );
         assert_eq!(
             by_id.path(GithubReadKind::Issue(3)).unwrap(),
@@ -299,9 +302,15 @@ mod tests {
             GithubRepository::by_id(0),
             Err(GithubReadInputError::Repository)
         );
+        // The deepest page starts before the last entry a listing may reach,
+        // at every size.
+        assert!(repo
+            .path(since(None, GithubReadKind::MAX_ISSUE_ENTRIES / 5, 5))
+            .is_ok());
         for kind in [
             since(None, 0, 50),
-            since(None, GithubReadKind::MAX_ISSUE_PAGE + 1, 50),
+            since(None, GithubReadKind::MAX_ISSUE_ENTRIES / 50 + 1, 50),
+            since(None, GithubReadKind::MAX_ISSUE_ENTRIES / 5 + 1, 5),
             since(None, 1, 4),
             since(None, 1, 51),
             since(Some(-1), 1, 50),

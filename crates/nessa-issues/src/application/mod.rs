@@ -16,10 +16,11 @@ pub use service::{
 };
 pub use source_ports::{
     ChangedPage, ExternalIssues, Fenced, GithubSource, Look, MirrorLink, OutsideIssue,
-    OutsideState, RepoIdentity, Seeing, SourceError, SourceFuture, SourceKind, SourceRow,
+    OutsideState, RepoIdentity, Scan, Seeing, SourceError, SourceFuture, SourceKind, SourceRow,
     SourceStale, SourceState, SourceStore, SyncOutcome,
 };
 pub use sync::{
     due, IssueSources, Quiet, RunEnd, RunnerState, SourceNotifier, SourceRefused, SourceView,
-    SyncReport, FIRST_WITHIN_MINUTES, PAGES_PER_RUN, SWEEP_PAGE, TIMER_MINUTES,
+    SyncReport, FIRST_WITHIN_MINUTES, MAX_SCAN_ENTRIES, PAGES_PER_RUN, SCAN_MARGIN_SECONDS,
+    SWEEP_PAGE, TIMER_MINUTES,
 };

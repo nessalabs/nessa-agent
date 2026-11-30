@@ -45,6 +45,9 @@ fn mirror(number: u64) -> (NewIssue, Seeing) {
         labels: Labels::default(),
         parent: None,
         external: Vec::new(),
+        mirror_of: Some(
+            ExternalIssue::parse("github", &format!("nessalabs/alpha#{number}")).unwrap(),
+        ),
         created_by: Actor::Tracker(ExternalSource::Github),
         created_at: 1,
         updated_at: 1,
@@ -109,7 +112,10 @@ async fn every_source_change_moves_the_version_and_starts_unread() {
         2
     );
     let back = put(github(7), None).await.unwrap().unwrap();
-    assert_eq!((back.version, back.synced_at, back.cursor), (3, None, None));
+    assert_eq!(
+        (back.version, back.synced_at, back.watermark),
+        (3, None, None)
+    );
 }
 
 #[tokio::test]
@@ -131,7 +137,7 @@ async fn a_write_at_an_old_source_version_keeps_nothing() {
     );
     assert_eq!(
         store
-            .advance(owner(), project(), 2, Some(10), 1, 1)
+            .advance(owner(), project(), 2, Some(10), None, 1)
             .await
             .unwrap(),
         Err(Fenced::SourceMoved)
