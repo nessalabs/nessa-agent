@@ -21,6 +21,7 @@ function over(answer: () => Promise<GithubConnection>) {
     cancel: answer,
     disconnect: answer,
     liveEvents: answer,
+    repositories: () => Promise.reject(new Error("not asked")),
   }
   return githubGateway({ connected: () => Promise.resolve({ github }) })
 }

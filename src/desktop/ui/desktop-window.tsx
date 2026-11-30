@@ -8,6 +8,7 @@ import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { DevicesView } from "../devices"
+import { IssuesLayout } from "../issues"
 import {
   DecisionsHost,
   RailContentProvider,
@@ -26,7 +27,7 @@ const railViews = { devices: <DevicesView /> }
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
- * Layout — three columns, or sessions in the sidebar — and Settings and
+ * Layout — three columns, sessions in the sidebar, or Issues — and Settings and
  * Decisions, which open over whichever it is.
  *
  * `inspectable` is a development build: the webview's own right-click menu,
@@ -70,6 +71,8 @@ export function DesktopWindow({
         <RailContentProvider views={railViews}>
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
+          ) : layout === "issues" ? (
+            <IssuesLayout {...props} />
           ) : (
             <ThreeColumns {...props} />
           )}

@@ -32,18 +32,17 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelRequestConflict]: "conflict",
   [ChannelErrorCode.ChannelStorageUnavailable]: "unavailable",
   [ChannelErrorCode.TemporarilyUnavailable]: "unavailable",
-  // The window does not send an issue source yet (#1540, the desktop
-  // phase names these when its picker does).
-  [ChannelErrorCode.ChannelIssuesSourceNotFound]: "unavailable",
-  [ChannelErrorCode.ChannelIssuesSourceNotConnected]: "unavailable",
-  [ChannelErrorCode.ChannelIssuesSourceUnauthorized]: "unavailable",
-  [ChannelErrorCode.ChannelIssuesSourceUnreachable]: "unavailable",
+  [ChannelErrorCode.ChannelIssuesSourceNotFound]: "issues-source-not-found",
+  [ChannelErrorCode.ChannelIssuesSourceNotConnected]: "issues-source-not-connected",
+  [ChannelErrorCode.ChannelIssuesSourceUnauthorized]: "issues-source-unauthorized",
+  [ChannelErrorCode.ChannelIssuesSourceUnreachable]: "issues-source-unreachable",
 }
 
 export function channelGateway(options: {
   readonly connected: () => Promise<ChannelClient>
 }): ChannelSource {
   return {
+    issueSources: true,
     async create(draft, requestId) {
       const name = channelName(draft.name)
       const agent = agentForProvider(draft.model.provider)
@@ -61,6 +60,9 @@ export function channelGateway(options: {
           approvalMode: draft.access,
           ...(draft.notes.trim() === "" ? {} : { notes: draft.notes }),
           ...(draft.resources.length === 0 ? {} : { resources: [...draft.resources] }),
+          ...(draft.issues
+            ? { issues: { kind: "github", repository: draft.issues.repository } }
+            : {}),
         })
         return channelFrom(channel)
       } catch (error) {

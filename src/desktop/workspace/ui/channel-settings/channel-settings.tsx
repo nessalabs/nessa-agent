@@ -15,6 +15,7 @@ import { setChannelCoordinator } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel, selectGateway } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { IssueSourceSetting, useIssues } from "../../../issues"
 import "./channel-settings.css"
 
 /**
@@ -157,8 +158,9 @@ function ChannelSettingsSheet({
   const switchable = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.coordinatorOn !== undefined,
   )
+  const issues = useIssues().available
   const pages: Page[] = [
-    ...(scope === undefined && !switchable ? [] : (["general"] as const)),
+    ...(scope === undefined && !switchable && !issues ? [] : (["general"] as const)),
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
   ]
@@ -228,6 +230,7 @@ function ChannelSettingsSheet({
         {page === "general" ? (
           <div className="channel-settings-rows">
             <ChannelCoordinatorControl channelId={channelId} />
+            <IssueSourceSetting channelId={channelId} />
           </div>
         ) : page === "where" ? (
           <WhereItRuns

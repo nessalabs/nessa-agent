@@ -80,6 +80,12 @@ export type {
   ViewFrame,
   ViewSubscriptionHandlers,
   EventSubscriptionHandlers,
+  IssueChangesFrame,
+  IssueFeedHandlers,
+  IssueSourceFrame,
+  IssueFeedSubscription,
 } from "./subscription-api.js"
+export type { IssueApi } from "./issue-api.js"
+export { issueBounds } from "./issue-api.js"
 
 export type { VaultApi } from "./vault-api.js"

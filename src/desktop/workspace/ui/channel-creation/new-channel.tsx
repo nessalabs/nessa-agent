@@ -73,6 +73,8 @@ import {
   type ChannelStep,
 } from "../../model/channel-draft"
 import type { ModelRef } from "../../model/workspace-index"
+import { NewProjectIssueSource } from "../../../issues"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import "./new-channel.css"
 
 /** The question each step asks. */
@@ -80,6 +82,7 @@ const questions: Record<ChannelStep, string> = {
   name: "What should this channel be called?",
   folder: "Where should its agents work?",
   coordinator: "Should this channel have a coordinator?",
+  issues: "Where should its issues come from?",
   model: "Which model should new conversations start on?",
   notes: "Anything every agent here should know?",
   resources: "Any files or folders agents here should have on hand?",
@@ -90,6 +93,7 @@ const composerHints: Record<ChannelStep, string> = {
   name: "Name the channel",
   folder: "Pick above, then press ↩",
   coordinator: "Choose above, then press ↩",
+  issues: "Choose above, then press ↩",
   model: "Pick above, then press ↩",
   notes: "Notes for agents here, or ↩ to skip",
   resources: "Add or drop files, or create",
@@ -122,10 +126,10 @@ export function NewChannelHost() {
 
 function NewChannel({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
-  const { pickable } = useWorkspaceSelector(selectChannelMaking)
+  const making = useWorkspaceSelector(selectChannelMaking)
   const layer = useRef<HTMLElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const steps = channelStepsFor(pickable)
+  const steps = channelStepsFor(making)
   const { draft, asking, creating, failure } = flow
   const landing = flow.landing.length > 0
   const ready = canCreate(draft) && !creating && !landing
@@ -413,6 +417,16 @@ function Answer({ step, draft }: { step: ChannelStep; draft: ChannelDraft }) {
           Coordinator <em>{draft.coordinator ? "on" : "off"}</em>
         </span>
       )
+    case "issues":
+      return draft.issues ? (
+        <span>
+          Issues from <em>GitHub</em> · {draft.issues.repository}
+        </span>
+      ) : (
+        <span>
+          Issues kept in <em>Nessa</em>
+        </span>
+      )
     case "folder":
       return draft.folder === null ? (
         <span>
@@ -466,6 +480,7 @@ function Asked({
       {/* A Create on its way holds the draft as sent: nothing here changes it. */}
       <fieldset className="new-channel-answers" disabled={flow.creating}>
         {step === "coordinator" ? <CoordinatorAnswer flow={flow} /> : null}
+        {step === "issues" ? <IssuesAnswer flow={flow} /> : null}
         {step === "folder" ? <FolderAnswer flow={flow} /> : null}
         {step === "model" ? <ModelAnswer flow={flow} /> : null}
         {step === "resources" ? <ResourcesAnswer flow={flow} /> : null}
@@ -633,6 +648,30 @@ function ResourcesAnswer({ flow }: { flow: ChannelCreation }) {
         </StatusLabel>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * Where the new channel's issues come from: Nessa, or a GitHub repository
+ * its gateway's sign-in reaches. It can be changed later in its settings.
+ */
+function IssuesAnswer({ flow }: { flow: ChannelCreation }) {
+  const dispatch = useWorkspaceDispatch()
+  const onKeyDown = useReturnAnswers()
+  return (
+    <NewProjectIssueSource
+      gatewayId={flow.draft.gatewayId ?? LOCAL_GATEWAY_ID}
+      repository={flow.draft.issues?.repository}
+      disabled={flow.creating}
+      onKeyDown={onKeyDown}
+      onChange={(repository) =>
+        dispatch(
+          draftChannel({
+            change: { issues: repository ? { kind: "github", repository } : undefined },
+          }),
+        )
+      }
+    />
   )
 }
 
