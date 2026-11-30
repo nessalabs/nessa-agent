@@ -202,6 +202,10 @@ export function IssuesView({
     [copy],
   )
   const order = useMemo(() => listOrder(rows), [rows])
+  const unavailable = copy.phase === "down" && copy.downBecause === "issues_unavailable"
+  const waitingWords = unavailable
+    ? "Issues are unavailable on this gateway. Trying again…"
+    : phaseWords[copy.phase]
   const canCreate = source === "nessa"
   // A notice is said once: it stays until the person's next move.
   const said = (next: () => void) => () => {
@@ -396,9 +400,7 @@ export function IssuesView({
         />
       </div>
       <div className="issues-status" aria-live="polite">
-        {phaseWords[copy.phase] ? (
-          <span className="issues-phase">{phaseWords[copy.phase]}</span>
-        ) : null}
+        {waitingWords ? <span className="issues-phase">{waitingWords}</span> : null}
         {!fits && mode === "board" ? (
           <span>The board needs a wider window. Showing the list.</span>
         ) : null}
@@ -414,7 +416,13 @@ export function IssuesView({
         ) : null}
       </div>
       <div className="issues-body">
-        {Object.keys(copy.held).length === 0 && copy.phase === "live" ? (
+        {Object.keys(copy.held).length === 0 && unavailable ? (
+          <EmptyState
+            title="Issues are unavailable"
+            description="This gateway could not open its issue store. Nessa keeps trying."
+          />
+        ) : Object.keys(copy.held).length === 0 &&
+          copy.phase !== "live" ? null : Object.keys(copy.held).length === 0 ? (
           <EmptyState
             title="No issues yet"
             description={
