@@ -104,6 +104,7 @@ function run(seed: number, steps: number) {
       world.gateway.delete(pick(chats))
     } else if (roll < 0.37) {
       world.listed = listOf(world.gateway)
+      apply({ type: "listed", listed: world.listed })
     } else if (roll < 0.52) {
       const { shown } = inFront(world.viewer, world.listed)
       if (shown.length)
@@ -127,8 +128,10 @@ function run(seed: number, steps: number) {
       if (flights.length) {
         const [chat, askId] = pick(flights)
         world.going.set(chat, 0)
-        const failed = random() < 0.25
-        if (!failed) {
+        const roll = random()
+        const outcome = roll < 0.6 ? "sent" : roll < 0.8 ? "unknown" : "failed"
+        const landed = outcome === "sent" || (outcome === "unknown" && random() < 0.5)
+        if (landed) {
           world.answers.set(askId, (world.answers.get(askId) ?? 0) + 1)
           if (world.gateway.get(chat) === askId) world.gateway.delete(chat)
         }
@@ -138,7 +141,7 @@ function run(seed: number, steps: number) {
           type: "settled",
           sessionId: chat,
           askId,
-          outcome: failed ? "failed" : "sent",
+          outcome,
           listed: world.listed,
         })
         const after = frontChat(world)
@@ -167,7 +170,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     expect(inFront(openViewer(listed, undefined), listed).index).toBe(0)
   })
 
-  it("steps without wrapping", () => {
+  it("steps without wrapping, by J and K", () => {
     const listed = [waiting("c1", "a1"), waiting("c2", "a2")]
     let state = openViewer(listed, undefined)
     state = viewerReducer(state, { type: "step", by: -1, listed })
@@ -305,4 +308,36 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
       ),
     ).toBe(true)
   })
+})
+
+it("keeps an answer whose fate is unknown from being sent again", () => {
+  const listed = [waiting("c1", "a1")]
+  let state = openViewer(listed, undefined)
+  state = viewerReducer(state, { type: "send", sessionId: "c1", askId: "a1", listed })
+  state = viewerReducer(state, {
+    type: "settled",
+    sessionId: "c1",
+    askId: "a1",
+    outcome: "unknown",
+    listed,
+  })
+  expect(state.failures.a1).toBe("unknown")
+  expect(canSend(state, listed, "c1", "a1")).toBe(false)
+})
+
+it("pins the front when the list changes, so a chat that asks again does not take it back", () => {
+  const both = [waiting("c1", "a1"), waiting("c2", "a2")]
+  let state = openViewer(both, { sessionId: "c1" })
+  const left = [waiting("c2", "a2")]
+  state = viewerReducer(state, { type: "listed", listed: left })
+  const again = [waiting("c1", "a3"), waiting("c2", "a2")]
+  state = viewerReducer(state, { type: "listed", listed: again })
+  const { shown, index } = inFront(state, again)
+  expect(shown[index]?.sessionId).toBe("c2")
+})
+
+it("opens on the first decision when the named chat asks nothing", () => {
+  const listed = [waiting("c1", "a1")]
+  const state = openViewer(listed, { sessionId: "c9" })
+  expect(state.front).toBe("c1")
 })

@@ -9252,7 +9252,12 @@ const steps = {
         failures.push("stepping back did not return to the issue's question")
     }
     const link = onAsk.locator("[data-decisions-issue]")
-    if ((await link.textContent().catch(() => null)) !== `Open issue #${number}`)
+    const linked = await waitFor(
+      async () =>
+        (await link.textContent().catch(() => null)) === `Open issue #${number}`,
+      10_000,
+    )
+    if (!linked)
       failures.push(
         `the issue link reads ${JSON.stringify(await link.textContent().catch(() => null))}, not Open issue #${number}`,
       )
@@ -9278,7 +9283,6 @@ const steps = {
       .locator("[data-decisions-choice]")
       .first()
       .getAttribute("data-decisions-choice")
-    await onAsk.locator("[data-decisions-step]").first().focus()
     await page.keyboard.press("1")
     const checked = await onAsk
       .locator(`[data-decisions-choice="${first}"] input`)

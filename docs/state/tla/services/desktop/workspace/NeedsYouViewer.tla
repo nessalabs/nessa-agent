@@ -12,8 +12,8 @@ Chats == {"c1", "c2"}
 None == "none"
 Asks == 1..MaxAsk
 
-VARIABLES next, waiting, listed, front, decided, flights, got, twice, stolen
-vars == <<next, waiting, listed, front, decided, flights, got, twice, stolen>>
+VARIABLES next, waiting, listed, front, decided, unsure, flights, got, twice, stolen
+vars == <<next, waiting, listed, front, decided, unsure, flights, got, twice, stolen>>
 
 Shown(l, d, c) == l[c] # 0 /\ l[c] \notin d
 AnyShown(l, d) == \E c \in Chats: Shown(l, d, c)
@@ -30,7 +30,7 @@ Busy(c) == \E x \in flights: x.c = c
 
 Init ==
   /\ next = 1 /\ waiting = [c \in Chats |-> 0] /\ listed = waiting
-  /\ front = None /\ decided = {} /\ flights = {}
+  /\ front = None /\ decided = {} /\ unsure = {} /\ flights = {}
   /\ got = {} /\ twice = FALSE /\ stolen = FALSE
 
 \* An agent asks, or replaces what its chat asked. Asks go to the chats in a
@@ -40,41 +40,46 @@ Asker == IF next = 2 THEN "c2" ELSE "c1"
 Ask ==
   /\ next <= MaxAsk
   /\ waiting' = [waiting EXCEPT ![Asker] = next] /\ next' = next + 1
-  /\ UNCHANGED <<listed, front, decided, flights, got, twice, stolen>>
+  /\ UNCHANGED <<listed, front, decided, unsure, flights, got, twice, stolen>>
 
 \* The ask leaves without this viewer: answered in the chat, auto-picked.
 Leave(c) ==
   /\ waiting[c] # 0 /\ waiting' = [waiting EXCEPT ![c] = 0]
-  /\ UNCHANGED <<next, listed, front, decided, flights, got, twice, stolen>>
+  /\ UNCHANGED <<next, listed, front, decided, unsure, flights, got, twice, stolen>>
 
 \* The window's list catches up with the gateway.
 Sync ==
   /\ listed # waiting
   /\ listed' = waiting
   /\ front' = Keep(listed', decided, front)
-  /\ UNCHANGED <<next, waiting, decided, flights, got, twice, stolen>>
+  /\ UNCHANGED <<next, waiting, decided, unsure, flights, got, twice, stolen>>
 
-\* The person steps to another shown chat (J, K, the arrows).
+\* The person steps to another shown chat (J, K).
 Step(c) ==
   /\ Shown(listed, decided, c) /\ front # c /\ front' = c
-  /\ UNCHANGED <<next, waiting, listed, decided, flights, got, twice, stolen>>
+  /\ UNCHANGED <<next, waiting, listed, decided, unsure, flights, got, twice, stolen>>
 
 \* Send: the ask the list shows for the chat in front, when nothing is
 \* already going to that chat.
 Send ==
   /\ front # None /\ Shown(listed, decided, front) /\ ~Busy(front)
+  /\ listed[front] \notin unsure
   /\ flights' = flights \cup {[c |-> front, a |-> listed[front]]}
-  /\ UNCHANGED <<next, waiting, listed, front, decided, got, twice, stolen>>
+  /\ UNCHANGED <<next, waiting, listed, front, decided, unsure, got, twice, stolen>>
 
-\* The message reaches the chat and the outcome comes back to the viewer. A
-\* message that reaches the chat while it still asks that ask answers it. A
-\* failed send only frees the chat for another send, as if none was made,
-\* so it is not a separate step. A sent answer is decided here at once; the viewer moves
-\* on only if the person is still on that ask.
-Settle(x) ==
+\* The outcome comes back to the viewer. Sent: the message reached the chat,
+\* and it is decided here at once. Refused: it never left, so the chat is
+\* free for another send. Unknown: it may have reached the chat, so the
+\* viewer never sends that ask again; the worst case is that it did. A message that reaches the
+\* chat while it still asks that ask answers it. The viewer moves on only
+\* if the person is still on the answered ask.
+Land(x) ==
   /\ twice' = (twice \/ x.a \in got) /\ got' = got \cup {x.a}
   /\ waiting' = IF waiting[x.c] = x.a THEN [waiting EXCEPT ![x.c] = 0] ELSE waiting
-  /\ decided' = decided \cup {x.a}
+Settle(x) ==
+  /\ \/ /\ Land(x) /\ decided' = decided \cup {x.a} /\ UNCHANGED unsure
+     \/ /\ Land(x) /\ unsure' = unsure \cup {x.a} /\ UNCHANGED decided
+     \/ UNCHANGED <<decided, unsure, got, twice, waiting>>
   /\ flights' = flights \ {x}
   /\ LET onIt == front # None /\ listed[front] = x.a
      IN /\ front' = IF onIt THEN Advance(listed, decided', front)

@@ -2,7 +2,7 @@ import { optionFacts, type WaitingDecision } from "./waiting-decisions"
 
 export type ViewerDraft = { readonly choice: number } | { readonly own: string }
 
-export type SendOutcomeWord = "sent" | "not-asked" | "failed"
+export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown"
 
 export interface ViewerState {
   readonly front: string | undefined
@@ -12,6 +12,7 @@ export interface ViewerState {
   readonly flights: Readonly<Record<string, string>>
   readonly failures: Readonly<Record<string, SendOutcomeWord>>
   readonly decided: readonly string[]
+  readonly unsure: readonly string[]
 }
 
 export type ViewerEvent =
@@ -25,7 +26,13 @@ export type ViewerEvent =
       readonly sessionId: string
       readonly listed: readonly WaitingDecision[]
     }
+  | { readonly type: "listed"; readonly listed: readonly WaitingDecision[] }
   | { readonly type: "draft"; readonly askId: string; readonly draft: ViewerDraft }
+  | {
+      readonly type: "refused"
+      readonly askId: string
+      readonly outcome: Exclude<SendOutcomeWord, "sent">
+    }
   | {
       readonly type: "send"
       readonly sessionId: string
@@ -47,19 +54,19 @@ export function openViewer(
   const byAsk = listed.find(
     (each) => on?.askId !== undefined && each.ask.askId === on.askId,
   )
-  const front = byAsk?.sessionId ?? on?.sessionId
-  const place = Math.max(
-    0,
-    listed.findIndex((each) => each.sessionId === front),
+  const found = listed.findIndex(
+    (each) => each.sessionId === (byAsk?.sessionId ?? on?.sessionId),
   )
+  const place = Math.max(0, found)
   return {
-    front,
+    front: listed[place]?.sessionId,
     place,
     moved: false,
     drafts: {},
     flights: {},
     failures: {},
     decided: [],
+    unsure: [],
   }
 }
 
@@ -98,6 +105,7 @@ export function canSend(
   return (
     state.flights[sessionId] === undefined &&
     !state.decided.includes(askId) &&
+    !state.unsure.includes(askId) &&
     listed.some((each) => each.sessionId === sessionId && each.ask.askId === askId)
   )
 }
@@ -119,6 +127,12 @@ function without<T>(record: Readonly<Record<string, T>>, key: string) {
 
 export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerState {
   switch (event.type) {
+    case "listed":
+      return pinned(state, event.listed)
+    case "refused":
+      return state.failures[event.askId] === event.outcome
+        ? state
+        : { ...state, failures: { ...state.failures, [event.askId]: event.outcome } }
     case "show": {
       const at = pinned(state, event.listed)
       const index = shownOf(at, event.listed).findIndex(
@@ -157,6 +171,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           ...at,
           flights,
           failures: { ...at.failures, [event.askId]: event.outcome },
+          unsure: event.outcome === "unknown" ? [...at.unsure, event.askId] : at.unsure,
         }
       const decided = [...at.decided, event.askId]
       const after = { ...at, flights, decided }

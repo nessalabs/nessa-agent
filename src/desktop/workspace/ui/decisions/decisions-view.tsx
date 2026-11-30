@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -33,7 +32,7 @@ import {
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
-import { sendMessage } from "../../adapters/store/commands"
+import { sendMessage, type SendOutcome } from "../../adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -49,6 +48,8 @@ import {
   viewerReducer,
   type SendOutcomeWord,
   type ViewerDraft,
+  type ViewerEvent,
+  type ViewerState,
 } from "../../model/decisions-viewer"
 import {
   acceptedByDefault,
@@ -125,6 +126,27 @@ export function DecisionsHost({
 const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
   "not-asked": "Not sent: this chat no longer asks it.",
   failed: "Not sent. Send again, or answer in the chat.",
+  unknown: "Not known if it was sent. Check the chat before answering again.",
+}
+
+const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
+  sent: "sent",
+  "not-asked": "not-asked",
+  unknown: "unknown",
+  refused: "failed",
+}
+
+function useViewer(open: () => ViewerState) {
+  const [viewer, setViewer] = useState(open)
+  const held = useRef(viewer)
+  const change = useCallback((event: ViewerEvent) => {
+    const before = held.current
+    const after = viewerReducer(before, event)
+    held.current = after
+    if (after !== before) setViewer(after)
+    return { before, after }
+  }, [])
+  return [viewer, change] as const
 }
 
 function typing(event: KeyboardEvent) {
@@ -154,7 +176,7 @@ function DecisionsSurface({
   const store = useWorkspaceStore()
   const now = useNow(60_000)
   const listed = useWorkspaceSelector(selectWaitingDecisions)
-  const [viewer, change] = useReducer(viewerReducer, undefined, () =>
+  const [viewer, change] = useViewer(() =>
     openViewer(selectWaitingDecisions(store.getState()), on),
   )
   const [accepting, setAccepting] = useState(false)
@@ -171,25 +193,24 @@ function DecisionsSurface({
       const askId = each.ask.askId
       const sessionId = each.sessionId
       const current = selectWaitingDecisions(store.getState())
-      const still = current.some(
-        (one) => one.sessionId === sessionId && one.ask.askId === askId,
-      )
-      if (!still) {
-        change({ type: "send", sessionId, askId, listed: [each] })
-        change({
-          type: "settled",
-          sessionId,
-          askId,
-          outcome: "not-asked",
-          listed: current,
-        })
+      const { before, after } = change({
+        type: "send",
+        sessionId,
+        askId,
+        listed: current,
+      })
+      const admitted =
+        after.flights[sessionId] === askId && before.flights[sessionId] !== askId
+      if (!admitted) {
+        const asked = current.some(
+          (one) => one.sessionId === sessionId && one.ask.askId === askId,
+        )
+        if (!asked) change({ type: "refused", askId, outcome: "not-asked" })
         return Promise.resolve(false)
       }
-      change({ type: "send", sessionId, askId, listed: current })
       return dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
         (outcome) => {
-          const word: SendOutcomeWord =
-            outcome === "sent" ? "sent" : outcome === "not-asked" ? "not-asked" : "failed"
+          const word = outcomeWords[outcome]
           change({
             type: "settled",
             sessionId,
@@ -201,8 +222,11 @@ function DecisionsSurface({
         },
       )
     },
-    [dispatch, store],
+    [change, dispatch, store],
   )
+  useEffect(() => {
+    change({ type: "listed", listed })
+  }, [change, listed])
 
   const text = decision && draft ? answerText(decision.ask, draft) : undefined
   const ready =
@@ -227,6 +251,7 @@ function DecisionsSurface({
   }, [viewer.moved, decision?.ask.askId])
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (accepting || event.defaultPrevented) return
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault()
       decide()
@@ -245,9 +270,17 @@ function DecisionsSurface({
     }
   }
 
-  const link = decision
-    ? (issueLink?.(decision.sessionId, decision.ask.askId) ?? null)
-    : null
+  const linkLabel = useWorkspaceSelector(() =>
+    decision
+      ? (issueLink?.(decision.sessionId, decision.ask.askId)?.label ?? null)
+      : null,
+  )
+  const openLink = () => {
+    const link = decision ? issueLink?.(decision.sessionId, decision.ask.askId) : null
+    if (!link) return
+    onClose()
+    link.open()
+  }
   const full = decision ? !fitsInline(decision.ask) : false
   const picked = draft === undefined || "own" in draft ? [] : [String(draft.choice)]
 
@@ -298,11 +331,11 @@ function DecisionsSurface({
       className="decisions-view"
       overlayClassName="decisions-view-overlay"
       data-decisions-view=""
+      onKeyDown={onKeyDown}
     >
       <div
         className="decisions-view-frame"
         data-decisions-decide={accepting ? undefined : decision?.ask.askId}
-        onKeyDown={onKeyDown}
       >
         <header className="decisions-view-bar">
           <span className="decisions-view-count" data-decisions-count="">
@@ -346,18 +379,15 @@ function DecisionsSurface({
               Accept all
             </Button>
           ) : null}
-          {link && !accepting ? (
+          {linkLabel && !accepting ? (
             <Button
               variant="plain"
               size="28"
               className="decisions-view-text-button"
               data-decisions-issue=""
-              onClick={() => {
-                onClose()
-                link.open()
-              }}
+              onClick={openLink}
             >
-              {link.label}
+              {linkLabel}
             </Button>
           ) : null}
           <Button variant="plain" size="icon-sm" aria-label="Close" onClick={onClose}>
@@ -417,7 +447,12 @@ function DecisionsSurface({
                     data-decisions-own=""
                     onChange={(event) => setDraft({ own: event.target.value })}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                      if (
+                        event.key === "Enter" &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
                         event.preventDefault()
                         decide()
                       }
@@ -497,7 +532,7 @@ function Brief({
   const facts = useMemo(() => optionFacts(ask), [ask])
   return (
     <article className="decisions-view-brief" data-decisions-brief={ask.askId}>
-      <p className="decisions-view-meta">
+      <div className="decisions-view-meta">
         <RandomAvatar
           className="decisions-view-avatar"
           seed={decision.sessionId}
@@ -508,7 +543,7 @@ function Brief({
         </span>
         <span aria-hidden="true">·</span>
         <span className="decisions-view-chat">{decision.title}</span>
-      </p>
+      </div>
       <h3 className="decisions-view-question" data-decisions-question="">
         {ask.question}
       </h3>

@@ -171,6 +171,37 @@ it("sends the person's own words for Something else", async () => {
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Ask Dana first" })
 })
 
+it("sends the person's own words once on ⌘↵ in the field", async () => {
+  const source = await open({ sessionId: "a" })
+  await act(async () => find<HTMLElement>("[data-decisions-choice-own]", view()).click())
+  const input = find<HTMLInputElement>("[data-decisions-own]", view())
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "Ask Dana first",
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await press("Enter", { metaKey: true })
+  await act(async () => settle(10))
+  expect(sends(source)).toHaveLength(1)
+})
+
+it("keeps J, K and number keys to themselves while Accept all is open", async () => {
+  const source = await open({ sessionId: "a" })
+  await act(async () => find<HTMLElement>("[data-decisions-accept-all]", view()).click())
+  await press("j")
+  await press("1")
+  await press("Enter", { metaKey: true })
+  await act(async () => settle(10))
+  expect(sends(source)).toEqual([])
+  await act(async () => find<HTMLElement>("[data-decisions-accept-all]", view()).click())
+  expect(inFrontAsk()).toBe("one")
+  expect(
+    find<HTMLInputElement>('[data-decisions-choice="Yes one"] input', view()).checked,
+  ).toBe(false)
+})
+
 it("ticks only easy-to-undo suggestions in Accept all, and sends each ticked one", async () => {
   const source = await open()
   await act(async () =>
@@ -258,7 +289,7 @@ it("shows auto-pick's countdown and Wait for me beside the choices", async () =>
 
 const press = (key: string, more: KeyboardEventInit = {}) =>
   act(async () => {
-    find(".decisions-view-frame", view()).dispatchEvent(
+    ;(document.activeElement ?? view()).dispatchEvent(
       new KeyboardEvent("keydown", { key, bubbles: true, ...more }),
     )
   })
@@ -266,7 +297,7 @@ const press = (key: string, more: KeyboardEventInit = {}) =>
 const inFrontAsk = () =>
   view().querySelector("[data-decisions-decide]")?.getAttribute("data-decisions-decide")
 
-it("counts k / n and steps with J and K and the arrows, without wrapping", async () => {
+it("counts k / n and steps with J and K, without wrapping", async () => {
   await open({ sessionId: "a" }, undefined, { title: "Needs you" })
   expect(find("[data-decisions-count]", view()).textContent).toBe("Needs you1 / 2")
   expect(

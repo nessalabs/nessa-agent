@@ -20,10 +20,10 @@ model:
   config: tla/services/desktop/workspace/NeedsYouViewer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T11:45:38.516Z
+  date: 2026-11-30T12:00:11.531Z
   config: tla/services/desktop/workspace/NeedsYouViewer.cfg
-  modelDigest: 9cc33e13380dae7adeb1e190599a6855e7ee075ed0d08217e29a0deda3bf0b96
-  states: 392
+  modelDigest: ab1b49485b3c3df109db1387d220cad65918fed9e5967cf5cc5acd59b9cd0b80
+  states: 730
   held:
     - FrontShown
     - OneFlightPerChat
@@ -72,18 +72,20 @@ stateDiagram-v2
     Picked --> Sending: Send, the list still shows this ask and nothing goes to the chat
     Picked --> Refused: Send, the list no longer shows this ask
     Sending --> Decided: sent
-    Sending --> Failed: refused or unknown
+    Sending --> Failed: refused
+    Sending --> Unsure: unknown
     Failed --> Sending: Send again
+    Unsure --> [*]: never sent again
     Refused --> [*]
     Decided --> [*]: never offered again
 ```
 
 ## The rules the viewer keeps
 
-1. **Something is in front exactly when something waits.** When the chat in
-   front leaves the list (answered in the chat, auto-picked, or decided here),
-   the one at the same place takes its place. When nothing waits, the viewer
-   says so.
+1. **Something is in front exactly when something waits.** Each time the
+   window's list changes, the viewer checks the chat in front. When it left
+   the list (answered in the chat, auto-picked, or decided here), the one at
+   the same place takes its place. When nothing waits, the viewer says so.
 2. **One answer at a time to a chat.** Send is disabled while an answer to the
    same chat is going, whatever ask it was for.
 3. **An answered ask is never offered again.** A sent answer marks its ask
@@ -93,14 +95,21 @@ stateDiagram-v2
    viewer moves on only if the ask in front is still the one answered. If
    the person stepped elsewhere, or the chat asked something new meanwhile,
    it stays where the person is.
-5. **The send names the ask it answers.** Right before sending, the viewer
+5. **An answer that may have arrived is never sent again.** When the viewer
+   cannot tell whether an answer reached the chat, it says "Not known if it
+   was sent. Check the chat before answering again." and offers no Send for
+   that ask. A refused answer never left, so it can be sent again.
+6. **The send names the ask it answers.** Right before sending, the viewer
    reads the window's list again. If the chat no longer asks that ask, nothing
    is sent and the viewer says "Not sent: this chat no longer asks it."
+
+Whether a send may go is decided in one place, the reducer. The view asks it
+to start the send and sends the message only when the reducer took it.
 
 The gateway does not take an ask id with the message, by the decision to keep
 this to views (the Issues plan, 2026-11-30). If the chat's agent replaces its
 question in the moment between the window's check and the message arriving,
-the gateway reads the message against the new question. Rule 5 narrows that
+the gateway reads the message against the new question. Rule 6 narrows that
 moment to the window's lag; closing it needs the gateway to take the ask id.
 
 ```mermaid
@@ -126,14 +135,15 @@ asks, then the first replaces its question. Any ask can also leave without the
 viewer (answered in the chat, auto-picked). The gateway's truth and the
 window's list are separate, and the list catches up later. The person steps
 between shown chats and sends. A send's outcome comes back later, in any order
-with everything else. A failed send only frees the chat for another send, as if
-none was made, so it is not a separate step. Once an ask got two answers the
+with everything else: sent, refused, or unknown. An unknown outcome is checked
+in its worst case, where the message did reach the chat. A refused send only
+frees the chat for another send, as if none was made. Once an ask got two answers the
 model stops there, since a rule is already broken.
 
 It checks that something is in front exactly when something is shown
 (`FrontShown`), that at most one answer goes to a chat at a time
-(`OneFlightPerChat`), that no ask gets two answers from the viewer
-(`AnsweredOnce`), and that an outcome never moves the person off a decision
+(`OneFlightPerChat`), that no ask gets two answers from the viewer, even after
+an unknown outcome (`AnsweredOnce`), and that an outcome never moves the person off a decision
 they moved to (`NoStaleMove`).
 
 It leaves out how the gateway reads an answer against a replaced question

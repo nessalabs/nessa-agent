@@ -232,4 +232,10 @@ export const probes = [
     mutate: (spec) =>
       spec.replace("IF f # None /\\ Shown(l, d, f) THEN f", "IF f # None THEN f"),
   },
+  {
+    document: viewer,
+    name: "Send again an ask whose answer may have landed",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) => spec.replace("  /\\ listed[front] \\notin unsure\n", ""),
+  },
 ]
