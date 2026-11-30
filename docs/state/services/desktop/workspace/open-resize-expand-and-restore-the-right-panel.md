@@ -6,8 +6,11 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "c5432f75638030f8dfa3941db7a3c8626522be1a"
+sourceRevision: "819f4d39add74f61a17780a598aceea66b42cc70"
 sources:
+  - "src/desktop/workspace/ui/previews/browser-pane.tsx"
+  - "src-tauri/src/preview_pane.rs"
+  - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
   - "src/desktop/workspace/ui/chrome/right-panel.css"
   - "src/desktop/workspace/ui/layouts/use-workspace-window.ts"
@@ -47,7 +50,7 @@ it, and dragging that edge far enough right folds it. Whether it is open and
 its width are remembered between launches; the panes and side columns fit
 the room left beside it.
 
-Each chat has its own panel contents: widgets open as tabs inside the panel,
+Each chat has its own panel contents. Widgets and browser pages open as tabs,
 or a note says that nothing is open. Chats themselves have no tabs, and a
 widget never replaces a chat pane. Changing a panel tab keeps the same chat
 in front.
@@ -60,6 +63,23 @@ over the window in front docks it too. Escape or Restore brings the columns
 back as they were. An Escape a dialog, menu or list takes first is theirs,
 and under Settings the window's Escape is Settings'. Expanded is not
 remembered. A side rail item's full view hides the panel.
+
+## Browser tabs
+
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host. The address bar accepts HTTP and HTTPS addresses, including localhost. **Open in browser** opens the current URL in the default browser.
+
+```mermaid
+stateDiagram-v2
+    [*] --> AddressBar: New browser tab
+    AddressBar --> Visible: Visit a website
+    Visible --> Hidden: Hide panel or select another tab or chat
+    Hidden --> Visible: Show panel with tab selected
+    Visible --> Visible: Back, Forward, Reload or open externally
+    Visible --> [*]: Close tab
+    Hidden --> [*]: Close tab or remove its chat
+```
+
+The hidden tab retains its page and history. Closing the tab disposes of its native webview. Reloading or destroying the desktop window disposes of the previous document’s native children.
 
 ## Source review scope
 

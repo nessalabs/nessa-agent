@@ -5,12 +5,8 @@ kind: "operation"
 status: "implemented"
 summary: "Opening beside a pane first looks for space on the right, then below."
 parent: "desktop-workspace"
-sourceRevision: "f40ecc7a1e758521351fc628dc453dcad6b093e0"
+sourceRevision: "819f4d39add74f61a17780a598aceea66b42cc70"
 sources:
-  - "src/desktop/workspace/ui/previews/browser-pane.tsx"
-  - "src/desktop/workspace/ui/previews/browser-pane.css"
-  - "src-tauri/src/preview_pane.rs"
-  - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/panes/panes.css"
   - "src/desktop/styles.test.ts"
   - "src/desktop/workspace/application/usecases/panes.ts"
@@ -58,7 +54,7 @@ Opening a chat no pane shows takes the focused pane's place, as a browser's
 address bar does. A new session's draft it replaces is let go unless something
 is typed in it; that one is kept, and the next new session asked for in its
 channel shows it again. Closing a pane lets go of its draft, typed in or not.
-Chats have no tabs: only widgets open as tabs, in the chat's right panel.
+A conversation’s [right panel](open-resize-expand-and-restore-the-right-panel.md) holds its widget and browser tabs.
 
 A corner pane's header text and controls keep clear of the window controls
 while a side column reopens and the pane flies to its new position. The
@@ -97,19 +93,6 @@ stateDiagram-v2
         Four panes and three columns bound arrangement.
         Pane arrangement is not persisted at restart.
     end note
-```
-
-## Browse from a conversation
-
-**Pane Actions → Open Browser Pane** opens a web address in a native child view. A pane at least 48rem wide shows the conversation beside the browser. In a narrower pane the browser uses the conversation area, and closing it reveals the same chat and draft. Back, Forward and Reload act on the child view. **Open in browser** hands its current address to the operating system, including changes made by the website.
-
-```mermaid
-stateDiagram-v2
-    Chat --> AddressBar: Open Browser Pane
-    AddressBar --> Browsing: Visit HTTP or HTTPS address
-    Browsing --> Browsing: Navigate or open current URL externally
-    Browsing --> Chat: Close browser pane
-    AddressBar --> Chat: Close browser pane
 ```
 
 ## Further reading
