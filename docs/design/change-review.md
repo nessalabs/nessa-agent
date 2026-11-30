@@ -68,8 +68,9 @@ also untracked (after `git rm --cached`), the two are one `modified` row: the
 old side from the base, the new side hashed from disk (or, over 1 MiB, given a
 `largeStamp` like any large untracked file). An untracked nested
 repository is listed by its folder's path without the trailing `/` git
-prints. A path over 1,024 bytes is not listed and makes the listing
-`truncated`, as more than 2,000 files or 500 untracked ones do.
+prints. A path over 1,024 bytes, a path that is not UTF-8, and a path that
+holds a backslash are not listed and make the listing `truncated`, as more
+than 2,000 files or 500 untracked ones do; none of them fails the listing.
 The gateway counts their lines from the bytes it reads. A path that is gone,
 or is not a regular file or a symlink, when the gateway reads it is left out
 of the listing, as if it had gone before git listed it; it shows up in the
@@ -290,7 +291,8 @@ conversation tools are bound to the chat the turn runs in and admitted as the
 
 ## Guide checks
 
-One function checks a guide for both writers:
+One function checks a guide for both writers, in this order, and answers the
+first that fails:
 
 1. `version` equals a fresh listing's version, else `guide_stale` (the
    message names the current version);
@@ -305,8 +307,9 @@ One function checks a guide for both writers:
    the named groups;
 4. 1 to 6 core parts, else `guide_parts_out_of_range` (this check owns the
    rule; the schema bounds `parts` only at 64 to cap the payload);
-5. every `lines` range starts at or before its end and is inside its file
-   (the old side for a deleted file), else `guide_bad_range`;
+5. every `lines` range starts at or before its end, is inside its file (the
+   old side for a deleted file), and points into a side of at most 1 MiB,
+   which the app can show as text, else `guide_bad_range`;
 6. every sequence step names declared actors, else `guide_bad_sequence`;
 7. its `changes.guide.read` answer at most 61,440 bytes as JSON, else
    `guide_too_large`.
