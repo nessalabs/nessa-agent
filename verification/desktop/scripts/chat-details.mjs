@@ -254,8 +254,14 @@ const checks = {
     if (unpin !== "Unpin from sidebar")
       failures.push(`a pinned file's menu says ${unpin}`)
     await p.keyboard.press("Escape")
+    await p.locator("[data-output-action]").first().waitFor({ state: "detached" })
+    if (!(await view.evaluate((node) => node.contains(document.activeElement))))
+      failures.push("closing the menu left focus outside Outputs")
 
-    await p.keyboard.press("Escape")
+    for (let press = 0; press < 3 && (await view.count()) > 0; press += 1) {
+      await p.keyboard.press("Escape")
+      await view.waitFor({ state: "detached", timeout: 1_000 }).catch(() => {})
+    }
     await view.waitFor({ state: "detached" })
     await pinned.click()
     await view.waitFor()
