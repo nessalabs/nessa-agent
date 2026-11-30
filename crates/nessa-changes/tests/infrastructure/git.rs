@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{
-    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, GuideStore, ReadyChange,
+    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, GuideStore, ReadyChange,
     StoreFuture, StoredGuide,
 };
 use crate::domain::NewSide;
@@ -99,19 +99,60 @@ fn row<'a>(ready: &'a ReadyChange, path: &str) -> &'a crate::domain::ChangedFile
         .unwrap_or_else(|| panic!("{path} is not listed"))
 }
 
-async fn file(service: &ChangesService, dir: &Path, ready: &ReadyChange, path: &str) -> FileAnswer {
+#[derive(Debug, PartialEq, Eq)]
+enum Shown {
+    Texts {
+        old: Option<String>,
+        new: Option<String>,
+    },
+    Other(FileAnswer),
+}
+
+/// Both sides of `path`, each read in small ranges and joined.
+async fn file(service: &ChangesService, dir: &Path, ready: &ReadyChange, path: &str) -> Shown {
     let found = row(ready, path);
-    service
-        .file(
-            dir,
-            FileRequest {
-                path: path.to_owned(),
-                old_blob: found.old_blob.as_ref().map(|id| id.to_string()),
-                new_blob: found.new_blob().map(|id| id.to_string()),
-            },
-        )
-        .await
-        .unwrap()
+    let old_blob = found.old_blob.as_ref().map(|id| id.to_string());
+    let new_blob = found.new_blob().map(|id| id.to_string());
+    let mut texts = [None, None];
+    for (at, side, present) in [
+        (0, FileSide::Old, old_blob.is_some()),
+        (1, FileSide::New, new_blob.is_some()),
+    ] {
+        if !present {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        loop {
+            let answer = service
+                .file(
+                    dir,
+                    FileRequest {
+                        version: ready.listing.version().to_string(),
+                        path: path.to_owned(),
+                        side,
+                        old_blob: old_blob.clone(),
+                        new_blob: new_blob.clone(),
+                        offset: bytes.len() as u64,
+                        max_bytes: 7,
+                    },
+                )
+                .await
+                .unwrap();
+            match answer {
+                FileAnswer::Ready { size, offset, data } => {
+                    assert_eq!(offset, bytes.len() as u64);
+                    bytes.extend(data);
+                    if bytes.len() as u64 >= size {
+                        break;
+                    }
+                }
+                other => return Shown::Other(other),
+            }
+        }
+        texts[at] = Some(String::from_utf8(bytes).unwrap());
+    }
+    let [old, new] = texts;
+    Shown::Texts { old, new }
 }
 
 #[tokio::test]
@@ -177,9 +218,9 @@ async fn edits_renames_deletes_and_untracked_files_are_listed_and_git_is_untouch
     let answer = file(&service, dir.path(), &ready, "a.txt").await;
     assert_eq!(
         answer,
-        FileAnswer::Ready {
-            old_text: Some("one\ntwo\n".into()),
-            new_text: Some("one\nthree\nfour\n".into()),
+        Shown::Texts {
+            old: Some("one\ntwo\n".into()),
+            new: Some("one\nthree\nfour\n".into()),
         }
     );
     assert_eq!(git_files(dir.path()), before, ".git changed");
@@ -198,9 +239,9 @@ async fn an_unstaged_move_is_a_delete_and_an_untracked_add() {
     assert_eq!(row(&ready, "moved.txt").status, ChangedStatus::Added);
     assert_eq!(
         file(&service, dir.path(), &ready, "b.txt").await,
-        FileAnswer::Ready {
-            old_text: Some("bee\n".into()),
-            new_text: None
+        Shown::Texts {
+            old: Some("bee\n".into()),
+            new: None,
         }
     );
 }
@@ -214,7 +255,7 @@ async fn a_file_edited_after_the_listing_answers_changed() {
     write(dir.path(), "a.txt", b"edited again\n");
     assert_eq!(
         file(&service, dir.path(), &ready, "a.txt").await,
-        FileAnswer::Changed
+        Shown::Other(FileAnswer::Changed)
     );
     let again = self::ready(&service, dir.path()).await;
     assert_ne!(again.listing.version(), ready.listing.version());
@@ -232,11 +273,11 @@ async fn binary_files_are_marked_and_answer_binary() {
     assert_eq!(row(&ready, "blob.bin").additions, 0);
     assert_eq!(
         file(&service, dir.path(), &ready, "a.txt").await,
-        FileAnswer::Binary
+        Shown::Other(FileAnswer::Binary)
     );
     assert_eq!(
         file(&service, dir.path(), &ready, "blob.bin").await,
-        FileAnswer::Binary
+        Shown::Other(FileAnswer::Binary)
     );
 }
 
@@ -252,11 +293,11 @@ async fn large_untracked_files_are_listed_by_size_and_answer_too_large() {
     assert_eq!((big.additions, big.new_blob()), (0, None));
     assert_eq!(
         file(&service, dir.path(), &ready, "big.txt").await,
-        FileAnswer::TooLarge { limit: 524_288 }
+        Shown::Other(FileAnswer::TooLarge { limit: 524_288 })
     );
     assert_eq!(
         file(&service, dir.path(), &ready, "half.txt").await,
-        FileAnswer::TooLarge { limit: 524_288 }
+        Shown::Other(FileAnswer::TooLarge { limit: 524_288 })
     );
 }
 
@@ -291,9 +332,9 @@ async fn symlinks_are_their_link_text_even_when_dangling() {
     );
     assert_eq!(
         file(&service, dir.path(), &ready, "dangling").await,
-        FileAnswer::Ready {
-            old_text: None,
-            new_text: Some("nowhere".into())
+        Shown::Texts {
+            old: None,
+            new: Some("nowhere".into()),
         }
     );
 }
@@ -310,9 +351,13 @@ async fn a_path_through_a_symlinked_folder_is_never_read() {
         .file(
             dir.path(),
             FileRequest {
+                version: "0".repeat(64),
                 path: "out/secret.txt".into(),
+                side: FileSide::New,
                 old_blob: None,
                 new_blob: Some(id.to_string()),
+                offset: 0,
+                max_bytes: 32_768,
             },
         )
         .await
@@ -336,7 +381,7 @@ async fn a_nested_repository_is_a_submodule_by_its_head() {
     assert!(matches!(found.new_side, NewSide::Commit(Some(_))));
     assert_eq!(
         file(&service, dir.path(), &ready, "nested").await,
-        FileAnswer::Binary
+        Shown::Other(FileAnswer::Binary)
     );
 }
 
@@ -358,9 +403,9 @@ async fn crlf_against_an_lf_base_is_modified_and_a_clean_filter_never_runs() {
     assert_eq!(row(&ready, "a.txt").status, ChangedStatus::Modified);
     assert_eq!(
         file(&service, dir.path(), &ready, "a.txt").await,
-        FileAnswer::Ready {
-            old_text: Some("one\ntwo\n".into()),
-            new_text: Some("one\r\ntwo\r\n".into())
+        Shown::Texts {
+            old: Some("one\ntwo\n".into()),
+            new: Some("one\r\ntwo\r\n".into()),
         }
     );
     assert!(!marker.exists(), "the clean filter ran");
@@ -420,20 +465,24 @@ async fn a_subfolder_lists_the_whole_repository_from_its_root() {
 }
 
 #[tokio::test]
-async fn an_old_blob_gone_from_the_repository_answers_changed() {
+async fn an_old_blob_gone_from_the_repository_answers_missing() {
     let dir = repository();
     let answer = service()
         .file(
             dir.path(),
             FileRequest {
+                version: "0".repeat(64),
                 path: "a.txt".into(),
+                side: FileSide::Old,
                 old_blob: Some("0123456789012345678901234567890123456789".into()),
                 new_blob: None,
+                offset: 0,
+                max_bytes: 32_768,
             },
         )
         .await
         .unwrap();
-    assert_eq!(answer, FileAnswer::Changed);
+    assert_eq!(answer, FileAnswer::Missing);
 }
 
 #[tokio::test]
@@ -498,6 +547,6 @@ async fn a_large_tracked_file_is_hashed_and_answers_too_large() {
     assert_eq!(big.large_stamp(), None);
     assert_eq!(
         file(&service, dir.path(), &ready, "big.txt").await,
-        FileAnswer::TooLarge { limit: 524_288 }
+        Shown::Other(FileAnswer::TooLarge { limit: 524_288 })
     );
 }

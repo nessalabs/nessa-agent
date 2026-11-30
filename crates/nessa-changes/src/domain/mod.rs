@@ -22,7 +22,7 @@ pub use guide::{
 };
 pub use listing::{
     ChangeVersion, ChangedFile, ChangedStatus, Listing, NewSide, Totals, MAX_LISTED_FILES,
-    MAX_UNTRACKED_FILES,
+    GITLINK_MODE, MAX_PATH_BYTES, MAX_UNTRACKED_FILES,
 };
 pub use path::RepoPath;
 pub use text::{is_binary, line_count, MAX_HASHED_BYTES, MAX_TEXT_BYTES};

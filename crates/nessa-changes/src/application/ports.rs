@@ -58,6 +58,9 @@ pub struct TrackedRow {
     pub binary: bool,
     pub old_blob: Option<ObjectId>,
     pub kind: WorktreeKind,
+    /// git's modes for the two sides, `0` for an absent side.
+    pub old_mode: u32,
+    pub new_mode: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +68,9 @@ pub struct UntrackedPath {
     pub path: RepoPath,
     /// An untracked folder that is a repository of its own.
     pub nested_repository: bool,
+    /// The mode git would give it: `100644`, `100755`, `120000` or
+    /// `160000`.
+    pub mode: u32,
 }
 
 /// Untracked paths `.gitignore` keeps, at most as many as asked for.
@@ -90,6 +96,8 @@ pub enum WorktreeRead {
 pub enum BlobRead {
     Bytes(Vec<u8>),
     TooLarge,
+    /// The object is there and is not a blob: a submodule's commit.
+    NotBlob,
     Missing,
 }
 

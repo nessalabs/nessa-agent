@@ -85,6 +85,8 @@ impl RepositoryReader for Disk {
                     deletions: 1,
                     binary: false,
                     old_blob: Some(blob_id(repository.format, old)),
+                    old_mode: 0o100_644,
+                    new_mode: if new.is_some() { 0o100_644 } else { 0 },
                     kind: if new.is_some() {
                         WorktreeKind::File
                     } else {
@@ -105,6 +107,7 @@ impl RepositoryReader for Disk {
             .map(|(path, _)| UntrackedPath {
                 path: RepoPath::parse(path).unwrap(),
                 nested_repository: false,
+                mode: 0o100_644,
             })
             .collect();
         Box::pin(async move { Ok(Untracked { paths, more: false }) })
@@ -368,9 +371,13 @@ async fn a_folder_with_no_repository_has_no_guide_and_no_file() {
             .file(
                 Path::new("/plain"),
                 FileRequest {
+                    version: "0".repeat(64),
                     path: "a.txt".into(),
+                    side: FileSide::New,
                     old_blob: None,
-                    new_blob: None
+                    new_blob: Some("0".repeat(40)),
+                    offset: 0,
+                    max_bytes: 1024,
                 }
             )
             .await,
@@ -381,9 +388,13 @@ async fn a_folder_with_no_repository_has_no_guide_and_no_file() {
             .file(
                 Path::new("/repo"),
                 FileRequest {
+                    version: "0".repeat(64),
                     path: "../a".into(),
+                    side: FileSide::New,
                     old_blob: None,
-                    new_blob: None
+                    new_blob: Some("0".repeat(40)),
+                    offset: 0,
+                    max_bytes: 1024,
                 }
             )
             .await,

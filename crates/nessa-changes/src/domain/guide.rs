@@ -3,8 +3,9 @@ use std::collections::HashSet;
 
 pub const MIN_GUIDE_PARTS: usize = 1;
 pub const MAX_GUIDE_PARTS: usize = 6;
-/// The most bytes a guide takes as JSON.
-pub const MAX_GUIDE_BYTES: usize = 256 * 1024;
+/// The most bytes the `changes.guide.read` answer carrying a guide takes as
+/// JSON, so it reads back in one frame.
+pub const MAX_GUIDE_BYTES: usize = 61_440;
 /// The most missing paths `guide_incomplete` names.
 pub const MAX_MISSING_NAMED: usize = 20;
 
@@ -31,6 +32,9 @@ pub struct GuideOutline {
     pub refs: Vec<GuideRef>,
     pub sequences: Vec<SequenceOutline>,
     pub bytes: usize,
+    /// `smaller.rest` is there: every listed file no part or group names
+    /// is covered by it.
+    pub rest: bool,
 }
 
 /// Why a guide is refused. Each is one `guide_*` code.
@@ -75,7 +79,7 @@ impl GuideRefusal {
             Self::BadRange(path) => format!("The lines named for {path} are not inside the file."),
             Self::BadSequence(step) => format!("A sequence step names an actor it does not declare: {step}."),
             Self::TooLarge(bytes) => format!(
-                "The guide is {bytes} bytes as JSON; at most {MAX_GUIDE_BYTES}."
+                "The guide would read back as {bytes} bytes of JSON; at most {MAX_GUIDE_BYTES}. Name the files that matter and leave the rest to smaller.rest."
             ),
         }
     }
@@ -148,6 +152,9 @@ impl GuideOutline {
                     end,
                 });
             }
+        }
+        if self.rest {
+            return Ok(ranges);
         }
         let named: HashSet<&str> = self.refs.iter().map(|named| named.path.as_str()).collect();
         let missing: Vec<String> = listing

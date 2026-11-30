@@ -1,52 +1,89 @@
 use super::service::{ChangesError, ChangesRead, FileAnswer};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use crate::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
 use nessa_protocol::product::generated::{
     self as wire, ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository,
     ChangesTotals,
 };
 
-/// `changes.read`'s answer for `read`; `None` is a folder on another
-/// machine.
-pub fn read_result(read: Option<&ChangesRead>) -> ChangesReadResult {
+/// The most bytes of JSON one `changes.read` page takes.
+pub const MAX_PAGE_BYTES: usize = 61_440;
+/// The most rows one `changes.read` page holds.
+pub const MAX_PAGE_ROWS: usize = 256;
+
+/// `changes.read`'s answer for `read` from row `offset`; `None` read is a
+/// folder on another machine. A page ends before its JSON would pass
+/// [`MAX_PAGE_BYTES`], holds at most [`MAX_PAGE_ROWS`] rows and at least
+/// one unless the listing is empty. `None` when `offset` is past the last
+/// row of a listing that has rows.
+pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesReadResult> {
     let state = |state: &str| ChangesReadResult {
         state: state.to_owned(),
         version: None,
         root: None,
         repository: None,
         files: None,
+        offset: None,
+        next: None,
         totals: None,
         truncated: None,
     };
-    match read {
-        None => state("elsewhere"),
-        Some(ChangesRead::NotRepository) => state("notRepository"),
-        Some(ChangesRead::FolderMissing) => state("folderMissing"),
-        Some(ChangesRead::Ready(ready)) => {
-            let totals = ready.listing.totals();
-            ChangesReadResult {
-                state: "ready".into(),
-                version: Some(ready.listing.version().to_string()),
-                root: Some(ready.root.to_string_lossy().into_owned()),
-                repository: Some(ChangesRepository {
-                    name: ready.repository.name.clone(),
-                    branch: ready.repository.branch.clone(),
-                    base_ref: ready.repository.base_ref.clone(),
-                    base_commit: ready
-                        .repository
-                        .base_commit
-                        .as_ref()
-                        .map(ToString::to_string),
-                }),
-                files: Some(ready.listing.files().iter().map(changed_file).collect()),
-                totals: Some(ChangesTotals {
-                    files: totals.files,
-                    additions: totals.additions,
-                    deletions: totals.deletions,
-                }),
-                truncated: Some(ready.listing.truncated()),
-            }
-        }
+    let ready = match read {
+        None => return Some(state("elsewhere")),
+        Some(ChangesRead::Moved) => return Some(state("moved")),
+        Some(ChangesRead::NotRepository) => return Some(state("notRepository")),
+        Some(ChangesRead::FolderMissing) => return Some(state("folderMissing")),
+        Some(ChangesRead::Ready(ready)) => ready,
+    };
+    let rows = ready.listing.files();
+    let start = usize::try_from(offset).ok()?;
+    if start > rows.len() || (start == rows.len() && !rows.is_empty()) {
+        return None;
     }
+    let totals = ready.listing.totals();
+    let mut page = ChangesReadResult {
+        state: "ready".into(),
+        version: Some(ready.listing.version().to_string()),
+        root: Some(ready.root.to_string_lossy().into_owned()),
+        repository: Some(ChangesRepository {
+            name: ready.repository.name.clone(),
+            branch: ready.repository.branch.clone(),
+            base_ref: ready.repository.base_ref.clone(),
+            base_commit: ready
+                .repository
+                .base_commit
+                .as_ref()
+                .map(ToString::to_string),
+        }),
+        files: Some(Vec::new()),
+        offset: Some(offset),
+        next: Some(rows.len() as u64),
+        totals: Some(ChangesTotals {
+            files: totals.files,
+            additions: totals.additions,
+            deletions: totals.deletions,
+        }),
+        truncated: Some(ready.listing.truncated()),
+    };
+    let mut bytes = json_bytes(&page);
+    let mut taken = Vec::new();
+    for file in rows.iter().skip(start).take(MAX_PAGE_ROWS) {
+        let row = changed_file(file);
+        let cost = json_bytes(&row) + 1;
+        if !taken.is_empty() && bytes + cost > MAX_PAGE_BYTES {
+            break;
+        }
+        bytes += cost;
+        taken.push(row);
+    }
+    let end = start + taken.len();
+    page.files = Some(taken);
+    page.next = (end < rows.len()).then_some(end as u64);
+    Some(page)
+}
+
+fn json_bytes<T: serde::Serialize>(value: &T) -> usize {
+    serde_json::to_vec(value).map_or(usize::MAX / 2, |bytes| bytes.len())
 }
 
 pub fn changed_file(file: &ChangedFile) -> wire::ChangedFile {
@@ -76,14 +113,16 @@ pub fn status(status: ChangedStatus) -> wire::ChangedStatus {
 pub fn file_result(answer: FileAnswer) -> ChangesFileResult {
     let state = |state: &str| ChangesFileResult {
         state: state.to_owned(),
-        old_text: None,
-        new_text: None,
+        size: None,
+        offset: None,
+        data: None,
         limit: None,
     };
     match answer {
-        FileAnswer::Ready { old_text, new_text } => ChangesFileResult {
-            old_text,
-            new_text,
+        FileAnswer::Ready { size, offset, data } => ChangesFileResult {
+            size: Some(size),
+            offset: Some(offset),
+            data: Some(STANDARD.encode(data)),
             ..state("ready")
         },
         FileAnswer::Binary => state("binary"),
@@ -92,6 +131,7 @@ pub fn file_result(answer: FileAnswer) -> ChangesFileResult {
             ..state("tooLarge")
         },
         FileAnswer::Changed => state("changed"),
+        FileAnswer::Missing => state("missing"),
     }
 }
 

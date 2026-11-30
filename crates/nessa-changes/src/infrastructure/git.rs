@@ -4,7 +4,7 @@ use crate::application::{
     BaseFacts, BlobRead, ChangesFuture, Opened, RepositoryReader, RepositoryRoot, SourceError,
     TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
-use crate::domain::{BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath};
+use crate::domain::{BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE};
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -296,9 +296,15 @@ impl Git {
                 let text = String::from_utf8_lossy(&entry[..entry.len() - 1]).into_owned();
                 let nested = text.ends_with('/');
                 if let Some(path) = RepoPath::parse(text.trim_end_matches('/')) {
+                    let mode = if nested {
+                        GITLINK_MODE
+                    } else {
+                        untracked_mode(&repository.root.join(path.as_str()))
+                    };
                     paths.push(UntrackedPath {
                         path,
                         nested_repository: nested,
+                        mode,
                     });
                 }
             }
@@ -430,8 +436,10 @@ impl Git {
         }
         let text = String::from_utf8_lossy(&output.stdout);
         let mut words = text.split_whitespace();
-        let (Some("blob"), Some(size)) = (words.next(), words.next()) else {
-            return Ok(BlobRead::Missing);
+        let size = match (words.next(), words.next()) {
+            (Some("blob"), Some(size)) => size,
+            (Some("commit" | "tree" | "tag"), Some(_)) => return Ok(BlobRead::NotBlob),
+            _ => return Ok(BlobRead::Missing),
         };
         let size: u64 = size
             .parse()
@@ -535,13 +543,32 @@ fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
 
 /// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
 /// first, then every numstat record in the same order.
+/// The mode git would give an untracked file at `path`.
+fn untracked_mode(path: &Path) -> u32 {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return 0o100_644;
+    };
+    if metadata.file_type().is_symlink() {
+        return 0o120_000;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o111 != 0 {
+            return 0o100_755;
+        }
+    }
+    0o100_644
+}
+
 fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
     let mut tokens = output
         .split(|byte| *byte == 0)
         .map(|token| String::from_utf8_lossy(token).into_owned())
         .peekable();
     struct Raw {
-        new_mode: String,
+        old_mode: u32,
+        new_mode: u32,
         old_blob: Option<ObjectId>,
         status: char,
         old_path: Option<RepoPath>,
@@ -551,9 +578,10 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
     while tokens.peek().is_some_and(|token| token.starts_with(':')) {
         let header = tokens.next()?;
         let fields: Vec<&str> = header[1..].split(' ').collect();
-        let [_, new_mode, old_sha, _, status] = fields[..] else {
+        let [old_mode, new_mode, old_sha, _, status] = fields[..] else {
             return None;
         };
+        let mode = |text: &str| u32::from_str_radix(text, 8).ok();
         let status = status.chars().next()?;
         let first = RepoPath::parse(&tokens.next()?)?;
         let (old_path, path) = if matches!(status, 'R' | 'C') {
@@ -562,7 +590,8 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
             (None, first)
         };
         raws.push(Raw {
-            new_mode: new_mode.to_owned(),
+            old_mode: mode(old_mode)?,
+            new_mode: mode(new_mode)?,
             old_blob: ObjectId::parse(old_sha).filter(|id| !id.is_null()),
             status,
             old_path,
@@ -588,7 +617,7 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
         };
         let kind = if raw.status == 'D' {
             WorktreeKind::Deleted
-        } else if raw.new_mode == "160000" {
+        } else if raw.new_mode == GITLINK_MODE {
             WorktreeKind::Gitlink
         } else {
             WorktreeKind::File
@@ -607,6 +636,8 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
             } else {
                 None
             },
+            old_mode: raw.old_mode,
+            new_mode: raw.new_mode,
             status,
             additions: count(added)?,
             deletions: count(deleted)?,

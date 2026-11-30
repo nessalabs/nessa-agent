@@ -8,6 +8,11 @@ pub const MAX_LISTED_FILES: usize = 2000;
 /// The most untracked files one listing reads; past it the listing is
 /// truncated.
 pub const MAX_UNTRACKED_FILES: usize = 500;
+/// The longest path a listing names; a longer one is left out and the
+/// listing is truncated.
+pub const MAX_PATH_BYTES: usize = 1024;
+/// The mode of a gitlink: a submodule, or a nested repository.
+pub const GITLINK_MODE: u32 = 0o160_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChangedStatus {
@@ -65,6 +70,9 @@ pub struct ChangedFile {
     pub binary: bool,
     pub old_blob: Option<ObjectId>,
     pub new_side: NewSide,
+    /// git's mode for each side, `0` for a side that is absent.
+    pub old_mode: u32,
+    pub new_mode: u32,
 }
 
 impl ChangedFile {
@@ -136,7 +144,15 @@ impl Listing {
     ) -> Self {
         files.sort_by(|a, b| a.path.cmp(&b.path));
         files.dedup_by(|later, earlier| later.path == earlier.path);
-        let truncated = truncated || files.len() > MAX_LISTED_FILES;
+        let before = files.len();
+        files.retain(|file| {
+            file.path.as_str().len() <= MAX_PATH_BYTES
+                && file
+                    .old_path
+                    .as_ref()
+                    .is_none_or(|old| old.as_str().len() <= MAX_PATH_BYTES)
+        });
+        let truncated = truncated || files.len() < before || files.len() > MAX_LISTED_FILES;
         files.truncate(MAX_LISTED_FILES);
         let version = version_of(base_commit.as_ref(), &files, truncated);
         Self {
@@ -195,7 +211,10 @@ fn version_of(base: Option<&ObjectId>, files: &[ChangedFile], truncated: bool) -
     field(&mut hash, if truncated { "truncated" } else { "whole" });
     for file in files {
         field(&mut hash, file.path.as_str());
+        field(&mut hash, file.old_path.as_ref().map_or("", RepoPath::as_str));
         field(&mut hash, file.status.as_str());
+        field(&mut hash, &format!("{:o}", file.old_mode));
+        field(&mut hash, &format!("{:o}", file.new_mode));
         field(
             &mut hash,
             file.old_blob.as_ref().map_or("", ObjectId::as_str),

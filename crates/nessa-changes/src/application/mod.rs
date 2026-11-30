@@ -25,5 +25,6 @@ pub use ports::{
     UntrackedPath, WorktreeKind, WorktreeRead,
 };
 pub use service::{
-    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, ReadyChange,
+    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, ReadyChange,
+    MAX_FILE_RANGE_BYTES,
 };

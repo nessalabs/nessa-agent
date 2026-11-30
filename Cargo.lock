@@ -3824,8 +3824,10 @@ dependencies = [
 name = "nessa-changes"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "jsonschema",
  "nessa-protocol",
+ "serde",
  "serde_json",
  "sha1",
  "sha2",

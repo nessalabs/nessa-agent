@@ -48,5 +48,9 @@ pub fn outline(value: &Value) -> Option<GuideOutline> {
         refs,
         sequences,
         bytes,
+        rest: guide
+            .smaller
+            .as_ref()
+            .is_some_and(|smaller| smaller.rest.is_some()),
     })
 }
