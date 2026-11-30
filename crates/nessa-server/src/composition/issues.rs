@@ -18,6 +18,16 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+/// The issues service, and the outbox its comments' notes wait in, over
+/// one store.
+#[derive(Clone)]
+pub(super) struct ComposedIssues {
+    pub(super) service: Arc<IssuesService>,
+    /// Only the Unix composition runs the relay that reads it.
+    #[cfg(unix)]
+    pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
+}
+
 /// Tells the issue feed of a project whose source or sync changed: wakes
 /// the service's followers of it.
 #[derive(Default)]
@@ -37,7 +47,7 @@ impl SourceNotifier for FeedWake {
 pub(super) fn compose(
     namespace: &Path,
     external: Option<Arc<dyn ExternalIssues>>,
-) -> Option<Arc<IssuesService>> {
+) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
     let opened = nessa_local_storage::create_directory(&root)
@@ -76,12 +86,17 @@ pub(super) fn compose(
         clock.clone(),
         feed.clone(),
     );
-    let service = IssuesService::new(store, Arc::new(policy), clock).with_sources(sources.clone());
+    let service =
+        IssuesService::new(store.clone(), Arc::new(policy), clock).with_sources(sources.clone());
     let _ = feed.0.set(service.clone());
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::spawn(timer(sources));
     }
-    Some(Arc::new(service))
+    Some(ComposedIssues {
+        service: Arc::new(service),
+        #[cfg(unix)]
+        outbox: store,
+    })
 }
 
 /// Wake GitHub projects' syncs on their turns, a minute at a time, for the

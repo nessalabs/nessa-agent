@@ -2,6 +2,7 @@
 //! answer on what a thread may do.
 pub mod cedar;
 mod clock;
+mod outbox;
 mod sources;
 mod store;
 

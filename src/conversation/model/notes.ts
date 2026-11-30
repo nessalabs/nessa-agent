@@ -22,7 +22,7 @@ export type Note = {
    * Why no turn will take it. The view carries it exactly when the note is
    * `retired`: the client refuses one that does not (`conversation-api.test.ts`).
    */
-  retiredReason?: "expired" | "permission_lost"
+  retiredReason?: "expired" | "permission_lost" | "withdrawn"
   /**
    * The last turn the conversation had accepted when the note was left, so it
    * is shown after that turn; absent when it was left before any turn.
@@ -136,6 +136,7 @@ export function noteAuthorLabel(
 const retiredReasons: Record<NonNullable<Note["retiredReason"]>, string> = {
   expired: "Not delivered: expired",
   permission_lost: "Not delivered: sharing changed",
+  withdrawn: "Not delivered: the issue went to another thread",
 }
 
 /**

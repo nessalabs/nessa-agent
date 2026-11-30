@@ -616,6 +616,14 @@ impl SessionSnapshot {
             .find(|note| note.answers(principal, request))
     }
 
+    /// The note the host left under `mark`, if it left one
+    /// ([`HostMark`](super::HostMark)): one note per mark.
+    pub fn note_marked(&self, mark: &super::HostMark) -> Option<&NoteRecord> {
+        self.notes
+            .iter()
+            .find(|note| note.mark.as_ref() == Some(mark))
+    }
+
     /// Where `note` stands, read from this snapshot: the turn whose saved
     /// acceptance names it, its retirement, or neither.
     pub fn note_state(&self, note: &NoteRecord) -> NoteState {

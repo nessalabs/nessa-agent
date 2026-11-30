@@ -444,7 +444,7 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
             .unwrap();
     }
     let read = service
-        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), 2)
+        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), None, 2)
         .await
         .unwrap();
     assert_eq!(read.entries.len(), 2);
@@ -452,9 +452,25 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
         &read.entries[1].kind,
         EntryKind::Comment { body, .. } if body.as_str() == "update 2"
     ));
+    assert!(read.more);
+    // Paging back from the oldest entry shown reaches what is older.
+    let older = service
+        .thread_read(
+            thread("lead"),
+            IssueRef::Id(issue.id.clone()),
+            Some(read.entries[0].id.clone()),
+            2,
+        )
+        .await
+        .unwrap();
+    assert!(!older.entries.is_empty());
+    assert!(older
+        .entries
+        .iter()
+        .all(|entry| !read.entries.iter().any(|newer| newer.id == entry.id)));
     assert!(matches!(
         service
-            .thread_read(thread("stranger"), IssueRef::Id(issue.id), 2)
+            .thread_read(thread("stranger"), IssueRef::Id(issue.id), None, 2)
             .await,
         Err(IssueError::NotFound)
     ));
@@ -718,7 +734,7 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
 
     // A thread's read is the newest window too, however long the timeline.
     let read = service
-        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), 20)
+        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), None, 20)
         .await
         .unwrap();
     assert_eq!(read.entries.len(), 20);
@@ -1182,7 +1198,7 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
         .is_empty());
     assert!(matches!(
         service
-            .thread_read(thread("t1"), IssueRef::Id(issue.id.clone()), 10)
+            .thread_read(thread("t1"), IssueRef::Id(issue.id.clone()), None, 10)
             .await,
         Err(IssueError::NotPermitted { .. })
     ));

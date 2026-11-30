@@ -5,7 +5,7 @@ use crate::application::agent_execution::executions::{
     ExecutionRequest,
 };
 use crate::application::agent_execution::sessions::{
-    ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord,
+    ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
     LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, QueueHistoryRecord,
     SessionSnapshot,
 };
@@ -75,6 +75,7 @@ pub(super) enum Shape {
     NoteIds,
     NoteRetirement,
     NoteRetired,
+    NoteMark,
     Handoffs,
     Handoff,
     HandoffKind,
@@ -208,6 +209,9 @@ impl Shape {
             (NoteRetirement, "at_ms") => Number,
             (Semantic, "NoteRetired") => NoteRetired,
             (NoteRetired, "id") => Text(NoteId::MAX_BYTES),
+            (Note, "mark") => NoteMark,
+            (NoteMark, "kind") => Text(HostMark::MAX_KIND_BYTES),
+            (NoteMark, "key") => Text(HostMark::MAX_KEY_BYTES),
             (Metadata, "notes") => NoteIds,
             (Metadata, "handoff") => Text(HandoffId::MAX_BYTES),
             (Snapshot, "handoffs") => Handoffs,
@@ -404,7 +408,9 @@ impl Shape {
                     | "accepted_at_ms"
                     | "after_execution"
                     | "retired"
+                    | "mark"
             ),
+            NoteMark => matches!(key, "kind" | "key"),
             NoteRetirement => matches!(key, "reason" | "at_ms"),
             NoteRetired => matches!(key, "id" | "retirement"),
             Handoff => matches!(key, "id" | "kind" | "actor" | "at_ms" | "after_execution"),
