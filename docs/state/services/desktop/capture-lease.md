@@ -6,7 +6,7 @@ status: mixed
 summary: A capture request is refused while the desktop owns or is releasing
   another request's microphone.
 parent: desktop
-sourceRevision: "2b6d279b958b3da325cf5dc28ec253d972996867"
+sourceRevision: "6a1224fb1ed6aae75f7871af09348c5d7a74c23c"
 sources:
   - src/desktop/main.tsx
   - src/desktop/capture/application/capture-lease.ts
@@ -39,9 +39,9 @@ work:
     anchor: { diagram: 0, node: Reserved }
     dependsOn: [ prove-shared-capture ]
 modelCheck:
-  sourceRevision: "2b6d279b958b3da325cf5dc28ec253d972996867"
+  sourceRevision: "6a1224fb1ed6aae75f7871af09348c5d7a74c23c"
   checker: tlc-1.7.4
-  date: 2026-11-30T07:07:46.241Z
+  date: 2026-11-30T07:42:02.584Z
   config: tla/services/desktop/DesktopCaptureLease.cfg
   modelDigest: 7c2d2890c2febc89c6d0b69231c180023958ed9a2e27119a2d821a373d22bf94
   states: 1472

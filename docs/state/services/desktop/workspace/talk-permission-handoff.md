@@ -6,7 +6,7 @@ status: implemented
 summary: Keep a granted track releasable even when Talk aborts between
   permission and capture.
 parent: desktop-workspace
-sourceRevision: "b0f6a39968f58a9a28fa2c62ad397fd1e7a7c0c8"
+sourceRevision: "6a1224fb1ed6aae75f7871af09348c5d7a74c23c"
 sources:
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
