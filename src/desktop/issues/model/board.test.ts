@@ -62,8 +62,8 @@ describe("the board's drag table", () => {
   })
 
   it("falls back to the list below five columns' width", () => {
-    expect(boardFits(967)).toBe(false)
-    expect(boardFits(968)).toBe(true)
+    expect(boardFits(847)).toBe(false)
+    expect(boardFits(848)).toBe(true)
   })
 })
 

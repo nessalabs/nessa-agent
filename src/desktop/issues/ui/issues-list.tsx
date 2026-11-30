@@ -1,56 +1,36 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
 import type { IssueCard } from "@nessa/client"
-import { shownStatus } from "../model/issue-copy"
-import { statusLabels, type IssueStatusId } from "../model/board"
-import type { IssuesCopy } from "../adapters/store/issues-slice"
-import { useLead } from "./issue-card"
+import { groupLabels, type ListRow } from "../model/issue-list"
+import { LeadName, useAge, useLead } from "./issue-card"
+import { NeedsYouMark, StatusRing } from "./issue-glyphs"
 
-const order: readonly IssueStatusId[] = ["working", "review", "todo", "backlog", "done"]
-
-type Row =
-  | { kind: "group"; status: IssueStatusId; count: number }
-  | { kind: "issue"; card: IssueCard; status: IssueStatusId }
-
-export const listRowHeight = 44
-
-export function listRows(copy: IssuesCopy): Row[] {
-  const groups = new Map<IssueStatusId, IssueCard[]>()
-  for (const card of Object.values(copy.held)) {
-    const status = shownStatus(copy, card) as IssueStatusId
-    if (!order.includes(status)) continue
-    const group = groups.get(status) ?? []
-    group.push(card)
-    groups.set(status, group)
-  }
-  const rows: Row[] = []
-  for (const status of order) {
-    const cards = groups.get(status)
-    if (!cards?.length) continue
-    cards.sort((a, b) => b.number - a.number)
-    rows.push({ kind: "group", status, count: cards.length })
-    for (const card of cards) rows.push({ kind: "issue", card, status })
-  }
-  return rows
-}
+export const listRowHeight = 40
 
 const overscan = 8
 
 export function IssuesList({
   project,
-  copy,
+  rows,
+  pending,
   onOpen,
   onPeek,
+  startAt,
 }: {
   project: string
-  copy: IssuesCopy
+  rows: readonly ListRow<IssueCard>[]
+  pending: (issueId: string) => boolean
   onOpen: (issueId: string) => void
   onPeek: (issueId: string) => void
+  startAt?: string | null
 }) {
-  const rows = useMemo(() => listRows(copy), [copy])
   const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const focused = document.activeElement
+    if (!focused || focused === document.body) box.current?.focus({ preventScroll: true })
+  }, [])
   const [height, setHeight] = useState(480)
-  const [active, setActive] = useState<string | null>(null)
+  const [active, setActive] = useState<string | null>(startAt ?? null)
   const list = useRef<HTMLElement>(null)
   const [top, setTop] = useState(0)
   useEffect(() => {
@@ -81,6 +61,7 @@ export function IssuesList({
   const activeIndex = active
     ? rows.findIndex((row) => row.kind === "issue" && row.card.issueId === active)
     : -1
+  const shown = activeIndex >= 0 ? active : null
   const shownTop = Math.min(top, Math.max(0, rows.length * listRowHeight - height))
   const mounted =
     activeIndex >= 0 &&
@@ -90,8 +71,8 @@ export function IssuesList({
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (event.key === "j" || event.key === "ArrowDown") step(1)
     else if (event.key === "k" || event.key === "ArrowUp") step(-1)
-    else if (event.key === "Enter" && active) onOpen(active)
-    else if (event.key === " " && active) onPeek(active)
+    else if (event.key === "Enter" && shown) onOpen(shown)
+    else if (event.key === " " && shown) onPeek(shown)
     else return
     event.preventDefault()
   }
@@ -101,7 +82,7 @@ export function IssuesList({
       className="issues-list"
       role="listbox"
       aria-label="Issues"
-      aria-activedescendant={mounted ? `issue-row-${active}` : undefined}
+      aria-activedescendant={mounted ? `issue-row-${shown}` : undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
@@ -110,35 +91,31 @@ export function IssuesList({
         className="issues-list-rows"
         onScroll={(event) => setTop(event.currentTarget.scrollTop)}
         items={rows}
-        getKey={(row) =>
-          row.kind === "group" ? `group-${row.status}` : row.card.issueId
-        }
+        getKey={(row) => (row.kind === "group" ? `group-${row.group}` : row.card.issueId)}
         rowHeight={listRowHeight}
         height={height}
         overscan={overscan}
       >
         {(row) =>
           row.kind === "group" ? (
-            <div
-              className="issues-list-group"
-              role="presentation"
-              data-status={row.status}
-            >
-              <span
-                className="issues-column-ring"
-                data-status={row.status}
-                aria-hidden="true"
-              />
-              <span>{statusLabels[row.status]}</span>
-              <span className="issues-column-count">{row.count}</span>
+            <div className="issues-list-group" role="presentation" data-group={row.group}>
+              {row.group === "waiting" ? (
+                <NeedsYouMark />
+              ) : (
+                <StatusRing status={row.group} />
+              )}
+              <span>{groupLabels[row.group]}</span>
+              <span className="issues-count">{row.count}</span>
             </div>
           ) : (
-            <ListRow
+            <ListRowView
               project={project}
               card={row.card}
               status={row.status}
+              first={row.first}
+              last={row.last}
               active={row.card.issueId === active}
-              pending={Object.hasOwn(copy.pending, row.card.issueId)}
+              pending={pending(row.card.issueId)}
               onClick={() => {
                 setActive(row.card.issueId)
                 onOpen(row.card.issueId)
@@ -151,42 +128,59 @@ export function IssuesList({
   )
 }
 
-function ListRow({
+function ListRowView({
   project,
   card,
   status,
+  first,
+  last,
   active,
   pending,
   onClick,
 }: {
   project: string
   card: IssueCard
-  status: IssueStatusId
+  status: string
+  first: boolean
+  last: boolean
   active: boolean
   pending: boolean
   onClick: () => void
 }) {
   const lead = useLead(project, card)
+  const age = useAge(card.updatedAt)
   return (
     <div
-      id={`issue-row-${card.issueId}`}
-      role="option"
-      aria-selected={active}
-      className="issues-list-row"
-      data-active={active || undefined}
-      data-pending={pending || undefined}
-      onClick={onClick}
+      className="issues-list-cell"
+      data-first={first || undefined}
+      data-last={last || undefined}
     >
-      <span className="issues-column-ring" data-status={status} aria-hidden="true" />
-      <span className="issue-number">{card.number}</span>
-      <span className="issue-title">{card.title}</span>
-      <span className="issues-list-labels">{card.labels.join("  ")}</span>
-      <span className="issue-lead-name">
-        {lead.threadId ? (lead.title ?? "Lead thread") : "No one"}
-      </span>
-      {lead.state === "waiting" ? (
-        <span className="issue-lead-state">waiting on you</span>
-      ) : null}
+      <div
+        id={`issue-row-${card.issueId}`}
+        role="option"
+        aria-selected={active}
+        className="issues-list-row"
+        data-active={active || undefined}
+        data-pending={pending || undefined}
+        onClick={onClick}
+      >
+        <StatusRing status={status} />
+        <span className="issue-number">{card.number}</span>
+        <span className="issue-title">{card.title}</span>
+        <span className="issues-list-labels">
+          {card.childCount > 0 ? (
+            <span className="issues-list-subs">
+              {card.childCount} {card.childCount === 1 ? "sub-issue" : "sub-issues"}
+            </span>
+          ) : null}
+          {card.labels.map((label) => (
+            <span key={label}>{label}</span>
+          ))}
+        </span>
+        <span className="issue-decide">{lead.state === "waiting" ? "Decide" : ""}</span>
+        <LeadName project={project} card={card} />
+        <span className="issue-age">{age}</span>
+      </div>
     </div>
   )
 }
