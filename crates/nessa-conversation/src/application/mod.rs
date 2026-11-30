@@ -318,9 +318,8 @@ pub use service::{
     ThreadReportStore, ThreadTurn, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
     MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
-pub use service::{
-    ChangesFailure, ConversationChanges, ConversationFolder, TerminalOrigin, TerminalPlace,
-};
+pub use service::{ChangesFailure, ConversationChanges};
+pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,

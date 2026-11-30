@@ -3,7 +3,10 @@
 //! conversation's folder" and admits nothing; each caller admits first:
 //! `terminal_place` for a terminal, the `changes_*` methods for a person,
 //! and the agent tools through `admit_agent_tool`.
-use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use super::{
+    load_conversation, ConversationCaller, ConversationError, ConversationFolder,
+    ConversationService,
+};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     AgentToolSource, RequestShape,
@@ -16,16 +19,6 @@ use nessa_protocol::conversation::domain::ConversationId;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-
-/// Where a conversation's agent works, as far as this gateway can say.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConversationFolder {
-    Folder(PathBuf),
-    /// An earlier build placed it on another machine.
-    Elsewhere,
-    /// It has no folder here.
-    Missing,
-}
 
 /// Why a changes call was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,28 +56,6 @@ impl ConversationService {
     /// Serve changes with `changes`.
     pub fn bind_changes(&self, changes: Arc<ChangesService>) {
         let _ = self.inner.changes.set(changes);
-    }
-
-    /// Where `id`'s agent works: where its opening found it, else nowhere
-    /// here when an earlier build placed it elsewhere, else its channel's
-    /// folder (the gateway's workspace for the default channel). Admits
-    /// nothing.
-    pub async fn conversation_folder(
-        &self,
-        id: &ConversationId,
-    ) -> Result<ConversationFolder, ConversationError> {
-        if let Some(super::TerminalPlace::Here { folder }) = self.inner.workplaces.get(id) {
-            return Ok(ConversationFolder::Folder(folder));
-        }
-        if self.inner.environment.elsewhere(id).await? {
-            return Ok(ConversationFolder::Elsewhere);
-        }
-        let channel = self.channel_id_of(id).await?;
-        let folder = match channel.filter(|channel| !channel.is_default()) {
-            None => self.inner.workspace.as_ref().map(PathBuf::from),
-            Some(channel) => self.channel_folder(&channel).await?,
-        };
-        Ok(folder.map_or(ConversationFolder::Missing, ConversationFolder::Folder))
     }
 
     /// `changes.read` for a person.

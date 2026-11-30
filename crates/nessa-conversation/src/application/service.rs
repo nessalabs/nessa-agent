@@ -59,7 +59,7 @@ pub use agent_tools::{
     AccessRequestOutcome, ASK_OWNER_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
     SET_CHANGE_GUIDE_TOOL,
 };
-pub use changes::{ChangesFailure, ConversationChanges, ConversationFolder};
+pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     DefaultChannel, FolderRefusal,
@@ -153,7 +153,7 @@ use std::{
     },
     time::Duration,
 };
-pub use terminals::{TerminalOrigin, TerminalPlace};
+pub use terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 #[cfg(test)]
 pub use thread_reports::{report_outcomes_for_test, report_text_for_test};
 pub use thread_reports::{
