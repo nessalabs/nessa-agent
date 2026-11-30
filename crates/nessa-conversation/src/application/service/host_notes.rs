@@ -18,6 +18,7 @@ pub struct HostNoteVerdicts {
 #[derive(Debug)]
 pub enum HostNoteError {
     Full,
+    Busy,
     RateLimited,
     Conversation(ConversationError),
 }
@@ -94,6 +95,7 @@ impl ConversationService {
             .await
             .map_err(|error| match error {
                 NoteRecordError::Full => HostNoteError::Full,
+                NoteRecordError::Busy => HostNoteError::Busy,
                 NoteRecordError::RateLimited => HostNoteError::RateLimited,
                 error => HostNoteError::Conversation(note_error(error)),
             })?;
@@ -198,7 +200,7 @@ impl ConversationService {
 fn note_error(error: NoteRecordError) -> ConversationError {
     match error {
         NoteRecordError::Conflict => ConversationError::IdempotencyConflict,
-        NoteRecordError::Full | NoteRecordError::RateLimited => {
+        NoteRecordError::Full | NoteRecordError::Busy | NoteRecordError::RateLimited => {
             ConversationError::MessageQuotaExceeded
         }
         NoteRecordError::NotLoaded => ConversationError::Unavailable,

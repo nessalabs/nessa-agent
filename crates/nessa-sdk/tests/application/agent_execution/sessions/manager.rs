@@ -2582,6 +2582,7 @@ mod note_records {
             NoteRecordError::NotLoaded,
             NoteRecordError::Conflict,
             NoteRecordError::Full,
+            NoteRecordError::Busy,
             NoteRecordError::RateLimited,
             NoteRecordError::Storage(StorageError::Io("y".into())),
         ];
