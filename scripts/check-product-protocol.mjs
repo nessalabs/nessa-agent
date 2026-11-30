@@ -94,29 +94,41 @@ if (
   for (const [name, valid, invalid] of [
     [
       "ChangesReadResult",
-      [listed, { state: "notRepository" }, { state: "folderMissing" }],
+      [
+        listed,
+        { ...listed, next: 1 },
+        { state: "moved" },
+        { state: "notRepository" },
+        { state: "folderMissing" },
+      ],
       [
         { state: "ready" },
         listedWithoutVersion,
+        { ...listed, offset: undefined },
         { state: "elsewhere", version: listed.version },
+        { state: "moved", next: 1 },
         { ...listed, state: "notRepository" },
       ],
     ],
     [
       "ChangesFileResult",
       [
-        { state: "ready", oldText: null, newText: "a\n" },
-        { state: "binary", oldText: null, newText: null },
-        { state: "tooLarge", oldText: null, newText: null, limit: 524288 },
+        changesFixtures.ChangesFileResult,
+        { state: "ready", size: 0, offset: 0, data: "" },
+        { state: "binary" },
+        { state: "changed" },
+        { state: "missing" },
+        { state: "tooLarge", limit: 524288 },
       ],
       [
-        { state: "binary", oldText: "a", newText: null },
-        { state: "changed", oldText: null, newText: "a" },
-        { state: "tooLarge", oldText: null, newText: null },
-        { state: "ready", oldText: "a", newText: null, limit: 524288 },
-        { state: "ready", oldText: null, newText: null },
-        { state: "tooLarge", oldText: null, newText: null, limit: 1 },
         { state: "ready" },
+        { state: "ready", size: 1, offset: 0 },
+        { state: "binary", data: "" },
+        { state: "changed", size: 1 },
+        { state: "tooLarge" },
+        { ...changesFixtures.ChangesFileResult, limit: 524288 },
+        { state: "tooLarge", limit: 1 },
+        { state: "ready", size: 524289, offset: 0, data: "" },
       ],
     ],
     [
@@ -134,6 +146,8 @@ if (
         },
         { ...modified, status: "deleted", newBlob: null },
         { ...modified, status: "submodule", oldBlob: null },
+        { ...modified, status: "submodule", newBlob: null },
+        { ...modified, status: "submodule", oldPath: "old/sm" },
       ],
       [
         { ...modified, status: "renamed" },
@@ -143,6 +157,10 @@ if (
         { ...modified, status: "deleted" },
         { ...modified, newBlob: null, largeStamp: "2000000:1" },
         { ...modified, status: "added", oldBlob: null, largeStamp: "2000000:1" },
+        { ...modified, status: "submodule", oldBlob: null, newBlob: null },
+        { ...modified, path: "nested/" },
+        { ...modified, path: "/abs" },
+        { ...modified, path: "a".repeat(1025) },
       ],
     ],
     [
@@ -183,6 +201,59 @@ if (
     for (const value of invalid)
       if (validate(value)) throw new Error(`${name} accepts ${JSON.stringify(value)}`)
   }
+  const defs = schema.$defs
+  const frame = schema["x-frameBytes"].maxPayloadBytes
+  const ascii = (node) =>
+    node.contentEncoding === "base64" ||
+    (typeof node.pattern === "string" && !/\[\^|\\[sSwW]|\./.test(node.pattern))
+  const worst = (node, without = new Set(), rows = Infinity) => {
+    if (node.$ref) return worst(defs[node.$ref.split("/").pop()], without, rows)
+    if (node.const !== undefined) return JSON.stringify(node.const).length
+    if (node.enum)
+      return Math.max(...node.enum.map((value) => JSON.stringify(value).length))
+    const types = [node.type].flat()
+    const each = types.map((type) => {
+      if (type === "null") return 4
+      if (type === "boolean") return 5
+      if (type === "integer")
+        return Math.max(
+          String(node.maximum ?? Number.MAX_SAFE_INTEGER).length,
+          String(node.minimum ?? -Number.MAX_SAFE_INTEGER).length,
+        )
+      if (type === "string") {
+        const length = Math.min(
+          node.maxLength ?? Infinity,
+          node["x-utf8MaxBytes"] ?? Infinity,
+        )
+        return 2 + (ascii(node) ? node.maxLength : 6 * length)
+      }
+      if (type === "array")
+        return 2 + Math.min(node.maxItems ?? Infinity, rows) * (worst(node.items) + 1)
+      if (type === "object")
+        return Object.entries(node.properties ?? {})
+          .filter(([key]) => !without.has(key))
+          .reduce(
+            (sum, [key, value]) => sum + key.length + 4 + worst(value, new Set(), rows),
+            2,
+          )
+      throw new Error(`No worst-case size for ${JSON.stringify(node)}`)
+    })
+    return Math.max(...each)
+  }
+  const page = defs.ChangesReadResult["x-maxEncodedBytes"]
+  for (const name of ["ChangesReadResult", "ChangesFileResult", "ChangesGuideReadResult"])
+    if (defs[name]["x-maxEncodedBytes"] !== page || page > frame - 4096)
+      throw new Error(`${name} must be cut at the same page size, well inside the frame`)
+  if (worst(defs.ChangesFileResult) > page)
+    throw new Error("A changes.file range can be larger than a page")
+  if (worst(defs.ChangesReadResult, new Set(), 1) > page)
+    throw new Error(
+      `A changes.read page cannot always hold one row: ${worst(defs.ChangesReadResult, new Set(), 1)}`,
+    )
+  if (worst(defs.ChangesGuideSetParams, new Set(["guide"])) + page > frame)
+    throw new Error(
+      "A guide that fits a changes.guide.read answer may not fit a changes.guide.set request",
+    )
 }
 const validateAuth = ajv.getSchema(`${schema.$id}#/$defs/SessionAuthenticateParams`)
 const auth = read("fixtures.json").SessionAuthenticateParams

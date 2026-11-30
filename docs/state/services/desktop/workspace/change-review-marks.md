@@ -74,6 +74,11 @@ applied at any time, and ticking and unticking.
 |---|---|
 | `MarkIsForItsDiff` | A file counts as reviewed only if that repository's file was marked with the diff shown: the same base side and the same working-tree side. |
 
+With the right key, a mark is the diff itself, so the marks and the ghost
+record of what was marked are the same set and the rule holds by
+construction. It says something only under its controls: each wrong key
+breaks it.
+
 | Control | Breaks |
 |---|---|
 | Count marks by path alone | `MarkIsForItsDiff` |

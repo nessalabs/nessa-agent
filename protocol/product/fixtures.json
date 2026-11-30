@@ -1088,6 +1088,7 @@
         "oldBlob": "4444444444444444444444444444444444444444"
       }
     ],
+    "offset": 0,
     "totals": { "files": 2, "additions": 3, "deletions": 1 },
     "truncated": false
   },
@@ -1095,13 +1096,17 @@
     "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "path": "crates/a.rs",
+    "side": "old",
     "oldBlob": "3333333333333333333333333333333333333333",
-    "newBlob": "2222222222222222222222222222222222222222"
+    "newBlob": "2222222222222222222222222222222222222222",
+    "offset": 0,
+    "maxBytes": 32768
   },
   "ChangesFileResult": {
     "state": "ready",
-    "oldText": "fn a() {}\n",
-    "newText": "fn a() { b() }\n"
+    "size": 10,
+    "offset": 0,
+    "data": "Zm4gYSgpIHt9Cg=="
   },
   "ChangesGuideReadParams": { "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c" },
   "ChangesGuideReadResult": {

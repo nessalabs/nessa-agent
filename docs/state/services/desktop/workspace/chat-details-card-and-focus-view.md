@@ -120,11 +120,16 @@ The window's workspace keys go through one handler
 every key it matches, it first runs `before` (today `dockPanel`), then an
 `own` command whether or not it is paused, then a shared command only when
 not paused. So a view open needs all three: `own = {}`, `paused = true` and
-`before = undefined`, exactly as an open rail item does today. Leaving any one
-out lets a key act under the view: ⌥⌘I or the switcher through `own`, or the
-panel docking through `before`. The handler takes whether a view is open from
-the store when the key comes, not from the last render, so a key pressed in
-the frame after a view opens is already suspended. Zoom keeps working.
+`before = undefined`, the same three values an open rail item passes today.
+Leaving any one out lets a key act under the view: ⌥⌘I or the switcher
+through `own`, or the panel docking through `before`.
+
+An open rail item passes those values as props at render, and
+`useKeyBindings` reads them from a ref set at render, so a key in the frame
+before the next render still sees the old values. The focus view does not
+follow that part: the handler reads whether a view is open with
+`store.getState()` when the key comes, so a key pressed in the frame after a
+view opens is already suspended. Zoom keeps working.
 
 The view binds its own keys on its own element: ⌥⌘S for the sidebar, ⌥⌘C for
 the chat beside it, Escape to close. They do not go through the workspace

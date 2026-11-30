@@ -90,7 +90,10 @@ probes.push(
     document: versions,
     name: "Apply listing answers in arrival order",
     expectedRules: ["NeverOlder"],
-    mutate: (spec) => spec.replace("/\\ IF a.seq = issued", "/\\ IF a.seq > 0"),
+    mutate: (spec) =>
+      spec
+        .replace("/\\ IF a.seq = issued", "/\\ IF a.seq > 0")
+        .replace("/\\ edits < MaxEdits", "/\\ edits < 0"),
   },
   {
     document: versions,
@@ -98,7 +101,7 @@ probes.push(
     expectedRules: ["DiffIsShownVersion"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ file\' = IF a.ver = shown.ver /\\ file.st # "stale" THEN file ELSE NoFile',
+        '/\\ file\' = IF a.ver = shown.ver /\\ file.st \\notin {"stale", "error"}\n                       THEN file ELSE NoFile',
         "/\\ file' = file",
       ),
   },
@@ -107,9 +110,26 @@ probes.push(
     name: "Keep a stale file when the listing comes back with the same version",
     expectedRules: ["NoStuckLoading"],
     mutate: (spec) =>
+      spec.replace('file.st \\notin {"stale", "error"}', 'file.st \\notin {"error"}'),
+  },
+  {
+    document: versions,
+    name: "Keep a file stale when the latest read fails",
+    expectedRules: ["NoStuckLoading"],
+    mutate: (spec) =>
       spec.replace(
-        '/\\ file\' = IF a.ver = shown.ver /\\ file.st # "stale" THEN file ELSE NoFile',
-        "/\\ file' = IF a.ver = shown.ver THEN file ELSE NoFile",
+        '/\\ file\' = IF file.st = "stale" THEN [file EXCEPT !.st = "error"] ELSE file',
+        "/\\ file' = file",
+      ),
+  },
+  {
+    document: versions,
+    name: "Keep a file loading when its answer is lost",
+    expectedRules: ["NoStuckLoading"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ file\' = IF file.st = "loading" THEN [file EXCEPT !.st = "error"] ELSE file',
+        "/\\ file' = file",
       ),
   },
   {
@@ -123,7 +143,17 @@ probes.push(
     name: "Answer changes.file without hashing what was read",
     expectedRules: ["DiffIsShownVersion"],
     mutate: (spec) =>
-      spec.replace("/\\ fileAns' = {IF disk = shown.ver", "/\\ fileAns' = {IF TRUE"),
+      spec.replace("fileAns' = {IF disk # shown.ver", "fileAns' = {IF FALSE"),
+  },
+  {
+    document: versions,
+    name: "Answer changed when the old side's blob is missing",
+    expectedRules: ["NoRetryLoop"],
+    mutate: (spec) =>
+      spec.replace(
+        'ELSE [kind |-> "missing", ver |-> shown.ver, content |-> None]}',
+        'ELSE [kind |-> "changed", ver |-> shown.ver, content |-> None]}',
+      ),
   },
   {
     document: guideView,
@@ -131,38 +161,34 @@ probes.push(
     expectedRules: ["GuideNeverOlder"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ IF a.seq = gissued /\\ a.root = shown.root",
-        "/\\ IF a.root = shown.root",
+        "/\\ IF a.seq = gissued\n       THEN /\\ kept' = a",
+        "/\\ IF TRUE\n       THEN /\\ kept' = a",
       ),
   },
   {
     document: guideView,
-    name: "Apply a guide answer for another repository",
+    name: "Show a guide answer for another repository",
     expectedRules: ["GuideForShownRoot"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ IF a.seq = gissued /\\ a.root = shown.root",
-        "/\\ IF a.seq = gissued",
+        "guide' = IF k.root = s.root THEN [root |-> k.root, ver |-> k.ver] ELSE NoShown",
+        "guide' = [root |-> k.root, ver |-> k.ver]",
       ),
   },
   {
     document: guideView,
     name: "Keep the guide when the listing moves to another repository",
     expectedRules: ["GuideForShownRoot"],
-    mutate: (spec) =>
-      spec.replace(
-        "/\\ guide' = IF guide.root = root THEN guide ELSE None",
-        "/\\ guide' = guide",
-      ),
+    mutate: (spec) => spec.replace("/\\ ShowFrom(kept, shown')", "/\\ guide' = guide"),
   },
   {
     document: guideView,
-    name: "Decide whether the guide is current only when it arrives",
-    expectedRules: ["GuideCurrentIsReal"],
+    name: "Drop a guide answer that comes before its listing",
+    expectedRules: ["GuideIsLatestAnswer"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ current' = (guide'.ver # 99 /\\ guide'.root = root /\\ guide'.ver = disk[root])",
-        "/\\ current' = current",
+        "/\\ IF a.seq = gissued\n       THEN /\\ kept' = a",
+        "/\\ IF a.seq = gissued /\\ a.root = shown.root\n       THEN /\\ kept' = a",
       ),
   },
   {
