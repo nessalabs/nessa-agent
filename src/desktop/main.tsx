@@ -66,6 +66,7 @@ import { DesktopIconFamilyProvider } from "./ui/icons"
 import { DesktopWindow } from "./ui/desktop-window"
 import { platformFor, sandboxFor, WidgetRegistryProvider } from "./widgets"
 import { SubagentsProvider } from "./subagents"
+import { createCaptureArbiter } from "./capture"
 import {
   followCallWithPill,
   keepCallChat,
@@ -243,7 +244,10 @@ bindConversationTitles((conversationId) => {
 const voice = dependencies.voice
   ? new VoiceController({
       gateway: dependencies.voice,
-      transports: { webrtc: webrtcTransport(), scripted: scriptedTransport() },
+      transports: {
+        webrtc: webrtcTransport(createCaptureArbiter()),
+        scripted: scriptedTransport(),
+      },
       conversations: storeConversations(store),
       timers: {
         setTimeout: (run, ms) => window.setTimeout(run, ms),

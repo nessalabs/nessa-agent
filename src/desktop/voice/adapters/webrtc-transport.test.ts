@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { VoiceCall } from "@nessa/client"
+import { createCaptureArbiter } from "../../capture"
 import { TransportRefused } from "../application/ports"
 import { audioBytesIn, tracksLive, webrtcTransport } from "./webrtc-transport"
 
@@ -11,6 +12,16 @@ const call = {
   model: "m",
 } as unknown as VoiceCall
 
+function track() {
+  const media = {
+    readyState: "live",
+    stop: vi.fn(() => {
+      media.readyState = "ended"
+    }),
+  }
+  return media
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -18,15 +29,108 @@ afterEach(() => {
 
 describe("webrtcTransport", () => {
   it("does not ask for the microphone on an already aborted attempt", async () => {
+    const capture = createCaptureArbiter()
+    const tryReserve = vi.spyOn(capture, "tryReserve")
     const getUserMedia = vi.fn()
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } })
     vi.stubGlobal("Audio", class {})
     const abort = new AbortController()
     abort.abort()
-    await expect(webrtcTransport().connect(call, abort.signal)).rejects.toBeInstanceOf(
-      TransportRefused,
-    )
+    await expect(
+      webrtcTransport(capture).connect(call, abort.signal),
+    ).rejects.toBeInstanceOf(TransportRefused)
+    expect(tryReserve).not.toHaveBeenCalled()
     expect(getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it("refuses occupied capture before any browser construction or permission", async () => {
+    const capture = createCaptureArbiter()
+    const holder = capture.tryReserve()
+    const getUserMedia = vi.fn()
+    const browserAudio = vi.fn()
+    const peer = vi.fn()
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } })
+    vi.stubGlobal("Audio", browserAudio)
+    vi.stubGlobal("RTCPeerConnection", peer)
+    await expect(
+      webrtcTransport(capture).connect(call, new AbortController().signal),
+    ).rejects.toMatchObject({ reason: "microphone-busy" })
+    expect(browserAudio).not.toHaveBeenCalled()
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(peer).not.toHaveBeenCalled()
+    expect(holder.kind).toBe("reserved")
+    expect(capture.tryReserve().kind).toBe("busy")
+  })
+
+  it("returns the reservation when audio construction fails before permission", async () => {
+    const capture = createCaptureArbiter()
+    const getUserMedia = vi.fn()
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } })
+    vi.stubGlobal(
+      "Audio",
+      class {
+        constructor() {
+          throw new Error("fixture has no audio output")
+        }
+      },
+    )
+    await expect(
+      webrtcTransport(capture).connect(call, new AbortController().signal),
+    ).rejects.toThrow("Couldn’t set up the call’s audio")
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(capture.tryReserve().kind).toBe("reserved")
+  })
+
+  it("keeps an unreadable granted stream reserved without starting a peer", async () => {
+    const capture = createCaptureArbiter()
+    const getUserMedia = vi.fn(async () => ({
+      getTracks() {
+        throw new Error("fixture cannot enumerate the granted tracks")
+      },
+    }))
+    const peer = vi.fn()
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } })
+    vi.stubGlobal("Audio", class {})
+    vi.stubGlobal("RTCPeerConnection", peer)
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const transport = webrtcTransport(capture)
+    await expect(transport.connect(call, new AbortController().signal)).rejects.toThrow(
+      "Couldn’t set up the call’s audio",
+    )
+    await expect(
+      transport.connect(call, new AbortController().signal),
+    ).rejects.toMatchObject({ reason: "microphone-busy" })
+    expect(getUserMedia).toHaveBeenCalledOnce()
+    expect(peer).not.toHaveBeenCalled()
+  })
+
+  it("stops a replayed late stream only once without changing the next reservation", async () => {
+    const capture = createCaptureArbiter()
+    const abort = new AbortController()
+    const microphone = track()
+    const stream = { getTracks: vi.fn(() => [microphone]) }
+    let deliver: (grant: typeof stream) => void = () => {}
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: () => ({
+          then(onGrant: typeof deliver) {
+            deliver = onGrant
+          },
+        }),
+      },
+    })
+    vi.stubGlobal("Audio", class {})
+    const connecting = webrtcTransport(capture).connect(call, abort.signal)
+    abort.abort()
+    await expect(connecting).rejects.toBeInstanceOf(TransportRefused)
+    const next = capture.tryReserve()
+    if (next.kind !== "reserved") throw new Error("Expected the next reservation")
+    deliver(stream)
+    deliver(stream)
+    expect(stream.getTracks).toHaveBeenCalledOnce()
+    expect(microphone.stop).toHaveBeenCalledOnce()
+    expect(next.reservation.adopt({})).toBe("adopted")
+    expect(capture.tryReserve().kind).toBe("busy")
   })
 
   it.each([
@@ -37,26 +141,29 @@ describe("webrtcTransport", () => {
   ])(
     "refuses a microphone request that fails before any peer exists (%#)",
     async (ask) => {
+      const capture = createCaptureArbiter()
       const peer = vi.fn()
       vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: ask } })
       vi.stubGlobal("Audio", class {})
       vi.stubGlobal("RTCPeerConnection", peer)
       vi.spyOn(console, "warn").mockImplementation(() => {})
       await expect(
-        webrtcTransport().connect(call, new AbortController().signal),
+        webrtcTransport(capture).connect(call, new AbortController().signal),
       ).rejects.toMatchObject({
         name: "TransportRefused",
         sentence: expect.stringContaining("Nessa can’t use the microphone."),
       })
       expect(peer).not.toHaveBeenCalled()
+      expect(capture.tryReserve().kind).toBe("reserved")
     },
   )
 
   it("lets go of the microphone when setting up the call throws", async () => {
-    const stop = vi.fn()
+    const microphone = track()
+    const capture = createCaptureArbiter()
     const closed = vi.fn()
     vi.stubGlobal("navigator", {
-      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) },
+      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [microphone] }) },
     })
     vi.stubGlobal(
       "Audio",
@@ -80,16 +187,18 @@ describe("webrtcTransport", () => {
       },
     )
     await expect(
-      webrtcTransport().connect(call, new AbortController().signal),
+      webrtcTransport(capture).connect(call, new AbortController().signal),
     ).rejects.toThrow("Couldn’t set up the call’s audio")
-    expect(stop).toHaveBeenCalledOnce()
+    expect(microphone.stop).toHaveBeenCalledOnce()
     expect(closed).toHaveBeenCalledOnce()
+    expect(capture.tryReserve().kind).toBe("reserved")
   })
 
   it("gives up on a microphone macOS never answers for, and stops it if it comes later", async () => {
     vi.useFakeTimers()
     try {
-      const stop = vi.fn()
+      const microphone = track()
+      const capture = createCaptureArbiter()
       let grant: (stream: unknown) => void = () => {}
       vi.stubGlobal("navigator", {
         mediaDevices: {
@@ -97,15 +206,21 @@ describe("webrtcTransport", () => {
         },
       })
       vi.stubGlobal("Audio", class {})
-      const connecting = webrtcTransport().connect(call, new AbortController().signal)
+      const connecting = webrtcTransport(capture).connect(
+        call,
+        new AbortController().signal,
+      )
       const outcome = expect(connecting).rejects.toThrow(
         "macOS didn’t answer for the microphone",
       )
       await vi.advanceTimersByTimeAsync(20_000)
       await outcome
-      grant({ getTracks: () => [{ stop }] })
+      const next = capture.tryReserve()
+      expect(next.kind).toBe("reserved")
+      grant({ getTracks: () => [microphone] })
       await vi.advanceTimersByTimeAsync(0)
-      expect(stop).toHaveBeenCalledOnce()
+      expect(microphone.stop).toHaveBeenCalledOnce()
+      expect(capture.tryReserve().kind).toBe("busy")
     } finally {
       vi.useRealTimers()
     }
@@ -123,9 +238,9 @@ describe("webrtcTransport", () => {
       "OpenAI didn’t accept the call",
     ],
   ])("says where the call failed when %s", async (_, answer, sentence) => {
-    const stop = vi.fn()
+    const microphone = track()
     vi.stubGlobal("navigator", {
-      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) },
+      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [microphone] }) },
     })
     vi.stubGlobal("Audio", class {})
     vi.stubGlobal(
@@ -153,9 +268,9 @@ describe("webrtcTransport", () => {
     vi.stubGlobal("fetch", answer)
     vi.spyOn(console, "warn").mockImplementation(() => {})
     await expect(
-      webrtcTransport().connect(call, new AbortController().signal),
+      webrtcTransport(createCaptureArbiter()).connect(call, new AbortController().signal),
     ).rejects.toThrow(sentence)
-    expect(stop).toHaveBeenCalledOnce()
+    expect(microphone.stop).toHaveBeenCalledOnce()
   })
 
   it("checks whether audio is going out and the microphone gives sound", async () => {
@@ -175,7 +290,7 @@ describe("webrtcTransport", () => {
       vi.stubGlobal("navigator", {
         mediaDevices: {
           getUserMedia: async () => ({
-            getTracks: () => [{ stop() {} }],
+            getTracks: () => [track()],
             getAudioTracks: () => [{ readyState: "live", muted: false }],
           }),
         },
@@ -219,7 +334,7 @@ describe("webrtcTransport", () => {
         },
       )
       vi.stubGlobal("fetch", async () => new Response("v=0", { status: 201 }))
-      const connection = await webrtcTransport().connect(
+      const connection = await webrtcTransport(createCaptureArbiter()).connect(
         call,
         new AbortController().signal,
       )

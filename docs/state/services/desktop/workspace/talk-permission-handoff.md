@@ -43,8 +43,8 @@ Pausing or ending Talk releases the microphone tracks owned by that connection,
 even if permission has just returned and peer setup has not started. This page
 owns the Talk transport's track lifetime; the [call lifecycle](voice-call.md)
 still owns conversation events, provider connection policy and speech sends.
-Sharing the microphone with [local dictation](../chat/dictate-into-the-composer.md)
-is separate.
+The [proposed desktop capture lease](../capture-lease.md) separately owns
+admission across real Talk and Dictate.
 
 ## When permission arrives during Pause or End
 

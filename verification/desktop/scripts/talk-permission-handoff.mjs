@@ -5,7 +5,27 @@ import { attempt } from "./lib/cli.mjs"
 import { main } from "./lib/run.mjs"
 
 const cases = [
-  ["grant-then-abort", { stopped: [1, 1], peers: 0, attached: 0, outcome: "refused" }],
+  [
+    "grant-then-abort",
+    {
+      stopped: [1, 1],
+      peers: 0,
+      attached: 0,
+      outcome: "refused",
+      availability: "reserved",
+    },
+  ],
+  [
+    "abort-while-reading-tracks",
+    {
+      stopped: [1, 1],
+      peers: 0,
+      attached: 0,
+      outcome: "refused",
+      whileTracksUnknown: "busy",
+      afterConfirmedStop: "reserved",
+    },
+  ],
   [
     "late-grant-after-reconnect",
     {
@@ -16,6 +36,8 @@ const cases = [
       liveAttachments: [0, 1],
       peers: 1,
       closed: 1,
+      availabilityBeforeClose: "busy",
+      availabilityAfterClose: "reserved",
     },
   ],
   [
@@ -26,9 +48,32 @@ const cases = [
     "abort-before-open-answer-finishes",
     { stoppedOnAbort: [1, 1], stopped: [1, 1], peers: 1, closed: 1, outcome: "refused" },
   ],
+  [
+    "busy-before-permission",
+    {
+      refusal: "busy",
+      effectsAtRefusal: [0, 0, 0],
+      whileTalkOwns: "busy",
+      whileTracksStop: ["busy", "busy"],
+      afterConfirmedStop: "reserved",
+      stopped: [1, 1],
+    },
+  ],
+  ...["throwing-track-keeps-lease", "live-track-keeps-lease"].map((name) => [
+    name,
+    {
+      stopped: [1, 1],
+      states: ["live", "ended"],
+      refusal: "busy",
+      effects: [1, 1, 1],
+      closed: 1,
+    },
+  ]),
 ]
 
 async function exercise(name) {
+  const { createCaptureArbiter } =
+    await import("/src/desktop/capture/application/capture-lease.ts")
   const { webrtcTransport } =
     await import("/src/desktop/voice/adapters/webrtc-transport.ts")
   const { TransportRefused } = await import("/src/desktop/voice/application/ports.ts")
@@ -51,9 +96,24 @@ async function exercise(name) {
       },
     },
   })
-  const stream = () => {
+  const capture = createCaptureArbiter()
+  const availability = () => {
+    const admission = capture.tryReserve()
+    if (admission.kind === "reserved") admission.reservation.cancel()
+    return admission.kind
+  }
+  const stream = (onStop = () => {}) => {
     const stopped = [0, 0]
-    const tracks = stopped.map((_, i) => ({ stop: () => stopped[i]++ }))
+    const tracks = stopped.map((_, i) => ({
+      readyState: "live",
+      stop() {
+        stopped[i]++
+        onStop()
+        if (i === 0 && name === "throwing-track-keeps-lease")
+          throw new Error("fixture stop failed")
+        if (i !== 0 || name !== "live-track-keeps-lease") this.readyState = "ended"
+      },
+    }))
     return { stopped, getTracks: () => tracks }
   }
   const offer = deferred()
@@ -63,8 +123,14 @@ async function exercise(name) {
     name === "abort-before-answer-finishes" ||
     name === "abort-before-open-answer-finishes"
   let peers = 0
+  let audio = 0
   const attachments = []
   let closed = 0
+  window.Audio = class {
+    constructor() {
+      audio++
+    }
+  }
   window.RTCPeerConnection = class extends EventTarget {
     constructor() {
       super()
@@ -101,7 +167,7 @@ async function exercise(name) {
     async close() {}
   }
   window.fetch = async () => new Response("fixture-answer")
-  const transport = webrtcTransport()
+  const transport = webrtcTransport(capture)
   const call = { callUrl: "/fixture-answer", clientSecret: "fixture-only" }
   const start = () => {
     const abort = new AbortController()
@@ -113,13 +179,73 @@ async function exercise(name) {
       },
       (error) => {
         if (!(error instanceof TransportRefused)) throw error
-        outcome = "refused"
+        outcome = error.reason === "microphone-busy" ? "busy" : "refused"
       },
     )
     return { abort, result, outcome: () => outcome }
   }
+  if (name === "busy-before-permission") {
+    const holder = capture.tryReserve()
+    const blocked = start()
+    await blocked.result
+    const effectsAtRefusal = [audio, requests.length, peers]
+    holder.reservation.cancel()
+    const accepted = start()
+    const whileTracksStop = []
+    const live = stream(() => whileTracksStop.push(availability()))
+    requests[0].resolve(live)
+    const connected = await accepted.result
+    const whileTalkOwns = availability()
+    connected.close()
+    return {
+      refusal: blocked.outcome(),
+      effectsAtRefusal,
+      whileTalkOwns,
+      whileTracksStop,
+      afterConfirmedStop: availability(),
+      stopped: live.stopped,
+    }
+  }
   const first = start()
   const retired = stream()
+  if (name === "abort-while-reading-tracks") {
+    let whileTracksUnknown
+    requests[0].resolve({
+      getTracks() {
+        first.abort.abort()
+        whileTracksUnknown = availability()
+        return retired.getTracks()
+      },
+    })
+    await first.result
+    return {
+      stopped: retired.stopped,
+      peers,
+      attached: attachments.length,
+      outcome: first.outcome(),
+      whileTracksUnknown,
+      afterConfirmedStop: availability(),
+    }
+  }
+  if (name === "throwing-track-keeps-lease" || name === "live-track-keeps-lease") {
+    requests[0].resolve(retired)
+    const connection = await first.result
+    connection.close()
+    connection.close()
+    const blocked = start()
+    await nextTask()
+    const refusal = blocked.outcome()
+    const effects = [audio, requests.length, peers]
+    blocked.abort.abort()
+    await blocked.result
+    return {
+      stopped: retired.stopped,
+      states: retired.getTracks().map((track) => track.readyState),
+      refusal,
+      effects,
+      closed,
+    }
+  }
   if (name === "grant-then-abort") {
     requests[0].resolve(retired)
     queueMicrotask(() => first.abort.abort())
@@ -131,7 +257,7 @@ async function exercise(name) {
     }
     if (peers > 0) offer.reject(new Error("fixture releases the stale offer"))
     await first.result
-    return { ...atHandoff, outcome: first.outcome() }
+    return { ...atHandoff, outcome: first.outcome(), availability: availability() }
   }
   if (holdAnswer) {
     requests[0].resolve(retired)
@@ -158,6 +284,7 @@ async function exercise(name) {
   requests[0].resolve(retired)
   await first.result
   const liveBeforeClose = [...live.stopped]
+  const availabilityBeforeClose = availability()
   connected.close()
   second.abort.abort()
   connected.close()
@@ -165,6 +292,8 @@ async function exercise(name) {
     outcomeBeforeGrant,
     retired: retired.stopped,
     liveBeforeClose,
+    availabilityBeforeClose,
+    availabilityAfterClose: availability(),
     liveAfterClose: live.stopped,
     liveAttachments: attachments.map(({ track, source }) =>
       source === live ? live.getTracks().indexOf(track) : -1,
