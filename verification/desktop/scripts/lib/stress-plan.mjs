@@ -413,7 +413,6 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.windows, () => ({ kind: "window" }))
   add(knobs.controls, () => ({ kind: "control" }))
   add(knobs.rails, () => ({ kind: "rail" }))
-  add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   add(knobs.panels, () => ({ kind: "panel" }))
   add(knobs.waitingRows, () => ({ kind: "waitingRow" }))
   add(knobs.streams, () => ({ kind: "stream" }))
@@ -487,6 +486,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
+  // Browser tabs share the window without changing what an existing seed replays.
+  add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

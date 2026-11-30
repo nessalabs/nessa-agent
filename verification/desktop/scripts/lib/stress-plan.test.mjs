@@ -18,6 +18,17 @@ test("browser-tab qualification runs at the default and raised counts", () => {
   assert.equal(count({ browserTabs: "0" }), 0)
 })
 
+test("adding browser-tab checks preserves every existing seeded turn and input", () => {
+  const existing = (steps) =>
+    steps.filter((step) => step.kind !== "browserTab").map(({ index, ...step }) => step)
+  for (const seed of [1, 9, 13]) {
+    const knobs = knobsFrom({ seed: String(seed), inputFiles: "0" }, {})
+    const before = existing(plan({ ...knobs, browserTabs: 0 }))
+    assert.deepEqual(existing(plan(knobs)), before)
+    assert.deepEqual(existing(plan({ ...knobs, browserTabs: 4 })), before)
+  }
+})
+
 test("default and raised plans exercise gateway pairing", () => {
   const pairings = (knobs) =>
     plan(knobs).filter((step) => step.kind === "gatewayPairing").length
