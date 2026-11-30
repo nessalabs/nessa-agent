@@ -161,7 +161,7 @@ const PUSH_GROUPS = [
   },
   {
     prefixes: ["packages/github-webhooks/"],
-    commands: ["frontend:changed", "test:github-webhooks"],
+    commands: ["frontend:changed"],
   },
   {
     prefixes: ["packages/nessa-client/"],
@@ -209,13 +209,25 @@ const PUSH_OWNERS = [
     commands: ["scripts:ui-tooling:test"],
   },
   {
-    prefixes: ["verification/desktop/"],
+    prefixes: [
+      "verification/desktop/",
+      "src/desktop/",
+      "packages/nessa-client/src/protocol/",
+      "packages/nessa-client/src/generated/",
+    ],
     exact: [
-      "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
       "crates/nessa-conversation/src/infrastructure/schema.sql",
       "crates/nessa-conversation/src/infrastructure/schema_upgrades/12.sql",
     ],
     commands: ["verify:desktop:test"],
+  },
+  {
+    prefixes: ["packages/nessa-client/src/generated/"],
+    commands: ["protocol:check"],
+  },
+  {
+    prefixes: ["packages/github-webhooks/"],
+    commands: ["test:github-webhooks"],
   },
 ]
 
@@ -230,6 +242,7 @@ const PUSH_ORDER = ORDER.flatMap((command) =>
         "scripts:cloud:test",
         "scripts:ui-tooling:test",
         "verify:desktop:test",
+        "protocol:check",
         "client:docs:check",
         "client:typecheck",
         "typecheck",
@@ -242,7 +255,6 @@ const PUSH_ORDER = ORDER.flatMap((command) =>
 const PUSH_MANIFEST_SCRIPTS = [
   "frontend:changed",
   ...PUSH_OWNERS.flatMap((owner) => owner.commands),
-  "test:github-webhooks",
 ]
 
 export function pushManifestChanges(before, after) {
@@ -345,8 +357,6 @@ export function plan(paths, { push = false, git = false, manifest = null } = {})
   if (unknown !== undefined) return full(`no narrow check owns ${unknown}`, required)
   for (const command of required) selected.add(command)
   if (push && filesystemTestsFor(substantive).length > 0) selected.add("frontend:changed")
-  if (selected.has("test") && !required.has("test:github-webhooks"))
-    selected.delete("test:github-webhooks")
   const commands = orderCommands(selected, push ? PUSH_ORDER : ORDER)
   if (commands === null)
     return full(

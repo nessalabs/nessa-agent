@@ -188,7 +188,14 @@ test("push uses each fixture and rule owner without including unrelated suites",
   assert.deepEqual(
     plan(["src/desktop/app.tsx", "crates/nessa-auth/src/lib.rs"], { push: true })
       .commands,
-    ["frontend:changed", "typecheck", "auth:fmt:check", "auth:clippy", "auth:test"],
+    [
+      "frontend:changed",
+      "verify:desktop:test",
+      "typecheck",
+      "auth:fmt:check",
+      "auth:clippy",
+      "auth:test",
+    ],
   )
 })
 
@@ -223,10 +230,21 @@ test("a full push runs all owners first, independent of file order", () => {
 })
 
 test("desktop helper tests own cross-tree parser and schema inputs", () => {
-  assert.deepEqual(
-    plan(["src/desktop/workspace/adapters/in-memory/seeded-workspace.ts"], { push: true })
-      .commands,
-    ["frontend:changed", "verify:desktop:test", "typecheck"],
+  for (const file of [
+    "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
+    "src/desktop/split-panes/model/drop.ts",
+    "src/desktop/workspace/adapters/gateway/fake-gateway.ts",
+  ]) {
+    assert.deepEqual(plan([file], { push: true }).commands, [
+      "frontend:changed",
+      "verify:desktop:test",
+      "typecheck",
+    ])
+  }
+  assert.ok(
+    plan(["packages/nessa-client/src/protocol/conversation-validate.ts"], {
+      push: true,
+    }).commands.includes("verify:desktop:test"),
   )
   for (const file of ["schema.sql", "schema_upgrades/12.sql"]) {
     assert.deepEqual(
@@ -235,6 +253,43 @@ test("desktop helper tests own cross-tree parser and schema inputs", () => {
       ["verify:desktop:test", "server:fmt:check", "server:clippy", "server:test"],
     )
   }
+})
+
+test("generated client artifacts run their generator agreement checks", () => {
+  for (const name of ["protocol", "catalog", "product"]) {
+    const artifact = `packages/nessa-client/src/generated/${name}.ts`
+    assert.deepEqual(plan([artifact], { push: true }).commands, [
+      "frontend:changed",
+      "verify:desktop:test",
+      "protocol:check",
+      "client:typecheck",
+      "typecheck",
+    ])
+    assert.deepEqual(plan(["pnpm-lock.yaml", artifact], { push: true }).commands, [
+      "verify:desktop:test",
+      "protocol:check",
+      "check",
+    ])
+  }
+})
+
+test("changing root test cannot substitute for the webhook owner's check", () => {
+  const manifest = pushManifestChanges(
+    JSON.stringify({ scripts: { test: "pnpm test:github-webhooks" } }),
+    JSON.stringify({ scripts: { test: "vitest run" } }),
+  )
+  const webhook = "packages/github-webhooks/src/worker.ts"
+  assert.deepEqual(plan(["package.json", webhook], { push: true, manifest }).commands, [
+    "scripts:push:test",
+    "test:github-webhooks",
+    "check",
+  ])
+  assert.deepEqual(plan(["vite.config.ts", webhook], { push: true }).commands, [
+    "frontend:changed",
+    "typecheck",
+    "test",
+    "test:github-webhooks",
+  ])
 })
 
 test("direct tooling owners actually invoke their suites", () => {

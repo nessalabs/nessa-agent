@@ -197,7 +197,9 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     "frontend:changed":
       "node -e \"process.exit(require('fs').existsSync('src/fail') ? 3 : process.env.GIT_DIR ? 4 : 0)\"",
     "scripts:push:test": 'node -e ""',
-    "test:github-webhooks": 'node -e ""',
+    test: "pnpm test:github-webhooks",
+    "test:github-webhooks":
+      "node -e \"process.exit(require('fs').existsSync('packages/github-webhooks/fail') ? 7 : 0)\"",
     typecheck: 'node -e ""',
   }
   write("package.json", JSON.stringify({ scripts }))
@@ -270,4 +272,19 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   )
   assert.match(wrapper.stderr, /refused: a selected check failed/)
   assert.equal(git("ls-remote", "origin", "refs/heads/wrapper"), "")
+
+  git("checkout", "-b", "webhook", "main")
+  write("package.json", JSON.stringify({ scripts: { ...scripts, test: 'node -e ""' } }))
+  write("packages/github-webhooks/fail", "")
+  git("add", ".")
+  git("-c", "commit.gpgsign=false", "commit", "-m", "root test drops webhook coverage")
+  const webhook = push(work, "webhook")
+  assert.notEqual(webhook.status, 0)
+  assert.match(webhook.stderr, /full plan/)
+  assert.match(
+    webhook.stderr,
+    /running pnpm scripts:push:test, pnpm test:github-webhooks, pnpm check/,
+  )
+  assert.match(webhook.stderr, /refused: a selected check failed/)
+  assert.equal(git("ls-remote", "origin", "refs/heads/webhook"), "")
 })
