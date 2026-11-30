@@ -163,8 +163,12 @@ test("push uses each fixture and rule owner without including unrelated suites",
   for (const [paths, commands] of [
     [["scripts/cloud-startup.sh"], ["scripts:cloud:test"]],
     [["scripts/cloud/startup.test.mjs"], ["scripts:cloud:test"]],
-    [["scripts/ensure-nessa-ui.mjs"], ["scripts:cloud:test"]],
-    [["scripts/desktop/install-linux-build-deps.sh"], ["scripts:cloud:test"]],
+    [["scripts/ensure-nessa-ui.mjs"], ["scripts:cloud:test", "scripts:ui-tooling:test"]],
+    [["scripts/nessa-ui-paths.mjs"], ["scripts:ui-tooling:test"]],
+    [
+      ["scripts/desktop/install-linux-build-deps.sh"],
+      ["scripts:push:test", "scripts:cloud:test"],
+    ],
     [["scripts/pre-push.mjs", ".github/workflows/local-auth.yml"], ["scripts:push:test"]],
     [["packages/github-webhooks/src/worker.ts"], ["test:github-webhooks"]],
     [["packages/nessa-client/src/index.ts"], ["client:typecheck", "typecheck"]],
@@ -188,19 +192,67 @@ test("push uses each fixture and rule owner without including unrelated suites",
   )
 })
 
-test("a full push keeps cloud checks selected by any of its changed paths", () => {
-  const cloud = "scripts/cloud-startup.sh"
-  const unknown = "Cargo.toml"
-  for (const paths of [
-    [cloud, unknown],
-    [unknown, cloud],
-    [cloud, "/unowned"],
+test("a full push runs all owners first, independent of file order", () => {
+  for (const [owned, commands] of [
+    [["scripts/cloud-startup.sh"], ["scripts:cloud:test"]],
+    [[".github/workflows/local-auth.yml"], ["scripts:push:test"]],
+    [["scripts/nessa-ui-paths.mjs"], ["scripts:ui-tooling:test"]],
+    [
+      ["scripts/desktop/install-linux-build-deps.sh", "scripts/ensure-nessa-ui.mjs"],
+      ["scripts:push:test", "scripts:cloud:test", "scripts:ui-tooling:test"],
+    ],
+    [
+      ["src/desktop/workspace/adapters/in-memory/seeded-workspace.ts"],
+      ["verify:desktop:test"],
+    ],
   ]) {
-    const result = plan(paths, { push: true })
-    assert.equal(result.tier, "full")
-    assert.deepEqual(result.commands, ["scripts:cloud:test", "check"])
+    for (const paths of [
+      [...owned, "pnpm-lock.yaml"],
+      ["pnpm-lock.yaml", ...owned],
+      [...owned, "/unowned"],
+    ]) {
+      const result = plan(paths, { push: true })
+      assert.equal(result.tier, "full")
+      assert.deepEqual(result.commands, [...commands, "check"])
+    }
   }
-  assert.deepEqual(plan([cloud, unknown]).commands, ["check"])
+  assert.deepEqual(plan(["pnpm-lock.yaml"], { push: true }).commands, ["check"])
+  assert.deepEqual(plan(["scripts/cloud-startup.sh", "pnpm-lock.yaml"]).commands, [
+    "check",
+  ])
+})
+
+test("desktop helper tests own cross-tree parser and schema inputs", () => {
+  assert.deepEqual(
+    plan(["src/desktop/workspace/adapters/in-memory/seeded-workspace.ts"], { push: true })
+      .commands,
+    ["frontend:changed", "verify:desktop:test", "typecheck"],
+  )
+  for (const file of ["schema.sql", "schema_upgrades/12.sql"]) {
+    assert.deepEqual(
+      plan([`crates/nessa-conversation/src/infrastructure/${file}`], { push: true })
+        .commands,
+      ["verify:desktop:test", "server:fmt:check", "server:clippy", "server:test"],
+    )
+  }
+})
+
+test("direct tooling owners actually invoke their suites", () => {
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8"))
+  assert.ok(
+    scripts["scripts:push:test"]
+      .split(" ")
+      .includes("scripts/desktop/ci-harness.test.mjs"),
+  )
+  assert.deepEqual(scripts["scripts:ui-tooling:test"].split(" ").slice(2), [
+    "scripts/ensure-nessa-ui.test.mjs",
+    "scripts/nessa-ui-paths.test.mjs",
+  ])
+  assert.ok(
+    scripts["verify:desktop:test"]
+      .split(" ")
+      .includes("verification/desktop/scripts/lib/*.test.mjs"),
+  )
 })
 
 test("the shared thread report fixture selects its Rust and frontend tests", () => {
@@ -215,11 +267,16 @@ test("a manifest change is narrow only for push-owned scripts, and runs the chan
   const base = { scripts: { check: "pnpm frontend:check" } }
   const changed = (before, after) =>
     pushManifestChanges(JSON.stringify(before), JSON.stringify(after))
-  assert.deepEqual(plan(["package.json"], { push: true }).commands, ["check"])
+  assert.deepEqual(plan(["package.json"], { push: true }).commands, [
+    "scripts:push:test",
+    "check",
+  ])
   for (const command of [
     "frontend:changed",
     "scripts:push:test",
     "scripts:cloud:test",
+    "scripts:ui-tooling:test",
+    "verify:desktop:test",
     "test:github-webhooks",
   ]) {
     const next = { scripts: { ...base.scripts, [command]: 'node -e "process.exit(1)"' } }
@@ -234,7 +291,11 @@ test("a manifest change is narrow only for push-owned scripts, and runs the chan
     const manifest = changed(base, { ...next, dependencies: { foo: "1.0.0" } })
     assert.equal(manifest.narrow, false)
     assert.deepEqual(plan(["package.json"], { push: true, manifest }).commands, [
-      command,
+      ...new Set(
+        command === "frontend:changed"
+          ? [command, "scripts:push:test"]
+          : ["scripts:push:test", command],
+      ),
       "check",
     ])
   }

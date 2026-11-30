@@ -98,33 +98,41 @@ const GROUPS = [
   { prefixes: ["crates/nessa-images/"], commands: ["images:check"] },
 ]
 
+const PUSH_HOOK_FILES = [
+  ".githooks/pre-push",
+  "scripts/check-changed.mjs",
+  "scripts/check-changed.test.mjs",
+  "scripts/check-frontend-changed.mjs",
+  "scripts/check-frontend-changed.test.mjs",
+  "scripts/check-frontend-inputs.mjs",
+  "scripts/documentation-only.mjs",
+  "scripts/documentation-only.test.mjs",
+  "scripts/install-git-hooks.mjs",
+  "scripts/pre-push.mjs",
+  "scripts/pre-push.test.mjs",
+  "scripts/desktop/ci-harness.test.mjs",
+]
+const CLOUD_INPUTS = {
+  prefixes: ["scripts/cloud/", "scripts/cloud-startup."],
+  exact: ["scripts/desktop/install-linux-build-deps.sh", "scripts/ensure-nessa-ui.mjs"],
+}
+const UI_TOOLING_FILES = [
+  "scripts/ensure-nessa-ui.mjs",
+  "scripts/ensure-nessa-ui.test.mjs",
+  "scripts/nessa-ui-paths.mjs",
+  "scripts/nessa-ui-paths.test.mjs",
+]
+
 const PUSH_GROUPS = [
   {
+    prefixes: CLOUD_INPUTS.prefixes,
     exact: [
-      ".githooks/pre-push",
-      "scripts/check-changed.mjs",
-      "scripts/check-changed.test.mjs",
-      "scripts/check-frontend-changed.mjs",
-      "scripts/check-frontend-changed.test.mjs",
-      "scripts/check-frontend-inputs.mjs",
-      "scripts/documentation-only.mjs",
-      "scripts/documentation-only.test.mjs",
-      "scripts/install-git-hooks.mjs",
-      "scripts/pre-push.mjs",
-      "scripts/pre-push.test.mjs",
-      "scripts/desktop/ci-harness.test.mjs",
+      ...PUSH_HOOK_FILES,
+      ...CLOUD_INPUTS.exact,
+      ...UI_TOOLING_FILES,
       ".github/workflows/local-auth.yml",
     ],
-    commands: ["frontend:changed", "scripts:push:test"],
-  },
-  {
-    prefixes: ["scripts/cloud/", "scripts/cloud-startup."],
-    exact: [
-      "scripts/desktop/install-linux-build-deps.sh",
-      "scripts/ensure-nessa-ui.mjs",
-      "scripts/nessa-ui-paths.mjs",
-    ],
-    commands: ["frontend:changed", "scripts:cloud:test"],
+    commands: ["frontend:changed"],
   },
   {
     prefixes: ["scripts/eslint/"],
@@ -145,11 +153,11 @@ const PUSH_GROUPS = [
   },
   {
     prefixes: ["verification/desktop/fixtures/"],
-    commands: ["frontend:changed", "verify:desktop:test", "typecheck"],
+    commands: ["frontend:changed", "typecheck"],
   },
   {
     prefixes: ["verification/desktop/"],
-    commands: ["frontend:changed", "verify:desktop:test"],
+    commands: ["frontend:changed"],
   },
   {
     prefixes: ["packages/github-webhooks/"],
@@ -169,6 +177,48 @@ const PUSH_GROUPS = [
   },
 ]
 
+const PUSH_OWNERS = [
+  {
+    prefixes: [".github/workflows/", ".github/harnesses/local-auth/"],
+    exact: [
+      "package.json",
+      ...PUSH_HOOK_FILES,
+      "scripts/desktop/check-linux-linger.sh",
+      "scripts/desktop/check-systemd-user-service.sh",
+      "scripts/desktop/check-windows-task-scheduler.ps1",
+      "scripts/desktop/install-linux-build-deps.sh",
+      "scripts/desktop/release-assets.mjs",
+      "scripts/generate-product-protocol.mjs",
+      "scripts/product-protocol/protocol-generation.test.mjs",
+      "src-tauri/tauri.conf.json",
+    ],
+    commands: ["scripts:push:test"],
+  },
+  {
+    ...CLOUD_INPUTS,
+    commands: ["scripts:cloud:test"],
+  },
+  {
+    exact: [
+      ...UI_TOOLING_FILES,
+      "scripts/nessa-ui-paths.d.mts",
+      "scripts/write-nessa-ui-paths.mjs",
+      "nessa-ui-revision",
+      "tsconfig.json",
+    ],
+    commands: ["scripts:ui-tooling:test"],
+  },
+  {
+    prefixes: ["verification/desktop/"],
+    exact: [
+      "src/desktop/workspace/adapters/in-memory/seeded-workspace.ts",
+      "crates/nessa-conversation/src/infrastructure/schema.sql",
+      "crates/nessa-conversation/src/infrastructure/schema_upgrades/12.sql",
+    ],
+    commands: ["verify:desktop:test"],
+  },
+]
+
 const PUSH_ORDER = ORDER.flatMap((command) =>
   command === "frontend:check"
     ? [
@@ -178,6 +228,7 @@ const PUSH_ORDER = ORDER.flatMap((command) =>
         "lint:rules",
         "scripts:push:test",
         "scripts:cloud:test",
+        "scripts:ui-tooling:test",
         "verify:desktop:test",
         "client:docs:check",
         "client:typecheck",
@@ -190,8 +241,7 @@ const PUSH_ORDER = ORDER.flatMap((command) =>
 
 const PUSH_MANIFEST_SCRIPTS = [
   "frontend:changed",
-  "scripts:push:test",
-  "scripts:cloud:test",
+  ...PUSH_OWNERS.flatMap((owner) => owner.commands),
   "test:github-webhooks",
 ]
 
@@ -210,16 +260,16 @@ export function pushManifestChanges(before, after) {
 }
 
 function full(reason, required = new Set()) {
-  return { tier: "full", commands: [...required, "check"], reason }
+  const direct = orderCommands(required, PUSH_ORDER)
+  if (!direct) throw new Error("A direct push check has no declared order")
+  return { tier: "full", commands: [...direct, "check"], reason }
 }
 
-function commandsFor(changed, groups) {
-  for (const group of groups) {
-    const prefix = group.prefixes?.some((item) => changed.startsWith(item))
-    const exact = group.exact?.includes(changed)
-    if (prefix || exact) return group.commands
-  }
-  return null
+function owns(changed, group) {
+  return (
+    group.exact?.includes(changed) ||
+    group.prefixes?.some((item) => changed.startsWith(item))
+  )
 }
 
 /**
@@ -278,17 +328,22 @@ export function plan(paths, { push = false, git = false, manifest = null } = {})
   const required = new Set(push ? manifest?.commands : undefined)
   const groups = push ? [...PUSH_GROUPS, ...GROUPS] : GROUPS
   for (const path of substantive) {
+    if (push) {
+      for (const owner of PUSH_OWNERS) {
+        if (owns(path, owner)) for (const command of owner.commands) required.add(command)
+      }
+    }
     const commands =
       push && manifest?.narrow && path === "package.json"
-        ? ["frontend:changed", "scripts:push:test", ...manifest.commands]
-        : commandsFor(path, groups)
-    if (commands === null || (git && /[\\\r\n]/.test(path))) {
+        ? ["frontend:changed"]
+        : groups.find((group) => owns(path, group))?.commands
+    if (commands === undefined || (git && /[\\\r\n]/.test(path))) {
       unknown ??= JSON.stringify(path)
     }
     for (const command of commands ?? []) selected.add(command)
   }
-  if (selected.has("scripts:cloud:test")) required.add("scripts:cloud:test")
   if (unknown !== undefined) return full(`no narrow check owns ${unknown}`, required)
+  for (const command of required) selected.add(command)
   if (push && filesystemTestsFor(substantive).length > 0) selected.add("frontend:changed")
   if (selected.has("test") && !required.has("test:github-webhooks"))
     selected.delete("test:github-webhooks")

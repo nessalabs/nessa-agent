@@ -19,6 +19,7 @@
     "lint:rules": "node --test scripts/eslint/*.test.mjs",
     "scripts:test": "node --test scripts/*.test.mjs scripts/mcp-test-server/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs",
     "scripts:cloud:test": "node --test scripts/cloud/startup.test.mjs",
+    "scripts:ui-tooling:test": "node --test scripts/ensure-nessa-ui.test.mjs scripts/nessa-ui-paths.test.mjs",
     "scripts:push:test": "node --test scripts/check-changed.test.mjs scripts/check-frontend-changed.test.mjs scripts/documentation-only.test.mjs scripts/pre-push.test.mjs scripts/desktop/ci-harness.test.mjs",
     "frontend:check": "pnpm format:check && pnpm lint && pnpm lint:rules && pnpm scripts:test && pnpm verify:desktop:test && pnpm architecture && pnpm protocol:check && pnpm client:docs:check && pnpm client:typecheck && pnpm typecheck && pnpm test && pnpm build",
     "architecture": "node --test scripts/architecture/*.test.mjs && node scripts/check-architecture.mjs",
