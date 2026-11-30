@@ -122,7 +122,7 @@ export function DecisionsHost({
   issueLink?: IssueLink
 }) {
   const store = useWorkspaceStore()
-  const [viewer, change] = useViewer(() =>
+  const [viewer, change, read] = useViewer(() =>
     openViewer(selectWaitingDecisions(store.getState()), undefined),
   )
   return open ? (
@@ -133,6 +133,7 @@ export function DecisionsHost({
       issueLink={issueLink}
       viewer={viewer}
       change={change}
+      read={read}
     />
   ) : null
 }
@@ -155,7 +156,9 @@ type ViewerChange = (event: ViewerEvent) => {
   readonly after: ViewerState
 }
 
-function useViewer(open: () => ViewerState): readonly [ViewerState, ViewerChange] {
+function useViewer(
+  open: () => ViewerState,
+): readonly [ViewerState, ViewerChange, () => ViewerState] {
   const [viewer, setViewer] = useState(open)
   const held = useRef(viewer)
   const change = useCallback((event: ViewerEvent) => {
@@ -165,7 +168,8 @@ function useViewer(open: () => ViewerState): readonly [ViewerState, ViewerChange
     if (after !== before) setViewer(after)
     return { before, after }
   }, [])
-  return [viewer, change] as const
+  const read = useCallback(() => held.current, [])
+  return [viewer, change, read] as const
 }
 
 function typing(event: KeyboardEvent) {
@@ -187,6 +191,7 @@ function DecisionsSurface({
   issueLink,
   viewer,
   change,
+  read,
 }: {
   on: DecisionTarget | undefined
   onClose: () => void
@@ -194,6 +199,7 @@ function DecisionsSurface({
   issueLink: IssueLink | undefined
   viewer: ViewerState
   change: ViewerChange
+  read: () => ViewerState
 }) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -219,10 +225,19 @@ function DecisionsSurface({
       const askId = each.ask.askId
       const sessionId = each.sessionId
       const current = selectWaitingDecisions(store.getState())
+      const prior = read().messages[askId]
+      const retry =
+        prior !== undefined &&
+        prior.text === text &&
+        selectOutbox(store.getState(), sessionId).some(
+          (message) => message.id === prior.id && message.delivery?.state === "failed",
+        )
+      const message = retry ? prior : { id: crypto.randomUUID(), text }
       const { before, after } = change({
         type: "send",
         sessionId,
         askId,
+        message,
         listed: current,
       })
       const admitted =
@@ -234,14 +249,9 @@ function DecisionsSurface({
         if (!asked) change({ type: "refused", askId, outcome: "not-asked" })
         return Promise.resolve(false)
       }
-      const unsent = selectOutbox(store.getState(), sessionId).find(
-        (message) =>
-          message.delivery?.state === "failed" &&
-          message.parts.some((part) => part.kind === "text" && part.text === text.trim()),
-      )
-      const going = unsent
-        ? resendMessage({ sessionId, messageId: unsent.id, initiator: "person" })
-        : sendMessage({ sessionId, text, initiator: "person" })
+      const going = retry
+        ? resendMessage({ sessionId, messageId: message.id, initiator: "person" })
+        : sendMessage({ sessionId, text, messageId: message.id, initiator: "person" })
       return dispatch(going).then((outcome) => {
         const word = outcomeWords[outcome]
         change({
@@ -254,7 +264,7 @@ function DecisionsSurface({
         return word === "sent"
       })
     },
-    [change, dispatch, store],
+    [change, dispatch, read, store],
   )
   useEffect(() => {
     change({ type: "listed", listed })

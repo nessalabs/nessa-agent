@@ -10,9 +10,15 @@ export interface ViewerState {
   readonly moved: boolean
   readonly drafts: Readonly<Record<string, ViewerDraft>>
   readonly flights: Readonly<Record<string, string>>
+  readonly messages: Readonly<Record<string, SentMessage>>
   readonly failures: Readonly<Record<string, SendOutcomeWord>>
   readonly decided: readonly string[]
   readonly unsure: readonly string[]
+}
+
+export interface SentMessage {
+  readonly id: string
+  readonly text: string
 }
 
 export interface ViewerTarget {
@@ -42,6 +48,7 @@ export type ViewerEvent =
       readonly type: "send"
       readonly sessionId: string
       readonly askId: string
+      readonly message: SentMessage
       readonly listed: readonly WaitingDecision[]
     }
   | {
@@ -58,6 +65,7 @@ const unopened: ViewerState = {
   moved: false,
   drafts: {},
   flights: {},
+  messages: {},
   failures: {},
   decided: [],
   unsure: [],
@@ -169,6 +177,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
       return {
         ...state,
         flights: { ...state.flights, [event.sessionId]: event.askId },
+        messages: { ...state.messages, [event.askId]: event.message },
         failures: without(state.failures, event.askId),
       }
     case "settled": {
