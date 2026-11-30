@@ -68,6 +68,8 @@ export {
   DecisionsHost,
   openDecisions,
   useDecisionsOpening,
+  type DecisionTarget,
+  type IssueLink,
 } from "./ui/decisions/decisions-view"
 export { ThreeColumns } from "./ui/layouts/three-columns"
 export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
