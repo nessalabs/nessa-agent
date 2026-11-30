@@ -78,8 +78,6 @@ test("the repository's issues are read by id, oldest created first, from since, 
   )
   const edited = await get(`/repositories/${FAKE_REPOSITORY.id}/issues/1`)
   assert.equal(edited.title, "Export works again")
-  // Stamped now, as GitHub does, so a sync reading from a watermark a few
-  // minutes back lists it.
   assert.ok(
     Date.parse(edited.updated_at) >= Date.now() - 5_000,
     `an edit is stamped now, not ${edited.updated_at}`,

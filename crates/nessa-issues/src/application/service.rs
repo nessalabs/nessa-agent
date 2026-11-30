@@ -1,13 +1,3 @@
-//! The issues service: every way a person or a thread reads or changes an
-//! issue, each decided by the issue itself (`domain::Issue`), Cedar for what
-//! a thread may do, and the store's versioned commit.
-//!
-//! ```text
-//! product methods ─┐                      ┌─▶ Issue (the move exists?)
-//!                  ├─▶ IssuesService ─────┼─▶ IssuePolicyEvaluator (may this thread?)
-//! thread tools ────┘                      └─▶ IssueStore (version still current?)
-//! ```
-//! Arrows are calls.
 use super::ports::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssuePage,
     IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
@@ -24,30 +14,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::Notify;
 
-/// Why a read or a write did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IssueError {
-    /// No such issue for this owner, or none this thread is on.
     NotFound,
-    /// The change was based on a version that is no longer current.
     Stale,
-    /// The issue does not allow that change from where it stands.
     Refused(IssueRefusal),
-    /// Cedar did not permit this thread's write; the ids are the policies that decided.
     NotPermitted { policy_ids: Box<[Box<str>]> },
-    /// The policy could not be evaluated, so the write was refused.
     PolicyUnavailable,
-    /// The store could not answer. Nothing was written.
     Unavailable,
-    /// The project takes its issues from an outside tracker, where they are
-    /// opened; Nessa does not open one there.
     SourcedElsewhere,
-    /// The issue would end up under itself.
     ParentCycle,
-    /// The issue, with everything under it, would sit deeper than
-    /// [`Issue::MAX_DEPTH`] levels.
     ParentTooDeep,
-    /// A parent is in the same project.
     ParentOtherProject,
 }
 
@@ -79,14 +56,12 @@ impl From<CommitRefusal> for IssueError {
     }
 }
 
-/// How an issue is named in a request: by identity, or by its `#number`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IssueRef {
     Id(IssueId),
     Number(IssueNumber),
 }
 
-/// What a new issue is opened with.
 #[derive(Debug, Clone)]
 pub struct CreateIssue {
     pub project: ProjectId,
@@ -96,11 +71,9 @@ pub struct CreateIssue {
     pub labels: Labels,
     pub parent: Option<IssueRef>,
     pub external: Vec<ExternalIssue>,
-    /// Hand the lead to this thread as the issue opens.
     pub lead: Option<ThreadId>,
 }
 
-/// A change a person makes, by its kind.
 #[derive(Debug, Clone)]
 pub enum PersonChange {
     Edit(IssueEdit),
@@ -113,10 +86,6 @@ pub enum PersonChange {
     Unlink(ExternalIssue),
 }
 
-/// An issue with its newest timeline entries, oldest first, read in one
-/// transaction. `more` says older entries exist; read them by passing the
-/// oldest entry here as `before`. The answer's own byte budget may hold
-/// fewer: its writer drops the oldest and says `more`.
 #[derive(Debug, Clone)]
 pub struct IssueRead {
     pub issue: Issue,
@@ -124,12 +93,9 @@ pub struct IssueRead {
     pub more: bool,
 }
 
-/// At most this many issues in one page of a list or the feed.
 pub const MAX_LIST: usize = 256;
-/// At most this many entries in one page of a person's read.
 pub const MAX_ENTRIES: usize = 100;
 
-/// Which whole text of an issue to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextField {
     Description,
@@ -138,9 +104,6 @@ pub enum TextField {
     To,
 }
 
-/// One wake per project, kept only while someone follows it. A write wakes
-/// the project it changed; a follower registers before it reads, so a
-/// write during or after the read leaves it woken (`target.rs`, row S7).
 #[derive(Default)]
 struct Wakes {
     projects: Mutex<HashMap<(String, String, String), Weak<Notify>>>,
@@ -183,7 +146,6 @@ pub struct IssuesService {
     store: Arc<dyn IssueStore>,
     policy: Arc<dyn IssuePolicyEvaluator>,
     clock: Arc<dyn WallClock>,
-    /// Where projects take their issues from, when outside trackers can be read.
     sources: Option<Arc<IssueSources>>,
     wakes: Arc<Wakes>,
 }
@@ -203,32 +165,24 @@ impl IssuesService {
         }
     }
 
-    /// The wake of `project`'s issues: notified after every write that may
-    /// have changed one. Hold it while following the project.
     pub fn watch(&self, owner: &Owner, project: &ProjectId) -> Arc<Notify> {
         self.wakes.watch(owner, project)
     }
 
-    /// Wake whoever follows `project`. Every write here calls it; a write
-    /// made elsewhere (a source's state) calls it too.
     pub fn wake(&self, owner: &Owner, project: &ProjectId) {
         self.wakes.wake(owner, project);
     }
 
-    /// Wake `project`'s followers after a write, whatever its answer: a
-    /// write whose answer was lost may still have landed.
     fn woke<T>(&self, owner: &Owner, project: &ProjectId, answer: T) -> T {
         self.wake(owner, project);
         answer
     }
 
-    /// Keep projects' outside issue sources in `sources`.
     pub fn with_sources(mut self, sources: Arc<IssueSources>) -> Self {
         self.sources = Some(sources);
         self
     }
 
-    /// Projects' outside issue sources and their syncs, when bound.
     pub fn sources(&self) -> Option<&Arc<IssueSources>> {
         self.sources.as_ref()
     }
@@ -266,9 +220,6 @@ impl IssuesService {
             .collect()
     }
 
-    /// Open an issue. With a lead, it starts in Working under that thread.
-    /// A project that takes its issues from an outside tracker opens them
-    /// there, not here; the store checks that in the inserting transaction.
     pub async fn create(
         &self,
         owner: Owner,
@@ -295,8 +246,6 @@ impl IssuesService {
             .await
     }
 
-    /// Open an issue, its description cut from a longer tracker text of
-    /// `source_bytes` when given.
     async fn open_with(
         &self,
         owner: Owner,
@@ -317,8 +266,6 @@ impl IssuesService {
         if external.len() > Issue::MAX_EXTERNAL {
             return Err(IssueError::Refused(IssueRefusal::TooManyLinks));
         }
-        // With a lead it opens Working under that thread, in the same
-        // transaction: never opened first and handed over in a second write.
         let lead = create.lead.map(|thread| Assignment {
             id: None,
             thread,
@@ -372,8 +319,6 @@ impl IssuesService {
         Ok(self.woke(&owner, &project, created)??)
     }
 
-    /// An issue and the newest of its entries older than `before` that fit
-    /// one page.
     pub async fn read(
         &self,
         owner: Owner,
@@ -400,13 +345,10 @@ impl IssuesService {
         })
     }
 
-    /// The issue `issue` names, as it stands.
     pub async fn issue(&self, owner: Owner, issue: IssueRef) -> Result<Issue, IssueError> {
         self.resolve(&owner, issue).await
     }
 
-    /// One page of the owner's issues, most recently changed first, below
-    /// `before`.
     pub async fn list(
         &self,
         owner: Owner,
@@ -416,13 +358,10 @@ impl IssuesService {
         Ok(self.store.list(owner, filter, before, MAX_LIST).await?)
     }
 
-    /// The store's incarnation and its newest change number for `owner`.
     pub async fn head(&self, owner: Owner) -> Result<IssueCursor, IssueError> {
         Ok(self.store.head(owner).await?)
     }
 
-    /// Up to `limit` of `project`'s issues changed after `after`, lowest
-    /// change number first.
     pub async fn changed_since(
         &self,
         owner: Owner,
@@ -436,7 +375,6 @@ impl IssuesService {
             .await?)
     }
 
-    /// One page of `project`'s issues by number, above `above`.
     pub async fn by_number(
         &self,
         owner: Owner,
@@ -450,9 +388,6 @@ impl IssuesService {
             .await?)
     }
 
-    /// One whole text of an issue: its description, or one entry's body,
-    /// or a description edit's `from` or `to` (an `opened` entry's
-    /// description is its `to`).
     pub async fn read_text(
         &self,
         owner: Owner,
@@ -475,7 +410,6 @@ impl IssuesService {
         entry_text(&entry, field).ok_or(IssueError::NotFound)
     }
 
-    /// A change by the issue's owner, based on version `base`.
     pub async fn person_change(
         &self,
         owner: Owner,
@@ -487,8 +421,6 @@ impl IssuesService {
         let issue = self.resolve(&owner, issue).await?;
         let now = self.clock.now_millis().max(issue.updated_at);
         let change = match change {
-            // A mirror's title and description are its tracker's: only the
-            // tracker changes them (decision 4).
             PersonChange::Edit(edit)
                 if issue.is_mirror()
                     && !matches!(author, Actor::Tracker(_))
@@ -512,7 +444,6 @@ impl IssuesService {
             PersonChange::RemoveLead => issue.remove_lead(base, now),
             PersonChange::Move(to) => issue.person_move(base, to, now),
             PersonChange::Link(external) => issue.link(base, external, now),
-            // A mirror's own link is the tracker's.
             PersonChange::Unlink(external) if issue.mirror_of.as_ref() == Some(&external) => {
                 Err(IssueRefusal::MirrorField)
             }
@@ -527,9 +458,6 @@ impl IssuesService {
         Ok(self.woke(&owner, &project, committed)??)
     }
 
-    /// A comment by the issue's owner, from `surface`. When the issue has
-    /// a lead, the comment is owed to that lead's assignment in the same
-    /// transaction (the agents phase's relay delivers it).
     pub async fn comment(
         &self,
         owner: Owner,
@@ -558,7 +486,6 @@ impl IssuesService {
         Ok(entry)
     }
 
-    /// Whether `assignment` is still `issue`'s open lead assignment.
     pub async fn lead_assignment_open(
         &self,
         owner: Owner,
@@ -571,10 +498,6 @@ impl IssuesService {
             .await?)
     }
 
-    /// End lead `assignment` of `issue` because its thread is gone, only
-    /// while it is still the open lead: `leadRemoved`, and Working or
-    /// Review goes back to Todo. `None` when it had already ended. A write
-    /// that lands between the read and the commit is read again.
     pub async fn end_dead_lead(
         &self,
         owner: Owner,
@@ -608,7 +531,6 @@ impl IssuesService {
         Err(IssueError::Stale)
     }
 
-    /// The open issues a thread is on, each one Cedar lets it read.
     pub async fn thread_issues(&self, thread: ThreadId) -> Result<Vec<Issue>, IssueError> {
         let on = self.store.assigned_to(thread.clone()).await?;
         let at = self.clock.now_millis();
@@ -643,10 +565,6 @@ impl IssuesService {
         Ok(readable)
     }
 
-    /// The issue `issue` names among those `thread` is on, once Cedar has
-    /// decided the thread may take `action` on it, with the facts it was
-    /// permitted on for the write to carry. The decision is stored before
-    /// this answers, permit or not.
     async fn thread_issue(
         &self,
         thread: &ThreadId,
@@ -689,7 +607,6 @@ impl IssuesService {
         }
     }
 
-    /// A thread posts to an issue it is on. Written only while it still is.
     pub async fn thread_post(
         &self,
         thread: ThreadId,
@@ -722,9 +639,6 @@ impl IssuesService {
         Ok(entry)
     }
 
-    /// An issue a thread is on, with its newest `limit` entries, or the
-    /// newest `limit` older than `before` (an entry of the issue) to page
-    /// back.
     pub async fn thread_read(
         &self,
         thread: ThreadId,
@@ -750,8 +664,6 @@ impl IssuesService {
         })
     }
 
-    /// One whole text of an issue a thread is on: its description, or one
-    /// comment.
     pub async fn thread_text(
         &self,
         thread: ThreadId,
@@ -773,14 +685,6 @@ impl IssuesService {
         }
     }
 
-    /// The lead opens a sub-issue under an issue it leads, decided on the
-    /// parent at version `base`. It opens in Todo with nobody on it, in the
-    /// parent's project, for the owner to hand out. The store opens it only
-    /// while the parent is still at `base` and the facts Cedar permitted the
-    /// split on still hold, so a hand-off or close between the decision and
-    /// the insert refuses it. In a
-    /// project that takes its issues from an outside tracker the sub-issue
-    /// is Nessa's own, under the parent mirror.
     pub async fn thread_split(
         &self,
         thread: ThreadId,
@@ -820,7 +724,6 @@ impl IssuesService {
         .await
     }
 
-    /// A thread moves an issue's status, based on the version it read.
     pub async fn thread_move(
         &self,
         thread: ThreadId,
@@ -842,7 +745,6 @@ impl IssuesService {
         Ok(self.woke(&owner, &project, committed)??)
     }
 
-    /// Who has worked on an issue, ended assignments too.
     pub async fn assignments(
         &self,
         owner: Owner,
@@ -857,7 +759,6 @@ impl IssuesService {
 #[path = "../../tests/application/service.rs"]
 mod tests;
 
-/// One whole text an entry holds.
 fn entry_text(entry: &Entry, field: Option<TextField>) -> Option<String> {
     match (&entry.kind, field) {
         (EntryKind::Comment { body, .. }, None | Some(TextField::Body)) => {

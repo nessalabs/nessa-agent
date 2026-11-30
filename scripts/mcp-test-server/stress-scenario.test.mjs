@@ -74,7 +74,6 @@ test("recursive Stop creates owned work through the selected server and waits fo
   )
 })
 
-/** Runs `phrase`'s turn on `text` against `answer(name, arguments)`; its calls and what it said. */
 async function issueTurn(phrase, text, answer) {
   const scenario = parseScenario(stressScenario())
   const calls = []
@@ -146,7 +145,6 @@ test("the issue work turn writes each change at the version it read, on nessa-is
   assert.deepEqual(calls[2].arguments, { issueId, body: ISSUE_PLAN, intent: "plan" })
   assert.equal(Buffer.byteLength(calls[3].arguments.body), ISSUE_UPDATE_BYTES)
   assert.equal(calls[3].arguments.body, ISSUE_UPDATE)
-  // Versions stay numbers: the tool takes an integer.
   assert.deepEqual(calls[4].arguments, { issueId, version: 3, to: "review" })
   assert.deepEqual(calls[6].arguments, { issueId, version: 4, title: ISSUE_SPLIT_TITLE })
   const back = issueSaid(said, SAYS.issueWorked)

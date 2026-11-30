@@ -152,10 +152,42 @@ function scriptComments(text, path) {
   const starts = [0]
   for (let i = 0; i < text.length; i += 1) if (text[i] === "\n") starts.push(i + 1)
   const offset = (line, column) => starts[line - 1] + column - 1
-  return prose.map((message) => [
-    offset(message.line, message.column),
-    offset(message.endLine, message.endColumn),
-  ])
+  const containers = emptyJsxContainers(text, path)
+  return prose.map((message) =>
+    widenToContainer(containers, [
+      offset(message.line, message.column),
+      offset(message.endLine, message.endColumn),
+    ]),
+  )
+}
+
+function emptyJsxContainers(text, path) {
+  if (!path.endsWith(".tsx") && !path.endsWith(".jsx")) return []
+  const { ast } = tseslint.parser.parseForESLint(text, {
+    ecmaFeatures: { jsx: true },
+    range: true,
+  })
+  const found = []
+  const walk = (node) => {
+    if (!node || typeof node.type !== "string") return
+    if (
+      node.type === "JSXExpressionContainer" &&
+      node.expression.type === "JSXEmptyExpression"
+    )
+      found.push(node.range)
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "parent") continue
+      if (Array.isArray(value)) value.forEach(walk)
+      else if (value && typeof value === "object") walk(value)
+    }
+  }
+  walk(ast)
+  return found
+}
+
+function widenToContainer(containers, [start, end]) {
+  const container = containers.find(([from, to]) => from < start && end < to)
+  return container ?? [start, end]
 }
 
 export function commentRanges(text, path) {

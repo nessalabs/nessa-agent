@@ -434,7 +434,6 @@ export function sharingFailure(error: unknown): SharingFailure {
  */
 export interface ChannelSource {
   create(draft: ChannelDraft, requestId: string): Promise<Channel>
-  /** Whether `create` takes the draft's issue source (a gateway that mirrors GitHub). */
   readonly issueSources?: boolean
   /**
    * Turn a made channel's coordinator on or off. Off keeps its chat and

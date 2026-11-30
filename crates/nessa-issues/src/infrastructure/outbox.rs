@@ -1,7 +1,3 @@
-//! The relay's side of `issue_note_outbox` (nessa-agent#1540). The comment
-//! and assignment-ending transactions in `store.rs` write and recall rows;
-//! this file only moves a row the relay holds, each move one transaction
-//! guarded by the row's state and assignment.
 use super::store::{failed, unreadable, LocalIssueStore};
 use crate::application::{
     IssueFuture, NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed, StoreError,

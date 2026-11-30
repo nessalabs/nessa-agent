@@ -2379,10 +2379,6 @@ mod note_records {
         }
     }
 
-    /// nessa-agent#1540: the host's mark is a note's identity, so leaving
-    /// it again after a crash finds the note, whatever its text; the host
-    /// gate's refusal retires it `withdrawn`; and a withdraw decided under
-    /// the manager's lock answers where the note stands.
     #[tokio::test]
     async fn a_marked_note_is_one_per_mark_withdrawn_once_and_never_after_a_take() {
         let (manager, lease, clock) = at(0).await;
@@ -2397,7 +2393,6 @@ mod note_records {
         assert_eq!(again, first);
         let mark = |key: &str| HostMark::new("issue", key).unwrap();
 
-        // Withdrawn while it waits, then answered as retired.
         assert_eq!(
             manager.withdraw_note(&mark("a")).await,
             Ok(NoteWithdrawal::Withdrawn)
@@ -2411,7 +2406,6 @@ mod note_records {
             Ok(NoteWithdrawal::Missing)
         );
 
-        // A note a turn took is never withdrawn.
         let taken = manager
             .record_note(marked("issnote:b", "comment two", "b"))
             .await
@@ -2438,7 +2432,6 @@ mod note_records {
             Ok(NoteWithdrawal::Taken(execution))
         );
 
-        // The gate's refusal at a turn's admission retires it `withdrawn`.
         let refused = manager
             .record_note(marked("issnote:c", "comment three", "c"))
             .await
@@ -2457,8 +2450,6 @@ mod note_records {
         .await
         .unwrap();
 
-        // Past its lifetime, a withdraw retires it as expired: an expired
-        // note is never moved on to another thread.
         let late = manager
             .record_note(marked("issnote:d", "comment four", "d"))
             .await
@@ -2481,7 +2472,6 @@ mod note_records {
         assert_eq!(reason("a"), Some(NoteRetirementReason::Withdrawn));
         assert_eq!(reason("c"), Some(NoteRetirementReason::Withdrawn));
         assert_eq!(reason("d"), Some(NoteRetirementReason::Expired));
-        // What was saved reads back the same, marks and all.
         let saved = lease.load().await.unwrap();
         assert_eq!(saved.snapshot().unwrap(), &snapshot);
     }

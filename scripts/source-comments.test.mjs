@@ -55,6 +55,16 @@ test("script comments go through the ESLint rule's own reading", () => {
   )
 })
 
+test("a JSX comment goes with its braces and an empty function body keeps its own", () => {
+  assert.equal(
+    stripped(
+      "const a = (\n  <div>\n    {/* a */}\n    <b />\n  </div>\n)\nconst f = () => {/* b */}\n",
+      "src/a.tsx",
+    ),
+    "const a = (\n  <div>\n    <b />\n  </div>\n)\nconst f = () => {}\n",
+  )
+})
+
 test("only the lines asked for are stripped", () => {
   const source = "// old\nconst a = 1\n// new\n"
   assert.equal(

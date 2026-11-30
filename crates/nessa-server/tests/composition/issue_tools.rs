@@ -1,6 +1,3 @@
-//! The issue tools a thread has: what each call reads from its arguments,
-//! and what it answers over a real issues service. Admission against the
-//! thread's live turn is the conversation service's, tested there.
 use super::*;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_issues::application::{CreateIssue, PersonChange};
@@ -47,7 +44,6 @@ fn each_tool_reads_only_its_own_arguments() {
     };
     assert_eq!(issue.as_str(), ISSUE);
     assert_eq!(ask.question, "Which browser first?");
-    // ask_owner's own rules refuse an ask, with its codes.
     assert_eq!(
         request(
             "ask_on_issue",
@@ -59,7 +55,6 @@ fn each_tool_reads_only_its_own_arguments() {
     for refused in [
         json!({"issueId": ISSUE, "body": " "}),
         json!({"issueId": ISSUE, "body": "x", "intent": "shout"}),
-        // A question is asked with ask_on_issue, as a Decision.
         json!({"issueId": ISSUE, "body": "x", "intent": "question"}),
         json!({"issueId": ISSUE, "body": "x", "decisionId": "dec_1"}),
         json!({"issueId": ISSUE, "body": "x", "threadId": "other"}),
@@ -96,7 +91,6 @@ fn each_tool_reads_only_its_own_arguments() {
             ..
         })
     ));
-    // A split names the parent version it was decided on.
     assert!(request("split_issue", json!({"issueId": ISSUE, "title": "Safari"})).is_err());
     assert!(matches!(
         request("read_text", json!({"issueId": ISSUE})),
@@ -128,7 +122,6 @@ fn owner() -> Owner {
 
 fn issues() -> (tempfile::TempDir, IssuesService) {
     let directory = tempfile::tempdir().unwrap();
-    // The store opens only in a directory nobody else can write.
     let private = directory.path().join("private");
     std::fs::create_dir_all(&private).unwrap();
     #[cfg(unix)]
@@ -149,7 +142,6 @@ fn thread(name: &str) -> ThreadId {
     ThreadId::new(name).unwrap()
 }
 
-/// The answer's one copy: the JSON in its text block.
 fn structured(value: &Value) -> Value {
     serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap()
 }
@@ -181,7 +173,6 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert_eq!(listed[0]["yourRole"], "lead");
     assert_eq!(listed[0]["status"], "working");
-    // A list stays one answer however long a description is.
     assert!(listed[0]["description"].as_str().unwrap().len() < 700);
 
     let none = run(&service, thread("stranger"), Request::Mine).await;
@@ -208,15 +199,12 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         },
     )
     .await;
-    // The answer names the entry and never repeats what was posted.
     assert!(structured(&posted)["entryId"]
         .as_str()
         .unwrap()
         .starts_with("ent_"));
     assert!(structured(&posted).get("body").is_none());
 
-    // The largest post is answered as written, not as too large, and a
-    // read of many of them still fits one answer.
     let largest = "\"".repeat(CommentBody::MAX_BYTES);
     let mut written = Vec::new();
     for _ in 0..25 {
@@ -249,7 +237,6 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     let newest = shown["entries"].as_array().unwrap().last().unwrap();
     assert_eq!(newest["entryId"], written.last().unwrap().as_str());
     assert_eq!(newest["bodyBytes"], CommentBody::MAX_BYTES);
-    // The whole of a cut text is one read away.
     let whole = run(
         &service,
         thread("lead"),
@@ -346,7 +333,6 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
         .any(|entry| entry["event"]["change"] == "statusChanged"));
     assert_eq!(read["issue"]["yourRole"], "lead");
 
-    // Once the person closes it, the thread is no longer on it.
     let current = service
         .read(owner(), IssueRef::Id(id.clone()), None)
         .await
@@ -409,7 +395,6 @@ fn the_tools_list_names_each_tool_once_with_a_closed_schema() {
 #[tokio::test]
 async fn a_large_description_edit_reads_cut_and_keeps_every_older_entry() {
     let (_directory, service) = issues();
-    // Text JSON escapes to two bytes, at the largest size, on both sides.
     let before = "\"".repeat(Description::MAX_BYTES);
     let after = "\\".repeat(Description::MAX_BYTES);
     let issue = service

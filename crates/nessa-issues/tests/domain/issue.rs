@@ -190,7 +190,6 @@ fn links_are_kept_once_and_bounded() {
     assert_eq!(unlinked.unlink(2, &link, 3), Err(IssueRefusal::NotThere));
 }
 
-/// A small seeded generator (mulberry32), so a failing order can be replayed.
 struct Seeded(u32);
 
 impl Seeded {
@@ -207,10 +206,6 @@ impl Seeded {
     }
 }
 
-/// Replays `IssueLifecycle.tla`'s rules in random order against this code: a
-/// thread reads, the person and the threads act, and every agent write is
-/// decided as the store does (the version it read, and its place on the
-/// issue). After every step the model's invariants hold.
 #[test]
 fn transitions_follow_the_model() {
     let threads = [thread("t1"), thread("t2")];
@@ -250,8 +245,6 @@ fn transitions_follow_the_model() {
                     let read = seen[t].take();
                     let to = [AgentMove::Submit, AgentMove::Rework, AgentMove::Finish]
                         [random.pick(3) as usize];
-                    // The store's decision: only the lead moves status, on
-                    // the version it read.
                     match read {
                         Some(read) if issue.role_of(&threads[t]) == Some(Role::Lead) => {
                             let taken = issue.agent_move(read, to, now).ok();

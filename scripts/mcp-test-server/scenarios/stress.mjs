@@ -84,58 +84,27 @@ export const STRESS = {
    * label, sent once the access is raised.
    */
   approved: "Approve",
-  /**
-   * The issue tools in one turn (`nessa-issues`), on the issue the agent
-   * leads: found with `my_issues`, read, planned, updated with
-   * {@link ISSUE_UPDATE_BYTES}, moved to Review and split, each write at the
-   * version it read.
-   */
   issueWork: "stress issue work",
-  /** The issues the agent is on (`my_issues`), said back. */
   issueMine: "stress issue mine",
-  /**
-   * A post and a move on the issue the prompt names (`${prompt.arguments}`),
-   * at the version it names, with `keepErrors`: a thread taken off the issue
-   * says back its refusals.
-   */
   issueLate: "stress issue late",
-  /**
-   * A turn that holds for {@link ISSUE_NOTES_HOLD_MS} and then says
-   * {@link SAYS.issueNoted}: running while comments race a hand-off. The
-   * notes it took are read from the conversation's records, not its words.
-   */
   issueNotes: "stress issue notes",
-  /**
-   * `ask_on_issue` on the issue the prompt names (`${prompt.arguments}`),
-   * said back with `keepErrors`.
-   */
   issueAsk: "stress issue ask",
 }
 
-/** How long an `issueNotes` turn runs before it answers. */
 export const ISSUE_NOTES_HOLD_MS = 1_500
 
-/** The plan an `issueWork` turn posts. */
 export const ISSUE_PLAN =
   "Plan: read the issue, post an update, move it to Review, split a part."
 
-/** The bytes of the update an `issueWork` turn posts: the most one post holds. */
 export const ISSUE_UPDATE_BYTES = 16_384
 
 const ISSUE_UPDATE_HEAD = "Update: "
 
-/** The update an `issueWork` turn posts, {@link ISSUE_UPDATE_BYTES} long. */
 export const ISSUE_UPDATE =
   ISSUE_UPDATE_HEAD + "u".repeat(ISSUE_UPDATE_BYTES - ISSUE_UPDATE_HEAD.length)
 
-/** The title of the part an `issueWork` turn splits off. */
 export const ISSUE_SPLIT_TITLE = "Split part"
 
-/**
- * What an issue turn said after its `SAYS` phrase: one `name=value` line per
- * thing it saved, each value JSON where it parses and the raw text where it
- * does not (a reference the turn could not fill stays as written).
- */
 export function issueSaid(text, says) {
   const at = text.indexOf(says)
   if (at < 0) return null
@@ -247,11 +216,9 @@ export const SAYS = {
   ranAt: ", ran at ",
   channelPrompt: "System prompt: ",
   huddle: "Talk board: ",
-  /** Then {@link issueSaid}'s lines. */
   issueWorked: "Issue tools: ",
   issueMine: "Issues mine: ",
   issueLate: "Issue late: ",
-  /** Fixed: it never echoes the prompt or the notes. */
   issueNoted: "Issue notes read.",
   issueAsked: "Issue asked: ",
 }

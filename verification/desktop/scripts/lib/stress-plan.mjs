@@ -499,9 +499,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
-  // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.issues, () => ({ kind: "issue", comments: knobs.issueComments }))
-  // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.issueDeliveries, () => ({
     kind: "issueDelivery",
     comments: Math.max(1, knobs.issueComments),

@@ -1,12 +1,3 @@
-//! What a thread does on the issues it works (nessa-agent#1540): see them,
-//! post to them, move their status as the lead, and split off sub-issues.
-//! The thread is the relay's session, never an argument, and each call is
-//! admitted against the thread's live turn before the issues service, whose
-//! Cedar policies and version check decide the write. A question is a
-//! Decision in the thread's own conversation, kept first, then pointed at
-//! from the issue (`ask_on_issue`).
-//!
-//! The statechart is `docs/state/services/gateway/issue-agent-writes.md`.
 use crate::conversation::application::{AgentToolRequest, ConversationService, ASK_OWNER_TOOL};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
@@ -25,21 +16,11 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
 const SERVER_NAME: &str = "nessa-issues";
-/// No answer is larger: the structured result a tool may hand back
-/// (`MAX_STRUCTURED_RESULT_BYTES`), measured as encoded. Every answer is
-/// built to fit: acknowledgements carry no posted text, reads cut long
-/// texts and say so, and `read_text` returns one text, which an issue
-/// never accepts longer than 16 KiB, so even escaped it stays well inside.
 const MAX_RESULT_BYTES: usize =
     nessa_sdk::domain::agent_execution::tools::MAX_STRUCTURED_RESULT_BYTES;
-/// How many of an issue's newest entries `read_issue` hands back.
 const READ_ENTRIES: usize = 20;
-/// How much of the description `read_issue` and `my_issues` show.
 const DESCRIPTION_PREVIEW_BYTES: usize = 2 * 1024;
-/// What the entries of one `read_issue` answer may take, encoded.
 const READ_ENTRY_BUDGET_BYTES: usize = 20 * 1024;
-/// How many issues `my_issues` lists, newest change first, and how much of
-/// each description it shows.
 const LIST_ISSUES: usize = 20;
 const LIST_DESCRIPTION_BYTES: usize = 280;
 
@@ -61,13 +42,11 @@ impl IssueTools {
     }
 }
 
-/// One call, read from its arguments.
 #[derive(Debug, PartialEq)]
 enum Request {
     Mine,
     Read {
         issue: IssueId,
-        /// Entries older than this one, to page back; the newest without.
         before: Option<EntryId>,
     },
     Text {
@@ -98,7 +77,6 @@ enum Request {
 }
 
 impl Request {
-    /// The issue a call names, for the admission's tool label.
     fn issue(&self) -> Option<&IssueId> {
         match self {
             Self::Mine => None,
@@ -165,7 +143,6 @@ fn arguments<T: for<'de> Deserialize<'de>>(value: Value) -> Result<T, &'static s
     serde_json::from_value(value).map_err(|_| INVALID)
 }
 
-/// An entry of an issue, by its `ent_` id.
 fn entry_id(entry: &str) -> Result<EntryId, &'static str> {
     if !entry.starts_with("ent_") {
         return Err(INVALID);
@@ -206,7 +183,6 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
                 None => Intent::Update,
                 Some(intent) => Intent::parse(intent).ok_or(INVALID)?,
             };
-            // A question is asked with `ask_on_issue`, as a Decision.
             if intent == Intent::Question {
                 return Err(INVALID);
             }
@@ -261,7 +237,6 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
     })
 }
 
-/// `ask_owner`'s refusal code, as one of this server's codes.
 fn ask_refusal(code: String) -> &'static str {
     ASK_CODES
         .iter()
@@ -270,8 +245,6 @@ fn ask_refusal(code: String) -> &'static str {
         .unwrap_or(INVALID)
 }
 
-/// The codes `ask_owner` refuses an ask with, which `ask_on_issue` answers
-/// as they are.
 const ASK_CODES: &[&str] = &[
     "ask_question_too_long",
     "ask_line_too_long",
@@ -286,8 +259,6 @@ fn code(error: &IssueError) -> &'static str {
     issue_error_code(error).as_str()
 }
 
-/// A refusal. Every answer is one copy only, the JSON as a text block,
-/// which the agent and the harnesses read.
 fn failed(code: &str) -> Value {
     refused(json!({"error": code}))
 }
@@ -304,8 +275,6 @@ fn answer(value: Value) -> Value {
     json!({"content":[{"type":"text","text":text}],"isError":false})
 }
 
-/// `text` cut to at most `max` bytes on a character boundary, and whether
-/// it was cut.
 fn preview(text: &str, max: usize) -> (String, bool) {
     if text.len() <= max {
         return (text.to_owned(), false);
@@ -317,8 +286,6 @@ fn preview(text: &str, max: usize) -> (String, bool) {
     (format!("{}…", &text[..cut]), true)
 }
 
-/// An issue as the thread on it sees it: what it needs to act, and its own
-/// place. A long description is cut; `read_text` returns the whole of it.
 fn summary(issue: &Issue, thread: &ThreadId) -> Value {
     summary_within(issue, thread, DESCRIPTION_PREVIEW_BYTES)
 }
@@ -346,21 +313,10 @@ fn summary_within(issue: &Issue, thread: &ThreadId, description_bytes: usize) ->
     value
 }
 
-/// One timeline entry for a thread's read, in the gateway's one cut shape:
-/// each long text (a comment, an edit's before and after, the opened
-/// description) is a preview with its whole size, so every entry is small
-/// and the newest always fits. `read_text` returns a whole comment, or the
-/// current description.
 fn entry_preview(entry: &Entry) -> Value {
     serde_json::to_value(issue_entry_preview(entry)).unwrap_or(Value::Null)
 }
 
-/// Ask the person a question about an issue: refused before anything is
-/// kept when the thread is off the issue; then the Decision is kept in the
-/// thread's own conversation, the record the Decisions view lists; then the
-/// issue's entry points at it, while the thread still holds an assignment.
-/// A refused append leaves the Decision as an ordinary chat Decision, and
-/// the answer carries its id.
 async fn ask(
     issues: &IssuesService,
     conversations: &ConversationService,
@@ -416,8 +372,6 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
             .thread_read(thread.clone(), IssueRef::Id(issue), before, READ_ENTRIES)
             .await
             .map(|read| {
-                // Newest first until the answer's budget is spent, so the
-                // answer fits however the texts escape.
                 let mut budget = READ_ENTRY_BUDGET_BYTES;
                 let mut shown = Vec::new();
                 for entry in read.entries.iter().rev() {
@@ -441,8 +395,6 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
             .thread_text(thread, IssueRef::Id(issue), entry)
             .await
             .map(|text| json!({"text": text})),
-        // A post's answer names what was written and never repeats it, so
-        // a written post is always answered as written.
         Request::Post {
             issue,
             body,
@@ -457,7 +409,6 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
                     "at": entry.at,
                 })
             }),
-        // Asked by `call`, which holds the conversation.
         Request::Ask { .. } => return failed("issue_tools_unavailable"),
         Request::Move { issue, version, to } => issues
             .thread_move(thread.clone(), IssueRef::Id(issue), version, to)
@@ -649,15 +600,11 @@ impl BuiltInServer for IssueTools {
                     return failed("issue_tools_unavailable");
                 };
                 let target = request.issue().map_or("mine", IssueId::as_str).to_owned();
-                // A question is admitted as `ask_owner` is, in any turn of
-                // the owner's: it keeps the same Decision.
                 let label = if matches!(request, Request::Ask { .. }) {
                     ASK_OWNER_TOOL.to_owned()
                 } else {
                     format!("{SERVER_NAME}.{tool}:{target}")
                 };
-                // The relay fixes the source session and call; arguments
-                // cannot name another thread.
                 if conversations
                     .admit_agent_tool(
                         source.clone(),

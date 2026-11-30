@@ -1,5 +1,3 @@
-//! How issues are read and changed: the service and the ports it needs,
-//! and a project's outside issue source with its sync runner.
 mod outbox;
 mod ports;
 mod service;

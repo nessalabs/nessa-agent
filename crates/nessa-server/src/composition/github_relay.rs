@@ -251,10 +251,6 @@ async fn cli_vault(
     .map_err(|message| RunError::Runtime(message.into()))
 }
 
-/// The relay's store, which also wakes the issue sync of every project that
-/// takes its issues from a repository once an `issues` event of it is kept
-/// (nessa-agent#1540). The sync reads GitHub itself: the event only says
-/// when.
 struct IssueWake {
     inner: Arc<dyn RelayStore>,
     sources: Arc<nessa_issues::application::IssueSources>,

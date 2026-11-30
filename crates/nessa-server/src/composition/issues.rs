@@ -1,13 +1,3 @@
-//! Issues (nessa-agent#1540), composed: one store beside the conversations,
-//! the issue Cedar policies, and the wall clock. The gateway's `issue.*`
-//! methods and the `IssueTools` built-in server share the one service.
-//!
-//! Issues are a feature of their own: when their store cannot open, the
-//! gateway still starts and the methods answer `issues_unavailable`.
-//!
-//! A project may take its issues from a GitHub repository. Its issues are
-//! read through the gateway's GitHub sign-in, which only ever reads
-//! ([`GithubIssueSource`]).
 use nessa_issues::application::{ExternalIssues, IssueSources, IssuesService, SourceNotifier};
 use nessa_issues::domain::{Owner, ProjectId};
 use nessa_issues::infrastructure::{
@@ -18,18 +8,13 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-/// The issues service, and the outbox its comments' notes wait in, over
-/// one store.
 #[derive(Clone)]
 pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
-    /// Only the Unix composition runs the relay that reads it.
     #[cfg(unix)]
     pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
 }
 
-/// Tells the issue feed of a project whose source or sync changed: wakes
-/// the service's followers of it.
 #[derive(Default)]
 struct FeedWake(OnceLock<IssuesService>);
 
@@ -41,9 +26,6 @@ impl SourceNotifier for FeedWake {
     }
 }
 
-/// The issues service over `namespace`'s store, or `None` when it cannot
-/// open. Projects may take their issues from GitHub through `external`;
-/// their syncs are woken every minute by the timer this starts.
 pub(super) fn compose(
     namespace: &Path,
     external: Option<Arc<dyn ExternalIssues>>,
@@ -99,8 +81,6 @@ pub(super) fn compose(
     })
 }
 
-/// Wake GitHub projects' syncs on their turns, a minute at a time, for the
-/// gateway's life.
 async fn timer(sources: Arc<IssueSources>) {
     let mut minute = 0;
     loop {
@@ -128,9 +108,6 @@ mod github_source {
     use std::sync::Arc;
     use tokio::sync::watch;
 
-    /// A GitHub repository's issues, read through the gateway's GitHub
-    /// sign-in, which only ever reads. Every read but the first names the
-    /// repository by its id.
     pub(in crate::composition) struct GithubIssueSource {
         connections: Arc<GithubConnections>,
     }
@@ -145,18 +122,12 @@ mod github_source {
             repository: &GithubRepository,
             kind: GithubReadKind,
         ) -> Result<Value, GithubReadError> {
-            // The sync's own read: nothing cancels it but the gateway going away.
             let (_running, stop) = watch::channel(false);
             self.connections
                 .read_repository(repository, kind, stop)
                 .await
         }
 
-        /// One page of the issues changed since `since`, oldest created
-        /// first, from entry `offset` on, and the page size it was read
-        /// at. The largest size that starts a page at `offset` is asked
-        /// first; an answer too large to take is asked again at the next
-        /// smaller one, so one large body never fails the sync.
         async fn page_at(
             &self,
             repository: &GithubRepository,
@@ -180,8 +151,6 @@ mod github_source {
         }
     }
 
-    /// The page sizes a page starting at entry `offset` can be read at,
-    /// largest first: each one `offset` is a whole number of pages of.
     pub(super) fn sizes_at(offset: u32) -> impl Iterator<Item = u32> {
         [
             GithubReadKind::ISSUES_PER_PAGE,
@@ -209,7 +178,6 @@ mod github_source {
         }
     }
 
-    /// A repository as GitHub describes it: its id and `owner/name`.
     pub(super) fn identity(answer: &Value) -> Result<RepoIdentity, SourceError> {
         let id = answer
             .get("id")
@@ -236,8 +204,6 @@ mod github_source {
         }
     }
 
-    /// One issue as GitHub describes it.
-    /// The number GitHub gives a listed entry, issue or pull request.
     fn number(entry: &Value) -> Result<u64, SourceError> {
         entry
             .get("number")
@@ -260,8 +226,6 @@ mod github_source {
         })
     }
 
-    /// One page of GitHub's answer as issues, pull requests left out, how
-    /// many entries it listed with them, and whether it was full.
     pub(super) fn changed_page(
         entries: &[Value],
         per_page: usize,
@@ -286,8 +250,6 @@ mod github_source {
                 let repository = repository.map_err(|_| SourceError::NotFound)?;
                 match self.read(&repository, GithubReadKind::Repository).await {
                     Ok(answer) => identity(&answer),
-                    // A renamed repository answers its old name with a
-                    // redirect: the person picks it by its name now.
                     Err(GithubReadError::Api(GithubReadFailure::Moved)) => {
                         Err(SourceError::NotFound)
                     }
@@ -331,7 +293,6 @@ mod github_source {
                     return Ok(None);
                 };
                 let repository = GithubRepository::by_id(id).map_err(|_| SourceError::NotFound)?;
-                // The smallest page that ends just before `offset`.
                 let kind = GithubReadKind::IssuesSince {
                     since,
                     page: offset / per_page,
@@ -341,8 +302,6 @@ mod github_source {
                     Ok(Value::Array(entries)) if entries.len() == per_page as usize => {
                         entries.last().map(number).transpose()
                     }
-                    // Fewer than a page: entries went, and the one before
-                    // `offset` is not there.
                     Ok(Value::Array(_)) => Ok(None),
                     Ok(_) => Err(SourceError::Unreachable),
                     Err(error) => Err(source_error(error)),
@@ -376,7 +335,6 @@ mod tests {
         assert_eq!(sizes_at(75).collect::<Vec<_>>(), [25, 5]);
         assert_eq!(sizes_at(30).collect::<Vec<_>>(), [10, 5]);
         assert_eq!(sizes_at(5).collect::<Vec<_>>(), [5]);
-        // Each size starts its page exactly at the offset.
         for offset in (0..500).step_by(5) {
             for size in sizes_at(offset) {
                 assert_eq!((offset / size) * size, offset);

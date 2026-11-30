@@ -1,5 +1,3 @@
-//! A project's issue feed and paged list over the real socket and a real
-//! issue store (`docs/state/services/gateway/issue-timeline.md`).
 use super::*;
 use nessa_issues::application::{CreateIssue, IssueRef, IssuesService, PersonChange};
 use nessa_issues::domain::{
@@ -43,10 +41,6 @@ impl IssueFixture {
         }
     }
 
-    /// The gateway started again on the same store file, or on a new one
-    /// when `recreate` (a store made again from nothing, as after its file
-    /// was lost). The old file stays: the old service may still hold it
-    /// open, and Windows does not delete an open file.
     fn restart(&mut self, recreate: bool) {
         if recreate {
             self.path = self.path.with_file_name("issues-recreated.sqlite3");
@@ -128,7 +122,6 @@ async fn subscribe(client: &mut Client, after: Option<&Value>) -> (String, Value
     (id, reply["payload"].clone())
 }
 
-/// Frames of `id` until one names `title`; every issue title seen, by frame.
 async fn titles_until(client: &mut Client, id: &str, title: &str) -> (Vec<String>, Value) {
     let frames = client
         .until(id, |frame| {
@@ -162,7 +155,6 @@ async fn ten_thousand_issues_page_whole_by_change_and_by_number() {
         fixture.open(&format!("issue {n}")).await;
     }
     let mut client = fixture.connect();
-    // issue.list, newest change first, each page cut to fit one frame.
     let mut seen = std::collections::HashSet::new();
     let mut before: Option<Value> = None;
     let mut head: Option<Value> = None;
@@ -191,7 +183,6 @@ async fn ten_thousand_issues_page_whole_by_change_and_by_number() {
     }
     assert_eq!(seen.len(), COUNT);
     assert!(pages >= COUNT / 256);
-    // issue.page, by number, through the feed.
     let (id, _) = subscribe(&mut client, None).await;
     let mut numbers = Vec::new();
     let mut cursor: Option<Value> = None;
@@ -227,22 +218,18 @@ async fn a_feed_resumes_from_its_cursor_across_a_restart() {
     assert_eq!(titles, ["second"]);
     client.close().await;
 
-    // Changes land while nobody follows; the gateway starts again.
     fixture.retitle(&first, "first, renamed").await;
     fixture.restart(false);
     let mut client = fixture.connect();
     let (id, reply) = subscribe(&mut client, Some(&cursor)).await;
     assert_eq!(reply["resumed"], true, "{reply}");
     let (titles, _) = titles_until(&mut client, &id, "first, renamed").await;
-    // Only what changed after the cursor, once.
     assert_eq!(titles, ["first, renamed"]);
-    // And live again after the restart.
     fixture.retitle(&second, "second, renamed").await;
     let (titles, cursor) = titles_until(&mut client, &id, "second, renamed").await;
     assert_eq!(titles, ["second, renamed"]);
     client.close().await;
 
-    // A recreated store has no such history: the cursor reads as a restart.
     fixture.restart(true);
     fixture.open("after recreate").await;
     let mut client = fixture.connect();
@@ -280,7 +267,6 @@ async fn comments_move_an_issue_in_the_feed_and_the_ack_carries_no_body() {
         .until(&id, |frame| frame["payload"]["issues"][0]["entryCount"] == 2)
         .await;
     assert_eq!(frames.last().unwrap()["payload"]["issues"][0]["title"], "talked about");
-    // The whole comment reads back by its entry.
     client.send(
         "text",
         "issue.readText",

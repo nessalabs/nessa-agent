@@ -2885,17 +2885,8 @@ const sendShown = (page, ms = 15_000) =>
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
-/**
- * One `issue.*` call on the check's connection. `@nessa/client` has no issue
- * API yet, so it goes on the connection's own requester: the person's side of
- * an `issue` step, which no window surface calls yet.
- */
 const issueCall = (run, method, params) => run.client.wire.request(method, params)
 
-/**
- * An entry's whole body: a page that could not hold it whole shows its
- * preview, marked `bodyCut`, and `issue.readText` gives the rest.
- */
 async function wholeBody(run, issueId, entry) {
   if (!entry?.bodyCut) return entry?.body
   const { text } = await issueCall(run, "issue.readText", {
@@ -2906,10 +2897,6 @@ async function wholeBody(run, issueId, entry) {
   return text
 }
 
-/**
- * Follow one project's issues (`issue.subscribe`): every `issue.changed`
- * frame of the subscription, in order, from the moment it replies.
- */
 async function followIssues(run, projectId) {
   const frames = []
   let subscriptionId
@@ -2940,24 +2927,18 @@ async function followIssues(run, projectId) {
   }
 }
 
-/** The `issue` step's description: past what `read_issue` shows of it. */
 const ISSUE_DESCRIPTION_BYTES = 4096
-/** How much of a description, and of an entry's body, `read_issue` shows. */
 const CUT_DESCRIPTION_BYTES = 2048
 const CUT_BODY_BYTES = 1024
-/** The mark a cut text may end with. */
 const ELLIPSIS_BYTES = Buffer.byteLength("…")
-/** How the issue tools refuse a thread no longer on the issue. */
 const LATE_REFUSALS = ["issue_stale", "issue_not_found", "issue_not_permitted"]
 
-/** A turn's text parts, joined. */
 const turnText = (turn) =>
   (turn?.parts ?? [])
     .filter((part) => part.kind === "text")
     .map((part) => part.text)
     .join("")
 
-/** Whether `value`, or anything inside it, is `wanted`. */
 const holds = (value, wanted) =>
   value === wanted ||
   (value !== null &&
@@ -3763,7 +3744,6 @@ async function makeChannel(
   await photograph(`${name}-3-coordinator`)
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press(keys.enter)
-  // Issues stay in Nessa unless a GitHub repository is chosen.
   if (!(await asking("issues"))) return null
   const issuesChoice = flow.locator("[data-new-channel-issues]")
   if ((await issuesChoice.inputValue()) !== "nessa")
@@ -5894,11 +5874,6 @@ const steps = {
       )
     if (!(await sendShown(run.page)))
       failures.push("a report returned the parent to Stop")
-    // Stop withdrew the child's queued seed report and holds it until the
-    // person writes again (thread_reports.rs). Leave nothing behind: write
-    // once, and wait for that report to be answered and the queue to empty,
-    // so the next step does not take the report's answer for its own.
-    // Its retry backs off to a minute, so the wait allows for one more.
     const next = prompt(run, STRESS.reply, step, " after Stop")
     const resumed = await send(run, run.main.id, next, failures)
     await settled(run, run.main.id, resumed, next, "completed", failures)
@@ -9095,8 +9070,6 @@ const steps = {
     }
     await choose("Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-    // Live: every page read, so a card can be moved. If it never is, say
-    // what the board shows instead, so the run says why.
     const board = () =>
       page.evaluate(() => {
         const view = document.querySelector(".issues-view")
@@ -9132,7 +9105,6 @@ const steps = {
       )
     if ((await column()) !== "todo")
       failures.push(`a new issue stood in ${await column()}`)
-    // Keyboard move, as a person without a pointer does: Space lifts, Left moves, Space drops.
     await card.focus()
     await page.keyboard.press("Space")
     await page.keyboard.press("ArrowLeft")
@@ -10419,13 +10391,6 @@ const steps = {
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 
-  /**
-   * An issue a lead thread works through the built-in `nessa-issues` tools,
-   * in turns the person sends from the window: the tool path a live turn
-   * takes (relay, admission, issues service), not the tools called directly.
-   * The person's side (open, hand off, comment, read) is `issue.*` on the
-   * gateway, which no window surface calls yet.
-   */
   async issue(run, step, failures) {
     const lead = randomUUID()
     const next = randomUUID()
@@ -10472,7 +10437,6 @@ const steps = {
         `the issue opened ${created.issue.status} led by ${created.issue.lead?.threadId}, not working led by the thread`,
       )
 
-    // The lead works it in one turn, sent from the window.
     run.failureConversationId = lead
     await openStressConversation(run.page, lead, await titleOf(run, lead))
     const working = prompt(run, STRESS.issueWork, step)
@@ -10533,7 +10497,6 @@ const steps = {
     if (!holds(said.text, description))
       failures.push("read_text did not answer the whole description")
 
-    // The gateway's own view of what the lead wrote.
     const afterWork = await issueCall(run, "issue.read", { issue: issueId })
     const byLead = (each) => each.author?.kind === "thread" && each.author.id === lead
     const planned = afterWork.entries.find((each) => each.entryId === said.plan?.entryId)
@@ -10564,7 +10527,6 @@ const steps = {
       failures.push(
         `split_issue left ${children.length} parts under the issue: ${JSON.stringify(children.map((each) => [each.title, each.status]))}`,
       )
-    // A list shows cards: no description, but its size and the counts.
     const card = listed.find((each) => each.issueId === issueId)
     if (
       !card ||
@@ -10587,12 +10549,8 @@ const steps = {
     )
       failures.push("the parent's timeline has no subIssueOpened for the split")
 
-    // The project's feed, followed from before the hand-off: it sends the
-    // issue again once the hand-off and the comments land.
     const feed = await followIssues(run, "default")
 
-    // Handed to the other thread in the same tick as the person's comments:
-    // a comment does not move the version, so the hand-off is not stale.
     const markers = Array.from(
       { length: step.comments },
       (_, n) => `ic-r${step.index}-s${run.knobs.seed}-${n}`,
@@ -10617,7 +10575,6 @@ const steps = {
     commented.forEach((each, n) => {
       if (each.status === "rejected")
         failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
-      // A comment is answered by an ack, never its body sent back.
       else if (!each.value?.entryId || "body" in each.value)
         failures.push(`comment ${markers[n]} was answered ${JSON.stringify(each.value)}`)
     })
@@ -10654,7 +10611,6 @@ const steps = {
       failures.push(
         `issue.subscribe sent no frame with the hand-off and comments: ${JSON.stringify(feed.frames.map((frame) => frame.issues?.map((each) => [each.number, each.lead?.threadId, each.entryCount])))}`,
       )
-    // Frames follow on: each starts where the one before it ended.
     for (const [n, frame] of feed.frames.entries()) {
       const after = n === 0 ? feed.reply.head : feed.frames[n - 1].cursor
       if (
@@ -10668,7 +10624,6 @@ const steps = {
     await feed.stop()
     if (failures.length) return
 
-    // The new lead finds it with its own tools.
     run.failureConversationId = next
     await openStressConversation(run.page, next, await titleOf(run, next))
     const finding = prompt(run, STRESS.issueMine, step)
@@ -10693,7 +10648,6 @@ const steps = {
         `the new lead's my_issues does not list the issue: ${JSON.stringify(mine)}`,
       )
 
-    // The old lead, at the version it last read, is refused both writes.
     run.failureConversationId = lead
     await openStressConversation(run.page, lead, await titleOf(run, lead))
     const version = again?.issue?.version ?? afterWork.issue.version
@@ -10756,16 +10710,6 @@ const steps = {
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 
-  /**
-   * A person's issue comments reach the issue's lead thread as next-turn
-   * notes, exactly once each, while a hand-off races them and a turn runs
-   * (docs/state/services/gateway/issue-agent-delivery.md). Everything is
-   * read from the conversations' records, never from a reply. Then: a
-   * comment just before a gateway kill still reaches the lead once; a
-   * question asked on the issue is a Decision the issue points at; and a
-   * deleted lead frees the issue. The check-then-hand-off-then-take window
-   * itself is forced in a Rust test; this step is the concurrency around it.
-   */
   async issueDelivery(run, step, failures) {
     const old = randomUUID()
     const next = randomUUID()
@@ -10815,8 +10759,6 @@ const steps = {
       (await run.client.conversation.read(conversationId)).notes ?? []
     const markerOf = (note) => markers.find((marker) => note.text.includes(`${marker} `))
 
-    // The race: the comments, a person's turn in the old lead, and the
-    // hand-off after a seeded wait, all at once.
     const delay = (run.knobs.seed * 31 + step.index * 17) % 400
     const holding = prompt(run, STRESS.issueNotes, step, " old")
     const [handed, , ...commented] = await Promise.allSettled([
@@ -10849,8 +10791,6 @@ const steps = {
     if (failures.length) return
     seen[old] = new Set(oldView.messages.map((each) => each.executionId))
 
-    // Settle without timing luck: every comment is taken by the old lead, or
-    // waiting in (or taken by) the new one.
     const placed = async () => {
       const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
       return markers.every(
@@ -10879,7 +10819,6 @@ const steps = {
       )
       return
     }
-    // A turn takes at most eight notes: the new lead takes what waits.
     run.failureConversationId = next
     for (let turn = 0; turn <= Math.ceil(markers.length / 8); turn += 1) {
       const waiting = (await notesOf(next)).some(
@@ -10917,7 +10856,6 @@ const steps = {
       failures.push("the 16 KiB comment's note does not point at read_text")
     if (failures.length) return
 
-    // A comment just before a crash still reaches the lead once.
     const crashed = `ic-${tag}-crash`
     markers.push(crashed)
     try {
@@ -10936,8 +10874,6 @@ const steps = {
       await run.stack.gateway.restart("SIGKILL")
       client.close()
       run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
-      // The window's refused dials are the restart's only while the window
-      // has read again over a new socket before this returns.
       if (!(await run.restartConsole.readable(60_000)))
         failures.push("the window did not read again after the crash")
       return failures.length === before
@@ -10980,7 +10916,6 @@ const steps = {
         `the comment before the crash has ${crashNotes.length} notes: ${JSON.stringify(crashNotes.map((note) => note.deliveryState))}`,
       )
 
-    // A question on the issue is a Decision the issue points at.
     const asking = prompt(
       run,
       STRESS.issueAsk,
@@ -11016,10 +10951,7 @@ const steps = {
     }
     if (failures.length) return
 
-    // A deleted lead frees the issue: the next comment's attempt finds the
-    // conversation gone and the relay ends the lead.
     run.deleted.add(next)
-    // A deleted conversation is not read at rest.
     run.checked.splice(run.checked.indexOf(next), 1)
     await run.client.conversation.delete(next)
     const freed = `ic-${tag}-freed`
@@ -16907,16 +16839,6 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     )
 }
 
-/**
- * A project that takes its issues from GitHub (nessa-agent#1540): made by
- * `channel.create` naming the fake repository, armed once the channel is
- * made, and synced with no window open on it. Its issues are the
- * repository's, read-only: only open ones are mirrored (a pull request and
- * an issue already closed are not), a person's own top-level issue is
- * refused, and a title changed and a close on GitHub are followed after
- * `issue.sync`. The picker's `github.repositories`
- * lists what the installation reaches.
- */
 async function githubIssueSource(run, step, failures) {
   const github = run.stack.github
   const call = (method, params) => issueCall(run, method, params)
@@ -16978,11 +16900,9 @@ async function githubIssueSource(run, step, failures) {
     )
   if (open?.description?.includes("\r"))
     failures.push("the mirror kept GitHub's carriage returns")
-  // GitHub owns the project's top-level issues.
   const own = await refusal("issue.create", { projectId: project, title: "Mine" })
   if (own !== "issue_project_external")
     failures.push(`a person's own issue in a GitHub project answered ${own}`)
-  // What GitHub changed is followed, and only on the next read.
   github.editIssue(1, {
     title: "Export works on Safari again",
     state: "closed",
@@ -17003,7 +16923,6 @@ async function githubIssueSource(run, step, failures) {
       `the mirror is ${JSON.stringify(followed && [followed.title, followed.status])} after GitHub renamed and closed it`,
     )
   if ((await mirrors()).length !== 1) failures.push("a second sync opened another mirror")
-  // The picker reads the installation's repositories, GET only.
   const listed = await run.client.wire
     .request("github.repositories", {})
     .catch((error) => {

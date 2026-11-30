@@ -743,7 +743,6 @@ fn marked(id: &str, request: &str, key: &str) -> NoteRecord {
     }
 }
 
-/// nessa-agent#1540: a host mark is bounded, and one note per mark.
 #[test]
 fn a_host_mark_is_bounded_and_names_one_note() {
     assert!(HostMark::new("issue", "a").is_ok());
@@ -767,7 +766,6 @@ fn a_host_mark_is_bounded_and_names_one_note() {
         admit_saved(&saved, &marked("two", "r2", "a")),
         Err(StorageError::Corrupt(_))
     ));
-    // The same mark again is the saved note, whatever its text.
     let again = NoteRequest {
         text: NoteText::new("built again").unwrap(),
         delivery: NoteDelivery::NextTurn,
@@ -780,17 +778,11 @@ fn a_host_mark_is_bounded_and_names_one_note() {
     );
 }
 
-/// nessa-agent#1540: the host gate's refusal retires a marked note
-/// `withdrawn`; an unmarked note under a request that looks like the
-/// host's keeps its author's rules, and `withdrawn` is a reason only a
-/// marked note can have.
 #[test]
 fn only_a_marked_note_is_withdrawn() {
     let mut saved = snapshot(Vec::new());
     saved.notes = vec![
         marked("host", "issnote:a", "a"),
-        // The owner's own note under a request a client chose: it waits,
-        // as every owner note the host lists as revoked does.
         pending("lookalike", "issnote:b", 0),
     ];
     let selection = select(&saved, &candidates(&[], &["host", "lookalike"]), true, 5);
@@ -817,8 +809,6 @@ fn only_a_marked_note_is_withdrawn() {
         admit_retired(&saved, &withdrawn("lookalike")),
         Err(StorageError::Corrupt(_))
     ));
-    // The other order: an unmarked note first, then the host's under the
-    // same principal and request. A marked note is named by its mark alone.
     let mut saved = snapshot(Vec::new());
     saved.notes = vec![pending("lookalike", "issnote:a", 0)];
     assert_eq!(

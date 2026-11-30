@@ -417,10 +417,6 @@ function DesktopRoot() {
                                                                 )
                                                               }
                                                             >
-                                                              {/* The window is dark only (desktop.html's
-                                                `dark` class, the native window's Dark
-                                                theme), so code and diagrams are too,
-                                                whatever the OS appearance is. */}
                                                               <CodeBlockProvider mode="dark">
                                                                 <WindowZoomProvider
                                                                   value={windowZoom}

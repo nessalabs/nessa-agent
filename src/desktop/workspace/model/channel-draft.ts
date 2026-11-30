@@ -41,10 +41,6 @@ export function channelStepsFor(making: {
   )
 }
 
-/**
- * Where a new channel takes its issues from: absent, Nessa keeps them; a
- * GitHub repository (owner/name) makes them a read-only mirror of its issues.
- */
 export interface ChannelIssues {
   readonly kind: "github"
   readonly repository: string
@@ -79,7 +75,6 @@ export interface ChannelDraft {
   readonly resources: readonly string[]
   /** Owning gateway ID when creating a channel in a multi-gateway workspace. */
   readonly gatewayId?: string
-  /** Absent: the channel keeps its own issues. */
   readonly issues?: ChannelIssues
 }
 

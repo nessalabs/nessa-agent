@@ -6221,16 +6221,12 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
     );
 }
 
-/// What [`PausingGate`] answers about every mark it is asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GateSays {
     Allow,
     Withdraw,
 }
 
-/// A host note gate that answers one verdict and, once told to, holds its
-/// answer after deciding it: a turn's admission is then between the gate's
-/// check and the take, the window the issue relay's withdraw races.
 struct PausingGate {
     says: Mutex<GateSays>,
     pause: AtomicBool,
@@ -6259,13 +6255,6 @@ impl crate::conversation::application::HostNoteGate for PausingGate {
     }
 }
 
-/// nessa-agent#1540 (`issue-agent-delivery.md`): a note the host marks waits
-/// on the host's gate, not its author's grant. A withdraw that lands between
-/// the gate's yes and the turn's take wins, and the turn takes nothing; a
-/// note the gate refuses is retired `withdrawn` at the admission; one it
-/// allows is taken, and a withdraw after that finds it taken. A note a
-/// client leaves under a request that looks like the host's is an ordinary
-/// note, and the gate never judges it.
 #[tokio::test]
 async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() {
     use nessa_sdk::application::agent_execution::permissions::ActionContext;
@@ -6319,7 +6308,6 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
         }
     };
 
-    // The gate says yes, then the hand-off's withdraw lands before the take.
     let (_, before) = leave("a").await;
     assert_eq!(before, NoteState::Pending);
     gate.pause.store(true, Ordering::SeqCst);
@@ -6340,11 +6328,8 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
         Some(NoteState::Retired(retirement)) if retirement.reason == NoteRetirementReason::Withdrawn
     ));
 
-    // Refused by the gate at the admission: retired, never taken.
     *gate.says.lock().unwrap() = GateSays::Withdraw;
     leave("b").await;
-    // A client's own note under a host-looking request is judged by its
-    // author, the owner, and taken, whatever the gate says.
     let lookalike = fixture
         .call(
             "conversation.message",
@@ -6366,10 +6351,8 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
         Some(NoteState::Retired(retirement)) if retirement.reason == NoteRetirementReason::Withdrawn
     ));
 
-    // Allowed: taken by the next turn, and a later withdraw finds it taken.
     *gate.says.lock().unwrap() = GateSays::Allow;
     let (record, _) = leave("c").await;
-    // Left again after a crash, with other text: the same note.
     let actor = ActionContext::new(access.principal_id.as_str(), "desktop", "issnote:c").unwrap();
     let (again, _) = fixture
         .service
@@ -6395,7 +6378,6 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
         .await
         .unwrap();
     assert!(matches!(late, NoteWithdrawal::Taken(turn) if turn.as_str() == "fourth"));
-    // The view says why a withdrawn note was not delivered.
     let view = fixture.settled_read(4).await;
     let reasons: Vec<_> = view["notes"]
         .as_array()

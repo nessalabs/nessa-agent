@@ -1,5 +1,3 @@
-//! The sync against a scripted GitHub and the real store. Each test forces
-//! one rule of `IssueSourceSync.tla` or `IssueMirrorFollow.tla` on the code.
 use super::*;
 use crate::application::{
     ChangedPage, CreateIssue, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
@@ -32,11 +30,9 @@ struct GhIssue {
     body: String,
     state: OutsideState,
     updated_at: i64,
-    /// GitHub lists pull requests among the issues.
     pull: bool,
 }
 
-/// One repository on a scripted GitHub. `per_page` issues make a full page.
 struct Github {
     id: u64,
     name: Mutex<GithubRepo>,
@@ -45,11 +41,8 @@ struct Github {
     rate_limited: Mutex<bool>,
     per_page: usize,
     changed_calls: AtomicUsize,
-    /// When set, the next `changed` read waits here: the test is told it
-    /// began, and lets it go on.
     hold: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     clock: AtomicI64,
-    /// An issue changed on GitHub right after the next page is answered.
     touch_after_page: Mutex<Option<u64>>,
     delete_after_page: Mutex<Option<u64>>,
 }
@@ -71,7 +64,6 @@ impl Github {
         })
     }
 
-    /// GitHub's clock moves on a second per change.
     fn tick(&self) -> i64 {
         self.clock.fetch_add(1, Ordering::SeqCst) + 1
     }
@@ -107,8 +99,6 @@ impl Github {
         self.issues.lock().unwrap().remove(&number);
     }
 
-    /// The next `changed` read waits: answers when it began, and a sender
-    /// that lets it go on.
     fn hold_next(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
         let (began, began_rx) = oneshot::channel();
         let (release, release_rx) = oneshot::channel();
@@ -126,8 +116,6 @@ impl Github {
         Ok(())
     }
 
-    /// What a listing from `since` holds now, oldest created first: on
-    /// this GitHub, by number.
     fn listing(&self, since: Option<i64>) -> Vec<(u64, GhIssue)> {
         self.issues
             .lock()
@@ -250,7 +238,6 @@ fn outside(number: u64, issue: GhIssue) -> OutsideIssue {
     }
 }
 
-/// Several repositories behind one sign-in.
 struct Hub(Vec<Arc<Github>>);
 
 impl Hub {
@@ -291,7 +278,6 @@ impl ExternalIssues for Hub {
     }
 }
 
-/// Counts the notices the feed would be told.
 #[derive(Default)]
 struct Told(AtomicUsize, Notify);
 
@@ -335,7 +321,6 @@ fn world() -> World {
         clock.clone(),
     )
     .with_sources(sources.clone());
-    // Each test drives its runs, but the one about triggers.
     sources.set_autorun(false);
     World {
         _directory: directory,
@@ -432,7 +417,6 @@ impl World {
     }
 }
 
-/// Wait until the project's runner has stopped.
 async fn settled(world: &World) {
     for _ in 0..200 {
         if world.sources.view(owner(), project()).await.unwrap().runner != RunnerState::Syncing {
@@ -476,12 +460,10 @@ async fn a_done_mirror_stays_done_until_github_itself_closes_and_reopens_it() {
     world.a.open(1, "Fix export");
     world.track("nessalabs/alpha").await;
     world.run().await;
-    // The lead finishes: Done while GitHub is still open.
     let done = world
         .person_move(&world.mirror(1).await, PersonMove::Close)
         .await;
     assert_eq!(done.status, Status::Done);
-    // GitHub edits the body: the text follows, the status stays.
     world
         .a
         .change(1, |issue| issue.body = "steps to reproduce".into());
@@ -490,7 +472,6 @@ async fn a_done_mirror_stays_done_until_github_itself_closes_and_reopens_it() {
     let still = world.mirror(1).await;
     assert_eq!(still.status, Status::Done);
     assert_eq!(still.description.as_str(), "steps to reproduce");
-    // GitHub closes it (already Done here), then reopens: back to Todo.
     world
         .a
         .change(1, |issue| issue.state = OutsideState::Closed);
@@ -498,7 +479,6 @@ async fn a_done_mirror_stays_done_until_github_itself_closes_and_reopens_it() {
     world.a.change(1, |issue| issue.state = OutsideState::Open);
     assert_eq!(world.run().await.reopened, 1);
     assert_eq!(world.mirror(1).await.status, Status::Todo);
-    // A person reopening a mirror GitHub closed stands until GitHub moves.
     world
         .a
         .change(1, |issue| issue.state = OutsideState::NotPlanned);
@@ -526,14 +506,12 @@ async fn a_missing_issue_closes_its_mirror_only_while_the_repository_reads() {
     world.a.open(2, "Pin host");
     world.track("nessalabs/alpha").await;
     world.run().await;
-    // Access goes between the read and the sweep: the sweep's reads 404.
     world.a.delete(2);
     *world.a.readable.lock().unwrap() = false;
     world.clock.pass(SWEEP_EVERY_MS);
     let lost = world.run().await;
     assert_eq!(lost.gone, 0);
     assert!(world.all().await.iter().all(|i| !i.status.is_closed()));
-    // Access back, the sweep due again: only the deleted one goes.
     *world.a.readable.lock().unwrap() = true;
     world.clock.pass(SWEEP_EVERY_MS);
     let swept = world.run().await;
@@ -541,7 +519,6 @@ async fn a_missing_issue_closes_its_mirror_only_while_the_repository_reads() {
     let gone = world.mirror(2).await;
     assert_eq!(gone.status, Status::Canceled);
     assert_eq!(world.mirror(1).await.status, Status::Todo);
-    // Reopened by the person after that, it is never swept again.
     world.person_move(&gone, PersonMove::Reopen).await;
     world.clock.pass(SWEEP_EVERY_MS);
     assert_eq!(world.run().await.gone, 0);
@@ -575,11 +552,9 @@ async fn a_change_during_a_read_is_taken_next_run_and_a_second_is_never_applied_
     world.a.open(1, "Fix export");
     world.track("nessalabs/alpha").await;
     world.run().await;
-    // GitHub changes it after the read listed it: the next read lists it.
     world
         .a
         .change(1, |issue| issue.title = "Fix export on Safari".into());
-    // Another issue changed in that very second.
     let cursor = world.a.issues.lock().unwrap()[&1].updated_at;
     world.a.issues.lock().unwrap().insert(
         2,
@@ -593,7 +568,6 @@ async fn a_change_during_a_read_is_taken_next_run_and_a_second_is_never_applied_
     );
     let next = world.run().await;
     assert_eq!((next.renamed, next.created), (1, 1), "{next:?}");
-    // What was taken is listed again, and nothing is applied twice.
     let versions: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
     assert_eq!(world.run().await, SyncReport::default());
     let after: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
@@ -614,8 +588,6 @@ async fn a_run_whose_source_moved_on_mid_read_keeps_nothing() {
         };
         began.await.unwrap();
         if back_to_a {
-            // A, then Nessa, then A again: a new setting the old read
-            // knows nothing about, under the same repository.
             world
                 .sources
                 .set(owner(), project(), None, None)
@@ -687,7 +659,6 @@ async fn a_github_project_opens_no_top_level_issue_of_its_own_pending_included()
             .err(),
         Some(IssueError::SourcedElsewhere)
     );
-    // Pending: nothing syncs it.
     assert_eq!(
         world.sources.sync(owner(), project()).await,
         Err(SourceRefused::Pending)
@@ -730,7 +701,6 @@ async fn a_source_change_names_the_version_it_was_decided_on() {
             .await,
         Err(SourceRefused::Stale)
     );
-    // The setting in force again changes nothing, not even the version.
     let same = world
         .sources
         .set(
@@ -778,7 +748,6 @@ async fn a_pending_source_is_removed_when_its_project_is_never_made() {
     assert_eq!(world.sources.sweep_pending().await.unwrap(), 0);
     world.clock.pass(PENDING_FOR_MS + 1);
     assert_eq!(world.sources.sweep_pending().await.unwrap(), 1);
-    // An armed one is never swept.
     world.track("nessalabs/alpha").await;
     world.clock.pass(PENDING_FOR_MS + 1);
     assert_eq!(world.sources.sweep_pending().await.unwrap(), 0);
@@ -787,8 +756,6 @@ async fn a_pending_source_is_removed_when_its_project_is_never_made() {
 #[tokio::test]
 async fn a_made_project_keeps_its_source_when_a_refused_create_dropped_it() {
     let world = world();
-    // Two creates under one request both keep alpha pending; one is refused
-    // and drops the row before the other, which made the project, arms it.
     let pending = world
         .sources
         .put_pending(owner(), project(), &repo("nessalabs/alpha"))
@@ -808,7 +775,6 @@ async fn a_made_project_keeps_its_source_when_a_refused_create_dropped_it() {
         (armed.kind, armed.state),
         (pending.kind, SourceState::Armed)
     );
-    // Once armed, a refused create's drop leaves it be.
     world
         .sources
         .drop_pending(owner(), project())
@@ -820,8 +786,6 @@ async fn a_made_project_keeps_its_source_when_a_refused_create_dropped_it() {
 #[tokio::test]
 async fn a_made_project_arms_what_it_asked_for_not_what_a_refused_create_put() {
     let world = world();
-    // The create that makes the project asked for alpha; a refused one under
-    // the same request put beta pending meanwhile.
     let asked = world
         .sources
         .put_pending(owner(), project(), &repo("nessalabs/alpha"))
@@ -848,7 +812,6 @@ async fn creates_of_one_project_take_turns_and_the_turn_is_let_go() {
     let second = tokio::spawn(async move { sources.making(owner(), project()).await });
     tokio::task::yield_now().await;
     assert!(!second.is_finished(), "the second waits for the first");
-    // Another project is not held up.
     drop(
         world
             .sources
@@ -857,14 +820,12 @@ async fn creates_of_one_project_take_turns_and_the_turn_is_let_go() {
     );
     drop(first);
     drop(second.await.unwrap());
-    // Once nobody holds it, the turn is gone, and taken again at once.
     drop(world.sources.making(owner(), project()).await);
 }
 
 #[tokio::test]
 async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
     let world = world();
-    // Two creates under one request: the second made the project with beta.
     let first = world
         .sources
         .put_pending(owner(), project(), &repo("nessalabs/alpha"))
@@ -876,7 +837,6 @@ async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
         .await
         .unwrap();
     world.sources.arm(owner(), project()).await.unwrap();
-    // The first one's write lands only now, and changes nothing.
     let late = world
         .sources
         .put_pending(owner(), project(), &repo("nessalabs/alpha"))
@@ -896,8 +856,6 @@ async fn an_issue_changed_between_two_pages_shifts_none_past_the_read() {
         world.a.open(number, &format!("Issue {number}"));
     }
     world.track("nessalabs/alpha").await;
-    // Issue 1 moves to the end of the listing once page one is answered: by
-    // offset, page two would start at issue 52 and never list 51.
     *world.a.touch_after_page.lock().unwrap() = Some(1);
     world.run().await;
     for number in [50, 51, 52, 100] {
@@ -916,9 +874,6 @@ async fn an_issue_deleted_before_the_next_page_starts_the_scan_over() {
         world.a.open(number, &format!("Issue {number}"));
     }
     world.track("nessalabs/alpha").await;
-    // Issue 1 goes once page one is answered: every later entry moves one
-    // place back, so page two at offset 50 would begin at 52 and 51, never
-    // read, would be left behind once the watermark moved on.
     *world.a.delete_after_page.lock().unwrap() = Some(1);
     let report = world.run().await;
     assert_eq!(report.rescans, 1, "{report:?}");
@@ -941,7 +896,6 @@ async fn a_scan_left_mid_way_keeps_its_last_entry_for_the_next_run() {
     world.run().await;
     let scan = world.row().await.scan.unwrap();
     assert_eq!((scan.offset, scan.last), (500, Some(500)));
-    // Gone between two runs: the next run sees it and lists again.
     world.a.delete(3);
     let second = world.run().await;
     assert_eq!(second.rescans, 1, "{second:?}");
@@ -1005,7 +959,6 @@ async fn pages_of_only_pull_requests_still_move_the_read_on() {
 #[tokio::test]
 async fn full_pages_all_in_one_second_are_read_past_on_the_next_run() {
     let world = world();
-    // 520 changes in the very same second, then one later.
     let second = world.a.tick();
     for number in 1..=520 {
         world.a.open(number, &format!("Issue {number}"));
@@ -1020,7 +973,6 @@ async fn full_pages_all_in_one_second_are_read_past_on_the_next_run() {
     }
     world.a.open(521, "After them");
     world.track("nessalabs/alpha").await;
-    // Listed oldest created first, an order a shared second does not move.
     let first = world.run().await;
     assert_eq!((first.created, first.more), (500, true), "{first:?}");
     assert_eq!(world.row().await.scan.map(|scan| scan.offset), Some(500));
@@ -1038,7 +990,6 @@ async fn a_close_in_the_same_second_as_the_last_look_is_still_followed() {
     world.a.open(1, "Fix export");
     world.track("nessalabs/alpha").await;
     world.run().await;
-    // GitHub closes it and edits it in the very second already taken.
     {
         let mut issues = world.a.issues.lock().unwrap();
         let issue = issues.get_mut(&1).unwrap();
@@ -1050,7 +1001,6 @@ async fn a_close_in_the_same_second_as_the_last_look_is_still_followed() {
     let mirror = world.mirror(1).await;
     assert!(mirror.status.is_closed());
     assert_eq!(mirror.title.as_str(), "Fix export now");
-    // Listed again unchanged, it writes nothing.
     assert_eq!(world.run().await, SyncReport::default());
     assert_eq!(world.mirror(1).await.version, mirror.version);
 }
@@ -1058,9 +1008,6 @@ async fn a_close_in_the_same_second_as_the_last_look_is_still_followed() {
 #[tokio::test]
 async fn an_edit_is_followed_while_github_runs_minutes_behind_this_clock() {
     let world = world();
-    // This clock is four minutes ahead of GitHub's: the watermark comes
-    // from this clock less SCAN_MARGIN_SECONDS, so it still sits before
-    // GitHub's own stamp on the next edit.
     let github_now = world.a.clock.load(Ordering::SeqCst);
     world
         .clock
@@ -1116,7 +1063,6 @@ async fn a_long_github_body_is_cleaned_and_cut_and_an_unchanged_one_moves_nothin
         .description
         .as_str()
         .ends_with("https://github.com/x/y/issues/1"));
-    // Only the title moved: the cut body is left as it was.
     world
         .a
         .change(1, |issue| issue.title = "Fix export now".into());
@@ -1124,7 +1070,6 @@ async fn a_long_github_body_is_cleaned_and_cut_and_an_unchanged_one_moves_nothin
     assert_eq!((report.renamed, report.bodies_taken), (1, 0));
     assert_eq!(world.mirror(1).await.version, mirror.version + 1);
     assert_eq!(mirror.description_source_bytes, Some(6 + 40 * 1024));
-    // A body edited on GitHub carries its own size before the cut, both ways.
     world.a.change(1, |issue| issue.body = "short now".into());
     assert_eq!(world.run().await.bodies_taken, 1);
     assert_eq!(world.mirror(1).await.description_source_bytes, None);
@@ -1222,7 +1167,6 @@ async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
         .await
         .unwrap();
     assert_eq!(child.parent, Some(mirror.id.clone()));
-    // Comments and the work stay Nessa's: a sync leaves them be.
     world
         .service
         .comment(
@@ -1278,8 +1222,6 @@ fn own_issue(external: Vec<crate::domain::ExternalIssue>) -> CreateIssue {
 #[tokio::test]
 async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() {
     let world = world();
-    // Before the project took GitHub's issues, the person linked their own
-    // issue to #7 and to #9 of the repository it will track.
     let link = |n: u64| {
         crate::domain::ExternalIssue::parse("github", &format!("nessalabs/alpha#{n}")).unwrap()
     };
@@ -1291,7 +1233,6 @@ async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() 
     world.a.open(7, "Seven on GitHub");
     world.track("nessalabs/alpha").await;
     let first = world.run().await;
-    // #7 gets a mirror of its own; #9 is not on GitHub, and nothing closes.
     assert_eq!((first.created, first.closed, first.renamed), (1, 0, 0));
     let mirror = world.mirror(7).await;
     assert_ne!(mirror.id, native.id, "a person's link is never adopted");
@@ -1305,7 +1246,6 @@ async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() 
         (&still.title, still.status, still.version),
         (&native.title, native.status, native.version)
     );
-    // #7 closing on GitHub closes its mirror, and only it.
     world
         .a
         .change(7, |issue| issue.state = OutsideState::Closed);
@@ -1324,8 +1264,6 @@ async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
     world.a.open(1, "Oldest");
     world.track("nessalabs/alpha").await;
     assert_eq!(world.run().await.created, 1);
-    // More than a list page of newer issues in the same project, made while
-    // it took its issues from Nessa, push the mirror off any first page.
     world
         .sources
         .set(owner(), project(), None, None)

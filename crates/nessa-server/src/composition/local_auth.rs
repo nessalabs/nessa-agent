@@ -472,8 +472,6 @@ pub(super) async fn product_state(
         Some(_) => super::github::compose(namespace, config, vault.vault.clone()).await,
         None => None,
     };
-    // Issues (nessa-agent#1540): the issue.* methods and the threads' issue
-    // tools share one service.
     #[cfg(unix)]
     let issue_source = github.as_ref().map(|github| {
         super::issues::GithubIssueSource::new(github.connections.clone())
@@ -953,7 +951,6 @@ struct ConversationSettings {
     github: Option<Arc<crate::github::application::GithubConnections>>,
     /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
-    /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
 }
 
@@ -1312,7 +1309,6 @@ async fn conversations(
     let background_tools = super::background_tools::BackgroundTools::new();
     let mut built_in: Vec<Arc<dyn BuiltInServer>> =
         vec![conversation_tools.clone(), background_tools.clone()];
-    // A person's comment reaches the issue's lead thread through this relay.
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });

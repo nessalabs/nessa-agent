@@ -24,8 +24,6 @@
 //! pending ──turn admitted, author still allowed──▶ assigned(turn)
 //!    │
 //!    ├──lifetime over, at a turn's admission──▶ retired(expired)
-//!    ├──host says the grant is gone──────────▶ retired(permission_lost)
-//!    └──host withdraws a note it marked──────▶ retired(withdrawn)
 //! ```
 //!
 //! Each fact has one record: the note itself ([`SessionChange::Note`]), the
@@ -55,8 +53,6 @@ pub enum NoteValueError {
     Id,
     /// The text is blank or longer than [`NoteText::MAX_BYTES`].
     Text,
-    /// A host mark's kind or key is blank or past its bound
-    /// ([`HostMark::MAX_KIND_BYTES`], [`HostMark::MAX_KEY_BYTES`]).
     Mark,
 }
 impl fmt::Display for NoteValueError {
@@ -128,36 +124,21 @@ impl NoteText {
     }
 }
 
-/// What names a note in its conversation: a marked note by its mark alone,
-/// any other by the principal and the request it answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NoteIdentity<'a> {
     Mark(&'a HostMark),
     Request(&'a str, &'a str),
 }
 
-/// The host's own name for a note it left (nessa-agent#1540): what kind of
-/// note it is and which one. Only the host sets it, through a method no
-/// wire request reaches, so a client can never make or forge a marked note.
-///
-/// The mark is the note's identity in its conversation: one note per mark,
-/// and leaving the same mark again answers the note already saved, whatever
-/// its text. A marked note is waited on by the host's note gate, not by its
-/// author's grant, and only a marked note can be retired
-/// [`NoteRetirementReason::Withdrawn`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HostMark {
     kind: Box<str>,
     key: Box<str>,
 }
 impl HostMark {
-    /// Longest kind, in bytes.
     pub const MAX_KIND_BYTES: usize = 32;
-    /// Longest key, in bytes.
     pub const MAX_KEY_BYTES: usize = 128;
 
-    /// A mark of `kind` naming `key`: each not blank and within its bound;
-    /// otherwise [`NoteValueError::Mark`].
     pub fn new(kind: impl Into<String>, key: impl Into<String>) -> Result<Self, NoteValueError> {
         let (kind, key) = (kind.into(), key.into());
         if kind.trim().is_empty()
@@ -172,11 +153,9 @@ impl HostMark {
             key: key.into_boxed_str(),
         })
     }
-    /// What kind of note the host says it is.
     pub fn kind(&self) -> &str {
         &self.kind
     }
-    /// Which note of that kind.
     pub fn key(&self) -> &str {
         &self.key
     }
@@ -214,9 +193,6 @@ pub enum NoteRetirementReason {
     /// Its author's grant was revoked, or lowered below Comment, before a
     /// turn took it.
     PermissionLost,
-    /// The host withdrew a note it marked ([`HostMark`]) before a turn took
-    /// it: the host's note gate refused it at a turn's admission, or the
-    /// host asked for it back.
     Withdrawn,
 }
 
@@ -244,15 +220,10 @@ pub struct NoteRetiredRecord {
 /// these a turn takes, and the host decides nothing more.
 ///
 /// A note in neither list could not be checked now: it stays pending, and no
-/// turn takes it. For a marked note ([`HostMark`]) the host's note gate gives
-/// the verdict, and a revoked one is retired
-/// [`NoteRetirementReason::Withdrawn`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NoteCandidates {
     /// Notes whose author may still leave them.
     pub authorized: Vec<NoteId>,
-    /// Notes whose author's grant is gone, or below Comment, or marked notes
-    /// the host's note gate refused: retired.
     pub revoked: Vec<NoteId>,
 }
 
@@ -271,8 +242,6 @@ pub struct NoteRequest {
     /// share grant at the revision the host checked. A later slice checks a
     /// queued note's grant again by this before delivering it.
     pub author: Initiator,
-    /// The host's mark, when the host itself leaves the note
-    /// ([`HostMark`]); `None` for every note a request leaves.
     pub mark: Option<HostMark>,
 }
 
@@ -299,7 +268,6 @@ pub struct NoteRecord {
     /// [`SessionChange::NoteRetired`](super::SessionChange::NoteRetired);
     /// `None` when none was saved. A note is accepted without one.
     pub retired: Option<NoteRetirement>,
-    /// The host's mark, as [`NoteRequest::mark`].
     pub mark: Option<HostMark>,
 }
 impl NoteRecord {
@@ -355,9 +323,6 @@ impl NoteRecord {
         }
     }
 
-    /// What names this note in its conversation, one note per name: the
-    /// host's mark for a marked note, else its principal and request. The
-    /// one rule every admission and every read-back check asks.
     pub fn identity(&self) -> NoteIdentity<'_> {
         match &self.mark {
             Some(mark) => NoteIdentity::Mark(mark),
@@ -365,9 +330,6 @@ impl NoteRecord {
         }
     }
 
-    /// Whether this note answers `principal`'s request `request`. A note the
-    /// host marked answers no request: its mark names it, so a client's
-    /// request can never meet it, whatever id the client chose.
     pub fn answers(&self, principal: &str, request: &str) -> bool {
         self.identity() == NoteIdentity::Request(principal, request)
     }
@@ -435,8 +397,6 @@ pub(super) fn admit(
     request: NoteRequest,
     now_ms: u64,
 ) -> Result<NoteAdmission, NoteRefusal> {
-    // A marked note is named by its mark: the host leaving it again, after a
-    // crash or a lost answer, finds the note it left, whatever its text.
     if let Some(mark) = request.mark.as_ref() {
         if let Some(recorded) = snapshot.note_marked(mark) {
             return Ok(NoteAdmission::Recorded(recorded.clone()));

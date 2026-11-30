@@ -1460,8 +1460,6 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Issues and the channels they name their projects by are whole SQLite
-/// images in a cut, and an accepted restore serves both.
 #[tokio::test]
 async fn a_restored_gateway_keeps_its_issues_and_channels() {
     let namespace = tempfile::tempdir().unwrap();

@@ -1,6 +1,3 @@
-//! The `issue.*` methods' wire mapping: how an issue is named, how each of
-//! the crate's refusals is told, and an issue and its timeline as a client
-//! reads them.
 use super::*;
 use nessa_auth::domain::PrincipalId;
 use nessa_issues::domain::{DecisionRef, EntryId, GithubIssueRef};
@@ -215,7 +212,6 @@ fn a_project_sourced_elsewhere_has_its_code_and_a_tracker_reads_as_one() {
     );
 }
 
-/// The schema's own limits, so the fit test follows them when they move.
 fn schema_limit(definition: &str, path: &[&str], key: &str) -> usize {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
@@ -235,13 +231,11 @@ fn schema_limit(definition: &str, path: &[&str], key: &str) -> usize {
     .unwrap()
 }
 
-/// `n` bytes of a character JSON writes as two, made distinct by `tag`.
 fn worst(n: usize, tag: usize) -> String {
     let tag = tag.to_string();
     format!("{tag}{}", "\"".repeat(n - tag.len()))
 }
 
-/// An issue with every field at the largest the schema allows.
 fn largest_issue() -> Issue {
     let text = |field: &str| schema_limit("Issue", &[field], "x-utf8MaxBytes");
     let label_bytes = schema_limit("Issue", &["labels", "items"], "x-utf8MaxBytes");
@@ -256,8 +250,6 @@ fn largest_issue() -> Issue {
         role: nessa_issues::domain::Role::Helper,
         started_at: i64::MAX / 2,
     };
-    // A GitHub reference is at most a 39-byte owner, a 100-byte repository
-    // and the issue number, under the schema's 256.
     let repository = format!("{}/{}", "o".repeat(39), "r".repeat(100));
     Issue {
         title: Title::new(&worst(text("title"), 0)).unwrap(),
@@ -315,8 +307,6 @@ fn the_largest_issue_with_the_largest_entry_preview_fits_one_frame() {
     let issue = largest_issue();
     let page = read_page(&issue, &[description_edit(&issue)], false);
     assert!(json_len(&page) <= BUDGET, "{} > {BUDGET}", json_len(&page));
-    // Two 16 KiB sides do not fit whole beside it: the page holds the
-    // entry cut, each side's whole size beside its preview.
     let event = page.entries[0].event.as_ref().unwrap();
     assert_eq!(event.from_cut, Some(true));
     assert_eq!(event.to_cut, Some(true));
@@ -330,7 +320,6 @@ fn a_description_edit_with_two_full_sides_reads_cut_beside_a_small_issue_too() {
     let issue = issue();
     let page = read_page(&issue, &[description_edit(&issue)], false);
     let entry = &page.entries[0];
-    // Whole, the two sides escape to 64 KiB: more than a frame holds.
     assert_eq!(entry.event.as_ref().unwrap().to_cut, Some(true));
     assert!(json_len(&page) <= BUDGET);
 }
@@ -366,7 +355,6 @@ fn a_card_is_the_issue_without_its_description() {
         more: true,
         restarted: None,
     };
-    // A list holds as many of the largest cards as fit, and always one.
     let kept = fit(&list, &cards, |card| Some(card));
     assert!((1..256).contains(&kept));
     let mut full = list;
@@ -416,10 +404,6 @@ fn an_opened_entry_carries_the_values_it_opened_with() {
     );
 }
 
-/// `issue.read` of an issue whose first edit filled an empty description:
-/// the event's `from` is the empty text. The gateway's own answer is the
-/// fixture `pnpm protocol:check` validates against the schema, so the two
-/// cannot drift apart.
 #[test]
 fn a_first_edit_from_an_empty_description_reads_as_the_fixture() {
     let mut issue = issue();

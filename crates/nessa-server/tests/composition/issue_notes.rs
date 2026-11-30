@@ -33,7 +33,6 @@ fn a_mark_names_the_issue_the_comment_and_the_lead_and_reads_back() {
     assert_eq!(host.kind(), "issue");
     assert!(host.key().len() <= HostMark::MAX_KEY_BYTES);
     assert_eq!(IssueMark::parse(&host), Some(mark));
-    // Another feature's mark, or a key with a part too many, is not an issue note.
     assert_eq!(
         IssueMark::parse(&HostMark::new("other", host.key()).unwrap()),
         None
@@ -52,13 +51,11 @@ fn a_note_carries_the_comment_whole_when_it_fits() {
 
 #[test]
 fn a_long_comment_is_cut_to_fit_a_note_and_points_at_read_text() {
-    // Multi-byte text, so the cut must land on a character boundary.
     let body = "é".repeat(CommentBody::MAX_BYTES / 2);
     let text = note_text(&row(&body));
     assert!(text.len() <= NoteText::MAX_BYTES);
     assert!(NoteText::new(text.clone()).is_ok());
     assert!(text.ends_with("[Cut. read_text {issueId, entryId} has all of it.]"));
-    // The same row makes the same text: a second leave is the same note.
     assert_eq!(text, note_text(&row(&body)));
 }
 
@@ -69,7 +66,6 @@ fn backoff_doubles_and_stops_at_five_minutes() {
     assert_eq!(backoff(30), MAX_BACKOFF_MS);
 }
 
-/// An outbox that only answers the gate's question.
 #[derive(Default)]
 struct Leads {
     open: Mutex<Vec<(i64, String)>>,
@@ -149,12 +145,10 @@ async fn the_gate_allows_the_open_lead_withdraws_an_ended_one_and_leaves_others_
     assert_eq!(verdicts.allowed, vec![mark(2)]);
     assert_eq!(verdicts.withdrawn, vec![mark(1)]);
 
-    // The same lead, asked from another conversation: not its note to take.
     let other = ConversationId::new("22222222-2222-4222-8222-222222222222").unwrap();
     let verdicts = gate.check(&other, &[mark(2)]).await.unwrap();
     assert_eq!(verdicts.withdrawn, vec![mark(2)]);
 
-    // A store that cannot answer leaves the note waiting.
     let gate = IssueNoteGate {
         outbox: Arc::new(Leads {
             broken: true,

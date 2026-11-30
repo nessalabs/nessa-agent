@@ -1,17 +1,3 @@
-//! Where a project takes its issues from, on the wire: `issue.readSource`,
-//! `issue.setSource` and `issue.sync`, and the `issues` a `channel.create`
-//! names (nessa-agent#1540, phase B). What a source change and a sync do is
-//! `nessa_issues::application::IssueSources`'; this file checks the caller
-//! may use the project and turns values into the wire's and back.
-//!
-//! The statechart is `docs/state/services/gateway/issue-source-sync.md`.
-//!
-//! ```text
-//! readSource ──▶ project the caller may use? ── arm it if pending ──▶ view
-//!            └─ no, but an own pending row ──▶ view   └─ neither ──▶ issue_not_permitted
-//! setSource  ──▶ the same check ──▶ IssueSources::set (resolves the repo first) ──▶ view
-//! sync       ──▶ the same check ──▶ arm if pending ──▶ IssueSources::sync ──▶ status, at once
-//! ```
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -23,7 +9,6 @@ use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::sync::Arc;
 
-/// The source methods' answer, or `None` for any other method.
 pub(super) async fn dispatch(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -81,14 +66,10 @@ impl Call<'_> {
             .map_err(|_| wire::IssueErrorCode::InvalidRequest)
     }
 
-    /// Whether the project is a channel the caller may use, asked as every
-    /// other `issue.*` method asks it.
     async fn admitted(&self, project: &ProjectId) -> Result<bool, wire::IssueErrorCode> {
         super::issues::project_allowed(self.state, self.session, &self.frame.id, project).await
     }
 
-    /// The project named, once the caller may use it or has its own pending
-    /// row for it. A project that exists has a pending row of its armed.
     async fn project(&self, id: &str) -> Result<ProjectId, wire::IssueErrorCode> {
         let project = ProjectId::new(id).map_err(|_| wire::IssueErrorCode::InvalidRequest)?;
         if self.admitted(&project).await? {
@@ -151,7 +132,6 @@ impl Call<'_> {
     }
 }
 
-/// The repository a wire source names, or `None` for Nessa's own.
 pub(super) fn repository(
     source: &wire::IssueSource,
 ) -> Result<Option<GithubRepo>, wire::IssueErrorCode> {
@@ -164,7 +144,6 @@ pub(super) fn repository(
     }
 }
 
-/// How each refusal of a source request is told.
 pub(super) fn refused(refusal: SourceRefused) -> wire::IssueErrorCode {
     use wire::IssueErrorCode as Code;
     match refusal {
@@ -185,7 +164,6 @@ fn millis(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-/// The source as the wire shows it.
 pub(super) fn source_view(view: &SourceView) -> wire::IssueSourceView {
     let (kind, repository, repository_id) = match &view.kind {
         SourceKind::Nessa => ("nessa", None, None),
@@ -207,7 +185,6 @@ pub(super) fn source_view(view: &SourceView) -> wire::IssueSourceView {
     }
 }
 
-/// How the project's syncs stand, as the wire shows it.
 pub(super) fn sync_status(view: &SourceView) -> wire::IssueSyncStatus {
     let row = view.row.as_ref();
     wire::IssueSyncStatus {
@@ -235,19 +212,12 @@ pub(super) fn source_result(project: &ProjectId, view: &SourceView) -> wire::Iss
     }
 }
 
-/// Why a `channel.create` that names `issues` made nothing.
 pub(super) enum CreateRefused {
     Invalid,
     Source(wire::ChannelErrorCode),
     Channel(crate::conversation::application::ChannelError),
 }
 
-/// `channel.create` with the project's issue source (contract-source §3):
-/// a retry is answered from what was made and its `issues` ignored; a new
-/// GitHub source is resolved and kept pending under the id the channel will
-/// have, then armed once the channel is made, or dropped when it is not. A
-/// gateway that stops between the two leaves it pending until a
-/// `readSource` or `sync` arms it, or the day-old sweep removes it.
 pub(super) async fn create_channel(
     state: &ProductRouteState,
     caller: crate::conversation::application::ConversationCaller,
@@ -280,8 +250,6 @@ pub(super) async fn create_channel(
     let owner = Owner::new(caller.organization_id.clone(), caller.principal_id.clone());
     let id = ConversationService::channel_id(&caller, &request_id);
     let project = ProjectId::new(id.as_str()).map_err(|_| CreateRefused::Invalid)?;
-    // Creates under one request take turns from here to the end, Nessa's
-    // own source included, so only the first chooses the source.
     let _making = match &sources {
         Some(sources) => Some(sources.making(owner.clone(), project.clone()).await),
         None => None,
@@ -312,7 +280,6 @@ pub(super) async fn create_channel(
         Err(error) => {
             if pending.is_some() {
                 if let Some(sources) = &sources {
-                    // The sweep removes it a day on if this fails too.
                     let _ = sources.drop_pending(owner, project).await;
                 }
             }
@@ -320,18 +287,14 @@ pub(super) async fn create_channel(
         }
     };
     let view = match (&sources, pending) {
-        // Armed as the kind asked for even when another create under this
-        // request, refused, dropped the pending row meanwhile.
         (Some(sources), Some(kind)) => sources.arm_made(owner, project, kind).await.ok(),
         (Some(sources), None) => sources.view(owner, project).await.ok(),
         (None, _) => None,
     };
-    // Told only for a source other than Nessa's own, as the wire says.
     let view = view.filter(|view| !matches!(view.kind, SourceKind::Nessa));
     Ok((channel, view.as_ref().map(source_view)))
 }
 
-/// How a refused source is told on `channel.create`.
 fn channel_code(refusal: SourceRefused) -> wire::ChannelErrorCode {
     use wire::ChannelErrorCode as Code;
     match refusal {

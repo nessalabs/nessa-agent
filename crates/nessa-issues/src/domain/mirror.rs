@@ -1,17 +1,10 @@
-//! A mirror: the Nessa issue that stands for one issue of an outside
-//! tracker a project takes its issues from. GitHub owns its title, text and
-//! whether it is open; Nessa owns the work on it. What the sync last saw of
-//! the outside issue is kept per link, so it acts only on what the tracker
-//! changed (`docs/state/services/gateway/issue-mirror-follow.md`).
 use super::{Description, Title};
 use sha2::{Digest, Sha256};
 
-/// The outside issue's state when the sync last looked at it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Seen {
     Open,
     Closed,
-    /// Deleted there: its own read and a read of its repository both said so.
     Gone,
 }
 
@@ -34,8 +27,6 @@ impl Seen {
     }
 }
 
-/// Whether a link is the one the sync keeps for a mirror, or a person's
-/// pointer to an outside issue. Only the sync makes mirror links.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LinkRole {
     Mirror,
@@ -51,22 +42,14 @@ impl LinkRole {
     }
 }
 
-/// What an outside issue's text becomes in Nessa: cleaned, cut to the
-/// description limit with a link to the whole text, and the hash of the
-/// text as the tracker gave it, so an unchanged text is never rewritten.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackerText {
     pub description: Description,
-    /// The text's size as given, when it had to be cut.
     pub cut_from: Option<u64>,
-    /// SHA-256 of the text as given, in hex.
     pub hash: String,
 }
 
 impl super::Issue {
-    /// Take the tracker's title and text, each only where it differs. The
-    /// description and the size of the text it was cut from go together,
-    /// so one is never left from an earlier text.
     pub fn take_from_tracker(
         &self,
         base: u64,
@@ -90,7 +73,6 @@ impl super::Issue {
     }
 }
 
-/// Line endings as `\n`; every other control character but a tab removed.
 fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n")
         .replace('\r', "\n")
@@ -99,7 +81,6 @@ fn clean(raw: &str) -> String {
         .collect()
 }
 
-/// `value` cut to at most `max` bytes on a character boundary.
 fn cut(value: &str, max: usize) -> &str {
     if value.len() <= max {
         return value;
@@ -111,7 +92,6 @@ fn cut(value: &str, max: usize) -> &str {
     &value[..end]
 }
 
-/// The hash a text is compared by.
 pub fn text_hash(raw: &str) -> String {
     Sha256::digest(raw.as_bytes())
         .iter()
@@ -119,8 +99,6 @@ pub fn text_hash(raw: &str) -> String {
         .collect()
 }
 
-/// An outside title as an issue title: one line, within bounds. An empty
-/// one is "Untitled".
 pub fn tracker_title(raw: &str) -> Title {
     let line: String = clean(raw)
         .chars()
@@ -130,8 +108,6 @@ pub fn tracker_title(raw: &str) -> Title {
         .unwrap_or_else(|_| Title::new("Untitled").expect("a fixed title is valid"))
 }
 
-/// An outside text as a description. One over the limit keeps its start and
-/// ends with a line saying where the whole of it is (`whole_at`).
 pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
     let cleaned = clean(raw);
     let cleaned = cleaned.trim();

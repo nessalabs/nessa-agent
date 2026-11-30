@@ -356,7 +356,6 @@ async fn every_event_reads_back_as_written() {
     );
 }
 
-/// A small deterministic generator, so a failing walk can be replayed.
 struct Walk(u64);
 
 impl Walk {
@@ -431,7 +430,6 @@ async fn paging_by_change_under_random_writes_never_repeats_and_the_feed_covers_
                     issue.id.as_str()
                 );
             }
-            // Writes land between pages: edits and new issues.
             for _ in 0..walk.next(4) {
                 now += 1;
                 if walk.next(5) == 0 {
@@ -457,8 +455,6 @@ async fn paging_by_change_under_random_writes_never_repeats_and_the_feed_covers_
                 change_seq: last.change_seq,
             });
         }
-        // What the walk missed changed after it began: the feed from the
-        // walk's starting head has every one of them.
         let changed: std::collections::HashSet<_> = store
             .changed_since(owner("a"), project.clone(), start.change_seq, 10_000)
             .await
@@ -496,7 +492,6 @@ async fn a_recreated_store_answers_an_old_cursor_as_a_restart() {
             .unwrap();
         store.head(owner("a")).await.unwrap()
     };
-    // Reopened, the same file keeps its incarnation.
     let store = LocalIssueStore::open(&path).unwrap();
     assert_eq!(store.head(owner("a")).await.unwrap(), old);
     drop(store);
@@ -517,7 +512,6 @@ async fn a_recreated_store_answers_an_old_cursor_as_a_restart() {
         .unwrap();
     assert!(page.restarted);
     assert_eq!(page.issues.len(), 1);
-    // A cursor past the head is a restart too.
     let ahead = IssueCursor {
         incarnation: head.incarnation.clone(),
         change_seq: head.change_seq + 5,
@@ -582,7 +576,6 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
         .unwrap()
         .unwrap();
     assert_eq!(outbox_states(&store), [("owed".to_owned(), assignment.0)]);
-    // The relay's moves hold only for the state and assignment they name.
     use crate::application::{NoteOutbox, OutboxState};
     let other = AssignmentId(assignment.0 + 1);
     let due = store.due(i64::MAX, 8).await.unwrap();
@@ -604,8 +597,6 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
         .await
         .unwrap());
     assert_eq!(outbox_states(&store), [("left".to_owned(), assignment.0)]);
-    // The lead's assignment ends: what it was owed is recalled in the same
-    // transaction, and a comment after that is owed to nobody.
     let issue = store
         .read(owner("a"), issue.id.clone())
         .await
@@ -631,8 +622,6 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
         .unwrap()
         .unwrap();
     assert_eq!(outbox_states(&store), [("recall".to_owned(), assignment.0)]);
-    // A sweep that read the row while it was left ends nothing now: the
-    // recall stands. The recall itself settles it.
     assert!(!store
         .settle(owed.id.clone(), assignment, OutboxState::Left)
         .await
@@ -649,8 +638,6 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
 #[tokio::test]
 async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refused() {
     let (_directory, store) = store();
-    // The service decided "Nessa project" from an earlier read; the source
-    // was set before its insert. The insert's own transaction refuses it.
     store
         .connection
         .lock()
@@ -670,9 +657,7 @@ async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refuse
             .unwrap_err(),
         CommitRefusal::SourcedElsewhere
     );
-    // Nothing was written: no number taken, no change number moved.
     assert_eq!(store.head(owner("a")).await.unwrap().change_seq, 0);
-    // A mirror, and an issue under a parent, still open there.
     let mut mirror = draft("Mirror");
     mirror.only_if = crate::application::Opening::Mirror;
     let mirror = store.create(owner("a"), mirror).await.unwrap().unwrap();
@@ -702,7 +687,6 @@ async fn a_closed_issue_commented_on_after_the_cutoff_is_in_the_closed_page() {
         .unwrap()
         .unwrap();
     assert!(closed.status.is_closed());
-    // A comment after the cutoff moves its timeline, not its fields.
     store
         .append(
             owner("a"),
@@ -786,14 +770,12 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
     let closed_in = |page: &crate::application::NumberPage| {
         page.issues.iter().any(|issue| issue.id == parent.id)
     };
-    // Moving a child in changes the parent's child count, not its fields.
     move_under(&store, &child.id, Some(&parent.id), 100).await;
     let page = store
         .by_number(owner("a"), project.clone(), 0, Some(50), 10)
         .await
         .unwrap();
     assert!(closed_in(&page), "a child moved in after the cutoff");
-    // Moving it out again does too.
     move_under(&store, &child.id, None, 200).await;
     let page = store
         .by_number(owner("a"), project.clone(), 0, Some(150), 10)
@@ -814,7 +796,6 @@ fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("issues.sqlite3");
     drop(LocalIssueStore::open(&path).unwrap());
-    // The shape before this one, which never shipped, stood at version 2.
     nessa_local_database::rusqlite::Connection::open(&path)
         .unwrap()
         .pragma_update(None, "user_version", 2)
@@ -828,7 +809,6 @@ fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
     }
 }
 
-/// What Cedar permits a lead's post on.
 fn lead_post(name: &str) -> crate::application::Decided {
     crate::application::Decided {
         thread: thread(name),
@@ -859,7 +839,6 @@ async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
         .await
         .unwrap()
         .unwrap();
-    // Cedar decides each write on t1 as a helper.
     let decided = |action: ThreadAction, on: &crate::domain::Issue| Decided {
         thread: thread("t1"),
         facts: ThreadFacts::of(action, on, &thread("t1")),
@@ -868,9 +847,6 @@ async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
     let moving = decided(ThreadAction::Move, &helping);
     let split = decided(ThreadAction::Split, &helping);
     assert_eq!(post.facts.role, Some(crate::domain::Role::Helper));
-    // Then, before any write lands, t1 is handed the lead. It still holds
-    // an assignment and a write could be at the new version, but it is
-    // not the place any decision was made on.
     let led = store
         .commit(
             owner("a"),
@@ -925,7 +901,6 @@ async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
         store.create(owner("a"), sub).await.unwrap().map(|_| ()),
         Err(CommitRefusal::Stale)
     );
-    // Decided again on the facts as they stand, each lands.
     store
         .append(
             owner("a"),

@@ -1,4 +1,3 @@
-//! The wall clock, read through `nessa_timer::clock` (CODING_STANDARDS.md gate 9).
 use crate::application::WallClock;
 use std::time::UNIX_EPOCH;
 

@@ -1,8 +1,3 @@
-//! `ask_owner`'s input: its schema and its reading as the Decision it
-//! keeps. Not tied to a platform, so a host tool that asks the same Decision
-//! for its own record (`ask_on_issue`, nessa-agent#1540) builds everywhere
-//! the gateway does; `conversation_tools` reads its tools' input with the
-//! same helpers.
 use nessa_protocol::conversation::view::{
     AskEffort, AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, MAX_ASK_CHOICES, MAX_ASK_DETAILS,
     MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
@@ -11,7 +6,6 @@ use nessa_protocol::conversation::view::{
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 
-/// Absence alone selects a default; a supplied value must have its declared type.
 pub(crate) fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -19,8 +13,6 @@ where
 {
     T::deserialize(deserializer).map(Some)
 }
-/// A published word enum takes only the word: serde would also decode a unit
-/// variant from its map form, `{"allowed": null}`.
 pub(crate) fn supplied_word<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -31,7 +23,6 @@ where
         .map(Some)
         .map_err(serde::de::Error::custom)
 }
-/// `ask_owner`: one decision for the owner.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Ask {
@@ -59,8 +50,6 @@ struct AskChoice {
     cons: Option<Vec<String>>,
 }
 impl Ask {
-    /// The ask as it is kept, under a key new to it. Its time is the
-    /// service's to stamp.
     pub(crate) fn kept(self) -> Result<OwnerAsk, String> {
         let ask = OwnerAsk {
             ask_id: uuid::Uuid::new_v4().simple().to_string(),
@@ -88,7 +77,6 @@ impl Ask {
         Ok(ask)
     }
 }
-/// Each line trimmed; none given is none.
 fn trimmed(lines: Option<Vec<String>>) -> Vec<String> {
     lines
         .unwrap_or_default()
@@ -97,8 +85,6 @@ fn trimmed(lines: Option<Vec<String>>) -> Vec<String> {
         .collect()
 }
 
-/// `ask_owner`'s input schema, which a host tool that asks the same
-/// Decision for its own record (`ask_on_issue`, nessa-agent#1540) extends.
 pub fn owner_ask_input_schema() -> Value {
     json!({
         "type": "object",
@@ -132,17 +118,10 @@ pub fn owner_ask_input_schema() -> Value {
     })
 }
 
-/// `ask_owner`'s input read as the Decision it keeps, under a key new to
-/// it, and refused with the code `ask_owner` refuses it with. The time is
-/// the service's to stamp when it keeps it.
-///
-/// # Errors
-/// `invalid_request` for input off the schema; an ask refusal's code.
 pub fn owner_ask(arguments: Value) -> Result<OwnerAsk, String> {
     parse::<Ask>(arguments)?.kept()
 }
 
-/// Published input schemas are objects; serde would also decode a struct from an array.
 pub(crate) fn parse<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T, String> {
     if !arguments.is_object() {
         return Err("invalid_request".into());

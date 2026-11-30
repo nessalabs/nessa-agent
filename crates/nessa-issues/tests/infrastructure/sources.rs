@@ -1,4 +1,3 @@
-//! The store's own checks on source writes, each in its transaction.
 use super::*;
 use crate::application::Opening;
 use crate::domain::{
@@ -92,7 +91,6 @@ async fn every_source_change_moves_the_version_and_starts_unread() {
         .await
         .unwrap()
         .unwrap();
-    // The same setting again changes nothing.
     assert_eq!(
         put(github(7), Some(1)).await.unwrap().unwrap().synced_at,
         Some(9)
@@ -146,7 +144,6 @@ async fn a_write_at_an_old_source_version_keeps_nothing() {
         .await
         .unwrap()
         .unwrap();
-    // One mirror per outside issue.
     let (again, _) = mirror(1);
     assert_eq!(
         store
@@ -156,7 +153,6 @@ async fn a_write_at_an_old_source_version_keeps_nothing() {
             .err(),
         Some(Fenced::Taken)
     );
-    // A pending source fences too: nothing syncs a project not yet made.
     let unmade = ProjectId::new("ch_b").unwrap();
     let pending = store
         .put_pending(owner(), unmade.clone(), github(8), 5)
@@ -181,8 +177,6 @@ async fn a_write_at_an_old_source_version_keeps_nothing() {
 #[tokio::test]
 async fn setting_a_source_keeps_the_state_stored_when_it_writes() {
     let (_directory, store) = store();
-    // A setting that saw the source pending lands after the create armed it:
-    // the store's own state stands, so the project keeps syncing.
     store
         .put_pending(owner(), project(), github(7), 5)
         .await
@@ -198,7 +192,6 @@ async fn setting_a_source_keeps_the_state_stored_when_it_writes() {
         .unwrap()
         .unwrap();
     assert_eq!((row.kind, row.state), (github(8), SourceState::Armed));
-    // And one still pending stays pending.
     let unmade = ProjectId::new("ch_b").unwrap();
     store
         .put_pending(owner(), unmade.clone(), github(7), 5)

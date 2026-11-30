@@ -1,8 +1,3 @@
-//! Projects' issue sources and mirror links (`project_sources`,
-//! `issue_links` in `issues.sql`). Every sync write checks, in its own
-//! transaction, that the project still takes its issues from the armed
-//! GitHub source at the version the run read; once that moved on, nothing
-//! of the write is kept (`docs/state/services/gateway/issue-source-sync.md`).
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
     Fenced, GithubSource, IssueFuture, MirrorLink, NewIssue, Scan, Seeing, SourceKind, SourceRow,
@@ -143,8 +138,6 @@ fn read_source(
         .transpose()
 }
 
-/// Whether the project still takes its issues from an armed GitHub source
-/// at `version`, read in the transaction that writes.
 fn fence(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -167,7 +160,6 @@ fn fence(
         .map_err(failed)
 }
 
-/// Open a mirror's link, naming its outside issue as `reference`.
 fn open_link(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -198,7 +190,6 @@ fn open_link(
         .map_err(failed)
 }
 
-/// What the sync saw of a mirror's outside issue, on its link.
 fn record_seen(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -260,7 +251,6 @@ fn mirror_link(
     .transpose()
 }
 
-/// One fenced write: refused whole once the source moved on.
 fn fenced<T>(
     connection: &mut Connection,
     owner: &Owner,
@@ -279,8 +269,6 @@ fn fenced<T>(
     Ok(written)
 }
 
-/// Store `kind` as the project's source in `state`, the version moved on
-/// from `current`, every sync field started over.
 fn write_source(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -356,8 +344,6 @@ impl SourceStore for LocalIssueStore {
             let transaction = begin(connection)?;
             let stored = read_source(&transaction, &owner, &project)?;
             let current = stored.as_ref().map_or(0, |row| row.version);
-            // Whether the project is made yet is the store's own fact,
-            // read here, never an earlier look passed in.
             let state = stored.as_ref().map_or(SourceState::Armed, |row| row.state);
             if expected.is_some_and(|expected| expected != current) {
                 return Ok(Err(SourceStale));
@@ -412,8 +398,6 @@ impl SourceStore for LocalIssueStore {
         self.run(move |connection| {
             let transaction = begin(connection)?;
             let row = match (read_source(&transaction, &owner, &project)?, made) {
-                // Another create under the request, refused, put its own
-                // source in place: the one that made the project decides.
                 (Some(row), Some(kind))
                     if row.state == SourceState::Pending && row.kind != kind =>
                 {
@@ -555,7 +539,6 @@ impl SourceStore for LocalIssueStore {
                     &reference,
                     &seeing,
                 )?;
-                // Read again: the link just written makes it a mirror.
                 read_id(transaction, &owner, &id)?
                     .map(Ok)
                     .ok_or(StoreError::Unavailable)
