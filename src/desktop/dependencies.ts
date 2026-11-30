@@ -145,6 +145,8 @@ import {
   decisionsGateway,
   sampleDecisions,
   sampleChanges,
+  changesGateway,
+  asChangesClient,
   type DecisionSource,
   type ChangesSource,
   type DecisionsClient,
@@ -516,7 +518,15 @@ export function createDesktopDependencies(
       : samples
         ? sampleDecisions({ now })
         : undefined,
-    changes: samples ? sampleChanges() : undefined,
+    changes: source
+      ? changesGateway(async (gatewayId) =>
+          gatewayId === LOCAL_GATEWAY_ID || !gatewayRegistry
+            ? asChangesClient(await source.connected())
+            : asChangesClient(await gatewayRegistry.remoteClient(gatewayId)),
+        )
+      : samples
+        ? sampleChanges()
+        : undefined,
     heldFiles: source
       ? (sessionId, file, signal) => {
           const { gatewayId, rawId } = parseQualifiedId(sessionId)
