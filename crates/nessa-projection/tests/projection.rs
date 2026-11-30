@@ -3658,6 +3658,26 @@ mod artifacts {
     }
 
     #[test]
+    fn the_total_counts_names_once_however_often_they_were_published() {
+        let versions: Vec<_> = (0..4)
+            .map(|size| {
+                let mut record = artifact(0, None);
+                record.file = PublishedFile::new(
+                    Sha256Digest::from_bytes([1; 32]),
+                    MediaType::parse("text/plain").unwrap(),
+                    size + 1,
+                )
+                .unwrap();
+                record
+            })
+            .chain([artifact(1, None)])
+            .collect();
+        let view = shown_snapshot(&holding(versions));
+        assert_eq!(names(&view), ["file-0.txt", "file-1.txt"]);
+        assert_eq!(view.artifacts_total, 2);
+    }
+
+    #[test]
     fn artifacts_yield_oldest_first_after_the_transcript_and_before_tools() {
         let view = bound_view(shown_snapshot(&holding(
             (0..MAX_VIEW_ARTIFACTS).map(|i| artifact(i, None)).collect(),
