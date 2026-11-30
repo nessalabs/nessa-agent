@@ -34,6 +34,7 @@ const UPGRADES: &[nessa_local_database::Upgrade] = &[
     nessa_local_database::Upgrade::new(6, include_str!("channels-reply-styles.sql")),
     nessa_local_database::Upgrade::new(7, include_str!("channels-coordinator-switch.sql")),
     nessa_local_database::Upgrade::new(8, include_str!("channels-default-coordinator.sql")),
+    nessa_local_database::Upgrade::new(9, include_str!("channels-change-guides.sql")),
 ];
 const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on";
 const COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, \
@@ -401,6 +402,12 @@ impl ChannelStore for LocalChannelStore {
                 }
                 transaction.execute("DELETE FROM channel_conversations WHERE conversation = ?1", [conversation.to_string()]).map_err(failed)?;
             }
+            transaction
+                .execute(
+                    "DELETE FROM change_guides WHERE conversation = ?1",
+                    [conversation.to_string()],
+                )
+                .map_err(failed)?;
             // An erased default-channel coordinator is replaced by a new id,
             // so the owner's next coordinator is a new conversation.
             // The replacement is recorded first, from the row it replaces,
@@ -847,3 +854,82 @@ impl ChannelFolders for LocalChannelFolders {
 #[cfg(test)]
 #[path = "../../tests/conversation/channel_store.rs"]
 mod tests;
+
+impl nessa_changes::application::GuideStore for LocalChannelStore {
+    fn guide<'a>(
+        &'a self,
+        root: &'a Path,
+    ) -> nessa_changes::application::StoreFuture<'a, Option<nessa_changes::application::StoredGuide>>
+    {
+        let root = root.to_str().map(str::to_owned);
+        let connection = self.connection.clone();
+        Box::pin(async move {
+            let root = root.ok_or(nessa_changes::application::StoreError::Unavailable)?;
+            tokio::task::spawn_blocking(move || {
+                let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
+                let row = connection
+                    .query_row(
+                        "SELECT version, guide, conversation FROM change_guides WHERE root = ?1",
+                        [&root],
+                        |row| {
+                            Ok((
+                                row.get::<_, String>(0)?,
+                                row.get::<_, String>(1)?,
+                                row.get::<_, String>(2)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|error| {
+                        tracing::warn!(%error, "the change guide store did not answer");
+                        nessa_changes::application::StoreError::Unavailable
+                    })?;
+                row.map(|(version, guide, conversation)| {
+                    let version = nessa_changes::domain::ChangeVersion::parse(&version);
+                    let guide = serde_json::from_str(&guide).ok();
+                    match (version, guide) {
+                        (Some(version), Some(guide)) => {
+                            Ok(nessa_changes::application::StoredGuide {
+                                version,
+                                guide,
+                                conversation,
+                            })
+                        }
+                        _ => Err(nessa_changes::application::StoreError::Unavailable),
+                    }
+                })
+                .transpose()
+            })
+            .await
+            .map_err(|_| nessa_changes::application::StoreError::Unavailable)?
+        })
+    }
+
+    fn put<'a>(
+        &'a self,
+        root: &'a Path,
+        guide: nessa_changes::application::StoredGuide,
+    ) -> nessa_changes::application::StoreFuture<'a, ()> {
+        let root = root.to_str().map(str::to_owned);
+        let connection = self.connection.clone();
+        Box::pin(async move {
+            let root = root.ok_or(nessa_changes::application::StoreError::Unavailable)?;
+            tokio::task::spawn_blocking(move || {
+                let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
+                connection
+                    .execute(
+                        "INSERT INTO change_guides (root, version, guide, conversation) VALUES (?1, ?2, ?3, ?4) \
+                         ON CONFLICT (root) DO UPDATE SET version = excluded.version, guide = excluded.guide, conversation = excluded.conversation",
+                        params![root, guide.version.as_str(), guide.guide.to_string(), guide.conversation],
+                    )
+                    .map(|_| ())
+                    .map_err(|error| {
+                        tracing::warn!(%error, "the change guide store did not keep a guide");
+                        nessa_changes::application::StoreError::Unavailable
+                    })
+            })
+            .await
+            .map_err(|_| nessa_changes::application::StoreError::Unavailable)?
+        })
+    }
+}

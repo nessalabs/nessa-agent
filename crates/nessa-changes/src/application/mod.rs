@@ -15,6 +15,7 @@ mod listings;
 mod outline;
 mod ports;
 mod service;
+pub mod wire;
 
 pub use listings::Listings;
 pub use outline::outline;

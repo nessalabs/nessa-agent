@@ -39,3 +39,14 @@ fn the_shape_refuses_a_field_past_its_bound_and_accepts_one_inside() {
     guide["overview"]["flow"] = json!({"unchanged": "x", "before": {"actors": [], "steps": []}});
     assert!(!shape.accepts(&guide));
 }
+
+#[test]
+fn the_tool_schema_is_change_guide_with_no_references_left() {
+    let inlined = guide_input_schema();
+    assert!(!inlined.to_string().contains("$ref"));
+    assert_eq!(inlined["required"], json!(["overview", "parts"]));
+    assert_eq!(
+        inlined["properties"]["overview"]["properties"]["title"]["maxLength"],
+        schema()["$defs"]["ChangeOverview"]["properties"]["title"]["maxLength"]
+    );
+}

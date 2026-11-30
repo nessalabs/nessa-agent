@@ -13,4 +13,4 @@ mod git;
 mod guide_shape;
 
 pub use git::GitRepositoryReader;
-pub use guide_shape::SchemaGuideShape;
+pub use guide_shape::{guide_input_schema, SchemaGuideShape};

@@ -44,7 +44,7 @@ impl AgentWorkplaces {
         }
     }
 
-    fn get(&self, id: &ConversationId) -> Option<TerminalPlace> {
+    pub(super) fn get(&self, id: &ConversationId) -> Option<TerminalPlace> {
         self.0
             .lock()
             .ok()
@@ -103,15 +103,13 @@ impl ConversationService {
                 // An earlier build placed it on another machine, whose files
                 // its commands were meant for: it runs nothing here, the
                 // same as a send to it (ADR 1417).
-                if self.inner.environment.elsewhere(id).await? {
-                    return Err(ConversationError::EnvironmentNotConfigured);
+                match self.conversation_folder(id).await? {
+                    super::ConversationFolder::Folder(folder) => Ok(TerminalPlace::Here { folder }),
+                    super::ConversationFolder::Elsewhere => {
+                        Err(ConversationError::EnvironmentNotConfigured)
+                    }
+                    super::ConversationFolder::Missing => Err(ConversationError::Unavailable),
                 }
-                if let Some(place) = self.inner.workplaces.get(id) {
-                    return Ok(place);
-                }
-                // Not open now: where its agent would work, by its channel.
-                let channel = self.channel_id_of(id).await?;
-                self.channel_terminal_place(caller, channel.as_ref()).await
             }
         }
     }

@@ -80,4 +80,11 @@ CREATE TABLE default_coordinator_replacements (
     coordinator TEXT NOT NULL UNIQUE,
     cause TEXT NOT NULL CHECK (cause = 'coordinator_conversation_erased')
 ) STRICT;
-PRAGMA user_version = 9;
+CREATE TABLE change_guides (
+    root TEXT PRIMARY KEY NOT NULL,
+    version TEXT NOT NULL CHECK (length(version) = 64),
+    guide TEXT NOT NULL,
+    conversation TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX change_guides_by_conversation ON change_guides (conversation);
+PRAGMA user_version = 10;

@@ -39,6 +39,40 @@ impl GuideShape for SchemaGuideShape {
     }
 }
 
+/// `ChangeGuide` with every `$ref` written out, for a tool's input schema.
+pub fn guide_input_schema() -> Value {
+    let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the product schema is JSON");
+    inline(&schema["$defs"]["ChangeGuide"], &schema["$defs"])
+}
+
+fn inline(shape: &Value, defs: &Value) -> Value {
+    match shape {
+        Value::Object(fields) => {
+            if let Some(name) = fields
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|path| path.strip_prefix("#/$defs/"))
+            {
+                let mut resolved = inline(&defs[name], defs);
+                if let (Some(described), Value::Object(target)) =
+                    (fields.get("description"), &mut resolved)
+                {
+                    target.insert("description".into(), described.clone());
+                }
+                return resolved;
+            }
+            Value::Object(
+                fields
+                    .iter()
+                    .map(|(key, value)| (key.clone(), inline(value, defs)))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.iter().map(|item| inline(item, defs)).collect()),
+        other => other.clone(),
+    }
+}
+
 struct Utf8MaxBytes(usize);
 
 impl<'i> jsonschema::Keyword<'i> for Utf8MaxBytes {

@@ -2,6 +2,7 @@ mod agent_tools;
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 mod auto_picks;
 mod background_tasks;
+mod changes;
 mod channels;
 mod creation;
 mod decision_traces;
@@ -54,7 +55,11 @@ use super::{
 use crate::domain::{
     Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink, ToolSource,
 };
-pub use agent_tools::{AccessRequestOutcome, ASK_OWNER_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL};
+pub use agent_tools::{
+    AccessRequestOutcome, ASK_OWNER_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    SET_CHANGE_GUIDE_TOOL,
+};
+pub use changes::{ChangesFailure, ConversationChanges, ConversationFolder};
 pub use channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     DefaultChannel, FolderRefusal,
@@ -1110,6 +1115,9 @@ struct Inner {
     workspace_windows: Arc<super::WorkspaceWindows>,
     /// Where each open conversation's agent works, for a Run in it.
     workplaces: terminals::AgentWorkplaces,
+    /// What changed in each conversation's repository; unbound, every
+    /// changes call is refused as unavailable.
+    changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
@@ -1697,6 +1705,7 @@ impl ConversationService {
                 )),
                 workspace_windows: super::WorkspaceWindows::new(),
                 workplaces: Default::default(),
+                changes: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
                 thread_reports: Default::default(),
                 ownership: OnceLock::new(),

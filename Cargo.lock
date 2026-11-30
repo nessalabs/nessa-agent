@@ -3882,6 +3882,7 @@ dependencies = [
  "nessa-agent-install",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-changes",
  "nessa-device-pairing",
  "nessa-local-database",
  "nessa-local-storage",

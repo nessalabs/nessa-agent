@@ -109,6 +109,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Owner interaction\n\
 - Use `ask_owner` for structured decisions that require human input.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
+## Explaining a change\n\
+- Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `guide_stale`, read the changes again.\n\n\
 ## Concurrency limits\n\
 - If `create_thread` returns `thread_limit_reached`, finish your turn; a child thread's completion wakes you to spawn the next one.\n",
                     ),
@@ -313,6 +315,9 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             }),
         ]
+        .into_iter()
+        .chain(super::change_tools::definitions())
+        .collect()
     }
     fn call(
         &self,
@@ -340,11 +345,27 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 None
             };
             let mut delivered = None;
-            let result =
+            let result = if super::change_tools::is_change_tool(&tool) {
+                super::change_tools::run(
+                    service,
+                    source,
+                    call,
+                    tool,
+                    arguments,
+                    stop,
+                    super::change_tools::Replies {
+                        answer,
+                        failed,
+                        fits,
+                    },
+                )
+                .await
+            } else {
                 match run(service, source, call, tool, arguments, stop, &mut delivered).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
-                };
+                }
+            };
             // Only an answer that carries what was asked does anything once
             // delivered.
             if result["isError"] == true {
@@ -634,7 +655,7 @@ fn request(value: Option<String>, call: &str) -> Result<String, String> {
     Ok(value)
 }
 /// Stable UUID defaults keep one logical retry bound to the original target.
-fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
+pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
     let bytes =
         serde_json::to_vec(&(source.to_string(), request, purpose)).expect("strings serialize");
     let digest = Sha256::digest(bytes);
@@ -647,7 +668,7 @@ fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
 const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; end your turn and a thread's report wakes you, then create the next one";
 
-fn code(error: ConversationError) -> String {
+pub(super) fn code(error: ConversationError) -> String {
     error_code(&error).as_str().into()
 }
 fn mutation(error: MutationFailure<ConversationError>) -> String {
@@ -1975,6 +1996,12 @@ mod tests {
                 "read_turn" => parse::<ReadTurn>(arguments).map(|_| ()),
                 "ask_owner" => parse::<Ask>(arguments).map(|_| ()),
                 "request_access" => parse::<RequestAccess>(arguments)?.kept().map(|_| ()),
+                "read_changes" => {
+                    parse::<super::super::change_tools::ReadChanges>(arguments).map(|_| ())
+                }
+                "set_change_guide" => {
+                    parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
+                }
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -2256,7 +2283,9 @@ mod tests {
                 "read_turn",
                 "ask_owner",
                 "request_access",
-                "close_thread"
+                "close_thread",
+                "read_changes",
+                "set_change_guide"
             ]
         );
         for tool in tools {
