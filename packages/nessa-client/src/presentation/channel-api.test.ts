@@ -50,6 +50,27 @@ describe("the person's channels", () => {
     expect(request).toHaveBeenLastCalledWith("channel.list", {})
   })
 
+  it("makes a channel that takes its issues from GitHub", async () => {
+    const issues = {
+      kind: "github",
+      repository: "nessalabs/nessa-agent",
+      repositoryId: 9001,
+      state: "armed",
+    }
+    const api = createChannelApi({
+      request: vi.fn().mockResolvedValue({ channel: made, issues }),
+    })
+    expect(
+      await api.create({
+        requestId: "r2",
+        name: "agent",
+        agent: "codex",
+        model: "m",
+        issues: { kind: "github", repository: "nessalabs/nessa-agent" },
+      }),
+    ).toEqual(made)
+  })
+
   it("refuses an answer that is not the protocol's", async () => {
     for (const answer of [
       null,

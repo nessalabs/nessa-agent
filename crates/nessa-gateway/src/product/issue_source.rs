@@ -318,6 +318,8 @@ pub(super) async fn create_channel(
         Some(sources) => sources.view(owner, project).await.ok(),
         None => None,
     };
+    // Told only for a source other than Nessa's own, as the wire says.
+    let view = view.filter(|view| !matches!(view.kind, SourceKind::Nessa));
     Ok((channel, view.as_ref().map(source_view)))
 }
 
