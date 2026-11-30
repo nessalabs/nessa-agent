@@ -17,9 +17,9 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T10:08:35.773Z
+  date: 2026-11-30T10:21:56.924Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: df936fb83cb2c7a338b5fe9da3adbfa6c177858b35e9b2e629d0c9b55501a8a1
+  modelDigest: 6069fa267d29bf85478306a706782d3a6b145898eebac186c1b8e0ec71e7e48b
   states: 1694
   held:
     - DiffIsShownVersion
@@ -61,8 +61,11 @@ lands later is dropped, whatever it says.
 
 One read is all its pages. The store asks the next page with
 `page: { version, offset }` until there is no `next`, and applies the listing
-only when the last page is in. A `moved` page means the gateway's listing was
-replaced, so the store issues a new read, with the next sequence number.
+only when the last page is in. A `moved` page means the gateway's listing is
+no longer kept, so the store issues a new read, with the next sequence
+number. It does that at most twice in a row; a third `moved` shows the
+listing in error with Retry, as a failed read does, so steady edits elsewhere
+cannot keep the view loading.
 
 When an applied listing has a new version, the store drops every file side it
 holds: they belong to the old version. A `changes.file` answer is applied only
@@ -71,20 +74,25 @@ when its version is the shown listing's. A side is read in ranges from offset
 
 ## Nothing is left loading
 
-The view asks for a file's sides only when it has nothing for that file.
+Each side of a file has its own state below: a deleted file has only an old
+side, an added file only a new one, and a `submodule` row has no text and is
+never asked. `changed` can only come for the new side and `missing` only for
+the old one, so a file can show its new side while its old side is missing.
+The view asks for a side only when it has nothing for that side.
 
-- A `changed` answer marks the file stale, which shows as loading, and calls
+- A `changed` answer marks the side stale, which shows as loading, and calls
   `changes.read`. The next applied listing clears every stale file, **even
   when its version is the one shown before**: an edit that was undone, or a
   save read halfway, gives the same version back, and keeping the stale entry
-  would leave the file loading with nothing asking for it.
+  would leave the side loading with nothing asking for it. The other side of
+  the same file is not touched.
 - A read can be refused (`changes_git_failed`) or lost (the socket closed,
   the gateway restarted). When that was the latest read, the listing shows
   an error with Retry, and a stale file shows an error too, not loading.
   Retry is a new read. A lost or refused `changes.file` answer shows that
   file in error with Retry the same way.
-- A `missing` answer (the base side's blob is not in the repository) shows
-  that the base side is not there. It asks nothing and is kept while the
+- A `missing` answer (the base side's blob is no longer in the repository)
+  shows that the base side is not there. It asks nothing and is kept while the
   version stays, so the file is never asked again for that version. Only a
   listing with a new version clears it.
 
@@ -138,7 +146,9 @@ version, edits that can put back earlier contents, `changes.read` answers
 landing in any order or never, file answers that can be lost, `changes.file` asked only for a file with
 nothing, the gateway's hash check, a base blob that may be missing, and a
 `changed` answer that reads the listing again. One read stands for all its
-pages: a `moved` page is a lost read followed by a new one.
+pages, and `moved` is modelled with its bound: the store reads again at most
+twice in a row, then shows an error. The model's file is one side: the two
+sides of a real file have the same rules and no rule joins them.
 
 | Rule | Meaning |
 |---|---|

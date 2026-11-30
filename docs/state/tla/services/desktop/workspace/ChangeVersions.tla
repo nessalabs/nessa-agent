@@ -14,20 +14,20 @@ NoFile == [st |-> "none", ver |-> None, content |-> None]
 NoRetry == [seq |-> 0, ver |-> None]
 
 VARIABLES disk, edits, issued, lists, shown, listErr, file, fileAns,
-          retry, wasted, before
+          retry, wasted, before, moves
 vars == <<disk, edits, issued, lists, shown, listErr, file, fileAns,
-          retry, wasted, before>>
+          retry, wasted, before, moves>>
 
 Init ==
   /\ disk = 0 /\ edits = 0 /\ issued = 0 /\ lists = {}
   /\ shown = [seq |-> 0, ver |-> None] /\ listErr = FALSE
   /\ file = NoFile /\ fileAns = {}
-  /\ retry = NoRetry /\ wasted = 0 /\ before = 0
+  /\ retry = NoRetry /\ wasted = 0 /\ before = 0 /\ moves = 0
 
 \* Someone edits the file, perhaps back to what it was.
 Edit ==
   /\ edits < MaxEdits /\ edits' = edits + 1 /\ disk' = 1 - disk
-  /\ UNCHANGED <<issued, lists, shown, listErr, file, fileAns, retry, wasted, before>>
+  /\ UNCHANGED <<issued, lists, shown, listErr, file, fileAns, retry, wasted, before, moves>>
 
 Issue == /\ issued < MaxReads /\ issued' = issued + 1
          /\ lists' = lists \cup {[seq |-> issued + 1, ver |-> disk]}
@@ -36,7 +36,7 @@ Issue == /\ issued < MaxReads /\ issued' = issued + 1
 \* changes.read, on open, on a settled turn or on Refresh: each call takes
 \* the next sequence number.
 ReadList ==
-  /\ Issue
+  /\ Issue /\ moves' = 0
   /\ UNCHANGED <<disk, edits, shown, file, fileAns, retry, wasted, before>>
 
 \* An answer lands. Only the answer to the latest call issued is applied.
@@ -48,13 +48,14 @@ ListArrives ==
     /\ lists' = lists \ {a}
     /\ IF a.seq = issued
        THEN /\ before' = shown.seq
+            /\ moves' = 0
             /\ shown' = a
             /\ listErr' = FALSE
             /\ file' = IF a.ver = shown.ver /\ file.st \notin {"stale", "error"}
                        THEN file ELSE NoFile
             /\ wasted' = IF a.seq = retry.seq /\ a.ver = retry.ver
                          THEN wasted + 1 ELSE wasted
-       ELSE UNCHANGED <<shown, listErr, file, wasted, before>>
+       ELSE UNCHANGED <<shown, listErr, file, wasted, before, moves>>
     /\ UNCHANGED <<disk, edits, issued, fileAns, retry>>
 
 \* A read is refused, or its answer is lost (the socket closed, the gateway
@@ -68,7 +69,20 @@ ReadFails ==
        THEN /\ listErr' = TRUE
             /\ file' = IF file.st = "stale" THEN [file EXCEPT !.st = "error"] ELSE file
        ELSE UNCHANGED <<listErr, file>>
-    /\ UNCHANGED <<disk, edits, issued, shown, fileAns, retry, wasted, before>>
+    /\ UNCHANGED <<disk, edits, issued, shown, fileAns, retry, wasted, before, moves>>
+
+\* The latest read's page comes back moved: the gateway no longer keeps its
+\* listing. The store reads again, at most twice in a row, then shows an
+\* error with Retry as for a failed read.
+Moved ==
+  \E a \in lists:
+    /\ a.seq = issued /\ lists' = lists \ {a}
+    /\ IF moves < 2 /\ issued < MaxReads
+       THEN /\ Issue /\ moves' = moves + 1
+            /\ UNCHANGED file
+       ELSE /\ listErr' = TRUE /\ UNCHANGED <<issued, moves>>
+            /\ file' = IF file.st = "stale" THEN [file EXCEPT !.st = "error"] ELSE file
+    /\ UNCHANGED <<disk, edits, shown, fileAns, retry, wasted, before>>
 
 \* changes.file for a file of the shown listing not asked for yet. The
 \* gateway reads the disk once and hashes what it read: if that is not the
@@ -83,7 +97,7 @@ ReadFile ==
                    ELSE IF blobThere
                    THEN [kind |-> "ready", ver |-> shown.ver, content |-> disk]
                    ELSE [kind |-> "missing", ver |-> shown.ver, content |-> None]}
-  /\ UNCHANGED <<disk, edits, issued, lists, shown, listErr, retry, wasted, before>>
+  /\ UNCHANGED <<disk, edits, issued, lists, shown, listErr, retry, wasted, before, moves>>
 
 \* A file answer lands. One for another version is dropped. changed shows
 \* the file as loading (stale) and reads the listing again; missing shows
@@ -105,17 +119,17 @@ FileArrives ==
                       /\ retry' = [seq |-> issued + 1, ver |-> shown.ver]
                  ELSE /\ file' = [file EXCEPT !.st = "error"]
                       /\ UNCHANGED <<issued, lists, listErr, retry>>
-    /\ UNCHANGED <<disk, edits, shown, wasted, before>>
+    /\ UNCHANGED <<disk, edits, shown, wasted, before, moves>>
 
 \* A file answer is lost or refused: the file shows an error with Retry.
 FileFails ==
   /\ fileAns # {} /\ fileAns' = {}
   /\ file' = IF file.st = "loading" THEN [file EXCEPT !.st = "error"] ELSE file
-  /\ UNCHANGED <<disk, edits, issued, lists, shown, listErr, retry, wasted, before>>
+  /\ UNCHANGED <<disk, edits, issued, lists, shown, listErr, retry, wasted, before, moves>>
 
 Next ==
   \/ Edit \/ ReadList \/ ListArrives \/ ReadFails \/ ReadFile \/ FileArrives
-  \/ FileFails
+  \/ FileFails \/ Moved
 
 \* An answer to an older request never replaces a newer one.
 \* before is the sequence number shown just before the last listing applied.
