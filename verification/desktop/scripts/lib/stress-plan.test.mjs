@@ -20,7 +20,9 @@ test("browser-tab qualification runs at the default and raised counts", () => {
 
 test("adding browser-tab checks preserves every existing seeded turn and input", () => {
   const existing = (steps) =>
-    steps.filter((step) => step.kind !== "browserTab").map(({ index, ...step }) => step)
+    steps
+      .filter((step) => step.kind !== "browserTab")
+      .map(({ index: _index, ...step }) => step)
   for (const seed of [1, 9, 13]) {
     const knobs = knobsFrom({ seed: String(seed), inputFiles: "0" }, {})
     const before = existing(plan({ ...knobs, browserTabs: 0 }))
