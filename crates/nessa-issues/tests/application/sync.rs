@@ -1056,6 +1056,29 @@ async fn a_close_in_the_same_second_as_the_last_look_is_still_followed() {
 }
 
 #[tokio::test]
+async fn an_edit_is_followed_while_github_runs_minutes_behind_this_clock() {
+    let world = world();
+    // This clock is four minutes ahead of GitHub's: the watermark comes
+    // from this clock less SCAN_MARGIN_SECONDS, so it still sits before
+    // GitHub's own stamp on the next edit.
+    let github_now = world.a.clock.load(Ordering::SeqCst);
+    world
+        .clock
+        .0
+        .store((github_now + 240) * 1000, Ordering::SeqCst);
+    world.a.open(1, "Fix export");
+    world.track("nessalabs/alpha").await;
+    world.run().await;
+    assert!(world.row().await.watermark.unwrap() <= github_now);
+    world.a.change(1, |issue| {
+        issue.title = "Fix export now".into();
+        issue.state = OutsideState::Closed;
+    });
+    let report = world.run().await;
+    assert_eq!((report.closed, report.renamed), (1, 1), "{report:?}");
+}
+
+#[tokio::test]
 async fn a_rate_limit_keeps_the_issues_and_the_last_good_time() {
     let world = world();
     world.a.open(1, "Fix export");
