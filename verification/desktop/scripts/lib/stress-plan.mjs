@@ -197,6 +197,10 @@ export const KNOBS = {
     default: 1,
     what: "times a project is made, the Issues layout is chosen, ⇧⌘A goes to its Agents place (not the overview), the project's coordinator row is chosen twice and written to there, the chat opens beside the list, the row follows it, the project still has one coordinator chat, and the window goes back to three columns",
   },
+  needsYous: {
+    default: 1,
+    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -450,6 +454,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
   add(knobs.issueAgents, () => ({ kind: "issueAgents" }))
+  add(knobs.needsYous, () => ({ kind: "needsYou" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))

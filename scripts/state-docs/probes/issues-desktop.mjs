@@ -2,6 +2,7 @@ const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
 const agents = "desktop-workspace-issues-agents"
+const viewer = "desktop-workspace-needs-you-viewer"
 
 export const probes = [
   {
@@ -264,5 +265,45 @@ export const probes = [
     expectedRules: ["CloseShowsList"],
     mutate: (spec) =>
       spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
+  },
+  {
+    document: viewer,
+    name: "Send while an answer to the same chat is still going",
+    expectedRules: ["OneFlightPerChat"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ front # None /\\ Shown(listed, decided, front) /\\ ~Busy(front)",
+        "/\\ front # None /\\ Shown(listed, decided, front)",
+      ),
+  },
+  {
+    document: viewer,
+    name: "Keep offering an answered ask until the list drops it",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) =>
+      spec.replace("/\\ decided' = decided \\cup {x.a}", "/\\ decided' = decided"),
+  },
+  {
+    document: viewer,
+    name: "Move to the next decision whenever any answer lands",
+    expectedRules: ["NoStaleMove"],
+    mutate: (spec) =>
+      spec.replace(
+        "IN /\\ front' = IF onIt THEN Advance(listed, decided', front)",
+        "IN /\\ front' = IF x.a \\in decided' THEN Advance(listed, decided', front)",
+      ),
+  },
+  {
+    document: viewer,
+    name: "Keep the front on a chat the list no longer shows",
+    expectedRules: ["FrontShown"],
+    mutate: (spec) =>
+      spec.replace("IF f # None /\\ Shown(l, d, f) THEN f", "IF f # None THEN f"),
+  },
+  {
+    document: viewer,
+    name: "Send again an ask whose answer may have landed",
+    expectedRules: ["AnsweredOnce"],
+    mutate: (spec) => spec.replace("  /\\ listed[front] \\notin unsure\n", ""),
   },
 ]
