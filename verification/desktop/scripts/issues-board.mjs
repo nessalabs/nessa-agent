@@ -202,9 +202,12 @@ await main(meta, async ({ options, rep, url }) => {
           heights: rows.map((row) => row.getBoundingClientRect().height),
           order: rows.map((row) => row.getAttribute("data-status")),
           last: rows.at(-1)?.querySelector(".issue-sub-title")?.textContent,
+          spoken: rows.map((row) => row.querySelector(".sr-only")?.textContent),
           noOne: rows.filter((row) => row.textContent?.includes("No one")).length,
         }
       })
+      if (read.spoken.join() !== "Working,Working,Working,Todo,Done")
+        throw new Error(`rows say their status as ${read.spoken.join(", ")}`)
       if (read.count !== "1 of 5 done") throw new Error(`the tally reads ${read.count}`)
       if (Math.round(read.meter) !== 80 || Math.round(read.meterHeight) !== 3)
         throw new Error(`the bar is ${read.meter}x${read.meterHeight}`)

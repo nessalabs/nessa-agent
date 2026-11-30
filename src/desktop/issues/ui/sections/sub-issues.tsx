@@ -9,6 +9,7 @@ import {
   subIssues,
 } from "../../model/sub-issues"
 import { useLead } from "../issue-card"
+import { statusLabels, type IssueStatusId } from "../../model/board"
 import { StatusRing } from "../issue-glyphs"
 import { ThreadAvatar } from "../thread-avatar"
 
@@ -108,6 +109,7 @@ function SubIssueRow({
       onClick={onOpen}
     >
       <StatusRing status={status} />
+      <span className="sr-only">{statusLabels[status as IssueStatusId] ?? status}</span>
       <span className="issue-sub-number">{card.number}</span>
       <span className="issue-sub-title">{card.title}</span>
       <span className="issue-sub-who">
