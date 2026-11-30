@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { boardFits, boardMove } from "./board"
+import { boardFits, boardMove, syncText } from "./board"
 
 const nessa = (status: Parameters<typeof boardMove>[0]["status"]) => ({
   status,
@@ -64,5 +64,16 @@ describe("the board's drag table", () => {
   it("falls back to the list below five columns' width", () => {
     expect(boardFits(967)).toBe(false)
     expect(boardFits(968)).toBe(true)
+  })
+})
+
+describe("what the board says about GitHub syncs", () => {
+  it("says a failed or long first sync, and nothing while syncs go well", () => {
+    expect(syncText({ state: "idle", lastOutcome: "complete" })).toBeUndefined()
+    expect(syncText({ state: "off" })).toBeUndefined()
+    expect(syncText({ state: "idle", lastOutcome: "unauthorized" })).toMatch(/refused/)
+    expect(
+      syncText({ state: "syncing", lastOutcome: "paging", readSoFar: 1200 }),
+    ).toMatch(/1,200 so far/)
   })
 })

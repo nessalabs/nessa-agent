@@ -20,27 +20,67 @@ import type {
 } from "@nessa/client"
 
 /**
- * Where a project takes its issues from, as the board holds it: the kind,
- * the repository for GitHub, and the gateway's source version, which orders
- * a read's answer against the feed's frames (the higher is kept).
+ * Where a project takes its issues from, as the board holds it: the gateway's
+ * whole word on it (the kind, the repository as GitHub last named it, and
+ * how its syncs stand), under the source version that word was given for.
+ *
+ * A lower version is an older source and is dropped. The same version may
+ * still say something new (a renamed repository, a sync that failed or
+ * finished), so the latest word for it replaces the one held.
  */
 export interface SourceSeen {
   readonly kind: "nessa" | "github"
   readonly repository?: string
   readonly version: number
+  readonly sync: SourceSync
+}
+
+/** How the source's syncs stand, as the gateway last said. */
+export interface SourceSync {
+  readonly state: "off" | "idle" | "syncing"
+  readonly lastOutcome?:
+    | "complete"
+    | "paging"
+    | "not_connected"
+    | "unauthorized"
+    | "not_found"
+    | "unreachable"
+    | "rate_limited"
+  readonly lastSyncedAt?: number
+  readonly readSoFar?: number
+}
+
+/** A project that keeps its own issues: what a gateway without sources means. */
+export const nessaSource: SourceSeen = {
+  kind: "nessa",
+  version: 0,
+  sync: { state: "off" },
 }
 
 /** The source as a gateway answer names it. */
 export function sourceSeen(answer: {
   source: { kind: "nessa" | "github"; repository?: string }
-  sync: { sourceVersion: number }
+  sync: {
+    state: SourceSync["state"]
+    sourceVersion: number
+    lastOutcome?: SourceSync["lastOutcome"]
+    lastSyncedAt?: number
+    readSoFar?: number
+  }
 }): SourceSeen {
+  const { state, lastOutcome, lastSyncedAt, readSoFar } = answer.sync
   return {
     kind: answer.source.kind,
     ...(answer.source.kind === "github" && answer.source.repository
       ? { repository: answer.source.repository }
       : {}),
     version: answer.sync.sourceVersion,
+    sync: {
+      state,
+      ...(lastOutcome === undefined ? {} : { lastOutcome }),
+      ...(lastSyncedAt === undefined ? {} : { lastSyncedAt }),
+      ...(readSoFar === undefined ? {} : { readSoFar }),
+    },
   }
 }
 

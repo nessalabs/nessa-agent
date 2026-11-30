@@ -17,6 +17,7 @@ import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
+  nessaSource,
   sourceSeen,
   type IssueFeed,
   type SourceSeen,
@@ -67,7 +68,7 @@ const notOffered = new Set(["unknown_method", "issues_not_offered"])
  */
 export function sourceNotOffered(failure: Failure): SourceSeen | undefined {
   return failure.kind === "final" && notOffered.has(failure.code)
-    ? { kind: "nessa", version: 0 }
+    ? nessaSource
     : undefined
 }
 

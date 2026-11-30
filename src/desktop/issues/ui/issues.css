@@ -56,7 +56,8 @@
   color: var(--desktop-muted);
 }
 
-.issues-notice {
+.issues-notice,
+.issues-sync {
   color: var(--desktop-ink-2);
 }
 

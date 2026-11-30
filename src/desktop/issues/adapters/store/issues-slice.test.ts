@@ -39,3 +39,30 @@ describe("notices", () => {
     expect(Object.keys(seen.notices)).toEqual(["b"])
   })
 })
+
+describe("a project's source", () => {
+  const github = (version: number, repository: string, lastOutcome?: "unauthorized") =>
+    issuesActions.sourceRead({
+      project: "p",
+      source: {
+        kind: "github",
+        repository,
+        version,
+        sync: { state: "idle", ...(lastOutcome ? { lastOutcome } : {}) },
+      },
+    })
+
+  it("takes the latest word on the same source: a rename, a failed sync", () => {
+    const held = issuesReducer(start, github(2, "nessalabs/old"))
+    const renamed = issuesReducer(held, github(2, "nessalabs/new"))
+    expect(renamed.sources.p).toMatchObject({ repository: "nessalabs/new" })
+    const failed = issuesReducer(renamed, github(2, "nessalabs/new", "unauthorized"))
+    expect(failed.sources.p).toMatchObject({ sync: { lastOutcome: "unauthorized" } })
+  })
+
+  it("drops a word on an older source", () => {
+    const held = issuesReducer(start, github(3, "nessalabs/now"))
+    const late = issuesReducer(held, github(2, "nessalabs/before"))
+    expect(late.sources.p).toMatchObject({ version: 3, repository: "nessalabs/now" })
+  })
+})

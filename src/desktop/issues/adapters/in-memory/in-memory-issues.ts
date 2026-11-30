@@ -394,9 +394,14 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       })
     },
 
-    readText({ issue }) {
+    readText({ issue, entryId }) {
       return answer(() => {
-        const text = find(issue).issue.description
+        const stored = find(issue)
+        const entry =
+          entryId === undefined
+            ? undefined
+            : stored.entries.find((each) => each.entryId === entryId)
+        const text = entry ? (entry.body ?? "") : stored.issue.description
         return { text, bytes: textBytes(text) }
       })
     },

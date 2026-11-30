@@ -90,6 +90,37 @@ export function boardFits(containerWidth: number, columnMin = 184, gap = 12): bo
 /** How long a closed issue stays on the Done column (the page's `closedSince`). */
 export const doneColumnDays = 14
 
+/**
+ * How a GitHub source's syncs stand, in the board's words, apart from the
+ * feed: the board can be Live while GitHub itself cannot be read. Nothing is
+ * said while syncs go well.
+ */
+export function syncText(sync: {
+  readonly state: "off" | "idle" | "syncing"
+  readonly lastOutcome?: string
+  readonly readSoFar?: number
+}): string | undefined {
+  if (sync.state === "off") return undefined
+  switch (sync.lastOutcome) {
+    case "paging":
+      return sync.readSoFar === undefined
+        ? "Reading the repository from GitHub…"
+        : `Reading the repository from GitHub… ${sync.readSoFar.toLocaleString()} so far`
+    case "not_connected":
+      return "GitHub isn’t signed in, so these may be out of date. Connect it in Settings."
+    case "unauthorized":
+      return "GitHub refused this sign-in, so these may be out of date."
+    case "not_found":
+      return "GitHub has no such repository for this sign-in."
+    case "unreachable":
+      return "GitHub didn’t answer. Trying again."
+    case "rate_limited":
+      return "GitHub asked to wait. Trying again soon."
+    default:
+      return undefined
+  }
+}
+
 /** The refusal codes the board says in its own words; anything else is said plainly. */
 export function refusalText(code: string | undefined): string {
   switch (code) {

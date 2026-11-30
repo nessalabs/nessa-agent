@@ -314,7 +314,11 @@ describe("following a project's issues", () => {
     const { store } = harness(flaky)
     await settle()
     expect(reads).toBe(2)
-    expect(store.getState().issues.sources.default).toEqual({ kind: "nessa", version: 0 })
+    expect(store.getState().issues.sources.default).toEqual({
+      kind: "nessa",
+      version: 0,
+      sync: { state: "off" },
+    })
   })
 
   it("follows a source change from the feed, and keeps the higher version over a late read", async () => {
@@ -342,6 +346,7 @@ describe("following a project's issues", () => {
       kind: "github",
       repository: "nessalabs/gateway",
       version: 1,
+      sync: { state: "idle" },
     })
     release?.()
     await settle()
@@ -442,8 +447,8 @@ describe("a source read the gateway has no method for", () => {
   it("keeps the issues in Nessa, and says nothing for any other refusal", () => {
     const kept = (code: string) =>
       sourceNotOffered(failureOf(new NessaRpcError(code, code)))
-    expect(kept("unknown_method")).toEqual({ kind: "nessa", version: 0 })
-    expect(kept("issues_not_offered")).toEqual({ kind: "nessa", version: 0 })
+    expect(kept("unknown_method")).toMatchObject({ kind: "nessa", version: 0 })
+    expect(kept("issues_not_offered")).toMatchObject({ kind: "nessa", version: 0 })
     expect(kept("not_found")).toBeUndefined()
     expect(kept("issues_unavailable")).toBeUndefined()
     expect(sourceNotOffered({ kind: "lost" })).toBeUndefined()

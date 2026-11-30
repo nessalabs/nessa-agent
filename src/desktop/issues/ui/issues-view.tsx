@@ -25,12 +25,13 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { titleFrom } from "../../workspace/model/transcript"
-import { boardFits, refusalText, type IssueStatusId } from "../model/board"
+import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
 import {
   issuesActions,
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
+  selectSourceSync,
   selectSourceKind,
   type IssuesCopy,
   type IssuesState,
@@ -153,6 +154,8 @@ export function IssuesView({
   const fits = width === null || boardFits(width)
   const showing = mode === "board" && fits ? "board" : "list"
   const ownNotice = useIssuesSelector((state) => selectProjectNotice(state, project))
+  const sync = useIssuesSelector((state) => selectSourceSync(state, project))
+  const syncing = tracked && sync ? syncText(sync) : undefined
   // A notice is said once: it stays until the person's next move.
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
@@ -245,6 +248,11 @@ export function IssuesView({
         ) : null}
         {!fits && mode === "board" ? (
           <span>The board needs a wider window. Showing the list.</span>
+        ) : null}
+        {syncing ? (
+          <span className="issues-sync" data-sync={sync?.lastOutcome}>
+            {syncing}
+          </span>
         ) : null}
         {ownNotice ? (
           <span className="issues-notice" data-notice={ownNotice.code ?? "lost"}>

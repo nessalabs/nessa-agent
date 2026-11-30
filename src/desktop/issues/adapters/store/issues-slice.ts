@@ -196,7 +196,8 @@ const issuesSlice = createSlice({
       const held = Object.hasOwn(state.sources, payload.project)
         ? state.sources[payload.project]
         : undefined
-      if (held && held !== "unreadable" && held.version >= payload.source.version)
+      // An older source is dropped; the same one's latest word replaces it.
+      if (held && held !== "unreadable" && held.version > payload.source.version)
         return state
       return {
         ...state,
@@ -376,6 +377,15 @@ export function selectSourceKind(
 ): IssueSourceKind | "unreadable" | undefined {
   const source = selectProjectSource(state, project)
   return source === undefined || source === "unreadable" ? source : source.kind
+}
+
+/** How the project's GitHub syncs stand, when its source has been read. */
+export function selectSourceSync(
+  state: { issues: IssuesState },
+  project: string,
+): SourceSeen["sync"] | undefined {
+  const source = selectProjectSource(state, project)
+  return source === undefined || source === "unreadable" ? undefined : source.sync
 }
 
 export function selectProjectNotice(

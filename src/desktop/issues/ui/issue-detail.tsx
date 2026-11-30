@@ -172,7 +172,12 @@ export function IssueDetail({
           </Button>
         ) : null}
         {shown.map((entry) => (
-          <TimelineEntry key={entry.entryId} project={project} entry={entry} />
+          <TimelineEntry
+            key={entry.entryId}
+            project={project}
+            issueId={issueId}
+            entry={entry}
+          />
         ))}
       </section>
       <CommentBox project={project} issueId={issueId} />
@@ -255,7 +260,15 @@ function actorName(
   return (Object.hasOwn(sessions, id) ? sessions[id]?.title : undefined) ?? "A thread"
 }
 
-function TimelineEntry({ project, entry }: { project: string; entry: IssueEntry }) {
+function TimelineEntry({
+  project,
+  issueId,
+  entry,
+}: {
+  project: string
+  issueId: string
+  entry: IssueEntry
+}) {
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
   const who = actorName(project, entry, sessions)
   const when = dayFormat.format(entry.at)
@@ -301,10 +314,70 @@ function TimelineEntry({ project, entry }: { project: string; entry: IssueEntry 
           ) : null}
           <span className="issue-entry-time">{when}</span>
         </MessageHeader>
-        <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
-        {entry.bodyCut ? <p className="issue-detail-quiet">Cut here.</p> : null}
+        {entry.bodyCut ? (
+          <WholeComment
+            project={project}
+            issueId={issueId}
+            entryId={entry.entryId}
+            preview={entry.body ?? ""}
+          />
+        ) : (
+          <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
+        )}
       </MessageContent>
     </Message>
+  )
+}
+
+/**
+ * A comment the timeline holds only the start of: the rest is read when the
+ * person asks for it, once, and the preview stays if the read fails.
+ */
+function WholeComment({
+  project,
+  issueId,
+  entryId,
+  preview,
+}: {
+  project: string
+  issueId: string
+  entryId: string
+  preview: string
+}) {
+  const issues = useIssues()
+  const [whole, setWhole] = useState<
+    | { state: "cut" }
+    | { state: "reading" }
+    | { state: "read"; text: string }
+    | { state: "failed" }
+  >({ state: "cut" })
+  const read = async () => {
+    const gateway = issues.gateway(project)
+    if (!gateway || whole.state === "reading") return
+    setWhole({ state: "reading" })
+    try {
+      const answer = await gateway.readText({ issue: issueId, entryId, field: "body" })
+      setWhole({ state: "read", text: answer.text })
+    } catch {
+      setWhole({ state: "failed" })
+    }
+  }
+  if (whole.state === "read") return <ReplyMarkdown>{whole.text}</ReplyMarkdown>
+  return (
+    <>
+      <ReplyMarkdown>{preview}</ReplyMarkdown>
+      <p className="issue-detail-quiet">
+        {whole.state === "failed" ? "The rest could not be read. " : null}
+        <Button
+          variant="link"
+          size="sm"
+          disabled={whole.state === "reading"}
+          onClick={() => void read()}
+        >
+          {whole.state === "reading" ? "Reading…" : "Show the rest"}
+        </Button>
+      </p>
+    </>
   )
 }
 
