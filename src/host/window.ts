@@ -1518,6 +1518,11 @@ export interface HostAppPackage {
   readonly assets: readonly { readonly path: string; readonly bytes: string }[]
 }
 
+/** Whether this host can install apps: the desktop app, not a browser. */
+export function canInstallApps(): boolean {
+  return inTauri
+}
+
 /**
  * Asks the person, in the system's own dialog, whether to install the app
  * whose package digest they were shown, naming what it may do in Nessa
@@ -1646,6 +1651,175 @@ export async function onInstalledAppsChanged(handler: () => void): Promise<() =>
   return listen(HOST_EVENTS.installedAppsChanged, () => handler(), {
     target: { kind: "WebviewWindow", label: "desktop" },
   })
+}
+
+/* ——— A published file in a window of its own ——— */
+
+/**
+ * A published file in a window of its own (`output.html`). The window that
+ * opens it keeps the file's bytes until the new window asks for them, once,
+ * by the token in its address; nothing else can ask, and a reload finds
+ * nothing. In the desktop app the two windows speak through the host's
+ * events; in a browser, through `postMessage` between same-origin windows.
+ */
+export interface OutputWindowFile {
+  readonly name: string
+  readonly mimeType: string
+  readonly bytes: Uint8Array<ArrayBuffer>
+}
+
+const ASK = "output-window:ask"
+const FILE = "output-window:file"
+const OPENER = "desktop"
+const pending = new Map<string, OutputWindowFile>()
+let answering: Promise<void> | undefined
+
+export function outputWindowLabel(token: string): string {
+  return `output-${token}`
+}
+
+export async function openOutputWindow(file: OutputWindowFile): Promise<void> {
+  const token = crypto.randomUUID()
+  pending.set(token, file)
+  try {
+    await answerAsks()
+    const url = `/output.html#${token}`
+    if (inTauri) {
+      const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
+      const opened = new WebviewWindow(outputWindowLabel(token), {
+        url,
+        title: file.name,
+        width: 960,
+        height: 720,
+        minWidth: 360,
+        minHeight: 240,
+      })
+      await new Promise<void>((resolve, reject) => {
+        void opened.once("tauri://created", () => resolve())
+        void opened.once("tauri://error", (event) =>
+          reject(new Error(String(event.payload))),
+        )
+      })
+    } else if (!window.open(url, "_blank", "popup,width=960,height=720")) {
+      throw new Error("The window was not allowed to open")
+    }
+  } catch (error) {
+    pending.delete(token)
+    throw error
+  }
+}
+
+function take(token: unknown): OutputWindowFile | undefined {
+  if (typeof token !== "string") return undefined
+  const file = pending.get(token)
+  pending.delete(token)
+  return file
+}
+
+function answerAsks(): Promise<void> {
+  answering ??= (async () => {
+    if (inTauri) {
+      const { listen, emitTo } = await import("@tauri-apps/api/event")
+      await listen<unknown>(
+        ASK,
+        ({ payload }) => {
+          const token = isRecord(payload) ? payload.token : undefined
+          const file = take(token)
+          void emitTo(outputWindowLabel(String(token)), FILE, {
+            token,
+            file: file && {
+              name: file.name,
+              mimeType: file.mimeType,
+              bytes: toBase64(file.bytes),
+            },
+          })
+        },
+        { target: { kind: "WebviewWindow", label: OPENER } },
+      )
+      return
+    }
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin || !isRecord(event.data)) return
+      if (event.data.kind !== ASK || !event.source) return
+      const file = take(event.data.token)
+      ;(event.source as Window).postMessage(
+        { kind: FILE, token: event.data.token, file },
+        window.location.origin,
+      )
+    })
+  })()
+  return answering
+}
+
+export async function receiveOutputFile(
+  token: string,
+): Promise<OutputWindowFile | undefined> {
+  if (inTauri) {
+    const { listen, emitTo } = await import("@tauri-apps/api/event")
+    return new Promise((resolve) => {
+      void listen<unknown>(
+        FILE,
+        ({ payload }) => {
+          if (!isRecord(payload) || payload.token !== token) return
+          resolve(parseFile(payload.file, (bytes) => fromBase64(bytes)))
+        },
+        { target: { kind: "WebviewWindow", label: outputWindowLabel(token) } },
+      ).then(() => emitTo(OPENER, ASK, { token }))
+    })
+  }
+  const opener = window.opener as Window | null
+  if (!opener) return undefined
+  return new Promise((resolve) => {
+    const heard = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== opener) return
+      if (!isRecord(event.data) || event.data.kind !== FILE || event.data.token !== token)
+        return
+      window.removeEventListener("message", heard)
+      resolve(
+        parseFile(event.data.file, (bytes) =>
+          bytes instanceof Uint8Array && bytes.buffer instanceof ArrayBuffer
+            ? new Uint8Array(bytes)
+            : undefined,
+        ),
+      )
+    }
+    window.addEventListener("message", heard)
+    opener.postMessage({ kind: ASK, token }, window.location.origin)
+  })
+}
+
+function parseFile(
+  value: unknown,
+  bytesOf: (bytes: unknown) => Uint8Array<ArrayBuffer> | undefined,
+): OutputWindowFile | undefined {
+  if (!isRecord(value)) return undefined
+  const bytes = bytesOf(value.bytes)
+  if (typeof value.name !== "string" || typeof value.mimeType !== "string" || !bytes)
+    return undefined
+  return { name: value.name, mimeType: value.mimeType, bytes }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let text = ""
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  return btoa(text)
+}
+
+function fromBase64(value: unknown): Uint8Array<ArrayBuffer> | undefined {
+  if (typeof value !== "string") return undefined
+  try {
+    const text = atob(value)
+    const bytes = new Uint8Array(text.length)
+    for (let at = 0; at < text.length; at += 1) bytes[at] = text.charCodeAt(at)
+    return bytes
+  } catch {
+    return undefined
+  }
 }
 
 /** The trusted desktop toolbar owns the isolated native browser child. */

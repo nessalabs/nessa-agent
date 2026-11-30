@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -24,7 +16,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
-import { shownStatus } from "../model/issue-copy"
+import { boardCards, shownStatus } from "../model/issue-copy"
 import {
   inTab,
   issueTabs,
@@ -37,6 +29,7 @@ import {
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import {
   issuesActions,
+  selectAgentsChat,
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
@@ -45,20 +38,35 @@ import {
   type IssuesCopy,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { AgentsPlace } from "./agents-place"
 import { useWaiting } from "./issue-card"
-import { StatusRing } from "./issue-glyphs"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker, useProjectThreads } from "./thread-picker"
+import {
+  IssueKeys,
+  IssuePeek,
+  NoRows,
+  phaseWords,
+  typedOutsideAField,
+} from "./issues-parts"
 import "./issues.css"
 import { ThreadAvatar } from "./thread-avatar"
+import { useWidth } from "./use-width"
+import { AllIssuesView } from "./issues-all"
 
 type WithIssues = { issues: IssuesState }
 
 function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
   return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
+}
+
+export function useCanCreate(project: string | null): boolean {
+  return useIssuesSelector(
+    (state) => project !== null && selectSourceKind(state, project) === "nessa",
+  )
 }
 
 function useCopy(project: string): IssuesCopy {
@@ -68,6 +76,7 @@ function useCopy(project: string): IssuesCopy {
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const project = useWorkspaceSelector(selectView).channelId
   const shown = useIssuesSelector(selectIssuesShown)
+  const agentsChat = useIssuesSelector(selectAgentsChat)
   const dispatch = useDispatch()
   const setShown = useCallback(
     (next: Parameters<typeof issuesActions.shown>[0]) =>
@@ -78,7 +87,34 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
-  if (shown.kind === "panes" || shown.kind === "agents" || !project) {
+  if (shown.kind === "agents")
+    return <AgentsPlace entry={shown} opened={agentsChat} panes={panes} />
+  if (shown.kind === "issues" && shown.scope === "all") {
+    return (
+      <AllIssuesView
+        onOpenPage={(at, issueId) =>
+          setShown({ kind: "page", project: at, issueId, from: "all" })
+        }
+        onOpenThread={openThread}
+      />
+    )
+  }
+  if (shown.kind === "page" && shown.from === "all") {
+    const back = () => setShown({ kind: "issues", scope: "all" })
+    return (
+      <IssuesView
+        key={shown.project}
+        project={shown.project}
+        page={shown.issueId}
+        onOpenPage={(issueId) =>
+          setShown({ kind: "page", project: shown.project, issueId, from: "all" })
+        }
+        onClosePage={back}
+        onOpenThread={openThread}
+      />
+    )
+  }
+  if (shown.kind === "panes" || !project) {
     return (
       <div className="issues-panes">
         {project ? (
@@ -107,40 +143,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       onOpenThread={openThread}
     />
   )
-}
-
-function useWidth() {
-  const [width, setWidth] = useState<number | null>(null)
-  const observer = useRef<ResizeObserver | null>(null)
-  const ref = useCallback((element: HTMLDivElement | null) => {
-    observer.current?.disconnect()
-    observer.current = null
-    if (!element) return
-    const next = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width)
-    })
-    next.observe(element)
-    observer.current = next
-  }, [])
-  useEffect(() => () => observer.current?.disconnect(), [])
-  return { ref, width }
-}
-
-const phaseWords: Partial<Record<IssuesCopy["phase"], string>> = {
-  loading: "Loading…",
-  down: "Reconnecting…",
-  replacing: "Catching up…",
-}
-
-function typedOutsideAField(event: KeyboardEvent): boolean {
-  if (event.metaKey || event.ctrlKey || event.altKey) return false
-  const target = event.target as HTMLElement
-  return !target.closest("input, textarea, select, [contenteditable='true']")
-}
-
-function pressedOnAControl(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement
-  return target.closest("button, a[href], [role='button'], [role='tab']") !== null
 }
 
 function holdFocus(node: HTMLDivElement | null) {
@@ -191,11 +193,11 @@ export function IssuesView({
     [copy],
   )
   const rows = useMemo(
-    () => listRows(Object.values(copy.held), { tab, query, status, waiting }),
+    () => listRows(boardCards(copy), { tab, query, status, waiting }),
     [copy, tab, query, status, waiting],
   )
   const counts = useMemo(
-    () => tabCounts(Object.values(copy.held).map((card) => shownStatus(copy, card))),
+    () => tabCounts(boardCards(copy).map((card) => shownStatus(copy, card))),
     [copy],
   )
   const order = useMemo(() => listOrder(rows), [rows])
@@ -203,7 +205,7 @@ export function IssuesView({
   const waitingWords = unavailable
     ? "Issues are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
-  const canCreate = source === "nessa"
+  const canCreate = useCanCreate(project)
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -328,9 +330,9 @@ export function IssuesView({
   const boardCopy = {
     ...copy,
     held: Object.fromEntries(
-      Object.entries(copy.held).filter(
-        ([, card]) => inTab(tab, status(card)) && matches(card, query),
-      ),
+      boardCards(copy)
+        .filter((card) => inTab(tab, status(card)) && matches(card, query))
+        .map((card) => [card.issueId, card]),
     ),
   }
 
@@ -421,13 +423,14 @@ export function IssuesView({
         ) : null}
       </div>
       <div className="issues-body">
-        {Object.keys(copy.held).length === 0 && unavailable ? (
+        {boardCards(copy).length === 0 && unavailable ? (
           <EmptyState
             title="Issues are unavailable"
             description="This gateway could not open its issue store. Nessa keeps trying."
           />
-        ) : Object.keys(copy.held).length === 0 &&
-          copy.phase !== "live" ? null : Object.keys(copy.held).length === 0 ? (
+        ) : boardCards(copy).length === 0 && copy.phase !== "live" ? null : boardCards(
+            copy,
+          ).length === 0 ? (
           <EmptyState
             title="No issues yet"
             description={
@@ -447,15 +450,10 @@ export function IssuesView({
             onOpen={setPeek}
           />
         ) : rows.length === 0 ? (
-          <EmptyState
-            title={query.trim() ? "Nothing matches" : "Nothing here"}
-            description={
-              query.trim() ? "Try fewer words." : "Issues in this tab show up here."
-            }
-          />
+          <NoRows query={query} />
         ) : (
           <IssuesList
-            project={project}
+            projectOf={() => project}
             rows={rows}
             pending={(issueId) => Object.hasOwn(copy.pending, issueId)}
             onOpen={onOpenPage}
@@ -464,84 +462,27 @@ export function IssuesView({
           />
         )}
       </div>
-      <footer className="issues-keys" aria-hidden="true">
-        <Kbd>J</Kbd>
-        <Kbd>K</Kbd>
-        <span>move</span>
-        <Kbd>↵</Kbd>
-        <span>open</span>
-        <Kbd>Space</Kbd>
-        <span>peek</span>
-        {canCreate ? (
-          <>
-            <Kbd>C</Kbd>
-            <span>new</span>
-          </>
-        ) : null}
-      </footer>
+      <IssueKeys canCreate={canCreate} />
       {peek ? (
-        <Dialog
-          open
-          size="full"
-          title="Issue"
-          className="issues-peek"
-          overlayClassName="issues-peek-overlay"
-          showCloseButton={false}
-          onOpenChange={(open) => {
-            if (!open) setPeek(null)
-          }}
-        >
-          <div className="issues-peek-bar">
-            {Object.hasOwn(copy.held, peek) ? (
-              <>
-                <StatusRing status={shownStatus(copy, copy.held[peek] as IssueCard)} />
-                <span className="issues-peek-number">#{copy.held[peek]?.number}</span>
-              </>
-            ) : null}
-            <span className="issues-spacer" />
-            <Button
-              variant="plain"
-              size="28"
-              onClick={() => {
-                const id = peek
-                setPeek(null)
-                onOpenPage(id)
-              }}
-            >
-              Open page
-            </Button>
-            <Button
-              variant="plain"
-              size="icon-sm"
-              aria-label="Close"
-              onClick={() => setPeek(null)}
-            >
-              <DesktopIcon name="close" />
-            </Button>
-          </div>
-          <div
-            className="issues-peek-body"
-            onKeyDown={(event) => {
-              if (
-                event.key === " " &&
-                typedOutsideAField(event) &&
-                !pressedOnAControl(event)
-              ) {
-                event.preventDefault()
-                setPeek(null)
-              }
-            }}
-          >
-            <IssueDetail
-              key={peek}
-              project={project}
-              issueId={peek}
-              variant="peek"
-              onOpenThread={onOpenThread}
-              onOpenIssue={setPeek}
-            />
-          </div>
-        </Dialog>
+        <IssuePeek
+          project={project}
+          issueId={peek}
+          shown={
+            Object.hasOwn(copy.held, peek)
+              ? {
+                  status: shownStatus(
+                    copy,
+                    copy.held[peek] as IssueCard,
+                  ) as IssueStatusId,
+                  number: (copy.held[peek] as IssueCard).number,
+                }
+              : undefined
+          }
+          onClose={() => setPeek(null)}
+          onOpenPage={() => onOpenPage(peek)}
+          onOpenThread={onOpenThread}
+          onOpenIssue={setPeek}
+        />
       ) : null}
       {picking ? (
         <ThreadPicker
@@ -561,7 +502,7 @@ export function IssuesView({
   )
 }
 
-function NewIssue({ project, onClose }: { project: string; onClose: () => void }) {
+export function NewIssue({ project, onClose }: { project: string; onClose: () => void }) {
   const issues = useIssues()
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const [target, setTarget] = useState(project)

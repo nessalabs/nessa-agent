@@ -14,6 +14,7 @@ import {
 } from "../../adapters/store/issues-store"
 import { followProject, settledAfter, type ProjectFollower } from "./follow-project"
 import { moveCard } from "./move-card"
+import { everyProject } from "../../model/feed-key"
 
 const settle = async (rounds = 20) => {
   for (let i = 0; i < rounds; i += 1) await new Promise((done) => setTimeout(done, 0))
@@ -397,6 +398,47 @@ describe("following a project's issues", () => {
     expect(selectProjectSource(store.getState(), "default")).toBeDefined()
   })
 
+  it("keeps counts sent on a reopened feed before its open was answered", async () => {
+    const gateway = seeded(1)
+    const early = Object.create(gateway) as InMemoryIssues
+    let opens = 0
+    early.follow = (projectId, events, options) => {
+      opens += 1
+      if (opens === 1) return gateway.follow(projectId, events, options)
+      events.counts?.({ projects: [{ projectId: "default", open: 9 }] })
+      return gateway.follow(projectId, { ...events, counts: undefined }, options)
+    }
+    const every = everyProject("local")
+    const { copy } = harness(early, every)
+    await settle()
+    expect(copy().counts).toEqual({ default: 1 })
+    gateway.drop()
+    await settle()
+    expect(opens).toBe(2)
+    expect(copy().phase).toBe("live")
+    expect(copy().counts).toEqual({ default: 9 })
+  })
+
+  it("takes a fresh snapshot when a project it skipped is readable again", async () => {
+    const gateway = seeded(1)
+    const other = gateway.seed({ projectId: "ch_aaaaaaaaaa", title: "Elsewhere" })
+    const { copy } = harness(gateway, everyProject("local"))
+    await settle()
+    expect(copy().held[other.issueId]?.title).toBe("Elsewhere")
+    gateway.revoke("ch_aaaaaaaaaa")
+    gateway.touch(other.issueId, { title: "Renamed while hidden" })
+    const mine = Object.values(copy().held).find((card) => card.projectId === "default")!
+    gateway.touch(mine.issueId, { title: "Seen after it" })
+    await settle()
+    expect(copy().held[mine.issueId]?.title).toBe("Seen after it")
+    expect(copy().counts).toEqual({ default: 1 })
+    gateway.grant("ch_aaaaaaaaaa")
+    await settle(60)
+    expect(copy().phase).toBe("live")
+    expect(copy().held[other.issueId]?.title).toBe("Renamed while hidden")
+    expect(copy().counts).toEqual({ default: 1, ch_aaaaaaaaaa: 1 })
+  })
+
   it("leaves the copy on screen but not Live once nothing follows it", async () => {
     const gateway = seeded(2)
     const { copy, follower } = harness(gateway)
@@ -479,5 +521,172 @@ describe("following a project's issues", () => {
     expect(copy().pending.iss_2).toBeDefined()
     ends[0]?.({ reason: "disconnected" })
     expect(copy().pending.iss_2).toBeDefined()
+  })
+})
+
+describe("an issue's sub-issue rows", () => {
+  const day = 24 * 60 * 60 * 1000
+  const base = 1_700_000_000_000
+
+  function family() {
+    let at = base - 40 * day
+    const gateway = inMemoryIssues({ now: () => at })
+    const parent = gateway.seed({ projectId: "default", title: "Parent" })
+    const old = gateway.seed({
+      projectId: "default",
+      title: "Closed long ago",
+      status: "done",
+      parentId: parent.issueId,
+    })
+    at = base
+    const open = gateway.seed({
+      projectId: "default",
+      title: "Open child",
+      parentId: parent.issueId,
+    })
+    const other = gateway.seed({ projectId: "default", title: "Elsewhere" })
+    return { gateway, parent, old, open, other }
+  }
+
+  const childIds = (copy: ReturnType<typeof selectProjectCopy>, parent: string) =>
+    Object.values(copy.held)
+      .filter((card) => card.parentId === parent)
+      .map((card) => card.issueId)
+      .sort()
+
+  it("reads the children the board never paged, and keeps them off the board", async () => {
+    const { gateway, parent, old, open } = family()
+    const { store, copy, follower } = harness(gateway)
+    await settle()
+    expect(Object.hasOwn(copy().held, old.issueId)).toBe(false)
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    expect(copy().children[parent.issueId]?.phase).toBe("complete")
+    expect(childIds(copy(), parent.issueId)).toEqual([old.issueId, open.issueId].sort())
+    expect(copy().offBoard).toEqual({ [old.issueId]: true })
+    expect(copy().held[parent.issueId]?.doneChildren).toBe(1)
+  })
+
+  it("moves the tally and the rows with the feed, and puts a reopened child back on the board", async () => {
+    const { gateway, parent, old, open, other } = family()
+    const { store, copy, follower } = harness(gateway)
+    await settle()
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    gateway.touch(open.issueId, { status: "done" })
+    gateway.touch(other.issueId, { parentId: parent.issueId })
+    gateway.touch(old.issueId, { status: "todo" })
+    await settle()
+    expect(copy().held[parent.issueId]?.doneChildren).toBe(1)
+    expect(copy().held[parent.issueId]?.childCount).toBe(3)
+    expect(childIds(copy(), parent.issueId)).toHaveLength(3)
+    expect(copy().offBoard).toEqual({})
+    gateway.touch(other.issueId, { parentId: undefined })
+    await settle()
+    expect(childIds(copy(), parent.issueId)).toEqual([old.issueId, open.issueId].sort())
+  })
+
+  it("drops an answer for an earlier open, and reads again at a new epoch", async () => {
+    const { gateway, parent } = family()
+    const { store, copy, follower } = harness(gateway)
+    await settle()
+    gateway.hold()
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    const first = copy().children[parent.issueId]?.epoch
+    expect(copy().children[parent.issueId]?.phase).toBe("reading")
+    store.dispatch(
+      issuesActions.detailClosed({ project: "default", issueId: parent.issueId }),
+    )
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    const second = copy().children[parent.issueId]?.epoch
+    expect(second).toBeGreaterThan(first ?? 0)
+    follower.look()
+    await settle()
+    const pages = gateway.calls.filter((call) => call === "page").length
+    gateway.release()
+    await settle()
+    expect(copy().children[parent.issueId]).toEqual({ epoch: second, phase: "complete" })
+    expect(gateway.calls.filter((call) => call === "page").length).toBe(pages)
+  })
+
+  it("pages the children again after a reload, since the swap drops cards held off the board", async () => {
+    const { gateway, parent, old } = family()
+    const { store, copy, follower } = harness(gateway)
+    await settle()
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    expect(Object.hasOwn(copy().held, old.issueId)).toBe(true)
+    gateway.restore()
+    await settle(60)
+    expect(copy().phase).toBe("live")
+    expect(copy().children[parent.issueId]?.phase).toBe("complete")
+    expect(Object.hasOwn(copy().held, old.issueId)).toBe(true)
+    expect(copy().offBoard).toEqual({ [old.issueId]: true })
+  })
+
+  it("drops a child page answered after its feed closed, and reads the rows on the next feed", async () => {
+    const { gateway, parent, old } = family()
+    const clock = manualTimers()
+    const { store, copy, follower } = harness(gateway, "default", clock.timers)
+    await settle()
+    const page = gateway.page.bind(gateway)
+    const late: (() => void)[] = []
+    gateway.page = (id, options) =>
+      options.parent && late.length === 0
+        ? new Promise((_, refuse) =>
+            late.push(() => refuse(new NessaRpcError("unknown_subscription", "ended"))),
+          )
+        : page(id, options)
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    expect(copy().children[parent.issueId]?.phase).toBe("reading")
+    gateway.drop()
+    await settle()
+    late[0]?.()
+    await settle()
+    expect(copy().children[parent.issueId]?.phase).not.toBe("refused")
+    for (let round = 0; round < 5; round += 1) {
+      clock.runDue()
+      await settle()
+    }
+    expect(copy().phase).toBe("live")
+    expect(copy().children[parent.issueId]?.phase).toBe("complete")
+    expect(Object.hasOwn(copy().held, old.issueId)).toBe(true)
+  })
+
+  it("does not read again the children of a parent refused for good", async () => {
+    const { gateway, parent } = family()
+    const { store, copy, follower } = harness(gateway)
+    await settle()
+    const page = gateway.page.bind(gateway)
+    gateway.page = (id, options) =>
+      options.parent
+        ? Promise.reject(new NessaRpcError("issue_not_found", "gone"))
+        : page(id, options)
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    expect(copy().children[parent.issueId]?.phase).toBe("refused")
+    expect(copy().phase).toBe("live")
   })
 })

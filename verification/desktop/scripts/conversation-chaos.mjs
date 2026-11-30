@@ -174,6 +174,12 @@ const EXPECTED_FOR = {
   mode: new Set(["approval_mode_not_applied", "approval_mode_unavailable"]),
   answer: new Set(["conversation_closed"]),
   stop: new Set(["conversation_closed"]),
+  // Another client deleted the same file first.
+  unpublish: new Set([
+    "attachment_not_found",
+    "artifact_not_found",
+    "conversation_closed",
+  ]),
 }
 
 /** Errors after which the gateway may or may not have taken what was sent. */
@@ -415,6 +421,18 @@ const apply = {
     await readWithReviews(client, run.slots[action.slot])
   },
 
+  async unpublish(run, action, client) {
+    const view = await client.conversation.read(run.slots[action.slot])
+    if (!view.artifacts?.length) return
+    const { digest, mimeType, size } = choose(run, action, view.artifacts)
+    await client.conversation.unpublish(run.slots[action.slot], {
+      digest,
+      mimeType,
+      size,
+    })
+    run.count("unpublished")
+  },
+
   async restart(run, action) {
     run.restarting = true
     try {
@@ -651,6 +669,19 @@ async function check(run, { views, quiet }) {
         )
     }
   }
+  const reader = await run.client(0)
+  for (const [id, view] of views)
+    for (const file of view.artifacts ?? []) {
+      run.count("published")
+      const { digest, mimeType, size } = file
+      try {
+        const bytes = await reader.attachments.fetch(id, { digest, mimeType, size })
+        if (bytes.size !== size)
+          run.fail(`${id}: ${file.name} read back ${bytes.size} bytes`)
+      } catch (error) {
+        run.fail(`${id}: ${file.name} is listed but not held: ${explain(error)}`)
+      }
+    }
   for (const [id, view] of views) {
     for (const turn of view.messages) {
       const said = `${turn.error ?? ""} ${(turn.parts ?? []).map((part) => part.text ?? "").join(" ")}`

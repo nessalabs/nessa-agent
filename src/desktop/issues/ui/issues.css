@@ -1,5 +1,6 @@
 .issues-view,
 .issues-panes,
+.issues-agents,
 .issues-new,
 .issues-peek,
 .issues-gsheet,
@@ -20,10 +21,13 @@
   --issues-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
   --issues-group: color-mix(in oklab, var(--foreground) 2.5%, transparent);
   --issues-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --issues-hover: rgba(28, 27, 25, 0.045);
+  --issues-select: rgba(28, 27, 25, 0.075);
 }
 
 :root.dark .issues-view,
 :root.dark .issues-panes,
+:root.dark .issues-agents,
 :root.dark .issues-new,
 :root.dark .issues-peek,
 :root.dark .issues-gsheet,
@@ -39,6 +43,8 @@
   --issues-ask: oklch(0.84 0.08 215);
   --issues-page-fill: #131416;
   --issues-raised-fill: #202124;
+  --issues-hover: rgba(235, 232, 227, 0.045);
+  --issues-select: rgba(235, 232, 227, 0.08);
 }
 
 .issues-view {
@@ -231,48 +237,10 @@
 }
 
 .issues-column-ring {
-  position: relative;
+  display: block;
   flex: none;
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--desktop-faint);
-  border-radius: 50%;
-}
-
-.issues-column-ring[data-status="backlog"] {
-  border-style: dashed;
-}
-
-.issues-column-ring[data-status="todo"] {
-  border-color: var(--issues-todo);
-}
-
-.issues-column-ring[data-status="working"] {
-  border-color: var(--issues-working);
-  background: conic-gradient(var(--issues-working) 0 50%, transparent 50% 100%);
-  background-clip: content-box;
-  padding: 2px;
-}
-
-.issues-column-ring[data-status="review"] {
-  border-color: var(--issues-review);
-  background: radial-gradient(circle, var(--issues-review) 0 2.5px, transparent 3px);
-}
-
-.issues-column-ring[data-status="done"] {
-  border-color: var(--issues-done);
-  background: var(--issues-done);
-}
-
-.issues-column-ring[data-status="canceled"] {
-  border-color: var(--desktop-faint);
-  background: linear-gradient(
-    135deg,
-    transparent 0 44%,
-    var(--desktop-faint) 44% 56%,
-    transparent 56%
-  );
+  width: 16px;
+  height: 16px;
 }
 
 .issue-priority-mark {
@@ -823,13 +791,144 @@
   color: var(--desktop-muted);
 }
 
-.issue-subs-line {
+.issue-subs {
+  margin: 26px 0 0;
+}
+
+.issue-subs-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 16px 0 0;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.issue-subs-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.issue-subs-count {
   color: var(--desktop-muted);
   font-size: 12.5px;
+}
+
+.issue-subs-meter {
+  flex: none;
+  width: 80px;
+  min-width: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--issues-line);
+}
+
+.issue-subs-meter [data-slot="meter-fill"] {
+  background: var(--issues-done);
+}
+
+.issue-subs-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-sub {
+  display: grid;
+  grid-template-columns: 16px 46px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  height: 36px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: default;
+  transition: background-color 80ms ease;
+}
+
+@media (hover: hover) {
+  .issue-sub:hover {
+    background: var(--desktop-hover);
+  }
+}
+
+.issue-sub:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
+}
+
+.issue-sub .issues-column-ring {
+  justify-self: center;
+}
+
+.issues-list-subs {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-sub-number {
+  color: var(--desktop-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-sub-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-sub-who {
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.issue-sub-avatar {
+  width: 16px;
+  height: 16px;
+}
+
+.issue-sub-none {
+  color: var(--desktop-faint);
+}
+
+.issue-sub-placeholder {
+  display: flex;
+  align-items: center;
+  height: 36px;
+}
+
+.issue-sub-placeholder span {
+  width: 60%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--issues-surface);
+}
+
+.issue-subs-more,
+.issue-subs-refused {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.issue-subs-more:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
 }
 
 .issue-detail-quiet,
@@ -1397,7 +1496,182 @@
   transform: none;
 }
 
+.issues-agents {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+}
+
+.issues-agents[data-narrow] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.issues-agents-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--issues-line);
+}
+
+.issues-agents[data-narrow] .issues-agents-list {
+  border-right: 0;
+}
+
+.issues-agents-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--issues-line);
+}
+
+.issues-agents-head h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.issues-agents-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding-top: 6px;
+  outline: none;
+}
+
+.issues-agents-rows [data-slot="virtual-list"] {
+  outline: none;
+}
+
+.issues-agent-cell {
+  height: 100%;
+  padding: 0 6px;
+}
+
+.issues-agents-empty {
+  margin: 0;
+  padding: 14px 18px;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issues-agent-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 11px;
+  align-items: center;
+  height: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: default;
+  transition: background-color 100ms ease;
+}
+
+.issues-agent-row[aria-current="true"] {
+  background: var(--issues-select);
+}
+
+.issues-agents-rows:focus-visible .issues-agent-row[data-active] {
+  box-shadow: inset 0 0 0 1px var(--issues-line-2);
+}
+
+@media (hover: hover) {
+  .issues-agent-row:hover {
+    background: var(--issues-hover);
+  }
+
+  .issues-agent-row[aria-current="true"]:hover {
+    background: var(--issues-select);
+  }
+}
+
+.issues-agent-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.issues-agent-avatar[data-working] svg {
+  animation: issues-turn 7s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+.issues-agent-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.issues-agent-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.issues-agent-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issues-agent-name[data-unread] {
+  font-weight: 650;
+}
+
+.issues-agent-when {
+  flex: none;
+  color: var(--desktop-faint);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.issues-agent-preview {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issues-agent-preview .issue-needs-you-mark {
+  width: 12px;
+  height: 12px;
+}
+
+.issues-agent-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issues-agents-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.issues-agents-chat > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
 :root[data-motion="reduced"] .issue-avatar[data-working] svg,
+:root[data-motion="reduced"] .issues-agent-avatar[data-working] svg,
 :root[data-motion="reduced"] .issue-owner-avatar[data-working] svg,
 :root[data-motion="reduced"] .issue-rail-dot[data-working]::before {
   animation: none;
@@ -1405,6 +1679,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .issue-avatar[data-working] svg,
+  .issues-agent-avatar[data-working] svg,
   .issue-owner-avatar[data-working] svg,
   .issue-rail-dot[data-working]::before {
     animation: none;
@@ -1741,4 +2016,174 @@ button.issue-git-chip:focus-visible {
   .issue-git-mark[data-mark="running"] {
     animation: none;
   }
+}
+
+.issue-question-ask {
+  margin: 2px 0 4px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.issue-question-sum {
+  margin: 4px 0 0;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issue-question-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.issue-question-choices {
+  gap: 0;
+  margin: 10px 0 2px;
+}
+
+.issue-question-choices [data-slot="questionnaire-choice"] {
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 8px;
+  transition: background-color var(--desktop-fast) ease;
+}
+
+.issue-question-choices [data-slot="questionnaire-choice"]:has(:checked) {
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-question-choices [data-slot="questionnaire-choice"]:hover {
+    background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  }
+}
+
+.issue-question-choices [data-slot="questionnaire-choice-indicator"] {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+
+.issue-question-choices [data-slot="questionnaire-choice-indicator"] input {
+  border: 1.5px solid var(--issues-line-2);
+  background: transparent;
+  box-shadow: none;
+  transition: border-color var(--desktop-fast) ease;
+}
+
+.issue-question-choices [data-slot="questionnaire-choice-indicator"] input:checked {
+  border-color: var(--foreground);
+  background: radial-gradient(circle, var(--foreground) 0 3px, transparent 3.5px);
+}
+
+.issue-question-choices [data-slot="questionnaire-choice-check"] {
+  display: none;
+}
+
+.issue-question-choices [data-slot="questionnaire-choice-label"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: baseline;
+}
+
+.issue-question-label {
+  color: var(--foreground);
+  font-size: 13.5px;
+}
+
+.issue-question-suggested {
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+
+.issue-question-then {
+  grid-column: 1;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.issue-question-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.issue-question-hint {
+  margin-right: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-faint);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  transition: color var(--desktop-fast) ease;
+}
+
+.issue-question-hint[aria-pressed="true"] {
+  color: var(--desktop-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-question-hint:not(:disabled):hover {
+    color: var(--desktop-muted);
+  }
+}
+
+.issue-question-failure {
+  margin: 8px 0 0;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issue-question-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+
+.issue-question-line strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.issue-question-when {
+  color: var(--desktop-faint);
+}
+
+.issue-comment-answering {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 8px 0 14px;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issue-comment-answering strong {
+  color: var(--desktop-ink-2);
+  font-weight: 500;
+}
+
+.issue-comment-answering > span {
+  margin-right: auto;
+}
+
+.issue-comment-box-body[data-intent="question"]:has(.issue-question-line) {
+  border-color: var(--issues-line);
+}
+
+.issue-question-ask:not(:first-child) {
+  margin-top: 10px;
 }

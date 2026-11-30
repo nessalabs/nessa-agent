@@ -3,8 +3,9 @@
 use std::sync::{Arc, Mutex};
 
 use nessa_app_package::{
-    encode_inline_package, scaffold_inline_package, verify_inline_package, InlinePackage,
-    InlineRefusal, RequestedCapability, ServerRuntime, VerifiedPackage,
+    encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
+    verify_inline_package, InlinePackage, InlineRefusal, RequestedCapability, ServerRuntime,
+    VerifiedPackage,
 };
 use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
 use nessa_auth::application::ports::PortFuture;
@@ -608,6 +609,19 @@ impl InstalledApps {
         server: Option<ServerRuntime>,
     ) -> Result<Checked, AppsError> {
         let package = scaffold_inline_package(app_id, package_version, server)?;
+        let review = Review::of(&verify_inline_package(&package)?);
+        Ok(Checked { package, review })
+    }
+
+    /// The static starter package opening on `page`, one HTML file made into
+    /// an app. Nothing is kept.
+    pub fn page_starter(
+        &self,
+        app_id: String,
+        package_version: String,
+        page: &[u8],
+    ) -> Result<Checked, AppsError> {
+        let package = scaffold_inline_page_package(app_id, package_version, page)?;
         let review = Review::of(&verify_inline_package(&package)?);
         Ok(Checked { package, review })
     }

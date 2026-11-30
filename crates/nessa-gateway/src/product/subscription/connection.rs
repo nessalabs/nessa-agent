@@ -272,7 +272,15 @@ impl ConnectionSubscriptions {
             else {
                 return Some(invalid());
             };
-            if nessa_issues::domain::ProjectId::new(&params.project_id).is_err() {
+            if frame
+                .params
+                .get("projectId")
+                .is_some_and(serde_json::Value::is_null)
+                || params
+                    .project_id
+                    .as_deref()
+                    .is_some_and(|project| nessa_issues::domain::ProjectId::new(project).is_err())
+            {
                 return Some(invalid());
             }
             Target::Issues {

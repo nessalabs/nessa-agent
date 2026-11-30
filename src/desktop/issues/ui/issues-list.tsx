@@ -10,14 +10,14 @@ export const listRowHeight = 40
 const overscan = 8
 
 export function IssuesList({
-  project,
+  projectOf,
   rows,
   pending,
   onOpen,
   onPeek,
   startAt,
 }: {
-  project: string
+  projectOf: (card: IssueCard) => string
   rows: readonly ListRow<IssueCard>[]
   pending: (issueId: string) => boolean
   onOpen: (issueId: string) => void
@@ -109,7 +109,7 @@ export function IssuesList({
             </div>
           ) : (
             <ListRowView
-              project={project}
+              project={projectOf(row.card)}
               card={row.card}
               status={row.status}
               first={row.first}
@@ -170,7 +170,7 @@ function ListRowView({
         <span className="issues-list-labels">
           {card.childCount > 0 ? (
             <span className="issues-list-subs">
-              {card.childCount} {card.childCount === 1 ? "sub-issue" : "sub-issues"}
+              {card.doneChildren}/{card.childCount} sub-issues
             </span>
           ) : null}
           {card.labels.map((label) => (

@@ -97,9 +97,31 @@ pub fn scaffold_package(
     package_version: String,
     server: Option<ServerRuntime>,
 ) -> Result<VerifiedPackage, PackageError> {
+    scaffold(app_id, package_version, server, STARTER_HTML)
+}
+
+/// The static starter package with `page` as the page it opens on: a
+/// single HTML file made into an app of its own.
+///
+/// # Errors
+/// As [`scaffold_package`], and for a page the package cannot hold.
+pub fn scaffold_page_package(
+    app_id: String,
+    package_version: String,
+    page: &[u8],
+) -> Result<VerifiedPackage, PackageError> {
+    scaffold(app_id, package_version, None, page)
+}
+
+fn scaffold(
+    app_id: String,
+    package_version: String,
+    server: Option<ServerRuntime>,
+    page: &[u8],
+) -> Result<VerifiedPackage, PackageError> {
     let mut files: Vec<(&str, &[u8])> = vec![(STARTER_ICON, STARTER_ICON_PNG)];
     match server {
-        None => files.push((STARTER_ENTRYPOINT, STARTER_HTML)),
+        None => files.push((STARTER_ENTRYPOINT, page)),
         Some(_) => {
             files.push((STARTER_ENTRYPOINT, SERVER_STARTER_HTML));
             files.push((SERVER_STARTER_ENTRY, SERVER_STARTER_MAIN));

@@ -13,6 +13,7 @@ import {
   SeededWorkspaceRefusal,
   type WorkspaceSource,
 } from "./workspace"
+import type { SessionSummary, WorkspaceIndex } from "./workspace/model/workspace-index"
 import type { IssuesSource } from "./issues/application/ports"
 import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 
@@ -42,9 +43,10 @@ export function seededWindow(search: string): SeededWindow {
     document.documentElement.dataset.uiRevision = import.meta.url
     document.documentElement.dataset.seededReport = JSON.stringify(built.report)
     const now = () => spec.now
+    const coordinated = new URLSearchParams(search).has("coordinators")
     return {
       workspace: inMemorySource(schedule(now), {
-        index: built.index,
+        index: coordinated ? withCoordinators(built.index) : built.index,
         transcripts: new Map(built.transcripts),
       }),
       now,
@@ -57,6 +59,25 @@ export function seededWindow(search: string): SeededWindow {
     if (error instanceof SeededWorkspaceRefusal)
       document.documentElement.dataset.seededRefusal = error.reason
     throw error
+  }
+}
+
+function withCoordinators(index: WorkspaceIndex): WorkspaceIndex {
+  const last = index.channels[index.channels.length - 1]?.id
+  return {
+    ...index,
+    channels: index.channels.map((channel) => {
+      const newest = index.sessions
+        .filter((session) => session.channelId === channel.id)
+        .reduce<SessionSummary | undefined>(
+          (best, session) =>
+            best && best.updatedAt >= session.updatedAt ? best : session,
+          undefined,
+        )
+      const coordinatorConversationId =
+        channel.id === last || !newest ? `${channel.id}-coordinator` : newest.id
+      return { ...channel, coordinatorConversationId, coordinatorOn: true }
+    }),
   }
 }
 

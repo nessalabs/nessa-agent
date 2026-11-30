@@ -630,11 +630,20 @@ impl Files {
         &self,
         organization_id: &OrganizationId,
         conversation_id: &ConversationId,
+        only: Option<&Attachment>,
         evidence: &ReleaseEvidence,
     ) -> io::Result<ReleaseReport> {
         let _changes = self.lock()?;
         let mut report = ReleaseReport::default();
         for (path, record) in self.conversation_records(organization_id, conversation_id)? {
+            if let (Some(file), Ok(record)) = (only, &record) {
+                if record.hold.stored() != file {
+                    continue;
+                }
+            }
+            if only.is_some() && record.is_err() {
+                continue;
+            }
             let retired = record.and_then(|record| {
                 let (was, original) = match &record.state {
                     RecordState::Retired { was, evidence } => {
@@ -722,6 +731,27 @@ impl Files {
 }
 
 impl AttachmentStore for LocalAttachmentStore {
+    fn stands<'a>(
+        &'a self,
+        organization_id: &'a OrganizationId,
+        conversation_id: &'a ConversationId,
+        stored: &'a Attachment,
+    ) -> PortFuture<'a, bool, StoreUnavailable> {
+        let (organization_id, conversation_id, stored) = (
+            organization_id.clone(),
+            conversation_id.clone(),
+            stored.clone(),
+        );
+        Box::pin(self.blocking(move |files| {
+            let _changes = files.lock()?;
+            Ok(matches!(
+                files.read_record(&hold_path(&organization_id, &conversation_id, &stored))?,
+                Some(record)
+                    if !matches!(record.state, RecordState::Retired { .. })
+                        && record.hold.keeps(&organization_id, &conversation_id, &stored)
+            ))
+        }))
+    }
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
@@ -821,18 +851,18 @@ impl AttachmentStore for LocalAttachmentStore {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
+        only: Option<&'a Attachment>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable> {
-        let (organization_id, conversation_id, evidence) = (
+        let (organization_id, conversation_id, only, evidence) = (
             organization_id.clone(),
             conversation_id.clone(),
+            only.cloned(),
             evidence.clone(),
         );
-        Box::pin(
-            self.blocking(move |files| {
-                files.release(&organization_id, &conversation_id, &evidence)
-            }),
-        )
+        Box::pin(self.blocking(move |files| {
+            files.release(&organization_id, &conversation_id, only.as_ref(), &evidence)
+        }))
     }
 
     fn read(

@@ -12,6 +12,7 @@ import type {
   IssueReadGithubResult,
   IssueReadResult,
   IssueSourceFrame,
+  IssueCountsFrame,
   IssueSourceResult,
   GithubRepositoriesResult,
   SubscriptionEnd,
@@ -37,11 +38,13 @@ export interface IssueFeedEvents {
   changes(frame: IssueChangesFrame): void
   ended(end: SubscriptionEnd): void
   sourceChanged?(frame: IssueSourceFrame): void
+  counts?(frame: IssueCountsFrame): void
   githubChanged?(frame: IssueGithubFrame): void
 }
 
 export interface IssuesGateway {
   readonly bounds: IssueTextBounds
+  projectOf(projectId: string): string
   follow(
     project: string,
     events: IssueFeedEvents,
@@ -146,6 +149,11 @@ export interface IssuesEvents {
   sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void
   sourceFrame(at: { project: string; feed: number; source: SourceSeen }): void
   sourceRefused(at: { project: string; feed: number; code: string }): void
+  countsFrame(at: {
+    project: string
+    feed: number
+    projects: readonly { projectId: string; open: number }[]
+  }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
   moveSettled(at: {
     project: string
@@ -163,6 +171,23 @@ export interface IssuesEvents {
     moreEntries: boolean
   }): void
   detailReadFailed(at: { project: string; feed: number; issueId: string }): void
+  childRowsSent(at: { project: string; parent: string; epoch: number }): void
+  childRowsPage(at: {
+    project: string
+    feed: number
+    parent: string
+    epoch: number
+    issues: readonly IssueCard[]
+    complete: boolean
+    cursor?: number
+  }): void
+  childRowsFailed(at: {
+    project: string
+    feed: number
+    parent: string
+    epoch: number
+    final: boolean
+  }): void
   githubChanged(at: { project: string; issueId: string }): void
 }
 

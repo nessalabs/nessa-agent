@@ -467,6 +467,19 @@ export interface ArtifactReadParams {
   /** Most bytes to answer with. The answer carries fewer only at the end of the file. */
   maxBytes: number
 }
+/** Delete one file a conversation's agent published, for the conversation's owner: every record of it leaves the conversation's view, and its held bytes are erased unless a message the person sent shows the same bytes. Name the file exactly as the view does. A file nothing records or holds is refused attachment_not_found; when the records are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+export interface ArtifactUnpublishParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** SHA-256 of the held file, as the view names it. */
+  digest: string
+  /** Media type the file is held as, as the view names it. The same bytes held as another type are another file. */
+  mimeType: string
+  /** Exact length of the held file in bytes. */
+  size: number
+}
 /** One range of the held file. Nothing in it is verified: assemble the ranges, then check the whole against the file's size and digest before showing or keeping it. */
 export interface ArtifactReadResult {
   /** First byte of this range, as asked. */
@@ -2044,7 +2057,7 @@ export interface AppPackageAsset {
   /** The file's bytes, standard base64 with padding. */
   bytes: string
 }
-/** A small static app package held inline: its manifest and every file it declares. Up to 16 KiB of decoded bytes and 8 files. Holding a package grants nothing. */
+/** A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing. */
 export interface AppPackage {
   /** The manifest's exact JSON bytes, standard base64 with padding. */
   manifest: string
@@ -2096,6 +2109,8 @@ export interface AppsStarterParams {
   packageVersion: string
   /** Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app. */
   server?: AppServerRuntime
+  /** The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server. */
+  page?: string
 }
 /** A verified package and its review (apps.starter, apps.read). */
 export interface AppsPackageResult {
@@ -5392,10 +5407,10 @@ export interface IssueReadTextResult {
   /** Its size in bytes. */
   bytes: number
 }
-/** Follow one project's issues (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
+/** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
 export interface IssueSubscribeParams {
-  /** The project (channel): default for the default channel. */
-  projectId: string
+  /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
+  projectId?: string
   /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
   after?: IssueCursor
 }
@@ -5412,14 +5427,14 @@ export interface IssuePageCursor {
   /** The highest issue number the page before held. */
   number: number
 }
-/** Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
+/** Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
 export interface IssuePageParams {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the page before; without it, the first page. */
   cursor?: IssuePageCursor
   /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
   closedSince?: number
-  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open. */
+  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open. */
   parent?: string
 }
 /** One page of a project's issues. */
@@ -5431,15 +5446,29 @@ export interface IssuePageResult {
   /** Pass it to read the next page. Absent when complete. */
   cursor?: IssuePageCursor
 }
-/** Issues in the followed project changed. Apply each card whose changeSeq is above the one held. */
+/** Issues in the followed projects changed. Apply each card whose changeSeq is above the one held. */
 export interface IssueChanged {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the frame before, or the subscribe's after or head. */
   after: IssueCursor
   /** The highest changeSeq in this frame. Resume from it. */
   cursor: IssueCursor
-  /** The project's issues changed since after, lowest changeSeq first, each as it stands now. */
+  /** The followed issues changed since after, lowest changeSeq first, each as it stands now. */
   issues: IssueCard[]
+}
+/** One project the person may read that has issues. */
+export interface IssueProjectCount {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** Its issues not done or canceled. */
+  open: number
+}
+/** The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it. */
+export interface IssueCounts {
+  /** The owner-wide issue.subscribe feed this list belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown. */
+  projects: IssueProjectCount[]
 }
 /** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
 export interface IssueSourceChanged {
@@ -5539,6 +5568,7 @@ export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
+export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
@@ -5601,7 +5631,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 182,
+  maxReadyMethods: 183,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5859,6 +5889,7 @@ export const ProductMethod = {
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
+  ArtifactUnpublish: "artifact.unpublish",
   AttachmentBegin: "attachment.begin",
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
@@ -6017,6 +6048,7 @@ export const ProductEvent = {
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
   IssueChanged: "issue.changed",
   IssueSourceChanged: "issue.sourceChanged",
+  IssueCounts: "issue.counts",
   IssueGithubChanged: "issue.githubChanged",
   IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
@@ -6063,6 +6095,7 @@ export const productReadyMethods = [
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
+  "artifact.unpublish",
   "attachment.begin",
   "attachment.write",
   "agents.list",
@@ -6249,6 +6282,7 @@ export const productMethodGrants = {
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",
+  "artifact.unpublish": "conversation.write",
   "attachment.begin": "conversation.write",
   "attachment.write": "conversation.write",
   "agents.list": "server.read",

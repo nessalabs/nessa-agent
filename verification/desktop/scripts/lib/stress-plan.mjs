@@ -195,11 +195,23 @@ export const KNOBS = {
   },
   issueBoards: {
     default: 1,
-    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
+    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, given two sub-issues on the gateway whose rows and done tally follow the feed in the peek, and the window goes back to three columns",
+  },
+  issueAgents: {
+    default: 1,
+    what: "times a project is made, the Issues layout is chosen, ⇧⌘A goes to its Agents place (not the overview), the project's coordinator row is chosen twice and written to there, the chat opens beside the list, the row follows it, the project still has one coordinator chat, and the window goes back to three columns",
   },
   needsYous: {
     default: 1,
     what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+  },
+  issueAnswers: {
+    default: 1,
+    what: "times a lead thread asks on its issue and the person answers on the issue's page: the question entry lists its choices, a pick shows in Needs you too, Send there and ⌘↵ in Needs you race and the lead gets the label once, and the entry then reads Decided with it",
+  },
+  issueSidebars: {
+    default: 1,
+    what: "times the Issues layout's sidebar counts a new issue in Issues and in its project from the owner-wide feed, opens every project's list and the issue's page from it, and goes back to the project",
   },
   tunnels: {
     default: 1,
@@ -331,7 +343,7 @@ export const KNOBS = {
   },
   publishes: {
     default: 1,
-    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder",
+    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder; then Delete in the Outputs ⋯ menu takes it out of Outputs, the gateway's view and the chat",
   },
   telemetries: {
     default: 1,
@@ -363,7 +375,7 @@ export const KNOBS = {
   },
   changes: {
     default: 1,
-    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after; in the window the card's Changes row opens Changes on Overview with the stale-guide line, Diff opens with its sidebar hidden and draws a side read in ranges, and a Reviewed mark holds until the file changes on disk",
   },
   long: {
     default: 30,
@@ -457,7 +469,10 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
+  add(knobs.issueAgents, () => ({ kind: "issueAgents" }))
+  add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
+  add(knobs.issueAnswers, () => ({ kind: "issueAnswer" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))

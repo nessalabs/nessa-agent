@@ -9,9 +9,9 @@ use super::{
     HostMark, InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent,
     LeaseRecord, MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
     NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, ProviderContext,
-    QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration, SessionSaveUnit,
-    SessionSnapshot, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
-    SubmissionAcknowledgement,
+    PublishedFile, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
+    SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+    StorageFuture, SubmissionAcknowledgement,
 };
 use crate::application::agent_execution::agents::OwnedCleanupScope;
 use crate::application::agent_execution::{
@@ -42,7 +42,7 @@ use crate::domain::agent_execution::{
 use std::{
     collections::{HashMap, HashSet},
     fmt,
-    future::poll_fn,
+    future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -142,6 +142,9 @@ pub enum ArtifactRecordError {
     /// The record names a turn the conversation did not accept. Nothing was
     /// retained.
     UnknownTurn,
+    /// The conversation no longer holds the file's bytes: an unpublish let
+    /// go of them after they were kept. Nothing was retained.
+    NotHeld,
     /// The record was retained but writing it failed; the next save writes it.
     Storage(StorageError),
 }
@@ -156,11 +159,36 @@ impl fmt::Display for ArtifactRecordError {
             Self::UnknownTurn => {
                 formatter.write_str("the artifact names a turn the conversation did not accept")
             }
+            Self::NotHeld => formatter.write_str("the conversation no longer holds the artifact"),
             Self::Storage(error) => write!(formatter, "artifact record not saved: {error}"),
         }
     }
 }
 impl std::error::Error for ArtifactRecordError {}
+
+/// What [`SessionManager::remove_artifact`] found and did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArtifactRemoval {
+    /// Records of the file were removed and saved, and its hold let go unless
+    /// a prompt names the same bytes.
+    Removed,
+    /// No record named the file; a hold no prompt names was let go.
+    Released,
+    /// Nothing recorded the file and nothing was let go.
+    NotFound,
+}
+
+/// Why [`SessionManager::remove_artifact`] did not finish.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArtifactRemoveError<E> {
+    /// The manager has not prepared the conversation evidence.
+    NotLoaded,
+    /// The removal was retained but writing it failed; nothing was let go.
+    Storage(StorageError),
+    /// The records are gone, and letting go of the hold failed. Asking again
+    /// lets go of it.
+    Release(E),
+}
 
 /// Why [`SessionManager::record_note`] did not record a note, or did not yet
 /// save it.
@@ -1696,8 +1724,15 @@ impl SessionManager {
     /// [`ArtifactRecordError::Storage`] when retained but not saved.
     ///
     /// [`Agent::prepare`]: crate::application::agent_execution::agents::Agent::prepare
-    pub async fn record_artifact(&self, record: ArtifactRecord) -> Result<(), ArtifactRecordError> {
+    pub async fn record_artifact(
+        &self,
+        record: ArtifactRecord,
+        held: impl Future<Output = bool>,
+    ) -> Result<(), ArtifactRecordError> {
         let mut evidence = self.evidence.lock().await;
+        if !held.await {
+            return Err(ArtifactRecordError::NotHeld);
+        }
         let snapshot = evidence.observed().ok_or(ArtifactRecordError::NotLoaded)?;
         let accepted = |turn: &ExecutionId| {
             snapshot
@@ -1732,6 +1767,143 @@ impl SessionManager {
         self.save_observed(&mut evidence)
             .await
             .map_err(ArtifactRecordError::Storage)
+    }
+    /// Remove every record of `file`, and every record under a name one of
+    /// them was published under (the entry the person sees, and the older
+    /// versions it replaced), saved with `actor`, who asked, then, under the same lock, let go through
+    /// `release` of each removed file's hold that no prompt of the
+    /// conversation and no remaining record names. The removal saves those
+    /// files as owed ([`SessionSnapshot::unreleased`]) and each one let go of
+    /// is saved as released, so a release that failed, here or before a
+    /// restart, is finished by the next removal in the conversation. `file`
+    /// itself is let go of when nothing records it, so asking again finishes
+    /// a release that failed. `release` answers whether it let go of a hold.
+    /// A publish records under this lock only while the hold is there
+    /// ([`Self::record_artifact`]), so no record outlives the bytes. Changes
+    /// still waiting from a failed save are saved before anything is let go;
+    /// when they settle `file`'s owed release, saving them is the success.
+    ///
+    /// # Errors
+    /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded;
+    /// [`ArtifactRemoveError::Storage`] when the removal was not saved, and
+    /// then nothing is let go; [`ArtifactRemoveError::Release`] when letting
+    /// go failed after the removal was saved, and then the files it did not
+    /// let go of stay owed. Owed releases from before are finished first, and
+    /// one that fails stops this removal before it is recorded.
+    pub async fn remove_artifact<E, F>(
+        &self,
+        file: &PublishedFile,
+        actor: &ActionContext,
+        release: impl Fn(PublishedFile) -> F,
+    ) -> Result<ArtifactRemoval, ArtifactRemoveError<E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
+        let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let recorded = snapshot.artifacts.iter().any(|record| &record.file == file);
+        let unsaved = |kept: fn(&SessionChange, &PublishedFile) -> bool| {
+            evidence
+                .pending
+                .iter()
+                .any(|unit| unit.changes().iter().any(|change| kept(change, file)))
+        };
+        let removed_unsaved = unsaved(
+            |change, file| matches!(change, SessionChange::ArtifactRemoved { file: removed, .. } if removed == file),
+        );
+        let settled_unsaved = unsaved(
+            |change, file| matches!(change, SessionChange::ArtifactReleased(owed) if owed == file),
+        );
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(ArtifactRemoveError::Storage)?;
+        let mut released = settled_unsaved;
+        if recorded {
+            self.release_owed(&mut evidence, None, &release).await?;
+            evidence
+                .record(vec![SessionChange::ArtifactRemoved {
+                    file: file.clone(),
+                    actor: actor.clone(),
+                }])
+                .map_err(ArtifactRemoveError::Storage)?;
+            self.save_observed(&mut evidence)
+                .await
+                .map_err(ArtifactRemoveError::Storage)?;
+        }
+        released |= self
+            .release_owed(&mut evidence, Some(file), &release)
+            .await?;
+        drop(evidence);
+        Ok(match (recorded || removed_unsaved, released) {
+            (true, _) => ArtifactRemoval::Removed,
+            (false, true) => ArtifactRemoval::Released,
+            (false, false) => ArtifactRemoval::NotFound,
+        })
+    }
+    /// Let go of every owed release, and of `also` when nothing records or
+    /// prompts it, then save each owed file let go of, or owned again by a
+    /// record or a prompt, as released. Every candidate is tried; the first
+    /// failure is answered after the rest are saved. Answers whether `also`
+    /// itself was let go of, or its owed release settled.
+    async fn release_owed<E, F>(
+        &self,
+        evidence: &mut Evidence,
+        also: Option<&PublishedFile>,
+        release: &impl Fn(PublishedFile) -> F,
+    ) -> Result<bool, ArtifactRemoveError<E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let owed = snapshot.unreleased.clone();
+        let mut candidates: Vec<(PublishedFile, bool)> = owed
+            .into_iter()
+            .map(|file| {
+                let owned = super::artifacts::owned(snapshot, &file);
+                (file, owned)
+            })
+            .collect();
+        if let Some(file) = also {
+            if !super::artifacts::owned(snapshot, file)
+                && !candidates.iter().any(|(owed, _)| owed == file)
+            {
+                candidates.push((file.clone(), false));
+            }
+        }
+        let owed_count = snapshot.unreleased.len();
+        let mut released = false;
+        let mut settled = Vec::new();
+        let mut failure = None;
+        for (index, (candidate, owned)) in candidates.into_iter().enumerate() {
+            let is_owed = index < owed_count;
+            if owned {
+                settled.push(SessionChange::ArtifactReleased(candidate));
+                continue;
+            }
+            match release(candidate.clone()).await {
+                Ok(let_go) => {
+                    released |= also == Some(&candidate) && (let_go || is_owed);
+                    if is_owed {
+                        settled.push(SessionChange::ArtifactReleased(candidate));
+                    }
+                }
+                Err(error) => {
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        if !settled.is_empty() {
+            evidence
+                .record(settled)
+                .map_err(ArtifactRemoveError::Storage)?;
+            self.save_observed(evidence)
+                .await
+                .map_err(ArtifactRemoveError::Storage)?;
+        }
+        match failure {
+            Some(error) => Err(ArtifactRemoveError::Release(error)),
+            None => Ok(released),
+        }
     }
     /// Leave a note in the conversation, under the same lock every other fact
     /// of it is recorded under. A note starts no turn and steers none.

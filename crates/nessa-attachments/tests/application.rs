@@ -915,6 +915,37 @@ async fn a_release_withdraws_the_conversations_unused_tickets_in_the_closers_nam
 }
 
 #[tokio::test]
+async fn releasing_one_file_lets_go_of_its_hold_alone() {
+    let fixture = fixture();
+    fixture.upload(CONVERSATION, b"first", PDF).await;
+    fixture.upload(CONVERSATION, b"second", PDF).await;
+    fixture.audit.taken();
+    let request = ReleaseRequest {
+        cause: ReleaseCause::FileUnpublished,
+        ..release_request(CONVERSATION)
+    };
+
+    assert_eq!(
+        fixture
+            .service
+            .release_file(request.clone(), &attachment(b"first", PDF))
+            .await,
+        Ok(true)
+    );
+    let held = fixture.store.held();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].stored().digest(), digest_of(b"second"));
+    assert_eq!(fixture.store.blob_count(), 1);
+    assert_eq!(
+        fixture
+            .service
+            .release_file(request, &attachment(b"first", PDF))
+            .await,
+        Ok(false)
+    );
+}
+
+#[tokio::test]
 async fn one_hold_that_will_not_release_does_not_stop_the_others() {
     let fixture = fixture();
     fixture.upload(CONVERSATION, b"first", PDF).await;

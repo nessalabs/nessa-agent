@@ -387,7 +387,11 @@ import {
  *               folder: the person's listing and ranged file reads, the
  *               agent's read_changes and set_change_guide, the guide read
  *               back for the root, a stale version refused after an edit,
- *               and .git byte-identical after
+ *               and .git byte-identical after. In the window, the card's
+ *               Changes row opens Changes on Overview with the stale-guide
+ *               line; Diff opens with its sidebar hidden, draws a side read
+ *               in ranges and counts a Reviewed mark that holds until the
+ *               file changes on disk
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -4973,6 +4977,94 @@ const unsignedSwitch = (...args) => steps.unsignedSwitchBody(...args)
 const failedModelControl = (...args) => steps.failedControlBody(...args)
 const stuckModelControl = (...args) => steps.stuckControlBody(...args)
 
+async function subIssueRows(run, title, failures) {
+  const page = run.page
+  const issues = run.client.issues
+  const listed = await issues.list({ includeClosed: true })
+  const parent = listed.issues.find((each) => each.title === title)
+  if (!parent) {
+    failures.push("the stress issue is not in issue.list")
+    return
+  }
+  const made = async (suffix) => {
+    const answer = await issues.create({
+      projectId: parent.projectId,
+      title: `${title} ${suffix}`,
+      parent: parent.issueId,
+    })
+    return answer.issue ?? answer
+  }
+  const first = await made("part one")
+  const second = await made("part two")
+  await issues.setStatus({
+    issue: first.issueId,
+    version: first.version,
+    action: "close",
+  })
+  const card = page
+    .locator(".issue-card")
+    .filter({ has: page.getByText(title, { exact: true }) })
+  await card.focus()
+  await page.keyboard.press("Enter")
+  const section = page.locator(".issues-peek .issue-subs")
+  await section.waitFor({ timeout: 10_000 })
+  const reads = (done) =>
+    page
+      .waitForFunction(
+        ({ done, parts }) => {
+          const subs = document.querySelector(".issues-peek .issue-subs")
+          const count = subs?.querySelector(".issue-subs-count")?.textContent
+          const rows = [...(subs?.querySelectorAll(".issue-sub") ?? [])].map((row) => [
+            row.getAttribute("data-status"),
+            row.querySelector(".issue-sub-title")?.textContent,
+          ])
+          const meter = subs
+            ?.querySelector("[role='meter']")
+            ?.getAttribute("aria-valuenow")
+          return (
+            count === `${done} of 2 done` &&
+            meter === String(done * 50) &&
+            rows.length === 2 &&
+            parts.every((part) => rows.some(([, text]) => text?.endsWith(part)))
+          )
+        },
+        { done, parts: ["part one", "part two"] },
+        { timeout: 15_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      )
+  if (!(await reads(1))) {
+    failures.push(
+      `the peek's sub-issues read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+    )
+    return
+  }
+  const order = await section
+    .locator(".issue-sub")
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-status")))
+  if (JSON.stringify(order) !== JSON.stringify(["todo", "done"]))
+    failures.push(`sub-issue rows stood in ${JSON.stringify(order)}`)
+  await issues.setStatus({
+    issue: second.issueId,
+    version: second.version,
+    action: "close",
+  })
+  if (!(await reads(2)))
+    failures.push(
+      `after closing on the gateway the sub-issues read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+    )
+  await section.locator(".issue-sub", { hasText: "part one" }).click()
+  await page
+    .locator(".issues-peek h1, .issues-peek h2", { hasText: `${title} part one` })
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => failures.push("a sub-issue row did not peek its sub-issue"))
+  await page.keyboard.press("Escape")
+  await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+}
+
 const steps = {
   async providerConversation(run, step, failures) {
     const { page } = run
@@ -9213,8 +9305,119 @@ const steps = {
     await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
     await page.keyboard.press("Escape")
     await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+    await subIssueRows(run, title, failures)
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
+  },
+  async issueAgents(run, step, failures) {
+    const page = run.page
+    const made = await makeChannel(run, failures, {
+      name: `stress-agents-r${step.index ?? 0}-s${run.knobs.seed}`,
+    })
+    if (!made) return
+    await chooseLayout(page, "Issues")
+    try {
+      await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+      await page.keyboard.press(keys.overview)
+      const place = page.locator(css.issuesAgents)
+      await place.waitFor({ timeout: 10_000 })
+      if (await page.locator(css.overview).count())
+        failures.push("⇧⌘A in the Issues layout opened the workspace overview")
+      const row = place.locator(css.issuesAgentRow, { hasText: made.name })
+      await row.waitFor({ timeout: 10_000 })
+      if (!(await row.innerText()).includes("Starts with your first message."))
+        failures.push(`a coordinator not yet begun reads ${fold(await row.innerText())}`)
+      const conversationsIn = async () =>
+        (await run.client.conversation.list({})).conversations.filter(
+          (each) => each.channelId === made.channelId,
+        )
+      for (let time = 0; time < 2; time += 1) {
+        await row.click({ timeout: 10_000 })
+        const current = await waitFor(
+          async () => (await row.getAttribute("aria-current")) === "true",
+          5_000,
+        )
+        if (!current) failures.push("the chosen coordinator's row is not current")
+        if (!(await place.count()))
+          failures.push("choosing a coordinator left the Agents place")
+      }
+      const text = prompt(run, STRESS.channel, step, ` ${made.name}`)
+      const home = page.locator(`${css.issuesAgents} ${css.focusedPane} ${css.paneHome}`)
+      await home.locator(css.field).waitFor({ timeout: 15_000 })
+      await home.locator(css.field).fill(text)
+      await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+      run.checked.push(made.coordinatorConversationId)
+      await settled(
+        run,
+        made.coordinatorConversationId,
+        new Set(),
+        text,
+        "completed",
+        failures,
+      )
+      const begun = await waitFor(
+        async () =>
+          (await row.getAttribute("aria-current")) === "true" &&
+          !(await row.innerText()).includes("Starts with your first message."),
+        15_000,
+      )
+      if (!begun)
+        failures.push(
+          `the coordinator's row did not follow its chat: ${fold(await row.innerText())}`,
+        )
+      if (!(await place.count()))
+        failures.push("writing to a coordinator left the Agents place")
+      const listed = await conversationsIn()
+      if (
+        listed.length !== 1 ||
+        listed[0]?.conversationId !== made.coordinatorConversationId
+      )
+        failures.push(
+          `the project has ${listed.length} chats after its row was chosen twice: ${listed.map((each) => each.conversationId).join(", ")}`,
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `issues-agents-${run.engine}.png`),
+        })
+      const wide = page.viewportSize()
+      const shows = (want) =>
+        waitFor(async () => (await place.getAttribute("data-shows")) === want, 5_000)
+      try {
+        await page.setViewportSize({ width: 900, height: wide?.height ?? 800 })
+        if (!(await shows("chat")))
+          failures.push(
+            `a narrow Agents place with a chosen chat shows ${await place.getAttribute("data-shows")}`,
+          )
+        await page.keyboard.press(keys.newTerminal)
+        const terminal = await place
+          .locator(`.workspace-terminal-pane${css.focusedPane}`)
+          .waitFor({ timeout: 15_000 })
+          .then(
+            () => true,
+            () => false,
+          )
+        if (!terminal || !(await shows("chat")))
+          failures.push(
+            `a terminal opened in a narrow Agents place is not shown: ${await place.getAttribute("data-shows")}`,
+          )
+        await page.keyboard.press(keys.closePane)
+        if (!(await shows("list")))
+          failures.push(
+            `closing the terminal left the narrow Agents place showing ${await place.getAttribute("data-shows")}`,
+          )
+      } finally {
+        if (wide) await page.setViewportSize(wide)
+      }
+    } finally {
+      await chooseLayout(page, "Three columns")
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
   },
   /**
    * Needs you in the Issues layout: a lead thread asks on its issue, the
@@ -9385,6 +9588,234 @@ const steps = {
     const answers = await answered()
     if (answers !== 1) failures.push(`the lead got the answer ${answers} times, not once`)
     if (await view.count()) await page.keyboard.press("Escape")
+    await chooseLayout(page, "Three columns")
+    await openStressConversation(page, run.main.id, run.main.title)
+  },
+  async issueAnswer(run, step, failures) {
+    const page = run.page
+    const back = async () => {
+      if (await page.locator("[data-decisions-view]").count())
+        await page.keyboard.press("Escape")
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+    const lead = randomUUID()
+    run.checked.push(lead)
+    run.failureConversationId = lead
+    await run.client.conversation.create({ conversationId: lead, agent: run.stack.agent })
+    const naming = prompt(run, STRESS.reply, step, " issue answer")
+    await run.client.conversation.submit(run.client.conversation.prepare(lead, naming))
+    const { view: named } = await settled(
+      run,
+      lead,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Issue answer ${step.index ?? 0} ${run.knobs.seed}`,
+        leadThreadId: lead,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const { issueId, number } = created.issue
+    await chooseLayout(page, "Issues")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    const asking = prompt(
+      run,
+      STRESS.issueAsk,
+      step,
+      ` args:${JSON.stringify({ issueId })} :args`,
+    )
+    await run.client.conversation.submit(run.client.conversation.prepare(lead, asking))
+    const { view: askView, turn } = await settled(
+      run,
+      lead,
+      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      asking,
+      "completed",
+      failures,
+    )
+    const asked = turn ? issueSaid(turnText(turn), SAYS.issueAsked)?.ask : undefined
+    if (!asked?.askId) {
+      failures.push(`ask_on_issue answered ${JSON.stringify(asked)}`)
+      await back()
+      return
+    }
+    const openOn = (askId) =>
+      page.evaluate(
+        (detail) =>
+          window.dispatchEvent(new CustomEvent("nessa:open-decisions", { detail })),
+        { askId },
+      )
+    const view = page.locator("[data-decisions-view]")
+    const onAsk = view.locator(`[data-decisions-decide="${asked.askId}"]`)
+    const reached = await waitFor(async () => {
+      await openOn(asked.askId)
+      const shown = await onAsk
+        .waitFor({ timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!shown && (await view.count())) await page.keyboard.press("Escape")
+      return shown
+    }, 20_000)
+    const link = onAsk.locator("[data-decisions-issue]")
+    if (!reached || !(await link.count())) {
+      failures.push("Needs you did not open on the issue's question with its issue link")
+      await back()
+      return
+    }
+    await link.click()
+    await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    const detail = page.locator(`.issue-detail[aria-label^="#${number} "]`)
+    const entry = detail.locator('[data-question-state="open"]')
+    if (
+      !(await entry
+        .waitFor({ timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false))
+    ) {
+      failures.push(`issue #${number}'s page shows no open question entry`)
+      await back()
+      return
+    }
+    const labels = await entry
+      .locator("[data-question-choice]")
+      .evaluateAll((each) => each.map((one) => one.getAttribute("data-question-choice")))
+    const choices = [`${STRESS.answer} Safari first`, `${STRESS.answer} Firefox first`]
+    if (JSON.stringify(labels) !== JSON.stringify(choices))
+      failures.push(
+        `the entry lists ${JSON.stringify(labels)}, not the ask's ${JSON.stringify(choices)}`,
+      )
+    const label = labels[0]
+    await entry.locator(`[data-question-choice="${label}"] input`).click()
+    await openOn(asked.askId)
+    await onAsk.waitFor({ timeout: 10_000 }).catch(() => {})
+    const shared = await onAsk
+      .locator(`[data-decisions-choice="${label}"] input`)
+      .isChecked()
+      .catch(() => false)
+    if (!shared) failures.push("the pick on the issue did not show in Needs you")
+    await page.keyboard.press("Escape")
+    await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    await page.evaluate(
+      ({ askId }) => {
+        const send = document.querySelector("[data-question-send]")
+        send?.click()
+        window.dispatchEvent(
+          new CustomEvent("nessa:open-decisions", { detail: { askId } }),
+        )
+      },
+      { askId: asked.askId },
+    )
+    await page.keyboard.press("ControlOrMeta+Enter")
+    await settled(
+      run,
+      lead,
+      new Set(askView?.messages.map((each) => each.executionId) ?? []),
+      label,
+      "completed",
+      failures,
+    )
+    if (await view.count()) await page.keyboard.press("Escape")
+    const decided = detail.locator('[data-question-state="decided"]')
+    const reads = await decided
+      .waitFor({ timeout: 15_000 })
+      .then(() => decided.textContent())
+      .catch(() => null)
+    if (!reads?.includes(label))
+      failures.push(`the entry reads ${JSON.stringify(reads)}, not Decided ${label}`)
+    await page.waitForTimeout(2_000)
+    const answers = ((await readWithReviews(run.client, lead)).messages ?? []).filter(
+      (each) => each.userText === label,
+    ).length
+    if (answers !== 1) failures.push(`the lead got the answer ${answers} times, not once`)
+    await back()
+  },
+  async issueSidebar(run, step, failures) {
+    const page = run.page
+    await chooseLayout(page, "Issues")
+    const side = page.locator(".issues-side")
+    await side.waitFor({ timeout: 15_000 })
+    const counts = () =>
+      side.evaluate((element) =>
+        Object.fromEntries(
+          [...element.querySelectorAll("[data-row]")].map((row) => {
+            const label = row.getAttribute("aria-label") ?? ""
+            const [name, rest] = label.split(", ")
+            return [name, rest ? Number.parseInt(rest, 10) : 0]
+          }),
+        ),
+      )
+    const current = () =>
+      side.evaluate(
+        (element) =>
+          element.querySelector('[aria-current="page"]')?.getAttribute("aria-label") ??
+          null,
+      )
+    const counted = await waitFor(async () => {
+      const read = await counts()
+      return Number.isFinite(read.Issues) && "Issues" in read ? read : null
+    }, 30_000)
+    if (!counted) {
+      failures.push(`the Issues sidebar never counted: ${JSON.stringify(await counts())}`)
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+      return
+    }
+    const project = (await current())?.split(", ")[0]
+    if (!project) failures.push("no project row is current in the Issues layout")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    const title = `Sidebar issue ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    await page
+      .getByRole("dialog")
+      .locator("textarea")
+      .fill(`${title}. Counted by the stress run.`)
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Create issue", exact: true })
+      .click()
+    const moved = await waitFor(async () => {
+      const read = await counts()
+      return read.Issues === counted.Issues + 1 &&
+        (!project || read[project] === (counted[project] ?? 0) + 1)
+        ? read
+        : null
+    }, 15_000)
+    if (!moved)
+      failures.push(
+        `the sidebar did not count the new issue: ${JSON.stringify(counted)} then ${JSON.stringify(await counts())}`,
+      )
+    await side.locator("[data-row]", { hasText: "Issues" }).first().click()
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith("Issues"))
+      failures.push(`Issues is not the current row: ${await current()}`)
+    const row = page.locator(".issues-list-row", { hasText: title })
+    await row.waitFor({ timeout: 15_000 })
+    await row.click()
+    await page.locator(".issues-page .issue-detail").waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith("Issues"))
+      failures.push(`an issue opened from Issues left the Issues row: ${await current()}`)
+    await page.getByRole("button", { name: "Back to the issues" }).click()
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
+    if (project) {
+      await side.locator("[data-row]", { hasText: project }).first().click()
+      await page
+        .locator(".issues-view:not([data-scope='all'])")
+        .waitFor({ timeout: 10_000 })
+      if (!(await current())?.startsWith(project))
+        failures.push(
+          `the project row is not current after choosing it: ${await current()}`,
+        )
+    }
     await chooseLayout(page, "Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
@@ -11941,9 +12372,58 @@ const steps = {
         `the gateway's view keeps ${JSON.stringify(kept)} under ${name}, not the second publish alone`,
       )
     const card = run.page.locator(publishedFiles.card(name))
-    if (!(await waitFor(async () => (await card.count()) === 1, 10_000)))
+    if (!(await waitFor(async () => (await card.count()) === 1, 10_000))) {
       failures.push(`the window shows ${await card.count()} card(s) for ${name}, not one`)
-    else log(`publish ${name} ${second}`)
+      return
+    }
+    log(`publish ${name} ${second}`)
+
+    const page = run.page
+    const until = (locator, state = "visible") =>
+      locator
+        .waitFor({ state, timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false)
+    await openStressConversation(page, run.main.id, run.main.title)
+    await page.locator(css.focusedPane).locator("[data-chat-context-button]").click()
+    const outputsRow = page
+      .locator("[data-chat-details-card] .chat-context-output")
+      .filter({ hasText: name })
+      .locator(".chat-context-output-open")
+    if (!(await until(outputsRow))) {
+      failures.push(`the details card's Outputs does not list ${name} after a publish`)
+      return
+    }
+    await outputsRow.click()
+    const outputs = page.locator("[data-outputs-view]")
+    const row = outputs.getByRole("treeitem", { name })
+    if (!(await until(row))) {
+      failures.push(`Outputs does not list ${name}`)
+      return
+    }
+    await row.click()
+    await page.locator('[data-slot="focus-view-menu-trigger"]').click()
+    await page.locator('[data-output-action="delete"]').click()
+    const confirm = page.locator('[data-delete-output-action="confirm"]')
+    if (!(await until(confirm))) {
+      failures.push("Delete in the Outputs menu asked nothing")
+      return
+    }
+    await confirm.click()
+    if (!(await until(row, "detached")))
+      failures.push(`${name} is still in Outputs after Delete`)
+    const gone = await waitFor(async () => {
+      const after = await readWithReviews(run.client, run.main.id)
+      return !(after.artifacts ?? []).some((each) => each.name === name)
+    }, 15_000)
+    if (!gone) failures.push(`the gateway's view still lists ${name} after Delete`)
+    for (let press = 0; press < 3 && (await outputs.count()) > 0; press += 1) {
+      await page.keyboard.press("Escape")
+      await outputs.waitFor({ state: "detached", timeout: 1_000 }).catch(() => {})
+    }
+    if (!(await waitFor(async () => (await card.count()) === 0, 10_000)))
+      failures.push(`the chat still shows ${name}'s card after Delete`)
+    else log(`unpublish ${name}`)
   },
 
   async provenance(run, step, failures) {
@@ -17443,8 +17923,116 @@ async function changeReview(run, step, failures) {
     )
   if (stale !== "guide_stale")
     failures.push(`a guide for the version before an edit answered ${stale}`)
+  await changesInWindow(run, conversationId, made.channel.name, repository, failures)
   const gitAfter = treeBytes(join(repository, ".git"))
   if (gitAfter !== gitBefore) failures.push("reading the change wrote into .git")
+}
+
+async function changesInWindow(run, conversationId, channel, repository, failures) {
+  const page = run.page
+  const project = (name) =>
+    page
+      .locator(`${css.sidebar} nav`)
+      .getByText(name, { exact: true })
+      .first()
+      .click({ timeout: 15_000 })
+  try {
+    await project(channel)
+    await reviewInWindow(run, conversationId, repository, failures)
+  } finally {
+    await project("Conversations").catch(() => {})
+    await openStressConversation(page, run.main.id, run.main.title)
+  }
+}
+
+async function reviewInWindow(run, conversationId, repository, failures) {
+  const page = run.page
+  const until = (locator, state = "visible") =>
+    locator
+      .waitFor({ state, timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+  await openStressConversation(page, conversationId, await titleOf(run, conversationId))
+  const pane = page.locator(css.focusedPane)
+  const card = page.locator('[data-chat-details-card][data-state="open"]')
+  const view = page.locator("[data-changes-view]")
+  const progress = view.locator('[data-slot="changes-view-progress"]')
+  const openFromCard = async () => {
+    await pane.locator("[data-chat-context-button]").click()
+    if (!(await until(card))) {
+      failures.push("Chat details did not open its card")
+      return false
+    }
+    const row = card.locator('[data-chat-context-open="changes"]')
+    if (!(await until(row))) {
+      failures.push("the card has no Changes row for a chat in a repository")
+      return false
+    }
+    const words = await row.textContent()
+    if (!words?.includes("main") || !words.includes("+3"))
+      failures.push(`the card's Changes row says ${JSON.stringify(words)}`)
+    await row.click()
+    if (!(await until(view))) {
+      failures.push("the Changes row did not open Changes in the focus view")
+      return false
+    }
+    if (!(await until(card, "detached")))
+      failures.push("the card stayed open once Changes opened")
+    return true
+  }
+  if (!(await openFromCard())) return
+  if ((await view.getAttribute("data-changes-mode")) !== "overview")
+    failures.push("Changes did not open on Overview")
+  if (!(await until(view.getByText("Written for an earlier version of this change"))))
+    failures.push("Overview does not say the guide was written for an earlier version")
+  const diff = async () => {
+    await view
+      .locator('[aria-label="Review mode"]')
+      .getByText("Diff", { exact: true })
+      .click()
+    return until(page.locator('[data-changes-view][data-changes-mode="diff"]'))
+  }
+  if (!(await diff())) {
+    failures.push("Diff did not open")
+    return
+  }
+  const sidebar = await page
+    .locator('[data-changes-view] [data-slot="focus-view-surface"]')
+    .getAttribute("data-sidebar", { timeout: 15_000 })
+    .catch(() => null)
+  if (sidebar !== "hidden")
+    failures.push(
+      `Diff opened with its sidebar ${sidebar ?? "unmeasured"}, not hidden, the first time`,
+    )
+  const file = view.locator('[data-slot="diff-file"][data-path="a.txt"]')
+  if (!(await until(file.getByText("three", { exact: true }).first())))
+    failures.push("Diff did not draw a.txt's new side read from the gateway")
+  const counted = async (want) =>
+    waitFor(async () => ((await progress.textContent()) === want ? true : null), 15_000)
+  if (!(await counted("0/2")))
+    failures.push(`Diff counts ${await progress.textContent()} reviewed, not 0/2`)
+  await file
+    .locator('input[type="checkbox"], [role="checkbox"]')
+    .first()
+    .click({ timeout: 15_000 })
+  if (!(await counted("1/2")))
+    failures.push(`ticking Reviewed counts ${await progress.textContent()}, not 1/2`)
+  await page.keyboard.press("Escape")
+  if (!(await until(view, "detached"))) {
+    failures.push("Escape did not close Changes")
+    return
+  }
+  if (!(await openFromCard()) || !(await diff())) return
+  if (!(await counted("1/2")))
+    failures.push("the Reviewed mark did not hold while a.txt stayed the same")
+  await page.keyboard.press("Escape")
+  await until(view, "detached")
+  writeFileSync(join(repository, "a.txt"), "one\ntwo\nfour\n")
+  if (!(await openFromCard()) || !(await diff())) return
+  if (!(await counted("0/2")))
+    failures.push("the Reviewed mark stayed once a.txt changed on disk")
+  await page.keyboard.press("Escape")
+  if (!(await until(view, "detached"))) failures.push("Escape did not close Changes")
 }
 
 /** Every file under `folder` with its bytes, as one string to compare. */

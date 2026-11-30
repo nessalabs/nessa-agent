@@ -573,6 +573,15 @@ pub struct ArtifactReadParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactUnpublishParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub digest: String,
+    pub mime_type: String,
+    pub size: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactReadResult {
     pub offset: u64,
     pub data: String,
@@ -2188,6 +2197,8 @@ pub struct AppsStarterParams {
     pub package_version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServerRuntime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6025,7 +6036,8 @@ pub struct IssueReadTextResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSubscribeParams {
-    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<IssueCursor>,
 }
@@ -6067,6 +6079,18 @@ pub struct IssueChanged {
     pub after: IssueCursor,
     pub cursor: IssueCursor,
     pub issues: Vec<IssueCard>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueProjectCount {
+    pub project_id: String,
+    pub open: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCounts {
+    pub subscription_id: ConversationSubscriptionId,
+    pub projects: Vec<IssueProjectCount>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6155,6 +6179,7 @@ pub struct IssueUnsubscribeParams {
     pub subscription_id: ConversationSubscriptionId,
 }
 pub const MAX_PEERS: usize = 64;
+pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
@@ -6268,6 +6293,7 @@ pub mod product_method {
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
+    pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
     pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
     pub const AGENTS_LIST: &str = "agents.list";
@@ -6427,6 +6453,7 @@ pub mod product_event {
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
     pub const ISSUE_CHANGED: &str = "issue.changed";
     pub const ISSUE_SOURCE_CHANGED: &str = "issue.sourceChanged";
+    pub const ISSUE_COUNTS: &str = "issue.counts";
     pub const ISSUE_GITHUB_CHANGED: &str = "issue.githubChanged";
     pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
@@ -6614,7 +6641,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 182
+                items.len() <= 183
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6675,6 +6702,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.delete",
     "conversation.reorder",
     "artifact.read",
+    "artifact.unpublish",
     "attachment.begin",
     "attachment.write",
     "agents.list",
@@ -6962,6 +6990,8 @@ pub enum ProductMethod {
     ConversationReorder,
     /// `artifact.read`
     ArtifactRead,
+    /// `artifact.unpublish`
+    ArtifactUnpublish,
     /// `attachment.begin`
     AttachmentBegin,
     /// `attachment.write`
@@ -7296,6 +7326,7 @@ impl ProductMethod {
         ProductMethod::ConversationDelete,
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
+        ProductMethod::ArtifactUnpublish,
         ProductMethod::AttachmentBegin,
         ProductMethod::AttachmentWrite,
         ProductMethod::AgentsList,
@@ -7487,6 +7518,7 @@ impl ProductMethod {
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
+            "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
             "attachment.begin" => Some(ProductMethod::AttachmentBegin),
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
             "agents.list" => Some(ProductMethod::AgentsList),
@@ -7681,6 +7713,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => "conversation.delete",
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
+            ProductMethod::ArtifactUnpublish => "artifact.unpublish",
             ProductMethod::AttachmentBegin => "attachment.begin",
             ProductMethod::AttachmentWrite => "attachment.write",
             ProductMethod::AgentsList => "agents.list",
@@ -7873,6 +7906,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => Some("conversation.write"),
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
+            ProductMethod::ArtifactUnpublish => Some("conversation.write"),
             ProductMethod::AttachmentBegin => Some("conversation.write"),
             ProductMethod::AttachmentWrite => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
@@ -8062,6 +8096,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactUnpublish => ProductLane::Controls,
             ProductMethod::AttachmentBegin => ProductLane::UploadBegins,
             ProductMethod::AttachmentWrite => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
@@ -8335,6 +8370,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactRead => ProductParams::ArtifactRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactUnpublish => ProductParams::ArtifactUnpublish(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AttachmentBegin => ProductParams::AttachmentBegin(
@@ -8865,6 +8903,7 @@ pub enum ProductParams {
     ConversationDelete(ConversationDeleteParams),
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
+    ArtifactUnpublish(ArtifactUnpublishParams),
     AttachmentBegin(AttachmentBeginParams),
     AttachmentWrite(AttachmentWriteParams),
     AgentsList,
@@ -9064,6 +9103,7 @@ impl ProductParams {
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
+            ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
             ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
             ProductParams::AgentsList => ProductMethod::AgentsList,

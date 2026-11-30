@@ -1,3 +1,4 @@
+import type { OutputPin } from "../model/output-pins"
 import type { TerminalEntry } from "../model/terminal"
 import type { ModelReceipt } from "../model/model-choice"
 import type { ShownWindow } from "../model/shown-window"
@@ -46,6 +47,13 @@ import type { ChannelDraft, ChannelFailure, ResourceKind } from "../model/channe
 import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
+import type {
+  ChangedFile,
+  ReadAnswer,
+  Side,
+  SideAnswer,
+  GuideAnswer,
+} from "../model/changes"
 import type { AgentsFilter } from "../model/overview/filter"
 import type {
   ShareGrant,
@@ -367,6 +375,17 @@ export interface DecisionSource {
   pauseAutoPick(sessionId: string, askId: string, paused: boolean): Promise<boolean>
 }
 
+export interface ChangesSource {
+  read(sessionId: string): Promise<ReadAnswer>
+  file(
+    sessionId: string,
+    version: string,
+    file: ChangedFile,
+    side: Side,
+  ): Promise<SideAnswer>
+  guide(sessionId: string): Promise<GuideAnswer | null>
+}
+
 /**
  * Who a session is shared with, and sharing it (nessa_ui#128, #129): the
  * gateway's `conversation.share`, `.unshare` and `.shares`, the linked
@@ -535,6 +554,13 @@ export interface WorkspaceDependencies {
    */
   readonly overviewFilter: RememberedFilter
   /**
+   * Where published files pinned to the sidebar are remembered between
+   * launches, as the overview's filter is. Absent: pins last this window.
+   */
+  readonly outputPins?: RememberedPins
+  /** Where published files are deleted. Absent: the window offers no Delete. */
+  readonly outputs?: PublishedOutputs
+  /**
    * Asks already on their way, for this composed store. A second card joins
    * the send when its choices and initiator match, and hears how it settled.
    * A different answer does not (`question-flights.ts`).
@@ -670,6 +696,24 @@ export interface WindowPublisher {
 export interface WindowCommandInbox {
   /** Hands each change to `carryOut`, one at a time; the returned function stops. */
   listen(carryOut: (change: WindowChange) => Promise<WindowChangeOutcome>): () => void
+}
+
+/**
+ * Deleting a file a session's agent published (`artifact.unpublish`): every
+ * record of it and of its name leaves the session's view, which says so on
+ * its next read. The owner's alone.
+ */
+export interface PublishedOutputs {
+  unpublish(
+    sessionId: string,
+    file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  ): Promise<void>
+}
+
+/** Pinned published files kept outside the window's state, between launches. */
+export interface RememberedPins {
+  read(): readonly OutputPin[]
+  write(pins: readonly OutputPin[]): void
 }
 
 /** A filter kept outside the window's state, between launches. */

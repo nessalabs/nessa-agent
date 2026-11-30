@@ -2356,7 +2356,8 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationPeek
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
-        | ProductMethod::ConversationFork => {
+        | ProductMethod::ConversationFork
+        | ProductMethod::ArtifactUnpublish => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
