@@ -9,6 +9,21 @@ test("stress requests the actual harness's usage-limit frame", () => {
   assert.deepEqual(turnFor(scenario, STRESS.limit).steps, [{ do: "usage-limit" }])
 })
 
+test("stress matches the attachment-only turn by its file, not by text", () => {
+  const scenario = parseScenario(stressScenario())
+  assert.equal(turnFor(scenario, STRESS.attachmentOnly), null)
+  assert.equal(
+    turnFor(scenario, "", [{ type: "image", name: STRESS.attachmentOnly }]),
+    null,
+  )
+  assert.deepEqual(
+    turnFor(scenario, "", [
+      { type: "resource_link", name: `placed-${STRESS.attachmentOnly}.txt` },
+    ]).steps,
+    [{ do: "text", chunks: [SAYS.attachmentOnly] }, { do: "end" }],
+  )
+})
+
 test("recursive Stop creates owned work through the selected server and waits for cancellation", async () => {
   const scenario = parseScenario(stressScenario())
   for (const [phrase, message] of [

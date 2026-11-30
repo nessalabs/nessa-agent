@@ -368,6 +368,37 @@ test("the window scenario parses, and the first named turn wins over the fallbac
   )
 })
 
+test("file selectors are exclusive and match resource links before the fallback", () => {
+  const end = [{ do: "end" }]
+  assert.throws(
+    () => parseScenario({ turns: [{ when: "text", whenFile: "file", steps: end }] }),
+    /has both when and whenFile/,
+  )
+  assert.throws(
+    () =>
+      parseScenario({
+        turns: [
+          { whenFile: "file", steps: end },
+          { whenFile: "file.txt", steps: end },
+        ],
+      }),
+    /already matches file/,
+  )
+  const parsed = parseScenario({
+    turns: [
+      { steps: end },
+      { when: "file", steps: end },
+      { whenFile: "file", steps: end },
+    ],
+  })
+  assert.equal(
+    turnFor(parsed, "", [{ type: "resource_link", name: "file.txt" }]).whenFile,
+    "file",
+  )
+  assert.equal(turnFor(parsed, "file").when, "file")
+  assert.equal(turnFor(parsed, "", [{ type: "text", name: "file" }]).whenFile, undefined)
+})
+
 test("promptFiles says each linked file by name and what the agent finds at its link", () => {
   const dir = mkdtempSync(join(tmpdir(), "prompt-files-"))
   try {

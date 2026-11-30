@@ -10,17 +10,61 @@ sources:
   - "src/desktop/workspace/model/session-lifecycle.ts"
   - "src/desktop/workspace/adapters/store/commands.ts"
   - "src/desktop/workspace/adapters/store/session-commands.ts"
+  - "src/desktop/workspace/adapters/store/session-commands.test.ts"
   - "src/desktop/workspace/adapters/in-memory/in-memory-source.ts"
   - "src/desktop/workspace/adapters/in-memory/scripted-replies.ts"
   - "src/desktop/workspace/ui/panes/conversation.tsx"
   - "src/desktop/workspace/application/usecases/sessions.test.ts"
   - "src/desktop/workspace/adapters/in-memory/in-memory-source.test.ts"
 diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/WorkspaceSendAdmission.tla
+  config: tla/services/desktop/workspace/WorkspaceSendAdmission.cfg
+work:
+  - id: composer-admission
+    title: Refuse duplicate live message IDs and consume the selected draft on admission
+    anchor: { diagram: 0, node: Selected }
 ---
 
 # start a workspace session, send, and retry
 
 A new desktop session begins as a local draft. Sending keeps a stable input ID so a retry can refer to the same message.
+
+## Admit the selection before delivery
+
+Home and conversation Send select a text record and ordered attachment IDs from
+the render that handled the action. The workspace checks the selection against
+its live input. It refuses IDs already held in the session outbox and clears
+a selected whitespace record when its attachments make the Send admissible.
+
+```mermaid card=lifecycle title="One new workspace Send"
+stateDiagram-v2
+    [*] --> Selected: Composer submits rendered input
+    Selected --> NotAsked: Duplicate live outbox ID, stale selection, or no payload / keep workspace input
+    Selected --> Admitted: New ID and matching nonempty payload / transfer selected input and append one row
+    Admitted --> PendingReceipt: Exact row still held after model step / ask source
+    Admitted --> Retired: Exact row removed before source dispatch
+    PendingReceipt --> Settled: Receipt [exact row still held] / settle its delivery
+    PendingReceipt --> Retired: Exact row removed / ignore later receipt for local settlement
+    class Selected start
+    class Admitted working
+    class PendingReceipt waiting
+```
+
+| Order at the workspace boundary | Result |
+| --- | --- |
+| First source call is pending; a different new Send needs its ID in the same session | Refuse the second Send before promoting Home, consuming either selected input, or calling the source. The original row stays unchanged and its own receipt can still settle it. |
+| A receipt marks the first row delivered but the transcript has not replaced it; a new Send needs its ID | Refuse the new Send while the row is still held. An explicit retry is a different action on the existing row. |
+| A whitespace record and its matching attachments are selected | Send the attachments with no text. In the same local transition, transfer the attachments and clear the selected text record. |
+| The rendered text or attachment selection became stale | Refuse admission and retain the current input; no row or call is created. |
+| The selected text is whitespace and there are no selected attachments | There is nothing to send. Keep the selected record, with no row or source call. |
+
+The workspace makes this decision once, before source effects. The row is the
+local delivery attempt; the message ID identifies the one row the outbox still
+holds in that session. This is not provider idempotency or a permanent reservation
+of the ID. Spoken Send supplies no composer selection and preserves typed input.
+
+## Start and retry in the current channel
 
 Sending or retrying a local session requires its channel to remain in the
 current index. If the source refused its first send, discarding that message
@@ -73,8 +117,80 @@ stateDiagram-v2
 
 ## Model coverage
 
-Disposition: shared owner model. Stable input retry and SDK admission are shared rules. [desktop-chat-recover-a-refused-or-unconfirmed-send](../chat/recover-a-refused-or-unconfirmed-send.md) [sdk-scheduling](../../sdk/scheduling.md)
+The bounded model covers one session, two candidate rows, one rendered
+whitespace selection, one possible edit, and zero or one attachment. The first
+row has no composer selection; the second can reuse its message ID or use a
+different one. Source dispatch and receipt are separate steps, so a new Send
+can compete before or after the receipt. The environment may stop without
+returning a receipt, so deadlock checking is off and the model makes no
+liveness claim. It does not model other sessions, transcript replacement,
+model requests, provider effects, or channel recovery. [Panel retry](../chat/recover-a-refused-or-unconfirmed-send.md)
+and [submission scheduling](../../sdk/scheduling.md) remain separate owners.
 
-Excluded: The workspace outbox is a distinct implementation; its optimistic draft promotion and failure ordering are not proved by the panel recovery abstraction.
+## Verification and reproduction
 
-Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked.
+The reviewed source base is `d930642064cd67d671c08158c42d88b7ba7f26e7`.
+The two repairs and their new regressions were reviewed in the working diff
+against that base. Record the exact reviewed source commit as `sourceRevision`
+once the repairs have a commit; the published base does not contain them.
+
+On 2026-11-30, Nessa Docs renderer revision
+`108883365cc01e9c8996423739b65ef1c29acd8c` ran TLC 1.7.4 with pinned Java 21
+and limits of 2,000 distinct states and 20 seconds per run. The unmodified
+model explored 54 distinct states and held all five rules. Its spec SHA-256 is
+`e15a757de1f4bbcf201f940220f14bdd2e7352d5ffb3c6072d2e4c724d7bb526`; its config
+SHA-256 is `922485180f313d777d0730804e7452d842a2abd00237e6f03c77e0803a8a86c3`.
+Run the baseline and controls from the repository root with a built renderer
+and existing checker cache:
+
+```sh
+NESSA_DOCS_ROOT=/absolute/path/to/nessa-docs \
+  node scripts/state-docs/probe-models.mjs --page=desktop-workspace-start-a-workspace-session-send-and-retry
+```
+
+| Deliberate defect | Expected and observed failure | Witness reviewed |
+| --- | --- | --- |
+| Admit a second row with the first row's ID | `UniqueLiveRows`, `ExactReceiptSettlement` | Two rows hold the same ID. The second row's receipt settles the first and leaves the second pending. |
+| Leave selected whitespace behind when attachments are sent | `ConsumeSelectedInput` | The attachment leaves the composer, but the admitted selection's draft revision remains. |
+| Admit a stale whitespace selection | `EligibleSelectionOnly` | A newer draft revision arrives after selection, and the old selection is admitted. |
+| Admit whitespace without attachments | `EligibleSelectionOnly` | A matching whitespace selection is admitted with no attachment. |
+| Clear input when refusing a duplicate ID | `RefusalKeepsInput` | The second Send is refused and no row is appended, but its draft record disappears. |
+
+The model self-review traced the command, reducer and receipt separately.
+The source checks that the exact attempt is still held, but settlement looks
+up its ID; the model leaves that first-match lookup unchanged so an admission
+mutation can demonstrate the mismatch. The command's empty-payload path returns
+before admission, whereas the reducer refuses a stale selection or an ID held
+in the same outbox. Independent review found that the first model did not
+assert that a refusal preserves input. The model now keeps a snapshot of the
+offered input and checks that a refusal leaves it unchanged. No rules broke or
+were unchecked in the baseline; the five controls broke only the listed rules
+and left none unchecked. These checks do not prove implementation behavior.
+
+The new command regressions reproduced both findings with the published
+source: the second request settled the first row while its receipt was still
+held, and an accepted file left two spaces in Home's draft record. Each
+one-rule revert failed only its corresponding regression. On the repaired
+source, the duplicate returns without changing workspace state or calling the
+source. The first receipt settles its own row; that delivered row still holds
+the ID until the transcript takes it. The attachment-only Send transfers the
+exact file and clears the matched record, while stale and empty selections
+leave the state unchanged.
+
+The production desktop smoke check exercised the real composer with the
+sample source in Chromium and WebKit, in both workspace layouts. Three
+spaces alone disabled Send. After choosing a file and sending, the repaired
+build had zero field characters, zero composer attachment tiles and one
+conversation titled by the file in each run. Reverting only text consumption
+left all three spaces in all four runs. This check measures the local composer,
+not a gateway upload or provider response.
+
+The scoped production conversation stress `attach` step also sent a file from
+a whitespace-only draft through the gateway to the scripted agent. Chromium
+passed with one and with three attachment cycles: the field cleared, the
+gateway recorded a completed turn with the file and no text, and the
+transcript showed the file. The run used the shared prebuilt gateway, with the
+unrelated restore fixture disabled. Reverting text consumption failed just
+the attachment step in Chromium because the field kept its three spaces.
+The WebKit stress run stopped before the step because the packaged connection
+policy probe did not report a violation.

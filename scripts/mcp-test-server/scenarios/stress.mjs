@@ -66,6 +66,7 @@ export const STRESS = {
   runBlock: "stress run block",
   paste: "stress paste",
   attach: "stress attach",
+  attachmentOnly: "attachmentonlynotes",
   trace: "stress trace",
   github: "stress github",
   githubRead: "stress repository read",
@@ -165,6 +166,7 @@ export const SAYS = {
   runBlock: "Runnable: ",
   paste: "Images: ",
   attach: "Attached: ",
+  attachmentOnly: "Attachment-only turn completed.",
   trace: "Traced: ",
   github: "GitHub: ",
   githubRead: "GitHub repository: ",
@@ -527,6 +529,10 @@ export function stressScenario({
           },
           { do: "end" },
         ],
+      },
+      {
+        whenFile: STRESS.attachmentOnly,
+        steps: [{ do: "text", chunks: [SAYS.attachmentOnly] }, { do: "end" }],
       },
       {
         when: STRESS.stream,

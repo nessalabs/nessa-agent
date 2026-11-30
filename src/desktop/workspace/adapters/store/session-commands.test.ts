@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import { emptyTranscript } from "../../model/transcript"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
+import type { ComposerSelection } from "../../application/workspace-state"
 
 import {
   astra,
@@ -1042,6 +1043,84 @@ describe("pinning and archiving", () => {
 })
 
 describe("composer selection", () => {
+  it("refuses a duplicate live message ID and settles the original row with its own receipt", async () => {
+    const source = fakeSource()
+    source.hold("send")
+    const heldSend = source.send
+    const send = vi
+      .spyOn(source, "send")
+      .mockImplementationOnce(heldSend)
+      .mockResolvedValue(undefined)
+    const { store } = await ready(source)
+    const messageId = "same-message"
+    const first = store.dispatch(
+      sendMessage({ sessionId: "a", initiator: "agent", text: "First", messageId }),
+    )
+    await settle()
+    const [original] = outboxOf(store, "a")
+    expect(original.delivery?.state).toBe("sending")
+    expect(send).toHaveBeenCalledTimes(1)
+
+    store.dispatch(setComposerText({ sessionId: "a", text: "Second" }))
+    const file = new File(["second"], "notes.txt", { type: "text/plain" })
+    store.dispatch(addComposerImages({ sessionId: "a", files: [file] }))
+    const before = store.getState().workspace
+    const selection = {
+      draft: before.composerText.a,
+      imageIds: before.composerImages.a.map(({ id }) => id),
+    }
+    const duplicate = () =>
+      store.dispatch(
+        sendMessage({ sessionId: "a", initiator: "person", messageId, selection }),
+      )
+
+    expect.soft(await duplicate()).toBe("not-asked")
+    expect.soft(store.getState().workspace).toBe(before)
+    expect.soft(outboxOf(store, "a")).toHaveLength(1)
+    expect.soft(outboxOf(store, "a")[0]).toBe(original)
+    expect.soft(send).toHaveBeenCalledTimes(1)
+
+    await source.release("send")
+    expect(await first).toBe("sent")
+    expect.soft(outboxOf(store, "a")).toEqual([{ ...original, delivery: undefined }])
+    expect.soft(await duplicate()).toBe("not-asked")
+    expect(store.getState().workspace.composerText.a).toBe(before.composerText.a)
+    expect(store.getState().workspace.composerImages.a).toBe(before.composerImages.a)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it("clears a matching whitespace draft only when an attachment-only Send is admitted", async () => {
+    const { store, source } = await ready()
+    store.dispatch(newSession())
+    const [sessionId] = shown(store)
+    const send = (selection: ComposerSelection) =>
+      store.dispatch(sendMessage({ sessionId, initiator: "person", selection }))
+    store.dispatch(setComposerText({ sessionId, text: "   " }))
+    const initial = store.getState().workspace
+    const staleDraft = initial.composerText[sessionId]
+    expect(await send({ draft: staleDraft, imageIds: [] })).toBe("not-asked")
+    expect(store.getState().workspace).toBe(initial)
+
+    const file = new File(["notes"], "notes.txt", { type: "text/plain" })
+    store.dispatch(addComposerImages({ sessionId, files: [file] }))
+    store.dispatch(setComposerText({ sessionId, text: "  " }))
+    const before = store.getState().workspace
+    const [attachment] = before.composerImages[sessionId]
+    const imageIds = [attachment.id]
+    expect(await send({ draft: staleDraft, imageIds })).toBe("not-asked")
+    expect(store.getState().workspace).toBe(before)
+    expect(source.calls.filter(([command]) => command === "send")).toHaveLength(0)
+
+    expect(await send({ draft: before.composerText[sessionId], imageIds })).toBe("sent")
+    expect(source.calls.filter(([command]) => command === "send")).toEqual([
+      ["send", expect.objectContaining({ sessionId, text: "", images: [attachment] })],
+    ])
+    const after = store.getState().workspace
+    expect(after.drafts[sessionId]).toBeUndefined()
+    expect(after.composerImages[sessionId]).toBeUndefined()
+    expect(after.composerText[sessionId]).toBeUndefined()
+  })
+
   it("empties the composer on the person's send, and keeps it when there is nothing to send it with", async () => {
     const { store } = await ready()
     store.dispatch(setComposerText({ sessionId: "a", text: "Run it." }))

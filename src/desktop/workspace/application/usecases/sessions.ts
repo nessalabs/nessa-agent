@@ -69,6 +69,8 @@ export function messageSent(
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
   if (message.role !== "user") return state
+  const outbox = entry(state.outbox, sessionId) ?? []
+  if (outbox.some((row) => row.id === message.id)) return state
   const liveDraft = entry(state.composerText, sessionId)
   const liveImages = entry(state.composerImages, sessionId) ?? []
   if (
@@ -100,7 +102,7 @@ export function messageSent(
     : startingRun(state, sessionId)
   return {
     ...started,
-    composerText: selection?.draft?.text.trim()
+    composerText: selection?.draft
       ? without(started.composerText, sessionId)
       : started.composerText,
     // The composer's images go only with a message that took them.
@@ -110,7 +112,7 @@ export function messageSent(
     outbox: {
       ...started.outbox,
       [sessionId]: [
-        ...(entry(started.outbox, sessionId) ?? []),
+        ...outbox,
         {
           ...sent,
           ...(attached.length ? { localImages: attached } : {}),
