@@ -138,6 +138,15 @@ function typedOutsideAField(event: KeyboardEvent): boolean {
   return !target.closest("input, textarea, select, [contenteditable='true']")
 }
 
+function pressedOnAControl(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement
+  return target.closest("button, a[href], [role='button'], [role='tab']") !== null
+}
+
+function holdFocus(node: HTMLDivElement | null) {
+  if (node && !node.contains(document.activeElement)) node.focus({ preventScroll: true })
+}
+
 export function IssuesView({
   project,
   page,
@@ -232,6 +241,8 @@ export function IssuesView({
       <div
         className="issues-view"
         data-showing="page"
+        ref={holdFocus}
+        tabIndex={-1}
         onKeyDown={(event) => {
           if (!typedOutsideAField(event)) return
           if (event.key === "j") step(1)
@@ -507,7 +518,11 @@ export function IssuesView({
           <div
             className="issues-peek-body"
             onKeyDown={(event) => {
-              if (event.key === " " && typedOutsideAField(event)) {
+              if (
+                event.key === " " &&
+                typedOutsideAField(event) &&
+                !pressedOnAControl(event)
+              ) {
                 event.preventDefault()
                 setPeek(null)
               }

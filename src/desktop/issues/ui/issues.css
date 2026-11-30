@@ -1408,3 +1408,7 @@
     animation: none;
   }
 }
+
+.issues-view[data-showing="page"]:focus {
+  outline: none;
+}

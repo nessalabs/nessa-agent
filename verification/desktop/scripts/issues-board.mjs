@@ -104,6 +104,20 @@ await main(meta, async ({ options, rep, url }) => {
             ?.textContent?.includes("Reading"),
       )
       if (shots) await page.screenshot({ path: `${shots}/issues-peek-${engine}.png` })
+      const closesOnAButton = await page.evaluate(() => {
+        const button = document.querySelector(".issues-peek-body button")
+        if (!button) return "no button"
+        const press = new KeyboardEvent("keydown", {
+          key: " ",
+          bubbles: true,
+          cancelable: true,
+        })
+        button.dispatchEvent(press)
+        return press.defaultPrevented
+      })
+      if (closesOnAButton !== false)
+        throw new Error(`Space on a peek button: ${closesOnAButton}`)
+      await need(page, ".issues-peek .issue-detail", "the peek after Space on a button")
       return {}
     })
     await attempt(rep, { ...base, name: "peek-escape" }, async () => {
@@ -123,6 +137,10 @@ await main(meta, async ({ options, rep, url }) => {
     await attempt(rep, { ...base, name: "page" }, async () => {
       await page.keyboard.press("Enter")
       await need(page, ".issues-page .issue-detail", "the issue page")
+      const focused = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest(".issues-view[data-showing='page']")),
+      )
+      if (!focused) throw new Error("focus is not on the issue page after Enter")
       await need(page, ".issues-page .issue-owner", "the owner line")
       await need(page, ".issues-page .issue-comment-box", "the comment box")
       await page.waitForFunction(
