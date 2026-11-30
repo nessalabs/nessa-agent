@@ -7,7 +7,6 @@ import "./chat-details-card.css"
 
 const composerGap = 12
 const headerGap = 2
-const leastHeight = 120
 
 export function cardPlace(
   pane: DOMRect,
@@ -16,7 +15,7 @@ export function cardPlace(
 ): { top: number; maxHeight: number } {
   const top = Math.max(0, header ? header.bottom - pane.top : 0) + headerGap
   const floor = (composer ? composer.top - pane.top : pane.height) - composerGap
-  return { top, maxHeight: Math.max(leastHeight, floor - top) }
+  return { top, maxHeight: Math.max(0, floor - top) }
 }
 
 export function ChatDetailsCard({

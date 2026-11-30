@@ -317,6 +317,10 @@ export const KNOBS = {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
   },
+  chatDetails: {
+    default: 1,
+    what: "chats whose details card is opened from the header button and with ⌥⌘I: it sits under the header and 12px above the composer, Escape closes it and gives focus back, its one Decisions row says a decision waits and opens Decisions in the focus view, where the card is gone, workspace shortcuts do nothing, the chat shows beside it, and the decision is answered there",
+  },
   telemetries: {
     default: 1,
     what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
@@ -347,7 +351,7 @@ export const KNOBS = {
   },
   changes: {
     default: 1,
-    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after; in the window the card's Changes row opens Changes on Overview with the stale-guide line, Diff opens with its sidebar hidden and draws a side read in ranges, and a Reviewed mark holds until the file changes on disk",
   },
   long: {
     default: 30,
@@ -500,6 +504,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.changes, () => ({ kind: "changes" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
