@@ -19,8 +19,9 @@ export function projectCounts<C extends CardShape & { readonly projectId: string
 ): ProjectCounts {
   const byProject: Record<string, number> = {}
   let total = 0
-  let known = copies.length > 0
-  for (const { gatewayId, copy } of copies) {
+  const open = copies.filter(({ copy }) => copy.phase !== "ended")
+  let known = open.length > 0
+  for (const { gatewayId, copy } of open) {
     if (!copy.counts) {
       known = false
       continue

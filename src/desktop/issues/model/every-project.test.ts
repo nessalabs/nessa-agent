@@ -60,7 +60,7 @@ describe("counts of every project", () => {
     expect(countsArrived(refused, { feed: refused.feed, projects: [] })).toBe(refused)
   })
 
-  it("adds every gateway's counts and is unknown until each has counted", () => {
+  it("adds every gateway's counts, is unknown until each open feed has counted, and leaves out ended feeds", () => {
     const one = open()
     const two = open()
     const counted = countsArrived(one, {
@@ -90,6 +90,19 @@ describe("counts of every project", () => {
       ),
     ).toEqual({ byProject: { "g1:a": 2, "g2:a": 1 }, total: 3, known: true })
     expect(projectCounts([], projectOf).known).toBe(false)
+    const refused = feedRefused(open(), { feed: 1, code: "issues_not_offered" })
+    expect(
+      projectCounts(
+        [
+          { gatewayId: "g1", copy: counted },
+          { gatewayId: "g3", copy: refused },
+        ],
+        projectOf,
+      ),
+    ).toEqual({ byProject: { "g1:a": 2 }, total: 2, known: true })
+    expect(projectCounts([{ gatewayId: "g3", copy: refused }], projectOf).known).toBe(
+      false,
+    )
   })
 
   it("hides cards of a project the counts no longer name", () => {
