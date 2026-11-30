@@ -5,13 +5,17 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "900c53ea468b2be93ef43b0d9b4bceb7b9e14a65"
+sourceRevision: "0a43b3dd9b75cb491f8aa91d8258dc9b335a4a4d"
 sources:
   - package.json
   - scripts/check-changed.mjs
   - scripts/check-frontend-changed.mjs
   - scripts/check-frontend-inputs.mjs
   - scripts/pre-push.mjs
+  - scripts/product-protocol/outputs.mjs
+  - scripts/generate-protocol-types.mjs
+  - scripts/generate-product-protocol.mjs
+  - scripts/check-protocol.mjs
   - .github/workflows/local-auth.yml
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
@@ -128,9 +132,15 @@ owners even when another file widens the baseline.
 
 The hook harness owns the workflow assertions. UI preparation inputs run the
 real UI tooling tests; the cloud fixture's stub does not stand in for them.
-Desktop source and shared inputs that its helper tests read also select that
-suite. Generated protocol files run the generator drift check, and webhook
-package changes run the webhook suite directly even in a full plan. A script
+Desktop helper tests own desktop source and fixtures, the shared client
+package (including its entry point and runtime), SDK model data, and the
+shared harness and schema inputs they use. A model catalog or client runtime
+change still selects the helper tests when a lockfile change widens the plan.
+The protocol generators publish their output paths in one inventory. A change
+to one of those paths selects `protocol:check` directly, for Rust and TypeScript
+alike, before `pnpm check` in a full plan. This includes `generated_types.rs`,
+the two product Rust `generated.rs` files, and `catalog.ts`. Webhook package changes run the
+webhook suite directly even in a full plan. A script
 named `test` is not evidence that it still calls another package's tests.
 The local plan does not replace the required hosted gate.
 
@@ -187,9 +197,10 @@ records actual local checks and exclusions. Listing an entry point here does not
 claim its suite passed.
 
 The current source review covers local push selection, including mixed fallback
-plans, changed script wrappers, and filesystem test inputs, and hosted ownership
-of the frontend and cloud test suites. It does not requalify browser evidence
-or product lifecycle models.
+plans, changed script wrappers, filesystem test inputs, desktop helper inputs,
+and the protocol output inventory. Hosted ownership of the frontend and cloud
+test suites is unchanged. Check selection is a tooling contract, not a product
+lifecycle; this review does not requalify browser evidence or product models.
 
 
 ## Reader-quality correction (2026-11-03)

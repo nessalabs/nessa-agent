@@ -2409,6 +2409,9 @@ Actual API/socket timing and larger-response correlation evidence lives in
 The generator and check
 entrypoints in `scripts/` use `scripts/product-protocol/` for external Rust type
 mapping and the resolved sync-engine's machine-readable `wire_contract` export.
+`scripts/product-protocol/outputs.mjs` lists the generic and product outputs.
+The generators use these paths to publish files, and the pre-push planner uses
+the same inventory to select the drift check.
 `wire-shape-schema.mjs` admits the reachable current wire grammar before
 `rust-wire-shapes.mjs` emits Rust from admitted forms. Adjacent compiler tests
 compare actual generated Rust with Ajv; generation fixtures enforce refusal
