@@ -6,7 +6,9 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { shallowEqual } from "react-redux"
+import { Globe } from "lucide-react"
+import { hasNativeHost } from "../../../../host"
+import { BrowserPane } from "../previews/browser-pane"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import {
@@ -25,12 +27,23 @@ import {
 import { DesktopIcon } from "../../../ui/icons"
 import { panelWidgetAttribute } from "../../adapters/dom/focus"
 import { panelScope, useEscapeScope } from "../../adapters/dom/widget-escape"
-import { closePanelTab, openSession, showPanelTab } from "../../adapters/store/commands"
+import {
+  openBrowserTab,
+  closePanelTab,
+  openSession,
+  showPanelTab,
+} from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectChatPanel, selectFocusedSessionId } from "../../adapters/store/selectors"
+import { selectFocusedSessionId } from "../../adapters/store/selectors"
 import { usePanelWidgetHost } from "../../adapters/store/widget-hosts"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
-import type { ChatPanel } from "../../model/chat-panel"
+import {
+  browserTabPlugin,
+  openInPanel,
+  showInPanel,
+  closeInPanel,
+  type ChatPanel,
+} from "../../model/chat-panel"
 import { IconButton } from "../../../ui/icon-button"
 import { WidgetTrail } from "../panes/widget-trail"
 
@@ -43,65 +56,112 @@ const tabId = (widget: WidgetRef): string => paneItemKey(widgetItem(widget))
  * in front drawn below — or, with none open, a note saying so. Chats have no
  * tabs; only what opens in the panel does.
  */
-export const PanelContent = memo(function PanelContent() {
+export const PanelContent = memo(function PanelContent({ open }: { open: boolean }) {
   const sessionId = useWorkspaceSelector(selectFocusedSessionId)
-  const panel = useWorkspaceSelector(
-    (state) => (sessionId === null ? null : selectChatPanel(state, sessionId)),
-    shallowEqual,
-  )
-  if (sessionId === null || !panel)
-    return (
-      <div className="workspace-panel-body" data-panel-empty>
-        <EmptyState
-          variant="compact"
-          className="desktop-empty-note"
-          title="Nothing open"
-        />
-      </div>
-    )
+  const panels = useWorkspaceSelector((state) => state.workspace.panels)
+  const dispatch = useWorkspaceDispatch()
+  const [standalone, setStandalone] = useState<ChatPanel | null>(null)
+  const panel =
+    sessionId === null
+      ? standalone
+      : Object.hasOwn(panels, sessionId)
+        ? panels[sessionId]
+        : null
+  const tabs = panel?.tabs ?? []
+  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map())
+  const rename = useCallback((id: string, title: string) => {
+    setTitles((previous) => {
+      if ((previous.get(id) ?? "") === title) return previous
+      const next = new Map(previous)
+      if (title) next.set(id, title)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+  function newTab() {
+    if (sessionId !== null) dispatch(openBrowserTab(sessionId))
+    else
+      setStandalone(
+        openInPanel(standalone ?? undefined, {
+          plugin: browserTabPlugin,
+          id: crypto.randomUUID(),
+        }),
+      )
+  }
+  function select(id: string, close: boolean) {
+    const widget = tabs.find((tab) => tabId(tab) === id)
+    if (!widget || !panel) return
+    if (sessionId === null)
+      setStandalone(close ? closeInPanel(panel, widget) : showInPanel(panel, widget))
+    else dispatch((close ? closePanelTab : showPanelTab)({ sessionId, widget }))
+  }
+  // Keep each live tab's history while the panel is folded or another chat is
+  // in front. Removing its tab (or its chat) unmounts and destroys the child.
+  const browsers = [
+    ...Object.values(panels),
+    ...(standalone ? [standalone] : []),
+  ].flatMap((owned) => owned.tabs.filter((tab) => tab.plugin === browserTabPlugin))
   return (
     <>
-      <PanelTabs sessionId={sessionId} panel={panel} />
-      {/* Under the tab in front's key: another tab is drawn afresh, its
-          view, its steps back and the caret in it never the last one's. */}
-      <PanelWidget key={tabId(panel.front)} sessionId={sessionId} widget={panel.front} />
+      {(panel || hasNativeHost()) && (
+        <div className="workspace-panel-tabs" data-tauri-drag-region>
+          <WithTitles widgets={tabs}>
+            {(labels) => (
+              <ChatTabs
+                label="Panel"
+                variant="plain"
+                tabs={tabs.map((widget, at): ChatTabItem => ({
+                  id: tabId(widget),
+                  title: titles.get(tabId(widget)) ?? labels[at],
+                  kind: "file",
+                  icon:
+                    widget.plugin === browserTabPlugin ? (
+                      <Globe size={16} />
+                    ) : (
+                      <DesktopIcon name="panelRight" size={16} />
+                    ),
+                  closeable: true,
+                }))}
+                value={panel ? tabId(panel.front) : null}
+                onNew={hasNativeHost() ? newTab : undefined}
+                newTabLabel="New browser tab"
+                onValueChange={(id) => select(id, false)}
+                onClose={(id) => select(id, true)}
+              />
+            )}
+          </WithTitles>
+        </div>
+      )}
+      {!panel && (
+        <div className="workspace-panel-body" data-panel-empty>
+          <EmptyState
+            variant="compact"
+            className="desktop-empty-note"
+            title="Nothing open"
+          />
+        </div>
+      )}
+      {panel && sessionId !== null && panel.front.plugin !== browserTabPlugin && (
+        <PanelWidget
+          key={tabId(panel.front)}
+          sessionId={sessionId}
+          widget={panel.front}
+        />
+      )}
+      {browsers.map((tab) => {
+        const id = tabId(tab)
+        return (
+          <BrowserPane
+            key={id}
+            id={id}
+            active={open && !!panel && tabId(panel.front) === id}
+            rename={rename}
+          />
+        )
+      })}
     </>
   )
 })
-
-/** The panel's tabs, in its top row: one per widget open in it, each closeable. */
-function PanelTabs({ sessionId, panel }: { sessionId: string; panel: ChatPanel }) {
-  const dispatch = useWorkspaceDispatch()
-  const byId = new Map(panel.tabs.map((widget) => [tabId(widget), widget]))
-  const act = (id: string, change: typeof showPanelTab | typeof closePanelTab) => {
-    const widget = byId.get(id)
-    if (widget) dispatch(change({ sessionId, widget }))
-  }
-  return (
-    <div className="workspace-panel-tabs" data-tauri-drag-region>
-      <WithTitles widgets={panel.tabs}>
-        {(titles) => (
-          <ChatTabs
-            label="Panel"
-            // The window's top row, over the header picture: plain tabs, the
-            // one in front opaque.
-            variant="plain"
-            tabs={panel.tabs.map((widget, at): ChatTabItem => ({
-              id: tabId(widget),
-              title: titles[at],
-              kind: "file",
-              icon: <DesktopIcon name="panelRight" size={16} />,
-              closeable: true,
-            }))}
-            value={tabId(panel.front)}
-            onValueChange={(id) => act(id, showPanelTab)}
-            onClose={(id) => act(id, closePanelTab)}
-          />
-        )}
-      </WithTitles>
-    </div>
-  )
-}
 
 /**
  * Each widget's title as its plugin names it (`widgetTitle`), one answer at a
@@ -120,6 +180,12 @@ function WithTitles({
 }) {
   const next = widgets[titles.length]
   if (!next) return children(titles)
+  if (next.plugin === browserTabPlugin)
+    return (
+      <WithTitles widgets={widgets} titles={[...titles, "Browser"]}>
+        {children}
+      </WithTitles>
+    )
   return (
     <WidgetAnswerOf key={tabId(next)} widget={next}>
       {(answer) => (

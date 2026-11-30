@@ -124,7 +124,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({
             holds.current = false
         }}
       >
-        <PanelContent />
+        <PanelContent open={open} />
       </aside>
     </>
   )

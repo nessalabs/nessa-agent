@@ -1,6 +1,3 @@
-import { useState } from "react"
-import { hasNativeHost } from "../../../../host"
-import { BrowserPane } from "../previews/browser-pane"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { loadWorkspace } from "../../adapters/store/commands"
@@ -29,8 +26,6 @@ export function EmptyWorkspace({
   stages?: StageMismatch | null
 }) {
   const dispatch = useWorkspaceDispatch()
-  const [browser, setBrowser] = useState(false)
-  if (browser) return <BrowserPane onClose={() => setBrowser(false)} />
   if (!failure || startupFailureCode(failure)) return null
   return (
     <EmptyState
@@ -39,27 +34,15 @@ export function EmptyWorkspace({
       role="status"
       title={readFailureCopy(failure, "index", stages)}
       action={
-        <>
-          <Button
-            variant="tinted"
-            size="28"
-            shape="pill"
-            press="scale"
-            onClick={() => void dispatch(loadWorkspace())}
-          >
-            Try Again
-          </Button>
-          {hasNativeHost() && (
-            <Button
-              variant="tinted"
-              size="28"
-              shape="pill"
-              onClick={() => setBrowser(true)}
-            >
-              Open Browser Pane
-            </Button>
-          )}
-        </>
+        <Button
+          variant="tinted"
+          size="28"
+          shape="pill"
+          press="scale"
+          onClick={() => void dispatch(loadWorkspace())}
+        >
+          Try Again
+        </Button>
       }
     />
   )

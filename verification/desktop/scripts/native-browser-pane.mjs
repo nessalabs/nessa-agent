@@ -55,10 +55,10 @@ const driver = `
       if(result) return result
       await new Promise(r=>setTimeout(r,50))
     }
-    throw Error("Timed out waiting for "+label+"; "+document.body.innerText.slice(-220))
+    throw Error("Timed out waiting for "+label+"; "+JSON.stringify([...document.querySelectorAll(".workspace-browser-page,.workspace-conversation,#workspace-panel,[role=dialog]")].map(e=>[e.className,e.getBoundingClientRect().toJSON()])))
   }
   const button = name => document.querySelector('[aria-label="'+name+'"]')
-  const address=()=>button("Web address")
+  const address=()=>document.querySelector('.workspace-browser:not([hidden]) [aria-label="Web address"]')
   const visits=async()=>await (await fetch("/_browser_visits")).json()
   function visit(text) {
     const field=address()
@@ -71,16 +71,19 @@ const driver = `
     const menu=await until(()=>button("Pane Actions"),"Pane Actions")
     menu.focus()
     menu.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))
-    const item=await until(()=>Array.from(document.querySelectorAll('[role="menuitem"]')).find(e=>e.textContent.includes("Open Browser Pane")),"browser menu item")
+    const item=await until(()=>Array.from(document.querySelectorAll('[role="menuitem"]')).find(e=>e.textContent.includes("Open Browser Tab")),"browser menu item")
     item.click()
     await until(address,"browser address bar")
     const slot=document.querySelector(".workspace-browser-page")
     await until(()=>{
+      // The sample can offer to unlock local storage. Dismiss that optional dialog
+      // through its own close control before checking the unobscured workspace.
+      document.querySelector('[role="dialog"]:has([data-vault-dialog]) [data-slot="dialog-close-button"]')?.click()
       const rect=slot.getBoundingClientRect()
-      const body=slot.closest(".workspace-pane-body")
-      const chat=body.querySelector(".workspace-conversation")
+      const sidebar=slot.closest("#workspace-panel")
+      const chat=document.querySelector(".workspace-conversation")
       return rect.width>=320 && rect.height>=200 &&
-        (!chat || chat.clientWidth===0 || chat.clientWidth>=320) &&
+        (sidebar && chat && chat.clientWidth>=280 && chat.getBoundingClientRect().right<=rect.left+1) &&
         document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===slot
     },"readable browser layout")
     visit("${origin}/first")
@@ -90,6 +93,22 @@ const driver = `
     await until(()=>address().value==="${origin}/report?q=1#chart" && !button("Back").disabled,"second address")
     const paint=await fetch("/_browser_paint",{method:"POST"})
     if (!paint.ok) throw Error("The fixture was not visible in the Nessa window")
+    const absent=async()=>{
+      const check=await fetch("/_browser_absent",{method:"POST"})
+      if (!check.ok) throw Error("The closed or background browser is still painted")
+    }
+    const toggle=()=>document.querySelector('button[aria-controls="workspace-panel"][aria-expanded]').click()
+    toggle()
+    await until(()=>!address(),"hidden sidebar")
+    await absent()
+    toggle()
+    await until(()=>address()?.value==="${origin}/report?q=1#chart","restored sidebar")
+    button("New browser tab").click()
+    await until(()=>address()?.value==="","second tab")
+    await absent()
+    const closeActive=()=>document.querySelector('#workspace-panel [role="tab"][aria-selected="true"]').parentElement.querySelector('[data-slot="chat-tab-close"]').click()
+    closeActive()
+    await until(()=>address()?.value==="${origin}/report?q=1#chart","original tab")
     button("Back").click()
     await until(()=>address().value==="${origin}/first" && !button("Forward").disabled,"back")
     button("Forward").click()
@@ -101,8 +120,9 @@ const driver = `
     await until(()=>document.querySelector('[role="alert"]')?.textContent.includes("HTTP"),"refused file address")
     button("Open in browser").click()
     await until(async()=>new Set((await visits()).map(v=>v.client)).size===2,"default browser")
-    button("Close browser pane").click()
+    closeActive()
     await until(()=>!address() && button("Pane Actions"),"return to the workspace")
+    await absent()
     await fetch("/_browser_done",{method:"POST"})
   } catch(error) {
     await fetch("/_browser_done",{method:"POST",body:String(error)})
@@ -119,6 +139,7 @@ try {
     inspector,
   ])
   vite = await createViteServer({
+    cacheDir: join(scratch, "vite-cache"),
     define: { "import.meta.env.VITE_NESSA_SAMPLE_WORKSPACE": JSON.stringify("1") },
     server: { host: "127.0.0.1", port: 1420, strictPort: true },
     plugins: [
@@ -138,13 +159,18 @@ try {
         },
         configureServer(server) {
           server.middlewares.use(async (request, response, next) => {
-            if (request.method === "POST" && request.url === "/_browser_paint") {
+            if (
+              request.method === "POST" &&
+              ["/_browser_paint", "/_browser_absent"].includes(request.url)
+            ) {
               try {
                 const id = execFileSync(inspector, ["window", String(app.pid)], {
                   encoding: "utf8",
                 }).trim()
-                execFileSync("screencapture", ["-ox", "-l", id, capture])
-                execFileSync(inspector, ["paint", capture])
+                const absent = request.url === "/_browser_absent"
+                const file = absent ? join(scratch, "absent.png") : capture
+                execFileSync("screencapture", ["-ox", "-l", id, file])
+                execFileSync(inspector, [absent ? "absent" : "paint", file])
                 response.end()
               } catch (error) {
                 console.error(error.message)

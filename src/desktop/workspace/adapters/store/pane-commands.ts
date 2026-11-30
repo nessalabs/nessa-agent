@@ -3,6 +3,7 @@
  * fits. A new draft and a channel opened into a pane measure the room, so
  * they live here. Re-exported by `commands.ts`, the one list.
  */
+import { browserTabPlugin } from "../../model/chat-panel"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import type { OpenPlace } from "../../../widgets"
 import type { Drop } from "../../../split-panes"
@@ -232,6 +233,19 @@ export function openWidget({
       place === "window"
         ? showContent({ content: { widget } })
         : widgetOpened({ widget, origin }),
+    )
+  }
+}
+
+/** Each browser tab owns one browsing session in its chat's right panel. */
+export function openBrowserTab(origin?: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) => {
+    dispatch(
+      openWidget({
+        widget: { plugin: browserTabPlugin, id: newId() },
+        place: "panel",
+        origin,
+      }),
     )
   }
 }

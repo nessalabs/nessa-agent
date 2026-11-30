@@ -5,10 +5,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from spec_test import spec
+from spec_test import specs
 
 
-@spec("PREVIEW-009", "The native pane hands its current local URL to the system browser")
+@specs("PREVIEW-009", "PREVIEW-010")
 def test_native_pane_and_system_browser():
     if os.environ.get("NESSA_VERIFY_NATIVE_BROWSER") != "1":
         pytest.skip("requires a macOS desktop and opens the default browser")

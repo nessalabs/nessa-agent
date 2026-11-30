@@ -24,5 +24,7 @@ if args[1] == "window" {
                abs(color.blueComponent - 0.82) < 0.055 { painted += 1 }
         }
     }
-    guard painted * 64 > image.pixelsWide * image.pixelsHigh / 12 else { exit(1) }
+    let area = painted * 64
+    let windowArea = image.pixelsWide * image.pixelsHigh
+    guard args[1] == "absent" ? area < windowArea / 200 : area > windowArea / 12 else { exit(1) }
 }

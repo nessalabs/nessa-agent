@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import {
   previewPane,
   type BrowserPage,
@@ -33,6 +33,7 @@ function address(text: string): string {
  * has a modal, popup, or clipped pane over the slot. The address bar stays in
  * the trusted desktop page even when navigation changes the child's origin. */
 function viewport(slot: HTMLElement): PreviewBounds | null {
+  if (slot.closest("[inert], [hidden], [aria-hidden=true]")) return null
   const rect = slot.getBoundingClientRect()
   const left = Math.max(0, rect.left)
   const top = Math.max(0, rect.top)
@@ -66,7 +67,15 @@ function viewport(slot: HTMLElement): PreviewBounds | null {
   }
 }
 
-export function BrowserPane({ onClose }: { onClose: () => void }) {
+export function BrowserPane({
+  id,
+  active,
+  rename,
+}: {
+  id: string
+  active: boolean
+  rename: (id: string, title: string) => void
+}) {
   const [draft, setDraft] = useState("")
   const [page, setPage] = useState<BrowserPage | null>(null)
   const [error, setError] = useState("")
@@ -78,24 +87,42 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
   const editing = useRef(false)
   const opening = useRef(false)
   const current = useRef("")
-  useEffect(() => {
+  const visible = useRef(active)
+  useLayoutEffect(() => {
     const key = crypto.randomUUID()
     owner.current = key
-    input.current?.focus()
+    return () => {
+      owner.current = null
+      native.current = false
+      rename(id, "")
+      void previewPane(key, { kind: "close" }).catch(() => {})
+    }
+  }, [id, rename])
+  useLayoutEffect(() => {
+    visible.current = active
+    const key = owner.current
+    if (!key) return
+    if (!active) {
+      if (native.current)
+        void previewPane(key, { kind: "place", bounds: null }).catch(() => {})
+      return
+    }
+    if (!native.current) input.current?.focus()
+    let stopped = false
     let frame = 0
     let nextRead = 0
     let lastBounds = ""
-    async function tick(time: number) {
-      if (owner.current !== key) return
+    const tick = async (time: number) => {
+      if (stopped || owner.current !== key) return
       if (native.current && slot.current) {
         try {
-          const bounds = viewport(slot.current)
+          const bounds = visible.current ? viewport(slot.current) : null
           const geometry = JSON.stringify(bounds)
           if (geometry !== lastBounds) {
             await previewPane(key, { kind: "place", bounds })
             lastBounds = geometry
           }
-          if (time >= nextRead && owner.current === key) {
+          if (visible.current && time >= nextRead && owner.current === key) {
             nextRead = time + 400
             const observed = await previewPane(key, { kind: "read" })
             if (observed && owner.current === key) {
@@ -107,6 +134,8 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
                   : observed,
               )
               if (observed.url && observed.url !== "about:blank") {
+                if (current.current !== observed.url)
+                  rename(id, new URL(observed.url).host)
                 current.current = observed.url
                 if (!editing.current) setDraft(observed.url)
               }
@@ -117,16 +146,14 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
             setError(cause instanceof Error ? cause.message : String(cause))
         }
       }
-      if (owner.current === key) frame = requestAnimationFrame(tick)
+      if (!stopped && owner.current === key) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => {
-      owner.current = null
-      native.current = false
+      stopped = true
       cancelAnimationFrame(frame)
-      void previewPane(key, { kind: "close" }).catch(() => {})
     }
-  }, [])
+  }, [active, id, rename])
   async function visit() {
     const key = owner.current
     if (!key || !slot.current || opening.current) return
@@ -136,7 +163,7 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
       setError("")
       if (native.current) await previewPane(key, { kind: "navigate", url })
       else {
-        const bounds = viewport(slot.current)
+        const bounds = visible.current ? viewport(slot.current) : null
         await previewPane(key, { kind: "show", url, bounds })
       }
       if (owner.current !== key) {
@@ -144,6 +171,7 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
         return
       }
       native.current = true
+      if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
       editing.current = false
       input.current?.blur()
       setReady(true)
@@ -163,7 +191,13 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
       })
   }
   return (
-    <aside className="workspace-browser" aria-label="Browser pane">
+    <section
+      className="workspace-browser"
+      role="tabpanel"
+      hidden={!active}
+      id={`chat-tab-panel-${id}`}
+      aria-labelledby={`chat-tab-${id}`}
+    >
       <div className="workspace-browser-toolbar">
         <IconButton
           icon="back"
@@ -221,10 +255,9 @@ export function BrowserPane({ onClose }: { onClose: () => void }) {
           disabled={!ready}
           onClick={() => command("openInBrowser")}
         />
-        <IconButton icon="close" label="Close browser pane" onClick={onClose} />
       </div>
       {error && <p role="alert">{error}</p>}
       <div ref={slot} className="workspace-browser-page" />
-    </aside>
+    </section>
   )
 }

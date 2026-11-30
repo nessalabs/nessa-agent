@@ -115,7 +115,7 @@ export function PaneMenuItems({
       {openBrowser && (
         <MenuItem onSelect={openBrowser}>
           <DesktopIcon name="openBeside" />
-          Open Browser Pane
+          Open Browser Tab
         </MenuItem>
       )}
       {multi && offerMoves ? (

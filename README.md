@@ -28,7 +28,7 @@ just dev
 
 ## Browser pane
 
-In the desktop app, open **Pane Actions → Open Browser Pane**, enter a web address such as `localhost:3000`, and press Return. **Open in browser** opens the current page in your default browser. In a narrow pane, closing the browser brings your conversation back into view.
+Open the desktop app’s right sidebar and choose **+** to add a browser tab, or choose **Pane Actions → Open Browser Tab** from a conversation. Enter an address such as `localhost:3000` and press Return. **Open in browser** opens the current URL in your default browser. Hiding the sidebar or switching tabs keeps your page and navigation history. Closing the tab releases its webview.
 
 ## Useful commands
 
