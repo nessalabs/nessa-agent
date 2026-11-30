@@ -69,7 +69,6 @@ export function messageSent(
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
   if (message.role !== "user") return state
-  const attached = message.localImages ?? []
   const liveDraft = entry(state.composerText, sessionId)
   const liveImages = entry(state.composerImages, sessionId) ?? []
   if (
@@ -79,16 +78,13 @@ export function messageSent(
       liveDraft?.revision !== selection.draft?.revision ||
       liveDraft?.text !== selection.draft?.text ||
       messageText(message) !== (selection.draft?.text.trim() ?? "") ||
-      (selection.images &&
-        (liveImages.length !== selection.images.length ||
-          selection.images.some((image, index) => liveImages[index].id !== image.id))))
+      (selection.imageIds &&
+        (liveImages.length !== selection.imageIds.length ||
+          selection.imageIds.some((id, index) => liveImages[index].id !== id))))
   )
     return state
-  if (
-    attached.length !== (selection?.images?.length ?? 0) ||
-    attached.some((image, index) => image.id !== selection?.images?.[index]?.id)
-  )
-    return state
+  const attached = selection?.imageIds ? liveImages : []
+  const { localImages: _ignored, ...sent } = message
   // The model chosen in the home is the person's, and stays theirs: no summary
   // the source sends of the new session speaks for it.
   const started = draft
@@ -99,11 +95,7 @@ export function messageSent(
           chosenModels: { ...state.chosenModels, [sessionId]: draft.model },
         },
         // Images alone name it by what they are: there are no words to title it.
-        startSession(
-          draft,
-          messageText(message) || imagesLine(message.localImages),
-          message.at,
-        ),
+        startSession(draft, messageText(message) || imagesLine(attached), message.at),
       )
     : startingRun(state, sessionId)
   return {
@@ -112,7 +104,7 @@ export function messageSent(
       ? without(started.composerText, sessionId)
       : started.composerText,
     // The composer's images go only with a message that took them.
-    composerImages: message.localImages?.length
+    composerImages: attached.length
       ? without(started.composerImages, sessionId)
       : started.composerImages,
     outbox: {
@@ -120,7 +112,8 @@ export function messageSent(
       [sessionId]: [
         ...(entry(started.outbox, sessionId) ?? []),
         {
-          ...message,
+          ...sent,
+          ...(attached.length ? { localImages: attached } : {}),
           observedInput: entry(state.transcripts, sessionId)?.latestInputId ?? null,
         },
       ],

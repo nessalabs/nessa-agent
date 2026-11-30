@@ -143,6 +143,10 @@ export function applyStagedModel(
     const requestId = newId()
     if (!stillHeld() || !stillPicked()) return { applied: false, reason: "unavailable" }
     const choice = { requestId, model: target }
+    const retire = (): StagedModelOutcome => {
+      dispatch(workspaceActions.modelChoiceCleared({ sessionId, requestId }))
+      return { applied: false, reason: "unknown-session" }
+    }
     dispatch(
       workspaceActions.modelChoiceAsked({
         sessionId,
@@ -150,9 +154,9 @@ export function applyStagedModel(
       }),
     )
     try {
-      if (!stillHeld()) return { applied: false, reason: "unknown-session" }
+      if (!stillHeld()) return retire()
       const receipt = await workspace.setModel(sessionId, target, requestId, "person")
-      if (!stillHeld()) return { applied: false, reason: "unknown-session" }
+      if (!stillHeld()) return retire()
       if (receipt.requestId !== requestId || receipt.model !== target.modelId)
         throw new WorkspaceSourceError("unavailable")
       if (receipt.sourceReconciled) {
@@ -179,7 +183,7 @@ export function applyStagedModel(
       )
       return { applied: false, reason: "unavailable" }
     } catch (error) {
-      if (!stillHeld()) return { applied: false, reason: "unknown-session" }
+      if (!stillHeld()) return retire()
       const reason = failureReason(error)
       const refused = error instanceof WorkspaceModelError && !error.uncertain
       if (refused) settlePick()

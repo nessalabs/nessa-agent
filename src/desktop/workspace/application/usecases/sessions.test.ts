@@ -753,6 +753,32 @@ describe("what is typed and not sent", () => {
     ).toBe(typed)
   })
 
+  it("takes attachment bytes only from the workspace's matching attachment", () => {
+    const attachment = {
+      id: "attachment",
+      kind: "image" as const,
+      name: "draft.png",
+      mimeType: "image/png",
+      size: 1,
+      url: "blob:workspace",
+    }
+    const state = composerImagesAdded(loadedState(), {
+      sessionId: "a",
+      images: [attachment],
+    })
+    const sent = messageSent(state, {
+      sessionId: "a",
+      initiator: "person",
+      selection: { draft: undefined, imageIds: [attachment.id] },
+      message: {
+        ...message("image-send", ""),
+        localImages: [{ ...attachment, url: "blob:caller" }],
+      },
+    })
+    expect(sent.outbox.a[0].localImages).toEqual([attachment])
+    expect(sent.composerImages.a).toBeUndefined()
+  })
+
   it("goes with its session removed, and stays with a new session another chat took the pane of", () => {
     const typed = composerTextChanged(loadedState(), { sessionId: "a", text: "x" })
     const removed = sessionRemoved(typed, {

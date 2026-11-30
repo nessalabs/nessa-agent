@@ -205,9 +205,8 @@ export function sendMessage({
     const content = (selection?.draft?.text ?? text ?? "").trim()
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
-    const images = selection?.images ?? []
     if (
-      (!content && images.length === 0) ||
+      (!content && !selection?.imageIds?.length) ||
       !model ||
       !hasCurrentHome(state, sessionId) ||
       modelChanging(state, sessionId)
@@ -218,7 +217,6 @@ export function sendMessage({
       role: "user",
       at: now(),
       parts: [{ kind: "text", text: content }],
-      ...(images.length ? { localImages: images } : {}),
       ...(spoken ? { spoken: true as const } : {}),
       delivery: { state: "sending" },
     }

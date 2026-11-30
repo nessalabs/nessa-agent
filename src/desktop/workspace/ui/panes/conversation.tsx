@@ -124,7 +124,9 @@ export const PaneHome = memo(function PaneHome({
   return (
     <Home
       model={model}
-      onSend={() => onSend(sessionId, { draft, images: images.images })}
+      onSend={() =>
+        onSend(sessionId, { draft, imageIds: images.images.map((image) => image.id) })
+      }
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -231,7 +233,11 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
-        onSend={modelBusy ? undefined : () => send({ draft, images: images.images })}
+        onSend={
+          modelBusy
+            ? undefined
+            : () => send({ draft, imageIds: images.images.map((image) => image.id) })
+        }
         onStop={stop}
         voice={voice}
         access={access}

@@ -116,7 +116,7 @@ export interface IndexRead {
 export type ComposerDraft = Readonly<{ text: string; revision: number }>
 export type ComposerSelection = Readonly<{
   draft: ComposerDraft | undefined
-  images?: readonly DraftImage[]
+  imageIds?: readonly string[]
 }>
 
 export function holdsOutboxEntry(

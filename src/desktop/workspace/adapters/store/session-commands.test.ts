@@ -134,7 +134,7 @@ describe("sending", () => {
       sendMessage({
         initiator: "person",
         sessionId: draftId,
-        selection: { draft: undefined, images: [image, file] },
+        selection: { draft: undefined, imageIds: [image.id, file.id] },
       }),
     )
     expect(source.calls.find((call) => call[0] === "send")?.[1]).toMatchObject({
@@ -178,7 +178,7 @@ describe("sending", () => {
         sessionId: draftId,
         selection: {
           draft: store.getState().workspace.composerText[draftId],
-          images: [image],
+          imageIds: [image.id],
         },
       }),
     )
@@ -208,7 +208,7 @@ describe("sending", () => {
           sessionId: "a",
           selection: {
             draft: store.getState().workspace.composerText.a,
-            images: [image],
+            imageIds: [image.id],
           },
         }),
       )
@@ -224,7 +224,7 @@ describe("sending", () => {
           sessionId: "a",
           selection: {
             draft: store.getState().workspace.composerText.a,
-            images: [image],
+            imageIds: [image.id],
           },
         }),
       )
@@ -1167,7 +1167,7 @@ describe("composer selection", () => {
           sendMessage({
             sessionId: "a",
             initiator: "person",
-            selection: { draft: selection, images: [image("first")] },
+            selection: { draft: selection, imageIds: ["first"] },
           }),
         ),
       ).toBe("not-asked")

@@ -228,6 +228,54 @@ describe("model choices", () => {
   })
 
   it.each(["refusal", "receipt"])(
+    "retires a model %s after the transcript confirms a pending retry",
+    async (outcome) => {
+      const { source, store } = await ready()
+      source.refuse("send", "unavailable")
+      expect(await send(store, "original")).toBe("unknown")
+      const [original] = store.getState().workspace.outbox.a
+      source.refuse("send", undefined)
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      let release: () => void = () => {
+        throw new Error("no held model request")
+      }
+      source.setModel = async (_sessionId, model, requestId) => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        if (outcome === "refusal") throw new WorkspaceModelError("not-supported", false)
+        return { ...receipt(requestId), model: model.modelId, sourceReconciled: true }
+      }
+      const pending = store.dispatch(
+        resendMessage({
+          sessionId: "a",
+          messageId: original.id,
+          initiator: "person",
+        }),
+      )
+      expect(store.getState().workspace.modelChoices.a?.state).toBe("asking")
+      store.dispatch(
+        workspaceActions.transcriptLoaded({
+          transcript: {
+            ...emptyTranscript("a"),
+            revision: 7,
+            messages: [{ ...original, delivery: undefined }],
+          },
+        }),
+      )
+      expect(store.getState().workspace.outbox.a).toBeUndefined()
+      release()
+      expect(await pending).toBe("not-asked")
+      expect(store.getState().workspace.modelChoices.a).toBeUndefined()
+      expect(store.getState().workspace.stagedModels.a).toEqual(astra)
+      expect(asked(source, "send")).toHaveLength(1)
+      source.setModel = reconciles(source)
+      expect(await send(store, "next message")).toBe("sent")
+      expect(asked(source, "send")).toHaveLength(2)
+    },
+  )
+
+  it.each(["refusal", "receipt"])(
     "does not settle an old model %s into a replacement",
     async (outcome) => {
       const { source, store } = await ready()
