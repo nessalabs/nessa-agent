@@ -1,18 +1,22 @@
 import { combineReducers } from "@reduxjs/toolkit"
+import type { GithubSheet } from "../../model/github-sheet"
+import { githubSheetActions, githubSheetReducer } from "./github-sheet-slice"
 import { copiesActions, copiesReducer, type CopiesState } from "./issues-slice"
 import { placesActions, placesReducer, type PlacesState } from "./places-slice"
 
 export interface IssuesState {
   readonly copies: CopiesState
   readonly places: PlacesState
+  readonly github: GithubSheet
 }
 
 export const issuesReducer = combineReducers({
   copies: copiesReducer,
   places: placesReducer,
+  github: githubSheetReducer,
 })
 
-export const issuesActions = { ...copiesActions, ...placesActions }
+export const issuesActions = { ...copiesActions, ...placesActions, ...githubSheetActions }
 
 export {
   cardFromIssue,
@@ -34,4 +38,5 @@ export {
   type IssuesScope,
   type IssuesShown,
 } from "./places-slice"
+export { selectGithubSheet } from "./github-sheet-slice"
 export { selectIssuesOfThread, type ThreadIssue } from "./thread-issues"

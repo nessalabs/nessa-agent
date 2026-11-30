@@ -12,8 +12,8 @@ use nessa_issues::application::{IssueCursor, IssuesService};
 use nessa_issues::domain::{IssueId, Owner, ProjectId};
 use nessa_protocol::product::generated::{
     product_event, product_method, ConversationSubscriptionEndReason,
-    ConversationSubscriptionEnded, IssueChanged, IssueCounts, IssueErrorCode, IssuePageCursor,
-    IssuePageResult, IssueProjectCount, IssueSourceChanged, IssueSubscribeResult,
+    ConversationSubscriptionEnded, IssueChanged, IssueCounts, IssueErrorCode, IssueGithubChanged,
+    IssuePageCursor, IssuePageResult, IssueProjectCount, IssueSourceChanged, IssueSubscribeResult,
     MAX_ISSUE_COUNTS_PROJECTS,
 };
 use std::collections::{HashMap, HashSet};
@@ -73,6 +73,7 @@ struct Feed {
     told_source: Option<serde_json::Value>,
     told_counts: Option<Vec<(String, u64)>>,
     hidden: HashSet<ProjectId>,
+    github_position: u64,
 }
 
 type Allowed = HashMap<ProjectId, bool>;
@@ -125,6 +126,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         told_source: None,
         told_counts: None,
         hidden: HashSet::new(),
+        github_position: 0,
     };
     if let Err(stop) = feed.admitted(&request).await {
         return refuse(&stop_code(&stop), slot);
@@ -132,6 +134,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     let wake = feed.service.watch(&feed.owner, feed.project.as_ref());
     let mut notified = Box::pin(wake.notified());
     notified.as_mut().enable();
+    feed.github_position = feed.service.linked().map_or(0, |linked| linked.head());
     let Ok(head) = feed.service.head(feed.owner.clone()).await else {
         return refuse(IssueErrorCode::IssuesUnavailable.as_str(), slot);
     };
@@ -191,6 +194,9 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         if source_due {
             source_due = false;
             if let Err(stop) = feed.source(&request).await {
+                return feed.end(stop).await;
+            }
+            if let Err(stop) = feed.github(&request).await {
                 return feed.end(stop).await;
             }
         }
@@ -397,6 +403,33 @@ impl Feed {
         })
         .await?;
         self.told_source = Some(told);
+        Ok(())
+    }
+
+    async fn github(&mut self, request: &str) -> Result<(), Stop> {
+        let (Some(linked), Some(project)) = (self.service.linked().cloned(), self.project.clone())
+        else {
+            return Ok(());
+        };
+        let (changed, head) = linked.changed_since(&self.owner, &project, self.github_position);
+        if changed.is_empty() {
+            self.github_position = head;
+            return Ok(());
+        }
+        self.admitted(request).await?;
+        for issue in changed {
+            let frame = IssueGithubChanged {
+                subscription_id: self.id.clone(),
+                issue_id: issue.as_str().to_owned(),
+            };
+            let payload = serde_json::to_value(&frame).map_err(|_| Stop::SourceClosed)?;
+            self.offer(Outgoing::Event {
+                name: product_event::ISSUE_GITHUB_CHANGED,
+                payload,
+            })
+            .await?;
+        }
+        self.github_position = head;
         Ok(())
     }
 

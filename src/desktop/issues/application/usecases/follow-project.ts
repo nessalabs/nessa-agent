@@ -282,6 +282,10 @@ export function followProject(context: FollowContext): ProjectFollower {
             else if (!stopped && opening === mine)
               events.countsFrame({ project, feed: stamp, projects: frame.projects })
           },
+          githubChanged: (frame) => {
+            if (!stopped && opening === mine)
+              events.githubChanged({ project, issueId: frame.issueId })
+          },
         },
         { ...(after ? { after } : {}), signal: controller.signal },
       )

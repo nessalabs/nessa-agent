@@ -84,6 +84,7 @@ export type {
   IssueFeedHandlers,
   IssueSourceFrame,
   IssueCountsFrame,
+  IssueGithubFrame,
   IssueFeedSubscription,
 } from "./subscription-api.js"
 export type { IssueApi } from "./issue-api.js"

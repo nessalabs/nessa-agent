@@ -1,14 +1,16 @@
+use super::linked_work::{LinkedError, LinkedRead, LinkedWorkReads, Refresh};
 use super::ports::{
-    Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssuePage,
-    IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
-    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts, WallClock,
+    Appender, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader, IssueCursor,
+    IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening,
+    PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    WallClock,
 };
 use super::sync::IssueSources;
 use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
-    Description, Entry, EntryId, EntryKind, ExternalIssue, Intent, Issue, IssueEdit, IssueEvent,
-    IssueId, IssueNumber, IssueRefusal, Labels, Owner, PersonMove, Priority, ProjectId, Role,
-    Status, Tally, ThreadId, Title,
+    Description, Entry, EntryId, EntryKind, ExternalIssue, GithubIssueRef, Intent, Issue,
+    IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Labels, LinkedWork, Owner,
+    PersonMove, Priority, ProjectId, Role, Status, Tally, ThreadId, Title, MAX_LINKED_ISSUES,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -146,7 +148,16 @@ pub struct IssuesService {
     policy: Arc<dyn IssuePolicyEvaluator>,
     clock: Arc<dyn WallClock>,
     sources: Option<Arc<IssueSources>>,
+    linked: Option<Arc<LinkedWorkReads>>,
     wakes: Arc<Wakes>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GithubReadRefused {
+    NotPermitted { policy_ids: Box<[Box<str>]> },
+    PolicyUnavailable,
+    Unavailable,
+    Linked(LinkedError),
 }
 
 impl IssuesService {
@@ -160,6 +171,7 @@ impl IssuesService {
             policy,
             clock,
             sources: None,
+            linked: None,
             wakes: Arc::new(Wakes::default()),
         }
     }
@@ -184,6 +196,55 @@ impl IssuesService {
 
     pub fn sources(&self) -> Option<&Arc<IssueSources>> {
         self.sources.as_ref()
+    }
+
+    pub fn with_linked(mut self, linked: Arc<LinkedWorkReads>) -> Self {
+        self.linked = Some(linked);
+        self
+    }
+
+    pub fn linked(&self) -> Option<&Arc<LinkedWorkReads>> {
+        self.linked.as_ref()
+    }
+
+    pub async fn read_github(
+        &self,
+        owner: &Owner,
+        issue: &Issue,
+        holds_sign_in: bool,
+        refresh: Refresh,
+    ) -> Result<LinkedRead, GithubReadRefused> {
+        match self.policy.read_github(GithubReadFacts {
+            reader: GithubReader::Person,
+            holds_sign_in,
+        }) {
+            Ok(PolicyAnswer::Permit { .. }) => {}
+            Ok(PolicyAnswer::Deny { policy_ids }) => {
+                return Err(GithubReadRefused::NotPermitted { policy_ids })
+            }
+            Err(PolicyUnavailable) => return Err(GithubReadRefused::PolicyUnavailable),
+        }
+        let links: Vec<GithubIssueRef> = issue
+            .external
+            .iter()
+            .map(|link| match link {
+                ExternalIssue::Github(reference) => reference.clone(),
+            })
+            .take(MAX_LINKED_ISSUES)
+            .collect();
+        if links.is_empty() {
+            return Ok(LinkedRead {
+                work: LinkedWork::default(),
+                read_at: self.clock.now_millis(),
+                fresh: true,
+                retry_at: None,
+            });
+        }
+        let linked = self.linked.as_ref().ok_or(GithubReadRefused::Unavailable)?;
+        linked
+            .read(owner, &issue.project, &issue.id, &links, refresh)
+            .await
+            .map_err(GithubReadRefused::Linked)
     }
 
     async fn resolve(&self, owner: &Owner, issue: IssueRef) -> Result<Issue, IssueError> {

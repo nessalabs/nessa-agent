@@ -236,6 +236,19 @@ pub struct DecisionRecord {
     pub at: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubReader {
+    Person,
+    Thread,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GithubReadFacts {
+    pub reader: GithubReader,
+    pub holds_sign_in: bool,
+}
+
 pub trait IssuePolicyEvaluator: Send + Sync {
     fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+    fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
 }

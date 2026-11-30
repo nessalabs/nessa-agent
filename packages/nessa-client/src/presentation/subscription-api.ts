@@ -11,6 +11,7 @@ import type {
   IssueChanged,
   IssueSourceChanged,
   IssueCounts,
+  IssueGithubChanged,
   IssueCursor,
   ConversationListResult,
   ConversationSubscriptionEnded,
@@ -34,6 +35,7 @@ import {
 import {
   issueChangedFrame,
   issueCountsFrame,
+  issueGithubChangedFrame,
   issueSourceChangedFrame,
   issueSubscribeResult,
 } from "../protocol/issue-validate.js"
@@ -102,6 +104,9 @@ export type IssueFeedHandlers = {
   /** On a feed of every project: each project's open count, as a whole list
    * that replaces the last one. */
   counts?(frame: IssueCountsFrame): void
+  /** The gateway read an issue's linked GitHub work again and it changed:
+   * a sheet showing it reads it again with `issues.readGithub`. */
+  githubChanged?(frame: IssueGithubFrame): void
 }
 
 /** One `issue.sourceChanged` frame. */
@@ -109,6 +114,8 @@ export type IssueSourceFrame = Omit<IssueSourceChanged, "subscriptionId">
 
 /** One `issue.counts` frame. */
 export type IssueCountsFrame = Omit<IssueCounts, "subscriptionId">
+/** One `issue.githubChanged` frame. */
+export type IssueGithubFrame = Omit<IssueGithubChanged, "subscriptionId">
 
 /** A live subscription on this connection. */
 export interface Subscription {
@@ -206,6 +213,7 @@ type Unclaimed = {
 const sideEvents: ReadonlySet<string> = new Set([
   ProductEvent.IssueSourceChanged,
   ProductEvent.IssueCounts,
+  ProductEvent.IssueGithubChanged,
 ])
 
 export function createSubscriptionApi(session: SubscriptionPort): SubscriptionApi {
@@ -356,6 +364,9 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
   session.onEvent(ProductEvent.IssueCounts, (payload) =>
     route(ProductEvent.IssueCounts, payload),
   )
+  session.onEvent(ProductEvent.IssueGithubChanged, (payload) =>
+    route(ProductEvent.IssueGithubChanged, payload),
+  )
   const onEnded = (payload: unknown) => {
     let ended: ConversationSubscriptionEnded
     try {
@@ -430,9 +441,8 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
     }
     if (held?.frame) route(held.frame.event, held.frame.payload)
     for (const batch of held?.batches ?? []) route(batch.event, batch.payload)
-    for (const [event, payload] of held?.sides ?? []) {
+    for (const [event, payload] of held?.sides ?? [])
       if (live.has(subscriptionId)) route(event, payload)
-    }
     // A held frame that failed its checks has ended it already.
     if (held?.end && live.has(subscriptionId)) finish(subscriptionId, held.end)
     return {
@@ -558,6 +568,13 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
                 check: (payload) => {
                   const frame = issueCountsFrame(payload)
                   return () => handlers.counts?.(frame)
+                },
+              },
+              {
+                event: ProductEvent.IssueGithubChanged,
+                check: (payload) => {
+                  const frame = issueGithubChangedFrame(payload)
+                  return () => handlers.githubChanged?.(frame)
                 },
               },
             ],

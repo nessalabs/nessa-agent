@@ -49,6 +49,7 @@ export function issueGateway(
     setSource: async ({ project, ...params }) =>
       (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),
     sync: async (project) => (await issues()).sync(gatewayProjectId(project)),
+    readGithub: async (issueId, refresh) => (await issues()).readGithub(issueId, refresh),
     repositories: async () => {
       const { github } = await connected()
       if (!github) throw new IssuesNotOffered()

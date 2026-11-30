@@ -50,6 +50,7 @@ export {
   type IssueFeedHandlers,
   type IssueSourceFrame,
   type IssueCountsFrame,
+  type IssueGithubFrame,
   type IssueFeedSubscription,
 } from "./presentation/index.js"
 export { issueRefusal } from "./application/issue-error.js"
@@ -67,7 +68,12 @@ export {
   type IssueEntryAck,
   type IssueEvent,
   type IssueExternal,
+  type IssueGithubCheck,
+  type IssueGithubIssue,
+  type IssueGithubPull,
+  type IssueGithubRefresh,
   type IssuePageResult,
+  type IssueReadGithubResult,
   type IssueReadResult,
   type IssueSource,
   type IssueSourceResult,

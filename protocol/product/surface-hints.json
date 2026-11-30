@@ -602,5 +602,9 @@
   "issue.sync": {
     "readOnly": false,
     "destructive": false
+  },
+  "issue.readGithub": {
+    "readOnly": true,
+    "destructive": false
   }
 }

@@ -348,4 +348,63 @@ describe("issue API", () => {
     expect(handlers.sourceChanged).not.toHaveBeenCalled()
     expect(handlers.ended).toHaveBeenCalledWith({ reason: "invalid_frame" })
   })
+
+  it("hands over GitHub change notices beside source frames", async () => {
+    const wire = port(() => subscribed)
+    const handlers = {
+      changes: vi.fn(),
+      ended: vi.fn(),
+      sourceChanged: vi.fn(),
+      githubChanged: vi.fn(),
+    }
+    await createSubscriptionApi(wire.session).issues("default", handlers)
+    const issueId = `iss_${"a".repeat(32)}`
+    wire.emit(ProductEvent.IssueGithubChanged, { subscriptionId: "7", issueId })
+    wire.emit(ProductEvent.IssueGithubChanged, { subscriptionId: "7", issueId })
+    expect(handlers.githubChanged).toHaveBeenCalledTimes(2)
+    expect(handlers.githubChanged).toHaveBeenCalledWith({ issueId })
+    expect(handlers.sourceChanged).not.toHaveBeenCalled()
+    wire.emit(ProductEvent.IssueGithubChanged, { subscriptionId: "7" })
+    expect(handlers.ended).toHaveBeenCalledWith({ reason: "invalid_frame" })
+  })
+
+  it("reads an issue's linked GitHub work and refuses a malformed answer", async () => {
+    const answer = (roll: string) => ({
+      issueId: `iss_${"a".repeat(32)}`,
+      readAt: 5,
+      fresh: true,
+      truncated: false,
+      issues: [{ reference: "o/r#1", title: "One", closed: false }],
+      pullRequests: [
+        {
+          reference: "o/r#2",
+          title: "Two",
+          state: "open",
+          roll,
+          commits: 3,
+          base: "main",
+          reviewers: ["codex"],
+          review: "approved",
+          checks: [{ name: "Unit tests", state: "passed", seconds: 9 }],
+          checksTruncated: false,
+          checking: false,
+        },
+      ],
+    })
+    const asked: unknown[] = []
+    const good = port((method, params) => {
+      asked.push([method, params])
+      return answer("passed")
+    })
+    await expect(
+      createIssueApi(good.session).readGithub("12", "now"),
+    ).resolves.toMatchObject({ pullRequests: [{ roll: "passed" }] })
+    expect(asked).toEqual([
+      [ProductMethod.IssueReadGithub, { issue: "12", refresh: "now" }],
+    ])
+    const bad = port(() => answer("green"))
+    await expect(createIssueApi(bad.session).readGithub("12", "cached")).rejects.toThrow(
+      TypeError,
+    )
+  })
 })
