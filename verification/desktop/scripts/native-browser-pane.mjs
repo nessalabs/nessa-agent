@@ -34,8 +34,15 @@ const service = createServer(async (request, response) => {
     }
     return response.end()
   }
+  if (request.url === "/tab-icon.svg") {
+    response.setHeader("Content-Type", "image/svg+xml")
+    return response.end(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" rx="6" fill="#20584a"/><circle cx="16" cy="16" r="8" fill="#e8f5d1"/></svg>',
+    )
+  }
+  if (request.url === "/favicon.ico") return response.writeHead(404).end()
   response.setHeader("Content-Type", "text/html")
-  response.end(`<title>Nessa browser test</title><style>html{background:#e8f5d1;color:#213820;font:18px system-ui;padding:2rem}p{font:12px monospace}</style><h1>Local browser check</h1><p>${marker}</p><script>
+  response.end(`<title>Nessa browser test</title>${request.url === "/first" ? "" : '<link rel="icon" href="/tab-icon.svg">'}<style>html{background:#e8f5d1;color:#213820;font:18px system-ui;padding:2rem}p{font:12px monospace}</style><h1>Local browser check</h1><p>${marker}</p><script>
     if (location.pathname === "/second") history.replaceState(null,"","/report?q=1#chart")
     sessionStorage.client ||= crypto.randomUUID()
     addEventListener("pageshow",()=>fetch("/seen",{method:"POST",body:JSON.stringify({
@@ -91,6 +98,8 @@ const driver = `
     await until(()=>address().value==="${origin}/first","first address")
     visit("${origin}/second")
     await until(()=>address().value==="${origin}/report?q=1#chart" && !button("Back").disabled,"second address")
+    const icon=()=>document.querySelector('#workspace-panel [aria-selected="true"] img.browser-tab-favicon')
+    await until(()=>icon()?.naturalWidth===32,"page favicon in sidebar tab")
     const paint=await fetch("/_browser_paint",{method:"POST"})
     if (!paint.ok) throw Error("The fixture was not visible in the Nessa window")
     const absent=async()=>{
@@ -111,6 +120,7 @@ const driver = `
     await until(()=>address()?.value==="${origin}/report?q=1#chart","original tab")
     button("Back").click()
     await until(()=>address().value==="${origin}/first" && !button("Forward").disabled,"back")
+    await until(()=>!icon(),"globe on page without an icon")
     button("Forward").click()
     await until(()=>address().value==="${origin}/report?q=1#chart","forward")
     const count=(await visits()).length

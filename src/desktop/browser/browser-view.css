@@ -1,6 +1,7 @@
 .workspace-browser {
   display: flex;
   flex: 1;
+  height: 100%;
   min-height: 0;
   min-width: 0;
   flex-direction: column;
@@ -44,4 +45,10 @@
 
 .workspace-browser[hidden] {
   display: none;
+}
+
+.browser-tab-favicon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }

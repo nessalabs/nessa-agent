@@ -60,6 +60,8 @@ pub enum Action {
 #[serde(rename_all = "camelCase")]
 pub struct Page {
     url: String,
+    favicon: Option<String>,
+    favicon_settled: bool,
     can_go_back: bool,
     can_go_forward: bool,
 }
@@ -144,13 +146,52 @@ pub async fn preview_pane(
     let parent = window.clone();
     window
         .run_on_main_thread(move || {
-            let _ = reply.send(apply(&parent, key, action));
+            let reading = matches!(action, Action::Read);
+            let outcome = apply(&parent, key.clone(), action).map(|page| {
+                let icon = if reading { favicon(&key) } else { None };
+                (page, icon)
+            });
+            let _ = reply.send(outcome);
         })
         .map_err(|e| e.to_string())?;
-    result
+    let (mut page, icon) = result
         .await
-        .map_err(|_| "Desktop window closed".to_owned())?
+        .map_err(|_| "Desktop window closed".to_owned())??;
+    if let (Some(page), Some(mut icon)) = (&mut page, icon) {
+        if let Ok(Some(json)) =
+            tokio::time::timeout(std::time::Duration::from_millis(350), icon.recv()).await
+        {
+            // A navigation can finish between reading the URL and querying
+            // the document. Never label the new page with the old site's icon.
+            if json.len() <= 16_384 {
+                if let Ok((url, png, settled)) =
+                    serde_json::from_str::<(String, Option<String>, bool)>(&json)
+                {
+                    if url == page.url {
+                        page.favicon_settled = settled;
+                        page.favicon = png
+                            .filter(|icon| icon.starts_with("data:image/png;base64,iVBORw0KGgo"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(page)
 }
+/// Wry reports a script result on the UI thread. The command waits off-thread
+/// so page navigation or destruction cannot block the native event loop.
+fn favicon(key: &str) -> Option<tokio::sync::mpsc::Receiver<String>> {
+    PANES.with_borrow(|panes| {
+        let view = panes.get(key)?;
+        let (sender, receiver) = tokio::sync::mpsc::channel(1);
+        view.evaluate_script_with_callback(include_str!("browser-favicon.js"), move |json| {
+            let _ = sender.try_send(json);
+        })
+        .ok()?;
+        Some(receiver)
+    })
+}
+
 fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<Page>, String> {
     PANES.with_borrow_mut(|panes| {
         match action {
@@ -159,8 +200,8 @@ fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<P
                 return Ok(None);
             }
             Action::Show { url, bounds } => {
-                if panes.len() >= 12 || panes.contains_key(&key) {
-                    return Err("Close an open browser pane first".into());
+                if panes.contains_key(&key) {
+                    return Err("Browser view already exists".into());
                 }
                 let url = website(&url)?;
                 let view = WebViewBuilder::new()
@@ -199,6 +240,8 @@ fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<P
                 let url = view.url().map_err(|e| e.to_string())?;
                 return Ok(Some(Page {
                     url,
+                    favicon: None,
+                    favicon_settled: false,
                     can_go_back,
                     can_go_forward,
                 }));

@@ -1,12 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react"
-import {
-  previewPane,
-  type BrowserPage,
-  type PreviewBounds,
-} from "../../../../host/window"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { previewPane, type BrowserPage, type PreviewBounds } from "../../host/window"
 import { RotateCw } from "lucide-react"
-import { IconButton } from "../../../ui/icon-button"
-import "./browser-pane.css"
+import { IconButton } from "../ui/icon-button"
+import type { HTMLAttributes } from "react"
+import { browserFavicons } from "./favicon-cache"
+import type { BrowserLocation } from "./browser-view"
+import "./browser-view.css"
 
 function address(text: string): string {
   const input = text.trim()
@@ -67,16 +66,21 @@ function viewport(slot: HTMLElement): PreviewBounds | null {
   }
 }
 
-export function BrowserPane({
-  id,
+/** The mounted native child and its trusted navigation controls. */
+export function BrowserSurface({
   active,
-  rename,
-}: {
-  id: string
+  initialUrl,
+  onLocationChange,
+  onAttach,
+  className,
+  ...region
+}: HTMLAttributes<HTMLElement> & {
   active: boolean
-  rename: (id: string, title: string) => void
+  initialUrl: string
+  onLocationChange: (location: BrowserLocation) => void
+  onAttach: () => void
 }) {
-  const [draft, setDraft] = useState("")
+  const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
   const [error, setError] = useState("")
   const [ready, setReady] = useState(false)
@@ -87,6 +91,8 @@ export function BrowserPane({
   const editing = useRef(false)
   const opening = useRef(false)
   const current = useRef("")
+  const favicon = useRef<string | null>(null)
+  const resume = useRef(initialUrl)
   const visible = useRef(active)
   useLayoutEffect(() => {
     const key = crypto.randomUUID()
@@ -94,10 +100,44 @@ export function BrowserPane({
     return () => {
       owner.current = null
       native.current = false
-      rename(id, "")
       void previewPane(key, { kind: "close" }).catch(() => {})
     }
-  }, [id, rename])
+  }, [])
+  const visit = useCallback(
+    async (text: string) => {
+      const key = owner.current
+      if (!key || !slot.current || opening.current) return
+      opening.current = true
+      try {
+        const url = address(text)
+        setError("")
+        if (native.current) await previewPane(key, { kind: "navigate", url })
+        else {
+          const bounds = visible.current ? viewport(slot.current) : null
+          onAttach()
+          await previewPane(key, { kind: "show", url, bounds })
+        }
+        if (owner.current !== key) {
+          await previewPane(key, { kind: "close" })
+          return
+        }
+        native.current = true
+        current.current = url
+        favicon.current = browserFavicons.lookup(url)
+        onLocationChange({ url, favicon: favicon.current })
+        if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
+        editing.current = false
+        input.current?.blur()
+        setReady(true)
+      } catch (cause) {
+        if (owner.current === key)
+          setError(cause instanceof Error ? cause.message : String(cause))
+      } finally {
+        opening.current = false
+      }
+    },
+    [onAttach, onLocationChange],
+  )
   useLayoutEffect(() => {
     visible.current = active
     const key = owner.current
@@ -107,12 +147,22 @@ export function BrowserPane({
         void previewPane(key, { kind: "place", bounds: null }).catch(() => {})
       return
     }
-    if (!native.current) input.current?.focus()
+    if (!native.current) {
+      if (resume.current) {
+        queueMicrotask(() => {
+          if (owner.current !== key || !visible.current || !resume.current) return
+          const target = resume.current
+          resume.current = ""
+          void visit(target)
+        })
+      } else input.current?.focus()
+    }
+    if (!ready) return
     let stopped = false
-    let frame = 0
-    let nextRead = 0
+    let timer: ReturnType<typeof setTimeout>
+    let ticksUntilRead = 0
     let lastBounds = ""
-    const tick = async (time: number) => {
+    const tick = async () => {
       if (stopped || owner.current !== key) return
       if (native.current && slot.current) {
         try {
@@ -122,8 +172,8 @@ export function BrowserPane({
             await previewPane(key, { kind: "place", bounds })
             lastBounds = geometry
           }
-          if (visible.current && time >= nextRead && owner.current === key) {
-            nextRead = time + 400
+          if (visible.current && ticksUntilRead-- <= 0 && owner.current === key) {
+            ticksUntilRead = 7
             const observed = await previewPane(key, { kind: "read" })
             if (observed && owner.current === key) {
               setPage((previous) =>
@@ -134,8 +184,18 @@ export function BrowserPane({
                   : observed,
               )
               if (observed.url && observed.url !== "about:blank") {
-                if (current.current !== observed.url)
-                  rename(id, new URL(observed.url).host)
+                const moved = current.current !== observed.url
+                const icon = observed.faviconSettled
+                  ? observed.favicon
+                  : moved
+                    ? browserFavicons.lookup(observed.url)
+                    : favicon.current
+                if (moved || favicon.current !== icon) {
+                  if (observed.faviconSettled)
+                    browserFavicons.remember(observed.url, icon)
+                  favicon.current = icon
+                  onLocationChange({ url: observed.url, favicon: icon })
+                }
                 current.current = observed.url
                 if (!editing.current) setDraft(observed.url)
               }
@@ -146,42 +206,14 @@ export function BrowserPane({
             setError(cause instanceof Error ? cause.message : String(cause))
         }
       }
-      if (!stopped && owner.current === key) frame = requestAnimationFrame(tick)
+      if (!stopped && owner.current === key) timer = setTimeout(tick, 100)
     }
-    frame = requestAnimationFrame(tick)
+    void tick()
     return () => {
       stopped = true
-      cancelAnimationFrame(frame)
+      clearTimeout(timer)
     }
-  }, [active, id, rename])
-  async function visit() {
-    const key = owner.current
-    if (!key || !slot.current || opening.current) return
-    opening.current = true
-    try {
-      const url = address(draft)
-      setError("")
-      if (native.current) await previewPane(key, { kind: "navigate", url })
-      else {
-        const bounds = visible.current ? viewport(slot.current) : null
-        await previewPane(key, { kind: "show", url, bounds })
-      }
-      if (owner.current !== key) {
-        await previewPane(key, { kind: "close" })
-        return
-      }
-      native.current = true
-      if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
-      editing.current = false
-      input.current?.blur()
-      setReady(true)
-    } catch (cause) {
-      if (owner.current === key)
-        setError(cause instanceof Error ? cause.message : String(cause))
-    } finally {
-      opening.current = false
-    }
-  }
+  }, [active, ready, onLocationChange, visit])
   function command(kind: "back" | "forward" | "reload" | "openInBrowser") {
     const key = owner.current
     if (key)
@@ -192,11 +224,9 @@ export function BrowserPane({
   }
   return (
     <section
-      className="workspace-browser"
-      role="tabpanel"
+      className={["workspace-browser", className].filter(Boolean).join(" ")}
+      {...region}
       hidden={!active}
-      id={`chat-tab-panel-${id}`}
-      aria-labelledby={`chat-tab-${id}`}
     >
       <div className="workspace-browser-toolbar">
         <IconButton
@@ -214,7 +244,7 @@ export function BrowserPane({
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void visit()
+            void visit(draft)
           }}
         >
           <input

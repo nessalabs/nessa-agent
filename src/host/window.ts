@@ -1650,7 +1650,13 @@ export async function onInstalledAppsChanged(handler: () => void): Promise<() =>
 
 /** The trusted desktop toolbar owns the isolated native browser child. */
 export type PreviewBounds = { left: number; top: number; width: number; height: number }
-export type BrowserPage = { url: string; canGoBack: boolean; canGoForward: boolean }
+export type BrowserPage = {
+  url: string
+  favicon: string | null
+  faviconSettled: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+}
 
 export async function previewPane(
   key: string,

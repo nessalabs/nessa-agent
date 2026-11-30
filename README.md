@@ -28,7 +28,7 @@ just dev
 
 ## Browser pane
 
-Open the desktop app’s right sidebar and choose **+** to add a browser tab, or choose **Pane Actions → Open Browser Tab** from a conversation. Enter an address such as `localhost:3000` and press Return. **Open in browser** opens the current URL in your default browser. Hiding the sidebar or switching tabs keeps your page and navigation history. Closing the tab releases its webview.
+Open the desktop app’s right sidebar and choose **+** to add a browser tab, or choose **Pane Actions → Open Browser Tab** from a conversation. Enter an address such as `localhost:3000` and press Return. **Open in browser** opens the current URL in your default browser. Tabs show the site’s favicon when available. Hiding the sidebar or switching tabs keeps the page live for up to five minutes. With more than ten live views, the least recently hidden ones park first. Returning to a parked tab reloads its last URL with fresh page state and history. Closing a tab releases its webview immediately.
 
 ## Useful commands
 

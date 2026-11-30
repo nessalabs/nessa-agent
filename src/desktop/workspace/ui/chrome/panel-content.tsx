@@ -1,14 +1,16 @@
 import {
   memo,
+  useEffect,
   useCallback,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react"
+import { browserFavicons } from "../../../browser/favicon-cache"
 import { Globe } from "lucide-react"
 import { hasNativeHost } from "../../../../host"
-import { BrowserPane } from "../previews/browser-pane"
+import { BrowserView, type BrowserLocation } from "../../../browser/browser-view"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import {
@@ -68,12 +70,12 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
         ? panels[sessionId]
         : null
   const tabs = panel?.tabs ?? []
-  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map())
-  const rename = useCallback((id: string, title: string) => {
+  const [titles, setTitles] = useState<ReadonlyMap<string, BrowserLocation>>(new Map())
+  const rename = useCallback((id: string, location: BrowserLocation | null) => {
     setTitles((previous) => {
-      if ((previous.get(id) ?? "") === title) return previous
+      if (!location && !previous.has(id)) return previous
       const next = new Map(previous)
-      if (title) next.set(id, title)
+      if (location) next.set(id, location)
       else next.delete(id)
       return next
     })
@@ -110,18 +112,26 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
               <ChatTabs
                 label="Panel"
                 variant="plain"
-                tabs={tabs.map((widget, at): ChatTabItem => ({
-                  id: tabId(widget),
-                  title: titles.get(tabId(widget)) ?? labels[at],
-                  kind: "file",
-                  icon:
-                    widget.plugin === browserTabPlugin ? (
+                tabs={tabs.map((widget, at): ChatTabItem => {
+                  const id = tabId(widget)
+                  const location = titles.get(id)
+                  const icon = location?.parked
+                    ? browserFavicons.peek(location.url)
+                    : location?.favicon
+                  return {
+                    id,
+                    title: location ? new URL(location.url).host : labels[at],
+                    kind: "file",
+                    icon: icon ? (
+                      <img alt="" className="browser-tab-favicon" src={icon} />
+                    ) : widget.plugin === browserTabPlugin ? (
                       <Globe size={16} />
                     ) : (
                       <DesktopIcon name="panelRight" size={16} />
                     ),
-                  closeable: true,
-                }))}
+                    closeable: true,
+                  }
+                })}
                 value={panel ? tabId(panel.front) : null}
                 onNew={hasNativeHost() ? newTab : undefined}
                 newTabLabel="New browser tab"
@@ -151,7 +161,7 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
       {browsers.map((tab) => {
         const id = tabId(tab)
         return (
-          <BrowserPane
+          <BrowserTab
             key={id}
             id={id}
             active={open && !!panel && tabId(panel.front) === id}
@@ -162,6 +172,27 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
     </>
   )
 })
+
+function BrowserTab({
+  id,
+  active,
+  rename,
+}: {
+  id: string
+  active: boolean
+  rename: (id: string, location: BrowserLocation | null) => void
+}) {
+  useEffect(() => () => rename(id, null), [id, rename])
+  return (
+    <BrowserView
+      active={active}
+      role="tabpanel"
+      id={`chat-tab-panel-${id}`}
+      aria-labelledby={`chat-tab-${id}`}
+      onLocationChange={(location) => rename(id, location)}
+    />
+  )
+}
 
 /**
  * Each widget's title as its plugin names it (`widgetTitle`), one answer at a
