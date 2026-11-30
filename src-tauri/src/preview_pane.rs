@@ -2,8 +2,12 @@
 //! desktop owns the toolbar. Pages in the child receive no IPC handler or
 //! Nessa URI schemes, including when they navigate between sites.
 
+use crate::composition::HostDependencies;
+use crate::platform::Host;
+use lifecycle::{Children, NativeBrowser};
 use serde::{Deserialize, Serialize};
-use std::{cell::RefCell, collections::HashMap};
+use std::sync::mpsc;
+mod lifecycle;
 use tauri::{Url, WebviewWindow};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
@@ -17,16 +21,60 @@ use linux::Browser;
 #[cfg(not(target_os = "linux"))]
 type Browser = WebView;
 
-thread_local! {
-    // AppKit and GTK webviews must be created, queried and dropped on the UI thread.
-    static PANES: RefCell<HashMap<String, Browser>> = RefCell::default();
+type Reply = (Option<Page>, Option<tokio::sync::mpsc::Receiver<String>>);
+
+enum Request {
+    Apply(
+        WebviewWindow,
+        String,
+        Action,
+        tokio::sync::oneshot::Sender<Result<Reply, String>>,
+    ),
+    Clear,
 }
 
-/// A fresh desktop document has no owners for the previous document’s child views.
-pub fn close_all() {
-    PANES.with_borrow_mut(HashMap::clear);
+/// The Send half carries requests only. The Tauri event loop exclusively owns
+/// the receiver, lifecycle and native children, including their final drop.
+#[derive(Clone)]
+pub struct BrowserCommands(mpsc::Sender<Request>);
+pub struct BrowserLoop {
+    requests: mpsc::Receiver<Request>,
+    children: Children<WryBrowser>,
 }
 
+pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
+    let (sender, requests) = mpsc::channel();
+    (
+        BrowserCommands(sender),
+        BrowserLoop {
+            requests,
+            children: Children::new(WryBrowser(host)),
+        },
+    )
+}
+
+impl BrowserCommands {
+    pub fn clear(&self) {
+        let _ = self.0.send(Request::Clear);
+    }
+}
+impl BrowserLoop {
+    pub fn drain(&mut self) {
+        while let Ok(request) = self.requests.try_recv() {
+            match request {
+                Request::Apply(window, key, action, reply) => {
+                    let _ = reply.send(self.children.apply(&window, key, action));
+                }
+                Request::Clear => self.clear(),
+            }
+        }
+    }
+    pub fn clear(&mut self) {
+        if let Err(error) = self.children.close_all() {
+            tracing::warn!(%error,"could not close browser children");
+        }
+    }
+}
 #[derive(Deserialize)]
 pub struct Bounds {
     left: f64,
@@ -143,6 +191,7 @@ fn history(_: &WebView, _: &Action) -> (bool, bool) {
 #[tauri::command]
 pub async fn preview_pane(
     window: WebviewWindow,
+    deps: tauri::State<'_, HostDependencies>,
     key: String,
     action: Action,
 ) -> Result<Option<Page>, String> {
@@ -150,17 +199,15 @@ pub async fn preview_pane(
         return Err("Browser pane requires the desktop window".into());
     }
     let (reply, result) = tokio::sync::oneshot::channel();
+    let commands = deps.browser_commands.clone();
     let parent = window.clone();
+    // The scheduled event wakes an idle desktop. Processing at the end of
+    // this event-loop turn keeps all Wry handles on their creating thread.
     window
         .run_on_main_thread(move || {
-            let reading = matches!(action, Action::Read);
-            let outcome = apply(&parent, key.clone(), action).map(|page| {
-                let icon = if reading { favicon(&key) } else { None };
-                (page, icon)
-            });
-            let _ = reply.send(outcome);
+            let _ = commands.0.send(Request::Apply(parent, key, action, reply));
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|err| err.to_string())?;
     let (mut page, icon) = result
         .await
         .map_err(|_| "Desktop window closed".to_owned())??;
@@ -187,16 +234,13 @@ pub async fn preview_pane(
 }
 /// Wry reports a script result on the UI thread. The command waits off-thread
 /// so page navigation or destruction cannot block the native event loop.
-fn favicon(key: &str) -> Option<tokio::sync::mpsc::Receiver<String>> {
-    PANES.with_borrow(|panes| {
-        let view = panes.get(key)?;
-        let (sender, receiver) = tokio::sync::mpsc::channel(1);
-        view.evaluate_script_with_callback(include_str!("browser-favicon.js"), move |json| {
-            let _ = sender.try_send(json);
-        })
-        .ok()?;
-        Some(receiver)
+fn favicon(view: &WebView) -> Option<tokio::sync::mpsc::Receiver<String>> {
+    let (sender, receiver) = tokio::sync::mpsc::channel(1);
+    view.evaluate_script_with_callback(include_str!("browser-favicon.js"), move |json| {
+        let _ = sender.try_send(json);
     })
+    .ok()?;
+    Some(receiver)
 }
 
 fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'a> {
@@ -209,46 +253,55 @@ fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
 }
 
-fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<Page>, String> {
-    PANES.with_borrow_mut(|panes| {
-        match action {
-            Action::Close => {
-                panes.remove(&key);
-                return Ok(None);
-            }
-            Action::Show { url, bounds } => {
-                if panes.contains_key(&key) {
-                    return Err("Browser view already exists".into());
-                }
-                let url = website(&url)?;
-                #[cfg(target_os = "linux")]
-                let view = linux::create(window, url.as_str(), bounds)?;
-                #[cfg(not(target_os = "linux"))]
-                let view = browser_builder(
-                    url.as_str(),
-                    bounds
-                        .as_ref()
-                        .map(Bounds::rect)
-                        .transpose()?
-                        .unwrap_or_default(),
-                    bounds.is_some(),
-                )
-                .build_as_child(window)
-                .map_err(|err| err.to_string())?;
-                panes.insert(key, view);
-                return Ok(None);
-            }
-            _ => {}
+struct WryBrowser(&'static dyn Host);
+impl NativeBrowser for WryBrowser {
+    type View = Browser;
+    type Parent = WebviewWindow;
+
+    fn create(
+        &self,
+        window: &WebviewWindow,
+        url: &Url,
+        bounds: Option<Bounds>,
+    ) -> Result<Browser, String> {
+        #[cfg(target_os = "linux")]
+        {
+            linux::create(window, url.as_str(), bounds)
         }
-        let view = panes.get(&key).ok_or("Browser pane closed")?;
+        #[cfg(not(target_os = "linux"))]
+        {
+            browser_builder(
+                url.as_str(),
+                bounds
+                    .as_ref()
+                    .map(Bounds::rect)
+                    .transpose()?
+                    .unwrap_or_default(),
+                bounds.is_some(),
+            )
+            .build_as_child(window)
+            .map_err(|err| err.to_string())
+        }
+    }
+
+    fn navigate(&self, view: &Browser, url: &Url) -> Result<(), String> {
+        view.load_url(url.as_str()).map_err(|err| err.to_string())
+    }
+
+    fn close(&self, view: Browser) -> Result<(), (Browser, String)> {
+        drop(view);
+        Ok(())
+    }
+
+    fn perform(&self, view: &Browser, action: Action) -> Result<Reply, String> {
         match action {
-            Action::Navigate { url } => view.load_url(website(&url)?.as_str()),
             Action::Place { bounds } => {
                 if let Some(bounds) = bounds {
                     #[cfg(target_os = "linux")]
                     linux::place(view, bounds.rect()?);
                     #[cfg(not(target_os = "linux"))]
-                    view.set_bounds(bounds.rect()?).map_err(|e| e.to_string())?;
+                    view.set_bounds(bounds.rect()?)
+                        .map_err(|err| err.to_string())?;
                     view.set_visible(true)
                 } else {
                     view.set_visible(false)
@@ -257,23 +310,31 @@ fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<P
             Action::Reload => view.reload(),
             Action::OpenInBrowser => {
                 let url = website(&view.url().map_err(|e| e.to_string())?)?;
-                crate::platform::current().open_externally(url.as_str())?;
-                return Ok(None);
+                self.0.open_externally(url.as_str())?;
+                return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {
                 let (can_go_back, can_go_forward) = history(view, &action);
                 let url = view.url().map_err(|e| e.to_string())?;
-                return Ok(Some(Page {
-                    url,
-                    favicon: None,
-                    favicon_settled: false,
-                    can_go_back,
-                    can_go_forward,
-                }));
+                let icon = if matches!(action, Action::Read) {
+                    favicon(view)
+                } else {
+                    None
+                };
+                return Ok((
+                    Some(Page {
+                        url,
+                        favicon: None,
+                        favicon_settled: false,
+                        can_go_back,
+                        can_go_forward,
+                    }),
+                    icon,
+                ));
             }
-            Action::Close | Action::Show { .. } => unreachable!(),
+            Action::Navigate { .. } | Action::Show { .. } | Action::Close => unreachable!(),
         }
         .map_err(|e| e.to_string())?;
-        Ok(None)
-    })
+        Ok((None, None))
+    }
 }
