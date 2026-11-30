@@ -17,7 +17,7 @@
 import { pathToFileURL } from "node:url"
 
 /** Jobs that have no documentation-only guard. A skip here is a missed check. */
-export const ALWAYS_RUN = ["changes", "workflows"]
+export const ALWAYS_RUN = ["changes", "state-models", "workflows"]
 
 /**
  * Jobs a code change may skip, each with the `changes` output that has to say
