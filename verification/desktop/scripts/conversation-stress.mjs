@@ -5894,6 +5894,28 @@ const steps = {
       )
     if (!(await sendShown(run.page)))
       failures.push("a report returned the parent to Stop")
+    // Stop withdrew the child's queued seed report and holds it until the
+    // person writes again (thread_reports.rs). Leave nothing behind: write
+    // once, and wait for that report to be answered and the queue to empty,
+    // so the next step does not take the report's answer for its own.
+    // Its retry backs off to a minute, so the wait allows for one more.
+    const next = prompt(run, STRESS.reply, step, " after Stop")
+    const resumed = await send(run, run.main.id, next, failures)
+    await settled(run, run.main.id, resumed, next, "completed", failures)
+    const drained = await waitFor(async () => {
+      const view = await readWithReviews(run.client, run.main.id)
+      const report = view.messages.find((turn) =>
+        hasAgentSource(turn, { conversationId: childIds[1], executionId: seedExecution }),
+      )
+      return (
+        report !== undefined &&
+        ended(report) &&
+        view.queueComplete &&
+        view.messages.every(ended)
+      )
+    }, 90_000)
+    if (!drained)
+      failures.push("the report held at Stop was not answered after the next turn")
   },
 
   async restore(run, step, failures) {
