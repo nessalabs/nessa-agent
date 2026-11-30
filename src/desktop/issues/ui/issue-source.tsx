@@ -5,25 +5,18 @@
  * changed in the project's settings. The repositories offered are the ones
  * the gateway's GitHub sign-in reaches (`github.repositories`).
  *
- * The source itself is the Issues slice's fact (`sources`): a settings read,
- * a change, and the feed's own `issue.sourceChanged` all land there, and the
- * higher source version wins.
+ * The source itself is the project's copy's fact (`model/issue-source.ts`):
+ * the feed says it, and this row only shows it and asks for a change.
  */
 import { useEffect, useState, type KeyboardEvent } from "react"
-import { useDispatch } from "react-redux"
 import type { GithubRepositoriesResult } from "@nessa/client"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"
 import { refusalText } from "../model/board"
-import { failureOf, sourceNotOffered } from "../application/usecases/follow-project"
-import { sourceSeen } from "../application/ports"
-import {
-  issuesActions,
-  selectProjectSource,
-  type IssuesState,
-} from "../adapters/store/issues-slice"
-import { useIssues } from "./issues-context"
+import { failureOf } from "../application/usecases/follow-project"
+import { selectProjectSource, type IssuesState } from "../adapters/store/issues-slice"
+import { useFollowProject, useIssues } from "./issues-context"
 
 type GithubRepository = GithubRepositoriesResult["repositories"][number]
 
@@ -161,63 +154,37 @@ export function NewProjectIssueSource({
 
 /**
  * The project settings row: where its issues come from now, changed in
- * place. A change names the version it was decided on; one the gateway
- * says is stale is read again and shown as it stands.
+ * place. It holds the project's feed while open and shows the source that
+ * feed holds, so it reads nothing of its own: a change, or a refusal for a
+ * change decided on an older version, is shown when the feed says it.
  */
 export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const issues = useIssues()
-  const dispatch = useDispatch()
   const { gatewayId, rawId } = parseQualifiedId(channelId)
   const projectId = rawId === "" ? "default" : rawId
   // Looked up by id each time it is used: the context hands out a new port per call.
   const offered = issues.available && issues.gatewayById(gatewayId) !== undefined
+  useFollowProject(offered ? channelId : null)
   const source = useWorkspaceSelector((state) =>
     selectProjectSource(state as unknown as { issues: IssuesState }, channelId),
   )
   const repositories = useRepositories(gatewayId)
   const [saving, setSaving] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
-  const [unread, setUnread] = useState(false)
+  // The version a change was answered at, until the feed says it.
+  const [awaiting, setAwaiting] = useState<number | null>(null)
+  const unread = source === "unreadable"
   // A gateway with no source method keeps its issues in Nessa, as the board says too.
-  const [fixed, setFixed] = useState(false)
-
-  useEffect(() => {
-    const gateway = offered ? issues.gatewayById(gatewayId) : undefined
-    if (!gateway) return
-    let current = true
-    setUnread(false)
-    setFixed(false)
-    gateway.readSource(projectId).then(
-      (answer) => {
-        if (current)
-          dispatch(
-            issuesActions.sourceRead({ project: channelId, source: sourceSeen(answer) }),
-          )
-      },
-      (error: unknown) => {
-        if (!current) return
-        const kept = sourceNotOffered(failureOf(error))
-        if (!kept) {
-          setUnread(true)
-          return
-        }
-        setFixed(true)
-        dispatch(issuesActions.sourceRead({ project: channelId, source: kept }))
-      },
-    )
-    return () => {
-      current = false
-    }
-    // `issues` changes only with the window's gateways; the port is looked up again then.
-  }, [issues, offered, gatewayId, projectId, channelId, dispatch])
+  const fixed = source !== undefined && source !== "unreadable" && source.fixed === true
 
   const gateway = offered ? issues.gatewayById(gatewayId) : undefined
   if (!gateway) return null
   const seen = source && source !== "unreadable" ? source : undefined
   const chosen = seen?.kind === "github" ? seen.repository : undefined
+  const busy = saving || (awaiting !== null && (seen?.version ?? -1) < awaiting)
 
   const change = (next: string) => {
-    if (saving || !seen || fixed) return
+    if (busy || !seen || fixed) return
     const repository = repositoryOf(next)
     if (repository === chosen) return
     setSaving(true)
@@ -228,27 +195,17 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
         source: repository ? { kind: "github", repository } : { kind: "nessa" },
         sourceVersion: seen.version,
       })
-      .then((answer) => {
-        dispatch(
-          issuesActions.sourceRead({ project: channelId, source: sourceSeen(answer) }),
-        )
-      })
-      .catch(async (error: unknown) => {
+      // The feed says the new source; the answer only says which version to wait for.
+      .then((answer) => setAwaiting(answer.sync.sourceVersion))
+      .catch((error: unknown) => {
         const failure = failureOf(error)
-        if (failure.kind !== "final" || failure.code !== "issue_source_stale") {
-          setSaid(
-            failure.kind === "lost"
+        setSaid(
+          failure.kind === "final" && failure.code === "issue_source_stale"
+            ? "It was changed meanwhile. This is where it stands now."
+            : failure.kind === "lost"
               ? "Nessa didn’t answer. Try again in a moment."
               : refusalText(failure.code),
-          )
-          return
-        }
-        setSaid("It was changed meanwhile. This is where it stands now.")
-        const answer = await gateway.readSource(projectId).catch(() => undefined)
-        if (answer)
-          dispatch(
-            issuesActions.sourceRead({ project: channelId, source: sourceSeen(answer) }),
-          )
+        )
       })
       .finally(() => setSaving(false))
   }
@@ -257,7 +214,7 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
     <div
       role="group"
       aria-label="Issues"
-      aria-busy={saving || undefined}
+      aria-busy={busy || undefined}
       data-channel-issues={channelId}
       data-issue-source={seen ? (chosen ? "github" : "nessa") : "unknown"}
     >
@@ -270,7 +227,7 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
               ? "Nessa keeps them. This gateway can’t mirror a repository."
               : sourceDetail(repositories, chosen)
         }
-        unavailable={saving || !seen || fixed}
+        unavailable={busy || !seen || fixed}
         control={
           <Choice
             label="Issues from"

@@ -155,7 +155,8 @@ export function IssuesView({
   const showing = mode === "board" && fits ? "board" : "list"
   const ownNotice = useIssuesSelector((state) => selectProjectNotice(state, project))
   const sync = useIssuesSelector((state) => selectSourceSync(state, project))
-  const syncing = tracked && sync ? syncText(sync) : undefined
+  // Said only while a feed holds the board: a dead feed's sync status is not current.
+  const syncing = tracked && sync && copy.phase === "live" ? syncText(sync) : undefined
   // A notice is said once: it stays until the person's next move.
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))

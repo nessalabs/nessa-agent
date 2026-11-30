@@ -25,6 +25,13 @@ import {
   subscribing,
   type FeedCursor,
 } from "../../model/issue-copy"
+import {
+  currentSource,
+  sourceAnswered,
+  sourceAsked,
+  sourceFrame,
+  sourceRefused,
+} from "../../model/issue-source"
 
 import type {
   IssueDetailData,
@@ -48,7 +55,7 @@ export interface IssuesNotice {
 /** Where a project's issues come from, once its source has been read. */
 export type IssueSourceKind = "nessa" | "github"
 
-/** A project's source as the board knows it: read, or refused for good. */
+/** A project's source as the current feed knows it: said, or refused for good. */
 export type KnownSource = SourceSeen | "unreadable"
 
 /** What the Issues layout's content region shows. */
@@ -60,8 +67,6 @@ export type IssuesShown =
 
 export interface IssuesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
-  /** Each project's source, as last read; absent until a read answers. */
-  readonly sources: Readonly<Record<string, KnownSource>>
   /** At most one refusal waiting to be said, per project. */
   readonly notices: Readonly<Record<string, IssuesNotice>>
   readonly shown: IssuesShown
@@ -69,7 +74,6 @@ export interface IssuesState {
 
 const initialState: IssuesState = {
   projects: {},
-  sources: {},
   notices: {},
   shown: { kind: "issues" },
 }
@@ -191,24 +195,40 @@ const issuesSlice = createSlice({
         payload.project,
         feedDown(copyOf(state, payload.project), { ...payload, connectionLost: false }),
       ),
-    /** A read's answer or a feed frame: the higher source version wins, the same one changes nothing. */
-    sourceRead: (state, { payload }: At<{ source: SourceSeen }>) => {
-      const held = Object.hasOwn(state.sources, payload.project)
-        ? state.sources[payload.project]
-        : undefined
-      // An older source is dropped; the same one's latest word replaces it.
-      if (held && held !== "unreadable" && held.version > payload.source.version)
-        return state
-      return {
-        ...state,
-        sources: { ...state.sources, [payload.project]: payload.source },
-      }
-    },
-    sourceRefused: (state, { payload }: At<{ code: string }>) =>
-      withNotice(
-        { ...state, sources: { ...state.sources, [payload.project]: "unreadable" } },
-        { project: payload.project, code: payload.code },
+    // The project's source lives in its copy, ordered by the feed (`issue-source.ts`).
+    sourceAsked: (state, { payload }: At<{ feed: number }>) =>
+      update(
+        state,
+        payload.project,
+        sourceAsked(copyOf(state, payload.project), payload),
       ),
+    sourceAnswered: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
+      update(
+        state,
+        payload.project,
+        sourceAnswered(copyOf(state, payload.project), {
+          feed: payload.feed,
+          seen: payload.source,
+        }),
+      ),
+    sourceFrame: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
+      update(
+        state,
+        payload.project,
+        sourceFrame(copyOf(state, payload.project), {
+          feed: payload.feed,
+          seen: payload.source,
+        }),
+      ),
+    sourceRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
+      const before = copyOf(state, payload.project)
+      const after = sourceRefused(before, payload)
+      if (after === before) return state
+      return withNotice(update(state, payload.project, after), {
+        project: payload.project,
+        code: payload.code,
+      })
+    },
     /** A move the board could not make, said in the board's words. */
     moveNotMade: (
       state,
@@ -342,7 +362,9 @@ export function issuesEvents(
     feedDown: (at) => void dispatch(a.feedDown(at)),
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
     feedReleased: (at) => void dispatch(a.feedReleased(at)),
-    sourceRead: (at) => void dispatch(a.sourceRead(at)),
+    sourceAsked: (at) => void dispatch(a.sourceAsked(at)),
+    sourceAnswered: (at) => void dispatch(a.sourceAnswered(at)),
+    sourceFrame: (at) => void dispatch(a.sourceFrame(at)),
     sourceRefused: (at) => void dispatch(a.sourceRefused(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
@@ -360,14 +382,12 @@ export function selectProjectCopy(
   return copyOf(state.issues, project)
 }
 
-/** A project's source, or undefined until it has been read. */
+/** A project's source as its current feed holds it; undefined until that feed says. */
 export function selectProjectSource(
   state: { issues: IssuesState },
   project: string,
 ): KnownSource | undefined {
-  return Object.hasOwn(state.issues.sources, project)
-    ? state.issues.sources[project]
-    : undefined
+  return currentSource(copyOf(state.issues, project))
 }
 
 /** The kind of a project's source; undefined until read, `unreadable` when refused. */

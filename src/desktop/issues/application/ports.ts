@@ -19,70 +19,13 @@ import type {
   SubscriptionEnd,
 } from "@nessa/client"
 
-/**
- * Where a project takes its issues from, as the board holds it: the gateway's
- * whole word on it (the kind, the repository as GitHub last named it, and
- * how its syncs stand), under the source version that word was given for.
- *
- * A lower version is an older source and is dropped. The same version may
- * still say something new (a renamed repository, a sync that failed or
- * finished), so the latest word for it replaces the one held.
- */
-export interface SourceSeen {
-  readonly kind: "nessa" | "github"
-  readonly repository?: string
-  readonly version: number
-  readonly sync: SourceSync
-}
-
-/** How the source's syncs stand, as the gateway last said. */
-export interface SourceSync {
-  readonly state: "off" | "idle" | "syncing"
-  readonly lastOutcome?:
-    | "complete"
-    | "paging"
-    | "not_connected"
-    | "unauthorized"
-    | "not_found"
-    | "unreachable"
-    | "rate_limited"
-  readonly lastSyncedAt?: number
-  readonly readSoFar?: number
-}
-
-/** A project that keeps its own issues: what a gateway without sources means. */
-export const nessaSource: SourceSeen = {
-  kind: "nessa",
-  version: 0,
-  sync: { state: "off" },
-}
-
-/** The source as a gateway answer names it. */
-export function sourceSeen(answer: {
-  source: { kind: "nessa" | "github"; repository?: string }
-  sync: {
-    state: SourceSync["state"]
-    sourceVersion: number
-    lastOutcome?: SourceSync["lastOutcome"]
-    lastSyncedAt?: number
-    readSoFar?: number
-  }
-}): SourceSeen {
-  const { state, lastOutcome, lastSyncedAt, readSoFar } = answer.sync
-  return {
-    kind: answer.source.kind,
-    ...(answer.source.kind === "github" && answer.source.repository
-      ? { repository: answer.source.repository }
-      : {}),
-    version: answer.sync.sourceVersion,
-    sync: {
-      state,
-      ...(lastOutcome === undefined ? {} : { lastOutcome }),
-      ...(lastSyncedAt === undefined ? {} : { lastSyncedAt }),
-      ...(readSoFar === undefined ? {} : { readSoFar }),
-    },
-  }
-}
+export {
+  nessaSource,
+  sourceSeen,
+  type SourceSeen,
+  type SourceSync,
+} from "../model/issue-source"
+import type { SourceSeen } from "../model/issue-source"
 
 /** An open feed: where it started and how to stop it. */
 export interface IssueFeed {
@@ -205,9 +148,14 @@ export interface IssuesEvents {
   feedRefused(at: { project: string; feed: number; code: string }): void
   /** The follower stopped following: the copy stays, no longer Live. */
   feedReleased(at: { project: string; feed: number }): void
-  sourceRead(at: { project: string; source: SourceSeen }): void
-  /** Where the project's issues come from could not be read, for good. */
-  sourceRefused(at: { project: string; code: string }): void
+  /** A source read went out on this feed; a frame after it outranks its answer. */
+  sourceAsked(at: { project: string; feed: number }): void
+  /** The source as a read answered it on this feed. */
+  sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void
+  /** The source as this feed's `issue.sourceChanged` said it. */
+  sourceFrame(at: { project: string; feed: number; source: SourceSeen }): void
+  /** Where the project's issues come from could not be read on this feed, for good. */
+  sourceRefused(at: { project: string; feed: number; code: string }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
   moveSettled(at: {
     project: string

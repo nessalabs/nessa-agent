@@ -152,7 +152,6 @@ export function followProject(context: FollowContext): ProjectFollower {
   const refused = new Set<string>()
   // Details this follower has read, so a closed one's wait and count are dropped.
   const asked = new Set<string>()
-  let source: "unread" | "reading" | "read" = "unread"
 
   const alive = (stamp: number, mine: number) =>
     !stopped && opening === mine && copy().feed === stamp
@@ -200,32 +199,32 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   /**
-   * Reads where the project's issues come from, once per follow, after the
-   * copy is first Live. A gateway without the method keeps its issues in
-   * Nessa; any other final refusal is said, and the board stays read-only.
+   * Reads where the project's issues come from, once on every feed that
+   * opens: a source learnt on an earlier connection is not this one's. The
+   * answer is stamped with the feed, and the copy keeps it only if no frame
+   * came after the read went out (`model/issue-source.ts`). A gateway
+   * without the method keeps its issues in Nessa; any other final refusal
+   * is said, and the board stays read-only until the next feed.
    */
-  function readSource() {
-    if (stopped || source !== "unread") return
-    source = "reading"
+  function readSource(stamp: number, mine: number) {
+    if (!alive(stamp, mine)) return
+    events.sourceAsked({ project, feed: stamp })
     gateway.readSource(projectId).then(
       (answer) => {
-        if (stopped) return
-        source = "read"
+        if (!alive(stamp, mine)) return
         again.succeeded(sourceKey)
-        events.sourceRead({ project, source: sourceSeen(answer) })
+        events.sourceAnswered({ project, feed: stamp, source: sourceSeen(answer) })
       },
       (error: unknown) => {
-        if (stopped) return
+        if (!alive(stamp, mine)) return
         const failure = failureOf(error)
         if (failure.kind !== "final") {
-          source = "unread"
-          again.later(sourceKey, readSource)
+          again.later(sourceKey, () => readSource(stamp, mine))
           return
         }
-        source = "read"
         const kept = sourceNotOffered(failure)
-        if (kept) events.sourceRead({ project, source: kept })
-        else events.sourceRefused({ project, code: failure.code })
+        if (kept) events.sourceAnswered({ project, feed: stamp, source: kept })
+        else events.sourceRefused({ project, feed: stamp, code: failure.code })
       },
     )
   }
@@ -233,7 +232,6 @@ export function followProject(context: FollowContext): ProjectFollower {
   /** Once the copy is Live, forget the feed's failures only after it stays up a while. */
   function settling() {
     if (stopped || copy().phase !== "live") return
-    readSource()
     if (cancelSettled) return
     cancelSettled = timers.after(settledAfter, () => {
       cancelSettled = undefined
@@ -243,6 +241,8 @@ export function followProject(context: FollowContext): ProjectFollower {
 
   function closeFeed() {
     opening += 1
+    // A source read waiting to be asked again belongs to the feed going away.
+    again.forget(sourceKey)
     cancelSettled?.()
     cancelSettled = undefined
     controller?.abort()
@@ -340,9 +340,10 @@ export function followProject(context: FollowContext): ProjectFollower {
           changes: (frame) => (ready ? apply(stamp, mine, frame) : early.push(frame)),
           ended: (end) => (ready ? ended(stamp, mine, end) : early.push(endMark(end))),
           // The latest source only: the slice keeps the higher version.
+          // This feed's own word on the source; the copy drops another feed's.
           sourceChanged: (frame) => {
             if (!stopped && opening === mine)
-              events.sourceRead({ project, source: sourceSeen(frame) })
+              events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
           },
         },
         { ...(after ? { after } : {}), signal: controller.signal },
@@ -367,6 +368,7 @@ export function followProject(context: FollowContext): ProjectFollower {
       if (isEndMark(item)) ended(stamp, mine, item.end)
       else apply(stamp, mine, item)
     }
+    readSource(stamp, mine)
     if (!alive(stamp, mine)) return
     settling()
     look()

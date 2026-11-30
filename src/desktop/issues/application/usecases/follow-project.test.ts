@@ -15,6 +15,7 @@ import {
   issuesEvents,
   issuesReducer,
   selectProjectCopy,
+  selectProjectSource,
 } from "../../adapters/store/issues-slice"
 import {
   failureOf,
@@ -303,7 +304,7 @@ describe("following a project's issues", () => {
     expect(reads).toBe(1)
   })
 
-  it("reads the source once Live, again after a read that may pass", async () => {
+  it("reads the source on the feed it opens, again after a read that may pass", async () => {
     const gateway = seeded(1)
     let reads = 0
     const flaky = Object.create(gateway) as InMemoryIssues
@@ -314,14 +315,14 @@ describe("following a project's issues", () => {
     const { store } = harness(flaky)
     await settle()
     expect(reads).toBe(2)
-    expect(store.getState().issues.sources.default).toEqual({
+    expect(selectProjectSource(store.getState(), "default")).toEqual({
       kind: "nessa",
       version: 0,
       sync: { state: "off" },
     })
   })
 
-  it("follows a source change from the feed, and keeps the higher version over a late read", async () => {
+  it("follows a source change from the feed, and drops a read answered before it", async () => {
     const gateway = seeded(1)
     let release: (() => void) | undefined
     const slow = Object.create(gateway) as InMemoryIssues
@@ -342,7 +343,7 @@ describe("following a project's issues", () => {
       source: { kind: "github", repository: "nessalabs/gateway" },
     })
     await settle()
-    expect(store.getState().issues.sources.default).toEqual({
+    expect(selectProjectSource(store.getState(), "default")).toEqual({
       kind: "github",
       repository: "nessalabs/gateway",
       version: 1,
@@ -350,8 +351,49 @@ describe("following a project's issues", () => {
     })
     release?.()
     await settle()
-    // The read was answered at version 0; the feed's version 1 stays.
-    expect(store.getState().issues.sources.default).toMatchObject({ version: 1 })
+    // The read went out before the frame: the frame's word stays.
+    expect(selectProjectSource(store.getState(), "default")).toMatchObject({ version: 1 })
+  })
+
+  it("reads the source again on a reopened feed, so a change made while down is seen", async () => {
+    const gateway = seeded(1)
+    // A gateway that never sends source frames: only reads can say the source.
+    const quiet = Object.create(gateway) as InMemoryIssues
+    quiet.follow = (projectId, events, options) =>
+      gateway.follow(projectId, { changes: events.changes, ended: events.ended }, options)
+    const { store } = harness(quiet)
+    await settle()
+    expect(selectProjectSource(store.getState(), "default")).toMatchObject({
+      kind: "nessa",
+    })
+    await gateway.setSource({
+      projectId: "default",
+      source: { kind: "github", repository: "nessalabs/gateway" },
+    })
+    gateway.drop()
+    await settle()
+    expect(store.getState().issues.projects.default?.phase).toBe("live")
+    expect(selectProjectSource(store.getState(), "default")).toMatchObject({
+      kind: "github",
+      version: 1,
+    })
+  })
+
+  it("knows no source while a feed reopens: one seen on the last feed is not this one's", async () => {
+    const gateway = seeded(1)
+    const clock = manualTimers()
+    const { store } = harness(gateway, "default", "default", clock.timers)
+    await settle()
+    expect(selectProjectSource(store.getState(), "default")).toBeDefined()
+    gateway.drop()
+    await settle()
+    gateway.hold()
+    clock.runDue()
+    await settle()
+    expect(selectProjectSource(store.getState(), "default")).toBeUndefined()
+    gateway.release()
+    await settle()
+    expect(selectProjectSource(store.getState(), "default")).toBeDefined()
   })
 
   it("leaves the copy on screen but not Live once nothing follows it", async () => {

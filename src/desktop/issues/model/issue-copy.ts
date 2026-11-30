@@ -12,6 +12,8 @@
  * so a page that was on its way when the feed ended never lands.
  */
 
+import type { FeedSource } from "./issue-source"
+
 /** Where a project's feed stands. */
 export type FeedPhase = "idle" | "loading" | "live" | "down" | "replacing" | "ended"
 
@@ -71,6 +73,8 @@ export interface ProjectCopy<C extends CardShape, D = unknown> {
   readonly details: Readonly<Record<string, IssueDetail<D>>>
   /** Why the feed was refused, said once by the board. */
   readonly ended?: string
+  /** Where the project's issues come from, as a feed said (`issue-source.ts`). */
+  readonly source?: FeedSource
 }
 
 export function emptyCopy<C extends CardShape, D = unknown>(): ProjectCopy<C, D> {
