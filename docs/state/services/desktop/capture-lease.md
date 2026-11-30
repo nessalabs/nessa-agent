@@ -11,8 +11,6 @@ sources:
   - src/desktop/main.tsx
   - src/desktop/capture/application/capture-lease.ts
   - src/desktop/capture/application/capture-lease.test.ts
-  - src/desktop/capture/application/capture-lease.ts
-  - src/desktop/capture/application/capture-lease.test.ts
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/voice/application/ports.ts
   - src/desktop/voice/adapters/webrtc-transport.ts
@@ -111,7 +109,12 @@ Dictate Stop seals input and requests release. Once the matching acknowledgment 
 
 ## Decision table
 
-Each row is a regression case for the eventual integration. App-local decisions use their actual arrival order at the arbiter. When retirement wins before adoption, the returned handle is stopped without occupying a slot; when adoption wins, retirement leaves the slot occupied until confirmed cleanup.
+Each row is a regression case for real Talk or the future Dictate adapter.
+App-local decisions use their actual arrival order at the arbiter. A retired
+reservation does not own a slot when the callback returns its handle. Its
+cleanup tries to stop only those tracks and warns if it cannot confirm them.
+That uncertainty does not change a newer slot. If adoption wins first,
+retirement leaves the slot occupied until confirmed cleanup.
 
 | Event order | Required outcome |
 | --- | --- |
@@ -120,7 +123,7 @@ Each row is a regression case for the eventual integration. App-local decisions 
 | Real Talk holds a reservation, owns capture or awaits cleanup; Dictate starts | Dictate gets Busy without a capture request. A Busy outcome never runs later by itself in either direction; a fresh command can try again. |
 | Scripted Talk with a free or occupied slot | Scripted Talk does not reserve or release capture and does not ask the browser. |
 | Exact denial, synchronous setup failure, timeout or cancellation while reserved | No adopted handle; free the slot. An old denial cannot clear the replacement reservation. |
-| Cancel before grant, accept a new owner, then receive the old grant | Stop only the exact old handle once; do not resolve a usable grant or change the new owner's lease or tracks. |
+| Cancel before grant, accept a new owner, then receive the old grant | Attempt cleanup only on the exact old handle, once. Warn if cleanup cannot be confirmed. Do not resolve a usable grant or change the new owner's lease or tracks. |
 | Grant, then abort before the continuation; or replay the same grant | The adopted tracks are already under cleanup ownership before abort. The continuation cannot start a peer after retirement. The same handle replay does not stop a live handle or stop a retired one again. |
 | Close or Stop after adoption, then uncertain cleanup or an early, wrong or duplicate acknowledgment | Keep the exact release obligation; competing requests remain Busy. A stale acknowledgment after reuse cannot free the newer slot, even while the newer owner is releasing. |
 | Dictate seals input, stops the exact capture and acknowledges it | Free the lease. A fresh Talk request can take it before the still-live final arrives. Delivering that final still writes while Talk reserves, owns, releases, or has already released its own capture. |
@@ -128,7 +131,7 @@ Each row is a regression case for the eventual integration. App-local decisions 
 
 ## Bounded rule model
 
-The model chooses either one Talk and one Dictate attempt in either order, or two successive Talk attempts with the same client kind and different identities. A Busy command does not allocate a token; it records the refusal separately from the explicit request that can reserve later. The same-kind schedule focuses on the successor's identity and skips competing commands. A delivered capture has one opaque handle per accepted request. Stop and acknowledgment accept independent request and handle inputs, so both old and crossed pairs can arrive. The model treats retirement and timeout before grant as the same invalidation, and represents stopping a stale handle in its grant delivery action.
+The model chooses either one Talk and one Dictate attempt in either order, or two successive Talk attempts with the same client kind and different identities. A Busy command does not allocate a token; it records the refusal separately from the explicit request that can reserve later. The same-kind schedule focuses on the successor's identity and skips competing commands. A delivered capture has one opaque handle per accepted request. Stop and acknowledgment accept independent request and handle inputs, so both old and crossed pairs can arrive. The model treats retirement and timeout before grant as the same invalidation and assumes successful stale-handle cleanup in that grant action. The fixtures exercise that successful case and uncertain cleanup of an adopted lease; they do not model an unconfirmed stop for a stale, unadopted grant.
 
 Each modeled event is checked against its inputs and the state before it
 ran. The model records confirmed stop evidence separately from the physical
@@ -141,11 +144,11 @@ and unretired result. An acknowledgment from any capture changes no result
 authority. The model's other history markers identify witness paths; they
 do not authorize actions.
 
-This is a safety check with no fairness or liveness claim. Permission and release can remain unanswered, so deadlock checking is off. The model starts at capture admission; it does not model gateway minting, abort checks before entry, scripted Talk, browser continuation scheduling, peer failures, the draft mutation itself, other processes or hardware. The linked Talk and Dictate models retain responsibility for the underlying permission handoff and draft identity. The design selects no engine, exposes and wires no Dictate adapter, adds no native lock or cloud path, and uses no microphone. A separate real Talk integration needs its own adapter evidence after the design is verified.
+This is a safety check with no fairness or liveness claim. Permission and release can remain unanswered, so deadlock checking is off. The model starts at capture admission; it does not model gateway minting, abort checks before entry, scripted Talk, browser continuation scheduling, peer failures, the draft mutation itself, other processes or hardware. The linked Talk and Dictate models retain responsibility for the underlying permission handoff and draft identity. The lease does not select an engine, expose a Dictate adapter or add a native lock or cloud path.
 
-## Real Talk integration in this worktree
+## Real Talk integration
 
-The uncommitted Talk slice constructs one browser-independent arbiter in
+The Talk slice constructs one browser-independent arbiter in
 desktop composition. Only the real transport receives it. WebRTC uses the
 granted stream object as the lease's handle. It records the handle before
 reading the tracks, so an abort during that read starts release and lets the
@@ -157,9 +160,8 @@ read, no acknowledgment is sent. Talk's local cleanup still retires
 the connection. There is no automatic retry or release timeout for that
 unconfirmed lease.
 
-The recorded source checkpoint above remains the committed design base;
-it does not cover this uncommitted implementation. Dictate remains
-unwired. The browser fixture substitutes audio construction, microphone
+The source checkpoint covers the implemented real Talk adapter, not Dictate.
+The browser fixture substitutes audio construction, microphone
 streams, peer setup, and the answer, so it does not request a microphone
 or contact a provider.
 
@@ -170,6 +172,14 @@ audio construction into the Busy branch also broke the browser checks.
 Removing ownership before track enumeration stranded the lease in both
 engines, and removing stale-grant deduplication caused a duplicate
 track read in the unit test. The final runs used the restored source.
+Production smoke passed 32/32 across both engines and layouts. Scoped
+scripted Talk stress passed 5/5 per engine against disposable gateways; it
+does not exercise WebRTC.
+
+```sh
+pnpm exec vitest run src/desktop/capture src/desktop/voice
+node verification/desktop/scripts/talk-permission-handoff.mjs
+```
 
 ## Verification and reproduction
 
@@ -201,6 +211,7 @@ written.
 
 ```sh
 node scripts/state-docs/check.mjs --models --page=desktop-capture-lease
+node scripts/state-docs/probe-models.mjs --page=desktop-capture-lease
 node docs/state/tla/services/desktop/DesktopCaptureLease-controls.mjs \
   "$NESSA_DOCS_ROOT" "$TLC_JAVA" "$TLC_JAR"
 ```

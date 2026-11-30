@@ -1,3 +1,4 @@
+import { uncertainStop } from "../../../../../scripts/state-docs/probes/desktop-capture.mjs"
 import { verifyControls } from "./run-lifecycle-controls.mjs"
 
 const fieldsInTraceOrder = [
@@ -229,12 +230,10 @@ const controls = [
     ],
   ],
   [
-    "Uncertain cleanup fabricates the stop an exact acknowledgment relies on",
-    ["ReceiptRequiresConfirmedStop", "CaptureFactsHaveSource"],
-    "s' = [s EXCEPT !.uncertain = TRUE]",
-    `s' = IF s.slot = Slot(Dictate, "Releasing") /\\ s.result = "Sealed" /\\ s.admitted = {Dictate} /\\ Dictate \\in s.live
-           THEN [StopHandle(s, Dictate) EXCEPT !.uncertain = TRUE]
-           ELSE [s EXCEPT !.uncertain = TRUE]`,
+    uncertainStop.name,
+    uncertainStop.expectedRules,
+    uncertainStop.before,
+    uncertainStop.after,
     [
       /id \|-> 2, phase \|-> "Releasing".*live \|-> \{2\}.*receipts \|-> \{\}.*result \|-> "Sealed".*confirmedStops = \{\}/,
       /id \|-> 2, phase \|-> "Releasing".*live \|-> \{\}.*stopped \|-> \{2\}.*receipts \|-> \{\}.*uncertain \|-> TRUE.*confirmedStops = \{\}/,

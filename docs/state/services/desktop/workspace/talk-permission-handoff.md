@@ -43,8 +43,8 @@ Pausing or ending Talk releases the microphone tracks owned by that connection,
 even if permission has just returned and peer setup has not started. This page
 owns the Talk transport's track lifetime; the [call lifecycle](voice-call.md)
 still owns conversation events, provider connection policy and speech sends.
-The [proposed desktop capture lease](../capture-lease.md) separately owns
-admission across real Talk and Dictate.
+The [desktop capture lease](../capture-lease.md) separately owns real Talk's
+local admission and the proposed arbitration with Dictate.
 
 ## When permission arrives during Pause or End
 
@@ -113,7 +113,7 @@ scripted realtime provider for Talk, Pause, Resume and End. It passed in
 Chromium and WebKit, each with its own disposable gateway and vault; it
 does not exercise the WebRTC adapter. Neither check qualifies physical microphone
 indicators, native permission or live provider audio. This review covers
-the Talk transport handoff, not the proposed shared microphone lease or the
+the Talk transport handoff, not shared-lease arbitration or the
 rest of the call model.
 
 ## Bounded rule model
@@ -122,7 +122,8 @@ Two Talk attempts explore permission success or denial, abort before and after t
 
 On 2026-11-30, the Nessa Docs checker at
 `35faf58ca47d19841cdc27f9c253fc4a0a297358` ran TLC 1.7.4 and explored 71 distinct
-states in this unmodified model at the source checkpoint above (2,000-state
+states in this unmodified model at the historical model receipt's source
+`17661192a5b65f7c8c84da06ee0d6ef141ffb873` (2,000-state
 and 20-second bounds). All five rules
 held; none broke or were unchecked. The spec SHA-256 is
 `9880bbc81f420b80cfc795b2cd07b81a24fd9cfb96ce19979151da7e83f066e0` and the
