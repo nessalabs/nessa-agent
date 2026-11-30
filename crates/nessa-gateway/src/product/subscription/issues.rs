@@ -24,7 +24,7 @@
 //! (`issue-source-sync.md`): a run starting or ending, a page read, a source
 //! set or armed.
 
-use super::delivery::{Deadline, Outgoing, SubscriptionDeliveries};
+use super::delivery::{Deadline, Outgoing, Owed, SubscriptionDeliveries};
 use super::target::{Run, Target, DELIVERY_TIMEOUT};
 use crate::product::{
     issue_source::{source_view, sync_status},
@@ -43,7 +43,6 @@ use nessa_protocol::product::generated::{
 };
 use std::sync::Arc;
 use tokio::sync::{mpsc, OwnedSemaphorePermit};
-use tokio::time::Instant;
 
 /// At most this many issues in one `issue.changed` frame.
 pub(super) const FRAME_ISSUES: usize = 64;
@@ -53,8 +52,8 @@ pub(super) struct PageAsk {
     pub request: String,
     pub above: u32,
     pub closed_since: Option<i64>,
-    pub slot: Arc<OwnedSemaphorePermit>,
-    pub reply_by: Instant,
+    /// Answered once, whatever ends the subscription first.
+    pub owed: Owed,
 }
 
 /// Why the feed stops: the code its end frame carries.
@@ -169,7 +168,9 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     }
     // Frames first, at once: changes after a resumed cursor are already due.
     let mut due = true;
-    let mut source_due = false;
+    // The source as it stands now, once the frames are out: what changed while
+    // no feed was open is told too.
+    let mut source_due = true;
     loop {
         if due {
             match feed.frames(&request).await {
@@ -331,12 +332,11 @@ impl Feed {
             request,
             above,
             closed_since,
-            slot,
-            reply_by,
+            owed,
         } = ask;
         if let Err(stop) = self.admitted(&request).await {
             // One offer at a time: the refusal is written before the end.
-            self.reply(failure(&request, &stop_code(&stop)), reply_by, slot)
+            self.reply(failure(&request, &stop_code(&stop)), owed)
                 .await?;
             return Err(stop);
         }
@@ -355,8 +355,7 @@ impl Feed {
                 return self
                     .reply(
                         failure(&request, IssueErrorCode::IssuesUnavailable.as_str()),
-                        reply_by,
-                        slot,
+                        owed,
                     )
                     .await
             }
@@ -376,21 +375,21 @@ impl Feed {
                 number: u64::from(issue.number.get()),
             });
         result.issues = cards.into_iter().take(kept).collect();
-        self.reply(success(&request, &result), reply_by, slot).await
+        self.reply(success(&request, &result), owed).await
     }
 
     async fn reply(
         &self,
         answer: nessa_protocol::protocol::OutgoingMessage,
-        reply_by: Instant,
-        slot: Arc<OwnedSemaphorePermit>,
+        owed: Owed,
     ) -> Result<(), Stop> {
+        let reply_by = owed.reply_by();
         self.deliveries
-            .offer(
+            .offer_owed(
                 &self.id,
                 Outgoing::Reply(answer),
                 Deadline::Reply(reply_by),
-                Some(slot),
+                owed,
             )
             .await
             .map_err(|_| Stop::Gone)

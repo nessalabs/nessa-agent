@@ -129,21 +129,29 @@ CREATE TABLE project_sources (
     repo_id INTEGER CHECK (repo_id > 0),
     repo_name TEXT CHECK (length(repo_name) BETWEEN 3 AND 140),
     source_version INTEGER NOT NULL CHECK (source_version > 0),
-    -- The latest GitHub `updated_at` applied (Unix seconds).
-    cursor INTEGER,
+    -- Every change on GitHub before this time (Unix seconds) has been
+    -- applied; a scan lists what changed from it on.
+    watermark INTEGER,
     read_count INTEGER NOT NULL DEFAULT 0 CHECK (read_count >= 0),
-    -- The page the next read starts at: past 1 only while full pages all
-    -- sat in the cursor's second.
-    next_page INTEGER NOT NULL DEFAULT 1 CHECK (next_page >= 1),
+    -- The scan under way: issues changed since `scan_since`, oldest created
+    -- first, `scan_offset` listed entries in. `scan_began` is when it
+    -- started, less a margin; `scan_floor` the earliest change it could
+    -- not take. Each is null while no scan runs.
+    scan_on INTEGER NOT NULL DEFAULT 0 CHECK (scan_on IN (0, 1)),
+    scan_since INTEGER,
+    scan_began INTEGER,
+    scan_offset INTEGER NOT NULL DEFAULT 0 CHECK (scan_offset >= 0),
+    scan_floor INTEGER,
     synced_at INTEGER,
     outcome TEXT CHECK (outcome IN ('complete', 'paging', 'not_connected', 'unauthorized',
-        'not_found', 'unreachable', 'rate_limited')),
+        'not_found', 'unreachable', 'rate_limited', 'too_many_changes')),
     attempted_at INTEGER,
     swept_at INTEGER,
     sweep_after INTEGER NOT NULL DEFAULT 0 CHECK (sweep_after >= 0),
     pending_since INTEGER,
     CHECK ((kind = 'github') = (repo_id IS NOT NULL AND repo_name IS NOT NULL)),
     CHECK ((state = 'pending') = (pending_since IS NOT NULL)),
+    CHECK ((scan_on = 1) = (scan_began IS NOT NULL)),
     PRIMARY KEY (organization_id, owner_id, project)
 ) STRICT;
 CREATE INDEX armed_github_sources ON project_sources (repo_id)
@@ -162,7 +170,10 @@ CREATE TABLE issue_links (
     seen TEXT NOT NULL CHECK (seen IN ('open', 'closed', 'gone')),
     -- GitHub's `updated_at` when the sync last looked (Unix seconds).
     seen_updated_at INTEGER NOT NULL,
-    body_hash TEXT NOT NULL
+    body_hash TEXT NOT NULL,
+    -- How the mirror names its outside issue, as its issue's `external`
+    -- does: the one link of the issue a person may not remove.
+    reference TEXT NOT NULL
 ) STRICT;
 CREATE UNIQUE INDEX one_mirror_each ON issue_links (organization_id, owner_id, project, repo_id, number)
     WHERE role = 'mirror';
@@ -186,6 +197,7 @@ CREATE TABLE policy_decisions (
     at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
--- Version 1 was the shape before change numbers; it never shipped, so a
--- file at it is refused rather than upgraded.
-PRAGMA user_version = 2;
+-- Version 1 was the shape before change numbers, and 2 the one before the
+-- sync's scan and mirror links; neither shipped, so a file at either is
+-- refused rather than upgraded.
+PRAGMA user_version = 3;

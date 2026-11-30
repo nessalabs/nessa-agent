@@ -127,59 +127,45 @@ mod github_source {
                 .await
         }
 
-        /// Issues `per_page` at a time, page `page`. An answer too large to
-        /// take is read again as smaller pages that cover exactly the same
-        /// entries, down to the smallest page, so one large body never fails
-        /// the sync.
-        fn page<'a>(
-            &'a self,
-            repository: &'a GithubRepository,
+        /// One page of the issues changed since `since`, oldest created
+        /// first, from entry `offset` on, and the page size it was read
+        /// at. The largest size that starts a page at `offset` is asked
+        /// first; an answer too large to take is asked again at the next
+        /// smaller one, so one large body never fails the sync.
+        async fn page_at(
+            &self,
+            repository: &GithubRepository,
             since: Option<i64>,
-            page: u32,
-            per_page: u32,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<Vec<Value>, SourceError>> + Send + 'a>,
-        > {
-            Box::pin(async move {
+            offset: u32,
+        ) -> Result<(Vec<Value>, u32), SourceError> {
+            for per_page in sizes_at(offset) {
                 let kind = GithubReadKind::IssuesSince {
                     since,
-                    page,
+                    page: offset / per_page + 1,
                     per_page,
                 };
                 match self.read(repository, kind).await {
-                    Ok(Value::Array(entries)) => Ok(entries),
-                    Ok(_) => Err(SourceError::Unreachable),
-                    Err(GithubReadError::Api(GithubReadFailure::TooLarge)) => {
-                        let Some((first, count, size)) = split(page, per_page) else {
-                            return Err(SourceError::Unreachable);
-                        };
-                        let mut entries = Vec::new();
-                        for smaller in first..first + count {
-                            let part = self.page(repository, since, smaller, size).await?;
-                            let short = part.len() < size as usize;
-                            entries.extend(part);
-                            if short {
-                                break;
-                            }
-                        }
-                        Ok(entries)
-                    }
-                    Err(error) => Err(source_error(error)),
+                    Ok(Value::Array(entries)) => return Ok((entries, per_page)),
+                    Ok(_) => return Err(SourceError::Unreachable),
+                    Err(GithubReadError::Api(GithubReadFailure::TooLarge)) => continue,
+                    Err(error) => return Err(source_error(error)),
                 }
-            })
+            }
+            Err(SourceError::Unreachable)
         }
     }
 
-    /// The smaller pages that hold exactly what page `page` of `per_page`
-    /// holds: the first of them, how many, and their size. The size divides
-    /// `per_page`, so they start and end where the larger page does; `None`
-    /// once no smaller page of at least the smallest size fits.
-    pub(super) fn split(page: u32, per_page: u32) -> Option<(u32, u32, u32)> {
-        let size = (GithubReadKind::MIN_PER_PAGE..per_page)
-            .rev()
-            .find(|size| per_page.is_multiple_of(*size))?;
-        let count = per_page / size;
-        Some(((page - 1) * count + 1, count, size))
+    /// The page sizes a page starting at entry `offset` can be read at,
+    /// largest first: each one `offset` is a whole number of pages of.
+    pub(super) fn sizes_at(offset: u32) -> impl Iterator<Item = u32> {
+        [
+            GithubReadKind::ISSUES_PER_PAGE,
+            25,
+            10,
+            GithubReadKind::MIN_PER_PAGE,
+        ]
+        .into_iter()
+        .filter(move |size| offset.is_multiple_of(*size))
     }
 
     fn source_error(error: GithubReadError) -> SourceError {
@@ -225,43 +211,40 @@ mod github_source {
         }
     }
 
-    /// One page of GitHub's answer as issues, pull requests left out, and
-    /// whether it was full (counting the pull requests GitHub lists too).
+    /// One issue as GitHub describes it.
+    pub(super) fn outside(entry: &Value) -> Result<OutsideIssue, SourceError> {
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
+        let number = entry
+            .get("number")
+            .and_then(Value::as_u64)
+            .filter(|number| *number > 0)
+            .ok_or(SourceError::Unreachable)?;
+        Ok(OutsideIssue {
+            number,
+            title: text("title").ok_or(SourceError::Unreachable)?.to_owned(),
+            body: text("body").unwrap_or("").to_owned(),
+            state: state(entry)?,
+            updated_at: text("updated_at")
+                .and_then(parse_rfc3339)
+                .ok_or(SourceError::Unreachable)?,
+            url: text("html_url").unwrap_or("").to_owned(),
+        })
+    }
+
+    /// One page of GitHub's answer as issues, pull requests left out, how
+    /// many entries it listed with them, and whether it was full.
     pub(super) fn changed_page(
         entries: &[Value],
         per_page: usize,
     ) -> Result<ChangedPage, SourceError> {
-        let mut issues = Vec::with_capacity(entries.len());
-        let mut listed_through = None;
-        for entry in entries {
-            let text = |key: &str| entry.get(key).and_then(Value::as_str);
-            if entry.get("pull_request").is_some() {
-                // Left out, but the read has been past it.
-                if let Some(at) = text("updated_at").and_then(parse_rfc3339) {
-                    listed_through = Some(listed_through.map_or(at, |was: i64| was.max(at)));
-                }
-                continue;
-            }
-            let number = entry
-                .get("number")
-                .and_then(Value::as_u64)
-                .filter(|number| *number > 0)
-                .ok_or(SourceError::Unreachable)?;
-            issues.push(OutsideIssue {
-                number,
-                title: text("title").ok_or(SourceError::Unreachable)?.to_owned(),
-                body: text("body").unwrap_or("").to_owned(),
-                state: state(entry)?,
-                updated_at: text("updated_at")
-                    .and_then(parse_rfc3339)
-                    .ok_or(SourceError::Unreachable)?,
-                url: text("html_url").unwrap_or("").to_owned(),
-            });
-        }
-        let latest = issues.iter().map(|issue| issue.updated_at).max();
+        let issues = entries
+            .iter()
+            .filter(|entry| entry.get("pull_request").is_none())
+            .map(outside)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(ChangedPage {
-            listed_through: listed_through.max(latest),
             issues,
+            listed: u32::try_from(entries.len()).map_err(|_| SourceError::Unreachable)?,
             full: entries.len() >= per_page,
         })
     }
@@ -294,11 +277,15 @@ mod github_source {
             })
         }
 
-        fn changed(&self, id: u64, since: Option<i64>, page: u32) -> SourceFuture<'_, ChangedPage> {
+        fn changed(
+            &self,
+            id: u64,
+            since: Option<i64>,
+            offset: u32,
+        ) -> SourceFuture<'_, ChangedPage> {
             Box::pin(async move {
                 let repository = GithubRepository::by_id(id).map_err(|_| SourceError::NotFound)?;
-                let per_page = GithubReadKind::ISSUES_PER_PAGE;
-                let entries = self.page(&repository, since, page, per_page).await?;
+                let (entries, per_page) = self.page_at(&repository, since, offset).await?;
                 changed_page(&entries, per_page as usize)
             })
         }
@@ -307,7 +294,7 @@ mod github_source {
             Box::pin(async move {
                 let repository = GithubRepository::by_id(id).map_err(|_| SourceError::NotFound)?;
                 match self.read(&repository, GithubReadKind::Issue(number)).await {
-                    Ok(answer) => Ok(Look::Found(state(&answer)?)),
+                    Ok(answer) => Ok(Look::Found(outside(&answer)?)),
                     Err(GithubReadError::Api(GithubReadFailure::NotFound)) => Ok(Look::Missing),
                     Err(GithubReadError::Api(GithubReadFailure::Moved)) => Ok(Look::Moved),
                     Err(error) => Err(source_error(error)),
@@ -319,40 +306,22 @@ mod github_source {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::github_source::{changed_page, identity, split, state};
+    use super::github_source::{changed_page, identity, sizes_at, state};
     use nessa_issues::application::{OutsideState, SourceError};
     use serde_json::json;
 
     #[test]
-    fn a_split_page_covers_exactly_the_entries_of_the_larger_one() {
-        fn entries(page: u32, per_page: u32) -> std::ops::Range<u32> {
-            (page - 1) * per_page..page * per_page
-        }
-        for page in 1..=10 {
-            let mut pages = vec![(page, 50)];
-            // Split down as far as it goes, every time.
-            while let Some(&(at, size)) = pages.first() {
-                let Some((first, count, smaller)) = split(at, size) else {
-                    break;
-                };
-                assert_eq!(count * smaller, size);
-                pages = pages
-                    .iter()
-                    .flat_map(|&(at, size)| {
-                        let (first, count, smaller) = split(at, size).unwrap();
-                        (first..first + count).map(move |part| (part, smaller))
-                    })
-                    .collect();
-                assert_eq!(pages[0].0, first);
+    fn a_page_is_read_at_a_size_it_starts_a_whole_page_of() {
+        assert_eq!(sizes_at(0).collect::<Vec<_>>(), [50, 25, 10, 5]);
+        assert_eq!(sizes_at(75).collect::<Vec<_>>(), [25, 5]);
+        assert_eq!(sizes_at(30).collect::<Vec<_>>(), [10, 5]);
+        assert_eq!(sizes_at(5).collect::<Vec<_>>(), [5]);
+        // Each size starts its page exactly at the offset.
+        for offset in (0..500).step_by(5) {
+            for size in sizes_at(offset) {
+                assert_eq!((offset / size) * size, offset);
             }
-            let covered: Vec<u32> = pages
-                .iter()
-                .flat_map(|&(at, size)| entries(at, size))
-                .collect();
-            assert_eq!(covered, entries(page, 50).collect::<Vec<_>>());
-            assert!(pages.iter().all(|&(at, size)| size == 5 && at <= 100));
         }
-        assert_eq!(split(1, 5), None, "five is the smallest page");
     }
 
     #[test]
@@ -372,17 +341,13 @@ mod tests {
         assert_eq!(page.issues[1].body, "");
         assert_eq!(page.issues[1].state, OutsideState::NotPlanned);
         assert_eq!(page.issues[0].updated_at, 1_795_990_289);
-        assert_eq!(
-            page.listed_through,
-            Some(1_795_990_291),
-            "the latest listed, the pull request's time counted too"
-        );
+        assert_eq!(page.listed, 3, "the pull request counts toward the offset");
         let only_pulls = json!([
             {"number": 4, "pull_request": {}, "updated_at": "2026-11-29T22:11:30Z"},
         ]);
         let page = changed_page(only_pulls.as_array().unwrap(), 1).unwrap();
         assert!(page.issues.is_empty());
-        assert_eq!(page.listed_through, Some(1_795_990_290));
+        assert_eq!((page.listed, page.full), (1, true));
         assert!(!changed_page(answer.as_array().unwrap(), 50).unwrap().full);
         for bad in [
             json!([{"number": 0, "title": "x", "state": "open", "updated_at": "2026-11-29T22:11:29Z"}]),

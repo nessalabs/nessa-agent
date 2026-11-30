@@ -17,7 +17,7 @@ use nessa_protocol::product::generated::{
     GithubErrorCode, GithubLiveEvents, GithubLiveEventsParams, GithubRepositoriesResult,
     GithubRepository,
 };
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
 
 pub(super) async fn dispatch(
@@ -199,14 +199,51 @@ async fn repositories(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMe
         }
     }
     repositories.sort_by_key(|repository| repository.full_name.to_lowercase());
-    success(
+    let answer = within_one_frame(
         &frame.id,
-        &GithubRepositoriesResult {
+        GithubRepositoriesResult {
             repositories,
             complete,
             install_url: github.install_url.clone(),
         },
-    )
+    );
+    success(&frame.id, &answer)
+}
+
+/// The repositories that fit one answer on the socket, the first by name;
+/// the rest are left off and the answer says it is not complete. Measured
+/// as the answer is encoded, with its envelope, not counted by entries.
+pub(super) fn within_one_frame(
+    request_id: &str,
+    mut answer: GithubRepositoriesResult,
+) -> GithubRepositoriesResult {
+    let empty = GithubRepositoriesResult {
+        repositories: Vec::new(),
+        complete: false,
+        install_url: answer.install_url.clone(),
+    };
+    let Ok(empty) = success(request_id, &empty).to_wire_text() else {
+        answer.repositories.clear();
+        answer.complete = false;
+        return answer;
+    };
+    let mut size = empty.len();
+    let mut keep = 0;
+    for (index, repository) in answer.repositories.iter().enumerate() {
+        let Ok(row) = serde_json::to_string(repository) else {
+            break;
+        };
+        size += row.len() + usize::from(index > 0);
+        if size > MAX_PAYLOAD_BYTES as usize {
+            break;
+        }
+        keep += 1;
+    }
+    if keep < answer.repositories.len() {
+        answer.repositories.truncate(keep);
+        answer.complete = false;
+    }
+    answer
 }
 
 /// What the github methods are given: the sign-in, and where its repositories
@@ -299,3 +336,7 @@ fn relay_code(error: &crate::github_relay::domain::Failure) -> &'static str {
         _ => "github_live_unavailable",
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/product/github.rs"]
+mod tests;

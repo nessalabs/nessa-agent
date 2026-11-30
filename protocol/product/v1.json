@@ -12209,9 +12209,10 @@
             "unauthorized",
             "not_found",
             "unreachable",
-            "rate_limited"
+            "rate_limited",
+            "too_many_changes"
           ],
-          "description": "How the last sync of this source version ended. complete: read everything. paging: the first sync is still reading a large repository (see readSoFar). not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again."
+          "description": "How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository (see readSoFar). too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again."
         },
         "lastAttemptAt": {
           "type": "integer",
@@ -12783,7 +12784,7 @@
           "description": "How the project's syncs stand now."
         }
       },
-      "description": "The followed project's source changed, or a sync of it started or ended."
+      "description": "The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends."
     },
     "IssueUnsubscribeParams": {
       "type": "object",

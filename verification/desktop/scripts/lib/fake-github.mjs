@@ -12,7 +12,7 @@
  *   GET  /repos/nessalabs/nessa-agent   the repository, by name
  *   GET  /repositories/{id}         the same repository, by GitHub's id
  *   GET  /repositories/{id}/issues  its issues changed since `since`, oldest
- *                                   change first, a pull request among them
+ *                                   created first, a pull request among them
  *   GET  /repositories/{id}/issues/{n}  one of them, or 404
  * ```
  *
@@ -161,7 +161,8 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
           const page = Number(url.searchParams.get("page") ?? 1)
           const changed = [...issues.values()]
             .filter((issue) => !since || issue.updated_at >= since)
-            .sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+            // sort=created: on this fake, numbers go in order of creation.
+            .sort((a, b) => a.number - b.number)
           return json(response, 200, changed.slice((page - 1) * perPage, page * perPage))
         }
         const one = url.pathname.match(/\/issues\/(\d+)$/)

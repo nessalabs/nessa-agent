@@ -46,7 +46,7 @@ test("a code is pending until approved, then gives its token once, and the token
   assert.equal((await user("ghu_other")).status, 401)
 })
 
-test("the repository's issues are read by id, oldest change first, from since, and an edit moves one last", async (t) => {
+test("the repository's issues are read by id, oldest created first, from since, and an edit keeps its place", async (t) => {
   const github = await startFakeGithub()
   t.after(() => github.close())
   const dir = mkdtempSync(join(tmpdir(), "fake-github-"))
@@ -62,7 +62,7 @@ test("the repository's issues are read by id, oldest change first, from since, a
   assert.deepEqual(named, { id: FAKE_REPOSITORY.id, full_name: FAKE_REPOSITORY.fullName })
   assert.deepEqual(await get(`/repositories/${FAKE_REPOSITORY.id}`), named)
   const list = (query) => get(`/repositories/${FAKE_REPOSITORY.id}/issues?${query}`)
-  const all = await list("state=all&sort=updated&direction=asc&per_page=50&page=1")
+  const all = await list("state=all&sort=created&direction=asc&per_page=50&page=1")
   assert.deepEqual(
     all.map((issue) => issue.number),
     [1, 2, 3],
@@ -73,8 +73,8 @@ test("the repository's issues are read by id, oldest change first, from since, a
   const changed = await list(`per_page=50&page=1&since=${since}`)
   assert.deepEqual(
     changed.map((issue) => issue.number),
-    [3, 1],
-    "since is inclusive, and the edited issue is the newest change",
+    [1, 3],
+    "since is inclusive, and the edited issue keeps its place by creation",
   )
   assert.equal(
     (await get(`/repositories/${FAKE_REPOSITORY.id}/issues/1`)).title,

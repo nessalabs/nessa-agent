@@ -14,13 +14,13 @@
 //! `IssueMirrorFollow.tla`.
 use super::ports::{IssueStore, NewIssue, Opening, StoreError, WallClock};
 use super::source_ports::{
-    ExternalIssues, Fenced, GithubSource, Look, OutsideIssue, OutsideState, Seeing, SourceError,
-    SourceKind, SourceRow, SourceState, SourceStore, SyncOutcome,
+    ExternalIssues, Fenced, GithubSource, Look, OutsideIssue, OutsideState, Scan, Seeing,
+    SourceError, SourceKind, SourceRow, SourceState, SourceStore, SyncOutcome,
 };
 use crate::domain::{
     tracker_text, tracker_title, Actor, Change, Entry, EntryId, EntryKind, ExternalIssue,
-    ExternalSource, GithubRepo, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, Labels, Owner,
-    PersonMove, Priority, ProjectId, Seen, Status, Tally,
+    ExternalSource, GithubRepo, Issue, IssueEvent, IssueId, IssueNumber, Labels, Owner, PersonMove,
+    Priority, ProjectId, Seen, Status, Tally,
 };
 use std::{
     collections::HashMap,
@@ -29,6 +29,12 @@ use std::{
 
 /// Pages one run reads before it saves its place and goes again.
 pub const PAGES_PER_RUN: u32 = 10;
+/// How far a scan's start is set back, for the clocks of Nessa and the
+/// tracker to differ by: what changes from then on is listed again.
+pub const SCAN_MARGIN_SECONDS: i64 = 5 * 60;
+/// The most entries one scan lists. Past it the scan starts over, told as
+/// [`SyncOutcome::TooManyChanges`].
+pub const MAX_SCAN_ENTRIES: u32 = 100_000;
 /// Mirrors one sweep looks at.
 pub const SWEEP_PAGE: usize = 50;
 /// How often a project's deletion sweep runs, at most.
@@ -141,6 +147,8 @@ pub enum RunEnd {
     SourceMoved,
     Tracker(SourceError),
     Unavailable,
+    /// More changed since the watermark than one scan lists.
+    TooManyChanges,
 }
 
 /// Told whenever a project's source or its sync state changes, so the
@@ -310,11 +318,10 @@ impl IssueSources {
     }
 
     /// Store `repository` as the pending source of a project about to be
-    /// made under `project`. Storing it again changes nothing, and neither
-    /// does a source already armed there: another `channel.create` under the
-    /// same request made the project first, and a retry keeps what it made.
-    /// The write is fenced on the version read, so an arm that lands between
-    /// the read and the write is kept too.
+    /// made under `project`. The store decides, in one transaction, what
+    /// stands: storing it again changes nothing, and neither does a source
+    /// already armed there, since another `channel.create` under the same
+    /// request made the project first and a retry keeps what it made.
     pub async fn put_pending(
         &self,
         owner: Owner,
@@ -322,30 +329,11 @@ impl IssueSources {
         repository: &GithubRepo,
     ) -> Result<SourceView, SourceRefused> {
         let kind = SourceKind::Github(self.resolve(repository).await?);
-        let stored = self.store.source(owner.clone(), project.clone()).await?;
-        let kept = |row: &SourceRow| row.state == SourceState::Armed || row.kind == kind;
-        if let Some(row) = stored.as_ref().filter(|row| kept(row)) {
-            return Ok(SourceView::of(Some(row.clone()), false));
-        }
-        let expected = stored.as_ref().map_or(0, |row| row.version);
-        let put = self
+        let row = self
             .store
-            .put_source(
-                owner.clone(),
-                project.clone(),
-                kind.clone(),
-                SourceState::Pending,
-                Some(expected),
-                self.clock.now_millis(),
-            )
+            .put_pending(owner, project, kind, self.clock.now_millis())
             .await?;
-        match put {
-            Ok(row) => Ok(SourceView::of(Some(row), false)),
-            Err(_) => match self.store.source(owner, project).await? {
-                Some(row) if kept(&row) => Ok(SourceView::of(Some(row), false)),
-                _ => Err(SourceRefused::Stale),
-            },
-        }
+        Ok(SourceView::of(Some(row), false))
     }
 
     /// Remove the pending source of a project that was not made.
@@ -576,31 +564,43 @@ impl Run<'_> {
         self.finish(report, error.into(), false).await;
     }
 
-    /// Read up to [`PAGES_PER_RUN`] pages changed since the cursor and
-    /// apply each issue. Each page is asked from where the cursor stands
-    /// then, not by its offset from where the run began: an issue changed
-    /// between two pages moves to the end of the listing and shifts every
-    /// offset after it, so a later offset would step over one never read.
-    /// Only while the cursor cannot move does the next page go by offset:
-    /// every entry of a full page sat in the cursor's own second, or an
-    /// issue lost a race and holds the cursor where it is.
-    ///
-    /// The cursor moves to the last `updated_at` before the first issue
-    /// that lost a race (past the pull requests a page listed too, while
-    /// none has), never to now. False when the run ended.
+    /// Go on with the scan, or start one from the watermark, for up to
+    /// [`PAGES_PER_RUN`] pages, applying each issue. The scan lists issues
+    /// changed since its start time oldest created first, an order nothing
+    /// moves, so its offset is a true position. Once it has listed
+    /// everything the watermark moves to when it began, or to the earliest
+    /// change it could not take. False when the run ended.
     async fn read(
         &self,
         tracker: &dyn ExternalIssues,
         row: &SourceRow,
         report: &mut SyncReport,
     ) -> bool {
-        let mut since = row.cursor;
-        let mut page = row.next_page;
-        let mut cursor = row.cursor;
+        let mut scan = row.scan.unwrap_or(Scan {
+            since: row.watermark,
+            began: self.now() / 1000 - SCAN_MARGIN_SECONDS,
+            offset: 0,
+            floor: None,
+        });
         let mut read = row.read;
-        let mut held = false;
-        for asked in 1..=PAGES_PER_RUN {
-            let changed = match tracker.changed(self.github.repo_id, since, page).await {
+        for _ in 0..PAGES_PER_RUN {
+            if scan.offset >= MAX_SCAN_ENTRIES {
+                // A bulk import: nothing past here is reachable in one
+                // scan. Start over next time rather than ask for a page
+                // the tracker refuses.
+                report.more = false;
+                report.ended = Some(RunEnd::TooManyChanges);
+                let advanced = self.save(row.watermark, None, read).await;
+                if self.fenced(report, advanced) {
+                    self.finish(report, SyncOutcome::TooManyChanges, false)
+                        .await;
+                }
+                return false;
+            }
+            let changed = match tracker
+                .changed(self.github.repo_id, scan.since, scan.offset)
+                .await
+            {
                 Ok(changed) => changed,
                 Err(error) => {
                     self.end(report, error).await;
@@ -608,19 +608,16 @@ impl Run<'_> {
                 }
             };
             for issue in &changed.issues {
-                // The cursor's own second is listed again: count it once.
-                if page > 1 || since.is_none_or(|since| issue.updated_at > since) {
-                    read += 1;
-                }
+                read += 1;
                 match self.apply(issue, report).await {
-                    Ok(Applied::Done) if !held => {
-                        cursor =
-                            Some(cursor.map_or(issue.updated_at, |at| at.max(issue.updated_at)));
-                    }
                     Ok(Applied::Done) => {}
                     Ok(Applied::Skipped) => {
+                        // Lost a race: the next scan starts no later.
                         report.skipped += 1;
-                        held = true;
+                        scan.floor = Some(
+                            scan.floor
+                                .map_or(issue.updated_at, |floor| floor.min(issue.updated_at)),
+                        );
                     }
                     Ok(Applied::Moved) => {
                         report.ended = Some(RunEnd::SourceMoved);
@@ -632,30 +629,13 @@ impl Run<'_> {
                     }
                 }
             }
-            // Every issue on the page was taken: the cursor may pass what
-            // the page listed after them, pull requests included.
-            if let (false, Some(through)) = (held, changed.listed_through) {
-                cursor = Some(cursor.map_or(through, |at| at.max(through)));
-            }
-            let moved = cursor != since;
-            // Where the next page is asked from, this run's and the next's.
-            // A held cursor starts the next run over from it.
-            let next_page = match (changed.full, held, moved) {
-                (true, false, false) => page + 1,
-                _ => 1,
+            scan.offset = scan.offset.saturating_add(changed.listed);
+            let (watermark, going_on) = if changed.full {
+                (row.watermark, Some(scan))
+            } else {
+                (Some(scan.watermark()), None)
             };
-            let advanced = self
-                .sources
-                .store
-                .advance(
-                    self.owner.clone(),
-                    self.project.clone(),
-                    self.version,
-                    cursor,
-                    read,
-                    next_page,
-                )
-                .await;
+            let advanced = self.save(watermark, going_on, read).await;
             if !self.fenced(report, advanced) {
                 return false;
             }
@@ -664,18 +644,31 @@ impl Run<'_> {
             self.sources
                 .notifier
                 .source_changed(&self.owner, &self.project);
-            report.more = changed.full && asked == PAGES_PER_RUN;
-            if !changed.full {
+            report.more = going_on.is_some();
+            if going_on.is_none() {
                 break;
-            }
-            if held || !moved {
-                page += 1;
-            } else {
-                since = cursor;
-                page = 1;
             }
         }
         true
+    }
+
+    async fn save(
+        &self,
+        watermark: Option<i64>,
+        scan: Option<Scan>,
+        read: u64,
+    ) -> Result<Result<(), Fenced>, StoreError> {
+        self.sources
+            .store
+            .advance(
+                self.owner.clone(),
+                self.project.clone(),
+                self.version,
+                watermark,
+                scan,
+                read,
+            )
+            .await
     }
 
     fn entries(&self, issue: &IssueId, change: &Change) -> Vec<Entry> {
@@ -743,7 +736,8 @@ impl Run<'_> {
                 priority: Priority::None,
                 labels: Labels::default(),
                 parent: None,
-                external: vec![reference],
+                external: vec![reference.clone()],
+                mirror_of: Some(reference),
                 created_by: Actor::Tracker(ExternalSource::Github),
                 created_at: now,
                 updated_at: now,
@@ -786,8 +780,10 @@ impl Run<'_> {
                 },
             );
         };
-        // A look no newer than the last one applied changes nothing.
-        if outside.updated_at <= link.seen_updated_at {
+        // An older look than the one last taken changes nothing. One from
+        // the same second may differ, since GitHub counts whole seconds: what
+        // it says is compared with what was taken, below.
+        if outside.updated_at < link.seen_updated_at {
             return Ok(Applied::Done);
         }
         let Some(mirror) = self
@@ -811,27 +807,23 @@ impl Run<'_> {
             change = mirror.person_move(mirror.version, to, now).ok();
         }
         let title = tracker_title(&outside.title);
-        let edit = IssueEdit {
-            title: (title != mirror.title).then_some(title),
-            description: (text.hash != link.body_hash && text.description != mirror.description)
-                .then(|| text.description.clone()),
-            ..IssueEdit::default()
-        };
-        let renamed = edit.title.is_some();
-        let body = edit.description.is_some();
+        let title = (title != mirror.title).then_some(title);
+        let body = text.hash != link.body_hash && text.description != mirror.description;
+        let renamed = title.is_some();
         if renamed || body {
             let from = change.as_ref().map_or(&mirror, |change| &change.issue);
-            let base = from.version;
-            if let Ok(mut edited) = from.edit(base, edit, now) {
-                if body {
-                    // How long GitHub's text was before the cut goes with it.
-                    edited.issue.description_source_bytes = text.cut_from;
-                }
+            if let Ok(edited) =
+                from.take_from_tracker(from.version, title, body.then_some(&text), now)
+            {
                 change = Some(match change {
                     None => edited,
                     Some(first) => merge(first, edited),
                 });
             }
+        }
+        // Nothing GitHub says differs from what was taken: nothing to write.
+        if change.is_none() && link.seen == seeing.seen && link.body_hash == seeing.body_hash {
+            return Ok(Applied::Done);
         }
         let entries = change
             .as_ref()
@@ -915,7 +907,23 @@ impl Run<'_> {
         for (number, mirror) in &page {
             after = *number;
             match tracker.issue(self.github.repo_id, *number).await {
-                Ok(Look::Found(_)) => continue,
+                // Found: followed as a listed look would be, so a change
+                // the listing missed is still taken.
+                Ok(Look::Found(outside)) => {
+                    match self.apply(&outside, report).await {
+                        Ok(Applied::Moved) => {
+                            report.ended = Some(RunEnd::SourceMoved);
+                            return false;
+                        }
+                        Ok(Applied::Skipped) => report.skipped += 1,
+                        Ok(Applied::Done) => {}
+                        Err(_) => {
+                            report.ended = Some(RunEnd::Unavailable);
+                            return false;
+                        }
+                    }
+                    continue;
+                }
                 Ok(Look::Moved) | Err(_) => {
                     report.skipped += 1;
                     continue;

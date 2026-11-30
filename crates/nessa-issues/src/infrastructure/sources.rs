@@ -5,16 +5,19 @@
 //! of the write is kept (`docs/state/services/gateway/issue-source-sync.md`).
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
-    Fenced, GithubSource, IssueFuture, MirrorLink, NewIssue, Seeing, SourceKind, SourceRow,
+    Fenced, GithubSource, IssueFuture, MirrorLink, NewIssue, Scan, Seeing, SourceKind, SourceRow,
     SourceStale, SourceState, SourceStore, StoreError, SyncOutcome,
 };
-use crate::domain::{Change, Entry, GithubRepo, Issue, LinkRole, Owner, ProjectId, Seen};
+use crate::domain::{
+    Change, Entry, ExternalIssue, GithubRepo, Issue, LinkRole, Owner, ProjectId, Seen,
+};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 const SOURCE_COLUMNS: &str =
-    "kind, state, repo_id, repo_name, source_version, cursor, read_count, \
-     synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since, next_page";
+    "kind, state, repo_id, repo_name, source_version, watermark, read_count, \
+     synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since, \
+     scan_on, scan_since, scan_began, scan_offset, scan_floor";
 
 fn int(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Unavailable)
@@ -31,7 +34,7 @@ fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourcePar
         repo_id: row.get(2)?,
         repo_name: row.get(3)?,
         version: row.get(4)?,
-        cursor: row.get(5)?,
+        watermark: row.get(5)?,
         read: row.get(6)?,
         synced_at: row.get(7)?,
         outcome: row.get(8)?,
@@ -39,7 +42,11 @@ fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourcePar
         swept_at: row.get(10)?,
         sweep_after: row.get(11)?,
         pending_since: row.get(12)?,
-        next_page: row.get(13)?,
+        scan_on: row.get(13)?,
+        scan_since: row.get(14)?,
+        scan_began: row.get(15)?,
+        scan_offset: row.get(16)?,
+        scan_floor: row.get(17)?,
     })
 }
 
@@ -49,7 +56,7 @@ struct SourceParts {
     repo_id: Option<i64>,
     repo_name: Option<String>,
     version: i64,
-    cursor: Option<i64>,
+    watermark: Option<i64>,
     read: i64,
     synced_at: Option<i64>,
     outcome: Option<String>,
@@ -57,7 +64,11 @@ struct SourceParts {
     swept_at: Option<i64>,
     sweep_after: i64,
     pending_since: Option<i64>,
-    next_page: i64,
+    scan_on: i64,
+    scan_since: Option<i64>,
+    scan_began: Option<i64>,
+    scan_offset: i64,
+    scan_floor: Option<i64>,
 }
 
 fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
@@ -77,7 +88,7 @@ fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
             _ => return Err(unreadable("source state")),
         },
         version: count(parts.version)?,
-        cursor: parts.cursor,
+        watermark: parts.watermark,
         read: count(parts.read)?,
         synced_at: parts.synced_at,
         outcome: parts
@@ -89,10 +100,16 @@ fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
         swept_at: parts.swept_at,
         sweep_after: count(parts.sweep_after)?,
         pending_since: parts.pending_since,
-        next_page: u32::try_from(parts.next_page)
-            .ok()
-            .filter(|page| *page >= 1)
-            .ok_or_else(|| unreadable("next page"))?,
+        scan: match (parts.scan_on, parts.scan_began) {
+            (0, _) => None,
+            (_, Some(began)) => Some(Scan {
+                since: parts.scan_since,
+                began,
+                offset: u32::try_from(parts.scan_offset).map_err(|_| unreadable("scan offset"))?,
+                floor: parts.scan_floor,
+            }),
+            _ => return Err(unreadable("scan")),
+        },
     })
 }
 
@@ -144,20 +161,20 @@ fn fence(
         .map_err(failed)
 }
 
-fn write_link(
+/// Open a mirror's link, naming its outside issue as `reference`.
+fn open_link(
     transaction: &Transaction<'_>,
     owner: &Owner,
     project: &ProjectId,
     issue: &str,
+    reference: &str,
     seeing: &Seeing,
 ) -> Result<usize, StoreError> {
     transaction
         .execute(
             "INSERT INTO issue_links (organization_id, owner_id, project, repo_id, number, issue, \
-             role, seen, seen_updated_at, body_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
-             ON CONFLICT (organization_id, owner_id, project, repo_id, number) WHERE role = 'mirror' \
-             DO UPDATE SET seen = excluded.seen, seen_updated_at = excluded.seen_updated_at, \
-             body_hash = excluded.body_hash WHERE issue_links.issue = excluded.issue",
+             role, seen, seen_updated_at, body_hash, reference) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 owner.organization().as_str(),
                 owner.principal().as_str(),
@@ -166,6 +183,35 @@ fn write_link(
                 int(seeing.number)?,
                 issue,
                 LinkRole::Mirror.as_str(),
+                seeing.seen.as_str(),
+                seeing.updated_at,
+                seeing.body_hash,
+                reference,
+            ],
+        )
+        .map_err(failed)
+}
+
+/// What the sync saw of a mirror's outside issue, on its link.
+fn record_seen(
+    transaction: &Transaction<'_>,
+    owner: &Owner,
+    project: &ProjectId,
+    issue: &str,
+    seeing: &Seeing,
+) -> Result<usize, StoreError> {
+    transaction
+        .execute(
+            "UPDATE issue_links SET seen = ?7, seen_updated_at = ?8, body_hash = ?9 \
+             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+             AND repo_id = ?4 AND number = ?5 AND issue = ?6 AND role = 'mirror'",
+            params![
+                owner.organization().as_str(),
+                owner.principal().as_str(),
+                project.as_str(),
+                int(seeing.repo_id)?,
+                int(seeing.number)?,
+                issue,
                 seeing.seen.as_str(),
                 seeing.updated_at,
                 seeing.body_hash,
@@ -227,6 +273,58 @@ fn fenced<T>(
     Ok(written)
 }
 
+/// Store `kind` as the project's source in `state`, the version moved on
+/// from `current`, every sync field started over.
+fn write_source(
+    transaction: &Transaction<'_>,
+    owner: &Owner,
+    project: &ProjectId,
+    kind: &SourceKind,
+    state: SourceState,
+    current: u64,
+    at: i64,
+) -> Result<SourceRow, StoreError> {
+    let (kind_text, repo_id, repo_name) = match kind {
+        SourceKind::Nessa => ("nessa", None, None),
+        SourceKind::Github(github) => (
+            "github",
+            Some(int(github.repo_id)?),
+            Some(github.name.to_string()),
+        ),
+    };
+    let (state_text, pending_since) = match state {
+        SourceState::Pending => ("pending", Some(at)),
+        SourceState::Armed => ("armed", None),
+    };
+    let [organization, principal, project_id] = key(owner, project);
+    transaction
+        .execute(
+            "INSERT INTO project_sources (organization_id, owner_id, project, kind, state, \
+             repo_id, repo_name, source_version, pending_since) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+             ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
+             kind = excluded.kind, state = excluded.state, repo_id = excluded.repo_id, \
+             repo_name = excluded.repo_name, source_version = excluded.source_version, \
+             pending_since = excluded.pending_since, watermark = NULL, read_count = 0, \
+             scan_on = 0, scan_since = NULL, scan_began = NULL, scan_offset = 0, \
+             scan_floor = NULL, synced_at = NULL, outcome = NULL, attempted_at = NULL, \
+             swept_at = NULL, sweep_after = 0",
+            params![
+                organization,
+                principal,
+                project_id,
+                kind_text,
+                state_text,
+                repo_id,
+                repo_name,
+                int(current + 1)?,
+                pending_since
+            ],
+        )
+        .map_err(failed)?;
+    read_source(transaction, owner, project)?.ok_or(StoreError::Unavailable)
+}
+
 fn key(owner: &Owner, project: &ProjectId) -> [String; 3] {
     [
         owner.organization().as_str().to_owned(),
@@ -259,47 +357,40 @@ impl SourceStore for LocalIssueStore {
             if let Some(row) = stored.filter(|row| row.kind == kind && row.state == state) {
                 return Ok(Ok(row));
             }
-            let (kind_text, repo_id, repo_name) = match &kind {
-                SourceKind::Nessa => ("nessa", None, None),
-                SourceKind::Github(github) => (
-                    "github",
-                    Some(int(github.repo_id)?),
-                    Some(github.name.to_string()),
-                ),
-            };
-            let (state_text, pending_since) = match state {
-                SourceState::Pending => ("pending", Some(at)),
-                SourceState::Armed => ("armed", None),
-            };
-            let [organization, principal, project_id] = key(&owner, &project);
-            transaction
-                .execute(
-                    "INSERT INTO project_sources (organization_id, owner_id, project, kind, state, \
-                     repo_id, repo_name, source_version, pending_since) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
-                     ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
-                     kind = excluded.kind, state = excluded.state, repo_id = excluded.repo_id, \
-                     repo_name = excluded.repo_name, source_version = excluded.source_version, \
-                     pending_since = excluded.pending_since, cursor = NULL, read_count = 0, next_page = 1, \
-                     synced_at = NULL, outcome = NULL, attempted_at = NULL, swept_at = NULL, \
-                     sweep_after = 0",
-                    params![
-                        organization,
-                        principal,
-                        project_id,
-                        kind_text,
-                        state_text,
-                        repo_id,
-                        repo_name,
-                        int(current + 1)?,
-                        pending_since
-                    ],
-                )
-                .map_err(failed)?;
-            let row =
-                read_source(&transaction, &owner, &project)?.ok_or(StoreError::Unavailable)?;
+            let row = write_source(&transaction, &owner, &project, &kind, state, current, at)?;
             transaction.commit().map_err(failed)?;
             Ok(Ok(row))
+        })
+    }
+
+    fn put_pending(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        kind: SourceKind,
+        at: i64,
+    ) -> IssueFuture<'_, SourceRow> {
+        self.run(move |connection| {
+            let transaction = begin(connection)?;
+            let stored = read_source(&transaction, &owner, &project)?;
+            if let Some(row) = stored
+                .as_ref()
+                .filter(|row| row.state == SourceState::Armed || row.kind == kind)
+            {
+                return Ok(row.clone());
+            }
+            let current = stored.as_ref().map_or(0, |row| row.version);
+            let row = write_source(
+                &transaction,
+                &owner,
+                &project,
+                &kind,
+                SourceState::Pending,
+                current,
+                at,
+            )?;
+            transaction.commit().map_err(failed)?;
+            Ok(row)
         })
     }
 
@@ -406,12 +497,26 @@ impl SourceStore for LocalIssueStore {
                 {
                     return Ok(Err(Fenced::Taken));
                 }
-                let issue = match insert_issue(transaction, &owner, new)? {
-                    Ok(issue) => issue,
+                let Some(reference) = new.issue.mirror_of.as_ref().map(ExternalIssue::reference)
+                else {
+                    return Ok(Err(Fenced::Stale));
+                };
+                let id = match insert_issue(transaction, &owner, new)? {
+                    Ok(issue) => issue.id,
                     Err(_) => return Ok(Err(Fenced::Stale)),
                 };
-                write_link(transaction, &owner, &project, issue.id.as_str(), &seeing)?;
-                Ok(Ok(issue))
+                open_link(
+                    transaction,
+                    &owner,
+                    &project,
+                    id.as_str(),
+                    &reference,
+                    &seeing,
+                )?;
+                // Read again: the link just written makes it a mirror.
+                read_id(transaction, &owner, &id)?
+                    .map(Ok)
+                    .ok_or(StoreError::Unavailable)
             })
         })
     }
@@ -443,7 +548,7 @@ impl SourceStore for LocalIssueStore {
                         }
                     }
                 };
-                write_link(transaction, &owner, &project, link.issue.as_str(), &seeing)?;
+                record_seen(transaction, &owner, &project, link.issue.as_str(), &seeing)?;
                 Ok(Ok(committed))
             })
         })
@@ -454,24 +559,30 @@ impl SourceStore for LocalIssueStore {
         owner: Owner,
         project: ProjectId,
         version: u64,
-        cursor: Option<i64>,
+        watermark: Option<i64>,
+        scan: Option<Scan>,
         read: u64,
-        next_page: u32,
     ) -> IssueFuture<'_, Result<(), Fenced>> {
         self.run(move |connection| {
             fenced(connection, &owner, &project, version, |transaction| {
                 let [organization, principal, project_id] = key(&owner, &project);
                 transaction
                     .execute(
-                        "UPDATE project_sources SET cursor = ?4, read_count = ?5, next_page = ?6 \
+                        "UPDATE project_sources SET watermark = ?4, read_count = ?5, \
+                         scan_on = ?6, scan_since = ?7, scan_began = ?8, scan_offset = ?9, \
+                         scan_floor = ?10 \
                          WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
                         params![
                             organization,
                             principal,
                             project_id,
-                            cursor,
+                            watermark,
                             int(read)?,
-                            next_page
+                            i64::from(scan.is_some()),
+                            scan.and_then(|scan| scan.since),
+                            scan.map(|scan| scan.began),
+                            scan.map_or(0, |scan| i64::from(scan.offset)),
+                            scan.and_then(|scan| scan.floor)
                         ],
                     )
                     .map_err(failed)?;

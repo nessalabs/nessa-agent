@@ -4970,7 +4970,7 @@ export interface IssueSyncStatus {
   sourceVersion: number
   /** When a sync of this source version last finished reading everything, in Unix milliseconds. A failed sync leaves it as it was. */
   lastSyncedAt?: number
-  /** How the last sync of this source version ended. complete: read everything. paging: the first sync is still reading a large repository (see readSoFar). not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
+  /** How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository (see readSoFar). too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
   lastOutcome?:
     | "complete"
     | "paging"
@@ -4979,6 +4979,7 @@ export interface IssueSyncStatus {
     | "not_found"
     | "unreachable"
     | "rate_limited"
+    | "too_many_changes"
   /** When the last sync of this source version ended, in Unix milliseconds. */
   lastAttemptAt?: number
   /** Issues the first sync has read so far, while it is paging. */
@@ -5163,7 +5164,7 @@ export interface IssueChanged {
   /** The project's issues changed since after, lowest changeSeq first, each as it stands now. */
   issues: IssueCard[]
 }
-/** The followed project's source changed, or a sync of it started or ended. */
+/** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
 export interface IssueSourceChanged {
   /** The issue.subscribe feed this frame belongs to. */
   subscriptionId: ConversationSubscriptionId

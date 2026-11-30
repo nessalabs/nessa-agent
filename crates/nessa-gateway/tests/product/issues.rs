@@ -72,6 +72,7 @@ fn issue() -> Issue {
         external: vec![ExternalIssue::Github(
             GithubIssueRef::parse("nessalabs/nessa-agent#1540").unwrap(),
         )],
+        mirror_of: None,
         created_by: Actor::Person(PrincipalId::new("person").unwrap()),
         created_at: 10,
         updated_at: 20,
