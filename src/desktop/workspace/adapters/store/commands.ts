@@ -67,6 +67,7 @@ export const {
   outputPinned: pinOutput,
   outputUnpinned: unpinOutput,
   outputsRefreshed: refreshOutputs,
+  changesModeSet: setChangesMode,
 } = workspaceActions
 
 export type WorkspaceCommand<Result = void> = ThunkAction<

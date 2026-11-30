@@ -47,6 +47,13 @@ import type { ChannelDraft, ChannelFailure, ResourceKind } from "../model/channe
 import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
+import type {
+  ChangedFile,
+  ReadAnswer,
+  Side,
+  SideAnswer,
+  GuideAnswer,
+} from "../model/changes"
 import type { AgentsFilter } from "../model/overview/filter"
 import type {
   ShareGrant,
@@ -366,6 +373,17 @@ export interface DecisionSource {
   decisions(sessionId: string): Promise<readonly Decision[]>
   /** Hold, or let go, auto-pick on one waiting decision; false when it no longer waits. */
   pauseAutoPick(sessionId: string, askId: string, paused: boolean): Promise<boolean>
+}
+
+export interface ChangesSource {
+  read(sessionId: string): Promise<ReadAnswer>
+  file(
+    sessionId: string,
+    version: string,
+    file: ChangedFile,
+    side: Side,
+  ): Promise<SideAnswer>
+  guide(sessionId: string): Promise<GuideAnswer | null>
 }
 
 /**

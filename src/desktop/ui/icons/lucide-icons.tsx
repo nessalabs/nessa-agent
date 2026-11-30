@@ -3,6 +3,7 @@ import {
   MonitorDown,
   RotateCw,
   CircleCheck,
+  GitBranch,
   Clock3,
   Pause,
   Play,
@@ -207,4 +208,5 @@ export const lucideIcons: DesktopIconFamily = {
   lastMonth: lucide(CalendarDays),
   tag: lucide(Tag),
   decision: lucide(CircleCheck),
+  branch: lucide(GitBranch),
 }
