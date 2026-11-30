@@ -8,6 +8,7 @@ const region: SidebarRegion = {
   sessionList: false,
   arrangement: "columns",
   content: IssuesContent,
+  rightPanel: false,
 }
 
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {

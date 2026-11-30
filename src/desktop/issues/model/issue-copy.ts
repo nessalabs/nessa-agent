@@ -45,6 +45,7 @@ export interface ProjectCopy<C extends CardShape, D = unknown> {
   readonly pending: Readonly<Record<string, PendingMove>>
   readonly details: Readonly<Record<string, IssueDetail<D>>>
   readonly ended?: string
+  readonly downBecause?: string
   readonly source?: FeedSource
 }
 
@@ -166,6 +167,7 @@ export function pageArrived<C extends CardShape, D>(
     return {
       ...copy,
       phase: "live",
+      downBecause: undefined,
       incarnation: copy.staging.incarnation,
       cursor: copy.staging.cursor,
       complete: true,
@@ -179,12 +181,19 @@ export function pageArrived<C extends CardShape, D>(
   }
   const held = keepNewer(copy.held, page.issues)
   if (!page.complete) return { ...copy, held, pageCursor: page.cursor }
-  return { ...copy, held, complete: true, pageCursor: undefined, phase: "live" }
+  return {
+    ...copy,
+    held,
+    complete: true,
+    pageCursor: undefined,
+    phase: "live",
+    downBecause: undefined,
+  }
 }
 
 export function feedDown<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
-  cause: { feed: number; connectionLost: boolean },
+  cause: { feed: number; connectionLost: boolean; code?: string },
 ): ProjectCopy<C, D> {
   if (cause.feed !== copy.feed || copy.phase === "ended" || copy.phase === "idle") {
     return copy
@@ -192,6 +201,7 @@ export function feedDown<C extends CardShape, D>(
   return {
     ...copy,
     phase: copy.staging ? "replacing" : "down",
+    downBecause: cause.code,
     pending: cause.connectionLost ? {} : copy.pending,
   }
 }
