@@ -115,6 +115,7 @@ fn an_issue_reads_as_the_schema_names_it() {
             "lead": {"threadId": "6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41", "startedAt": 15},
             "helpers": [],
             "childCount": 2,
+            "doneChildren": 1,
             "entryCount": 5,
             "lastEntryAt": 18
         })
