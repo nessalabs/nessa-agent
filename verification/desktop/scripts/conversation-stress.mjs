@@ -9207,6 +9207,7 @@ const steps = {
     if (!asked?.askId) {
       failures.push(`ask_on_issue answered ${JSON.stringify(asked)}`)
       await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
       return
     }
     const openOn = (askId) =>
@@ -9229,6 +9230,7 @@ const steps = {
     if (!reached) {
       failures.push("Needs you did not open on the issue's question")
       await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
       return
     }
     const counted = async () =>
@@ -9277,6 +9279,7 @@ const steps = {
     }
     if (failures.length) {
       await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
       return
     }
     const first = await onAsk
@@ -18290,6 +18293,9 @@ async function measureDecisions(page, askId, when, failures) {
       panel: box(panel),
       send: box(send),
       choiceWidths: heads.map((each) => each.getBoundingClientRect().width),
+      foot: Boolean(
+        panel.querySelector('.decisions-view-choices[data-placement="foot"]'),
+      ),
       viewport: { width: innerWidth, height: innerHeight },
     }
   }, askId)
@@ -18300,6 +18306,10 @@ async function measureDecisions(page, askId, when, failures) {
   if (Math.max(...read.edges) - Math.min(...read.edges) > 1)
     failures.push(
       `Needs you ${when}: who asked, the question and the radios start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
+    )
+  if (read.foot && read.choiceWidths.length === 0)
+    failures.push(
+      `Needs you ${when}: the choices sit in the footer with no table to compare them`,
     )
   if (read.choiceWidths.length && Math.min(...read.choiceWidths) < 120)
     failures.push(

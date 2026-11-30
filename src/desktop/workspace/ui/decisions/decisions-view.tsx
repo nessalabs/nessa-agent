@@ -33,13 +33,17 @@ import {
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
-import { sendMessage, type SendOutcome } from "../../adapters/store/commands"
+import {
+  resendMessage,
+  sendMessage,
+  type SendOutcome,
+} from "../../adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
-import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import { ago } from "../../model/decisions"
 import {
   canSend,
@@ -203,6 +207,9 @@ function DecisionsSurface({
   const decision = index >= 0 ? shown[index] : undefined
   const draft = decision ? viewer.drafts[decision.ask.askId] : undefined
   const sending = decision ? viewer.flights[decision.sessionId] !== undefined : false
+  const answering = decision
+    ? viewer.flights[decision.sessionId] === decision.ask.askId
+    : false
   const failure = decision ? viewer.failures[decision.ask.askId] : undefined
   const ownField = useRef<HTMLInputElement>(null)
   const choicesRef = useRef<HTMLDivElement>(null)
@@ -227,19 +234,25 @@ function DecisionsSurface({
         if (!asked) change({ type: "refused", askId, outcome: "not-asked" })
         return Promise.resolve(false)
       }
-      return dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
-        (outcome) => {
-          const word = outcomeWords[outcome]
-          change({
-            type: "settled",
-            sessionId,
-            askId,
-            outcome: word,
-            listed: selectWaitingDecisions(store.getState()),
-          })
-          return word === "sent"
-        },
+      const unsent = selectOutbox(store.getState(), sessionId).find(
+        (message) =>
+          message.delivery?.state === "failed" &&
+          message.parts.some((part) => part.kind === "text" && part.text === text.trim()),
       )
+      const going = unsent
+        ? resendMessage({ sessionId, messageId: unsent.id, initiator: "person" })
+        : sendMessage({ sessionId, text, initiator: "person" })
+      return dispatch(going).then((outcome) => {
+        const word = outcomeWords[outcome]
+        change({
+          type: "settled",
+          sessionId,
+          askId,
+          outcome: word,
+          listed: selectWaitingDecisions(store.getState()),
+        })
+        return word === "sent"
+      })
     },
     [change, dispatch, store],
   )
@@ -286,7 +299,13 @@ function DecisionsSurface({
       return
     }
     const picked = Number(event.key)
-    if (decision && !sending && picked >= 1 && picked <= decision.ask.choices.length) {
+    if (
+      decision &&
+      !sending &&
+      !ownWords &&
+      picked >= 1 &&
+      picked <= decision.ask.choices.length
+    ) {
       event.preventDefault()
       setDraft({ choice: picked - 1 })
     }
@@ -521,7 +540,7 @@ function DecisionsSurface({
               In my own words
             </Button>
             <Button disabled={!ready} data-decisions-send="" onClick={decide}>
-              {sending ? "Sending" : "Send"}
+              {answering ? "Sending" : "Send"}
             </Button>
           </footer>
         ) : null}

@@ -78,7 +78,8 @@ Send ==
 \* free for another send. Unknown: it may have reached the chat, so the
 \* viewer never sends that ask again; the worst case is that it did. A message that reaches the
 \* chat while it still asks that ask answers it. The viewer moves on only
-\* if the person is still on the answered ask.
+\* after a sent answer, and only if the person is still on that ask; after
+\* any other outcome it stays, so the person sees why.
 Land(x) ==
   /\ twice' = (twice \/ x.a \in got) /\ got' = got \cup {x.a}
   /\ waiting' = IF waiting[x.c] = x.a THEN [waiting EXCEPT ![x.c] = 0] ELSE waiting
@@ -87,7 +88,7 @@ Settle(x) ==
      \/ /\ Land(x) /\ unsure' = unsure \cup {x.a} /\ UNCHANGED decided
      \/ UNCHANGED <<decided, unsure, got, twice, waiting>>
   /\ flights' = flights \ {x}
-  /\ LET onIt == front # None /\ listed[front] = x.a
+  /\ LET onIt == x.a \in decided' /\ front # None /\ listed[front] = x.a
      IN /\ front' = IF onIt THEN Advance(listed, decided', front)
                     ELSE Keep(listed, decided', front)
         /\ stolen' = (stolen \/ (~onIt /\ front' # front /\ front # None

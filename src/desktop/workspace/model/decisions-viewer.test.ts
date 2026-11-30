@@ -105,7 +105,11 @@ function run(seed: number, steps: number) {
     } else if (roll < 0.52) {
       const { shown } = inFront(world.viewer, world.listed)
       if (shown.length)
-        apply({ type: "show", sessionId: pick(shown).sessionId, listed: world.listed })
+        apply({
+          type: "open",
+          on: { sessionId: pick(shown).sessionId },
+          listed: world.listed,
+        })
     } else if (roll < 0.56) {
       apply({ type: "step", by: random() < 0.5 ? 1 : -1, listed: world.listed })
     } else if (roll < 0.6) {
@@ -201,7 +205,7 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     const listed = [waiting("c1", "a1"), waiting("c2", "a2"), waiting("c3", "a3")]
     let state = openViewer(listed, { sessionId: "c1" })
     state = viewerReducer(state, { type: "send", sessionId: "c1", askId: "a1", listed })
-    state = viewerReducer(state, { type: "show", sessionId: "c3", listed })
+    state = viewerReducer(state, { type: "open", on: { sessionId: "c3" }, listed })
     state = viewerReducer(state, {
       type: "settled",
       sessionId: "c1",

@@ -6,14 +6,20 @@ const controls = [
     "RetiredTrackStopped",
     "IN s' = StopTrack(retired, s.current)",
     "IN s' = IF s.current \\in s.handoff THEN retired ELSE StopTrack(retired, s.current)",
-    [/tracks \|-> \{1\}.*handoff \|-> \{1\}.*setup \|-> \{\}/, /aborted \|-> \{1\}.*tracks \|-> \{1\}.*handoff \|-> \{1\}/],
+    [
+      /tracks \|-> \{1\}.*handoff \|-> \{1\}.*setup \|-> \{\}/,
+      /aborted \|-> \{1\}.*tracks \|-> \{1\}.*handoff \|-> \{1\}/,
+    ],
   ],
   [
     "late grant for the old Talk connection stops the newer track",
     ["RetiredTrackStopped", "LiveTrackNotStopped", "OnlyCurrentConnectionPublished"],
     "ELSE s' = StopTrack(granted, id)",
     "ELSE s' = StopTrack(granted, IF s.current \\in s.tracks THEN s.current ELSE id)",
-    [/current \|-> 2.*pending \|-> \{1\}.*aborted \|-> \{1\}.*tracks \|-> \{2\}/, /tracks \|-> \{1\}.*stopped \|-> \{2\}/],
+    [
+      /current \|-> 2.*pending \|-> \{1\}.*aborted \|-> \{1\}.*tracks \|-> \{2\}/,
+      /tracks \|-> \{1\}.*stopped \|-> \{2\}/,
+    ],
   ],
   [
     "aborted handoff stops its handle twice",
@@ -27,7 +33,10 @@ const controls = [
     "NoStalePeerSetup",
     "beginSetup == ownsTrack",
     "beginSetup == ownsTrack \\/ (id < s.current /\\ s.current \\in s.tracks)",
-    [/current \|-> 2.*tracks \|-> \{2\}.*stopped \|-> \{1\}.*handoff \|-> \{1, 2\}/, /setup \|-> \{1\}.*staleSetup \|-> TRUE/],
+    [
+      /current \|-> 2.*tracks \|-> \{2\}.*stopped \|-> \{1\}.*handoff \|-> \{1, 2\}/,
+      /setup \|-> \{1\}.*staleSetup \|-> TRUE/,
+    ],
   ],
   [
     "late connection publishes after Talk reconnects",

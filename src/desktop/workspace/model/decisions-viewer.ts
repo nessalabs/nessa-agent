@@ -31,11 +31,6 @@ export type ViewerEvent =
       readonly by: 1 | -1
       readonly listed: readonly WaitingDecision[]
     }
-  | {
-      readonly type: "show"
-      readonly sessionId: string
-      readonly listed: readonly WaitingDecision[]
-    }
   | { readonly type: "listed"; readonly listed: readonly WaitingDecision[] }
   | { readonly type: "draft"; readonly askId: string; readonly draft: ViewerDraft }
   | {
@@ -157,13 +152,6 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
       return state.failures[event.askId] === event.outcome
         ? state
         : { ...state, failures: { ...state.failures, [event.askId]: event.outcome } }
-    case "show": {
-      const at = pinned(state, event.listed)
-      const index = shownOf(at, event.listed).findIndex(
-        (each) => each.sessionId === event.sessionId,
-      )
-      return index < 0 ? at : { ...at, front: event.sessionId, place: index, moved: true }
-    }
     case "step": {
       const at = pinned(state, event.listed)
       const shown = shownOf(at, event.listed)
