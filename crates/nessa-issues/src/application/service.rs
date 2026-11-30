@@ -909,10 +909,11 @@ impl IssuesService {
                 .await?;
             match mirror {
                 None => {
+                    let (description, source_bytes) = outside_body(outside);
                     let create = CreateIssue {
                         project: project.clone(),
                         title,
-                        description: outside_body(outside),
+                        description,
                         priority: Priority::None,
                         labels: Labels::default(),
                         parent: None,
@@ -922,8 +923,15 @@ impl IssuesService {
                     let only_if = Opening::Mirror {
                         of: outside.issue.clone(),
                     };
-                    self.open(owner.clone(), author.clone(), create, None, only_if)
-                        .await?;
+                    self.open_with(
+                        owner.clone(),
+                        author.clone(),
+                        create,
+                        None,
+                        only_if,
+                        source_bytes,
+                    )
+                    .await?;
                     report.created += 1;
                 }
                 Some(issue) => {
@@ -1062,8 +1070,9 @@ fn outside_title(outside: &OutsideIssue) -> Title {
 }
 
 /// The tracker's text as a description: line ends made `\n`, other
-/// control characters but tabs dropped, then cut to fit.
-fn outside_body(outside: &OutsideIssue) -> Description {
+/// control characters but tabs dropped, then cut to fit. With the tracker
+/// text's size when it was cut, so a reader knows part of it is missing.
+fn outside_body(outside: &OutsideIssue) -> (Description, Option<u64>) {
     let text: String = outside
         .body
         .replace("\r\n", "\n")
@@ -1071,7 +1080,10 @@ fn outside_body(outside: &OutsideIssue) -> Description {
         .chars()
         .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
         .collect();
-    Description::new(&cut(&text, Description::MAX_BYTES)).unwrap_or_default()
+    let kept = cut(&text, Description::MAX_BYTES);
+    let source_bytes = (kept.len() < text.trim().len())
+        .then(|| u64::try_from(outside.body.len()).unwrap_or(u64::MAX));
+    (Description::new(&kept).unwrap_or_default(), source_bytes)
 }
 
 fn cut(value: &str, max: usize) -> String {
