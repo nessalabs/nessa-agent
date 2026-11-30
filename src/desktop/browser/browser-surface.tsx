@@ -1,8 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
-import { previewPane, type BrowserPage, type PreviewBounds } from "../../host/window"
+import { previewPane, type BrowserPage } from "../../host/window"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes } from "react"
+import { browserViewport } from "./browser-viewport"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
 import "./browser-view.css"
@@ -28,44 +29,6 @@ function address(text: string): string {
   return url.href
 }
 
-/** A native sibling view cannot be clipped by CSS. Hide it when the desktop
- * has a modal, popup, or clipped pane over the slot. The address bar stays in
- * the trusted desktop page even when navigation changes the child's origin. */
-function viewport(slot: HTMLElement): PreviewBounds | null {
-  if (slot.closest("[inert], [hidden], [aria-hidden=true]")) return null
-  const rect = slot.getBoundingClientRect()
-  const left = Math.max(0, rect.left)
-  const top = Math.max(0, rect.top)
-  const right = Math.min(innerWidth, rect.right)
-  const bottom = Math.min(innerHeight, rect.bottom)
-  if (right - left < 2 || bottom - top < 2) return null
-  const overlays = document.querySelectorAll(
-    '[role="dialog"],[role="menu"],[role="listbox"]',
-  )
-  for (const overlay of overlays) {
-    const box = overlay.getBoundingClientRect()
-    if (
-      box.width &&
-      box.height &&
-      box.left < right &&
-      box.right > left &&
-      box.top < bottom &&
-      box.bottom > top &&
-      getComputedStyle(overlay).visibility === "visible"
-    )
-      return null
-  }
-  if (document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== slot)
-    return null
-  const zoom = Number(document.documentElement.dataset.zoom ?? 1)
-  return {
-    left: left * zoom,
-    top: top * zoom,
-    width: (right - left) * zoom,
-    height: (bottom - top) * zoom,
-  }
-}
-
 /** The mounted native child and its trusted navigation controls. */
 export function BrowserSurface({
   active,
@@ -78,7 +41,7 @@ export function BrowserSurface({
   active: boolean
   initialUrl: string
   onLocationChange: (location: BrowserLocation) => void
-  onAttach: () => void
+  onAttach: (visible: boolean) => void
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
@@ -88,6 +51,7 @@ export function BrowserSurface({
   const input = useRef<HTMLInputElement>(null)
   const owner = useRef<string | null>(null)
   const native = useRef(false)
+  const navigation = useRef(0)
   const editing = useRef(false)
   const opening = useRef(false)
   const current = useRef("")
@@ -110,11 +74,12 @@ export function BrowserSurface({
       opening.current = true
       try {
         const url = address(text)
+        navigation.current++
         setError("")
-        if (native.current) await previewPane(key, { kind: "navigate", url })
+        const creating = !native.current
+        if (!creating) await previewPane(key, { kind: "navigate", url })
         else {
-          const bounds = visible.current ? viewport(slot.current) : null
-          onAttach()
+          const bounds = visible.current ? browserViewport(slot.current) : null
           await previewPane(key, { kind: "show", url, bounds })
         }
         if (owner.current !== key) {
@@ -125,6 +90,7 @@ export function BrowserSurface({
         current.current = url
         favicon.current = browserFavicons.lookup(url)
         onLocationChange({ url, favicon: favicon.current })
+        if (creating) onAttach(visible.current)
         if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
         editing.current = false
         input.current?.blur()
@@ -166,7 +132,7 @@ export function BrowserSurface({
       if (stopped || owner.current !== key) return
       if (native.current && slot.current) {
         try {
-          const bounds = visible.current ? viewport(slot.current) : null
+          const bounds = visible.current ? browserViewport(slot.current) : null
           const geometry = JSON.stringify(bounds)
           if (geometry !== lastBounds) {
             await previewPane(key, { kind: "place", bounds })
@@ -174,8 +140,15 @@ export function BrowserSurface({
           }
           if (visible.current && ticksUntilRead-- <= 0 && owner.current === key) {
             ticksUntilRead = 7
+            const generation = navigation.current
             const observed = await previewPane(key, { kind: "read" })
-            if (observed && owner.current === key) {
+            if (
+              observed &&
+              !stopped &&
+              !opening.current &&
+              generation === navigation.current &&
+              owner.current === key
+            ) {
               setPage((previous) =>
                 previous?.url === observed.url &&
                 previous.canGoBack === observed.canGoBack &&

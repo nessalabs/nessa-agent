@@ -9,9 +9,10 @@ export class BrowserResidency {
     private readonly idleMs = 5 * 60_000,
   ) {}
 
-  attach(park: () => void) {
+  attach(park: () => void, visible = true) {
     this.live.add(park)
-    this.trim()
+    if (visible) this.trim()
+    else this.visibility(park, false)
   }
 
   visibility(park: () => void, visible: boolean) {

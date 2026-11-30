@@ -35,7 +35,10 @@ export function BrowserView({
     if (address.current)
       listener.current?.({ url: address.current, favicon: null, parked: true })
   }, [])
-  const attach = useCallback(() => residency.attach(park), [park])
+  const attach = useCallback(
+    (visible: boolean) => residency.attach(park, visible),
+    [park],
+  )
   const remember = useCallback((location: BrowserLocation) => {
     address.current = location.url
     listener.current?.(location)
