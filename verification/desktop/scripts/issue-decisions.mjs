@@ -20,7 +20,10 @@ Checks, per engine:
               Needs you no longer offers it
   full        a question with facts to compare shows "N choices · X suggests Y"
               and Open decision, which opens Needs you on it
-  decided     a question the chat's record says was decided reads Decided
+  activity    Activity shows "You decided <label>" after a Send, worked out
+              from the answer, never written to the issue
+  decided     a question the chat's record says was decided reads Decided,
+              and Activity shows when it was decided
   console     no console.error / pageerror`,
 }
 
@@ -135,6 +138,17 @@ await main(meta, async ({ options, rep, url }) => {
         throw new Error(`the entry reads ${text}`)
       await shoot(page, decided, "decided-here")
     })
+    await attempt(rep, { ...base, name: "activity" }, async () => {
+      await detail.getByRole("button", { name: "Activity", exact: true }).click()
+      const row = detail.locator('.issue-event[data-change="decided"]')
+      await row.waitFor({ timeout: 10_000 })
+      const text = await row.innerText()
+      if (!text.includes("You decided") || !text.includes("Leave it off"))
+        throw new Error(`the Activity row reads ${text}`)
+      await shoot(page, detail.locator(".issue-activity"), "activity")
+      await detail.getByRole("button", { name: "Comments", exact: true }).click()
+      await row.waitFor({ state: "detached", timeout: 5_000 })
+    })
     await attempt(rep, { ...base, name: "full" }, async () => {
       await page.getByRole("button", { name: "Back to the issues" }).click()
       detail = await openIssue(page, "Send RateLimit headers")
@@ -160,6 +174,11 @@ await main(meta, async ({ options, rep, url }) => {
       const text = await decided.innerText()
       if (!text.includes("Four")) throw new Error(`the entry reads ${text}`)
       await shoot(page, decided, "decided-record")
+      await detail.getByRole("button", { name: "Activity", exact: true }).click()
+      const row = detail.locator('.issue-event[data-change="decided"]')
+      await row.waitFor({ timeout: 10_000 })
+      if (!(await row.innerText()).includes("Four"))
+        throw new Error(`the Activity row reads ${await row.innerText()}`)
     })
     await attempt(rep, { ...base, name: "console" }, async () => {
       const real = errors.filter((each) => !each.includes("favicon"))

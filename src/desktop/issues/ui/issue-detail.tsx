@@ -16,6 +16,7 @@ import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
+import { withDecidedRows, type DecidedRow } from "../model/question-entry"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
 import { useAge, useLead } from "./issue-card"
 import { PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
@@ -24,6 +25,7 @@ import {
   IssueAnswering,
   QuestionEntry,
   useOwnWordsAnswer,
+  useDecidedRows,
 } from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
@@ -112,6 +114,7 @@ export function IssueDetail({
   const [reading, setReading] = useState(false)
   const issues = useIssues()
   const opened = useAge(card?.createdAt ?? 0)
+  const decided = useDecidedRows(project, [...earlier.entries, ...(data?.entries ?? [])])
   if (!card)
     return <p className="issue-detail-gone">This issue is not on the board any more.</p>
   const newest = data?.entries ?? []
@@ -121,7 +124,11 @@ export function IssueDetail({
   const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
   const more = joined && held.length > 0 ? earlier.more : (data?.moreEntries ?? false)
   const comments = entries.filter((entry) => entry.kind === "comment")
-  const listed = view === "comments" ? comments : entries
+  const activity = withDecidedRows(entries, decided)
+  const listed =
+    view === "comments"
+      ? comments.map((entry) => ({ kind: "entry" as const, entry }))
+      : activity
   const shown = variant === "peek" ? listed.slice(-6) : listed
   const parent = card.parentId
     ? Object.values(copy.held).find((each) => each.issueId === card.parentId)
@@ -193,7 +200,7 @@ export function IssueDetail({
             <h3>
               {view === "comments" ? "Comments" : "Activity"}
               <span className="issues-count">
-                {view === "comments" ? comments.length : entries.length}
+                {view === "comments" ? comments.length : activity.length}
               </span>
             </h3>
             <SegmentedControl
@@ -226,16 +233,20 @@ export function IssueDetail({
                 {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
               </p>
             ) : (
-              shown.map((entry) => (
-                <TimelineEntry
-                  key={entry.entryId}
-                  project={project}
-                  issueId={issueId}
-                  entry={entry}
-                  sessions={sessions}
-                  onOpenThread={onOpenThread}
-                />
-              ))
+              shown.map((item) =>
+                item.kind === "decided" ? (
+                  <DecidedLine key={`decided-${item.row.entryId}`} row={item.row} />
+                ) : (
+                  <TimelineEntry
+                    key={item.entry.entryId}
+                    project={project}
+                    issueId={issueId}
+                    entry={item.entry}
+                    sessions={sessions}
+                    onOpenThread={onOpenThread}
+                  />
+                ),
+              )
             )}
             <LiveLine project={project} card={card} />
           </div>
@@ -474,6 +485,22 @@ const changeWords: Record<string, string> = {
   linked: "linked",
   unlinked: "unlinked",
   subIssueOpened: "opened a sub-issue",
+}
+
+function DecidedLine({ row }: { row: DecidedRow }) {
+  const when = useAge(row.atMs ?? 0)
+  return (
+    <div className="issue-event" data-change="decided">
+      <span className="issue-rail-dot" aria-hidden="true" />
+      <p className="issue-event-line">
+        <strong>{row.auto ? "Auto-pick" : "You"}</strong>{" "}
+        {row.auto ? "picked" : "decided"} <strong>{row.answer}</strong>
+      </p>
+      <span className="issue-entry-time">
+        {row.atMs === undefined || when === "now" ? "now" : when}
+      </span>
+    </div>
+  )
 }
 
 function TimelineEntry({

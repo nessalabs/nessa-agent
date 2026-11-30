@@ -10,12 +10,13 @@ import {
   selectWaitingDecisions,
   suggested,
   useDecisionAnswers,
+  useDecisionRecords,
   useDecisions,
   type WaitingDecision,
 } from "../../../workspace"
 import { useWorkspaceSelector } from "../../../workspace/adapters/store/hooks"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
-import { questionView } from "../../model/question-entry"
+import { decidedRows, questionView, type DecidedRow } from "../../model/question-entry"
 import { useAge } from "../issue-card"
 
 export interface QuestionEntryProps {
@@ -89,6 +90,41 @@ export function useOwnWordsAnswer() {
       })
     },
   }
+}
+
+export function useDecidedRows(
+  project: string,
+  entries: readonly IssueEntry[],
+): DecidedRow[] {
+  const gatewayId = parseQualifiedId(project).gatewayId
+  const seen = new Set<string>()
+  const asked = entries.flatMap((entry) =>
+    entry.decision && !seen.has(entry.entryId) && seen.add(entry.entryId)
+      ? [
+          {
+            entryId: entry.entryId,
+            sessionId: qualifyEntityId(gatewayId, entry.decision.threadId),
+            askId: entry.decision.decisionId,
+          },
+        ]
+      : [],
+  )
+  const answers = useDecisionAnswers()
+  const records = useDecisionRecords(asked.map((each) => each.sessionId))
+  const waiting = useWorkspaceSelector(selectWaitingDecisions)
+  return decidedRows(
+    asked.map((each) => ({
+      entryId: each.entryId,
+      askId: each.askId,
+      waiting: waiting.find(
+        (listed) =>
+          listed.sessionId === each.sessionId && listed.ask.askId === each.askId,
+      ),
+      held: answers.viewer.decided.includes(each.askId),
+      sent: answers.viewer.messages[each.askId]?.text,
+      record: records.get(each.sessionId) ?? { state: "none" },
+    })),
+  )
 }
 
 export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntryProps) {

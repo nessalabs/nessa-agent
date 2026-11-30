@@ -111,7 +111,10 @@ stateDiagram-v2
    message answered nothing), the holder lets it go and the question shows
    again.
 4. **The entry is a view.** It is worked out on each render from the list,
-   the holder and the record (`questionView`), never stored.
+   the holder and the record (`questionView`), never stored. The issue's
+   Activity shows "You decided X" (or "Auto-pick picked X") at the answer's
+   time from the same view (`decidedRows`), so the row and the entry can
+   never disagree, and nothing is written to the issue.
 
 The gateway does not take an ask id with the message, by the decision to keep
 Issues to views (2026-11-30). If the agent replaces its question between the

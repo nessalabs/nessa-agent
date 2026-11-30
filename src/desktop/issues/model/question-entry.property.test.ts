@@ -8,7 +8,7 @@ import {
 import type { Decision } from "../../workspace/model/decisions"
 import type { WaitingDecision } from "../../workspace/model/waiting-decisions"
 import type { OwnerAsk } from "../../workspace/model/workspace-index"
-import { questionView } from "./question-entry"
+import { decidedRows, questionView } from "./question-entry"
 
 type Record = "waiting" | "decided" | "auto" | "replaced"
 
@@ -224,6 +224,23 @@ function run(seed: number, steps: number) {
           `TimelineIsAView broke for ${askId} at ${where}: ${shown} vs ${world.rec.get(askId)}`,
         )
     }
+    const rows = decidedRows(
+      world.asked.map((askId) => ({
+        entryId: askId,
+        askId,
+        waiting: listed(world).find((each) => each.ask.askId === askId),
+        held: world.viewer.decided.includes(askId),
+        sent: world.viewer.messages[askId]?.text,
+        record: { state: "read" as const, decisions: world.known },
+      })),
+    ).map((row) => row.entryId)
+    const answered = world.asked.filter(
+      (askId) => truth(world.rec.get(askId)) === "decided",
+    )
+    if (rows.join() !== answered.join())
+      throw new Error(
+        `TimelineIsAView broke for Activity at ${where}: ${rows.join()} vs ${answered.join()}`,
+      )
   }
 }
 
