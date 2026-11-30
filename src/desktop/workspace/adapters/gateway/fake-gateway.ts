@@ -897,6 +897,9 @@ export function fakeGateway(
             artifactsTotal:
               current.artifactsTotal - (current.artifacts.length - artifacts.length),
           })
+          positions.set(id, (positions.get(id) ?? 1) + 1)
+          for (const [handle, live] of subscriptions)
+            if (live.kind === "view" && live.target === id) sendView(handle)
           return { requestId: options?.requestId ?? "unpublish", applied: true }
         }) as never,
       // Committed as asked; the view says it from now on.

@@ -1806,7 +1806,7 @@ impl SessionManager {
             .map_err(ArtifactRemoveError::Storage)?;
         let mut released = false;
         if recorded {
-            released |= self.release_owed(&mut evidence, None, &release).await?;
+            self.release_owed(&mut evidence, None, &release).await?;
             evidence
                 .record(vec![SessionChange::ArtifactRemoved {
                     file: file.clone(),
@@ -1830,7 +1830,8 @@ impl SessionManager {
     /// Let go of every owed release, and of `also` when nothing records or
     /// prompts it, then save each owed file let go of, or owned again by a
     /// record or a prompt, as released. Every candidate is tried; the first
-    /// failure is answered after the rest are saved.
+    /// failure is answered after the rest are saved. Answers whether `also`
+    /// itself was let go of, or its owed release settled.
     async fn release_owed<E, F>(
         &self,
         evidence: &mut Evidence,
@@ -1868,7 +1869,7 @@ impl SessionManager {
             }
             match release(candidate.clone()).await {
                 Ok(let_go) => {
-                    released |= let_go || (is_owed && also == Some(&candidate));
+                    released |= also == Some(&candidate) && (let_go || is_owed);
                     if is_owed {
                         settled.push(SessionChange::ArtifactReleased(candidate));
                     }

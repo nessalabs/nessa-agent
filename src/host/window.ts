@@ -1683,7 +1683,7 @@ export async function openOutputWindow(file: OutputWindowFile): Promise<void> {
   pending.set(token, file)
   try {
     await answerAsks()
-    const url = `output.html#${token}`
+    const url = `/output.html#${token}`
     if (inTauri) {
       const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
       const opened = new WebviewWindow(outputWindowLabel(token), {

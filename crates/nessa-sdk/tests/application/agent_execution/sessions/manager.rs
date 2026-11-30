@@ -2118,6 +2118,44 @@ mod artifact_records {
     }
 
     #[tokio::test]
+    async fn settling_another_file_owed_is_not_this_file_found() {
+        let (manager, _lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("store") })
+            .await
+            .is_err());
+        let never = PublishedFile::new(
+            Sha256Digest::from_bytes([9; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            14,
+        )
+        .unwrap();
+        let owed = record.file.clone();
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&never, &actor(), |file| {
+                    let settles = file == owed;
+                    async move { Ok(settles) }
+                })
+                .await,
+            Ok(ArtifactRemoval::NotFound)
+        );
+        assert!(manager
+            .evidence
+            .lock()
+            .await
+            .observed()
+            .unwrap()
+            .unreleased
+            .is_empty());
+    }
+
+    #[tokio::test]
     async fn a_refused_artifact_retains_nothing() {
         let (manager, lease) = leased().await;
         let saves = lease.changes.lock().unwrap().len();

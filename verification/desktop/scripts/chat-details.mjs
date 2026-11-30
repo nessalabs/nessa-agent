@@ -23,6 +23,14 @@ Checks, per engine, at 1440×900 and 1000×600 (fixtures/chat-details/):
            tab closes it and puts the first back in front; Save… is a focusable button;
            focus stays in the view, which is inside the window; ⌥⌘I opens
            no card while it is open
+  menu     the ⋯ menu on an HTML file lists Open in new window, Pin to
+           sidebar, Install as app (Beta), Refresh and Delete in that order;
+           Pin puts the file under Agents and the menu then offers Unpin;
+           the pinned row opens Outputs on that file; Refresh keeps it open;
+           Open in new window opens output.html, which draws the file;
+           Install as app builds a page the gateway accepts (no error
+           notice; the host's confirm is desktop-only); Delete asks first,
+           then the file leaves the tree and its pin leaves the sidebar
   chat     Show chat puts the chat beside Outputs without overlap and both
            inside the window; Hide chat takes it away; Escape closes Outputs
   console  no console.error / pageerror`,
@@ -161,6 +169,135 @@ const checks = {
     return { first, second, picture, view: viewBox }
   },
 
+  async menu(p, failures) {
+    const name = "benchmarks.html"
+    const pane = p.locator("[data-pane-key][data-pane-focused]")
+    const view = p.locator("[data-outputs-view]")
+    const openOutputs = async () => {
+      await pane.locator("[data-chat-context-button]").click()
+      await p.locator('[data-chat-context-open="outputs"]').click()
+      await view.waitFor()
+    }
+    const pick = async () => {
+      const row = view.getByRole("treeitem", { name })
+      if (!(await row.isVisible()))
+        await view.getByRole("treeitem", { name: "data" }).click()
+      await row.click()
+      await p.locator('[data-outputs-view][data-file-kind="html"]').waitFor()
+    }
+    const menu = async () => {
+      await p.locator('[data-slot="focus-view-menu-trigger"]').click()
+      await p.locator("[data-output-action]").first().waitFor()
+    }
+    const choose = async (action) => {
+      await menu()
+      await p.locator(`[data-output-action="${action}"]`).click()
+    }
+    const listed = () =>
+      p
+        .locator("[data-output-action]")
+        .evaluateAll((items) =>
+          items.map((item) => item.getAttribute("data-output-action")),
+        )
+    await openOutputs()
+    await pick()
+
+    await menu()
+    const actions = await listed()
+    const expected = ["openWindow", "pin", "installApp", "refresh", "delete"]
+    if (JSON.stringify(actions) !== JSON.stringify(expected))
+      failures.push(`the menu lists ${JSON.stringify(actions)}`)
+    const beta = await p
+      .locator('[data-output-action="installApp"] .outputs-menu-tag')
+      .textContent()
+    if (beta?.trim() !== "Beta") failures.push("Install as app has no Beta tag")
+    await p.locator('[data-output-action="pin"]').click()
+
+    const pinned = p.locator("[data-pinned-output]", { hasText: name })
+    if (
+      !(await pinned.waitFor({ timeout: 5_000 }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      failures.push("Pin to sidebar put no row under Agents")
+    await menu()
+    const unpin = (await p.locator('[data-output-action="pin"]').textContent())?.trim()
+    if (unpin !== "Unpin from sidebar")
+      failures.push(`a pinned file's menu says ${unpin}`)
+    await p.keyboard.press("Escape")
+
+    await p.keyboard.press("Escape")
+    await view.waitFor({ state: "detached" })
+    await pinned.click()
+    await view.waitFor()
+    const front = (await view.getByRole("tab", { selected: true }).textContent())?.trim()
+    if (front !== name) failures.push(`the pinned row opened ${front}`)
+
+    await choose("refresh")
+    await p.waitForTimeout(300)
+    if ((await view.getByRole("tab", { selected: true }).textContent())?.trim() !== name)
+      failures.push("Refresh lost the open file")
+
+    const popup = p.context().waitForEvent("page", { timeout: 10_000 })
+    await choose("openWindow")
+    const opened = await popup.then(
+      (page) => page,
+      () => null,
+    )
+    if (!opened) failures.push("Open in new window opened no window")
+    else {
+      if (!new URL(opened.url()).pathname.endsWith("/output.html"))
+        failures.push(`Open in new window opened ${opened.url()}`)
+      const shown = await opened
+        .locator('[data-output-window="shown"]')
+        .waitFor({ timeout: 10_000 })
+        .then(
+          () => true,
+          () => false,
+        )
+      if (!shown) failures.push("the new window did not draw the file")
+      await opened.close()
+    }
+
+    await choose("installApp")
+    await p.waitForTimeout(800)
+    if (await p.locator("[data-output-notice]").count())
+      failures.push(
+        `Install as app answered: ${await p.locator("[data-output-notice]").textContent()}`,
+      )
+
+    await choose("delete")
+    const ask = p.locator("[data-delete-output]")
+    await ask.waitFor()
+    await p.locator('[data-delete-output-action="confirm"]').click()
+    if (
+      !(await ask.waitFor({ state: "detached", timeout: 5_000 }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      failures.push("the delete dialog stayed open")
+    if (
+      !(await view
+        .getByRole("treeitem", { name })
+        .waitFor({ state: "detached", timeout: 5_000 })
+        .then(
+          () => true,
+          () => false,
+        ))
+    )
+      failures.push("the deleted file is still in the tree")
+    if (
+      !(await pinned.waitFor({ state: "detached", timeout: 5_000 }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      failures.push("the deleted file's pin is still in the sidebar")
+    return { actions }
+  },
+
   async chat(p, failures) {
     const pane = p.locator("[data-pane-key][data-pane-focused]")
     await pane.locator("[data-chat-context-button]").click()
@@ -197,7 +334,7 @@ const checks = {
   },
 }
 
-const chatFor = { card: "full", outputs: "long", chat: "long" }
+const chatFor = { card: "full", outputs: "long", menu: "long", chat: "long" }
 
 await main(meta, async ({ options, rep, url }) => {
   const only = options.only?.split(",")
