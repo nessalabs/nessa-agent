@@ -32,6 +32,9 @@ CREATE TABLE issues (
     change_seq INTEGER NOT NULL CHECK (change_seq > 0),
     entry_count INTEGER NOT NULL DEFAULT 0 CHECK (entry_count >= 0),
     last_entry_at INTEGER NOT NULL DEFAULT 0,
+    -- When a reader last saw it change: a field, an entry, or a child
+    -- moving in or out. A closed issue's page cutoff reads it.
+    changed_at INTEGER NOT NULL DEFAULT 0,
     UNIQUE (organization_id, owner_id, number),
     UNIQUE (organization_id, owner_id, change_seq)
 ) STRICT;

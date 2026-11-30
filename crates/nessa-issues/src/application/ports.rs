@@ -155,8 +155,9 @@ pub trait IssueStore: Send + Sync {
     ) -> IssueFuture<'_, Vec<Issue>>;
 
     /// Up to `limit` of `project`'s issues numbered above `above`, by
-    /// number: the open ones, and closed ones changed at or after
-    /// `closed_since` when it is given.
+    /// number: the open ones, and closed ones that changed in any way a
+    /// reader sees (a field, an entry, a child moving in or out) at or
+    /// after `closed_since` when it is given.
     fn by_number(
         &self,
         owner: Owner,
