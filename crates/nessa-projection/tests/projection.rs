@@ -3703,6 +3703,7 @@ mod notes {
             accepted_at_ms: index as u64,
             after_execution: None,
             retired: None,
+            mark: None,
         }
     }
     fn ids(view: &ConversationView) -> Vec<String> {

@@ -6,6 +6,7 @@ import tseslint from "typescript-eslint"
 import { composerNotices } from "./scripts/eslint/composer-notices.mjs"
 import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
 import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
+import { eslintFiles } from "./scripts/source-comments.mjs"
 import { oneClock } from "./scripts/eslint/one-clock.mjs"
 
 /** This repository's own rules. Each one is documented where it is written. */
@@ -54,11 +55,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: [
-      "src/desktop/settings/model/settings-catalogue.ts",
-      "src/desktop/settings/model/settings-catalogue.test.ts",
-      "src/desktop/settings/ui/settings-view.test.tsx",
-    ],
+    files: eslintFiles,
     linterOptions: { noInlineConfig: true },
     plugins: { nessa },
     rules: { "nessa/no-prose-comments": "error" },

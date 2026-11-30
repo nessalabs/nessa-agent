@@ -9,7 +9,16 @@
  *   POST /login/oauth/access_token  authorization_pending until approve(),
  *                                   then the token, once per code
  *   GET  /user                      the account, for that token only
+ *   GET  /repos/nessalabs/nessa-agent   the repository, by name
+ *   GET  /repositories/{id}         the same repository, by GitHub's id
+ *   GET  /repositories/{id}/issues  its issues changed since `since`, oldest
+ *                                   created first, a pull request among them
+ *   GET  /repositories/{id}/issues/{n}  one of them, or 404
  * ```
+ *
+ * The issues are what a project that takes its issues from the repository
+ * mirrors (nessa-agent#1540); `editIssue` changes one as a person on GitHub
+ * would, moving its `updated_at` on.
  *
  * `app(file)` writes the app description the gateway reads from
  * `NESSA_GITHUB_APP`, naming this server for both GitHub's web and its API.
@@ -32,6 +41,31 @@ export const FAKE_AVATAR = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAIAAAAn5KxJAAAAP0lEQVR42u3OMQ0AAAwDoEqv9B5TsQQUkD4RUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVHRM4zeYQ8NTLd/AAAAAElFTkSuQmCC",
   "base64",
 )
+/** The repository the fake serves, by name and by GitHub's id. */
+export const FAKE_REPOSITORY = { id: 9001, fullName: "nessalabs/nessa-agent" }
+/** Its issues when the fake starts: open, closed, and a pull request. */
+const SEED_ISSUES = [
+  {
+    number: 1,
+    title: "Export button does nothing on Safari",
+    body: "Steps\r\n1. open the export menu",
+    state: "open",
+  },
+  {
+    number: 2,
+    title: "Old crash on launch",
+    body: "Fixed long ago.",
+    state: "closed",
+    state_reason: "completed",
+  },
+  {
+    number: 3,
+    title: "Pull request, not an issue",
+    body: "",
+    state: "open",
+    pull_request: {},
+  },
+]
 /** The fake app's identity, as the released app file names it. */
 const CLIENT_ID = "Iv1.stressfake"
 const SLUG = "nessa-stress"
@@ -43,7 +77,23 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
   let latest = null
   let repositoryCount = 1
   let repositoryFailure = false
-  const calls = { device: 0, poll: 0, user: 0, repository: 0 }
+  const calls = { device: 0, poll: 0, user: 0, repository: 0, issues: 0 }
+  let clock = Math.floor(Date.now() / 1000) - 3600
+  const iso = (seconds) => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
+  const stamp = () => iso((clock += 1))
+  const now = () => iso((clock = Math.max(clock + 1, Math.floor(Date.now() / 1000))))
+  const issues = new Map(
+    SEED_ISSUES.map((issue) => [
+      issue.number,
+      {
+        ...issue,
+        state_reason: issue.state_reason ?? null,
+        updated_at: stamp(),
+        html_url: `https://github.com/${FAKE_REPOSITORY.fullName}/issues/${issue.number}`,
+      },
+    ]),
+  )
+  const repository = { id: FAKE_REPOSITORY.id, full_name: FAKE_REPOSITORY.fullName }
   const json = (response, status, body) => {
     response.writeHead(status, { "content-type": "application/json" })
     response.end(JSON.stringify(body))
@@ -98,7 +148,26 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
         calls.repository += 1
         if (request.headers.authorization !== `Bearer ${token}`)
           return json(response, 401, { message: "Bad credentials" })
-        return json(response, 200, { full_name: "nessalabs/nessa-agent" })
+        return json(response, 200, repository)
+      }
+      const byId = `/repositories/${FAKE_REPOSITORY.id}`
+      if (request.method === "GET" && url.pathname.startsWith(byId)) {
+        if (request.headers.authorization !== `Bearer ${token}`)
+          return json(response, 401, { message: "Bad credentials" })
+        calls.issues += 1
+        if (url.pathname === byId) return json(response, 200, repository)
+        if (url.pathname === `${byId}/issues`) {
+          const since = url.searchParams.get("since")
+          const perPage = Number(url.searchParams.get("per_page") ?? 30)
+          const page = Number(url.searchParams.get("page") ?? 1)
+          const changed = [...issues.values()]
+            .filter((issue) => !since || issue.updated_at >= since)
+            .sort((a, b) => a.number - b.number)
+          return json(response, 200, changed.slice((page - 1) * perPage, page * perPage))
+        }
+        const one = url.pathname.match(/\/issues\/(\d+)$/)
+        if (one && issues.has(Number(one[1])))
+          return json(response, 200, issues.get(Number(one[1])))
       }
       if (request.method === "GET" && url.pathname.startsWith("/user/installations")) {
         if (request.headers.authorization !== `Bearer ${token}`)
@@ -115,6 +184,8 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
             repositories: Array.from({ length: repositoryCount }, (_, i) => ({
               id: 42 + i,
               full_name: `owner/repo${i}`,
+              private: false,
+              archived: false,
             })),
           })
       }
@@ -129,6 +200,12 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
     repositories(count, failed = false) {
       repositoryCount = count
       repositoryFailure = failed
+    },
+    /** A person on GitHub changes issue `number`: its `updated_at` is now. */
+    editIssue(number, changes) {
+      const issue = issues.get(number)
+      if (!issue) throw new Error(`no issue ${number}`)
+      Object.assign(issue, changes, { updated_at: now() })
     },
     /** The code the last device-code call handed out, or null. */
     userCode: () => (latest ? codes.get(latest).userCode : null),

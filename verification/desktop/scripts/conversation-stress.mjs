@@ -242,8 +242,12 @@ import {
  *               file the gateway never logs; agents and shell commands have
  *               no Nessa GitHub token or git helper while connected or after
  *               Disconnect. A source-authorized gateway tool reads a fixed
- *               repository with the connected token. The audit holds each
- *               sign-in step and no token
+ *               repository with the connected token. A project made with
+ *               the fake repository as its issue source mirrors its issues
+ *               read-only (pull requests left out, a closed one closed),
+ *               follows a title changed on GitHub after issue.sync, and
+ *               refuses an issue of its own. The audit holds each sign-in
+ *               step and no token
  *   voice       Talk while Nessa is locked offers Unlock beside the notice
  *               and then starts the call; with no key saved it fails with
  *               an Add key button beside
@@ -413,6 +417,20 @@ import {
  *               than the asking turn ran at (each turn says its own); the card stays to
  *               list the three lines of what was allowed, and the row's ask
  *               goes. The chat is set back to Ask after
+ *   issue       an issue opened with a thread as its lead; a turn sent from the
+ *               window works it through the `nessa-issues` tools (find, read,
+ *               plan, a 16 KiB update, Review and a split at the version it
+ *               read), and the gateway's issue.read holds each write. It is
+ *               handed to another thread in the same tick as `--issueComments`
+ *               person comments, which all land (each answered by an ack, a
+ *               cut body read whole through issue.readText); issue.list
+ *               shows it as a card counting its one split child, whose
+ *               subIssueOpened is on its timeline; the project's
+ *               issue.subscribe feed, followed from before the hand-off,
+ *               sends it again led by the new thread with the comments
+ *               counted, each frame starting where the last ended; the new
+ *               lead's turn finds it, and the old lead's late post and move
+ *               are refused and change nothing
  *
  * Meanwhile `--parallel` background conversations take turns through the
  * gateway (every third one a watch), and `--followers` other clients follow
@@ -487,6 +505,11 @@ import {
   PROVIDER_TOOL,
   streamWord,
   stressScenario,
+  ISSUE_PLAN,
+  ISSUE_SPLIT_TITLE,
+  ISSUE_UPDATE,
+  ISSUE_UPDATE_BYTES,
+  issueSaid,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
 import { appFrame } from "./lib/apps.mjs"
@@ -526,6 +549,7 @@ import {
 import {
   FAKE_ACCOUNT,
   FAKE_AVATAR,
+  FAKE_REPOSITORY,
   GITHUB_AVATARS,
   startFakeGithub,
   disposableGithubEnvironment,
@@ -2862,6 +2886,85 @@ const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
 /**
+ * One `issue.*` call on the check's connection. `@nessa/client` has no issue
+ * API yet, so it goes on the connection's own requester: the person's side of
+ * an `issue` step, which no window surface calls yet.
+ */
+const issueCall = (run, method, params) => run.client.wire.request(method, params)
+
+/**
+ * An entry's whole body: a page that could not hold it whole shows its
+ * preview, marked `bodyCut`, and `issue.readText` gives the rest.
+ */
+async function wholeBody(run, issueId, entry) {
+  if (!entry?.bodyCut) return entry?.body
+  const { text } = await issueCall(run, "issue.readText", {
+    issue: issueId,
+    entryId: entry.entryId,
+    field: "body",
+  })
+  return text
+}
+
+/**
+ * Follow one project's issues (`issue.subscribe`): every `issue.changed`
+ * frame of the subscription, in order, from the moment it replies.
+ */
+async function followIssues(run, projectId) {
+  const frames = []
+  let subscriptionId
+  const early = []
+  const off = run.client.wire.onEvent("issue.changed", (payload) => {
+    if (subscriptionId === undefined) early.push(payload)
+    else if (payload?.subscriptionId === subscriptionId) frames.push(payload)
+  })
+  const reply = await issueCall(run, "issue.subscribe", { projectId })
+  subscriptionId = reply.subscriptionId
+  frames.push(...early.filter((each) => each?.subscriptionId === subscriptionId))
+  return {
+    reply,
+    frames,
+    async until(ready, seconds = 30) {
+      const end = Date.now() + seconds * 1000
+      while (Date.now() < end) {
+        const found = frames.find(ready)
+        if (found) return found
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      return undefined
+    },
+    async stop() {
+      off()
+      await issueCall(run, "issue.unsubscribe", { subscriptionId }).catch(() => {})
+    },
+  }
+}
+
+/** The `issue` step's description: past what `read_issue` shows of it. */
+const ISSUE_DESCRIPTION_BYTES = 4096
+/** How much of a description, and of an entry's body, `read_issue` shows. */
+const CUT_DESCRIPTION_BYTES = 2048
+const CUT_BODY_BYTES = 1024
+/** The mark a cut text may end with. */
+const ELLIPSIS_BYTES = Buffer.byteLength("…")
+/** How the issue tools refuse a thread no longer on the issue. */
+const LATE_REFUSALS = ["issue_stale", "issue_not_found", "issue_not_permitted"]
+
+/** A turn's text parts, joined. */
+const turnText = (turn) =>
+  (turn?.parts ?? [])
+    .filter((part) => part.kind === "text")
+    .map((part) => part.text)
+    .join("")
+
+/** Whether `value`, or anything inside it, is `wanted`. */
+const holds = (value, wanted) =>
+  value === wanted ||
+  (value !== null &&
+    typeof value === "object" &&
+    Object.values(value).some((each) => holds(each, wanted)))
+
+/**
  * One of the `fresh` step's other conversations: created and sent to on
  * `client`, then followed on it to its end. Registered for the rest check
  * before it is created, so one whose create took effect and lost its answer
@@ -3659,6 +3762,12 @@ async function makeChannel(
   if (!coordinator) await coordinatorChoice.selectOption("off")
   await photograph(`${name}-3-coordinator`)
   await flow.locator(".new-channel-placement").focus()
+  await page.keyboard.press(keys.enter)
+  if (!(await asking("issues"))) return null
+  const issuesChoice = flow.locator("[data-new-channel-issues]")
+  if ((await issuesChoice.inputValue()) !== "nessa")
+    failures.push("a new channel's issues do not start in Nessa")
+  await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
   await page.keyboard.press(keys.enter)
   if (!(await asking("model"))) return null
   await photograph(`${name}-3-model`)
@@ -5784,6 +5893,22 @@ const steps = {
       )
     if (!(await sendShown(run.page)))
       failures.push("a report returned the parent to Stop")
+    const next = prompt(run, STRESS.reply, step, " after Stop")
+    const resumed = await send(run, run.main.id, next, failures)
+    await settled(run, run.main.id, resumed, next, "completed", failures)
+    const drained = await waitFor(async () => {
+      const view = await readWithReviews(run.client, run.main.id)
+      const answered = view.messages.some(
+        (turn) =>
+          hasAgentSource(turn, {
+            conversationId: childIds[1],
+            executionId: seedExecution,
+          }) && turn.status === "completed",
+      )
+      return answered && view.queueComplete && view.messages.every(ended)
+    }, 90_000)
+    if (!drained)
+      failures.push("the report held at Stop was not answered after the next turn")
   },
 
   async restore(run, step, failures) {
@@ -7274,6 +7399,8 @@ const steps = {
         failures.push(
           `the broker made ${github.calls.repository - priorRepositoryReads} repository reads, not one`,
         )
+      if (failures.length) return
+      await githubIssueSource(run, step, failures)
       if (failures.length) return
       await run.exclusive(async () => {
         await openAccounts(run.page)
@@ -8948,6 +9075,80 @@ const steps = {
     if (failures.length === 0) await steps.reply(run, step, failures)
   },
 
+  async issueBoard(run, step, failures) {
+    const page = run.page
+    const choose = async (label) => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
+      await closeSettings(page)
+    }
+    await choose("Issues")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    const board = () =>
+      page.evaluate(() => {
+        const view = document.querySelector(".issues-view")
+        return {
+          phase: view?.getAttribute("data-phase") ?? null,
+          ended: view?.getAttribute("data-ended") ?? null,
+          notice: view?.querySelector("[data-notice]")?.textContent ?? null,
+          noticeCode:
+            view?.querySelector("[data-notice]")?.getAttribute("data-notice") ?? null,
+          text: view?.textContent?.replace(/\s+/g, " ").slice(0, 200) ?? null,
+        }
+      })
+    const live = await waitFor(async () => (await board()).phase === "live", 30_000)
+    if (!live) {
+      failures.push(`the Issues board never went live: ${JSON.stringify(await board())}`)
+      return
+    }
+    const title = `Stress issue ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    await page
+      .getByRole("dialog")
+      .locator("textarea")
+      .fill(`${title}. Opened by the stress run.`)
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Open issue", exact: true })
+      .click()
+    const card = page.locator(".issue-card", { hasText: title })
+    await card.waitFor({ timeout: 15_000 })
+    const column = async () =>
+      card.evaluate((element) =>
+        element.closest("[data-status]")?.getAttribute("data-status"),
+      )
+    if ((await column()) !== "todo")
+      failures.push(`a new issue stood in ${await column()}`)
+    await card.focus()
+    await page.keyboard.press("Space")
+    await page.keyboard.press("ArrowLeft")
+    await page.keyboard.press("Space")
+    await page
+      .waitForFunction(
+        (text) => {
+          const found = [...document.querySelectorAll(".issue-card")].find((each) =>
+            each.textContent?.includes(text),
+          )
+          return (
+            found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
+            !found.querySelector("[data-pending]")
+          )
+        },
+        title,
+        { timeout: 15_000 },
+      )
+      .catch(() => failures.push("the moved issue did not settle in Backlog"))
+    await card.focus()
+    await page.keyboard.press("Enter")
+    await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
+    await page.keyboard.press("Escape")
+    await choose("Three columns")
+    await openStressConversation(page, run.main.id, run.main.title)
+  },
   async gatewayPairing(run, step, failures) {
     // A gateway invitation needs the native listener, off in this run until
     // a person turns it on in Settings › Linked devices; it goes off again
@@ -10206,6 +10407,608 @@ const steps = {
       failures.push("the list row still carries the ask the person answered")
     await noticeTakenBack(run, notice, "answered with a choice", failures)
     await openStressConversation(run.page, run.main.id, run.main.title)
+  },
+
+  /**
+   * An issue a lead thread works through the built-in `nessa-issues` tools,
+   * in turns the person sends from the window: the tool path a live turn
+   * takes (relay, admission, issues service), not the tools called directly.
+   * The person's side (open, hand off, comment, read) is `issue.*` on the
+   * gateway, which no window surface calls yet.
+   */
+  async issue(run, step, failures) {
+    const lead = randomUUID()
+    const next = randomUUID()
+    run.checked.push(lead, next)
+    const named = {}
+    for (const [conversationId, who] of [
+      [lead, "lead"],
+      [next, "next lead"],
+    ]) {
+      run.failureConversationId = conversationId
+      const naming = prompt(run, STRESS.reply, step, ` issue ${who}`)
+      await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+      await run.client.conversation.submit(
+        run.client.conversation.prepare(conversationId, naming),
+      )
+      const { view } = await settled(
+        run,
+        conversationId,
+        new Set(),
+        naming,
+        "completed",
+        failures,
+      )
+      if (failures.length) return
+      named[conversationId] = new Set(view.messages.map((each) => each.executionId))
+    }
+    const head = `Done when the issue tools hold r${step.index} s${run.knobs.seed}. `
+    const description = head + "d".repeat(ISSUE_DESCRIPTION_BYTES - head.length)
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Issue tools r${step.index} s${run.knobs.seed}`,
+        description,
+        leadThreadId: lead,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const issueId = created.issue.issueId
+    if (created.issue.lead?.threadId !== lead || created.issue.status !== "working")
+      failures.push(
+        `the issue opened ${created.issue.status} led by ${created.issue.lead?.threadId}, not working led by the thread`,
+      )
+
+    run.failureConversationId = lead
+    await openStressConversation(run.page, lead, await titleOf(run, lead))
+    const working = prompt(run, STRESS.issueWork, step)
+    const workSeen = await send(run, lead, working, failures, named[lead])
+    const { view: worked, turn: work } = await settled(
+      run,
+      lead,
+      workSeen,
+      working,
+      "completed",
+      failures,
+    )
+    if (!work) return
+    await expectShown(run.page, SAYS.issueWorked, failures)
+    const said = issueSaid(turnText(work), SAYS.issueWorked) ?? {}
+    const refused = Object.entries(said).filter(([, value]) => value?.error)
+    if (refused.length)
+      failures.push(`the issue tools refused the lead: ${JSON.stringify(refused)}`)
+    if (
+      !said.mine?.issues?.some?.(
+        (each) => each.issueId === issueId && each.yourRole === "lead",
+      )
+    )
+      failures.push(
+        `my_issues did not list the issue as led: ${JSON.stringify(said.mine)}`,
+      )
+    const read = said.read?.issue
+    if (read?.issueId !== issueId || read?.yourRole !== "lead")
+      failures.push(
+        `read_issue read ${JSON.stringify(read?.issueId)} as ${read?.yourRole}`,
+      )
+    if (
+      read?.descriptionBytes !== ISSUE_DESCRIPTION_BYTES ||
+      typeof read?.description !== "string" ||
+      Buffer.byteLength(read.description) > CUT_DESCRIPTION_BYTES + ELLIPSIS_BYTES ||
+      !description.startsWith(read.description.replace(/…$/, ""))
+    )
+      failures.push(
+        `read_issue's description is ${Buffer.byteLength(read?.description ?? "")} bytes of ${read?.descriptionBytes}, not the first ${CUT_DESCRIPTION_BYTES} of ${ISSUE_DESCRIPTION_BYTES}`,
+      )
+    for (const name of ["plan", "big"])
+      if (
+        !/^ent_[0-9a-f]{32}$/.test(said[name]?.entryId ?? "") ||
+        said[name].issueId !== issueId
+      )
+        failures.push(`post_to_issue's ${name} answered ${JSON.stringify(said[name])}`)
+    const again = said.again
+    if (again?.issue?.status !== "review")
+      failures.push(`the issue read ${again?.issue?.status} after move_issue, not review`)
+    const bigShown = again?.entries?.find?.((each) => each.entryId === said.big?.entryId)
+    if (
+      bigShown?.bodyBytes !== ISSUE_UPDATE_BYTES ||
+      Buffer.byteLength(bigShown?.body ?? "") > CUT_BODY_BYTES + ELLIPSIS_BYTES
+    )
+      failures.push(
+        `read_issue shows the 16 KiB update as ${Buffer.byteLength(bigShown?.body ?? "")} bytes of ${bigShown?.bodyBytes}`,
+      )
+    if (!holds(said.text, description))
+      failures.push("read_text did not answer the whole description")
+
+    const afterWork = await issueCall(run, "issue.read", { issue: issueId })
+    const byLead = (each) => each.author?.kind === "thread" && each.author.id === lead
+    const planned = afterWork.entries.find((each) => each.entryId === said.plan?.entryId)
+    if (
+      !planned ||
+      !byLead(planned) ||
+      planned.intent !== "plan" ||
+      planned.body !== ISSUE_PLAN
+    )
+      failures.push(`the plan reads back as ${JSON.stringify(planned)}`)
+    const updated = afterWork.entries.find((each) => each.entryId === said.big?.entryId)
+    if (
+      !updated ||
+      !byLead(updated) ||
+      updated.intent !== "update" ||
+      (await wholeBody(run, issueId, updated)) !== ISSUE_UPDATE
+    )
+      failures.push(
+        `the 16 KiB update reads back as ${updated ? `${Buffer.byteLength(updated.body ?? "")} bytes, ${updated.intent}` : "missing"}`,
+      )
+    if (afterWork.issue.status !== "review")
+      failures.push(`the gateway reads the issue ${afterWork.issue.status}, not review`)
+    const { issues: listed } = await issueCall(run, "issue.list", {
+      projectId: "default",
+    })
+    const children = listed.filter((each) => each.parentId === issueId)
+    if (children.length !== 1 || children[0].title !== ISSUE_SPLIT_TITLE)
+      failures.push(
+        `split_issue left ${children.length} parts under the issue: ${JSON.stringify(children.map((each) => [each.title, each.status]))}`,
+      )
+    const card = listed.find((each) => each.issueId === issueId)
+    if (
+      !card ||
+      "description" in card ||
+      card.descriptionBytes !== ISSUE_DESCRIPTION_BYTES
+    )
+      failures.push(
+        `issue.list shows the issue as ${JSON.stringify(card && { ...card, labels: undefined })}`,
+      )
+    if (afterWork.issue.childCount !== 1 || card?.childCount !== 1)
+      failures.push(
+        `the issue counts ${afterWork.issue.childCount} children in issue.read and ${card?.childCount} in issue.list after one split`,
+      )
+    if (
+      !afterWork.entries.some(
+        (each) =>
+          each.event?.change === "subIssueOpened" &&
+          each.event.childId === children[0]?.issueId,
+      )
+    )
+      failures.push("the parent's timeline has no subIssueOpened for the split")
+
+    const feed = await followIssues(run, "default")
+
+    const markers = Array.from(
+      { length: step.comments },
+      (_, n) => `ic-r${step.index}-s${run.knobs.seed}-${n}`,
+    )
+    const bodies = markers.map((marker, n) =>
+      n === 0
+        ? `${marker} ${"c".repeat(ISSUE_UPDATE_BYTES - marker.length - 1)}`
+        : `${marker} from the person`,
+    )
+    const [handed, ...commented] = await Promise.allSettled([
+      issueCall(run, "issue.handOff", {
+        issue: issueId,
+        version: afterWork.issue.version,
+        threadId: next,
+      }),
+      ...bodies.map((body) => issueCall(run, "issue.comment", { issue: issueId, body })),
+    ])
+    if (handed.status === "rejected")
+      failures.push(
+        `the hand-off beside the comments was refused: ${explain(handed.reason)}`,
+      )
+    commented.forEach((each, n) => {
+      if (each.status === "rejected")
+        failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
+      else if (!each.value?.entryId || "body" in each.value)
+        failures.push(`comment ${markers[n]} was answered ${JSON.stringify(each.value)}`)
+    })
+    const afterHand = await issueCall(run, "issue.read", { issue: issueId })
+    if (afterHand.issue.lead?.threadId !== next)
+      failures.push(
+        `the issue is led by ${afterHand.issue.lead?.threadId} after the hand-off`,
+      )
+    const handedAt = afterHand.entries.findIndex(
+      (each) => each.event?.change === "handedTo" && each.event.threadId === next,
+    )
+    if (handedAt < 0) failures.push("the timeline has no handedTo event for the hand-off")
+    for (const [n, body] of bodies.entries()) {
+      const landed = []
+      for (const each of afterHand.entries)
+        if (
+          each.kind === "comment" &&
+          each.author?.kind === "person" &&
+          (await wholeBody(run, issueId, each)) === body
+        )
+          landed.push(each)
+      if (landed.length !== 1)
+        failures.push(`comment ${markers[n]} is in issue.read ${landed.length} times`)
+    }
+    const shown = await feed.until((frame) =>
+      frame.issues?.some(
+        (each) =>
+          each.issueId === issueId &&
+          each.lead?.threadId === next &&
+          each.entryCount >= afterHand.issue.entryCount,
+      ),
+    )
+    if (!shown)
+      failures.push(
+        `issue.subscribe sent no frame with the hand-off and comments: ${JSON.stringify(feed.frames.map((frame) => frame.issues?.map((each) => [each.number, each.lead?.threadId, each.entryCount])))}`,
+      )
+    for (const [n, frame] of feed.frames.entries()) {
+      const after = n === 0 ? feed.reply.head : feed.frames[n - 1].cursor
+      if (
+        frame.after?.changeSeq !== after?.changeSeq ||
+        frame.cursor.changeSeq <= after.changeSeq
+      )
+        failures.push(
+          `issue.changed frame ${n} runs ${JSON.stringify([frame.after, frame.cursor])} after ${JSON.stringify(after)}`,
+        )
+    }
+    await feed.stop()
+    if (failures.length) return
+
+    run.failureConversationId = next
+    await openStressConversation(run.page, next, await titleOf(run, next))
+    const finding = prompt(run, STRESS.issueMine, step)
+    const findSeen = await send(run, next, finding, failures, named[next])
+    const { turn: found } = await settled(
+      run,
+      next,
+      findSeen,
+      finding,
+      "completed",
+      failures,
+    )
+    if (!found) return
+    await expectShown(run.page, SAYS.issueMine, failures)
+    const mine = issueSaid(turnText(found), SAYS.issueMine)?.mine
+    if (
+      !mine?.issues?.some?.(
+        (each) => each.issueId === issueId && each.yourRole === "lead",
+      )
+    )
+      failures.push(
+        `the new lead's my_issues does not list the issue: ${JSON.stringify(mine)}`,
+      )
+
+    run.failureConversationId = lead
+    await openStressConversation(run.page, lead, await titleOf(run, lead))
+    const version = again?.issue?.version ?? afterWork.issue.version
+    const late = prompt(
+      run,
+      STRESS.issueLate,
+      step,
+      ` args:${JSON.stringify({ issueId, version })} :args`,
+    )
+    const lateSeen = await send(
+      run,
+      lead,
+      late,
+      failures,
+      new Set(worked.messages.map((each) => each.executionId)),
+    )
+    const { turn: lateTurn } = await settled(
+      run,
+      lead,
+      lateSeen,
+      late,
+      "completed",
+      failures,
+    )
+    if (!lateTurn) return
+    await expectShown(run.page, SAYS.issueLate, failures)
+    const lateSaid = issueSaid(turnText(lateTurn), SAYS.issueLate) ?? {}
+    for (const name of ["post", "move"])
+      if (!LATE_REFUSALS.includes(lateSaid[name]?.error))
+        failures.push(
+          `the old lead's late ${name} answered ${JSON.stringify(lateSaid[name])}, not one of ${LATE_REFUSALS.join(", ")}`,
+        )
+    const afterLate = await issueCall(run, "issue.read", { issue: issueId })
+    const lateEntries = afterLate.entries.slice(handedAt + 1).filter(byLead)
+    if (lateEntries.length)
+      failures.push(`the old lead wrote ${lateEntries.length} entries after the hand-off`)
+    if (
+      afterLate.issue.version !== afterHand.issue.version ||
+      afterLate.issue.status !== afterHand.issue.status ||
+      afterLate.issue.lead?.threadId !== next
+    )
+      failures.push(
+        `the late move changed the issue: ${afterHand.issue.status} v${afterHand.issue.version} to ${afterLate.issue.status} v${afterLate.issue.version}`,
+      )
+    log(
+      `issue step ${JSON.stringify({
+        issueId,
+        lead,
+        next,
+        versions: {
+          read: read?.version,
+          moved: again?.issue?.version,
+          handed: afterHand.issue.version,
+        },
+        child: children[0]?.issueId,
+        comments: markers,
+        late: lateSaid,
+      })}`,
+    )
+    await openStressConversation(run.page, run.main.id, run.main.title)
+  },
+
+  /**
+   * A person's issue comments reach the issue's lead thread as next-turn
+   * notes, exactly once each, while a hand-off races them and a turn runs
+   * (docs/state/services/gateway/issue-agent-delivery.md). Everything is
+   * read from the conversations' records, never from a reply. Then: a
+   * comment just before a gateway kill still reaches the lead once; a
+   * question asked on the issue is a Decision the issue points at; and a
+   * deleted lead frees the issue. The check-then-hand-off-then-take window
+   * itself is forced in a Rust test; this step is the concurrency around it.
+   */
+  async issueDelivery(run, step, failures) {
+    const old = randomUUID()
+    const next = randomUUID()
+    run.checked.push(old, next)
+    const seen = {}
+    for (const [conversationId, who] of [
+      [old, "old lead"],
+      [next, "new lead"],
+    ]) {
+      run.failureConversationId = conversationId
+      const naming = prompt(run, STRESS.reply, step, ` delivery ${who}`)
+      await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+      await run.client.conversation.submit(
+        run.client.conversation.prepare(conversationId, naming),
+      )
+      const { view } = await settled(
+        run,
+        conversationId,
+        new Set(),
+        naming,
+        "completed",
+        failures,
+      )
+      if (failures.length) return
+      seen[conversationId] = new Set(view.messages.map((each) => each.executionId))
+    }
+    const tag = `r${step.index}-s${run.knobs.seed}`
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Comment delivery ${tag}`,
+        leadThreadId: old,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const issueId = created.issue.issueId
+    const markers = Array.from({ length: step.comments }, (_, n) => `ic-${tag}-${n}`)
+    const bodies = markers.map((marker, n) =>
+      n === 0
+        ? `${marker} ${"c".repeat(ISSUE_UPDATE_BYTES - marker.length - 1)}`
+        : `${marker} from the person`,
+    )
+    const notesOf = async (conversationId) =>
+      (await run.client.conversation.read(conversationId)).notes ?? []
+    const markerOf = (note) => markers.find((marker) => note.text.includes(`${marker} `))
+
+    const delay = (run.knobs.seed * 31 + step.index * 17) % 400
+    const holding = prompt(run, STRESS.issueNotes, step, " old")
+    const [handed, , ...commented] = await Promise.allSettled([
+      sleep(delay).then(() =>
+        issueCall(run, "issue.handOff", {
+          issue: issueId,
+          version: created.issue.version,
+          threadId: next,
+        }),
+      ),
+      run.client.conversation.submit(run.client.conversation.prepare(old, holding)),
+      ...bodies.map((body) => issueCall(run, "issue.comment", { issue: issueId, body })),
+    ])
+    if (handed.status === "rejected")
+      failures.push(`the hand-off in the race was refused: ${explain(handed.reason)}`)
+    commented.forEach((each, n) => {
+      if (each.status === "rejected")
+        failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
+    })
+    if (failures.length) return
+    run.failureConversationId = old
+    const { view: oldView } = await settled(
+      run,
+      old,
+      seen[old],
+      holding,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    seen[old] = new Set(oldView.messages.map((each) => each.executionId))
+
+    const placed = async () => {
+      const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
+      return markers.every(
+        (marker) =>
+          inOld.some(
+            (note) => markerOf(note) === marker && note.deliveryState === "assigned",
+          ) ||
+          inNext.some(
+            (note) =>
+              markerOf(note) === marker &&
+              ["assigned", "pending"].includes(note.deliveryState),
+          ),
+      )
+    }
+    if (!(await waitFor(placed, 30_000))) {
+      const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
+      failures.push(
+        `the comments did not settle in one lead: ${JSON.stringify({
+          old: inOld.map((note) => [
+            markerOf(note),
+            note.deliveryState,
+            note.retiredReason,
+          ]),
+          next: inNext.map((note) => [markerOf(note), note.deliveryState]),
+        })}`,
+      )
+      return
+    }
+    run.failureConversationId = next
+    for (let turn = 0; turn <= Math.ceil(markers.length / 8); turn += 1) {
+      const waiting = (await notesOf(next)).some(
+        (note) => markerOf(note) && note.deliveryState === "pending",
+      )
+      if (!waiting) break
+      const taking = prompt(run, STRESS.issueNotes, step, ` next ${turn}`)
+      await run.client.conversation.submit(run.client.conversation.prepare(next, taking))
+      const { view } = await settled(run, next, seen[next], taking, "completed", failures)
+      if (failures.length) return
+      seen[next] = new Set(view.messages.map((each) => each.executionId))
+    }
+
+    const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
+    for (const marker of markers) {
+      const mine = [...inOld, ...inNext].filter((note) => markerOf(note) === marker)
+      const taken = mine.filter((note) => note.deliveryState === "assigned")
+      if (taken.length !== 1)
+        failures.push(
+          `comment ${marker} was taken ${taken.length} times: ${JSON.stringify(mine.map((note) => [note.deliveryState, note.retiredReason]))}`,
+        )
+      if (mine.some((note) => note.deliveryState === "pending"))
+        failures.push(`comment ${marker} is still waiting after the new lead's turns`)
+    }
+    for (const note of inOld.filter(markerOf))
+      if (
+        note.deliveryState !== "assigned" &&
+        !(note.deliveryState === "retired" && note.retiredReason === "withdrawn")
+      )
+        failures.push(
+          `the old lead's note for ${markerOf(note)} is ${note.deliveryState}/${note.retiredReason}, not taken or withdrawn`,
+        )
+    const long = [...inOld, ...inNext].find((note) => markerOf(note) === markers[0])
+    if (!long?.text.includes("read_text"))
+      failures.push("the 16 KiB comment's note does not point at read_text")
+    if (failures.length) return
+
+    const crashed = `ic-${tag}-crash`
+    markers.push(crashed)
+    try {
+      await issueCall(run, "issue.comment", {
+        issue: issueId,
+        body: `${crashed} before the crash`,
+      })
+    } catch (error) {
+      failures.push(`the comment before the crash was refused: ${explain(error)}`)
+      return
+    }
+    const restarted = await run.restartConsole.during(run.opened, async () => {
+      const before = failures.length
+      const client = run.client
+      run.restarts += 1
+      await run.stack.gateway.restart("SIGKILL")
+      client.close()
+      run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+      if (!(await run.restartConsole.readable(60_000)))
+        failures.push("the window did not read again after the crash")
+      return failures.length === before
+    })
+    if (restarted === false || failures.length) return
+    const waitingNote = await waitFor(
+      async () =>
+        (await notesOf(next)).some(
+          (note) => markerOf(note) === crashed && note.deliveryState === "pending",
+        ),
+      60_000,
+    )
+    if (!waitingNote) {
+      failures.push(
+        "the comment before the crash never reached the lead after the restart",
+      )
+      return
+    }
+    const afterCrash = prompt(run, STRESS.issueNotes, step, " crash")
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(next, afterCrash),
+    )
+    const { view: crashView } = await settled(
+      run,
+      next,
+      seen[next],
+      afterCrash,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    seen[next] = new Set(crashView.messages.map((each) => each.executionId))
+    const crashNotes = (await notesOf(next)).filter((note) => markerOf(note) === crashed)
+    if (
+      crashNotes.length !== 1 ||
+      crashNotes[0].deliveryState !== "assigned" ||
+      (await notesOf(old)).some((note) => markerOf(note) === crashed)
+    )
+      failures.push(
+        `the comment before the crash has ${crashNotes.length} notes: ${JSON.stringify(crashNotes.map((note) => note.deliveryState))}`,
+      )
+
+    const asking = prompt(
+      run,
+      STRESS.issueAsk,
+      step,
+      ` args:${JSON.stringify({ issueId })} :args`,
+    )
+    await run.client.conversation.submit(run.client.conversation.prepare(next, asking))
+    const { view: askView, turn: askTurn } = await settled(
+      run,
+      next,
+      seen[next],
+      asking,
+      "completed",
+      failures,
+    )
+    if (!askTurn) return
+    seen[next] = new Set(askView.messages.map((each) => each.executionId))
+    const asked = issueSaid(turnText(askTurn), SAYS.issueAsked)?.ask
+    if (!asked?.askId || !/^ent_[0-9a-f]{32}$/.test(asked?.entryId ?? ""))
+      failures.push(`ask_on_issue answered ${JSON.stringify(asked)}`)
+    else {
+      const read = await issueCall(run, "issue.read", { issue: issueId })
+      const entry = read.entries.find((each) => each.entryId === asked.entryId)
+      if (
+        entry?.intent !== "question" ||
+        entry?.decision?.decisionId !== asked.askId ||
+        entry?.decision?.threadId !== next
+      )
+        failures.push(`the question reads back as ${JSON.stringify(entry)}`)
+      const { decisions } = await run.client.conversation.decisions(next)
+      if (!decisions?.some?.((each) => each.ask?.askId === asked.askId))
+        failures.push("the question is not a Decision in the lead's conversation")
+    }
+    if (failures.length) return
+
+    run.deleted.add(next)
+    run.checked.splice(run.checked.indexOf(next), 1)
+    await run.client.conversation.delete(next)
+    const freed = `ic-${tag}-freed`
+    await issueCall(run, "issue.comment", {
+      issue: issueId,
+      body: `${freed} after delete`,
+    })
+    const ended = await waitFor(async () => {
+      const read = await issueCall(run, "issue.read", { issue: issueId })
+      return !read.issue.lead && read.issue.status === "todo"
+    }, 60_000)
+    if (!ended) {
+      const read = await issueCall(run, "issue.read", { issue: issueId })
+      failures.push(
+        `the deleted lead still leads the issue: ${read.issue.status} led by ${read.issue.lead?.threadId}`,
+      )
+    }
+    if ((await notesOf(old)).some((note) => note.text.includes(freed)))
+      failures.push("a comment after the delete reached a thread that no longer leads")
+    log(
+      `issueDelivery step ${JSON.stringify({ issueId, old, next, delay, markers, asked })}`,
+    )
   },
 
   async accessRequest(run, step, failures) {
@@ -16069,6 +16872,112 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     failures.push(
       `an agent started${extra} says ${JSON.stringify(answer)}${shell ? " from its shell tool" : ""}, not ${said}`,
     )
+}
+
+/**
+ * A project that takes its issues from GitHub (nessa-agent#1540): made by
+ * `channel.create` naming the fake repository, armed once the channel is
+ * made, and synced with no window open on it. Its issues are the
+ * repository's, read-only: only open ones are mirrored (a pull request and
+ * an issue already closed are not), a person's own top-level issue is
+ * refused, and a title changed and a close on GitHub are followed after
+ * `issue.sync`. The picker's `github.repositories`
+ * lists what the installation reaches.
+ */
+async function githubIssueSource(run, step, failures) {
+  const github = run.stack.github
+  const call = (method, params) => issueCall(run, method, params)
+  const refusal = (method, params) =>
+    call(method, params).then(
+      () => null,
+      (error) => error?.code ?? explain(error),
+    )
+  const repository = FAKE_REPOSITORY.fullName
+  let made
+  try {
+    made = await call("channel.create", {
+      requestId: `stress-issues-${run.knobs.seed}-${step.index}`,
+      name: `Issues r${step.index}`,
+      agent: run.stack.agent,
+      model: "stress-model",
+      coordinator: false,
+      issues: { kind: "github", repository },
+    })
+  } catch (error) {
+    failures.push(
+      `channel.create with a GitHub issue source was refused: ${explain(error)}`,
+    )
+    return
+  }
+  const project = made.channel.channelId
+  if (made.issues?.kind !== "github" || made.issues?.repositoryId !== FAKE_REPOSITORY.id)
+    failures.push(`channel.create answered the source ${JSON.stringify(made.issues)}`)
+  if (made.issues?.state !== "armed")
+    failures.push(
+      `the source is ${made.issues?.state} once its channel is made, not armed`,
+    )
+  const mirrors = async () =>
+    (await call("issue.list", { projectId: project, includeClosed: true })).issues
+  const byNumber = (issues, number) =>
+    issues.find((issue) => issue.external?.[0]?.reference?.endsWith(`#${number}`))
+  let issues = []
+  const synced = await waitFor(async () => {
+    const source = await call("issue.readSource", { projectId: project })
+    if (source.sync.lastOutcome !== "complete") return false
+    issues = await mirrors()
+    return issues.length >= 1
+  }, 30_000)
+  if (!synced) {
+    const source = await call("issue.readSource", { projectId: project }).catch(explain)
+    failures.push(
+      `the project's first sync did not end with its mirrors: ${JSON.stringify(source)}, ${issues.length} issues`,
+    )
+    return
+  }
+  const open = byNumber(issues, 1)
+  if (issues.length !== 1 || !open)
+    failures.push(
+      `the project mirrors ${JSON.stringify(issues.map((issue) => issue.external))}, not only open issue 1`,
+    )
+  if (open?.title !== "Export button does nothing on Safari" || open?.status === "done")
+    failures.push(
+      `issue 1 mirrors as ${JSON.stringify(open && [open.title, open.status])}`,
+    )
+  if (open?.description?.includes("\r"))
+    failures.push("the mirror kept GitHub's carriage returns")
+  const own = await refusal("issue.create", { projectId: project, title: "Mine" })
+  if (own !== "issue_project_external")
+    failures.push(`a person's own issue in a GitHub project answered ${own}`)
+  github.editIssue(1, {
+    title: "Export works on Safari again",
+    state: "closed",
+    state_reason: "completed",
+  })
+  const status = await call("issue.sync", { projectId: project })
+  if (!["idle", "syncing"].includes(status.status?.state))
+    failures.push(`issue.sync answered the runner ${status.status?.state}`)
+  let followed
+  const changed = await waitFor(async () => {
+    followed = byNumber(await mirrors(), 1)
+    return (
+      followed?.title === "Export works on Safari again" && followed?.status === "done"
+    )
+  }, 30_000)
+  if (!changed)
+    failures.push(
+      `the mirror is ${JSON.stringify(followed && [followed.title, followed.status])} after GitHub renamed and closed it`,
+    )
+  if ((await mirrors()).length !== 1) failures.push("a second sync opened another mirror")
+  const listed = await run.client.wire
+    .request("github.repositories", {})
+    .catch((error) => {
+      failures.push(`github.repositories was refused: ${explain(error)}`)
+      return null
+    })
+  if (listed && (!listed.complete || !listed.repositories?.length))
+    failures.push(`github.repositories answered ${JSON.stringify(listed)}`)
+  if (listed && listed.installUrl !== github.installUrl)
+    failures.push(`the picker installs at ${listed.installUrl}, not ${github.installUrl}`)
 }
 
 /** The gateway uses its sign-in for a bounded repository GET, then returns no token. */

@@ -3983,6 +3983,7 @@ dependencies = [
  "nessa-device-pairing",
  "nessa-gateway-endpoint",
  "nessa-images",
+ "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
@@ -4053,6 +4054,24 @@ dependencies = [
  "tempfile",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "nessa-issues"
+version = "0.1.0"
+dependencies = [
+ "cedar-policy",
+ "nessa-auth",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -4226,6 +4245,7 @@ dependencies = [
  "nessa-gateway",
  "nessa-gateway-endpoint",
  "nessa-images",
+ "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",

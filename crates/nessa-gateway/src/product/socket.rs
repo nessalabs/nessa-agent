@@ -2407,7 +2407,8 @@ async fn dispatch_authorized(
         | ProductMethod::GithubStatus
         | ProductMethod::GithubConnect
         | ProductMethod::GithubCancel
-        | ProductMethod::GithubDisconnect => super::github::dispatch(state, session, frame).await,
+        | ProductMethod::GithubDisconnect
+        | ProductMethod::GithubRepositories => super::github::dispatch(state, session, frame).await,
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
@@ -2454,6 +2455,19 @@ async fn dispatch_authorized(
             }
             success(&frame.id, &server_activity(state).await)
         }
+        ProductMethod::IssueCreate
+        | ProductMethod::IssueList
+        | ProductMethod::IssueRead
+        | ProductMethod::IssueReadText
+        | ProductMethod::IssueUpdate
+        | ProductMethod::IssueSetStatus
+        | ProductMethod::IssueHandOff
+        | ProductMethod::IssueSetHelper
+        | ProductMethod::IssueComment
+        | ProductMethod::IssueLinkExternal
+        | ProductMethod::IssueReadSource
+        | ProductMethod::IssueSetSource
+        | ProductMethod::IssueSync => super::issues::dispatch(state, session, frame).await,
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             super::reply_style::dispatch(state, session, frame).await
         }
@@ -2637,7 +2651,10 @@ async fn dispatch_authorized(
         | ProductMethod::AgentsUnsubscribe
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
-        | ProductMethod::GrantsUnsubscribe => failure(&frame.id, "unknown_method"),
+        | ProductMethod::GrantsUnsubscribe
+        | ProductMethod::IssueSubscribe
+        | ProductMethod::IssuePage
+        | ProductMethod::IssueUnsubscribe => failure(&frame.id, "unknown_method"),
     }
 }
 

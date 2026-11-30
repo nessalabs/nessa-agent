@@ -9,6 +9,10 @@ import { probes as runtime } from "./probes/runtime.mjs"
 import { probes as integration } from "./probes/integration.mjs"
 import { probes as macFirstLaunch } from "./probes/mac-first-launch.mjs"
 import { probes as installOwnership } from "./probes/install-ownership.mjs"
+import { probes as issuesCore } from "./probes/issues-core.mjs"
+import { probes as issuesSource } from "./probes/issues-source.mjs"
+import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
+import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 
 const probes = [
   ...desktop,
@@ -17,6 +21,10 @@ const probes = [
   ...integration,
   ...macFirstLaunch,
   ...installOwnership,
+  ...issuesCore,
+  ...issuesSource,
+  ...issuesDesktop,
+  ...issuesAgents,
 ]
 async function main() {
   const args = process.argv.slice(2)

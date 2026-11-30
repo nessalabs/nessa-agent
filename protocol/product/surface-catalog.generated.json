@@ -111,6 +111,18 @@
     {
       "method": "apps.stop",
       "reason": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
+    },
+    {
+      "method": "issue.subscribe",
+      "reason": "Follows one project's issues by a stream of events after the acknowledgement. One call would drop the stream."
+    },
+    {
+      "method": "issue.page",
+      "reason": "Reads one page for the issue subscription that opened it. One call would drop the stream."
+    },
+    {
+      "method": "issue.unsubscribe",
+      "reason": "Stops an issue subscription on this connection. It names a subscription the stream minted."
     }
   ],
   "methods": [
@@ -689,6 +701,13 @@
       "destructive": true
     },
     {
+      "name": "github.repositories",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "peer.enroll",
       "params": "PeerEnrollParams",
       "grant": "credential.manage",
@@ -1041,6 +1060,97 @@
     {
       "name": "voice.startCall",
       "params": "VoiceStartCallParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.create",
+      "params": "IssueCreateParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.list",
+      "params": "IssueListParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.read",
+      "params": "IssueReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.readText",
+      "params": "IssueReadTextParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.update",
+      "params": "IssueUpdateParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.setStatus",
+      "params": "IssueSetStatusParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.handOff",
+      "params": "IssueHandOffParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.setHelper",
+      "params": "IssueSetHelperParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.comment",
+      "params": "IssueCommentParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.linkExternal",
+      "params": "IssueLinkExternalParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.readSource",
+      "params": "IssueReadSourceParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issue.setSource",
+      "params": "IssueSetSourceParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issue.sync",
+      "params": "IssueSyncParams",
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false

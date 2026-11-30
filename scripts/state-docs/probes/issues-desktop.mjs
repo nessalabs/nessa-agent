@@ -1,0 +1,200 @@
+const feed = "desktop-workspace-issues-view"
+const moves = "desktop-workspace-issues-board-moves"
+const history = "desktop-workspace-issues-store-history"
+
+export const probes = [
+  {
+    document: feed,
+    name: "Apply a page answer without the version check",
+    expectedRules: ["NeverBackwards", "LiveIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Hold(Newer(page.i, page.s))",
+        "/\\ Hold([held EXCEPT ![page.i] = page.s])",
+      ),
+  },
+  {
+    document: feed,
+    name: "Drop the version check from every write to the copy",
+    expectedRules: ["NeverBackwards", "LiveIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        "Newer(i, s) == [held EXCEPT ![i] = Max(held[i], s)]",
+        "Newer(i, s) == [held EXCEPT ![i] = s]",
+      ),
+  },
+  {
+    document: feed,
+    name: "Capture the feed head after the snapshot instead of before it",
+    expectedRules: ["LiveIsComplete"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "/\\ phase' = \"Loading\" /\\ cursor' = seq /\\ paged' = {}",
+          "/\\ phase' = \"Loading\" /\\ cursor' = cursor /\\ paged' = {}",
+        )
+        .replace(
+          "  /\\ synced' = (paged' = Issues)\n  /\\ UNCHANGED <<seq, stamp, cursor, drops>>",
+          "  /\\ synced' = (paged' = Issues)\n  /\\ cursor' = (IF paged' = Issues THEN seq ELSE cursor)\n  /\\ UNCHANGED <<seq, stamp, drops>>",
+        ),
+  },
+  {
+    document: feed,
+    name: "Show the board live after its first snapshot page",
+    expectedRules: ["LiveIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ phase\' = IF paged\' = Issues THEN "Live" ELSE "Loading"',
+        '/\\ phase\' = "Live"',
+      ),
+  },
+  {
+    document: feed,
+    name: "Go live on a resumed feed before the snapshot finished",
+    expectedRules: ["LiveIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        'THEN /\\ phase\' = IF synced THEN "Live" ELSE "Loading"',
+        'THEN /\\ phase\' = "Live"',
+      ),
+  },
+  {
+    document: feed,
+    name: "Send a later change before an earlier one",
+    expectedRules: ["LiveIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        "       /\\ \\A j \\in Issues: stamp[j] > cursor => stamp[i] <= stamp[j]\n",
+        "",
+      ),
+  },
+  {
+    document: feed,
+    name: "Keep the project's copy when the feed is refused",
+    expectedRules: ["EndedHoldsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ phase' = \"Ended\" /\\ held' = Zero /\\ high' = Zero\n  /\\ UNCHANGED <<seq, stamp, cursor, paged, synced, page, drops>>",
+        '/\\ phase\' = "Ended"\n  /\\ UNCHANGED <<seq, stamp, cursor, paged, synced, page, drops, held, high>>',
+      ),
+  },
+  {
+    document: feed,
+    name: "Apply a page answer that lands after the feed was refused",
+    expectedRules: ["EndedHoldsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ phase = "Loading" /\\ page.state = "read"\n  /\\ paged\' = paged \\cup {page.i}\n  /\\ Hold(Newer(page.i, page.s))\n  /\\ page\' = None\n  /\\ phase\' = IF paged\' = Issues THEN "Live" ELSE "Loading"',
+        '  /\\ phase \\in {"Loading", "Ended"} /\\ page.state = "read"\n  /\\ paged\' = paged \\cup {page.i}\n  /\\ Hold(Newer(page.i, page.s))\n  /\\ page\' = None\n  /\\ phase\' = IF phase = "Ended" THEN "Ended" ELSE IF paged\' = Issues THEN "Live" ELSE "Loading"',
+      ),
+  },
+  {
+    document: moves,
+    name: "Clear every card's pending move on one answer",
+    expectedRules: ["PendingIsShown"],
+    mutate: (spec) =>
+      spec.replace("/\\ overlay' = overlay \\ {r.i}", "/\\ overlay' = {}"),
+  },
+  {
+    document: moves,
+    name: "Let a card with a pending move be dragged again",
+    expectedRules: ["PendingIsShown"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ phase = "Live" /\\ i \\notin overlay /\\ Cardinality(reqs) < 2',
+        '/\\ phase = "Live" /\\ Cardinality(reqs) < 2',
+      ),
+  },
+  {
+    document: moves,
+    name: "Leave a refused move's card where it was dragged",
+    expectedRules: ["OverlayHasRequest"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ overlay' = overlay \\ {r.i}",
+        '/\\ overlay\' = IF r.st = "ok" THEN overlay \\ {r.i} ELSE overlay',
+      ),
+  },
+  {
+    document: moves,
+    name: "Keep dragged cards when the connection drops",
+    expectedRules: ["OverlayHasRequest"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ phase' = \"Down\" /\\ reqs' = {} /\\ overlay' = {}",
+        "/\\ phase' = \"Down\" /\\ reqs' = {} /\\ overlay' = overlay",
+      ),
+  },
+  {
+    document: moves,
+    name: "Write the dragged card into the held copy before the gateway answers",
+    expectedRules: ["HeldIsReal", "PeekFollows"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ overlay' = overlay \\cup {i}\n  /\\ UNCHANGED <<ver, phase, held, high, detail, dhigh, dreads>>",
+        "  /\\ overlay' = overlay \\cup {i}\n  /\\ held[i] = ver[i]\n  /\\ held' = [held EXCEPT ![i] = held[i] + 1] /\\ high' = [high EXCEPT ![i] = held[i] + 1]\n  /\\ UNCHANGED <<ver, phase, detail, dhigh, dreads>>",
+      ),
+  },
+  {
+    document: moves,
+    name: "Keep a move's answer even when a newer frame came first",
+    expectedRules: ["NeverBackwards"],
+    mutate: (spec) =>
+      spec.replace("THEN Hold(Newer(r.i, r.v))", "THEN Hold([held EXCEPT ![r.i] = r.v])"),
+  },
+  {
+    document: moves,
+    name: "Leave the peek as it was when its card moves on",
+    expectedRules: ["PeekFollows"],
+    mutate: (spec) =>
+      spec.replace("  /\\ dreads' = Ask(h[1], detail, dreads)", "  /\\ dreads' = dreads"),
+  },
+  {
+    document: moves,
+    name: "Show a late peek read over a newer one",
+    expectedRules: ["PeekNeverBackwards", "PeekFollows"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ detail' = Max(detail, s) /\\ dhigh'",
+        "/\\ detail' = s /\\ dhigh'",
+      ),
+  },
+  {
+    document: history,
+    name: "Let a card be dragged while the copy is not live",
+    expectedRules: ["NoCrossHistory"],
+    mutate: (spec) => spec.replace('  /\\ phase = "Live" /\\ req = 0', "  /\\ req = 0"),
+  },
+  {
+    document: history,
+    name: "Resume a feed whose cursor is ahead of a restored store",
+    expectedRules: ["LiveIsCurrentHistory", "NoCrossHistory"],
+    mutate: (spec) => spec.replace("IF inc = heldInc /\\ ~rewound", "IF inc = heldInc"),
+  },
+  {
+    document: history,
+    name: "Resume a feed from another incarnation",
+    expectedRules: ["LiveIsCurrentHistory", "NoCrossHistory"],
+    mutate: (spec) => spec.replace("IF inc = heldInc /\\ ~rewound", "IF ~rewound"),
+  },
+  {
+    document: history,
+    name: "Merge the new history's copy into the old one by version",
+    expectedRules: ["HeldIsReal"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = staged /\\ staged' = 0",
+        "/\\ held' = (IF held > staged THEN held ELSE staged) /\\ staged' = 0",
+      ),
+  },
+  {
+    document: history,
+    name: "Clear the board and page the new copy into it",
+    expectedRules: ["NoEmptyPaint"],
+    mutate: (spec) =>
+      spec.replace(
+        '     ELSE phase\' = "Staging"\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, held, heldInc, heldEpoch, staged, req, cross>>',
+        '     ELSE phase\' = "Staging"\n  /\\ held\' = IF phase\' = "Staging" THEN 0 ELSE held\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, heldInc, heldEpoch, staged, req, cross>>',
+      ),
+  },
+]

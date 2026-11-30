@@ -472,6 +472,14 @@ pub(super) async fn product_state(
         Some(_) => super::github::compose(namespace, config, vault.vault.clone()).await,
         None => None,
     };
+    #[cfg(unix)]
+    let issue_source = github.as_ref().map(|github| {
+        super::issues::GithubIssueSource::new(github.connections.clone())
+            as Arc<dyn nessa_issues::application::ExternalIssues>
+    });
+    #[cfg(not(unix))]
+    let issue_source = None;
+    let issues = super::issues::compose(namespace, issue_source);
     let (conversations, agent_probe, warm_ups, mcp) = match (&settings.agents, receivers.clone()) {
         (Some(agents), Some(receivers)) => {
             let mut built = conversations(
@@ -491,6 +499,7 @@ pub(super) async fn product_state(
                     #[cfg(unix)]
                     github: github.as_ref().map(|github| github.connections.clone()),
                     telemetry: telemetry.clone(),
+                    issues: issues.clone(),
                 },
             )
             .await?;
@@ -679,6 +688,9 @@ pub(super) async fn product_state(
         product = product.with_terminals(hub, host);
     } else if let Some(reason) = crate::terminal::unprepared_reason() {
         tracing::warn!(reason, "terminals unavailable: pty runtime not built");
+    }
+    if let Some(issues) = issues {
+        product = product.with_issues(issues.service);
     }
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
@@ -939,6 +951,8 @@ struct ConversationSettings {
     github: Option<Arc<crate::github::application::GithubConnections>>,
     /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
+    /// The issues a thread works, when their store opened.
+    issues: Option<super::issues::ComposedIssues>,
 }
 
 #[cfg(not(unix))]
@@ -1283,6 +1297,7 @@ async fn conversations(
         access_policy,
         github,
         telemetry,
+        issues,
     } = settings;
     let mut warm_ups = Vec::new();
     // The gateway holds the one connection to each MCP server (ADR 344), so
@@ -1295,6 +1310,13 @@ async fn conversations(
     let background_tools = super::background_tools::BackgroundTools::new();
     let mut built_in: Vec<Arc<dyn BuiltInServer>> =
         vec![conversation_tools.clone(), background_tools.clone()];
+    let issue_notes = issues.as_ref().map(|issues| {
+        super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
+    });
+    let issue_tools = issues.map(|issues| super::issue_tools::IssueTools::new(issues.service));
+    if let Some(tools) = &issue_tools {
+        built_in.push(tools.clone());
+    }
     let github_tools = github.map(super::github_tools::GithubTools::new);
     if let Some(tools) = &github_tools {
         built_in.push(tools.clone());
@@ -1793,6 +1815,12 @@ async fn conversations(
         Arc::new(super::background_tools::Arguments),
         Arc::new(crate::timer::TokioTimer::new()),
     );
+    if let Some(tools) = issue_tools {
+        tools.attach(service.clone());
+    }
+    if let Some(notes) = issue_notes {
+        notes.attach(service.clone());
+    }
     if let Some(tools) = github_tools {
         tools.attach(service.clone());
     }

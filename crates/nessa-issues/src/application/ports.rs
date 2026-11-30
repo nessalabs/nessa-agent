@@ -1,0 +1,224 @@
+use crate::domain::{
+    AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId, IssueNumber, Owner,
+    ProjectId, Role, Status, ThreadId,
+};
+use std::{future::Future, pin::Pin};
+
+pub type IssueFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StoreError>> + Send + 'a>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreError {
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitRefusal {
+    Stale,
+    Missing,
+    SourcedElsewhere,
+    ParentCycle,
+    ParentTooDeep,
+    ParentOtherProject,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct IssueCursor {
+    pub incarnation: String,
+    pub change_seq: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuePage {
+    pub issues: Vec<Issue>,
+    pub head: IssueCursor,
+    pub more: bool,
+    pub restarted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumberPage {
+    pub issues: Vec<Issue>,
+    pub complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Appender {
+    Person { surface: String },
+    Thread(Decided),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IssueFilter {
+    pub project: Option<ProjectId>,
+    pub include_closed: bool,
+    pub status: Option<Status>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewIssue {
+    pub issue: Issue,
+    pub opened: Entry,
+    pub only_if: Opening,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Opening {
+    InNessaProject,
+    Mirror,
+    Split {
+        parent: IssueId,
+        version: u64,
+        decided: Decided,
+    },
+}
+
+pub trait IssueStore: Send + Sync {
+    fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
+
+    fn read(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Option<Issue>>;
+
+    fn read_number(&self, owner: Owner, number: IssueNumber) -> IssueFuture<'_, Option<Issue>>;
+
+    fn list(
+        &self,
+        owner: Owner,
+        filter: IssueFilter,
+        before: Option<IssueCursor>,
+        limit: usize,
+    ) -> IssueFuture<'_, IssuePage>;
+
+    fn head(&self, owner: Owner) -> IssueFuture<'_, IssueCursor>;
+
+    fn changed_since(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        after: u64,
+        limit: usize,
+    ) -> IssueFuture<'_, Vec<Issue>>;
+
+    fn by_number(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        above: u32,
+        closed_since: Option<i64>,
+        limit: usize,
+    ) -> IssueFuture<'_, NumberPage>;
+
+    fn page(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        before: Option<EntryId>,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<(Issue, Vec<Entry>)>>;
+
+    fn entries(
+        &self,
+        owner: Owner,
+        id: IssueId,
+        before: Option<EntryId>,
+        limit: usize,
+    ) -> IssueFuture<'_, Vec<Entry>>;
+
+    fn entry(&self, owner: Owner, id: IssueId, entry: EntryId) -> IssueFuture<'_, Option<Entry>>;
+
+    fn commit(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
+
+    fn commit_decided(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+        decided: Decided,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
+
+    fn append(
+        &self,
+        owner: Owner,
+        entry: Entry,
+        by: Appender,
+    ) -> IssueFuture<'_, Result<(), CommitRefusal>>;
+
+    fn lead_assignment_open(
+        &self,
+        owner: Owner,
+        issue: IssueId,
+        assignment: AssignmentId,
+    ) -> IssueFuture<'_, bool>;
+
+    fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()>;
+
+    fn decisions(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<DecisionRecord>>;
+
+    fn assigned_to(&self, thread: ThreadId) -> IssueFuture<'_, Vec<(Owner, Issue)>>;
+
+    fn assignments(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<AssignmentRecord>>;
+}
+
+pub trait WallClock: Send + Sync {
+    fn now_millis(&self) -> i64;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadAction {
+    Read,
+    Post,
+    Move,
+    Split,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThreadFacts {
+    pub action: ThreadAction,
+    pub role: Option<Role>,
+    pub closed: bool,
+}
+
+impl ThreadFacts {
+    pub fn of(action: ThreadAction, issue: &Issue, thread: &ThreadId) -> Self {
+        Self {
+            action,
+            role: issue.role_of(thread),
+            closed: issue.status.is_closed(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decided {
+    pub thread: ThreadId,
+    pub facts: ThreadFacts,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PolicyAnswer {
+    Permit { policy_ids: Box<[Box<str>]> },
+    Deny { policy_ids: Box<[Box<str>]> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PolicyUnavailable;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionRecord {
+    pub owner: Owner,
+    pub issue: IssueId,
+    pub version: u64,
+    pub thread: ThreadId,
+    pub facts: ThreadFacts,
+    pub answer: Result<PolicyAnswer, PolicyUnavailable>,
+    pub at: i64,
+}
+
+pub trait IssuePolicyEvaluator: Send + Sync {
+    fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+}

@@ -1,7 +1,9 @@
 //! What a GitHub sign-in is, without the network, the store or the clock.
 
 mod repository;
-pub use repository::{GithubReadInputError, GithubReadKind, GithubRepository};
+pub use repository::{
+    parse_rfc3339, rfc3339, GithubReadInputError, GithubReadKind, GithubRepository, GithubUserRead,
+};
 
 /// The GitHub account a sign-in belongs to: its numeric id, which never
 /// changes, and its login, which can.

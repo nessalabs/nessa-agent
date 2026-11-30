@@ -189,6 +189,10 @@ export const KNOBS = {
     default: 1,
     what: "times Devices › Add device › Gateway makes a PeerRead invitation with each choice (no person link, then the same person after an explicit Human sign-in), keeps the choice read-only once made and cancels it, before the conversation goes on",
   },
+  issueBoards: {
+    default: 1,
+    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -329,6 +333,18 @@ export const KNOBS = {
     default: 1,
     what: "restored conversations opened in the window: one shows its saved history, and one whose source is gone refuses a send and keeps the draft",
   },
+  issues: {
+    default: 1,
+    what: "issues a lead thread works through the nessa-issues tools in a live turn (my_issues, read_issue, a plan, a 16 KiB update, a move to Review and a split, each at the version it read), then handed to another thread while person comments land, the new lead finding it and the old lead's late post and move refused",
+  },
+  issueDeliveries: {
+    default: 1,
+    what: "comments racing a hand-off and a running turn reach exactly one lead turn each, read from the conversations' records: the old lead's untaken notes withdrawn, the new lead's taken; a comment just before a gateway kill still reaches the lead once; a deleted lead frees the issue; and a question asked on the issue (ask_on_issue) is a Decision the issue points at",
+  },
+  issueComments: {
+    default: 3,
+    what: "person comments sent in the same tick as each issue step's hand-off (the first one 16 KiB)",
+  },
   long: {
     default: 30,
     what: "turns of long streamed answers one conversation takes before it is talked to in the window",
@@ -420,6 +436,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.transcriptViews, () => ({ kind: "transcriptView" }))
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
+  add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
@@ -482,6 +499,11 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
+  add(knobs.issues, () => ({ kind: "issue", comments: knobs.issueComments }))
+  add(knobs.issueDeliveries, () => ({
+    kind: "issueDelivery",
+    comments: Math.max(1, knobs.issueComments),
+  }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

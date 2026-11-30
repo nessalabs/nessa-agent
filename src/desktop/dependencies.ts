@@ -128,6 +128,9 @@ import {
   unreadSubagentSource,
   type SubagentSource,
 } from "./subagents"
+import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
+import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
+import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 import {
   createQuestionFlights,
   defaultGatewayTiming,
@@ -224,6 +227,14 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * Provided by `main.tsx`.
    */
   readonly decisions: DecisionSource | undefined
+  /**
+   * Each gateway's issues, for the Issues layout: the gateway's own client,
+   * a remote gateway's through the registry, and an in-memory store beside
+   * the sample. Absent beside a given source. Provided by `main.tsx`.
+   */
+  readonly issues: IssuesSource | undefined
+  /** The Issues layout's clock and timers: the window's own. */
+  readonly issueTimers: IssuesTimers
 }
 
 export function createDesktopDependencies(
@@ -236,6 +247,8 @@ export function createDesktopDependencies(
      * servers' apps it draws where `apps` are; ignored beside `workspace`.
      */
     vault?: VaultSource
+    /** Issues for a seeded window, which has no gateway to read them from. */
+    issues?: IssuesSource
     gateway?: () => Promise<WindowGatewayClient>
     /** Stage for explicit Human pairing sign-in; production unless composition says otherwise. */
     stage?: Stage
@@ -478,6 +491,23 @@ export function createDesktopDependencies(
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,
+    issueTimers: { now, after },
+    issues:
+      options.issues ??
+      (source
+        ? {
+            gateway: (gatewayId) =>
+              gatewayId === LOCAL_GATEWAY_ID
+                ? issueGateway(async () => asIssueClient(await source.connected()))
+                : gatewayRegistry
+                  ? issueGateway(async () =>
+                      asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                    )
+                  : undefined,
+          }
+        : samples
+          ? sampleIssues(now)
+          : undefined),
     decisions: source
       ? decisionsGateway({ connected: () => source.connected() })
       : samples

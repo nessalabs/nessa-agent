@@ -57,6 +57,11 @@ mod install_command;
 mod installed_apps;
 #[cfg(unix)]
 mod installed_launch;
+#[cfg(unix)]
+mod issue_notes;
+#[cfg(unix)]
+mod issue_tools;
+mod issues;
 mod local_auth;
 #[cfg(unix)]
 mod managed_adapter;

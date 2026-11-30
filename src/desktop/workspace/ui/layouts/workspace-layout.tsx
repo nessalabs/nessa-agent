@@ -3,7 +3,7 @@
  * and does not read the store or dispatch. A view that shows one fact —
  * the content mark, the switcher — keeps that subscription itself.
  */
-import { memo, type CSSProperties, type ReactNode } from "react"
+import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react"
 import { EdgePeekStrip } from "../../../ui/edge-peek-strip"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { FlipScope, type SplitPanesSource } from "../../../split-panes"
@@ -51,6 +51,11 @@ export interface SidebarRegion {
   readonly sessionList: boolean
   /** Which layout this is, as the window tells the person's agents. */
   readonly arrangement: WindowArrangement
+  /**
+   * What fills the content region instead of the panes alone: a layout's own
+   * view, handed the panes to show when it shows a chat (the Issues layout).
+   */
+  readonly content?: ComponentType<{ panes: ReactNode }>
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {
@@ -362,7 +367,11 @@ const Columns = memo(function Columns({
             onMove={onListDragMove}
           />
         ) : null}
-        <PaneGrid source={splitPanes} />
+        {region.content ? (
+          <region.content panes={<PaneGrid source={splitPanes} />} />
+        ) : (
+          <PaneGrid source={splitPanes} />
+        )}
       </div>
     </>
   )

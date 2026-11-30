@@ -1,0 +1,11 @@
+entity Thread;
+entity Issue;
+action "read", "post", "move", "split" appliesTo {
+    principal: Thread,
+    resource: Issue,
+    context: {
+        onIssue: Bool,
+        role: String,
+        closed: Bool
+    }
+};
