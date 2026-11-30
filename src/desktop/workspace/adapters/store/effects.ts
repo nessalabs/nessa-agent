@@ -190,6 +190,32 @@ export function workspaceEffects(
     },
   })
 
+  listener.startListening({
+    actionCreator: workspaceActions.outputsRefreshed,
+    effect: ({ payload }, api) => {
+      if (sessionOf(api.getState().workspace, payload.sessionId))
+        read(payload.sessionId, api.dispatch, asked)
+    },
+  })
+
+  listener.startListening({
+    predicate: (_action: UnknownAction, current, previous) =>
+      current.workspace.outputPins.length > 0 &&
+      (current.workspace.transcripts !== previous.workspace.transcripts ||
+        current.workspace.removed !== previous.workspace.removed),
+    effect: (_action, api) => {
+      api.dispatch(workspaceActions.outputPinsKept())
+    },
+  })
+
+  listener.startListening({
+    predicate: (_action: UnknownAction, current, previous) =>
+      current.workspace.outputPins !== previous.workspace.outputPins,
+    effect: (_action, api) => {
+      dependencies.outputPins?.write(api.getState().workspace.outputPins)
+    },
+  })
+
   // The open overview always has an item chosen while it lists one: on
   // opening, and once the chosen one is gone (`keepOverviewChoice`).
   listener.startListening({

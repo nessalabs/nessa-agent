@@ -71,6 +71,16 @@ export {
   type DecisionTarget,
   type IssueLink,
 } from "./ui/decisions/decisions-view"
+export {
+  DecisionAnswersProvider,
+  failureWords,
+  useDecisionAnswers,
+  type DecisionAnswers,
+} from "./ui/decisions/decision-answers"
+export { entryOf, fitsInline, type ViewerDraft } from "./model/decisions-viewer"
+export { answerText, suggested, type WaitingDecision } from "./model/waiting-decisions"
+export { selectWaitingDecisions } from "./adapters/store/selectors"
+export type { Decision } from "./model/decisions"
 export { ThreeColumns } from "./ui/layouts/three-columns"
 export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
 export { RailContentProvider } from "./ui/chrome/side-rail"
@@ -109,8 +119,19 @@ export {
   type DecisionsClient,
 } from "./adapters/gateway/decisions-gateway"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
-export { DecisionsProvider } from "./ui/chrome/decisions-source"
-export type { DecisionSource } from "./application/ports"
+export { sampleChanges } from "./adapters/in-memory/sample-changes"
+export {
+  asChangesClient,
+  changesGateway,
+  type ChangesClient,
+} from "./adapters/gateway/changes-gateway"
+export { ChangesProvider } from "./ui/chrome/changes-source"
+export {
+  DecisionsProvider,
+  useDecisionRecords,
+  useDecisions,
+} from "./ui/chrome/decisions-source"
+export type { ChangesSource, DecisionSource } from "./application/ports"
 export {
   inMemoryChannels,
   type InMemoryChannels,
@@ -137,6 +158,8 @@ export {
 export { workspaceEffects } from "./adapters/store/effects"
 export { initialWorkspaceFrom, workspaceReducer } from "./adapters/store/slice"
 export { rememberedFilter } from "./adapters/storage/remembered-filter"
+export { rememberedPins } from "./adapters/storage/remembered-pins"
+export { outputsGateway } from "./adapters/gateway/outputs-gateway"
 export * from "./adapters/store/commands"
 export { useWorkspaceDispatch, useWorkspaceSelector } from "./adapters/store/hooks"
 export { selectSessionListChosen, selectSessionListing } from "./adapters/store/selectors"

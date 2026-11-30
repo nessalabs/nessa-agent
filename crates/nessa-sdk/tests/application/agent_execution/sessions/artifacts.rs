@@ -332,6 +332,53 @@ fn the_fold_appends_an_artifact_and_a_failed_unit_takes_it_back() {
 }
 
 #[test]
+fn a_removal_owes_its_files_and_a_failed_unit_takes_both_back() {
+    let saved = under(None);
+    let mut continuation = Continuation::empty();
+    continuation.apply_unit(&record_log(&saved)).unwrap();
+    continuation
+        .apply_unit(&[SessionChange::Lease(issued("lease-1"))])
+        .unwrap();
+    let record = artifact("lease-1", Some("turn-1"));
+    continuation
+        .apply_unit(&[SessionChange::Artifact(record.clone())])
+        .unwrap();
+
+    let refused = continuation.apply_unit(&[
+        SessionChange::ArtifactRemoved {
+            file: record.file.clone(),
+            actor: actor("unpublish"),
+        },
+        SessionChange::ArtifactReleased(record.file.clone()),
+        SessionChange::ArtifactReleased(record.file.clone()),
+    ]);
+    assert!(
+        matches!(refused, Err(StorageError::Corrupt(message)) if message.contains("no owed file"))
+    );
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert_eq!(folded.artifacts, vec![record.clone()]);
+    assert!(folded.unreleased.is_empty());
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+
+    continuation
+        .apply_unit(&[SessionChange::ArtifactRemoved {
+            file: record.file.clone(),
+            actor: actor("unpublish"),
+        }])
+        .unwrap();
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert!(folded.artifacts.is_empty());
+    assert_eq!(folded.unreleased, vec![record.file.clone()]);
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+    continuation
+        .apply_unit(&[SessionChange::ArtifactReleased(record.file.clone())])
+        .unwrap();
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert!(folded.unreleased.is_empty());
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+}
+
+#[test]
 fn an_artifact_before_the_conversation_opened_is_corrupt() {
     let mut continuation = Continuation::empty();
     assert!(matches!(

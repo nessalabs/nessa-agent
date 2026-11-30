@@ -140,11 +140,17 @@ import {
   paintedRoom,
   type InMemorySource,
   rememberedFilter,
+  rememberedPins,
+  outputsGateway,
   inMemorySharing,
   sharingGateway,
   decisionsGateway,
   sampleDecisions,
+  sampleChanges,
+  changesGateway,
+  asChangesClient,
   type DecisionSource,
+  type ChangesSource,
   type DecisionsClient,
   channelGateway,
   terminalGateway,
@@ -227,6 +233,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * Provided by `main.tsx`.
    */
   readonly decisions: DecisionSource | undefined
+  readonly changes: ChangesSource | undefined
   /**
    * Each gateway's issues, for the Issues layout: the gateway's own client,
    * a remote gateway's through the registry, and an in-memory store beside
@@ -261,6 +268,8 @@ export function createDesktopDependencies(
      */
     paintedRoom?: WorkspaceDependencies["paintedRoom"]
     overviewFilter?: WorkspaceDependencies["overviewFilter"]
+    outputPins?: WorkspaceDependencies["outputPins"]
+    outputs?: WorkspaceDependencies["outputs"]
     /**
      * Where a session is shared with linked devices, beside a given
      * `workspace`; the gateway's own and the sample's are composed here.
@@ -488,6 +497,7 @@ export function createDesktopDependencies(
     paintedRoom: options.paintedRoom ?? (options.measure ? undefined : paintedRoom),
     // The webview's storage, where the overview's filter is kept between launches.
     overviewFilter: options.overviewFilter ?? rememberedFilter(),
+    outputPins: options.outputPins ?? rememberedPins(),
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,
@@ -516,7 +526,27 @@ export function createDesktopDependencies(
     decisions: source
       ? decisionsGateway({ connected: () => source.connected() })
       : samples
-        ? sampleDecisions({ now })
+        ? sampleDecisions({ now, live: samples?.ownerDecisions })
+        : undefined,
+    outputs:
+      options.outputs ??
+      (source
+        ? outputsGateway({
+            local: () => source.connected(),
+            remote: gatewayRegistry
+              ? (gatewayId) => gatewayRegistry.remoteClient(gatewayId)
+              : undefined,
+          })
+        : undefined),
+    changes: source
+      ? changesGateway(async (gatewayId) => {
+          if (gatewayId === LOCAL_GATEWAY_ID)
+            return asChangesClient(await source.connected())
+          if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
+          return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
+        })
+      : samples
+        ? sampleChanges()
         : undefined,
     heldFiles: source
       ? (sessionId, file, signal) => {

@@ -14,12 +14,14 @@ import {
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
+import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import { createAttachmentApi } from "../../../../packages/nessa-client/src/presentation/attachment-api"
 import { conversationView } from "../../../../packages/nessa-client/src/protocol/conversation-validate"
 import { HeldFilesProvider } from "../../../../src/conversation"
 import { ClockProvider, monotonicElapsed } from "../../../../src/clock"
 import { createDesktopDependencies } from "../../../../src/desktop/dependencies"
 import { makeDesktopStore } from "../../../../src/desktop/store"
+import { InstalledAppsProvider } from "../../../../src/desktop/installed-apps/ui/installed-apps-tab"
 import { DesktopIconFamilyProvider } from "../../../../src/desktop/ui/icons"
 import { DesktopWindow } from "../../../../src/desktop/ui/desktop-window"
 import { WidgetRegistryProvider } from "../../../../src/desktop/widgets"
@@ -412,15 +414,23 @@ createRoot(rootElement).render(
   <React.StrictMode>
     <Provider store={store}>
       <HeldFilesProvider read={dependencies.heldFiles} save={saveFile}>
-        <DecisionsProvider source={dependencies.decisions}>
-          <WidgetRegistryProvider registry={dependencies.widgets}>
-            <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
-              <DesktopIconFamilyProvider>
-                <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
-              </DesktopIconFamilyProvider>
-            </ClockProvider>
-          </WidgetRegistryProvider>
-        </DecisionsProvider>
+        <InstalledAppsProvider gateway={dependencies.installedApps} installable>
+          <DecisionsProvider source={dependencies.decisions}>
+            <WidgetRegistryProvider registry={dependencies.widgets}>
+              <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
+                <DesktopIconFamilyProvider>
+                  <CodeBlockProvider mode="dark">
+                    <DesktopWindow
+                      hostKind="browser"
+                      browserSurface
+                      inspectable={false}
+                    />
+                  </CodeBlockProvider>
+                </DesktopIconFamilyProvider>
+              </ClockProvider>
+            </WidgetRegistryProvider>
+          </DecisionsProvider>
+        </InstalledAppsProvider>
       </HeldFilesProvider>
     </Provider>
   </React.StrictMode>,

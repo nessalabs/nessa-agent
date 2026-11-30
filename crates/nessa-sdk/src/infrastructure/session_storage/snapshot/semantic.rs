@@ -4,7 +4,7 @@
 use crate::domain::model_metadata::value_objects::EffortLevel;
 
 use super::{
-    artifacts::WireArtifact,
+    artifacts::{WireArtifact, WireArtifactFile, WireArtifactRemoval},
     cancellation::Cancellation,
     errors::{Outcome, SavedError},
     handoffs::WireHandoff,
@@ -239,6 +239,8 @@ enum WireChange<E = Event> {
     },
     Lease(WireLease),
     Artifact(WireArtifact),
+    ArtifactRemoved(WireArtifactRemoval),
+    ArtifactReleased(WireArtifactFile),
     Note(WireNote),
     NoteRetired(WireNoteRetired),
     Handoff(WireHandoff),
@@ -371,6 +373,10 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
             }
             SessionChange::Lease(record) => Self::Lease(record.into()),
             SessionChange::Artifact(record) => Self::Artifact(record.into()),
+            SessionChange::ArtifactRemoved { file, actor } => {
+                Self::ArtifactRemoved(WireArtifactRemoval::new(file, actor))
+            }
+            SessionChange::ArtifactReleased(file) => Self::ArtifactReleased(file.into()),
             SessionChange::Note(record) => Self::Note(record.into()),
             SessionChange::NoteRetired(record) => Self::NoteRetired(record.into()),
             SessionChange::Handoff(record) => Self::Handoff(record.into()),
@@ -488,6 +494,11 @@ impl TryFrom<WireChange> for SessionChange {
             }
             WireChange::Lease(record) => Self::Lease(record.decode()?),
             WireChange::Artifact(record) => Self::Artifact(record.decode()?),
+            WireChange::ArtifactRemoved(removal) => {
+                let (file, actor) = removal.decode()?;
+                Self::ArtifactRemoved { file, actor }
+            }
+            WireChange::ArtifactReleased(file) => Self::ArtifactReleased(file.decode()?),
             WireChange::Note(record) => Self::Note(record.decode()?),
             WireChange::NoteRetired(record) => Self::NoteRetired(record.decode()?),
             WireChange::Handoff(record) => Self::Handoff(record.decode()?),

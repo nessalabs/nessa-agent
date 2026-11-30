@@ -16,11 +16,17 @@ import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
+import { withDecidedRows, type DecidedRow } from "../model/question-entry"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
 import { useAge, useLead } from "./issue-card"
 import { PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { GithubChip } from "./sections/github-chip"
-import { QuestionEntry } from "./sections/question-entry"
+import {
+  IssueAnswering,
+  QuestionEntry,
+  useOwnWordsAnswer,
+  useDecidedRows,
+} from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
@@ -108,6 +114,7 @@ export function IssueDetail({
   const [reading, setReading] = useState(false)
   const issues = useIssues()
   const opened = useAge(card?.createdAt ?? 0)
+  const decided = useDecidedRows(project, [...earlier.entries, ...(data?.entries ?? [])])
   if (!card)
     return <p className="issue-detail-gone">This issue is not on the board any more.</p>
   const newest = data?.entries ?? []
@@ -117,7 +124,11 @@ export function IssueDetail({
   const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
   const more = joined && held.length > 0 ? earlier.more : (data?.moreEntries ?? false)
   const comments = entries.filter((entry) => entry.kind === "comment")
-  const listed = view === "comments" ? comments : entries
+  const activity = withDecidedRows(entries, decided)
+  const listed =
+    view === "comments"
+      ? comments.map((entry) => ({ kind: "entry" as const, entry }))
+      : activity
   const shown = variant === "peek" ? listed.slice(-6) : listed
   const parent = card.parentId
     ? Object.values(copy.held).find((each) => each.issueId === card.parentId)
@@ -180,62 +191,68 @@ export function IssueDetail({
         variant={variant}
         onOpenIssue={onOpenIssue}
       />
-      <section
-        className="issue-activity"
-        aria-label={view === "comments" ? "Comments" : "Activity"}
-      >
-        <header className="issue-activity-head">
-          <h3>
-            {view === "comments" ? "Comments" : "Activity"}
-            <span className="issues-count">
-              {view === "comments" ? comments.length : entries.length}
-            </span>
-          </h3>
-          <SegmentedControl
-            aria-label="Show"
-            value={view}
-            onValueChange={(value) => setView(value as "comments" | "activity")}
-          >
-            <SegmentedControlOption value="comments">Comments</SegmentedControlOption>
-            <SegmentedControlOption value="activity">Activity</SegmentedControlOption>
-          </SegmentedControl>
-        </header>
-        <div className="issue-timeline">
-          {more && variant === "page" ? (
-            <div className="issue-timeline-more">
-              <span className="issue-rail-dots" aria-hidden="true" />
-              <Button
-                variant="plain"
-                size="24"
-                disabled={reading}
-                onClick={() => void showEarlier()}
-              >
-                Show earlier
-              </Button>
-            </div>
-          ) : null}
-          {data === undefined ? (
-            <p className="issue-detail-quiet">Reading…</p>
-          ) : shown.length === 0 ? (
-            <p className="issue-detail-quiet issue-timeline-empty">
-              {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
-            </p>
-          ) : (
-            shown.map((entry) => (
-              <TimelineEntry
-                key={entry.entryId}
-                project={project}
-                issueId={issueId}
-                entry={entry}
-                sessions={sessions}
-                onOpenThread={onOpenThread}
-              />
-            ))
-          )}
-          <LiveLine project={project} card={card} />
-        </div>
-        <CommentBox project={project} issueId={issueId} />
-      </section>
+      <IssueAnswering>
+        <section
+          className="issue-activity"
+          aria-label={view === "comments" ? "Comments" : "Activity"}
+        >
+          <header className="issue-activity-head">
+            <h3>
+              {view === "comments" ? "Comments" : "Activity"}
+              <span className="issues-count">
+                {view === "comments" ? comments.length : activity.length}
+              </span>
+            </h3>
+            <SegmentedControl
+              aria-label="Show"
+              value={view}
+              onValueChange={(value) => setView(value as "comments" | "activity")}
+            >
+              <SegmentedControlOption value="comments">Comments</SegmentedControlOption>
+              <SegmentedControlOption value="activity">Activity</SegmentedControlOption>
+            </SegmentedControl>
+          </header>
+          <div className="issue-timeline">
+            {more && variant === "page" ? (
+              <div className="issue-timeline-more">
+                <span className="issue-rail-dots" aria-hidden="true" />
+                <Button
+                  variant="plain"
+                  size="24"
+                  disabled={reading}
+                  onClick={() => void showEarlier()}
+                >
+                  Show earlier
+                </Button>
+              </div>
+            ) : null}
+            {data === undefined ? (
+              <p className="issue-detail-quiet">Reading…</p>
+            ) : shown.length === 0 ? (
+              <p className="issue-detail-quiet issue-timeline-empty">
+                {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
+              </p>
+            ) : (
+              shown.map((item) =>
+                item.kind === "decided" ? (
+                  <DecidedLine key={`decided-${item.row.entryId}`} row={item.row} />
+                ) : (
+                  <TimelineEntry
+                    key={item.entry.entryId}
+                    project={project}
+                    issueId={issueId}
+                    entry={item.entry}
+                    sessions={sessions}
+                    onOpenThread={onOpenThread}
+                  />
+                ),
+              )
+            )}
+            <LiveLine project={project} card={card} />
+          </div>
+          <CommentBox project={project} issueId={issueId} />
+        </section>
+      </IssueAnswering>
     </article>
   )
 }
@@ -470,6 +487,22 @@ const changeWords: Record<string, string> = {
   subIssueOpened: "opened a sub-issue",
 }
 
+function DecidedLine({ row }: { row: DecidedRow }) {
+  const when = useAge(row.atMs ?? 0)
+  return (
+    <div className="issue-event" data-change="decided">
+      <span className="issue-rail-dot" aria-hidden="true" />
+      <p className="issue-event-line">
+        <strong>{row.auto ? "Auto-pick" : "You"}</strong>{" "}
+        {row.auto ? "picked" : "decided"} <strong>{row.answer}</strong>
+      </p>
+      <span className="issue-entry-time">
+        {row.atMs === undefined || when === "now" ? "now" : when}
+      </span>
+    </div>
+  )
+}
+
 function TimelineEntry({
   project,
   issueId,
@@ -513,7 +546,7 @@ function TimelineEntry({
     )
   }
   const intent = entry.intent && entry.intent !== "note" ? entry.intent : undefined
-  const comment = (
+  return (
     <div className="issue-comment">
       <RandomAvatar className="issue-comment-avatar" seed={who.seed} name={who.name} />
       <div className="issue-comment-box-body" data-intent={intent}>
@@ -550,20 +583,17 @@ function TimelineEntry({
             <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
           )}
         </div>
+        {entry.decision ? (
+          <QuestionEntry
+            project={project}
+            issueId={issueId}
+            entry={entry}
+            decision={entry.decision}
+            onOpenThread={onOpenThread}
+          />
+        ) : null}
       </div>
     </div>
-  )
-  if (!entry.decision) return comment
-  return (
-    <QuestionEntry
-      project={project}
-      issueId={issueId}
-      entry={entry}
-      decision={entry.decision}
-      onOpenThread={onOpenThread}
-    >
-      {comment}
-    </QuestionEntry>
   )
 }
 
@@ -616,6 +646,74 @@ function WholeComment({
 }
 
 function CommentBox({ project, issueId }: { project: string; issueId: string }) {
+  const own = useOwnWordsAnswer()
+  const comment = useComment(project, issueId)
+  return own ? <AnswerBox own={own} /> : <PlainCommentBox comment={comment} />
+}
+
+function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnswer>> }) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => field.current?.focus(), [])
+  const ready = own.text.trim().length > 0 && !own.sending && !own.unsure
+  const send = () => {
+    if (ready) void own.send()
+  }
+  return (
+    <form
+      className="issue-comment-box"
+      data-answering=""
+      onSubmit={(event) => {
+        event.preventDefault()
+        send()
+      }}
+    >
+      <p className="issue-comment-answering">
+        <span>
+          Answering <strong>{own.agent}</strong> in your own words
+        </span>
+        <Button variant="plain" size="24" disabled={own.sending} onClick={own.cancel}>
+          Cancel
+        </Button>
+      </p>
+      <textarea
+        ref={field}
+        aria-label={`Answer ${own.agent}`}
+        placeholder={`Tell ${own.agent} what to do…`}
+        value={own.text}
+        disabled={own.sending}
+        onChange={(event) => own.write(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault()
+            own.cancel()
+          }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            send()
+          }
+        }}
+      />
+      <div className="issue-comment-actions">
+        {own.failure ? (
+          <span className="issue-comment-problem">{own.failure}</span>
+        ) : null}
+        <Kbd className="issue-kbd">⌘↵</Kbd>
+        <Button
+          type="submit"
+          variant="inverse"
+          size="28"
+          press="scale"
+          disabled={!ready}
+          data-question-own-send=""
+        >
+          {own.sending ? "Sending" : "Send"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function useComment(project: string, issueId: string) {
   const issues = useIssues()
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
@@ -644,6 +742,11 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
       setSending(false)
     }
   }
+  return { text, setText, sending, problem, send }
+}
+
+function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }) {
+  const { text, setText, sending, problem, send } = comment
   return (
     <form
       className="issue-comment-box"

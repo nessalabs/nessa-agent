@@ -25,6 +25,9 @@
       "node"
     ],
     "paths": {
+      "@nessa-ui/react/change-review": [
+        "./node_modules/@nessa-ui/react/src/composites/change-review"
+      ],
       "@nessa-ui/react/file-browser": [
         "./node_modules/@nessa-ui/react/src/composites/file-browser"
       ],

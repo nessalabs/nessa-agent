@@ -161,6 +161,7 @@ async fn a_release_between_two_ranges_stops_the_read() {
         .release(
             hold.organization_id(),
             hold.conversation_id(),
+            None,
             &release_evidence(),
         )
         .await

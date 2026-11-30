@@ -494,6 +494,21 @@ impl MemoryState {
     }
 }
 impl AttachmentStore for MemoryStore {
+    fn stands<'a>(
+        &'a self,
+        organization_id: &'a OrganizationId,
+        conversation_id: &'a ConversationId,
+        stored: &'a Attachment,
+    ) -> PortFuture<'a, bool, StoreUnavailable> {
+        Box::pin(async move {
+            self.check()?;
+            let state = self.state.lock().unwrap();
+            Ok(state
+                .records
+                .iter()
+                .any(|record| record.hold.keeps(organization_id, conversation_id, stored)))
+        })
+    }
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
@@ -632,6 +647,7 @@ impl AttachmentStore for MemoryStore {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
+        only: Option<&'a Attachment>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable> {
         Box::pin(async move {
@@ -646,6 +662,7 @@ impl AttachmentStore for MemoryStore {
                 .partition(|record| {
                     record.hold.organization_id() == organization_id
                         && record.hold.conversation_id() == conversation_id
+                        && only.is_none_or(|file| record.hold.stored() == file)
                 });
             state.records = others;
             for record in mine {

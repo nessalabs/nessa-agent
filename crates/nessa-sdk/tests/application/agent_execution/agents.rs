@@ -1146,6 +1146,7 @@ async fn unfinished_saved_invocations_are_retained_without_automatic_replay() {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     });
     let agent = attached_agent(provider.clone(), storage.manager().await)
@@ -1282,6 +1283,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         });
         let agent = attached_agent(provider.clone(), storage.manager().await)

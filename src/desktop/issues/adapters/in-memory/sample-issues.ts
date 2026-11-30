@@ -9,8 +9,41 @@ const samples: readonly {
   labels?: string[]
   description?: string
   comment?: string
+  question?: { readonly body: string; readonly decisionId: string }
   github?: string[]
 }[] = [
+  {
+    title: "Decide whether the intro sound plays on first launch",
+    status: "working",
+    lead: "intro-sound",
+    labels: ["onboarding"],
+    description: "The first launch plays a short sound today, even in an office.",
+    question: {
+      body: "Should the intro sound play on first launch? It is quiet and plays once, but most first launches happen at work.",
+      decisionId: "sample-intro-sound",
+    },
+  },
+  {
+    title: "Send RateLimit headers with every 429",
+    status: "working",
+    lead: "rate-limit",
+    labels: ["gateway"],
+    description: "Clients get 429s with no hint of when to retry.",
+    question: {
+      body: "Three places could own the count. I compared them; which one should?",
+      decisionId: "sample-rate-limit",
+    },
+  },
+  {
+    title: "Cap how many panes a window splits into",
+    status: "review",
+    lead: "split-panes",
+    labels: ["desktop"],
+    question: {
+      body: "How many panes should one window allow before splitting stops?",
+      decisionId: "panes-cap",
+    },
+  },
   {
     title: "Retry flaky gateway tests until the cause is known",
     status: "working",
@@ -85,6 +118,7 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
         : {}),
     })
     if (sample.comment) gateway.touch(issue.issueId, { comment: sample.comment })
+    if (sample.question) gateway.touch(issue.issueId, { question: sample.question })
   }
   for (let i = 0; i < count; i += 1) {
     gateway.seed({

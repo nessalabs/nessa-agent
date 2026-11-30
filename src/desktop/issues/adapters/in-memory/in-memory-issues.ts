@@ -38,7 +38,13 @@ export interface InMemoryIssuesOptions {
 
 export interface InMemoryIssues extends IssuesGateway {
   seed(issue: Partial<Issue> & { projectId: string; title: string }): Issue
-  touch(issueId: string, change: Partial<Issue> & { comment?: string }): Issue
+  touch(
+    issueId: string,
+    change: Partial<Issue> & {
+      comment?: string
+      question?: { readonly body: string; readonly decisionId: string }
+    },
+  ): Issue
   elsewhere(): void
   drop(): void
   lag(projectId: string): void
@@ -315,19 +321,28 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
     touch(issueId, change) {
       const stored = find(issueId)
-      const { comment, ...fields } = change
+      const { comment, question, ...fields } = change
       stored.issue = { ...stored.issue, ...fields }
       if (Object.keys(fields).length > 0)
         stored.issue = { ...stored.issue, version: stored.issue.version + 1 }
+      const threadId = stored.issue.lead?.threadId ?? "thread"
       stamp(
         stored,
-        comment === undefined
-          ? undefined
-          : ({
-              author: { kind: "thread", id: stored.issue.lead?.threadId ?? "thread" },
+        question !== undefined
+          ? ({
+              author: { kind: "thread", id: threadId },
               kind: "comment",
-              body: comment,
-            } as Omit<IssueEntry, "entryId" | "at">),
+              body: question.body,
+              intent: "question",
+              decision: { threadId, decisionId: question.decisionId },
+            } as Omit<IssueEntry, "entryId" | "at">)
+          : comment === undefined
+            ? undefined
+            : ({
+                author: { kind: "thread", id: threadId },
+                kind: "comment",
+                body: comment,
+              } as Omit<IssueEntry, "entryId" | "at">),
       )
       return full(stored)
     },

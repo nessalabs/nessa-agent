@@ -1,5 +1,6 @@
 import {
   stepChatDetails,
+  type ChangesMode,
   type ChatDetailsEvent,
   type ChatViewRequest,
   type FileTabs,
@@ -49,6 +50,13 @@ export function setViewSidebarHidden(
 
 export function setViewFileTabs(state: WorkspaceState, tabs: FileTabs): WorkspaceState {
   return step(state, { kind: "setFileTabs", tabs })
+}
+
+export function setChangesMode(
+  state: WorkspaceState,
+  { mode }: { mode: ChangesMode },
+): WorkspaceState {
+  return step(state, { kind: "setChangesMode", mode })
 }
 
 export function keepChatDetails(state: WorkspaceState): WorkspaceState {

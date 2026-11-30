@@ -29,6 +29,7 @@ import {
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import {
   issuesActions,
+  selectAgentsChat,
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
@@ -37,6 +38,7 @@ import {
   type IssuesCopy,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { AgentsPlace } from "./agents-place"
 import { useWaiting } from "./issue-card"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
@@ -52,6 +54,7 @@ import {
 } from "./issues-parts"
 import "./issues.css"
 import { ThreadAvatar } from "./thread-avatar"
+import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
 
 type WithIssues = { issues: IssuesState }
@@ -73,6 +76,7 @@ function useCopy(project: string): IssuesCopy {
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const project = useWorkspaceSelector(selectView).channelId
   const shown = useIssuesSelector(selectIssuesShown)
+  const agentsChat = useIssuesSelector(selectAgentsChat)
   const dispatch = useDispatch()
   const setShown = useCallback(
     (next: Parameters<typeof issuesActions.shown>[0]) =>
@@ -83,6 +87,8 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
+  if (shown.kind === "agents")
+    return <AgentsPlace entry={shown} opened={agentsChat} panes={panes} />
   if (shown.kind === "issues" && shown.scope === "all") {
     return (
       <AllIssuesView
@@ -108,7 +114,7 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       />
     )
   }
-  if (shown.kind === "panes" || shown.kind === "agents" || !project) {
+  if (shown.kind === "panes" || !project) {
     return (
       <div className="issues-panes">
         {project ? (
@@ -137,23 +143,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       onOpenThread={openThread}
     />
   )
-}
-
-function useWidth() {
-  const [width, setWidth] = useState<number | null>(null)
-  const observer = useRef<ResizeObserver | null>(null)
-  const ref = useCallback((element: HTMLDivElement | null) => {
-    observer.current?.disconnect()
-    observer.current = null
-    if (!element) return
-    const next = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width)
-    })
-    next.observe(element)
-    observer.current = next
-  }, [])
-  useEffect(() => () => observer.current?.disconnect(), [])
-  return { ref, width }
 }
 
 function holdFocus(node: HTMLDivElement | null) {

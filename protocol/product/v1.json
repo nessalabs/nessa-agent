@@ -220,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 182,
+          "maxItems": 183,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1030,6 +1030,48 @@
         }
       },
       "required": ["conversationId", "digest", "mimeType", "size", "offset", "maxBytes"]
+    },
+    "ArtifactUnpublishParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete one file a conversation's agent published, for the conversation's owner: every record of it leaves the conversation's view, and its held bytes are erased unless a message the person sent shows the same bytes. Name the file exactly as the view does. A file nothing records or holds is refused attachment_not_found; when the records are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 of the held file, as the view names it."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 127,
+          "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$",
+          "description": "Media type the file is held as, as the view names it. The same bytes held as another type are another file."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "Exact length of the held file in bytes."
+        }
+      },
+      "required": ["conversationId", "requestId", "digest", "mimeType", "size"]
     },
     "ArtifactReadResult": {
       "type": "object",
@@ -5510,7 +5552,7 @@
         },
         "bytes": {
           "type": "string",
-          "maxLength": 21848,
+          "maxLength": 60076,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
           "description": "The file's bytes, standard base64 with padding."
         }
@@ -5520,11 +5562,11 @@
     "AppPackage": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A small static app package held inline: its manifest and every file it declares. Up to 16 KiB of decoded bytes and 8 files. Holding a package grants nothing.",
+      "description": "A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing.",
       "properties": {
         "manifest": {
           "type": "string",
-          "maxLength": 21848,
+          "maxLength": 60076,
           "pattern": "^[A-Za-z0-9+/]*={0,2}$",
           "description": "The manifest's exact JSON bytes, standard base64 with padding."
         },
@@ -5650,6 +5692,13 @@
         "server": {
           "$ref": "#/$defs/AppServerRuntime",
           "description": "Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app."
+        },
+        "page": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 60076,
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "description": "The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server."
         }
       },
       "required": ["appId", "packageVersion"]

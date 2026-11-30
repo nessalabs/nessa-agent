@@ -373,6 +373,7 @@ mod retained_tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         };
         let expected = super::super::retained::snapshot(&snapshot);

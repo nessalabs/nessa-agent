@@ -14,6 +14,7 @@
  */
 import { conversationTitle } from "@nessa/client"
 import type { Channel, SessionSummary } from "../../model/workspace-index"
+import type { Decision } from "../../model/decisions"
 import {
   atWork,
   emptyTranscript,
@@ -154,6 +155,7 @@ export interface InMemorySource extends WorkspaceSource {
    * index, in the seed's first section; once per id. Answers it as listed.
    */
   addChannel(channel: Omit<Channel, "sectionId">): Channel
+  ownerDecisions(sessionId: string): readonly Decision[]
 }
 
 export function inMemorySource(
@@ -163,6 +165,7 @@ export function inMemorySource(
   // Archived and deleted ids: none is begun again, so no revision of one counts from 1 twice.
   const archived = new Set<string>()
   const sessions = new Map(seed.index.sessions.map((session) => [session.id, session]))
+  const answered = new Map<string, Decision[]>()
   const transcripts = new Map(seed.transcripts)
   // The seed's channels, then each made since, in the order they were.
   let channels: readonly Channel[] = seed.index.channels
@@ -425,6 +428,26 @@ export function inMemorySource(
       message.text,
       channelName(message.sessionId, message.start?.channelId),
     )
+    if (existing?.ask) {
+      const ask = existing.ask
+      const text = message.text.trim()
+      const choice = ask.choices.findIndex(
+        (each) => text === each.label || text.startsWith(`${each.label}. `),
+      )
+      answered.set(message.sessionId, [
+        {
+          ask,
+          askedAtMs: existing.updatedAt,
+          outcome: {
+            state: "decided",
+            text,
+            ...(choice >= 0 ? { choice } : {}),
+            atMs: at,
+          },
+        },
+        ...(answered.get(message.sessionId) ?? []),
+      ])
+    }
     // The person wrote in it, so nothing it asked waits on them any more,
     // as the gateway lets an ask go on the person's next message.
     const session: SessionSummary = existing
@@ -531,7 +554,22 @@ export function inMemorySource(
       throw new WorkspaceSourceError("not-supported")
   }
 
+  const ownerDecisions = (sessionId: string): readonly Decision[] => {
+    const ask = sessions.get(sessionId)?.ask
+    const waiting: Decision[] = ask
+      ? [
+          {
+            ask,
+            askedAtMs: sessions.get(sessionId)?.updatedAt ?? 0,
+            outcome: { state: "waiting" },
+          },
+        ]
+      : []
+    return [...waiting, ...(answered.get(sessionId) ?? [])]
+  }
+
   return {
+    ownerDecisions,
     addChannel: (made) => {
       const held = channels.find((channel) => channel.id === made.id)
       if (held) return held

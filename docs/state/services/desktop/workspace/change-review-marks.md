@@ -2,12 +2,14 @@
 id: desktop-workspace-change-review-marks
 title: Mark files of a change reviewed
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: A reviewed mark is kept per device by (gateway, root, path, blob), so a
   file counts as reviewed only at the contents that were marked, in the
   repository they were marked in.
 sources:
+  - src/desktop/workspace/model/changes.ts
+  - src/desktop/workspace/model/changes.test.ts
   - docs/state/tla/services/desktop/workspace/ChangeReviewMarks.tla
 diagramLinks: {}
 model:
@@ -15,7 +17,7 @@ model:
   config: tla/services/desktop/workspace/ChangeReviewMarks.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:34:00.297Z
+  date: 2026-11-30T10:09:05.010Z
   config: tla/services/desktop/workspace/ChangeReviewMarks.cfg
   modelDigest: a5cbc430a3aa54c427715538929183c7f11e27bc5c5b9ab2feb15f2b2bf9e4b9
   states: 404
@@ -28,8 +30,9 @@ modelCheck:
 
 Every file in the Changes view has a Reviewed checkbox, the same in Overview,
 Guide and Diff. The counter beside the modes is terse ("2/6"); its tooltip
-says it in words. Status is proposed: [#1570](https://github.com/nessalabs/nessa-agent/issues/1570)
-builds it. The listing marks are counted against is the one
+says it in words. [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) built it: the key is
+`reviewMark` in [`model/changes.ts`](../../../../../src/desktop/workspace/model/changes.ts),
+the storage [`review-marks-storage.ts`](../../../../../src/desktop/adapters/review-marks-storage.ts). The listing marks are counted against is the one
 [the changes store](change-versions.md) shows.
 
 ## What a mark is
@@ -91,4 +94,7 @@ The storage cap and cross-window sync are outside the model.
 
 ## Model coverage
 
-Disposition: direct model, proposed.
+Disposition: direct model, implemented.
+[`changes.test.ts`](../../../../../src/desktop/workspace/model/changes.test.ts)
+replays ticks, edits, base moves and a folder move, and runs the three
+controls against other keys.

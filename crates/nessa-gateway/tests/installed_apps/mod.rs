@@ -386,7 +386,7 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
 async fn a_package_outside_the_inline_limits_is_too_large() {
     let (_folder, apps, _audit) = apps();
     let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
-    let big = edited(&starter.package, &vec![b'a'; 17 * 1024]);
+    let big = edited(&starter.package, &vec![b'a'; 45 * 1024]);
     assert_eq!(apps.review(&big), Err(AppsError::PackageTooLarge));
 }
 
@@ -900,5 +900,24 @@ async fn uninstalling_an_app_deletes_its_conversations_before_it_goes() {
             },
             AppsEvent::Uninstalled,
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_published_page_becomes_a_static_app_within_the_inline_limit() {
+    let (_folder, apps, _audit) = apps();
+    let page = format!(
+        "<!doctype html><title>Report</title>{}",
+        "x".repeat(40 * 1024)
+    );
+    let checked = apps
+        .page_starter("report".into(), "1.0.0".into(), page.as_bytes())
+        .unwrap();
+    assert_eq!(apps.review(&checked.package), Ok(checked.review.clone()));
+    assert!(checked.review.server.is_none());
+    assert_eq!(
+        apps.page_starter("report".into(), "1.0.0".into(), &vec![b'a'; 45 * 1024])
+            .map(|checked| checked.review),
+        Err(AppsError::PackageTooLarge)
     );
 }
