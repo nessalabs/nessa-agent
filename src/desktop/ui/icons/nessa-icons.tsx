@@ -482,4 +482,12 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="m7 10.1 2.1 2.1 4-4.2" />
     </>,
   ),
+  branch: drawn(
+    <>
+      <circle cx="5.6" cy="4.4" r="1.9" />
+      <circle cx="5.6" cy="15.6" r="1.9" />
+      <circle cx="14.4" cy="6.9" r="1.9" />
+      <path d="M5.6 6.3v7.4M14.4 8.8c0 3.1-2.5 3.7-8.8 4.4" />
+    </>,
+  ),
 }

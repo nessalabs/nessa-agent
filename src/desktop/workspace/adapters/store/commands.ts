@@ -64,6 +64,7 @@ export const {
   viewSideChatSet: setViewSideChat,
   viewSidebarSet: setViewSidebarHidden,
   viewFileTabsSet: setViewFileTabs,
+  changesModeSet: setChangesMode,
 } = workspaceActions
 
 export type WorkspaceCommand<Result = void> = ThunkAction<

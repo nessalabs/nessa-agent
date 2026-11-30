@@ -1,0 +1,60 @@
+import type { ChangesSource } from "../../application/ports"
+import type { ChangeGuide, ChangedFile, ChangeListing } from "../../model/changes"
+import {
+  sampleChangedFiles,
+  sampleChangeGuide,
+  sampleChangeTexts,
+  sampleManyFilesGuide,
+} from "./sample-changes-data"
+
+const root = "/Users/sam/code/nessa-agent"
+
+function listingOf(files: readonly ChangedFile[], version: string): ChangeListing {
+  return {
+    state: "ready",
+    version,
+    root,
+    repository: {
+      name: "nessa-agent",
+      branch: "claude/split-panes",
+      baseRef: "main",
+      baseCommit: "4b2e1d0",
+    },
+    files,
+    totals: {
+      files: files.length,
+      additions: files.reduce((sum, file) => sum + file.additions, 0),
+      deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+    },
+    truncated: false,
+  }
+}
+
+const changes: Readonly<Record<string, { listing: ChangeListing; guide: ChangeGuide }>> =
+  {
+    "split-panes": {
+      listing: listingOf(sampleChangedFiles.slice(0, 6), "sample-split-panes"),
+      guide: sampleChangeGuide,
+    },
+    signing: {
+      listing: listingOf(sampleChangedFiles, "sample-many-files"),
+      guide: sampleManyFilesGuide,
+    },
+  }
+
+export function sampleChanges(): ChangesSource {
+  return {
+    async read(sessionId) {
+      return changes[sessionId]?.listing ?? { state: "notRepository" }
+    },
+    async file(_, __, file) {
+      const text = sampleChangeTexts[file.path]
+      return text ? { state: "ready", ...text } : { state: "binary" }
+    },
+    async guide(sessionId) {
+      const held = changes[sessionId]
+      if (!held || held.listing.state !== "ready") return null
+      return { root, guide: held.guide, version: held.listing.version }
+    },
+  }
+}

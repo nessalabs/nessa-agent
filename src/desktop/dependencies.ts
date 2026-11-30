@@ -144,7 +144,9 @@ import {
   sharingGateway,
   decisionsGateway,
   sampleDecisions,
+  sampleChanges,
   type DecisionSource,
+  type ChangesSource,
   type DecisionsClient,
   channelGateway,
   terminalGateway,
@@ -227,6 +229,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * Provided by `main.tsx`.
    */
   readonly decisions: DecisionSource | undefined
+  readonly changes: ChangesSource | undefined
   /**
    * Each gateway's issues, for the Issues layout: the gateway's own client,
    * a remote gateway's through the registry, and an in-memory store beside
@@ -513,6 +516,7 @@ export function createDesktopDependencies(
       : samples
         ? sampleDecisions({ now })
         : undefined,
+    changes: samples ? sampleChanges() : undefined,
     heldFiles: source
       ? (sessionId, file, signal) => {
           const { gatewayId, rawId } = parseQualifiedId(sessionId)
