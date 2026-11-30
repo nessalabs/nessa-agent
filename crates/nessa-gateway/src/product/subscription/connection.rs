@@ -3,7 +3,7 @@
 //! (row S21).
 
 use super::{
-    delivery::SubscriptionDeliveries,
+    delivery::{Owed, SubscriptionDeliveries},
     target::{run, Cursor, Run, Target},
 };
 use crate::product::{
@@ -192,12 +192,19 @@ impl ConnectionSubscriptions {
                 request: frame.id.clone(),
                 above,
                 closed_since,
-                slot,
-                reply_by: received_at + RECORD_SEND_TIMEOUT,
+                owed: Owed::new(
+                    &self.deliveries,
+                    failure(
+                        &frame.id,
+                        ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
+                    ),
+                    received_at + RECORD_SEND_TIMEOUT,
+                    slot,
+                ),
             };
-            if pages.try_send(ask).is_err() {
-                return unknown();
-            }
+            // An ask the task never answers, here or after the subscription
+            // ends, answers itself as an unknown subscription.
+            drop(pages.try_send(ask));
             return None;
         }
         if Self::stops(&frame.method) {

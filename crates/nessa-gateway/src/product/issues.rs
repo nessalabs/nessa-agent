@@ -963,6 +963,12 @@ pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
     shaped_entry(entry, false)
 }
 
+/// One entry with its long texts as previews, each with its whole size: the
+/// one cut shape, for every reader with less room than a whole entry.
+pub fn entry_preview(entry: &Entry) -> wire::IssueEntry {
+    shaped_entry(entry, true)
+}
+
 /// One entry, with `cut` its long texts as previews.
 fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
     let mut out = wire::IssueEntry {

@@ -5,10 +5,10 @@ mod service;
 
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
-    Appender, CommitRefusal, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter, IssueFuture,
-    IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, OpenIssues, Opening,
-    OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource, SourceError, SourceFuture,
-    StoreError, ThreadAction, ThreadFacts, WallClock,
+    Appender, CommitRefusal, Decided, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter,
+    IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, OpenIssues,
+    Opening, OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource, SourceError,
+    SourceFuture, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{
     CreateIssue, IssueError, IssueRead, IssueRef, IssuesService, PersonChange, SyncReport,

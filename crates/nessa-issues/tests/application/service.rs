@@ -503,6 +503,15 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     // service checked them: the thread no longer leads, or the parent is
     // closed, or its version moved.
     let store = service.store.clone();
+    // What Cedar permits a split on: the lead of an open parent.
+    let as_lead = |name: &str| crate::application::Decided {
+        thread: thread(name),
+        facts: ThreadFacts {
+            action: crate::application::ThreadAction::Split,
+            role: Some(Role::Lead),
+            closed: false,
+        },
+    };
     let draft = |guard: Opening| NewIssue {
         issue: Issue {
             parent: Some(parent.id.clone()),
@@ -535,12 +544,12 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
         Opening::Split {
             parent: parent.id.clone(),
             version: parent.version + 1,
-            lead: thread("lead"),
+            decided: as_lead("lead"),
         },
         Opening::Split {
             parent: parent.id.clone(),
             version: parent.version,
-            lead: thread("someone-else"),
+            decided: as_lead("someone-else"),
         },
     ] {
         assert_eq!(
@@ -570,7 +579,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 fresh(draft(Opening::Split {
                     parent: parent.id.clone(),
                     version: parent.version,
-                    lead: thread("lead"),
+                    decided: as_lead("lead"),
                 }))
             )
             .await
@@ -595,7 +604,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 fresh(draft(Opening::Split {
                     parent: parent.id.clone(),
                     version: closed.version,
-                    lead: thread("next"),
+                    decided: as_lead("next"),
                 }))
             )
             .await
@@ -1294,6 +1303,16 @@ impl IssueStore for NoAudit {
     ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.0.commit(owner, base, change, entries)
     }
+    fn commit_decided(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+        decided: crate::application::Decided,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
+        self.0.commit_decided(owner, base, change, entries, decided)
+    }
     fn append(
         &self,
         owner: Owner,
@@ -1409,4 +1428,79 @@ async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
             .version,
         issue.version
     );
+}
+
+#[tokio::test]
+async fn two_issues_never_become_each_others_parent() {
+    let (_directory, service) = service();
+    let a = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let b = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    // A under B, then B under A: the second edit is refused in the commit's
+    // own transaction, and B stays where it was.
+    reparent(&service, &a, Some(&b)).await.unwrap();
+    assert_eq!(
+        reparent(&service, &b, Some(&a)).await.unwrap_err(),
+        IssueError::ParentCycle
+    );
+    let b_now = service
+        .issue(owner(), IssueRef::Id(b.id.clone()))
+        .await
+        .unwrap();
+    assert_eq!(b_now.parent, None);
+    assert_eq!(b_now.version, b.version);
+}
+
+struct OneOutside(OutsideIssue);
+
+impl ExternalIssues for OneOutside {
+    fn open_issues(&self, _: &ExternalProject) -> crate::application::SourceFuture<'_> {
+        let open = crate::application::OpenIssues {
+            issues: vec![self.0.clone()],
+            complete: true,
+        };
+        Box::pin(async move { Ok(open) })
+    }
+}
+
+#[tokio::test]
+async fn a_mirror_whose_tracker_text_was_cut_says_how_long_the_whole_text_is() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
+    let project = ProjectId::new("ch_gateway").unwrap();
+    let source = ExternalProject::parse("github", "a/b").unwrap();
+    let long = "x".repeat(Description::MAX_BYTES + 100);
+    let outside = |n: u32, body: &str| OutsideIssue {
+        issue: ExternalIssue::parse("github", &format!("a/b#{n}")).unwrap(),
+        title: format!("Outside {n}"),
+        body: body.to_owned(),
+    };
+    for (n, body, expected) in [
+        (1, long.as_str(), Some(long.len() as u64)),
+        (2, "short", None),
+    ] {
+        let service = IssuesService::new(
+            store.clone(),
+            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+            Arc::new(Ticking(AtomicI64::new(1000))),
+        )
+        .with_external(Arc::new(OneOutside(outside(n, body))));
+        service
+            .set_source(owner(), project.clone(), Some(source.clone()))
+            .await
+            .unwrap();
+        service.sync(owner(), project.clone()).await.unwrap();
+        let mirror = service
+            .issue(owner(), IssueRef::Number(IssueNumber::new(n).unwrap()))
+            .await
+            .unwrap();
+        assert_eq!(mirror.description_source_bytes, expected, "issue {n}");
+    }
 }

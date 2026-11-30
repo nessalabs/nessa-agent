@@ -9,9 +9,9 @@
 //! [`insert_issue`] and [`commit_in`] are the two writes every path takes,
 //! the tracker's too, inside a transaction its caller opened.
 use crate::application::{
-    Appender, CommitRefusal, DecisionRecord, IssueCursor, IssueFilter, IssueFuture, IssuePage,
-    IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectSource,
-    StoreError, ThreadAction, ThreadFacts,
+    Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
+    IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable,
+    ProjectSource, StoreError, ThreadAction, ThreadFacts,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -419,12 +419,20 @@ fn next_seq(transaction: &Transaction<'_>, owner: &Owner) -> Result<i64, StoreEr
 }
 
 /// Give `issue` its next change number: a reader-visible part of it moved.
-fn stamp(transaction: &Transaction<'_>, owner: &Owner, issue: &IssueId) -> Result<(), StoreError> {
+/// Give `issue` the next change number, and note `at` as when a reader
+/// last saw it change: every change a reader sees goes through here, so
+/// a closed issue's cutoff (`by_number`) reads it, whatever changed.
+fn stamp(
+    transaction: &Transaction<'_>,
+    owner: &Owner,
+    issue: &IssueId,
+    at: i64,
+) -> Result<(), StoreError> {
     let seq = next_seq(transaction, owner)?;
     transaction
         .execute(
-            "UPDATE issues SET change_seq = ?2 WHERE id = ?1",
-            params![issue.as_str(), seq],
+            "UPDATE issues SET change_seq = ?2, changed_at = max(changed_at, ?3) WHERE id = ?1",
+            params![issue.as_str(), seq, at],
         )
         .map_err(failed)?;
     Ok(())
@@ -840,39 +848,25 @@ fn opening_refused(
         Opening::Split {
             parent,
             version,
-            lead,
+            decided,
         } => {
-            let stored: Option<(i64, String)> = transaction
-                .query_row(
-                    "SELECT version, status FROM issues \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND id = ?3",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        parent.as_str()
-                    ],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .optional()
-                .map_err(failed)?;
-            let Some((stored, status)) = stored else {
+            let Some(stored) = read_id(transaction, owner, parent)? else {
                 return Ok(Some(CommitRefusal::Missing));
             };
-            let open = Status::parse(&status).is_some_and(|status| !status.is_closed());
-            if u64::try_from(stored).ok() != Some(*version) || !open {
-                return Ok(Some(CommitRefusal::Stale));
-            }
-            let leads: bool = transaction
-                .query_row(
-                    "SELECT EXISTS (SELECT 1 FROM assignments WHERE issue = ?1 \
-                     AND thread = ?2 AND role = 'lead' AND ended_at IS NULL)",
-                    params![parent.as_str(), lead.as_str()],
-                    |row| row.get(0),
-                )
-                .map_err(failed)?;
-            Ok((!leads).then_some(CommitRefusal::Stale))
+            Ok(
+                (stored.version != *version || !decided_holds(&stored, decided))
+                    .then_some(CommitRefusal::Stale),
+            )
         }
     }
+}
+
+/// Whether the facts `decided` was permitted on are still `issue`'s, read
+/// the one way the service read them (`ThreadFacts::of`). Every thread write
+/// asks this in its own transaction, so no write path keeps its own copy of
+/// what a policy reads.
+fn decided_holds(issue: &Issue, decided: &Decided) -> bool {
+    ThreadFacts::of(decided.facts.action, issue, &decided.thread) == decided.facts
 }
 
 /// Open `issue`'s assignments that are not open yet.
@@ -983,7 +977,7 @@ pub(crate) fn insert_issue(
             }),
         };
         add_entries(transaction, parent, &[noted])?;
-        stamp(transaction, owner, parent)?;
+        stamp(transaction, owner, parent, opened.at)?;
     }
     read_id(transaction, owner, &issue.id)?
         .map(Ok)
@@ -1074,10 +1068,10 @@ pub(crate) fn commit_in(
     end_assignments(transaction, &change.issue.id, &change.ended, now)?;
     open_assignments(transaction, &change.issue)?;
     add_entries(transaction, &change.issue.id, &entries)?;
-    stamp(transaction, owner, &change.issue.id)?;
+    stamp(transaction, owner, &change.issue.id, now)?;
     if let Some((from, to)) = moved {
         for parent in [from, to].into_iter().flatten() {
-            stamp(transaction, owner, &parent)?;
+            stamp(transaction, owner, &parent, now)?;
         }
     }
     read_id(transaction, owner, &change.issue.id)?
@@ -1086,40 +1080,20 @@ pub(crate) fn commit_in(
 }
 
 /// Append an entry that changes no field, in the caller's write
-/// transaction. A thread's is written only while it holds an open
-/// assignment; a person's comment is owed to the open lead's assignment.
+/// transaction. A thread's is written only while the facts it was permitted
+/// on still hold; a person's comment is owed to the open lead's assignment.
 fn append_in(
     transaction: &Transaction<'_>,
     owner: &Owner,
     entry: Entry,
     by: Appender,
 ) -> Result<Result<(), CommitRefusal>, StoreError> {
-    let found: bool = transaction
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM issues \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND id = ?3)",
-            params![
-                owner.organization().as_str(),
-                owner.principal().as_str(),
-                entry.issue.as_str()
-            ],
-            |row| row.get(0),
-        )
-        .map_err(failed)?;
-    if !found {
+    let Some(stored) = read_id(transaction, owner, &entry.issue)? else {
         return Ok(Err(CommitRefusal::Missing));
-    }
+    };
     let owed = match &by {
-        Appender::Thread(thread) => {
-            let holds: bool = transaction
-                .query_row(
-                    "SELECT EXISTS (SELECT 1 FROM assignments \
-                     WHERE issue = ?1 AND thread = ?2 AND ended_at IS NULL)",
-                    params![entry.issue.as_str(), thread.as_str()],
-                    |row| row.get(0),
-                )
-                .map_err(failed)?;
-            if !holds {
+        Appender::Thread(decided) => {
+            if !decided_holds(&stored, decided) {
                 return Ok(Err(CommitRefusal::Stale));
             }
             None
@@ -1159,7 +1133,7 @@ fn append_in(
             )
             .map_err(failed)?;
     }
-    stamp(transaction, owner, &entry.issue)?;
+    stamp(transaction, owner, &entry.issue, entry.at)?;
     Ok(Ok(()))
 }
 
@@ -1508,7 +1482,8 @@ impl IssueStore for LocalIssueStore {
                     "SELECT {} FROM issues \
                      WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
                      AND number > ?4 \
-                     AND (status NOT IN ('done', 'canceled') OR (?5 IS NOT NULL AND updated_at >= ?5)) \
+                     AND (status NOT IN ('done', 'canceled') \
+                          OR (?5 IS NOT NULL AND max(updated_at, changed_at) >= ?5)) \
                      ORDER BY number LIMIT ?6",
                     columns("")
                 ),
@@ -1601,6 +1576,25 @@ impl IssueStore for LocalIssueStore {
         entries: Vec<Entry>,
     ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.write(move |transaction| commit_in(transaction, &owner, base, change, entries))
+    }
+
+    fn commit_decided(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+        decided: Decided,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
+        self.write(move |transaction| {
+            let Some(stored) = read_id(transaction, &owner, &change.issue.id)? else {
+                return Ok(Err(CommitRefusal::Missing));
+            };
+            if !decided_holds(&stored, &decided) {
+                return Ok(Err(CommitRefusal::Stale));
+            }
+            commit_in(transaction, &owner, base, change, entries)
+        })
     }
 
     fn append(

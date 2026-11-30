@@ -19,7 +19,7 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use serde_json::Value;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::{
     sync::{oneshot, Notify, OwnedSemaphorePermit},
     time::Instant,
@@ -65,6 +65,59 @@ struct Offered {
     written: oneshot::Sender<()>,
     // The subscribe request's socket slot, held until its reply is written.
     slot: Option<Arc<OwnedSemaphorePermit>>,
+    // A request's answer, owed until the writer takes it.
+    owed: Option<Owed>,
+}
+
+/// One admitted request that a subscription's task answers, owed exactly one
+/// answer. Whatever ends it unanswered (its subscription retired or ended,
+/// its task gone, its answer withdrawn before the writer took it) drops it,
+/// and a dropped `Owed` answers with its refusal through a place of its own.
+/// The writer taking the answer pays it. So no admitted request is left
+/// without an answer while the socket stays open.
+pub(in crate::product) struct Owed {
+    deliveries: Weak<SubscriptionDeliveries>,
+    unanswered: Option<OutgoingMessage>,
+    reply_by: Instant,
+    slot: Option<Arc<OwnedSemaphorePermit>>,
+}
+
+impl Owed {
+    /// `unanswered` is sent, by `reply_by`, if nothing else answers.
+    pub fn new(
+        deliveries: &Arc<SubscriptionDeliveries>,
+        unanswered: OutgoingMessage,
+        reply_by: Instant,
+        slot: Arc<OwnedSemaphorePermit>,
+    ) -> Self {
+        Self {
+            deliveries: Arc::downgrade(deliveries),
+            unanswered: Some(unanswered),
+            reply_by,
+            slot: Some(slot),
+        }
+    }
+
+    pub fn reply_by(&self) -> Instant {
+        self.reply_by
+    }
+
+    /// The writer took its answer: nothing more is owed.
+    fn paid(mut self) -> Option<Arc<OwnedSemaphorePermit>> {
+        self.unanswered = None;
+        self.slot.take()
+    }
+}
+
+impl Drop for Owed {
+    fn drop(&mut self) {
+        let Some(unanswered) = self.unanswered.take() else {
+            return;
+        };
+        if let Some(deliveries) = self.deliveries.upgrade() {
+            deliveries.answer(unanswered, self.reply_by, self.slot.take());
+        }
+    }
 }
 
 struct Slot {
@@ -152,34 +205,96 @@ impl SubscriptionDeliveries {
         deadline: Deadline,
         slot: Option<Arc<OwnedSemaphorePermit>>,
     ) -> oneshot::Receiver<()> {
+        self.offered(id, outgoing, deadline, slot, None)
+    }
+
+    /// Offer `id`'s answer to the request `owed` stands for. Never written,
+    /// `owed` answers it instead.
+    pub fn offer_owed(
+        &self,
+        id: &str,
+        outgoing: Outgoing,
+        deadline: Deadline,
+        owed: Owed,
+    ) -> oneshot::Receiver<()> {
+        self.offered(id, outgoing, deadline, None, Some(owed))
+    }
+
+    fn offered(
+        &self,
+        id: &str,
+        outgoing: Outgoing,
+        deadline: Deadline,
+        slot: Option<Arc<OwnedSemaphorePermit>>,
+        owed: Option<Owed>,
+    ) -> oneshot::Receiver<()> {
         let (written, receiver) = oneshot::channel();
+        let offered = Offered {
+            outgoing,
+            order: 0,
+            deadline,
+            written,
+            slot,
+            owed,
+        };
         let mut state = self.lock();
         let order = state.order.wrapping_add(1);
         state.order = order;
-        if let Some(place) = state.slots.iter_mut().find(|place| place.id == id) {
-            place.offered = Some(Offered {
-                outgoing,
-                order,
-                deadline,
-                written,
-                slot,
-            });
-        }
+        // An `Owed` answers through this lock when dropped, so whatever
+        // this replaces, or an offer with no place, is dropped after it.
+        let unplaced = match state.slots.iter_mut().find(|place| place.id == id) {
+            Some(place) => place.offered.replace(Offered { order, ..offered }),
+            None => Some(offered),
+        };
         drop(state);
+        drop(unplaced);
         self.ready.notify_one();
         receiver
+    }
+
+    /// An owed request's own answer, in a place of its own that ends once it
+    /// is written. Nothing once the connection closed.
+    fn answer(
+        &self,
+        message: OutgoingMessage,
+        reply_by: Instant,
+        slot: Option<Arc<OwnedSemaphorePermit>>,
+    ) {
+        let (written, _) = oneshot::channel();
+        let mut state = self.lock();
+        if state.closed {
+            return;
+        }
+        let order = state.order.wrapping_add(1);
+        state.order = order;
+        state.slots.push(Slot {
+            // Subscription ids are decimal, so this place's id is never one.
+            id: format!("owed-{order}"),
+            offered: Some(Offered {
+                outgoing: Outgoing::Reply(message),
+                order,
+                deadline: Deadline::Last(reply_by),
+                written,
+                slot,
+                owed: None,
+            }),
+            in_flight: None,
+        });
+        drop(state);
+        self.ready.notify_one();
     }
 
     /// Take back `id`'s offer if the writer has not taken it. True when it
     /// was taken back: it will never be written.
     pub fn withdraw(&self, id: &str) -> bool {
         let mut state = self.lock();
-        state
+        let withdrawn = state
             .slots
             .iter_mut()
             .find(|place| place.id == id)
-            .and_then(|place| place.offered.take())
-            .is_some()
+            .and_then(|place| place.offered.take());
+        drop(state);
+        withdrawn.is_some()
     }
 
     /// The oldest offer, for the writer to write now.
@@ -219,7 +334,7 @@ impl SubscriptionDeliveries {
             deadline: offered.deadline,
             written: Written {
                 sender: offered.written,
-                _slot: offered.slot,
+                _slot: offered.slot.or_else(|| offered.owed.and_then(Owed::paid)),
             },
         })
     }
@@ -227,18 +342,28 @@ impl SubscriptionDeliveries {
     /// The writer finished `id`'s frame. The last one ends its place.
     pub fn sent(&self, id: &str, last: bool) {
         let mut state = self.lock();
+        let mut ended = Vec::new();
         if last {
-            state.slots.retain(|place| place.id != id);
+            if let Some(position) = state.slots.iter().position(|place| place.id == id) {
+                ended.push(state.slots.remove(position));
+            }
         } else if let Some(place) = state.slots.iter_mut().find(|place| place.id == id) {
             place.in_flight = None;
         }
         drop(state);
+        drop(ended);
         self.ready.notify_one();
     }
 
     /// End `id` here: its offer, if not taken, is never written.
     pub fn retire(&self, id: &str) {
-        self.lock().slots.retain(|place| place.id != id);
+        let mut state = self.lock();
+        let mut retired = Vec::new();
+        if let Some(position) = state.slots.iter().position(|place| place.id == id) {
+            retired.push(state.slots.remove(position));
+        }
+        drop(state);
+        drop(retired);
         self.ready.notify_one();
     }
 
@@ -279,8 +404,9 @@ impl SubscriptionDeliveries {
     pub fn close(&self) {
         let mut state = self.lock();
         state.closed = true;
-        state.slots.clear();
+        let slots = std::mem::take(&mut state.slots);
         drop(state);
+        drop(slots);
         self.ready.notify_one();
     }
 
@@ -388,6 +514,78 @@ mod tests {
         deliveries.sent(&terminal.id, terminal.deadline.last());
         assert_eq!(deliveries.deadline(), None);
         assert_eq!(deliveries.places(), 0);
+    }
+
+    async fn owed(deliveries: &Arc<SubscriptionDeliveries>, request: &str) -> Owed {
+        let permit = Arc::new(tokio::sync::Semaphore::new(1))
+            .acquire_owned()
+            .await
+            .unwrap();
+        Owed::new(
+            deliveries,
+            OutgoingMessage::Response(ResponseFrame::failure(request, "unknown", "unknown")),
+            Instant::now() + std::time::Duration::from_secs(1),
+            Arc::new(permit),
+        )
+    }
+
+    fn answered(frame: &SubscriptionFrame) -> &str {
+        let OutgoingMessage::Response(response) = &frame.message else {
+            panic!("a response")
+        };
+        &response.id
+    }
+
+    #[tokio::test]
+    async fn an_owed_answer_its_subscription_ended_before_the_writer_took_answers_itself() {
+        let deliveries = Arc::new(deliveries());
+        assert!(deliveries.reserve("1"));
+        let reply = OutgoingMessage::Response(ResponseFrame::failure("page", "x", "x"));
+        let owed_reply = owed(&deliveries, "page").await;
+        let _offer = deliveries.offer_owed(
+            "1",
+            Outgoing::Reply(reply),
+            Deadline::Reply(owed_reply.reply_by()),
+            owed_reply,
+        );
+        deliveries.retire("1");
+        let frame = deliveries.take().expect("the owed answer");
+        assert_eq!(answered(&frame), "page");
+        assert!(frame.deadline.last(), "its place ends once written");
+        deliveries.sent(&frame.id, frame.deadline.last());
+        assert!(deliveries.take().is_none());
+        assert_eq!(deliveries.places(), 0);
+        // One held by a task that went, or never offered, answers too.
+        drop(owed(&deliveries, "held").await);
+        assert_eq!(answered(&deliveries.take().unwrap()), "held");
+        // An offer with no place answers through its own.
+        let gone = owed(&deliveries, "late").await;
+        let _late = deliveries.offer_owed(
+            "9",
+            Outgoing::Reply(OutgoingMessage::Response(ResponseFrame::failure(
+                "late", "x", "x",
+            ))),
+            Deadline::None,
+            gone,
+        );
+        assert_eq!(answered(&deliveries.take().unwrap()), "late");
+    }
+
+    #[tokio::test]
+    async fn an_owed_answer_the_writer_took_is_paid_and_a_closed_socket_owes_nothing() {
+        let deliveries = Arc::new(deliveries());
+        assert!(deliveries.reserve("1"));
+        let reply = OutgoingMessage::Response(ResponseFrame::failure("page", "x", "x"));
+        let owed_reply = owed(&deliveries, "page").await;
+        let _offer = deliveries.offer_owed("1", Outgoing::Reply(reply), Deadline::None, owed_reply);
+        let frame = deliveries.take().unwrap();
+        deliveries.retire("1");
+        drop(frame);
+        assert!(deliveries.take().is_none(), "answered once");
+        let held = owed(&deliveries, "held").await;
+        deliveries.close();
+        drop(held);
+        assert!(deliveries.take().is_none());
     }
 
     #[test]
