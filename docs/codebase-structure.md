@@ -1239,8 +1239,8 @@ pnpm/Cargo dependencies and installed Playwright executables before fetching mis
 capabilities. The native
 package list and installed-package check remain with
 [`install-linux-build-deps.sh`](../scripts/desktop/install-linux-build-deps.sh).
-Its adjacent root-level `cloud-startup.test.mjs` exercises cold preparation, warm
-reconciliation, clean login/child shells, missing components and failed receipts.
+Its [startup fixture](../scripts/cloud/startup.test.mjs) exercises cold preparation,
+warm reconciliation, clean login/child shells, missing components and failed receipts.
 
 It also owns `just` (pinned by `just_version`, built from crates.io into the
 cloud root), which the public launch recipes and `scripts/launch-order.test.mjs`

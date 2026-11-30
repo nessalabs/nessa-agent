@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url"
 
 import {
   changedPaths,
+  onlyPushScriptsChanged,
   orderCommands,
   parseCheckScript,
   plan,
@@ -130,12 +131,76 @@ test("git discovery includes the branch diff and untracked files", () => {
   const git = (args) => {
     calls.push(args.join(" "))
     if (args[0] === "merge-base" && args[2] === "origin/main") return "abc"
-    if (args[0] === "diff") return "src/panel/ui/app.tsx\n"
-    if (args[0] === "ls-files") return "src/new.tsx\n"
+    if (args[0] === "diff") return "src/panel/ui/app.tsx\0"
+    if (args[0] === "ls-files") return "src/new.tsx\0verification/test with spaces.mjs\0"
     return null
   }
-  assert.deepEqual(changedPaths(git), ["src/panel/ui/app.tsx", "src/new.tsx"])
+  assert.deepEqual(changedPaths(git), [
+    "src/panel/ui/app.tsx",
+    "src/new.tsx",
+    "verification/test with spaces.mjs",
+  ])
   assert.equal(calls[0], "merge-base HEAD origin/main")
+})
+
+test("a desktop frontend push selects changed-file checks, desktop harness tests and TypeScript without bootstrap or Rust", () => {
+  const files = [
+    "src/desktop/voice/adapters/webrtc-transport.ts",
+    "src/desktop/voice/adapters/webrtc-transport.test.ts",
+    "verification/desktop/scripts/talk-permission-handoff.mjs",
+    "verification/desktop/evidence/voice-pill-paused-chromium.png",
+    "docs/state/services/desktop/voice-call.md",
+  ]
+  assert.deepEqual(plan(files, { push: true }).commands, [
+    "frontend:changed",
+    "verify:desktop:test",
+    "typecheck",
+  ])
+  assert.deepEqual(plan(files).commands, ["frontend:check"])
+})
+
+test("push uses each fixture and rule owner without including unrelated suites", () => {
+  for (const [paths, commands] of [
+    [["scripts/cloud-startup.sh"], ["scripts:cloud:test"]],
+    [["scripts/cloud/startup.test.mjs"], ["scripts:cloud:test"]],
+    [["scripts/ensure-nessa-ui.mjs"], ["scripts:cloud:test"]],
+    [["scripts/desktop/install-linux-build-deps.sh"], ["scripts:cloud:test"]],
+    [["scripts/pre-push.mjs", ".github/workflows/local-auth.yml"], ["scripts:push:test"]],
+    [["packages/github-webhooks/src/worker.ts"], ["test:github-webhooks"]],
+    [["packages/nessa-client/src/index.ts"], ["client:typecheck", "typecheck"]],
+    [
+      ["verification/desktop/fixtures/app-review/main.tsx"],
+      ["verify:desktop:test", "typecheck"],
+    ],
+    [["scripts/eslint/one-clock.mjs"], ["lint", "lint:rules"]],
+    [[".prettierignore"], ["format:check"]],
+  ]) {
+    assert.deepEqual(plan(paths, { push: true }).commands, [
+      "frontend:changed",
+      ...commands,
+    ])
+  }
+  assert.deepEqual(plan(["Cargo.toml"], { push: true }).commands, ["check"])
+  assert.deepEqual(
+    plan(["src/desktop/app.tsx", "crates/nessa-auth/src/lib.rs"], { push: true })
+      .commands,
+    ["frontend:changed", "typecheck", "auth:fmt:check", "auth:clippy", "auth:test"],
+  )
+})
+
+test("a manifest change is narrow only for push-owned scripts", () => {
+  const base = { scripts: { check: "pnpm frontend:check" } }
+  const narrow = { scripts: { ...base.scripts, "frontend:changed": "node changed.mjs" } }
+  const changed = (after) =>
+    onlyPushScriptsChanged(JSON.stringify(base), JSON.stringify(after))
+  assert.equal(changed(narrow), true)
+  assert.equal(changed({ ...narrow, dependencies: { foo: "1.0.0" } }), false)
+  assert.equal(changed({ scripts: { ...narrow.scripts, check: "pnpm other" } }), false)
+  assert.deepEqual(plan(["package.json"], { push: true }).commands, ["check"])
+  assert.deepEqual(
+    plan(["package.json"], { push: true, pushScriptsOnly: true }).commands,
+    ["frontend:changed", "scripts:push:test"],
+  )
 })
 
 test("git discovery fails closed when the base cannot be named", () => {

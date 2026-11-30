@@ -713,6 +713,17 @@ test("the frontend job owns top-level script and verification-script tests, and 
     "node --test scripts/*.test.mjs scripts/mcp-test-server/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs",
   )
   assert.ok(root.scripts["frontend:check"].includes("pnpm scripts:test"))
+  assert.equal(
+    root.scripts["scripts:cloud:test"],
+    "node --test scripts/cloud/startup.test.mjs",
+  )
+  assert.doesNotMatch(root.scripts["frontend:check"], /scripts:cloud:test/)
+  assert.doesNotMatch(root.scripts.check, /scripts:cloud:test/)
+  assert.equal(workflow.match(/run: pnpm scripts:cloud:test/g)?.length, 1)
+  assert.match(
+    frontend,
+    /if: \$\{\{ !cancelled\(\) \}\}\n\s+run: pnpm scripts:cloud:test/,
+  )
   // Every verification-script test under verification/desktop/scripts/lib,
   // #384's design table among them.
   assert.equal(

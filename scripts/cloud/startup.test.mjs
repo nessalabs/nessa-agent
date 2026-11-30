@@ -19,7 +19,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 
-const scripts = dirname(fileURLToPath(import.meta.url))
+const scripts = dirname(dirname(fileURLToPath(import.meta.url)))
 
 function fixture(t, { installed = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "nessa-cloud-startup-"))

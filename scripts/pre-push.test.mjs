@@ -192,8 +192,9 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     JSON.stringify({
       scripts: {
         check: "pnpm frontend:check",
-        "frontend:check":
+        "frontend:changed":
           "node -e \"process.exit(require('fs').existsSync('src/fail') ? 3 : process.env.GIT_DIR ? 4 : 0)\"",
+        typecheck: 'node -e ""',
       },
     }),
   )
@@ -221,7 +222,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   git("-c", "commit.gpgsign=false", "commit", "-m", "failing check")
   const failing = push()
   assert.notEqual(failing.status, 0)
-  assert.match(failing.stderr, /running pnpm frontend:check/)
+  assert.match(failing.stderr, /running pnpm frontend:changed, pnpm typecheck/)
   assert.match(failing.stderr, /refused: a selected check failed/)
 
   git("rm", "-q", "src/fail")
@@ -234,7 +235,7 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   rmSync(join(work, "scratch.txt"))
   const clean = push()
   assert.equal(clean.status, 0, clean.stderr)
-  assert.match(clean.stderr, /running pnpm frontend:check/)
+  assert.match(clean.stderr, /running pnpm frontend:changed, pnpm typecheck/)
 
   // From a linked worktree git runs the hook with GIT_DIR set; the check
   // above exits 4 if it reaches it.
@@ -247,5 +248,5 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   })
   const linked = push(tree, "side")
   assert.equal(linked.status, 0, linked.stderr)
-  assert.match(linked.stderr, /running pnpm frontend:check/)
+  assert.match(linked.stderr, /running pnpm frontend:changed, pnpm typecheck/)
 })
