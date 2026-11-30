@@ -42,6 +42,7 @@ const refusals: Record<GithubRefusal, string> = {
     "GitHub sign-in isn't available on this gateway.",
   [GithubRefusalCode.GithubUnreachable]:
     "Couldn't reach GitHub. Check the connection and try again.",
+  [GithubRefusalCode.GithubNotConnected]: "Connect GitHub first, then try again.",
   [GithubRefusalCode.GithubRejected]:
     "GitHub refused the Nessa app. Update Nessa and try again.",
   [GithubRefusalCode.GithubStorageUnavailable]:

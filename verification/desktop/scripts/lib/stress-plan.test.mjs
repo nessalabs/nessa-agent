@@ -259,12 +259,14 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         composers: "0",
         pickers: "0",
         appModes: "0",
+        changes: "0",
         raises: "0",
         telemetries: "0",
         apps: "0",
         appCredentials: "0",
         zooms: "0",
         dynamicApps: "0",
+        publishes: "0",
         githubs: "0",
         boatSignIns: "0",
         cloudBoxes: "0",
@@ -290,6 +292,10 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         deletes: "0",
         usageLimits: "0",
         signIns: "0",
+        issues: "0",
+        issueDeliveries: "0",
+        issueBoards: "0",
+        needsYous: "0",
       },
       {},
     ),
@@ -328,6 +334,52 @@ test("the legacy seed preserves the existing non-model work's relative order", (
       "aside",
       "restore",
     ],
+  )
+})
+
+test("issue comment delivery runs once by default and does not reshuffle a seed", () => {
+  const deliveries = (options) =>
+    plan(knobsFrom(options, {})).filter((step) => step.kind === "issueDelivery")
+  assert.deepEqual(
+    deliveries({}).map((step) => step.comments),
+    [3],
+  )
+  assert.deepEqual(
+    deliveries({ issueDeliveries: "2", issueComments: "24" }).map(
+      (step) => step.comments,
+    ),
+    [24, 24],
+  )
+  assert.equal(deliveries({ issueDeliveries: "0" }).length, 0)
+  const kinds = (options) =>
+    plan(knobsFrom({ seed: "4", ...options }, {}))
+      .map((step) => step.kind)
+      .filter((kind) => kind !== "issueDelivery")
+  assert.deepEqual(kinds({}), kinds({ issueDeliveries: "0" }))
+})
+
+test("issue work runs once by default, more at the raised count, without reshuffling a seed", () => {
+  const issues = (options) =>
+    plan(knobsFrom(options, {})).filter((step) => step.kind === "issue")
+  assert.deepEqual(
+    issues({}).map((step) => step.comments),
+    [3],
+  )
+  assert.deepEqual(
+    issues({ issues: "3", issueComments: "8" }).map((step) => step.comments),
+    [8, 8, 8],
+  )
+  assert.equal(issues({ issues: "0" }).length, 0)
+  assert.equal(knobsFrom({}, { NESSA_STRESS_ISSUECOMMENTS: "5" }).issueComments, 5)
+  const kinds = (options) =>
+    plan(knobsFrom({ seed: "4", ...options }, {}))
+      .map((step) => step.kind)
+      .filter((kind) => kind !== "issue")
+  assert.deepEqual(kinds({}), kinds({ issues: "0" }))
+  assert.deepEqual(kinds({ issues: "4" }), kinds({ issues: "0" }))
+  assert.deepEqual(
+    selectedPlan(knobsFrom({}, {}), "issue").map((step) => step.kind),
+    ["issue"],
   )
 })
 

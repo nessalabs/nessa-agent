@@ -19,11 +19,11 @@
  * The open it returns closes as the sent one does, and, closed, no longer
  * listens to its `signal`.
  */
-export type SubscriptionGate = (
+export type SubscriptionGate = <S extends GatedSubscription>(
   target: string,
   signal: AbortSignal | undefined,
-  send: () => Promise<GatedSubscription>,
-) => Promise<GatedSubscription>
+  send: () => Promise<S>,
+) => Promise<S>
 
 /** What the gate opens: a subscription with its identity and its close. */
 export type GatedSubscription = { readonly id: string; close(): Promise<void> }
@@ -31,7 +31,11 @@ export type GatedSubscription = { readonly id: string; close(): Promise<void> }
 export function createSubscriptionGate(): SubscriptionGate {
   // The last open of each target still in its way: the next waits for it.
   const ahead = new Map<string, Promise<void>>()
-  return async (target, signal, send) => {
+  return async <S extends GatedSubscription>(
+    target: string,
+    signal: AbortSignal | undefined,
+    send: () => Promise<S>,
+  ): Promise<S> => {
     const before = ahead.get(target)
     let release!: () => void
     const mine = new Promise<void>((done) => {
@@ -55,7 +59,7 @@ export function createSubscriptionGate(): SubscriptionGate {
       const close = () => void opened.close().catch(() => undefined)
       signal.addEventListener("abort", close, { once: true })
       return {
-        id: opened.id,
+        ...opened,
         close: () => {
           signal.removeEventListener("abort", close)
           return opened.close()

@@ -474,6 +474,273 @@ export interface ArtifactReadResult {
   /** The range's bytes, standard base64 with padding: at most maxBytes, and fewer only when the file ends first. */
   data: string
 }
+/** Identity of one listing of a change: lowercase hex SHA-256 of root, the repository fields, truncated, and the sorted (path, oldPath, status, oldMode, newMode, oldBlob, newBlob) rows, plus (size, mtime) for files too large to hash. Two listings with the same version are the same answer apart from paging. Versions are hashes, so they say nothing about which listing is newer. */
+export type ChangesVersion = string
+/** Path of the file relative to the repository root, with / between folders, as git names it: no leading or trailing /, no empty, . or .. segment. A file whose path is over 1,024 bytes, is not UTF-8, or holds a backslash is not listed and makes the listing truncated. */
+export type ChangesPath = string
+/** How one file differs from the base. added: not in the base (an untracked file included). modified: contents, type or mode changed, or a path git deletes from the index that is still on disk. deleted: in the base and gone. renamed: a tracked file git paired with a base file at 50% similarity or more; an unstaged move of a file is a delete and an add. submodule: a gitlink on either side (added, deleted, changed or moved), or an untracked nested repository; it has no text. */
+export const ChangedStatus = {
+  Added: "added",
+  Modified: "modified",
+  Deleted: "deleted",
+  Renamed: "renamed",
+  Submodule: "submodule",
+} as const
+export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
+/** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts, is outside its file (the old side for a deleted file), or points into a side over 524,288 bytes, the changes.file limit, which the app cannot read as text. The checks run in this order: guide_stale, guide_unknown_path, guide_incomplete, guide_parts_out_of_range, guide_bad_range, guide_bad_sequence, guide_too_large. guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
+export const ChangesErrorCode = {
+  InvalidRequest: "invalid_request",
+  ConversationNotFound: "conversation_not_found",
+  ChangesUnavailable: "changes_unavailable",
+  ChangesGitUnavailable: "changes_git_unavailable",
+  ChangesGitFailed: "changes_git_failed",
+  GuideStale: "guide_stale",
+  GuideUnknownPath: "guide_unknown_path",
+  GuideIncomplete: "guide_incomplete",
+  GuidePartsOutOfRange: "guide_parts_out_of_range",
+  GuideBadRange: "guide_bad_range",
+  GuideBadSequence: "guide_bad_sequence",
+  GuideTooLarge: "guide_too_large",
+} as const
+export type ChangesErrorCode = (typeof ChangesErrorCode)[keyof typeof ChangesErrorCode]
+/** Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version and the conversation's current root, or moved when the gateway keeps no such listing. Owner only. */
+export interface ChangesReadParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Absent for a fresh listing. Later pages name the version and the next offset the previous page answered. */
+  page?: ChangesReadPage
+}
+/** Where a later page of one listing starts. */
+export interface ChangesReadPage {
+  /** The listing's version, as its first page answered it. */
+  version: ChangesVersion
+  /** Index of the first row to answer: the next the previous page answered. */
+  offset: number
+}
+/** The repository the change is in, and what it is compared with. */
+export interface ChangesRepository {
+  /** The repository folder's name. */
+  name: string
+  /** The checked-out branch, or null when HEAD is detached. */
+  branch: string | null
+  /** The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn. */
+  baseRef: string | null
+  /** The merge base of HEAD and baseRef, or null when the change is compared with the empty tree. */
+  baseCommit: string | null
+}
+/** One file of the change. A path appears at most once in a listing: when git deletes a path from the index and the same path is untracked on disk, the two are one modified row, its old side from the base and its new side from disk. */
+export interface ChangedFile {
+  /** Where the file is now, or was for a deleted file. */
+  path: ChangesPath
+  /** Where a renamed file, or a moved submodule, was; null for every other file. */
+  oldPath: string | null
+  /** How the file differs from the base. */
+  status: ChangedStatus
+  /** Lines added. 0 for binary, submodule and too-large files. */
+  additions: number
+  /** Lines removed. 0 for binary, submodule and too-large files. */
+  deletions: number
+  /** git's binary guess for the file (a NUL byte in either side, as git diff --numstat reports it; for an untracked file, the same guess over its bytes). A file not marked binary can still be answered binary by changes.file when a side is not UTF-8. */
+  binary: boolean
+  /** Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file, a deleted submodule, a nested repository with no commit yet, and an untracked working-tree side over 1 MiB, which carries largeStamp instead. */
+  newBlob: string | null
+  /** Git blob id in the base (the gitlink's commit for a submodule). Null for an added file, and for a submodule that is not in the base. */
+  oldBlob: string | null
+  /** For a file over 1 MiB whose working-tree side is untracked, which is not hashed (an added file, or a modified row a path deleted from the index but still on disk became): its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks). */
+  largeStamp: string | null
+}
+/** Sums over every listed file of the listing, not only this page. */
+export interface ChangesTotals {
+  /** Files listed. */
+  files: number
+  /** Lines added. */
+  additions: number
+  /** Lines removed. */
+  deletions: number
+}
+/** One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the gateway no longer keeps a listing with the version asked for; read again without page. notRepository: the folder is not in one. elsewhere: the conversation's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty. */
+export interface ChangesReadResult {
+  /** Whether there is a change to show. */
+  state: "ready" | "moved" | "notRepository" | "elsewhere" | "folderMissing"
+  /** This listing's version. Present exactly when ready. */
+  version?: ChangesVersion
+  /** Absolute path of the repository's top folder (git rev-parse --show-toplevel). Every path is relative to it, and guides and reviewed marks are kept by it. Present exactly when ready. */
+  root?: string
+  /** The repository and its base. Present exactly when ready. */
+  repository?: ChangesRepository
+  /** This page's rows, in path order: at most 256, and a whole listing holds at most 2,000 files, of them at most 500 untracked. Present exactly when ready. */
+  files?: ChangedFile[]
+  /** Index in the listing of this page's first row. Present exactly when ready. */
+  offset?: number
+  /** Index of the first row of the next page; absent when this page ends the listing, or when the state is not ready. */
+  next?: number
+  /** Sums over files. Present exactly when ready. */
+  totals?: ChangesTotals
+  /** Not every changed file is listed: more than 2,000 changed, more than 500 untracked, or a path is over 1,024 bytes, not UTF-8, or holds a backslash. Present exactly when ready. */
+  truncated?: boolean
+}
+/** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, which must be for the conversation's current root, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
+export interface ChangesFileParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The listing the file is shown in. */
+  version: ChangesVersion
+  /** The file, as the listing names it. */
+  path: ChangesPath
+  /** old: the base side, read by oldBlob. new: the working tree, read from path and checked against newBlob. */
+  side: "old" | "new"
+  /** The listing's oldBlob for the file. */
+  oldBlob: string | null
+  /** The listing's newBlob for the file. */
+  newBlob: string | null
+  /** First byte of the range; 0 for the first range, and less than the side's size after it. */
+  offset: number
+  /** Most bytes to answer with. The answer carries fewer only at the end of the side. */
+  maxBytes: number
+}
+/** One range of one side of a file. The new side's identity is checked first: if the file on disk no longer hashes to the row's newBlob (or no longer has its size:mtime stamp), the answer is changed and nothing else is said about it. Only a side that matches is answered ready, binary or tooLarge. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or the row is a submodule, which is answered from the kept row with no identity check. tooLarge: the side is over limit bytes. changed: read the listing again. missing: the old side's blob is no longer in the repository; the view says so and does not ask again for this version. moved: the gateway no longer keeps the listing; read it again. */
+export interface ChangesFileResult {
+  /** Whether the range is here. */
+  state: "ready" | "binary" | "tooLarge" | "changed" | "missing" | "moved"
+  /** Bytes in the whole side. Present exactly when ready. */
+  size?: number
+  /** First byte of this range, as asked. Present exactly when ready. */
+  offset?: number
+  /** The range's bytes, standard base64 with padding: at most maxBytes, fewer only when the side ends first, and empty for an empty side. Present exactly when ready. */
+  data?: string
+  /** The most bytes one side may have. Present exactly when tooLarge. */
+  limit?: 524288
+}
+/** A range of lines, 1-based and inclusive. */
+export interface FileLines {
+  /** First line. */
+  start: number
+  /** Last line, not before start; a range that ends before it starts is refused as guide_bad_range. */
+  end: number
+}
+/** A file of the change, and optionally the lines a reader should look at. */
+export interface FileRef {
+  /** A file of the guide's version. */
+  path: ChangesPath
+  /** Lines in the new side (the old side for a deleted file). Absent: the whole file. */
+  lines?: FileLines
+}
+/** One participant of a sequence diagram. */
+export interface SequenceActor {
+  /** Name steps use for it. */
+  id: string
+  /** What the diagram shows. */
+  label: string
+  /** The change adds or removes this participant. Absent: it is in both. */
+  mark?: "new" | "removed"
+}
+/** One message of a sequence diagram. */
+export interface SequenceStep {
+  /** The sender's id. */
+  from: string
+  /** The receiver's id. */
+  to: string
+  /** What is sent. */
+  label: string
+  /** Drawn as a reply. Absent: false. */
+  reply?: boolean
+}
+/** A sequence diagram: participants in order, then steps in order. */
+export interface Sequence {
+  /** Participants, left to right. */
+  actors: SequenceActor[]
+  /** Messages, top to bottom. Each names declared actors. */
+  steps: SequenceStep[]
+}
+/** How the change moves the flow: before and after diagrams, or a sentence saying the flow did not change. Either before and after are both present, or unchanged is. */
+export interface ChangeFlow {
+  /** The flow before the change. */
+  before?: Sequence
+  /** The flow after the change. */
+  after?: Sequence
+  /** Why there is no flow to compare. */
+  unchanged?: string
+}
+/** What the change is, for the Overview. */
+export interface ChangeOverview {
+  /** The change in one line. */
+  title: string
+  /** Plain-text summary. */
+  summary: string
+  /** The points a reviewer should know. */
+  points: string[]
+  /** The flow before and after. */
+  flow: ChangeFlow
+}
+/** One step of the story: what it does, and the files that do it. */
+export interface GuidePart {
+  /** The part in one line. */
+  title: string
+  /** Plain-text explanation. */
+  body: string
+  /** The files of this part, in reading order. */
+  files: FileRef[]
+}
+/** Smaller changes under one label. */
+export interface ChangeSmallerGroup {
+  /** What these files have in common. */
+  label: string
+  /** The files. */
+  files: FileRef[]
+}
+/** Every listed file no part or group names, so a guide for a change of hundreds of files still reads back in one frame. */
+export interface ChangeSmallerRest {
+  /** What to call the rest, for example Other files. */
+  label: string
+}
+/** Files outside the core parts, shown last as Smaller changes. */
+export interface ChangeSmaller {
+  /** Plain-text summary. */
+  summary: string
+  /** Groups, in order. At least one unless rest is present. */
+  groups: ChangeSmallerGroup[]
+  /** Optional catch-all: when present, every listed file that no part or group names belongs here, and the guide is complete without naming them. The app lists those files under its label in path order, after the named groups. */
+  rest?: ChangeSmallerRest
+}
+/** The agent's explanation of a change, written for one version. Every listed file is in at least one part or group, or covered by smaller.rest. The gateway refuses a guide whose changes.guide.read answer would pass 61,440 bytes of JSON (guide_too_large), so it is always read back in one frame. */
+export interface ChangeGuide {
+  /** What the change is. */
+  overview: ChangeOverview
+  /** The core parts, in reading order. The gateway's check (guide_parts_out_of_range) owns the 1 to 6 rule; 64 only bounds the payload. */
+  parts: GuidePart[]
+  /** Smaller changes. Absent: none. */
+  smaller?: ChangeSmaller
+}
+/** Read the guide stored for the repository that holds a conversation's folder. */
+export interface ChangesGuideReadParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+}
+/** The repository that holds the conversation's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */
+export interface ChangesGuideReadResult {
+  /** Absolute path of the repository's top folder, as changes.read names it. A reader applies the guide only to the listing of this root. */
+  root?: string
+  /** The guide. */
+  guide?: ChangeGuide
+  /** The listing it was written for. */
+  version?: ChangesVersion
+}
+/** Store a guide for the repository that holds a conversation's folder. It replaces the one stored before. */
+export interface ChangesGuideSetParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The listing it was written for; must be the current one. */
+  version: ChangesVersion
+  /** The guide. */
+  guide: ChangeGuide
+}
+/** The guide is stored. */
+export interface ChangesGuideSetResult {
+  /** The repository the guide is stored for. */
+  root: string
+  /** The version it was stored for. */
+  version: ChangesVersion
+}
 /** Either the conversation already holds this upload, with the reference a message uses for it, or a single-use ticket to upload it. A successful `PUT /attachments` answers with the same reference shape. */
 export interface AttachmentBeginResult {
   /** The action this answers. */
@@ -3072,7 +3339,7 @@ export interface GithubConnection {
   /** Where the person chooses the repositories the Nessa app may use. A token reaches only those. */
   installUrl: string
 }
-/** Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status). */
+/** Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status). github_not_connected: no GitHub sign-in to read with (github.repositories). */
 export const GithubErrorCode = {
   GithubNotConfigured: "github_not_configured",
   GithubUnreachable: "github_unreachable",
@@ -3082,8 +3349,29 @@ export const GithubErrorCode = {
   GithubLiveUnavailable: "github_live_unavailable",
   GithubLiveCapacity: "github_live_capacity",
   VaultLocked: "vault_locked",
+  GithubNotConnected: "github_not_connected",
 } as const
 export type GithubErrorCode = (typeof GithubErrorCode)[keyof typeof GithubErrorCode]
+/** A repository the Nessa GitHub app can read for this sign-in. */
+export interface GithubRepository {
+  /** GitHub's numeric repository id. */
+  id: number
+  /** owner/repository. */
+  fullName: string
+  /** Whether only people GitHub lets in can see it. */
+  private: boolean
+  /** Whether GitHub has it archived, read-only there. */
+  archived: boolean
+}
+/** The repositories a project can take its issues from (github.repositories). Only reads GitHub. */
+export interface GithubRepositoriesResult {
+  /** The repositories the app is installed on for this sign-in, by name. */
+  repositories: GithubRepository[]
+  /** False when there were more than this list holds. */
+  complete: boolean
+  /** Where the person adds repositories to the app. */
+  installUrl: string
+}
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */
 export interface PeerEnrollParams {
   /** The peer gateway's native listen address, as an IP address and port (`192.0.2.7:7443`, `[2001:db8::7]:7443`). No name is resolved. */
@@ -3324,10 +3612,11 @@ export const ConversationMessageState = {
 } as const
 export type ConversationMessageState =
   (typeof ConversationMessageState)[keyof typeof ConversationMessageState]
-/** Why a next_turn note was retired. expired: it was still pending 24 hours after it was accepted. permission_lost: when a turn was admitted, its author's grant had been revoked or lowered below comment. */
+/** Why a next_turn note was retired. expired: it was still pending 24 hours after it was accepted. permission_lost: when a turn was admitted, its author's grant had been revoked or lowered below comment. withdrawn: Nessa left it for a feature of its own (an issue comment for the issue's lead thread) and took it back before a turn took it, because the thread no longer leads that issue; the issue's new lead is told instead. */
 export const ConversationMessageRetiredReason = {
   Expired: "expired",
   PermissionLost: "permission_lost",
+  Withdrawn: "withdrawn",
 } as const
 export type ConversationMessageRetiredReason =
   (typeof ConversationMessageRetiredReason)[keyof typeof ConversationMessageRetiredReason]
@@ -3707,7 +3996,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -3720,6 +4009,10 @@ export const ChannelErrorCode = {
   ChannelRequestConflict: "channel_request_conflict",
   ChannelStorageUnavailable: "channel_storage_unavailable",
   TemporarilyUnavailable: "temporarily_unavailable",
+  ChannelIssuesSourceNotFound: "channel_issues_source_not_found",
+  ChannelIssuesSourceNotConnected: "channel_issues_source_not_connected",
+  ChannelIssuesSourceUnauthorized: "channel_issues_source_unauthorized",
+  ChannelIssuesSourceUnreachable: "channel_issues_source_unreachable",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed. */
@@ -3765,10 +4058,14 @@ export interface ChannelCreateParams {
   resources?: string[]
   /** Whether the channel starts with a coordinator; omitted is true. It can be switched later (channel.setCoordinator), so a retry is not told apart by it. */
   coordinator?: boolean
+  /** Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored. */
+  issues?: IssueSource
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
   channel: Channel
+  /** The channel's issue source as stored, when it has one other than nessa. */
+  issues?: IssueSourceView
 }
 /** Turn a channel's coordinator on or off (channel.setCoordinator): a made channel's, or the caller's own in the default channel. Off keeps its main conversation and its threads; the channel is no longer opened at it. On again, the same conversation is its coordinator. A channel the caller may not change is refused forbidden; the default channel on a gateway that keeps no channels is refused forbidden too, and on one with no workspace conversations_not_configured. */
 export interface ChannelSetCoordinatorParams {
@@ -4544,11 +4841,707 @@ export interface TerminalOutput {
   /** The protocol message as JSON text. */
   message: string
 }
+/** Where an issue stands. Handing the lead to a thread from todo or backlog starts the work; only the lead moves working, review and done; closing (done, canceled) ends every assignment. */
+export const IssueStatus = {
+  Backlog: "backlog",
+  Todo: "todo",
+  Working: "working",
+  Review: "review",
+  Done: "done",
+  Canceled: "canceled",
+} as const
+export type IssueStatus = (typeof IssueStatus)[keyof typeof IssueStatus]
+/** How soon an issue matters. */
+export const IssuePriority = {
+  None: "none",
+  Urgent: "urgent",
+  High: "high",
+  Medium: "medium",
+  Low: "low",
+} as const
+export type IssuePriority = (typeof IssuePriority)[keyof typeof IssuePriority]
+/** What a comment is for. */
+export const IssueIntent = {
+  Note: "note",
+  Plan: "plan",
+  Update: "update",
+  Question: "question",
+  Review: "review",
+  Done: "done",
+} as const
+export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
+/** Who did something to an issue. */
+export interface IssueActor {
+  /** person: the issue's owner. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  kind: "person" | "thread" | "tracker"
+  /** The principal id, the conversation id, or the tracker's source. */
+  id: string
+}
+/** An issue in another tracker, linked to this one. Nessa keeps only the link. */
+export interface IssueExternal {
+  /** The tracker the outside issue is in. */
+  source: "github"
+  /** The tracker's own reference: owner/repository#number for GitHub. */
+  reference: string
+}
+/** A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation. */
+export interface IssueAssignment {
+  /** A conversation working on the issue, by its conversation id. */
+  threadId: string
+  /** When the thread was put on the issue, in Unix milliseconds. */
+  startedAt: number
+}
+/** One issue: a durable piece of work in a project, and the threads on it. */
+export interface Issue {
+  /** An issue's identity, minted when it was opened. */
+  issueId: string
+  /** Counted per owner from 1, shown as #n. */
+  number: number
+  /** The project (channel) the issue is in: default for the default channel. */
+  projectId: string
+  /** What the issue is called. */
+  title: string
+  /** What should be true when it is done, in Markdown. */
+  description: string
+  /** Present on a mirror whose tracker text was longer than a description holds: description is its start. The whole text is on the tracker. */
+  descriptionCut?: true
+  /** With descriptionCut: the tracker text's size in bytes. */
+  descriptionSourceBytes?: number
+  /** Where it stands. */
+  status: IssueStatus
+  /** How soon it matters. */
+  priority: IssuePriority
+  /** Its labels, each once. */
+  labels: string[]
+  /** The issue this is part of; absent for a top-level issue. */
+  parentId?: string
+  /** Outside issues linked to it. */
+  external: IssueExternal[]
+  /** Who opened it. */
+  createdBy: IssueActor
+  /** When it was opened, in Unix milliseconds. */
+  createdAt: number
+  /** When it last changed, in Unix milliseconds. */
+  updatedAt: number
+  /** Moves on by one with every accepted change. A write names the version it read. */
+  version: number
+  /** The number of the issue's last reader-visible change: every field, status, assignment, comment and timeline entry moves it. Numbers come from one counter per owner, in the order writes land, so a reader that holds an issue at changeSeq n has every change up to n. */
+  changeSeq: number
+  /** The thread that leads it; absent when nobody does. */
+  lead?: IssueAssignment
+  /** Threads helping, in the order they joined; at most 16. */
+  helpers: IssueAssignment[]
+  /** How many issues are directly under this one. */
+  childCount: number
+  /** How many of the issues directly under this one are done. Canceled ones are not counted. */
+  doneChildren: number
+  /** How many timeline entries the issue has. */
+  entryCount: number
+  /** When its newest timeline entry was written, in Unix milliseconds. */
+  lastEntryAt: number
+}
+/** A change to the issue, as its timeline records it. Fields a type has no use for are absent. Replayed from opened, each event's to gives the fields as stored, and each from is the value before. */
+export interface IssueEvent {
+  /** What happened. */
+  change:
+    | "opened"
+    | "statusChanged"
+    | "priorityChanged"
+    | "titleChanged"
+    | "descriptionChanged"
+    | "labelsChanged"
+    | "parentChanged"
+    | "handedTo"
+    | "leadRemoved"
+    | "helperAdded"
+    | "helperRemoved"
+    | "linked"
+    | "unlinked"
+    | "subIssueOpened"
+  /** The value before: a status, a priority, a title, the description (empty when there was none), or a parent issue id; for handedTo the thread that led before. In a page a long description is cut to its first 512 bytes with fromCut and fromBytes; issue.readText has it whole. */
+  from?: string
+  /** The value after, as from. */
+  to?: string
+  /** With fromCut: the whole value's size in bytes. */
+  fromBytes?: number
+  /** With toCut: the whole value's size in bytes. */
+  toBytes?: number
+  /** from is the start of a longer value. */
+  fromCut?: true
+  /** to is the start of a longer value. */
+  toCut?: true
+  /** For labelsChanged: the labels before. */
+  fromLabels?: string[]
+  /** For labelsChanged: the labels after. */
+  toLabels?: string[]
+  /** A conversation working on the issue, by its conversation id. */
+  threadId?: string
+  /** For linked and unlinked: the tracker. */
+  source?: "github"
+  /** For linked and unlinked: the tracker's reference. */
+  reference?: string
+  /** For subIssueOpened: the issue opened under this one. */
+  childId?: string
+  /** For subIssueOpened: its number. */
+  childNumber?: number
+  /** For opened: what the issue opened with. */
+  opened?: IssueOpenedValues
+}
+/** A question the thread asked the owner on this issue. */
+export interface IssueDecision {
+  /** A conversation working on the issue, by its conversation id. */
+  threadId: string
+  /** The decision in that conversation (conversation.decisions), which owns the question and its answer. */
+  decisionId: string
+}
+/** One timeline entry, appended and never edited. */
+export interface IssueEntry {
+  /** The entry's identity. */
+  entryId: string
+  /** When it was written, in Unix milliseconds. */
+  at: number
+  /** Who wrote it. */
+  author: IssueActor
+  /** A comment, or a change to the issue. */
+  kind: "comment" | "event"
+  /** For a comment: what it says, in Markdown. In a page a body that does not fit is cut to its first 512 bytes with bodyCut and bodyBytes; issue.readText has it whole. */
+  body?: string
+  /** With bodyCut: the whole body's size in bytes. */
+  bodyBytes?: number
+  /** body is the start of a longer comment. */
+  bodyCut?: true
+  /** For a comment: what it is for. */
+  intent?: IssueIntent
+  /** For a question a thread asked: the decision that holds it. */
+  decision?: IssueDecision
+  /** For an event: what changed. */
+  event?: IssueEvent
+}
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. */
+export const IssueErrorCode = {
+  InvalidRequest: "invalid_request",
+  IssueNotFound: "issue_not_found",
+  IssueStale: "issue_stale",
+  IssueClosed: "issue_closed",
+  IssueStatusMove: "issue_status_move",
+  IssueAlreadyThere: "issue_already_there",
+  IssueNotThere: "issue_not_there",
+  IssueUnchanged: "issue_unchanged",
+  IssueOwnParent: "issue_own_parent",
+  IssueTooManyLinks: "issue_too_many_links",
+  IssueThreadNotFound: "issue_thread_not_found",
+  IssueProjectExternal: "issue_project_external",
+  IssueProjectNotExternal: "issue_project_not_external",
+  IssueSourceNotConnected: "issue_source_not_connected",
+  IssueSourceNotFound: "issue_source_not_found",
+  IssueSourceUnauthorized: "issue_source_unauthorized",
+  IssueSourceUnreachable: "issue_source_unreachable",
+  IssueNotPermitted: "issue_not_permitted",
+  IssuesUnavailable: "issues_unavailable",
+  IssueParentCycle: "issue_parent_cycle",
+  IssueParentTooDeep: "issue_parent_too_deep",
+  IssueParentOtherProject: "issue_parent_other_project",
+  IssueTooManyHelpers: "issue_too_many_helpers",
+  IssueMirrorField: "issue_mirror_field",
+  IssueSourceStale: "issue_source_stale",
+  IssueSourceChanged: "issue_source_changed",
+  IssueLinkTaken: "issue_link_taken",
+  IssueLinkFromSource: "issue_link_from_source",
+  IssueSourcePending: "issue_source_pending",
+  IssueSourceRateLimited: "issue_source_rate_limited",
+} as const
+export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
+/** Open an issue (issue.create). */
+export interface IssueCreateParams {
+  /** The project (channel) the issue is in: default for the default channel. */
+  projectId: string
+  /** What the issue is called. Trimmed; may not be empty. */
+  title: string
+  /** What should be true when it is done, in Markdown. */
+  description?: string
+  /** How soon it matters; none when absent. */
+  priority?: IssuePriority
+  /** Its labels. */
+  labels?: string[]
+  /** The issue this is part of. */
+  parent?: string
+  /** Outside issues to link. */
+  external?: IssueExternal[]
+  /** Hand the lead to this conversation as the issue opens; it then starts in working. */
+  leadThreadId?: string
+}
+/** The issue opened. */
+export interface IssueCreateResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Which of the caller's issues to list (issue.list), most recently changed first, a page at a time. */
+export interface IssueListParams {
+  /** Only this project's issues. */
+  projectId?: string
+  /** Only issues in this status. */
+  status?: IssueStatus
+  /** Also list done and canceled issues. Implied by status. */
+  includeClosed?: boolean
+  /** Continue below this cursor: the before of the page before. One from another incarnation starts again from the newest. */
+  before?: IssueCursor
+}
+/** A page of the caller's issues. */
+export interface IssueListResult {
+  /** Up to 256 issues that fit one answer, most recently changed first. */
+  issues: IssueCard[]
+  /** The oldest change on this page: pass it as before for the next. Absent when the page is empty. */
+  before?: IssueCursor
+  /** The store's newest change number, read with the page: where a feed of later changes starts. */
+  head: IssueCursor
+  /** Issues with older changes exist below before. */
+  more: boolean
+  /** The before sent was from another incarnation, or past the head: this is the newest page. Drop what earlier pages gave. */
+  restarted?: true
+}
+/** Read one issue and a page of its timeline (issue.read). */
+export interface IssueReadParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** Read the entries older than this one: the oldest entry of the page before. */
+  before?: string
+}
+/** One issue and its timeline. */
+export interface IssueReadResult {
+  /** The issue as it now stands. */
+  issue: Issue
+  /** The newest entries older than `before` (the newest of all without it) that fit one answer, oldest first. An entry that does not fit whole comes with its texts cut to their first 512 bytes, so a page always holds one. */
+  entries: IssueEntry[]
+  /** Older entries exist: read them with `before` set to the first entry here. */
+  moreEntries: boolean
+}
+/** Edit an issue's fields (issue.update). Fields left out stay as they are. */
+export interface IssueUpdateParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** A new title. */
+  title?: string
+  /** A new description. */
+  description?: string
+  /** A new priority. */
+  priority?: IssuePriority
+  /** The labels, replacing the old ones. */
+  labels?: string[]
+  /** The new parent issue, or null for none. */
+  parent?: string | null
+}
+/** The issue as edited. */
+export interface IssueUpdateResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Move an issue's status as its owner (issue.setStatus). */
+export interface IssueSetStatusParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** close: to done. cancel: to canceled. reopen: a closed issue back to todo. park: todo to backlog. unpark: backlog to todo. Closing ends every assignment. */
+  action: "close" | "cancel" | "reopen" | "park" | "unpark"
+}
+/** The issue as moved. */
+export interface IssueSetStatusResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Hand an issue's lead to a thread, or take it back (issue.handOff). */
+export interface IssueHandOffParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** The conversation to lead the issue, or null to take the lead back (work in progress then waits in todo). */
+  threadId: string | null
+}
+/** The issue as handed. */
+export interface IssueHandOffResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Add or remove a helper thread (issue.setHelper). */
+export interface IssueSetHelperParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** A conversation working on the issue, by its conversation id. */
+  threadId: string
+  /** true adds the thread as a helper; false removes it. */
+  helping: boolean
+}
+/** The issue as changed. */
+export interface IssueSetHelperResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
+export interface IssueCommentParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** What the comment says, in Markdown. */
+  body: string
+  /** What it is for; note when absent. */
+  intent?: IssueIntent
+}
+/** The comment written: the same shape as IssueEntryAck. */
+export interface IssueCommentResult {
+  /** The entry written. */
+  entryId: string
+  /** The issue it is on. */
+  issueId: string
+  /** When it was written, in Unix milliseconds. */
+  at: number
+}
+/** Link or unlink an outside issue (issue.linkExternal). */
+export interface IssueLinkExternalParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
+  version: number
+  /** The outside issue. */
+  external: IssueExternal
+  /** true links it; false unlinks it. */
+  linked: boolean
+}
+/** The issue as linked. */
+export interface IssueLinkExternalResult {
+  /** The issue as it now stands. */
+  issue: Issue
+}
+/** Where a project takes its issues from. */
+export interface IssueSource {
+  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. */
+  kind: "nessa" | "github"
+  /** For github: owner/repository. */
+  repository?: string
+}
+/** Where a project takes its issues from, as stored. */
+export interface IssueSourceView {
+  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. */
+  kind: "nessa" | "github"
+  /** For github: owner/repository as GitHub last named it. A rename shows here; the source follows the repository's id. */
+  repository?: string
+  /** For github: GitHub's numeric repository id. */
+  repositoryId?: number
+  /** pending: stored with a project that is still being made; nothing syncs it yet. armed: in force. */
+  state: "pending" | "armed"
+}
+/** How a project's syncs with its source stand. */
+export interface IssueSyncStatus {
+  /** off: the project keeps its own issues, or its source is pending. idle: no sync is running. syncing: one is. */
+  state: "off" | "idle" | "syncing"
+  /** Moves on with every change of source, back to an earlier one too; 0 when the project never had one. Name it in issue.setSource to refuse a change decided on an older one. */
+  sourceVersion: number
+  /** When a sync of this source version last finished reading everything, in Unix milliseconds. A failed sync leaves it as it was. */
+  lastSyncedAt?: number
+  /** How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository (see readSoFar). too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
+  lastOutcome?:
+    | "complete"
+    | "paging"
+    | "not_connected"
+    | "unauthorized"
+    | "not_found"
+    | "unreachable"
+    | "rate_limited"
+    | "too_many_changes"
+  /** When the last sync of this source version ended, in Unix milliseconds. */
+  lastAttemptAt?: number
+  /** Issues the first sync has read so far, while it is paging. */
+  readSoFar?: number
+}
+/** Where a project takes its issues from (issue.readSource). */
+export interface IssueReadSourceParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+}
+/** Choose where a project takes its issues from (issue.setSource). */
+export interface IssueSetSourceParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
+  source: IssueSource
+  /** The source version this change was decided on (from issue.readSource; 0 when the project has none yet). When given and no longer current, the change is refused issue_source_stale. Omitted, the change applies whatever came before. */
+  sourceVersion?: number
+}
+/** A project's issue source and its syncs. */
+export interface IssueSourceResult {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** Where the project takes its issues from. */
+  source: IssueSourceView
+  /** How the project's syncs stand: the runner, the source version and how the last read ended. */
+  sync: IssueSyncStatus
+}
+/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
+export interface IssueSyncParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+}
+/** A sync was asked for. */
+export interface IssueSyncResult {
+  /** How the project's syncs stand as the sync is asked for. */
+  status: IssueSyncStatus
+}
+/** A place in an owner's issue changes. A cursor from another incarnation, or past the store's newest number, is answered as a restart, never refused. */
+export interface IssueCursor {
+  /** The issue store's incarnation. A new store, a restore, or a migration that starts the numbers again mints a new one. */
+  incarnation: string
+  /** A change number in that incarnation. */
+  changeSeq: number
+}
+/** One issue as a list or the change feed shows it: everything but its description. issue.read has the description and the timeline. */
+export interface IssueCard {
+  /** An issue's identity, minted when it was opened. */
+  issueId: string
+  /** Counted per owner from 1, shown as #n. */
+  number: number
+  /** The project (channel) the issue is in: default for the default channel. */
+  projectId: string
+  /** What the issue is called. */
+  title: string
+  /** The description's size in bytes; issue.read has the text. */
+  descriptionBytes: number
+  /** Where it stands. */
+  status: IssueStatus
+  /** How soon it matters. */
+  priority: IssuePriority
+  /** Its labels, each once. */
+  labels: string[]
+  /** The issue this is part of; absent for a top-level issue. */
+  parentId?: string
+  /** Outside issues linked to it. */
+  external: IssueExternal[]
+  /** Who opened it. */
+  createdBy: IssueActor
+  /** When it was opened, in Unix milliseconds. */
+  createdAt: number
+  /** When it last changed, in Unix milliseconds. */
+  updatedAt: number
+  /** Moves on by one with every accepted change. A write names the version it read. */
+  version: number
+  /** The number of the issue's last reader-visible change: every field, status, assignment, comment and timeline entry moves it. Numbers come from one counter per owner, in the order writes land, so a reader that holds an issue at changeSeq n has every change up to n. */
+  changeSeq: number
+  /** The thread that leads it; absent when nobody does. */
+  lead?: IssueAssignment
+  /** Threads helping, in the order they joined; at most 16. */
+  helpers: IssueAssignment[]
+  /** How many issues are directly under this one. */
+  childCount: number
+  /** How many of the issues directly under this one are done. Canceled ones are not counted. */
+  doneChildren: number
+  /** How many threads help: helpers holds all of them. */
+  helperCount: number
+  /** How many timeline entries the issue has. */
+  entryCount: number
+  /** When its newest timeline entry was written, in Unix milliseconds. */
+  lastEntryAt: number
+}
+/** The values an issue opened with, so its timeline replays from the start. */
+export interface IssueOpenedValues {
+  /** What the issue is called. */
+  title: string
+  /** The description it opened with; in a page cut to its first 512 bytes with descriptionCut. */
+  description: string
+  /** The whole description's size in bytes. */
+  descriptionBytes: number
+  /** description is the start of a longer text; issue.readText has it whole. */
+  descriptionCut?: true
+  /** working when it opened with a lead, else todo. */
+  status: IssueStatus
+  priority: IssuePriority
+  /** Its labels, each once. */
+  labels: string[]
+  /** The issue it opened under. */
+  parentId?: string
+  /** Outside issues linked to it. */
+  external: IssueExternal[]
+  /** The thread it opened led by. */
+  leadThreadId?: string
+}
+/** A timeline entry written. issue.read has it as stored. */
+export interface IssueEntryAck {
+  /** The entry written. */
+  entryId: string
+  /** The issue it is on. */
+  issueId: string
+  /** When it was written, in Unix milliseconds. */
+  at: number
+}
+/** One whole text of an issue that a page cut (issue.readText). */
+export interface IssueReadTextParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** One of the issue's entries; without it, the issue's description. */
+  entryId?: string
+  /** Which text: description (the default without entryId), body (a comment's, the default with entryId), from or to (a description edit's, or an opened entry's description as to). */
+  field?: "description" | "body" | "from" | "to"
+}
+/** One whole text. */
+export interface IssueReadTextResult {
+  /** The whole text. */
+  text: string
+  /** Its size in bytes. */
+  bytes: number
+}
+/** Follow one project's issues (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
+export interface IssueSubscribeParams {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
+  after?: IssueCursor
+}
+/** The subscription is live. */
+export interface IssueSubscribeResult {
+  subscriptionId: ConversationSubscriptionId
+  /** Where frames start when resumed is false: the store's newest change when the subscription opened. */
+  head: IssueCursor
+  /** true: frames follow strictly after the after sent, and what the client holds stays valid. false: frames follow head; read a new copy with issue.page. */
+  resumed: boolean
+}
+/** Where the next issue.page continues: above this number. */
+export interface IssuePageCursor {
+  /** The highest issue number the page before held. */
+  number: number
+}
+/** Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
+export interface IssuePageParams {
+  subscriptionId: ConversationSubscriptionId
+  /** The cursor of the page before; without it, the first page. */
+  cursor?: IssuePageCursor
+  /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
+  closedSince?: number
+  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open. */
+  parent?: string
+}
+/** One page of a project's issues. */
+export interface IssuePageResult {
+  /** Up to 256 issues that fit one answer, by number. */
+  issues: IssueCard[]
+  /** No issue above cursor is left. */
+  complete: boolean
+  /** Pass it to read the next page. Absent when complete. */
+  cursor?: IssuePageCursor
+}
+/** Issues in the followed project changed. Apply each card whose changeSeq is above the one held. */
+export interface IssueChanged {
+  subscriptionId: ConversationSubscriptionId
+  /** The cursor of the frame before, or the subscribe's after or head. */
+  after: IssueCursor
+  /** The highest changeSeq in this frame. Resume from it. */
+  cursor: IssueCursor
+  /** The project's issues changed since after, lowest changeSeq first, each as it stands now. */
+  issues: IssueCard[]
+}
+/** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
+export interface IssueSourceChanged {
+  /** The issue.subscribe feed this frame belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The project's issue source as it stands now. */
+  source: IssueSourceView
+  /** How the project's syncs stand now. */
+  sync: IssueSyncStatus
+}
+/** cached: the gateway's read while it is fresh (30 seconds while a check runs, else 5 minutes), read again past that. now: read again unless the held read is under 10 seconds old. */
+export const IssueGithubRefresh = { Cached: "cached", Now: "now" } as const
+export type IssueGithubRefresh =
+  (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
+/** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
+export interface IssueReadGithubParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** How old a held read may be. */
+  refresh: IssueGithubRefresh
+}
+/** One check run on a pull request's head commit. */
+export interface IssueGithubCheck {
+  /** The check's name. */
+  name: string
+  /** Where the check stands. */
+  state: "passed" | "failed" | "running" | "queued" | "skipped"
+  /** How long a finished check took. */
+  seconds?: number
+}
+/** A pull request linked to the issue, or one that cross-references a linked GitHub issue. */
+export interface IssueGithubPull {
+  /** owner/repository#number on GitHub. */
+  reference: string
+  /** The pull request's title. */
+  title: string
+  /** Where the pull request stands. */
+  state: "open" | "draft" | "merged" | "closed"
+  /** Merged; else failed when any check failed; else passed when every check passed or was skipped; else running. noChecks when it has none. */
+  roll: "merged" | "failed" | "passed" | "running" | "noChecks"
+  /** Its commits. */
+  commits: number
+  /** The branch it merges into. */
+  base: string
+  /** Who merged it. */
+  mergedBy?: string
+  /** Whether it conflicts with its base. Missing while GitHub has not worked it out. */
+  conflicts?: boolean
+  /** Who reviewed it, first review first. */
+  reviewers: string[]
+  /** Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none. Unknown when the pull has more reviews than are read, so no decision is claimed. */
+  review: "none" | "commented" | "approved" | "changesRequested" | "unknown"
+  /** Its head commit's check runs, at most 50. */
+  checks: IssueGithubCheck[]
+  /** It has more checks than shown. */
+  checksTruncated: boolean
+  /** Not merged, and a check on its head commit is still running or queued, or it has more check runs than are read. Worked out from every run read, not only the ones shown. */
+  checking: boolean
+}
+/** A GitHub issue linked to the issue. */
+export interface IssueGithubIssue {
+  /** owner/repository#number on GitHub. */
+  reference: string
+  /** The GitHub issue's title. */
+  title: string
+  /** It is closed on GitHub. */
+  closed: boolean
+}
+/** What GitHub says about an issue's links, as the gateway last read it. */
+export interface IssueReadGithubResult {
+  /** The issue read. */
+  issueId: string
+  /** When the gateway read GitHub for this, in Unix milliseconds. */
+  readAt: number
+  /** The read is inside its freshness window. False when GitHub could not be read again and this is the read held from before. */
+  fresh: boolean
+  /** GitHub's rate limit holds reads back until then, in Unix milliseconds. */
+  retryAt?: number
+  /** At most 10, open ones first. */
+  pullRequests: IssueGithubPull[]
+  /** The linked GitHub issues. */
+  issues: IssueGithubIssue[]
+  /** More pull requests are linked than shown. */
+  truncated: boolean
+}
+/** The gateway read an issue's linked GitHub work again and it changed. A sheet showing it asks issue.readGithub again with cached; nothing reads GitHub because of this frame. */
+export interface IssueGithubChanged {
+  /** The issue.subscribe feed this frame belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** The issue whose GitHub read changed. */
+  issueId: string
+}
+/** Stop following a project's issues (issue.unsubscribe). */
+export interface IssueUnsubscribeParams {
+  subscriptionId: ConversationSubscriptionId
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
   grantTargets: 1,
+  issueTargets: 4,
   deliveryTimeoutMs: 10000,
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
@@ -4606,7 +5599,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 160,
+  maxReadyMethods: 182,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -4663,6 +5656,8 @@ export const bounds = {
   maxReviewEntryToolNameBytes: 64,
   maxQuestionEntryMessageBytes: 48,
   maxOpenQuestions: 8,
+  maxIssueTitleBytes: 256,
+  maxIssueTextBytes: 16384,
   maxReviewInputBytes: 33554432,
   maxReviewOptions: 64,
   maxReviewOptionLabelBytes: 2048,
@@ -4915,6 +5910,7 @@ export const ProductMethod = {
   DevicesList: "devices.list",
   GithubCancel: "github.cancel",
   GithubDisconnect: "github.disconnect",
+  GithubRepositories: "github.repositories",
   PeerEnroll: "peer.enroll",
   PeerList: "peer.list",
   PeerForget: "peer.forget",
@@ -4986,6 +5982,27 @@ export const ProductMethod = {
   TerminalResumeSettings: "terminal.resumeSettings",
   TerminalSetResumeSettings: "terminal.setResumeSettings",
   TerminalForgetSaved: "terminal.forgetSaved",
+  IssueCreate: "issue.create",
+  IssueList: "issue.list",
+  IssueRead: "issue.read",
+  IssueReadText: "issue.readText",
+  IssueUpdate: "issue.update",
+  IssueSetStatus: "issue.setStatus",
+  IssueHandOff: "issue.handOff",
+  IssueSetHelper: "issue.setHelper",
+  IssueComment: "issue.comment",
+  IssueLinkExternal: "issue.linkExternal",
+  ChangesRead: "changes.read",
+  ChangesFile: "changes.file",
+  ChangesGuideRead: "changes.guide.read",
+  ChangesGuideSet: "changes.guide.set",
+  IssueReadSource: "issue.readSource",
+  IssueSetSource: "issue.setSource",
+  IssueSync: "issue.sync",
+  IssueReadGithub: "issue.readGithub",
+  IssueSubscribe: "issue.subscribe",
+  IssuePage: "issue.page",
+  IssueUnsubscribe: "issue.unsubscribe",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -4996,6 +6013,10 @@ export const ProductEvent = {
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
   GrantsChanged: "grants.changed",
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
+  IssueChanged: "issue.changed",
+  IssueSourceChanged: "issue.sourceChanged",
+  IssueGithubChanged: "issue.githubChanged",
+  IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   WorkspaceCommand: "workspace.command",
   ConversationEvents: "conversation.events",
@@ -5093,6 +6114,7 @@ export const productReadyMethods = [
   "devices.list",
   "github.cancel",
   "github.disconnect",
+  "github.repositories",
   "peer.enroll",
   "peer.list",
   "peer.forget",
@@ -5164,6 +6186,27 @@ export const productReadyMethods = [
   "terminal.resumeSettings",
   "terminal.setResumeSettings",
   "terminal.forgetSaved",
+  "issue.create",
+  "issue.list",
+  "issue.read",
+  "issue.readText",
+  "issue.update",
+  "issue.setStatus",
+  "issue.handOff",
+  "issue.setHelper",
+  "issue.comment",
+  "issue.linkExternal",
+  "changes.read",
+  "changes.file",
+  "changes.guide.read",
+  "changes.guide.set",
+  "issue.readSource",
+  "issue.setSource",
+  "issue.sync",
+  "issue.readGithub",
+  "issue.subscribe",
+  "issue.page",
+  "issue.unsubscribe",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -5257,6 +6300,7 @@ export const productMethodGrants = {
   "devices.list": "server.read",
   "github.cancel": "credential.manage",
   "github.disconnect": "credential.manage",
+  "github.repositories": "credential.manage",
   "peer.enroll": "credential.manage",
   "peer.list": "credential.manage",
   "peer.forget": "credential.manage",
@@ -5328,6 +6372,27 @@ export const productMethodGrants = {
   "terminal.resumeSettings": "credential.manage",
   "terminal.setResumeSettings": "credential.manage",
   "terminal.forgetSaved": "credential.manage",
+  "issue.create": "conversation.write",
+  "issue.list": "conversation.write",
+  "issue.read": "conversation.write",
+  "issue.readText": "conversation.write",
+  "issue.update": "conversation.write",
+  "issue.setStatus": "conversation.write",
+  "issue.handOff": "conversation.write",
+  "issue.setHelper": "conversation.write",
+  "issue.comment": "conversation.write",
+  "issue.linkExternal": "conversation.write",
+  "changes.read": "conversation.write",
+  "changes.file": "conversation.write",
+  "changes.guide.read": "conversation.write",
+  "changes.guide.set": "conversation.write",
+  "issue.readSource": "conversation.write",
+  "issue.setSource": "conversation.write",
+  "issue.sync": "conversation.write",
+  "issue.readGithub": "conversation.write",
+  "issue.subscribe": "conversation.write",
+  "issue.page": "conversation.write",
+  "issue.unsubscribe": "conversation.write",
 } as const
 export const catalogueWireSchemas = {
   RecordScope: {

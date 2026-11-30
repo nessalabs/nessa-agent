@@ -452,6 +452,11 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "github.repositories": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "peer.enroll": {
       "params": "PeerEnrollParams",
       "grant": "credential.manage",
@@ -806,6 +811,111 @@
       "params": "TerminalForgetSavedParams",
       "grant": "credential.manage",
       "lane": "requests"
+    },
+    "issue.create": {
+      "params": "IssueCreateParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.list": {
+      "params": "IssueListParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.read": {
+      "params": "IssueReadParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.readText": {
+      "params": "IssueReadTextParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.update": {
+      "params": "IssueUpdateParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.setStatus": {
+      "params": "IssueSetStatusParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.handOff": {
+      "params": "IssueHandOffParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.setHelper": {
+      "params": "IssueSetHelperParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.comment": {
+      "params": "IssueCommentParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.linkExternal": {
+      "params": "IssueLinkExternalParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "changes.read": {
+      "params": "ChangesReadParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "changes.file": {
+      "params": "ChangesFileParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "changes.guide.read": {
+      "params": "ChangesGuideReadParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "changes.guide.set": {
+      "params": "ChangesGuideSetParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "issue.readSource": {
+      "params": "IssueReadSourceParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.setSource": {
+      "params": "IssueSetSourceParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.sync": {
+      "params": "IssueSyncParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.readGithub": {
+      "params": "IssueReadGithubParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.subscribe": {
+      "params": "IssueSubscribeParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.page": {
+      "params": "IssuePageParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "issue.unsubscribe": {
+      "params": "IssueUnsubscribeParams",
+      "grant": "conversation.write",
+      "lane": "requests"
     }
   },
   "events": {
@@ -817,6 +927,10 @@
     "conversation.subscriptionEnded": "ConversationSubscriptionEnded",
     "grants.changed": "GrantsChanged",
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
+    "issue.changed": "IssueChanged",
+    "issue.sourceChanged": "IssueSourceChanged",
+    "issue.githubChanged": "IssueGithubChanged",
+    "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "workspace.command": "WorkspaceCommand",
     "conversation.events": "ConversationEvents",

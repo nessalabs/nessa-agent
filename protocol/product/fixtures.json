@@ -1016,5 +1016,190 @@
     "windowId": "9b2f7c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b",
     "revision": 4,
     "changed": true
+  },
+  "IssueReadResult": {
+    "issue": {
+      "issueId": "iss_0123456789abcdef0123456789abcdef",
+      "number": 7,
+      "projectId": "default",
+      "title": "Fix export",
+      "description": "Now it says something.",
+      "status": "working",
+      "priority": "high",
+      "labels": ["bug"],
+      "external": [{ "source": "github", "reference": "nessalabs/nessa-agent#1540" }],
+      "createdBy": { "kind": "person", "id": "person" },
+      "createdAt": 10,
+      "updatedAt": 20,
+      "version": 3,
+      "changeSeq": 12,
+      "helpers": [],
+      "childCount": 2,
+      "doneChildren": 1,
+      "entryCount": 5,
+      "lastEntryAt": 18
+    },
+    "entries": [
+      {
+        "entryId": "ent_0123456789abcdef0123456789abcdef",
+        "at": 20,
+        "author": { "kind": "person", "id": "person" },
+        "kind": "event",
+        "event": {
+          "change": "descriptionChanged",
+          "from": "",
+          "to": "Now it says something."
+        }
+      }
+    ],
+    "moreEntries": false
+  },
+  "ChangesReadParams": { "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c" },
+  "ChangesReadResult": {
+    "state": "ready",
+    "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "root": "/Users/ada/src/nessa",
+    "repository": {
+      "name": "nessa",
+      "branch": "feature",
+      "baseRef": "refs/remotes/origin/HEAD",
+      "baseCommit": "1111111111111111111111111111111111111111"
+    },
+    "files": [
+      {
+        "path": "crates/a.rs",
+        "oldPath": null,
+        "status": "modified",
+        "additions": 3,
+        "deletions": 1,
+        "binary": false,
+        "newBlob": "2222222222222222222222222222222222222222",
+        "largeStamp": null,
+        "oldBlob": "3333333333333333333333333333333333333333"
+      },
+      {
+        "path": "docs/b.md",
+        "oldPath": "docs/old.md",
+        "status": "renamed",
+        "additions": 0,
+        "deletions": 0,
+        "binary": false,
+        "newBlob": "4444444444444444444444444444444444444444",
+        "largeStamp": null,
+        "oldBlob": "4444444444444444444444444444444444444444"
+      }
+    ],
+    "offset": 0,
+    "totals": { "files": 2, "additions": 3, "deletions": 1 },
+    "truncated": false
+  },
+  "ChangesFileParams": {
+    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
+    "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": "crates/a.rs",
+    "side": "old",
+    "oldBlob": "3333333333333333333333333333333333333333",
+    "newBlob": "2222222222222222222222222222222222222222",
+    "offset": 0,
+    "maxBytes": 32768
+  },
+  "ChangesFileResult": {
+    "state": "ready",
+    "size": 10,
+    "offset": 0,
+    "data": "Zm4gYSgpIHt9Cg=="
+  },
+  "ChangesGuideReadParams": { "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c" },
+  "ChangesGuideReadResult": {
+    "root": "/Users/ada/src/nessa",
+    "guide": {
+      "overview": {
+        "title": "Show the change beside the chat",
+        "summary": "Adds a read-only listing of the change.",
+        "points": ["Lists files", "Hashes new sides", "Writes nothing"],
+        "flow": {
+          "before": {
+            "actors": [
+              { "id": "desktop", "label": "Desktop" },
+              { "id": "gateway", "label": "Gateway" }
+            ],
+            "steps": [
+              { "from": "desktop", "to": "gateway", "label": "changes.read" },
+              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+            ]
+          },
+          "after": {
+            "actors": [
+              { "id": "desktop", "label": "Desktop" },
+              { "id": "gateway", "label": "Gateway", "mark": "new" }
+            ],
+            "steps": [
+              { "from": "desktop", "to": "gateway", "label": "changes.read" },
+              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+            ]
+          }
+        }
+      },
+      "parts": [
+        {
+          "title": "List the change",
+          "body": "One git diff call.",
+          "files": [{ "path": "crates/a.rs", "lines": { "start": 1, "end": 20 } }]
+        }
+      ],
+      "smaller": {
+        "summary": "Docs.",
+        "groups": [{ "label": "Docs", "files": [{ "path": "docs/b.md" }] }]
+      }
+    },
+    "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "ChangesGuideSetParams": {
+    "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c",
+    "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "guide": {
+      "overview": {
+        "title": "Show the change beside the chat",
+        "summary": "Adds a read-only listing of the change.",
+        "points": ["Lists files", "Hashes new sides", "Writes nothing"],
+        "flow": {
+          "before": {
+            "actors": [
+              { "id": "desktop", "label": "Desktop" },
+              { "id": "gateway", "label": "Gateway" }
+            ],
+            "steps": [
+              { "from": "desktop", "to": "gateway", "label": "changes.read" },
+              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+            ]
+          },
+          "after": {
+            "actors": [
+              { "id": "desktop", "label": "Desktop" },
+              { "id": "gateway", "label": "Gateway", "mark": "new" }
+            ],
+            "steps": [
+              { "from": "desktop", "to": "gateway", "label": "changes.read" },
+              { "from": "gateway", "to": "desktop", "label": "ready", "reply": true }
+            ]
+          }
+        }
+      },
+      "parts": [
+        {
+          "title": "List the change",
+          "body": "One git diff call.",
+          "files": [{ "path": "crates/a.rs", "lines": { "start": 1, "end": 20 } }]
+        }
+      ],
+      "smaller": {
+        "summary": "Docs.",
+        "groups": [{ "label": "Docs", "files": [{ "path": "docs/b.md" }] }]
+      }
+    }
+  },
+  "ChangesGuideSetResult": {
+    "root": "/Users/ada/src/nessa",
+    "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   }
 }

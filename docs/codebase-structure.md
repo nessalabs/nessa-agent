@@ -2981,3 +2981,27 @@ from `workspace/ui/channel-settings`. Channel draft
 placement is a projection sent to the gateway, and navigation uses the gateway's
 current main conversation ID. See [ADR 1160](adr/todo/1160-boat-workspaces.md) and
 [lifetime settings](adr/todo/1168-boat-vm-lifetime.md).
+
+## Issues
+
+[nessa-agent#1540](https://github.com/nessalabs/nessa-agent/issues/1540).
+Durable pieces of work in a project, each with one lead thread and any number
+of helpers, and an append-only timeline. The statechart is
+[issue-lifecycle](state/services/gateway/issue-lifecycle.md), backed by
+`docs/state/tla/services/gateway/IssueLifecycle.tla`. Everything lives in
+`crates/nessa-issues/`, layered as the other crates are: `domain/` (values,
+ids, `external.rs` for outside trackers, `issue.rs` for every move an issue
+can make, `entry.rs` for the timeline), `application/` (the `IssuesService`
+and the ports it needs), and `infrastructure/` (`LocalIssueStore` over
+`issues.sqlite3` beside the conversations, the Cedar policies that decide what
+a thread may write, and the wall clock). Every write names the version it was
+based on and the store refuses it, in the same transaction, when the issue
+moved on; a thread's post is written only while it still holds an open
+assignment.
+
+The rest of the gateway reaches issues in two places only:
+`nessa-gateway`'s `product/issues.rs` (the `issue.*` methods, which the CLI's
+`nessa call` and `nessa mcp` get from the manifest) and `nessa-server`'s
+`composition/issues.rs`, which opens the store and leaves the methods
+answering `issues_unavailable` when it cannot. Removing the feature is removing
+those, the crate, and the `issue.*` entries in `protocol/product/`.

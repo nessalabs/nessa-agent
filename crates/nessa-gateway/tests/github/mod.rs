@@ -1584,3 +1584,23 @@ async fn a_plaintext_sign_in_that_cannot_be_removed_fails_startup() {
 
 mod read_http;
 mod reads;
+
+#[tokio::test]
+async fn signing_in_again_as_the_same_account_is_a_new_sign_in() {
+    let fixture = Fixture::new();
+    let connections = signed_in(&fixture).await;
+    let first = connections.signed_in().expect("the kept sign-in is held");
+    connections.disconnect(caller("panel")).await.unwrap();
+    assert_eq!(connections.signed_in(), None);
+    connections.connect(caller("panel")).await.unwrap();
+    fixture
+        .github
+        .answer([Ok(PollAnswer::Granted(token("ghu_again")))]);
+    assert_eq!(fixture.next_poll().await, INTERVAL);
+    fixture
+        .settled(&connections, |status| *status == connected())
+        .await;
+    let again = connections.signed_in().expect("signed in again");
+    assert_eq!(again.1, first.1);
+    assert_ne!(again, first);
+}

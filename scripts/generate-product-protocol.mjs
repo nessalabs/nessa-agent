@@ -56,6 +56,7 @@ const productLanes = [
   "deletions",
   "uploadBegins",
   "artifactReads",
+  "changeReads",
 ]
 const manifest = JSON.parse(
   readFileSync(resolve(root, "protocol/product/manifest.json"), "utf8"),
@@ -459,6 +460,7 @@ const subscriptionLimitNames = [
   "conversationTargets",
   "listTargets",
   "grantTargets",
+  "issueTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -475,6 +477,7 @@ if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
 rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
 rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`
+rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimits.issueTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const backgroundId = schema.$defs.ConversationTool.properties.backgroundTaskId
@@ -745,6 +748,15 @@ const bounds = {
   maxQuestionEntryMessageBytes:
     schema.$defs.ConversationQuestionEntry.properties.message["x-utf8MaxBytes"],
   maxOpenQuestions: maxOpenQuestions,
+  maxIssueTitleBytes: agreeing("issue title bytes", [
+    schema.$defs.IssueCreateParams.properties.title["x-utf8MaxBytes"],
+    schema.$defs.IssueUpdateParams.properties.title["x-utf8MaxBytes"],
+  ]),
+  maxIssueTextBytes: agreeing("issue text bytes", [
+    schema.$defs.IssueCreateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssueUpdateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssueCommentParams.properties.body["x-utf8MaxBytes"],
+  ]),
   maxReviewInputBytes: permission.argumentsJson["x-utf8MaxBytes"],
   maxReviewOptions: permission.options.maxItems,
   maxReviewOptionLabelBytes:

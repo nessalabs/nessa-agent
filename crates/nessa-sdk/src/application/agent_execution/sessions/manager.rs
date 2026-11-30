@@ -6,11 +6,12 @@ use super::{
     records::{continuation::Continuation, AppliedUnits},
     steering_position::SteeringPosition,
     ArtifactRecord, CurrentLease, CurrentLeaseState, HandoffId, HandoffIntent, HandoffRecord,
-    InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent, LeaseRecord,
-    MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
-    ProviderContext, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
-    SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
-    StorageFuture, SubmissionAcknowledgement,
+    HostMark, InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent,
+    LeaseRecord, MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
+    NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, ProviderContext,
+    QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration, SessionSaveUnit,
+    SessionSnapshot, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
+    SubmissionAcknowledgement,
 };
 use crate::application::agent_execution::agents::OwnedCleanupScope;
 use crate::application::agent_execution::{
@@ -174,6 +175,9 @@ pub enum NoteRecordError {
     /// The conversation already keeps [`NoteRecord::MAX_PER_CONVERSATION`]
     /// notes. Nothing was retained.
     Full,
+    /// The conversation already holds [`NoteRecord::MAX_PENDING`] pending
+    /// notes. Nothing was retained, and a turn that delivers some frees room.
+    Busy,
     /// The author already left [`NoteRecord::MAX_PER_AUTHOR_IN_WINDOW`] notes
     /// in the last [`NoteRecord::RATE_WINDOW_MS`]. Nothing was retained.
     RateLimited,
@@ -189,12 +193,27 @@ impl fmt::Display for NoteRecordError {
                 formatter.write_str("the request already left another note in the conversation")
             }
             Self::Full => formatter.write_str("the conversation keeps its most notes"),
+            Self::Busy => formatter.write_str("the conversation holds its most pending notes"),
             Self::RateLimited => formatter.write_str("the author left its most notes for now"),
             Self::Storage(error) => write!(formatter, "note not saved: {error}"),
         }
     }
 }
 impl std::error::Error for NoteRecordError {}
+
+/// Where a marked note stands once the host asked for it back
+/// ([`SessionManager::withdraw_note`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoteWithdrawal {
+    /// It was pending, and is now retired `Withdrawn`: no turn will take it.
+    Withdrawn,
+    /// A turn took it first.
+    Taken(ExecutionId),
+    /// It was retired before: expired, or withdrawn by an earlier ask.
+    Retired(NoteRetirementReason),
+    /// The conversation holds no note under the mark.
+    Missing,
+}
 
 /// What a turn's admission is told about the conversation's pending notes:
 /// the host's verdict on each author it could check, and whether the turn
@@ -1641,25 +1660,23 @@ impl SessionManager {
     }
     /// Whether the conversation has room to record `record`: room for one
     /// more, or the same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]), which [`Self::record_artifact`]
+    /// ([`ArtifactRecord::is_recorded_in`]), which [`Self::record_artifact`]
     /// answers without a new one. `None` as for [`Self::artifact_room`], and
     /// like it, only what was seen.
     pub async fn has_artifact_room(&self, record: &ArtifactRecord) -> Option<bool> {
         let evidence = self.evidence.lock().await;
         evidence.observed().map(|snapshot| {
             snapshot.artifacts.len() < ArtifactRecord::MAX_PER_CONVERSATION
-                || snapshot
-                    .artifacts
-                    .iter()
-                    .any(|recorded| recorded.is_same_record(record))
+                || record.is_recorded_in(&snapshot.artifacts)
         })
     }
     /// Record that the conversation holds an artifact, under the same lock as
     /// [`Self::record_lease`], so a lease cannot end between the check and the
-    /// record (row L5). The same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]: one person, one turn, whatever
-    /// request) is answered `Ok` and recorded once; the same file asked for
-    /// by another person, or in another turn, is recorded again, within
+    /// record (row L5). The same record already recorded as its name's
+    /// newest ([`ArtifactRecord::is_recorded_in`]: one person, one turn,
+    /// whatever request) is answered `Ok` and recorded once; the same file
+    /// asked for by another person, in another turn, or after other bytes
+    /// of its name, is recorded again, within
     /// [`ArtifactRecord::MAX_PER_CONVERSATION`].
     ///
     /// The record is checked against the conversation's current lease as
@@ -1690,13 +1707,11 @@ impl SessionManager {
                 .map(|invocation| invocation.actor.clone())
         };
         // The same record again, by the same person in the same turn under
-        // any request, is already recorded: nothing is added, so one turn
-        // publishing one file over and over never fills the conversation,
-        // and a full one still answers it.
-        let already = snapshot
-            .artifacts
-            .iter()
-            .any(|recorded| recorded.is_same_record(&record));
+        // any request, while it is still its name's newest, is already
+        // recorded: nothing is added, so one turn publishing one file over
+        // and over never fills the conversation, and a full one still
+        // answers it.
+        let already = record.is_recorded_in(&snapshot.artifacts);
         match record.admit(snapshot, accepted) {
             Ok(()) if already => return Ok(()),
             Err(ArtifactRefusal::Full) if already => return Ok(()),
@@ -1756,6 +1771,7 @@ impl SessionManager {
             }
             Err(NoteRefusal::Conflict) => return Err(NoteRecordError::Conflict),
             Err(NoteRefusal::Full) => return Err(NoteRecordError::Full),
+            Err(NoteRefusal::Busy) => return Err(NoteRecordError::Busy),
             Err(NoteRefusal::RateLimited) => return Err(NoteRecordError::RateLimited),
         };
         // A note already retained whose write failed is written now, so the
@@ -1764,6 +1780,56 @@ impl SessionManager {
             .await
             .map_err(NoteRecordError::Storage)?;
         Ok(record)
+    }
+    /// Ask back the note the host left under `mark`, under the lock a turn's
+    /// admission takes its notes under, so a take and a withdraw never both
+    /// happen: one of them is first.
+    ///
+    /// A pending note is retired [`NoteRetirementReason::Withdrawn`], unless
+    /// its lifetime is already over: then it is retired `Expired`, as the next
+    /// turn's admission would have, so an expired note is never answered as
+    /// withdrawn and sent somewhere else. A note a turn took, or one already
+    /// retired, is answered as it stands; no note under the mark is
+    /// [`NoteWithdrawal::Missing`].
+    ///
+    /// # Errors
+    /// [`NoteRecordError::NotLoaded`] before the conversation is loaded;
+    /// [`NoteRecordError::Storage`] when the retirement is retained but not
+    /// saved, which the same call again saves.
+    pub async fn withdraw_note(&self, mark: &HostMark) -> Result<NoteWithdrawal, NoteRecordError> {
+        let mut evidence = self.evidence.lock().await;
+        let now = self.message_commit_clock.unix_milliseconds();
+        let snapshot = evidence.observed().ok_or(NoteRecordError::NotLoaded)?;
+        let Some(note) = snapshot.note_marked(mark) else {
+            return Ok(NoteWithdrawal::Missing);
+        };
+        let outcome = match snapshot.note_state(note) {
+            NoteState::Assigned(execution) => NoteWithdrawal::Taken(execution),
+            NoteState::Retired(retirement) => NoteWithdrawal::Retired(retirement.reason),
+            NoteState::Recorded => NoteWithdrawal::Missing,
+            NoteState::Pending => {
+                let reason = if note.overdue(now) {
+                    NoteRetirementReason::Expired
+                } else {
+                    NoteRetirementReason::Withdrawn
+                };
+                let record = NoteRetiredRecord {
+                    id: note.id.clone(),
+                    retirement: NoteRetirement { reason, at_ms: now },
+                };
+                evidence
+                    .record(vec![SessionChange::NoteRetired(record)])
+                    .map_err(NoteRecordError::Storage)?;
+                match reason {
+                    NoteRetirementReason::Withdrawn => NoteWithdrawal::Withdrawn,
+                    reason => NoteWithdrawal::Retired(reason),
+                }
+            }
+        };
+        self.save_observed(&mut evidence)
+            .await
+            .map_err(NoteRecordError::Storage)?;
+        Ok(outcome)
     }
     /// Write the lease records, and any other evidence, that an earlier
     /// [`Self::record_lease`] retained but could not save

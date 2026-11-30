@@ -114,6 +114,7 @@ pub enum AccessAction {
     /// started: an agent nobody asked to work never puts Nessa's own words
     /// "Allow full access" in front of the owner.
     RequestAccess,
+    PublishFile,
     /// Find the conversation, deleted or not: whether it is the subject's
     /// to be told about at all.
     Locate,
@@ -166,16 +167,24 @@ pub enum AccessAction {
     /// Open and drive a terminal on the owner's machine, on their catalogue.
     /// A person only: no agent turn opens or types into one.
     TerminalUse,
+    /// Read what changed in the repository that holds the conversation's
+    /// folder, a file's two sides, and its guide: the owner, or a turn of
+    /// the owner's agent (`read_changes`).
+    ChangesRead,
+    /// Write the guide for that change: the owner, or a turn of the owner's
+    /// agent (`set_change_guide`).
+    ChangesGuideWrite,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 31] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
         Self::AskOwner,
         Self::RequestAccess,
+        Self::PublishFile,
         Self::Locate,
         Self::Act,
         Self::Erase,
@@ -199,6 +208,8 @@ impl AccessAction {
         Self::ChannelSettings,
         Self::SettingChange,
         Self::TerminalUse,
+        Self::ChangesRead,
+        Self::ChangesGuideWrite,
     ];
 
     /// The action's name, as the policy spells it.
@@ -209,6 +220,7 @@ impl AccessAction {
             Self::CloseCreated => "conversation.close_created",
             Self::AskOwner => "conversation.ask_owner",
             Self::RequestAccess => "conversation.request_access",
+            Self::PublishFile => "conversation.publish_file",
             Self::Locate => "conversation.locate",
             Self::Act => "conversation.act",
             Self::Erase => "conversation.erase",
@@ -232,6 +244,8 @@ impl AccessAction {
             Self::ChannelSettings => "channel.settings",
             Self::SettingChange => "setting.change",
             Self::TerminalUse => "terminal.use",
+            Self::ChangesRead => "changes.read",
+            Self::ChangesGuideWrite => "changes.guide_write",
         }
     }
 }

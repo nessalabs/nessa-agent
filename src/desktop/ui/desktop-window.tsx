@@ -8,6 +8,7 @@ import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { DevicesView } from "../devices"
+import { IssuesLayout, useNeedsYouLink } from "../issues"
 import {
   DecisionsHost,
   RailContentProvider,
@@ -26,7 +27,7 @@ const railViews = { devices: <DevicesView /> }
 
 /**
  * The window: the workspace in the layout chosen in Settings › Workspace ›
- * Layout — three columns, or sessions in the sidebar — and Settings and
+ * Layout — three columns, sessions in the sidebar, or Issues — and Settings and
  * Decisions, which open over whichever it is.
  *
  * `inspectable` is a development build: the webview's own right-click menu,
@@ -56,6 +57,8 @@ export function DesktopWindow({
   const decisions = useDecisionsOpening()
   const startup = startupFailureCode(useWorkspaceSelector(selectFailure))
   const connecting = useConnecting()
+  const needsYouLink = useNeedsYouLink()
+  const issues = layout === "issues"
   return (
     <>
       {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
@@ -70,6 +73,8 @@ export function DesktopWindow({
         <RailContentProvider views={railViews}>
           {layout === "sidebar" ? (
             <SessionsInSidebar {...props} />
+          ) : layout === "issues" ? (
+            <IssuesLayout {...props} />
           ) : (
             <ThreeColumns {...props} />
           )}
@@ -85,6 +90,8 @@ export function DesktopWindow({
         open={decisions.open && !settings.open && startup === null && !connecting}
         on={decisions.on}
         onClose={decisions.close}
+        title={issues ? "Needs you" : "Decisions"}
+        issueLink={issues ? needsYouLink : undefined}
       />
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />

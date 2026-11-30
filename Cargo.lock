@@ -3823,6 +3823,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-changes"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "jsonschema",
+ "libc",
+ "nessa-protocol",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-client-core"
 version = "0.1.0"
 dependencies = [
@@ -3870,6 +3888,7 @@ dependencies = [
  "nessa-agent-install",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-changes",
  "nessa-device-pairing",
  "nessa-local-database",
  "nessa-local-storage",
@@ -3979,12 +3998,14 @@ dependencies = [
  "nessa-attachments",
  "nessa-auth",
  "nessa-backup",
+ "nessa-changes",
  "nessa-client-core",
  "nessa-conversation",
  "nessa-device-client",
  "nessa-device-pairing",
  "nessa-gateway-endpoint",
  "nessa-images",
+ "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
@@ -4055,6 +4076,24 @@ dependencies = [
  "tempfile",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "nessa-issues"
+version = "0.1.0"
+dependencies = [
+ "cedar-policy",
+ "nessa-auth",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -4221,6 +4260,7 @@ dependencies = [
  "nessa-attachments",
  "nessa-auth",
  "nessa-backup",
+ "nessa-changes",
  "nessa-client-core",
  "nessa-conversation",
  "nessa-device-client",
@@ -4228,6 +4268,7 @@ dependencies = [
  "nessa-gateway",
  "nessa-gateway-endpoint",
  "nessa-images",
+ "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",

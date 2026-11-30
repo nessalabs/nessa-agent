@@ -79,7 +79,10 @@ export function selectChannel(
   { channelId }: { channelId: string },
 ): WorkspaceState {
   if (!channelOf(state, channelId)) return state
-  return toggleSessionList({ ...state, view: { channelId } }, { open: true })
+  return toggleSessionList(
+    { ...state, view: { channelId }, channelCreation: null },
+    { open: true },
+  )
 }
 
 /**
@@ -98,7 +101,11 @@ export function openChannel(
 ): WorkspaceState {
   const channel = channelOf(state, channelId)
   if (!channel) return state
-  const disclosed = setChannelOpen({ ...state, view: { channelId } }, channelId, true)
+  const disclosed = setChannelOpen(
+    { ...state, view: { channelId }, channelCreation: null },
+    channelId,
+    true,
+  )
   // Off, its coordinator's chat stays in the channel, but the channel never
   // opens at it: its newest other chat, or a new one.
   const off = channel.coordinatorOn === false

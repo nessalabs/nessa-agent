@@ -25,6 +25,7 @@ import {
   toggleShowAll,
   toggleSidebar,
 } from "./navigation"
+import { channelCreationOpened } from "./channel-creation"
 import { closePane, openBeside } from "./panes"
 import { indexLoaded, sessionRemoved } from "./updates"
 
@@ -50,7 +51,6 @@ describe("choosing what the list shows", () => {
     expect(state.view).toEqual({ channelId: "desktop" })
     expect(state.chrome.sessionList).toEqual({ open: true, folded: false })
     expect(shown(state)).toEqual(["a"])
-    // The person can still hide it afterwards.
     expect(toggleSessionList(state, { open: false }).chrome.sessionList.open).toBe(false)
   })
 
@@ -70,6 +70,30 @@ describe("choosing what the list shows", () => {
     const state = loaded()
     expect(selectChannel(state, { channelId: "toString" })).toBe(state)
     expect(openChannel(state, { channelId: "missing", draftId: "x" })).toBe(state)
+  })
+})
+
+describe("choosing a channel while New channel is open", () => {
+  const creating = () => {
+    const base = loaded()
+    return channelCreationOpened(
+      { ...base, channelMaking: { ...base.channelMaking, creatable: true } },
+      { opening: "o", model: { provider: "anthropic", modelId: "m" } },
+    )
+  }
+
+  it("closes the sheet when the list is shown for a channel", () => {
+    const before = creating()
+    expect(before.channelCreation).not.toBeNull()
+    const state = selectChannel(before, { channelId: "desktop" })
+    expect(state.channelCreation).toBeNull()
+    expect(state.view).toEqual({ channelId: "desktop" })
+  })
+
+  it("closes the sheet when a channel is opened from the sidebar", () => {
+    const state = openChannel(creating(), { channelId: "gateway", draftId: "unused" })
+    expect(state.channelCreation).toBeNull()
+    expect(state.view).toEqual({ channelId: "gateway" })
   })
 })
 
@@ -117,8 +141,6 @@ describe("opening a channel from the sidebar", () => {
     }
     const begun = openChannel(state, { channelId: "empty", draftId: "unused" })
     expect(shown(begun)).toEqual(["main"])
-    // Another chat opens beside it and takes the focus; the coordinator's is
-    // asked for again, and it is the one focused.
     const away = openBeside(begun, { sessionId: "d", room: roomyGrid })
     expect(shownBy(focusedPane(away.panes!))).toBe("d")
     const back = openChannel(away, { channelId: "empty", draftId: "unused" })
@@ -137,14 +159,12 @@ describe("opening a channel from the sidebar", () => {
           : channel,
       ),
     })
-    // The coordinator is the newest chat: the next newest opens.
     const newer = openChannel(off("d", "gateway"), {
       channelId: "gateway",
       draftId: "fresh",
     })
     expect(shown(newer)).not.toContain("d")
     expect(shown(newer)).toHaveLength(1)
-    // The coordinator is the channel's only chat: a new one opens.
     const only = openChannel(off("replacement", "empty"), {
       channelId: "empty",
       draftId: "fresh",
@@ -239,7 +259,6 @@ describe("the side columns", () => {
       sidebarWidth: 240,
       sessionListWidth: 312,
     })
-    // Folded for room: the person's choice stands; only what is drawn changes.
     expect(fitted.chrome).toMatchObject({
       sidebar: { open: true, folded: true },
       sessionList: { open: true, folded: true },
@@ -307,7 +326,6 @@ describe("the side columns", () => {
     })
     expect(split.chrome.sidebar.folded).toBe(true)
     const closed = closePane(split, { pane: split.panes!.focused })
-    // The layout fits the window again as the columns change (`useFitOnResize`).
     const fitted = fitToWindow(closed, {
       windowWidth: 900,
       sidebarWidth: 240,
@@ -372,7 +390,6 @@ describe("a widget over the panes: the window place", () => {
     })
     expect(shown(removed)).toEqual(["a"])
     expect(removed.content).toEqual({ widget: run })
-    // The last pane starts over beneath it, and it stays.
     const last = sessionRemoved(removed, { sessionId: "a", revision: 9, draftId: "x" })
     expect(shown(last)).toEqual(["x"])
     expect(last.content).toEqual({ widget: run })

@@ -1,6 +1,8 @@
 mod agent_tools;
+pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 mod auto_picks;
 mod background_tasks;
+mod changes;
 mod channels;
 mod creation;
 mod decision_traces;
@@ -11,6 +13,7 @@ mod owned_threads;
 use opening_resources::OpeningResources;
 mod parent_stop;
 mod principals;
+mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod records;
 mod reply_styles;
@@ -53,7 +56,11 @@ use super::{
 use crate::domain::{
     Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink, ToolSource,
 };
-pub use agent_tools::{AccessRequestOutcome, ASK_OWNER_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL};
+pub use agent_tools::{
+    AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+};
+pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     DefaultChannel, FolderRefusal,
@@ -127,6 +134,7 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+pub use publish_file::{PublishFileError, PublishedFileAnswer};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{
@@ -147,7 +155,7 @@ use std::{
     },
     time::Duration,
 };
-pub use terminals::{TerminalOrigin, TerminalPlace};
+pub use terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 #[cfg(test)]
 pub use thread_reports::{report_outcomes_for_test, report_text_for_test};
 pub use thread_reports::{
@@ -1109,6 +1117,12 @@ struct Inner {
     workspace_windows: Arc<super::WorkspaceWindows>,
     /// Where each open conversation's agent works, for a Run in it.
     workplaces: terminals::AgentWorkplaces,
+    /// What changed in each conversation's repository; unbound, every
+    /// changes call is refused as unavailable.
+    changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
+    /// Acknowledges each person's changes decision before it is served.
+    /// Unbound refuses every changes command.
+    changes_audit: OnceLock<Arc<dyn super::ChangesAudit>>,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
@@ -1210,6 +1224,8 @@ struct Inner {
     /// turn takes it. Composition binds the gateway's table; without one, a
     /// grant's note is never checked and waits, and an owner's is taken.
     note_authors: Arc<OnceLock<Arc<dyn super::ShareGrants>>>,
+    /// The host's gate for the notes it marks (`host_notes`).
+    note_gate: Arc<OnceLock<Arc<dyn HostNoteGate>>>,
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
     unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
@@ -1225,6 +1241,7 @@ struct Inner {
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
+    folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
@@ -1694,6 +1711,8 @@ impl ConversationService {
                 )),
                 workspace_windows: super::WorkspaceWindows::new(),
                 workplaces: Default::default(),
+                changes: OnceLock::new(),
+                changes_audit: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
                 thread_reports: Default::default(),
                 ownership: OnceLock::new(),
@@ -1732,11 +1751,13 @@ impl ConversationService {
                 app_calls: Arc::new(Semaphore::new(app_calls::MAX_APP_CALLS)),
                 commands: Arc::new(OnceLock::new()),
                 note_authors: Arc::new(OnceLock::new()),
+                note_gate: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
                 loaded_marks: tokio::sync::OnceCell::new(),
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
+                folder_files: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
@@ -3949,6 +3970,17 @@ impl ConversationService {
         .await
         .map(Some)
     }
+    /// Whether `caller` may see conversation `id`: the same check a read
+    /// makes, without opening or folding anything. Issues use it before a
+    /// conversation is put on one (nessa-agent#1540).
+    pub async fn admits_viewer(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        self.check_view_access(id, caller).await
+    }
+
     async fn check_view_access(
         &self,
         id: &ConversationId,
@@ -8405,6 +8437,7 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
 mod activity;
 mod event_read;
 mod handoffs;
+mod host_notes;
 mod notes;
 mod parking;
 mod raised_access;

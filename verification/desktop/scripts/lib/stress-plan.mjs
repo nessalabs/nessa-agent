@@ -193,6 +193,14 @@ export const KNOBS = {
     default: 1,
     what: "times Devices › Add device › Gateway makes a PeerRead invitation with each choice (no person link, then the same person after an explicit Human sign-in), keeps the choice read-only once made and cancels it, before the conversation goes on",
   },
+  issueBoards: {
+    default: 1,
+    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
+  },
+  needsYous: {
+    default: 1,
+    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -317,6 +325,10 @@ export const KNOBS = {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
   },
+  publishes: {
+    default: 1,
+    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder",
+  },
   telemetries: {
     default: 1,
     what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
@@ -332,6 +344,22 @@ export const KNOBS = {
   restores: {
     default: 1,
     what: "restored conversations opened in the window: one shows its saved history, and one whose source is gone refuses a send and keeps the draft",
+  },
+  issues: {
+    default: 1,
+    what: "issues a lead thread works through the nessa-issues tools in a live turn (my_issues, read_issue, a plan, a 16 KiB update, a move to Review and a split, each at the version it read), then handed to another thread while person comments land, the new lead finding it and the old lead's late post and move refused",
+  },
+  issueDeliveries: {
+    default: 1,
+    what: "comments racing a hand-off and a running turn reach exactly one lead turn each, read from the conversations' records: the old lead's untaken notes withdrawn, the new lead's taken; a comment just before a gateway kill still reaches the lead once; a deleted lead frees the issue; and a question asked on the issue (ask_on_issue) is a Decision the issue points at",
+  },
+  issueComments: {
+    default: 3,
+    what: "person comments sent in the same tick as each issue step's hand-off (the first one 16 KiB)",
+  },
+  changes: {
+    default: 1,
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
   },
   long: {
     default: 30,
@@ -424,6 +452,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.transcriptViews, () => ({ kind: "transcriptView" }))
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
+  add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
+  add(knobs.needsYous, () => ({ kind: "needsYou" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
@@ -481,11 +511,19 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.appModes, () => ({ kind: "appMode" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.changes, () => ({ kind: "changes" }))
+  add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
+  add(knobs.issues, () => ({ kind: "issue", comments: knobs.issueComments }))
+  add(knobs.issueDeliveries, () => ({
+    kind: "issueDelivery",
+    comments: Math.max(1, knobs.issueComments),
+  }))
   // Browser tabs share the window without changing what an existing seed replays.
   add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   // Preset checks keep their original model. Positive model changes (a

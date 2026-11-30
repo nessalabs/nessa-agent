@@ -1,0 +1,30 @@
+[package]
+name = "nessa-changes"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+autotests = false
+description = "Changes: what changed in the git repository that holds a chat's folder, read without writing into it, and the guide an agent writes for it"
+
+[dependencies]
+base64 = "0.22"
+jsonschema = { version = "0.60.2", default-features = false }
+nessa-protocol = { path = "../nessa-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+nessa-timer = { path = "../nessa-timer" }
+tracing = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

@@ -67,7 +67,8 @@ pub const MAX_TEXT: usize = 8192;
 pub const MAX_VIEW_TOOLS: usize = 128;
 /// What a tool's output reads as once a view gave it up for room.
 const OUTPUT_CUT: &str = "[Output truncated]";
-/// Most artifacts the view lists: the newest, in the order they were recorded.
+/// Most published files the view lists: the newest record of each name, the
+/// newest names, in the order those records were made.
 pub const MAX_VIEW_ARTIFACTS: usize = 64;
 /// Most notes the view lists: the newest, in the order they were left.
 pub const MAX_VIEW_NOTES: usize = 64;
@@ -858,10 +859,13 @@ impl Projection {
                     .map(lease_view),
                 setup: Vec::new(),
                 artifacts: snapshot.map_or_else(Vec::new, |snapshot| {
-                    snapshot.artifacts
-                        [snapshot.artifacts.len().saturating_sub(MAX_VIEW_ARTIFACTS)..]
+                    let published =
+                        nessa_sdk::application::agent_execution::sessions::published_files(
+                            &snapshot.artifacts,
+                        );
+                    published[published.len().saturating_sub(MAX_VIEW_ARTIFACTS)..]
                         .iter()
-                        .map(ConversationArtifact::view_of)
+                        .map(|record| ConversationArtifact::view_of(*record))
                         .collect()
                 }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {

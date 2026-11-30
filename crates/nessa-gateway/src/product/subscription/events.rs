@@ -42,6 +42,7 @@ pub(super) async fn run(run: Run) {
         read_by,
         reply_by,
         pages: _,
+        issue_pages: _,
     } = run;
     let mut slot = Some(slot);
     let Target::Events {

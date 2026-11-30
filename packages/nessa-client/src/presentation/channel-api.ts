@@ -43,7 +43,13 @@ export function createChannelApi(session: RpcRequester): ChannelApi {
   return {
     create: async (params) => {
       const answer = await session.request(ProductMethod.ChannelCreate, params)
-      if (!isRecord(answer) || !onlyKeys(answer, ["channel"]))
+      if (
+        !isRecord(answer) ||
+        !onlyKeys(
+          answer,
+          Object.hasOwn(answer, "issues") ? ["channel", "issues"] : ["channel"],
+        )
+      )
         throw new Error("Invalid channel create response")
       return channel(answer.channel, "Invalid channel create response")
     },

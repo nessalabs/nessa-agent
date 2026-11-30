@@ -1,0 +1,117 @@
+export const probes = [
+  {
+    document: "gateway-issue-source-sync",
+    name: "Keep no unique index on mirrors in the store",
+    expectedRules: ["OneMirrorEach"],
+    mutate: (spec) => spec.replace("Free(o) == mirrors[o] = 0", "Free(o) == TRUE"),
+  },
+  {
+    document: "gateway-issue-source-sync",
+    name: "Take a run's writes after the source changed",
+    expectedRules: ["NoCrossRepoWrite"],
+    mutate: (spec) => spec.replace("Fresh == srcVer = readVer", "Fresh == TRUE"),
+  },
+  {
+    document: "gateway-issue-source-sync",
+    name: "Fence a run on the repository name, not the source version",
+    expectedRules: ["MarkMatchesRead"],
+    mutate: (spec) =>
+      spec.replace("Fresh == srcVer = readVer", "Fresh == source = readRepo"),
+  },
+  {
+    document: "gateway-issue-source-sync",
+    name: "Check the source before the create's own transaction",
+    expectedRules: ["NoOwnTopLevelInTrackedProject"],
+    mutate: (spec) =>
+      spec.replace('Admits == source = "nessa"', 'Admits == saw = "nessa"'),
+  },
+  {
+    document: "gateway-issue-source-sync",
+    name: "Store the new project's source armed, not pending",
+    expectedRules: ["NoWriteWithoutProject"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          `    /\\ row' = "pending" /\\ source' = "A" /\\ srcVer' = srcVer + 1
+    /\\ listedCurrent' = FALSE
+    /\\ UNCHANGED <<chan, mirrors, Runner, synced, person, saw, events, Flags>>`,
+          `    /\\ row' = "armed" /\\ source' = "A" /\\ srcVer' = srcVer + 1
+    /\\ listedCurrent' = FALSE /\\ Wake
+    /\\ UNCHANGED <<chan, mirrors, readVer, readRepo, listed, work, synced, person, saw,
+                   events, Flags>>`,
+        )
+        .replace(
+          `    /\\ chan = "none" /\\ row = "pending"
+    /\\ chan'`,
+          `    /\\ chan = "none" /\\ row \\in {"pending", "armed"}
+    /\\ chan'`,
+        )
+        .replace(
+          `    /\\ chan = "refused" /\\ row = "pending"`,
+          `    /\\ chan = "refused" /\\ row \\in {"pending", "armed"}`,
+        ),
+  },
+  {
+    document: "gateway-issue-source-sync",
+    name: "Make the channel before storing its source",
+    expectedRules: ["VisibleHasSource"],
+    mutate: (spec) =>
+      spec.replace(
+        `    /\\ chan = "none" /\\ row = "pending"
+    /\\ chan'`,
+        `    /\\ chan = "none"
+    /\\ chan'`,
+      ),
+  },
+  {
+    document: "gateway-issue-source-sync",
+    name: "Drop a trigger that arrives while a run applies its read",
+    expectedRules: ["NoLostTrigger"],
+    mutate: (spec) =>
+      spec.replace(
+        "ELSE again' = TRUE /\\ UNCHANGED run",
+        "ELSE UNCHANGED <<run, again>>",
+      ),
+  },
+  {
+    document: "gateway-issue-mirror-follow",
+    name: "Reopen a listed issue whose mirror is closed, changed on GitHub or not",
+    expectedRules: ["NoUndoNessaMove"],
+    mutate: (spec) =>
+      spec.replace(
+        'reopen == Transition /\\ snap = "open" /\\ mstatus = "closed"',
+        'reopen == snap = "open" /\\ mstatus = "closed"',
+      ),
+  },
+  {
+    document: "gateway-issue-mirror-follow",
+    name: "Sweep closes a mirror GitHub shows closed",
+    expectedRules: ["NoUndoNessaMove"],
+    mutate: (spec) => spec.replace('Gone == ans = "missing"', 'Gone == ans # "open"'),
+  },
+  {
+    document: "gateway-issue-mirror-follow",
+    name: "Take a missing issue as gone without reading the repository after it",
+    expectedRules: ["NoWrongClose"],
+    mutate: (spec) => spec.replace("RepoReadable == repoAfter", "RepoReadable == TRUE"),
+  },
+  {
+    document: "gateway-issue-mirror-follow",
+    name: "Close an open mirror the read did not list, without its own answer",
+    expectedRules: ["NoWrongClose"],
+    mutate: (spec) => spec.replace('Gone == ans = "missing"', 'Gone == snap # "open"'),
+  },
+  {
+    document: "gateway-issue-mirror-follow",
+    name: "Key links by the repository's name",
+    expectedRules: ["OneMirrorEach"],
+    mutate: (spec) => spec.replace('KeyOf(n) == "id"', "KeyOf(n) == n"),
+  },
+  {
+    document: "gateway-issue-mirror-follow",
+    name: "Move the cursor to now, not to the listed change",
+    expectedRules: ["CursorHonest"],
+    mutate: (spec) =>
+      spec.replace("    /\\ cursor' = snapVer\n", "    /\\ cursor' = ghVer\n"),
+  },
+]

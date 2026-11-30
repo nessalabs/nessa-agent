@@ -17,6 +17,7 @@ export const channelSteps = [
   "name",
   "folder",
   "coordinator",
+  "issues",
   "model",
   "notes",
   "resources",
@@ -24,14 +25,29 @@ export const channelSteps = [
 export type ChannelStep = (typeof channelSteps)[number]
 
 /**
- * The questions a window asks: all of them where it has the system's pickers;
- * without, no folder or resources, since only a picker names a path, and the
- * channel works in a folder made for it.
+ * The questions a window asks: all of them where it has the system's pickers
+ * and its gateway takes an issue source; without pickers, no folder or
+ * resources, since only a picker names a path, and the channel works in a
+ * folder made for it; without issue sources, the channel keeps its own.
  */
-export function channelStepsFor(pickable: boolean): readonly ChannelStep[] {
-  return pickable
-    ? channelSteps
-    : channelSteps.filter((step) => step !== "folder" && step !== "resources")
+export function channelStepsFor(making: {
+  readonly pickable: boolean
+  readonly sources: boolean
+}): readonly ChannelStep[] {
+  return channelSteps.filter(
+    (step) =>
+      (making.pickable || (step !== "folder" && step !== "resources")) &&
+      (making.sources || step !== "issues"),
+  )
+}
+
+/**
+ * Where a new channel takes its issues from: absent, Nessa keeps them; a
+ * GitHub repository (owner/name) makes them a read-only mirror of its issues.
+ */
+export interface ChannelIssues {
+  readonly kind: "github"
+  readonly repository: string
 }
 
 /** What a resource is, as the picker that chose it said. */
@@ -63,6 +79,8 @@ export interface ChannelDraft {
   readonly resources: readonly string[]
   /** Owning gateway ID when creating a channel in a multi-gateway workspace. */
   readonly gatewayId?: string
+  /** Absent: the channel keeps its own issues. */
+  readonly issues?: ChannelIssues
 }
 
 /** A draft before anything is answered, starting on `model`. */
@@ -163,6 +181,10 @@ export type ChannelFailure =
   | "folder-not-a-directory"
   | "folder-refused"
   | "resource-not-found"
+  | "issues-source-not-found"
+  | "issues-source-not-connected"
+  | "issues-source-unauthorized"
+  | "issues-source-unreachable"
   | "limit"
   | "conflict"
   | "invalid"
@@ -178,6 +200,11 @@ export function failureStep(failure: ChannelFailure): ChannelStep | null {
       return "folder"
     case "resource-not-found":
       return "resources"
+    case "issues-source-not-found":
+    case "issues-source-not-connected":
+    case "issues-source-unauthorized":
+    case "issues-source-unreachable":
+      return "issues"
     case "invalid":
     case "limit":
     case "conflict":
@@ -198,6 +225,14 @@ export function failureText(failure: ChannelFailure): string {
       return "Agents can’t work there. Choose a folder inside your projects instead."
     case "resource-not-found":
       return "One of the files or folders isn’t there any more. Remove it and try again."
+    case "issues-source-not-found":
+      return "GitHub has no such repository for this sign-in. Choose another, or keep issues in Nessa."
+    case "issues-source-not-connected":
+      return "Connect GitHub in Settings first, or keep issues in Nessa."
+    case "issues-source-unauthorized":
+      return "GitHub refused this sign-in for that repository. Choose another, or keep issues in Nessa."
+    case "issues-source-unreachable":
+      return "GitHub didn’t answer. Try again, or keep issues in Nessa."
     case "limit":
       return "You have as many channels as Nessa keeps."
     case "conflict":

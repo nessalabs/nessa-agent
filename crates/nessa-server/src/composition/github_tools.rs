@@ -79,7 +79,12 @@ fn error(error: GithubReadError) -> &'static str {
         GithubReadError::Api(GithubReadFailure::NotFound) => "github_not_found",
         GithubReadError::Api(GithubReadFailure::Unauthorized) => "github_unauthorized",
         GithubReadError::Api(GithubReadFailure::Unreachable) => "github_unreachable",
-        GithubReadError::Api(GithubReadFailure::InvalidAnswer) => "github_invalid_answer",
+        GithubReadError::Api(GithubReadFailure::RateLimited) => "github_rate_limited",
+        GithubReadError::Api(
+            GithubReadFailure::Moved
+            | GithubReadFailure::TooLarge
+            | GithubReadFailure::InvalidAnswer,
+        ) => "github_invalid_answer",
     }
 }
 
