@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Setup and maintenance use this same capability reconciliation. Receipts describe
 # observed reuse; they do not claim control over the platform's cache scheduler.
-# Cold/warm/failure and inherited-tool regressions: cloud-startup.test.mjs.
+# Cold/warm/failure and inherited-tool regressions: scripts/cloud/startup.test.mjs.
 set -euo pipefail
 umask 077
 [ "$#" -eq 2 ] || { echo 'Usage: cloud-startup.sh setup|maintenance <checkout>' >&2; exit 2; }

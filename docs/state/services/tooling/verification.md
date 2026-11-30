@@ -5,9 +5,19 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "3f0392b148ee998bf2df949bced96f5a61059769"
+sourceRevision: "ee7fb600b4092b626316ee05e01895f9891c0bad"
 sources:
   - package.json
+  - scripts/check-changed.mjs
+  - scripts/check-frontend-changed.mjs
+  - scripts/check-frontend-inputs.mjs
+  - scripts/pre-push.mjs
+  - scripts/product-protocol/outputs.mjs
+  - scripts/generate-protocol-types.mjs
+  - scripts/generate-product-protocol.mjs
+  - scripts/check-protocol.mjs
+  - scripts/desktop/ci-harness.test.mjs
+  - .github/workflows/local-auth.yml
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
   - scripts/state-docs/coverage.mjs
@@ -61,6 +71,7 @@ use the repository's normal setup and the prerequisites of their owning guide.
 | Command | What it checks |
 | --- | --- |
 | `pnpm scripts:test` | Developer script tests. |
+| `pnpm scripts:cloud:test` | Cloud startup and repair fixtures, separate from the local aggregate. |
 | `pnpm frontend:check` | Frontend formatting, lint, contracts, types, tests and build. |
 | `pnpm architecture` | Module boundaries and architecture rules. |
 | `pnpm agents:check` | Pinned agent runtime tooling. |
@@ -91,6 +102,59 @@ use the repository's normal setup and the prerequisites of their owning guide.
 | `pnpm docs:state:probes` | Pass each original model, then falsify expected rules with finite safety weakenings. |
 | `pnpm docs:state:models` | Linked TLC models; optional explicit install and save flags. |
 | `pnpm docs:state:test` | Command behavior, synthetic catalogs and opt-in real TLC controls. |
+
+## Local push checks
+
+The pre-push hook compares the checkout with the commits being pushed before
+running any checks. It refuses dirty checkouts and non-HEAD commits. Use
+`pnpm check:changed --plan --push --git` to see the checks it will select.
+`pnpm check:changed` without `--push` still selects the larger package checks
+for a local review.
+
+A frontend source change checks formatting and lint on the changed files,
+then runs the related Vitest tests and the owning TypeScript check. Tests that
+open files directly, such as the desktop stylesheet tests and the shared
+thread-report fixture test, are also selected by their inputs. Browser harness
+changes run their helper tests. Git-discovered paths keep their original
+spelling; only manually supplied paths get separator normalization.
+
+The hook chooses its baseline separately from the checks that own specific
+inputs. The manifest defines what each check runs. The planner selects the
+owners even when another file widens the baseline.
+
+| Changed inputs | Local plan |
+| --- | --- |
+| Only known inputs | Run the owning checks and the narrow baseline. |
+| Any unknown input | Run the owning checks before the full `pnpm check` baseline. |
+| An input with multiple owners | Select each direct check once in the declared order. The full baseline may run some of those suites again. |
+| Only registered hook wrappers change in the manifest | Run the changed wrappers and the hook harness with the narrow baseline. |
+| A registered wrapper changes as part of a broader manifest edit | Run the changed wrapper before the full baseline; a missing or failing wrapper stops the push. |
+| Git cannot discover the change list | Run the full baseline instead of treating the push as documentation-only. |
+
+The hook harness owns the workflow assertions. UI preparation inputs run the
+real UI tooling tests; the cloud fixture's stub does not stand in for them.
+Desktop helper tests own frontend source and desktop fixtures, the shared
+client package, SDK model data, and the shared harness, schemas, defaults, and
+configuration they use. The frontend source boundary includes features such as
+onboarding, which the seeded workspace can load through shared models. A model
+catalog or client runtime change still selects the helper tests when a lockfile
+change widens the plan.
+The protocol generators publish their output paths in one inventory. A change
+to one of those paths selects `protocol:check` directly, for Rust and TypeScript
+alike, before `pnpm check` in a full plan. This includes `generated_types.rs`,
+the two product Rust `generated.rs` files, and `catalog.ts`. Changes to the
+generator tooling also run the drift check without replacing the full
+baseline. Webhook package changes run the webhook suite directly even in a
+full plan. A script named `test` is not evidence that it still calls another
+package's tests.
+The local plan does not replace the required hosted gate.
+
+Cloud startup fixtures use Bash, Python and tar against an isolated tool
+fixture. The local hook runs them for cloud startup and its preparation inputs,
+even when other paths in the same push need the full local check.
+The required Linux frontend job runs them separately from `pnpm frontend:check`;
+neither that command nor `pnpm check` runs them indirectly. To check cloud setup
+locally without the rest of the repository suites, run `pnpm scripts:cloud:test`.
 
 ## What to run next
 
@@ -136,6 +200,12 @@ This page inventories the manifest and the cited verification guides. The
 [latest recorded qualification](../../provenance.md#integrated-main-qualification-2026-11-02)
 records actual local checks and exclusions. Listing an entry point here does not
 claim its suite passed.
+
+The current source review covers local push selection, including mixed fallback
+plans, changed script wrappers, filesystem test inputs, desktop helper inputs,
+and the protocol output inventory. Hosted ownership of the frontend and cloud
+test suites is unchanged. Check selection is a tooling contract, not a product
+lifecycle; this review does not requalify browser evidence or product models.
 
 
 ## Reader-quality correction (2026-11-03)
