@@ -42,7 +42,9 @@ There is no snapshot, no temporary index, no object store and no copy of
 files. Every git call runs with:
 
 - git 2.44 or newer;
-- `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`, so a partial clone
+- `--no-lazy-fetch` as well as `GIT_NO_LAZY_FETCH=1` (git 2.44 and 2.45
+  ignore the variable where some lazy fetches start), and
+  `GIT_TERMINAL_PROMPT=0`, so a partial clone
   never fetches an absent object (which would write it into the repository,
   reach the network and perhaps wait on a credential prompt). A blobless
   clone whose base blobs are absent fails the listing's `git diff --numstat`,
@@ -50,8 +52,11 @@ files. Every git call runs with:
 - `GIT_OPTIONAL_LOCKS=0`, so git never refreshes the index or races the
   agent's own git use for `index.lock`;
 - `--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904` (the empty tree),
-  so no `.gitattributes` applies: no clean filter, no LFS process, no
-  line-ending change. A CRLF file whose base is LF shows as modified, and an
+  so no `.gitattributes` applies, together with `-c core.attributesFile=`,
+  `GIT_ATTR_NOSYSTEM=1`, and the `clean`, `smudge` and `process` commands of
+  every filter driver configured for the root set empty, so no attribute
+  source (the worktree, `info/attributes`, global or system) can run a
+  filter: no clean filter, no LFS process, no line-ending change. A CRLF file whose base is LF shows as modified, and an
   LFS file shows as its working-tree bytes. Both match the raw bytes
   `changes.file` returns;
 - `-c core.fsmonitor=false -c diff.external= --no-ext-diff --no-textconv`, so
