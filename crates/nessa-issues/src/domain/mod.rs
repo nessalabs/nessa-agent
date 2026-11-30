@@ -14,8 +14,8 @@ pub use issue::{
     IssueEvent, IssueRefusal, OpenedValues, PersonMove, Role, Tally,
 };
 pub use linked_work::{
-    check_state, review_of, Check, CheckState, LinkedIssue, LinkedWork, PullRequest, PullState,
-    ReviewState, Roll, MAX_CHECKS, MAX_LINKED_ISSUES, MAX_PULLS,
+    check_state, review_of, Check, CheckState, CheckSummary, LinkedIssue, LinkedWork, PullRequest,
+    PullState, ReviewState, Roll, MAX_CHECKS, MAX_LINKED_ISSUES, MAX_PULLS,
 };
 pub use mirror::{text_hash, tracker_text, tracker_title, LinkRole, Seen, TrackerText};
 pub use values::{

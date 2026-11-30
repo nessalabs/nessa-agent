@@ -21,6 +21,7 @@ export interface GithubPull {
   readonly review: "none" | "commented" | "approved" | "changesRequested" | "unknown"
   readonly checks: readonly GithubCheck[]
   readonly checksTruncated: boolean
+  readonly checking: boolean
 }
 
 export interface GithubLinkedIssue {
@@ -174,11 +175,5 @@ export function githubPollDelay(
   const read = sheet.read
   if (read?.retryAt !== undefined && read.retryAt > now) return read.retryAt - now
   if (sheet.refusal === "issue_source_rate_limited") return pollAfterLimitMs
-  return read?.pullRequests.some(
-    (pull) =>
-      pull.state !== "merged" &&
-      pull.checks.some((check) => check.state === "running" || check.state === "queued"),
-  )
-    ? pollWhileRunningMs
-    : pollMs
+  return read?.pullRequests.some((pull) => pull.checking) ? pollWhileRunningMs : pollMs
 }

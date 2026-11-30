@@ -2,8 +2,8 @@ use crate::github::application::{GithubConnections, GithubReadError, GithubReadF
 use crate::github::domain::{parse_rfc3339, CommitSha, GithubReadKind, GithubRepository};
 use nessa_issues::application::{LinkedWorkSource, SignInMark, SourceError, SourceFuture};
 use nessa_issues::domain::{
-    check_state, review_of, Check, GithubIssueRef, LinkedIssue, LinkedWork, PullRequest, PullState,
-    ReviewState, MAX_CHECKS, MAX_PULLS,
+    check_state, review_of, Check, CheckSummary, GithubIssueRef, LinkedIssue, LinkedWork,
+    PullRequest, PullState, ReviewState, MAX_CHECKS, MAX_PULLS,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -94,14 +94,19 @@ impl GithubLinkedWork {
             .and_then(Value::as_str)
             .and_then(CommitSha::parse)
         {
-            if let Some(runs) = self
-                .optional(reference, GithubReadKind::CheckRuns(sha))
-                .await?
-            {
-                let (checks, truncated) = checks_of(&runs);
-                pull.checks = checks;
-                pull.checks_truncated = truncated;
+            let mut runs = Runs::default();
+            for page in 1..=GithubReadKind::MAX_LIST_PAGES {
+                let answer = self
+                    .optional(reference, GithubReadKind::CheckRuns { sha, page })
+                    .await?;
+                if runs.take(answer)? {
+                    break;
+                }
             }
+            let (checks, truncated, summary) = checks_of(&runs);
+            pull.checks = checks;
+            pull.checks_truncated = truncated;
+            pull.summary = summary;
         }
         let reviews = self
             .every_page(reference, |page| GithubReadKind::PullReviews {
@@ -257,28 +262,51 @@ pub(super) fn pull_of(reference: &GithubIssueRef, answer: &Value) -> Option<Pull
         review: ReviewState::None,
         checks: Vec::new(),
         checks_truncated: false,
+        summary: CheckSummary::default(),
     })
 }
 
-pub(super) fn checks_of(answer: &Value) -> (Vec<Check>, bool) {
-    let runs = answer
-        .get("check_runs")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    let total = answer
-        .get("total_count")
-        .and_then(Value::as_u64)
-        .unwrap_or(runs.len() as u64);
-    let checks: Vec<Check> = runs
+#[derive(Debug, Default)]
+pub(super) struct Runs {
+    runs: Vec<Value>,
+    total: u64,
+    whole: bool,
+}
+
+impl Runs {
+    pub(super) fn take(&mut self, answer: Option<Value>) -> Result<bool, SourceError> {
+        let Some(answer) = answer else {
+            self.whole = true;
+            return Ok(true);
+        };
+        let Some(Value::Array(page)) = answer.get("check_runs").cloned() else {
+            return Err(SourceError::Unreachable);
+        };
+        self.total = answer
+            .get("total_count")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let short = page.len() < GithubReadKind::LIST_PER_PAGE;
+        self.runs.extend(page);
+        self.whole = short || self.runs.len() as u64 >= self.total;
+        Ok(self.whole)
+    }
+}
+
+pub(super) fn checks_of(runs: &Runs) -> (Vec<Check>, bool, CheckSummary) {
+    let state_of = |run: &Value| {
+        Some(check_state(
+            run.get("status")?.as_str()?,
+            run.get("conclusion").and_then(Value::as_str),
+        ))
+    };
+    let summary = CheckSummary::of(runs.runs.iter().filter_map(state_of), runs.whole);
+    let read: Vec<Check> = runs
+        .runs
         .iter()
-        .take(MAX_CHECKS)
         .filter_map(|run| {
             let name: String = run.get("name")?.as_str()?.chars().take(256).collect();
-            let state = check_state(
-                run.get("status")?.as_str()?,
-                run.get("conclusion").and_then(Value::as_str),
-            );
+            let state = state_of(run)?;
             let at = |field: &str| {
                 run.get(field)
                     .and_then(Value::as_str)
@@ -295,8 +323,10 @@ pub(super) fn checks_of(answer: &Value) -> (Vec<Check>, bool) {
             })
         })
         .collect();
-    let truncated = total > checks.len() as u64;
-    (checks, truncated)
+    let total = runs.total.max(read.len() as u64);
+    let checks: Vec<Check> = read.into_iter().take(MAX_CHECKS).collect();
+    let truncated = !runs.whole || total > checks.len() as u64;
+    (checks, truncated, summary)
 }
 
 pub(super) fn cross_referencing_pulls(timeline: &[Value]) -> Vec<GithubIssueRef> {
@@ -351,22 +381,60 @@ mod tests {
 
     #[test]
     fn check_runs_read_their_state_and_how_long_they_took() {
-        let (checks, truncated) = checks_of(&json!({
-            "total_count": 3,
-            "check_runs": [
-                {"name": "Unit tests", "status": "completed", "conclusion": "success",
-                 "started_at": "2026-11-30T10:00:00Z", "completed_at": "2026-11-30T10:06:12Z"},
-                {"name": "Desktop stress", "status": "in_progress", "conclusion": null,
-                 "started_at": "2026-11-30T10:00:00Z", "completed_at": null},
-                {"name": "", "status": "queued"}
-            ]
-        }));
+        let mut runs = Runs::default();
+        assert!(runs
+            .take(Some(json!({
+                "total_count": 3,
+                "check_runs": [
+                    {"name": "Unit tests", "status": "completed", "conclusion": "success",
+                     "started_at": "2026-11-30T10:00:00Z", "completed_at": "2026-11-30T10:06:12Z"},
+                    {"name": "Desktop stress", "status": "in_progress", "conclusion": null,
+                     "started_at": "2026-11-30T10:00:00Z", "completed_at": null},
+                    {"name": "", "status": "queued"}
+                ]
+            })))
+            .unwrap());
+        let (checks, truncated, summary) = checks_of(&runs);
+        assert!(summary.active && !summary.failed);
         assert_eq!(checks.len(), 2);
         assert_eq!(checks[0].state, CheckState::Passed);
         assert_eq!(checks[0].seconds, Some(372));
         assert_eq!(checks[1].state, CheckState::Running);
         assert_eq!(checks[1].seconds, None);
         assert!(truncated);
+    }
+
+    #[test]
+    fn the_summary_sees_every_run_even_past_the_ones_shown() {
+        let passed = json!({"name": "a", "status": "completed", "conclusion": "success"});
+        let first = vec![passed; GithubReadKind::LIST_PER_PAGE];
+        let mut runs = Runs::default();
+        assert!(!runs
+            .take(Some(json!({"total_count": 101, "check_runs": first})))
+            .unwrap());
+        assert!(runs
+            .take(Some(json!({"total_count": 101, "check_runs": [
+                {"name": "late", "status": "completed", "conclusion": "failure"}
+            ]})))
+            .unwrap());
+        let (checks, truncated, summary) = checks_of(&runs);
+        assert_eq!(checks.len(), MAX_CHECKS);
+        assert!(truncated);
+        assert!(summary.failed);
+
+        let mut cut = Runs::default();
+        for _ in 0..GithubReadKind::MAX_LIST_PAGES {
+            let page = vec![
+                json!({"name": "a", "status": "completed", "conclusion": "success"});
+                GithubReadKind::LIST_PER_PAGE
+            ];
+            assert!(!cut
+                .take(Some(json!({"total_count": 5000, "check_runs": page})))
+                .unwrap());
+        }
+        let (_, truncated, summary) = checks_of(&cut);
+        assert!(truncated);
+        assert!(summary.active && !summary.failed);
     }
 
     #[test]

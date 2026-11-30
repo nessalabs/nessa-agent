@@ -29,6 +29,7 @@ function pull(extra: Partial<GithubPull> = {}): GithubPull {
     review: "none",
     checks: [],
     checksTruncated: false,
+    checking: false,
     ...extra,
   }
 }

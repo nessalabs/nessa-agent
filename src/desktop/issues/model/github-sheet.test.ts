@@ -130,7 +130,7 @@ describe("the GitHub sheet", () => {
     expect(sheet).toMatchObject({ phase: "loading", read: null, seq: 2 })
   })
 
-  it("polls every 30 seconds while any check runs, even past a failure, else every 5 minutes, and waits out the limit", () => {
+  it("polls every 30 seconds while the gateway says checks run, even past a failure or past the checks shown, else every 5 minutes, and waits out the limit", () => {
     const running = read(0, {
       pullRequests: [
         {
@@ -147,14 +147,31 @@ describe("the GitHub sheet", () => {
             { name: "b", state: "queued" },
           ],
           checksTruncated: false,
+          checking: true,
         },
       ],
+    })
+    const pull = running.pullRequests[0]!
+    const unseen = read(0, {
+      pullRequests: [
+        {
+          ...pull,
+          roll: "running",
+          checks: [{ name: "a", state: "passed" }],
+          checksTruncated: true,
+        },
+      ],
+    })
+    const settled = read(0, {
+      pullRequests: [{ ...pull, checking: false }],
     })
     const shown = (held: GithubRead | null, refusal: string | null = null) => ({
       read: held,
       refusal,
     })
     expect(githubPollDelay(shown(running), 0)).toBe(pollWhileRunningMs)
+    expect(githubPollDelay(shown(unseen), 0)).toBe(pollWhileRunningMs)
+    expect(githubPollDelay(shown(settled), 0)).toBe(pollMs)
     expect(githubPollDelay(shown(read(0)), 0)).toBe(pollMs)
     expect(githubPollDelay(shown(null), 0)).toBe(pollMs)
     expect(githubPollDelay(shown(read(0, { retryAt: 70_000 })), 10_000)).toBe(60_000)

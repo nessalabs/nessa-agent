@@ -37,6 +37,31 @@ pub enum ReviewState {
     ChangesRequested,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CheckSummary {
+    pub any: bool,
+    pub failed: bool,
+    pub active: bool,
+}
+
+impl CheckSummary {
+    pub fn of(states: impl IntoIterator<Item = CheckState>, whole: bool) -> Self {
+        let mut summary = Self {
+            active: !whole,
+            ..Self::default()
+        };
+        for state in states {
+            summary.any = true;
+            match state {
+                CheckState::Failed => summary.failed = true,
+                CheckState::Running | CheckState::Queued => summary.active = true,
+                CheckState::Passed | CheckState::Skipped => {}
+            }
+        }
+        summary
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Roll {
     Merged,
@@ -59,6 +84,7 @@ pub struct PullRequest {
     pub review: ReviewState,
     pub checks: Vec<Check>,
     pub checks_truncated: bool,
+    pub summary: CheckSummary,
 }
 
 impl PullRequest {
@@ -66,28 +92,19 @@ impl PullRequest {
         if self.state == PullState::Merged {
             return Roll::Merged;
         }
-        if self.checks.is_empty() {
-            return Roll::NoChecks;
+        if self.summary.failed {
+            Roll::Failed
+        } else if self.summary.active {
+            Roll::Running
+        } else if self.summary.any {
+            Roll::Passed
+        } else {
+            Roll::NoChecks
         }
-        if self.checks.iter().any(|c| c.state == CheckState::Failed) {
-            return Roll::Failed;
-        }
-        if self
-            .checks
-            .iter()
-            .all(|c| matches!(c.state, CheckState::Passed | CheckState::Skipped))
-        {
-            return Roll::Passed;
-        }
-        Roll::Running
     }
 
     pub fn checking(&self) -> bool {
-        self.state != PullState::Merged
-            && self
-                .checks
-                .iter()
-                .any(|c| matches!(c.state, CheckState::Running | CheckState::Queued))
+        self.state != PullState::Merged && self.summary.active
     }
 }
 
@@ -187,7 +204,31 @@ mod tests {
                 })
                 .collect(),
             checks_truncated: false,
+            summary: CheckSummary::of(checks.iter().copied(), true),
         }
+    }
+
+    #[test]
+    fn the_summary_comes_from_every_run_and_an_incomplete_list_never_passes() {
+        use CheckState::*;
+        let roll = |states: &[CheckState], whole| PullRequest {
+            summary: CheckSummary::of(states.iter().copied(), whole),
+            ..pull(PullState::Open, &[])
+        };
+        assert_eq!(roll(&[], true).roll(), Roll::NoChecks);
+        assert_eq!(roll(&[Passed, Skipped], true).roll(), Roll::Passed);
+        assert_eq!(roll(&[Passed, Queued], true).roll(), Roll::Running);
+        assert_eq!(roll(&[Passed], false).roll(), Roll::Running);
+        assert!(roll(&[Passed], false).checking());
+        let failed = roll(&[Running, Failed], true);
+        assert_eq!(failed.roll(), Roll::Failed);
+        assert!(failed.checking());
+        assert!(!roll(&[Failed], true).checking());
+        let shown = PullRequest {
+            summary: CheckSummary::of([Failed], true),
+            ..pull(PullState::Open, &[Passed])
+        };
+        assert_eq!(shown.roll(), Roll::Failed);
     }
 
     #[test]

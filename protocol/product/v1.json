@@ -1372,7 +1372,10 @@
       "required": ["state"],
       "allOf": [
         {
-          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "if": {
+            "properties": { "state": { "const": "ready" } },
+            "required": ["state"]
+          },
           "then": {
             "required": [
               "version",
@@ -1503,7 +1506,10 @@
       "required": ["state"],
       "allOf": [
         {
-          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "if": {
+            "properties": { "state": { "const": "ready" } },
+            "required": ["state"]
+          },
           "then": { "required": ["size", "offset", "data"] },
           "else": {
             "not": {
@@ -1865,7 +1871,9 @@
         {
           "oneOf": [
             { "required": ["root", "guide", "version"] },
-            { "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] } }
+            {
+              "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] }
+            }
           ]
         }
       ],
@@ -13731,7 +13739,8 @@
         "reviewers",
         "review",
         "checks",
-        "checksTruncated"
+        "checksTruncated",
+        "checking"
       ],
       "properties": {
         "reference": {
@@ -13805,6 +13814,10 @@
         "checksTruncated": {
           "type": "boolean",
           "description": "It has more checks than shown."
+        },
+        "checking": {
+          "type": "boolean",
+          "description": "Not merged, and a check on its head commit is still running or queued, or it has more check runs than are read. Worked out from every run read, not only the ones shown."
         }
       },
       "description": "A pull request linked to the issue, or one that cross-references a linked GitHub issue."

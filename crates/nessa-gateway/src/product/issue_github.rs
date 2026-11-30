@@ -71,6 +71,7 @@ fn pull(pull: &PullRequest) -> wire::IssueGithubPull {
             })
             .collect(),
         checks_truncated: pull.checks_truncated,
+        checking: pull.checking(),
     }
 }
 
@@ -160,6 +161,7 @@ mod tests {
                 })
                 .collect(),
             checks_truncated: false,
+            checking: false,
         }
     }
 

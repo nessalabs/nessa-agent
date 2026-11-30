@@ -36,6 +36,7 @@ function pull(
     review: "none",
     checks: checks([]),
     checksTruncated: false,
+    checking: false,
     ...fields,
   }
 }
@@ -80,6 +81,7 @@ export const sampleGithub: Readonly<Record<string, SampleGithubLinks>> = {
       pull("nessalabs/nessa-agent#1532", {
         title: "Make each Desktop gateway entry one state machine that owns its status",
         roll: "running",
+        checking: true,
         commits: 4,
         conflicts: false,
         checks: checks(["passed", "passed", "passed", "running", "queued", "queued"]),

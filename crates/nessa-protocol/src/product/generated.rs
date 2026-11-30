@@ -6121,6 +6121,7 @@ pub struct IssueGithubPull {
     pub review: String,
     pub checks: Vec<IssueGithubCheck>,
     pub checks_truncated: bool,
+    pub checking: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

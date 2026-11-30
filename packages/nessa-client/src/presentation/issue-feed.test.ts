@@ -324,6 +324,7 @@ describe("issue API", () => {
           review: "approved",
           checks: [{ name: "Unit tests", state: "passed", seconds: 9 }],
           checksTruncated: false,
+          checking: false,
         },
       ],
     })

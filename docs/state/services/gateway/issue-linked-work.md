@@ -55,10 +55,16 @@ read GitHub through their own tools.
 For each linked GitHub reference the fetch reads the issue. A pull request
 is kept as one. A plain issue is kept as a linked issue, and its timeline
 gives the pull requests that cross-reference it. Then each pull request
-is read with its check runs (on its head commit) and its reviews. At most
-10 pull requests and 50 checks each are kept, with `truncated` past that.
-The roll-up of a pull request is merged, else failed when any check
-failed, else passed when every check passed, else running.
+is read with its check runs (on its head commit) and its reviews. Timelines,
+check runs and reviews are read page by page, up to ten pages of 100 each.
+At most 10 pull requests and 50 checks each are kept, with `truncated` past
+that. The roll-up and `checking` are worked out from every run read, before
+the checks shown are cut: merged, else failed when any check failed, else
+running when any check runs or is queued or the runs were too many to read,
+else passed, else no checks. `checking` (not merged, and a check runs or is
+queued, or the runs were too many to read) sets the faster freshness and
+poll. A review decision is claimed only from every review; past ten pages
+it is `unknown`.
 
 ## The held read
 

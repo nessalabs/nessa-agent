@@ -236,6 +236,7 @@ export function issueReadGithub(value: unknown): IssueReadGithubResult {
     for (const reviewer of list(one.reviewers, "pull reviewers"))
       text(reviewer, "reviewer")
     if (typeof one.checksTruncated !== "boolean") invalid("pull checks truncated")
+    if (typeof one.checking !== "boolean") invalid("pull checking")
     for (const check of list(one.checks, "pull checks")) {
       const run = record(check, "pull check")
       text(run.name, "check name")

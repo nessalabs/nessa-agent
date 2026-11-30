@@ -67,8 +67,9 @@ pub enum GithubReadKind {
     /// for the pull requests that cross-reference it. `page` runs from 1 to
     /// [`GithubReadKind::MAX_LIST_PAGES`].
     IssueTimeline { number: u64, page: u32 },
-    /// The first hundred check runs on one commit.
-    CheckRuns(CommitSha),
+    /// One page of a hundred check runs on one commit. `page` runs from 1
+    /// to [`GithubReadKind::MAX_LIST_PAGES`].
+    CheckRuns { sha: CommitSha, page: u32 },
     /// One page of a hundred reviews of one pull request, oldest first.
     /// `page` runs from 1 to [`GithubReadKind::MAX_LIST_PAGES`].
     PullReviews { number: u64, page: u32 },
@@ -109,7 +110,7 @@ impl GithubReadKind {
     /// body runs to about 256 KB, so one issue may be large.
     pub fn answer_limit(self) -> usize {
         match self {
-            Self::IssuesSince { .. } | Self::IssueTimeline { .. } | Self::CheckRuns(_) => {
+            Self::IssuesSince { .. } | Self::IssueTimeline { .. } | Self::CheckRuns { .. } => {
                 4 * 1024 * 1024
             }
             Self::Issue(_) | Self::PullRequest(_) | Self::PullReviews { .. } => 1024 * 1024,
@@ -219,8 +220,13 @@ impl GithubRepository {
             {
                 format!("{root}/issues/{number}/timeline?per_page=100&page={page}")
             }
-            GithubReadKind::CheckRuns(sha) => {
-                format!("{root}/commits/{}/check-runs?per_page=100", sha.as_str())
+            GithubReadKind::CheckRuns { sha, page }
+                if (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!(
+                    "{root}/commits/{}/check-runs?per_page=100&page={page}",
+                    sha.as_str()
+                )
             }
             GithubReadKind::PullReviews { number, page }
                 if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
@@ -337,8 +343,12 @@ mod tests {
         );
         let sha = CommitSha::parse("0123456789abcdef0123456789abcdef01234567").unwrap();
         assert_eq!(
-            repo.path(GithubReadKind::CheckRuns(sha)).unwrap(),
-            "repos/nessalabs/nessa-agent/commits/0123456789abcdef0123456789abcdef01234567/check-runs?per_page=100"
+            repo.path(GithubReadKind::CheckRuns { sha, page: 2 }).unwrap(),
+            "repos/nessalabs/nessa-agent/commits/0123456789abcdef0123456789abcdef01234567/check-runs?per_page=100&page=2"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::CheckRuns { sha, page: 0 }),
+            Err(GithubReadInputError::Number)
         );
         for refused in [
             "",

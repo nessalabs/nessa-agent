@@ -5496,6 +5496,8 @@ export interface IssueGithubPull {
   checks: IssueGithubCheck[]
   /** It has more checks than shown. */
   checksTruncated: boolean
+  /** Not merged, and a check on its head commit is still running or queued, or it has more check runs than are read. Worked out from every run read, not only the ones shown. */
+  checking: boolean
 }
 /** A GitHub issue linked to the issue. */
 export interface IssueGithubIssue {
