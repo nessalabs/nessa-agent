@@ -63,8 +63,7 @@ export const probes = [
     document: "gateway-issue-agent-delivery",
     name: "Owe a deleted lead's recalled comment on though a note may have been left there",
     expectedRules: ["NoDoubleDelivery"],
-    mutate: (spec) =>
-      spec.replace("IF ~live[asgOf[a]] /\\ tried", "IF FALSE /\\ tried"),
+    mutate: (spec) => spec.replace("IF ~live[asgOf[a]] /\\ tried", "IF FALSE /\\ tried"),
   },
   {
     document: "gateway-issue-agent-delivery",
