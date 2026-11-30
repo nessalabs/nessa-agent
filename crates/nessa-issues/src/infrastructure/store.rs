@@ -26,7 +26,7 @@ use nessa_local_database::{
 };
 use serde_json::{json, Value};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -83,6 +83,18 @@ impl LocalIssueStore {
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
+    }
+
+    pub fn open_or_set_aside(path: &Path) -> Result<(Self, Option<PathBuf>), OpenError> {
+        match Self::open(path) {
+            Err(OpenError::Version { found, expected })
+                if found > 0 && found < i64::from(expected) =>
+            {
+                let kept = set_aside(path, found).map_err(OpenError::File)?;
+                Ok((Self::open(path)?, Some(kept)))
+            }
+            opened => opened.map(|store| (store, None)),
+        }
     }
 
     pub(crate) fn run<T: Send + 'static>(
@@ -1658,6 +1670,38 @@ impl IssueStore for LocalIssueStore {
     }
 }
 
+fn set_aside(path: &Path, version: i64) -> std::io::Result<PathBuf> {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("issues");
+    let kept = (0..)
+        .map(|copy| {
+            let suffix = if copy == 0 {
+                String::new()
+            } else {
+                format!("-{copy}")
+            };
+            path.with_file_name(format!("{stem}.v{version}{suffix}.sqlite3"))
+        })
+        .find(|candidate| !candidate.exists())
+        .unwrap_or_else(|| path.with_file_name(format!("{stem}.v{version}.sqlite3")));
+    let mut journal = path.as_os_str().to_owned();
+    journal.push("-journal");
+    let journal = PathBuf::from(journal);
+    if journal.exists() {
+        let mut moved = kept.as_os_str().to_owned();
+        moved.push("-journal");
+        std::fs::rename(&journal, PathBuf::from(moved))?;
+    }
+    std::fs::rename(path, &kept)?;
+    Ok(kept)
+}
+
 #[cfg(test)]
 #[path = "../../tests/infrastructure/store.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/infrastructure/store_version.rs"]
+mod version_tests;
