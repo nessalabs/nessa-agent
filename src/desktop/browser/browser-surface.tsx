@@ -241,6 +241,12 @@ export function BrowserSurface({
           disabled={!page?.canGoForward}
           onClick={() => command("forward")}
         />
+        <IconButton
+          icon={<RotateCw />}
+          label="Reload"
+          disabled={!ready}
+          onClick={() => command("reload")}
+        />
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -271,14 +277,7 @@ export function BrowserSurface({
               }
             }}
           />
-          <IconButton type="submit" icon="enter" label="Go" disabled={!draft.trim()} />
         </form>
-        <IconButton
-          icon={<RotateCw />}
-          label="Reload"
-          disabled={!ready}
-          onClick={() => command("reload")}
-        />
         <IconButton
           icon="open"
           label="Open in browser"

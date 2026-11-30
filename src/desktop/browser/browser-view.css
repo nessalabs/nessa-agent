@@ -23,7 +23,8 @@
   flex: 1 1 10rem;
   min-width: 6rem;
   border-radius: 8px;
-  padding-inline: 8px 2px;
+  min-height: var(--desktop-control-size);
+  padding-inline: 8px;
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
 .workspace-browser-toolbar input {

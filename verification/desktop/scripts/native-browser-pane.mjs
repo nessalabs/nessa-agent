@@ -81,6 +81,8 @@ const driver = `
     const item=await until(()=>Array.from(document.querySelectorAll('[role="menuitem"]')).find(e=>e.textContent.includes("Open Browser Tab")),"browser menu item")
     item.click()
     await until(address,"browser address bar")
+    const controls=[...address().closest(".workspace-browser-toolbar").querySelectorAll("button,input")].map(el=>el.getAttribute("aria-label"))
+    if (controls.join("|")!=="Back|Forward|Reload|Web address|Open in browser") throw Error("Unexpected toolbar order: "+controls.join(", "))
     const slot=document.querySelector(".workspace-browser-page")
     await until(()=>{
       // The sample can offer to unlock local storage. Dismiss that optional dialog
