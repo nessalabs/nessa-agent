@@ -323,7 +323,7 @@ export const KNOBS = {
   },
   publishes: {
     default: 1,
-    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder",
+    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder; then Delete in the Outputs ⋯ menu takes it out of Outputs, the gateway's view and the chat",
   },
   telemetries: {
     default: 1,
