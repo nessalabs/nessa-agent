@@ -25,6 +25,9 @@
       "node"
     ],
     "paths": {
+      "@nessa-ui/react/file-browser": [
+        "./node_modules/@nessa-ui/react/src/composites/file-browser"
+      ],
       "@nessa-ui/react/styles.css": [
         "./node_modules/@nessa-ui/react/src/styles.css"
       ],

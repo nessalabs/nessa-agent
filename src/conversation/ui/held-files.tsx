@@ -174,3 +174,23 @@ export function heldFileFailureText(reason: HeldFileFailure): string {
 
 /** What a person is told about a file that was not saved, whatever stopped it. */
 export const HELD_FILE_NOT_SAVED_TEXT = "Couldn’t save"
+
+export function useReadHeldFile(
+  conversationId: string | undefined,
+): ((file: HeldFile) => Promise<Blob>) | undefined {
+  const urls = React.useContext(HeldFilesContext)?.urls
+  const read = React.useCallback(
+    async (file: HeldFile) => {
+      if (!urls || !conversationId) throw new Error("No reader for held files")
+      const { digest, mimeType, size } = file
+      const bytes = await urls.bytes(
+        conversationId,
+        { digest, mimeType, size },
+        new AbortController().signal,
+      )
+      return new Blob([bytes], { type: mimeType })
+    },
+    [urls, conversationId],
+  )
+  return urls && conversationId ? read : undefined
+}

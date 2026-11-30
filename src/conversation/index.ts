@@ -52,7 +52,7 @@ export { undoLabels } from "./model/owner-ask"
 export { usageLimitOnClientClock } from "./model"
 // Files a conversation holds, read back verified and shown: the panel's
 // transcripts and the desktop window's alike.
-export { HeldFilesProvider } from "./ui/held-files"
+export { HeldFilesProvider, useReadHeldFile, useSaveHeldFile } from "./ui/held-files"
 // Input reference tiles, also used by desktop metadata placeholders.
 export { MessageImages } from "./ui/message-images"
 export { PublishedFiles, SaveButton as SavePublishedFile } from "./ui/published-files"

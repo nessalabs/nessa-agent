@@ -33,6 +33,7 @@ export type ShortcutCommand =
   | "moveUp"
   | "moveDown"
   | "showOverview"
+  | "toggleChatDetails"
 
 export interface WorkspaceFrame {
   /** The chord bound to a command in this layout, written out; none when it has none. */

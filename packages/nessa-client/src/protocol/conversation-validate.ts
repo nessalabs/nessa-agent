@@ -830,6 +830,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     "setup",
     "lease",
     "artifacts",
+    "artifactsTotal",
     "notes",
     "unreadable",
     "unreadableTruncated",
@@ -1007,7 +1008,15 @@ export function conversationView(value: unknown, expected: string): Conversation
     for (const setup of setups) machineSetup(setup)
   }
   if (item.lease !== undefined) lease(item.lease)
-  for (const artifact of items(item, "artifacts", 64)) conversationArtifact(artifact)
+  const artifacts = items(item, "artifacts", 64)
+  for (const artifact of artifacts) conversationArtifact(artifact)
+  if (
+    typeof item.artifactsTotal !== "number" ||
+    !Number.isSafeInteger(item.artifactsTotal) ||
+    item.artifactsTotal < artifacts.length ||
+    item.artifactsTotal > 0xffff_ffff
+  )
+    throw new Error("Invalid conversation artifacts total")
   for (const note of items(item, "notes", 64)) conversationNote(note)
   const unreadIds = new Set<string>()
   for (const part of items(item, "unreadable", 32)) {

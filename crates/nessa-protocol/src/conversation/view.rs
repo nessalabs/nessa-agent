@@ -79,6 +79,9 @@ pub struct ConversationView {
     /// conversation does, and whether the bytes are still held is asked
     /// when they are fetched.
     pub artifacts: Vec<ConversationArtifact>,
+    /// How many artifacts the conversation recorded in all, of which
+    /// [`Self::artifacts`] lists the newest.
+    pub artifacts_total: u32,
     /// Notes left in the conversation, the newest
     /// `nessa_projection::MAX_VIEW_NOTES` in the order
     /// they were left. Empty before any was left.

@@ -200,6 +200,7 @@ it.each(failures)(
 const view: ConversationView = {
   conversationId,
   artifacts: [],
+  artifactsTotal: 0,
   notes: [],
   unreadable: [],
   unreadableTruncated: false,

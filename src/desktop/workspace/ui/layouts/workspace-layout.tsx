@@ -20,6 +20,7 @@ import { OverviewLayer } from "../overview/overview-layer"
 import { PaneGrid } from "../panes/pane-grid"
 import { SessionList } from "../session-list/session-list"
 import { ShareDialogHost } from "../share/share-dialog"
+import { ChatViews } from "../chat-views/chat-views"
 import { NewChannelHost } from "../channel-creation/new-channel"
 import { DeleteSessionHost } from "../session-row-actions"
 import { OverviewQuietProvider } from "../source-list/overview-quiet"
@@ -273,6 +274,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       <NewChannelHost />
                     </Covered>
                     <ShareDialogHost />
+                    <ChatViews />
                     <DeleteSessionHost />
                     {switcher ? (
                       <SwitcherHost

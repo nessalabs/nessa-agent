@@ -1,15 +1,7 @@
-/**
- * Decisions in Chat context: the latest three a chat's agents asked the
- * person, waiting first, and "See all", which opens every decision in the
- * chat in a dialog: the list, filtered To decide · All · Decided, beside the
- * chosen decision in full (the expanded card). A row opens the dialog on
- * that decision. The chat's waiting decision is answered there, with an
- * optional note, and the answer is still the person's own message.
- */
 import { useEffect, useState } from "react"
 import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
+import { FocusView } from "@nessa-ui/react/focus-view"
 import { Input } from "@nessa-ui/react/input"
 import { Kbd } from "@nessa-ui/react/kbd"
 import {
@@ -22,11 +14,9 @@ import {
   answeredHead,
   clockTime,
   dayAndTime,
-  decisionLine,
   decisionsByDay,
   decisionsFiltered,
   decisionsInOrder,
-  decisionsShown,
   filterFor,
   listLine,
   stateLabel,
@@ -42,85 +32,10 @@ import { openSettings, useAutoPickWords } from "../../../settings"
 import { DesktopIcon } from "../../../ui/icons"
 import { sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
-import { AutoPickLine, ChangeAnswer } from "./auto-pick"
-import type { DecisionsRead } from "./decisions-source"
-import "./decisions.css"
-
-/** The rows under the Decisions header, and the dialog they open. */
-export function DecisionRows({
-  sessionId,
-  read,
-}: {
-  sessionId: string
-  read: DecisionsRead
-}) {
-  const now = useNow(60_000)
-  const [opened, setOpened] = useState<{ askId: string | null } | null>(null)
-  if (read.state === "none") return null
-  const decisions = read.decisions
-  // Said beside the rows it could not refresh, or in their place before any.
-  const failed =
-    read.state === "failed" ? (
-      <p className="chat-context-none" data-decisions-failed="">
-        {decisions ? "Could not refresh" : "Decisions could not be read"}
-        {" · "}
-        <Button
-          variant="link"
-          size="sm"
-          className="chat-context-retry"
-          onClick={read.retry}
-        >
-          Try again
-        </Button>
-      </p>
-    ) : null
-  if (!decisions) return failed ?? <p className="chat-context-none">Reading decisions</p>
-  const ordered = decisionsInOrder(decisions)
-  if (ordered.length === 0)
-    return failed ?? <p className="chat-context-none">Nothing asked yet</p>
-  const shown = ordered.slice(0, decisionsShown)
-  const more = ordered.length - shown.length
-  return (
-    <>
-      <ul className="chat-context-rows chat-context-decisions" aria-label="Decisions">
-        {shown.map((decision) => (
-          <li key={decision.ask.askId}>
-            <button
-              type="button"
-              className="chat-context-row chat-context-decision"
-              data-decision={decision.ask.askId}
-              data-state={decision.outcome.state}
-              onClick={() => setOpened({ askId: decision.ask.askId })}
-            >
-              <span className="decisions-dot" data-state={decision.outcome.state} />
-              <span className="chat-context-name">{decision.ask.question}</span>
-              <span className="chat-context-line">{decisionLine(decision, now)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="chat-context-more"
-        data-decisions-all=""
-        onClick={() => setOpened({ askId: null })}
-      >
-        {more > 0 ? `${more} more · See all` : "See all"}
-      </Button>
-      {failed}
-      {opened ? (
-        <DecisionsDialog
-          sessionId={sessionId}
-          decisions={ordered}
-          openOn={opened.askId ?? ordered[0]?.ask.askId ?? null}
-          now={now}
-          onClose={() => setOpened(null)}
-        />
-      ) : null}
-    </>
-  )
-}
+import { AutoPickLine, ChangeAnswer } from "../chrome/auto-pick"
+import { useDecisions } from "../chrome/decisions-source"
+import type { ViewFrame } from "./view-frame"
+import "./chat-decisions.css"
 
 const filters: readonly { value: DecisionsFilter; label: string }[] = [
   { value: "waiting", label: "To decide" },
@@ -134,26 +49,46 @@ const effortWords = {
   large: "Large effort",
 }
 
-/**
- * Every decision in the chat, nearly the whole window: down the side the
- * list, filtered and under the day each was asked, with auto-pick's setting
- * at its foot; beside it the chosen decision in full. It opens on the one
- * chosen, on To decide when that one waits and on All otherwise. While the
- * chosen one is the chat's waiting ask, the answer bar sits under it:
- * auto-pick, a note, and Answer.
- */
-function DecisionsDialog({
+export function ChatDecisions({
+  sessionId,
+  askId,
+  frame,
+}: {
+  sessionId: string
+  askId: string | null
+  frame: ViewFrame
+}) {
+  const now = useNow(60_000)
+  const read = useDecisions(sessionId)
+  const decisions = decisionsInOrder(read.state === "none" ? [] : (read.decisions ?? []))
+  const openOn = askId ?? decisions[0]?.ask.askId ?? null
+  return (
+    <DecisionsFocus
+      key={askId ?? ""}
+      sessionId={sessionId}
+      decisions={decisions}
+      openOn={openOn}
+      now={now}
+      frame={frame}
+      failed={read.state === "failed" ? read.retry : undefined}
+    />
+  )
+}
+
+function DecisionsFocus({
   sessionId,
   decisions,
   openOn,
   now,
-  onClose,
+  frame,
+  failed,
 }: {
   sessionId: string
   decisions: readonly Decision[]
   openOn: string | null
   now: number
-  onClose: () => void
+  frame: ViewFrame
+  failed: (() => void) | undefined
 }) {
   const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
@@ -163,6 +98,7 @@ function DecisionsDialog({
   const autoPickWords = useAutoPickWords()
   const dispatch = useWorkspaceDispatch()
   const [selected, setSelected] = useState(openOn)
+  if (selected === null && openOn !== null) setSelected(openOn)
   const [filter, setFilter] = useState<DecisionsFilter>(() =>
     filterFor(decisions.find((decision) => decision.ask.askId === openOn)),
   )
@@ -219,129 +155,137 @@ function DecisionsDialog({
       },
     )
   }
+  const sidebar = (
+    <>
+      <SegmentedControl
+        aria-label="Show"
+        variant="glass"
+        className="decisions-filter"
+        value={filter}
+        onValueChange={(value) => {
+          const chosen = filters.find((each) => each.value === value)
+          if (chosen) setFilter(chosen.value)
+        }}
+      >
+        {filters.map(({ value, label }) => (
+          <SegmentedControlOption key={value} value={value} data-filter={value}>
+            {label}
+          </SegmentedControlOption>
+        ))}
+      </SegmentedControl>
+      <div className="decisions-dialog-items">
+        {listed.length === 0 ? (
+          <p className="chat-context-none decisions-dialog-none">
+            {filter === "waiting" ? "Nothing waits on you" : "Nothing decided yet"}
+          </p>
+        ) : (
+          decisionsByDay(listed, now).map(({ day, decisions: onDay }) => (
+            <section key={day} className="decisions-dialog-day" aria-label={day}>
+              <h3 className="decisions-day">{day}</h3>
+              <ul className="decisions-dialog-list" aria-label="Decisions">
+                {onDay.map((each) => (
+                  <li key={each.ask.askId} data-decision={each.ask.askId}>
+                    <button
+                      type="button"
+                      className="decisions-dialog-item"
+                      aria-current={each.ask.askId === selected || undefined}
+                      data-state={each.outcome.state}
+                      onClick={() => setSelected(each.ask.askId)}
+                    >
+                      <span className="decisions-dot" data-state={each.outcome.state} />
+                      <span className="decisions-dialog-question">
+                        {each.ask.question}
+                      </span>
+                      <span className="decisions-dialog-line">{listLine(each, now)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+      <div className="decisions-dialog-foot">
+        <button
+          type="button"
+          className="decisions-dialog-settings"
+          data-decisions-settings=""
+          onClick={() => {
+            frame.onClose()
+            openSettings("decisions")
+          }}
+        >
+          <DesktopIcon name="timer" size={14} aria-hidden="true" />
+          <span className="decisions-dialog-settings-words">
+            {autoPickWords ?? "Auto-pick"}
+          </span>
+          <span className="decisions-dialog-settings-go">
+            Settings
+            <DesktopIcon name="chevronRight" size={12} aria-hidden="true" />
+          </span>
+        </button>
+      </div>
+      {failed ? (
+        <p className="chat-context-none" data-decisions-failed="">
+          Could not refresh ·{" "}
+          <Button variant="link" size="sm" onClick={failed}>
+            Try again
+          </Button>
+        </p>
+      ) : null}
+    </>
+  )
+  const footer = live ? (
+    <div className="decisions-answer" data-decisions-answer="">
+      <AutoPickLine sessionId={sessionId} askId={live.ask.askId} />
+      <Input
+        className="decisions-answer-note"
+        aria-label="Note for the agent"
+        placeholder="Add a note (optional)"
+        value={note}
+        disabled={sending}
+        data-decisions-note=""
+        onChange={(event) => setNote(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            answer()
+          }
+        }}
+      />
+      <Button
+        disabled={picked === null || sending}
+        data-decisions-send=""
+        onClick={answer}
+      >
+        {picked === null
+          ? "Pick a choice"
+          : `Answer: ${live.ask.choices[picked]?.label ?? ""}`}
+      </Button>
+      {failure ? (
+        <p role="status" className="auto-pick-failed decisions-answer-failure">
+          {failure}
+        </p>
+      ) : null}
+    </div>
+  ) : null
   return (
-    <Dialog
+    <FocusView
       open
       onOpenChange={(next) => {
-        if (!next) onClose()
+        if (!next) frame.onClose()
       }}
-      size="full"
       title="Decisions"
       description={title}
       data-decisions-dialog=""
-      aside={
-        <>
-          <SegmentedControl
-            aria-label="Show"
-            variant="glass"
-            className="decisions-filter"
-            value={filter}
-            onValueChange={(value) => {
-              const chosen = filters.find((each) => each.value === value)
-              if (chosen) setFilter(chosen.value)
-            }}
-          >
-            {filters.map(({ value, label }) => (
-              <SegmentedControlOption key={value} value={value} data-filter={value}>
-                {label}
-              </SegmentedControlOption>
-            ))}
-          </SegmentedControl>
-          <div className="decisions-dialog-items">
-            {listed.length === 0 ? (
-              <p className="chat-context-none decisions-dialog-none">
-                {filter === "waiting" ? "Nothing waits on you" : "Nothing decided yet"}
-              </p>
-            ) : (
-              decisionsByDay(listed, now).map(({ day, decisions: onDay }) => (
-                <section key={day} className="decisions-dialog-day" aria-label={day}>
-                  <h3 className="decisions-day">{day}</h3>
-                  <ul className="decisions-dialog-list" aria-label="Decisions">
-                    {onDay.map((each) => (
-                      <li key={each.ask.askId} data-decision={each.ask.askId}>
-                        <button
-                          type="button"
-                          className="decisions-dialog-item"
-                          aria-current={each.ask.askId === selected || undefined}
-                          data-state={each.outcome.state}
-                          onClick={() => setSelected(each.ask.askId)}
-                        >
-                          <span
-                            className="decisions-dot"
-                            data-state={each.outcome.state}
-                          />
-                          <span className="decisions-dialog-question">
-                            {each.ask.question}
-                          </span>
-                          <span className="decisions-dialog-line">
-                            {listLine(each, now)}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
-            )}
-          </div>
-          <div className="decisions-dialog-foot">
-            <button
-              type="button"
-              className="decisions-dialog-settings"
-              data-decisions-settings=""
-              onClick={() => {
-                onClose()
-                openSettings("decisions")
-              }}
-            >
-              <DesktopIcon name="timer" size={14} aria-hidden="true" />
-              <span className="decisions-dialog-settings-words">
-                {autoPickWords ?? "Auto-pick"}
-              </span>
-              <span className="decisions-dialog-settings-go">
-                Settings
-                <DesktopIcon name="chevronRight" size={12} aria-hidden="true" />
-              </span>
-            </button>
-          </div>
-        </>
-      }
-      footer={
-        live ? (
-          <div className="decisions-answer" data-decisions-answer="">
-            <AutoPickLine sessionId={sessionId} askId={live.ask.askId} />
-            <Input
-              className="decisions-answer-note"
-              aria-label="Note for the agent"
-              placeholder="Add a note (optional)"
-              value={note}
-              disabled={sending}
-              data-decisions-note=""
-              onChange={(event) => setNote(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  answer()
-                }
-              }}
-            />
-            <Button
-              disabled={picked === null || sending}
-              data-decisions-send=""
-              onClick={answer}
-            >
-              {picked === null
-                ? "Pick a choice"
-                : `Answer: ${live.ask.choices[picked]?.label ?? ""}`}
-            </Button>
-            {failure ? (
-              <p role="status" className="auto-pick-failed decisions-answer-failure">
-                {failure}
-              </p>
-            ) : null}
-          </div>
-        ) : undefined
-      }
+      sidebar={{
+        content: sidebar,
+        label: "Decisions",
+        available: true,
+        hidden: frame.sidebarHidden,
+        onHiddenChange: frame.onSidebarHiddenChange,
+      }}
+      sideChat={frame.sideChat}
     >
       {decision ? (
         <DecisionDetail
@@ -358,7 +302,8 @@ function DecisionsDialog({
           Pick a decision to see it
         </p>
       )}
-    </Dialog>
+      {footer}
+    </FocusView>
   )
 }
 

@@ -14,7 +14,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectSession } from "../../adapters/store/selectors"
 import { DesktopIcon } from "../../../ui/icons"
 import { useDecisionSource, useDecisions } from "./decisions-source"
-import "./decisions.css"
+import "../chat-views/chat-decisions.css"
 
 /** The line under a waiting ask's choices, when auto-pick will pick it or is paused. */
 export function AutoPickLine({ sessionId, askId }: { sessionId: string; askId: string }) {

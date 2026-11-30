@@ -864,6 +864,9 @@ impl Projection {
                         .map(ConversationArtifact::view_of)
                         .collect()
                 }),
+                artifacts_total: snapshot.map_or(0, |snapshot| {
+                    u32::try_from(snapshot.artifacts.len()).unwrap_or(u32::MAX)
+                }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     snapshot.notes[snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES)..]
                         .iter()

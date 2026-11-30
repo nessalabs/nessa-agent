@@ -3651,6 +3651,7 @@ mod artifacts {
         let view = shown_snapshot(&holding((0..count).map(|i| artifact(i, None)).collect()));
         let expected: Vec<String> = (3..count).map(|i| format!("file-{i}.txt")).collect();
         assert_eq!(names(&view), expected);
+        assert_eq!(view.artifacts_total as usize, count);
         // The list is a window, not a transcript cut: nothing says it was.
         assert!(!view.truncated);
     }
@@ -3675,6 +3676,7 @@ mod artifacts {
         assert!(bounded.truncated);
         assert_eq!(bounded.artifacts.len(), MAX_VIEW_ARTIFACTS - 1);
         assert_eq!(bounded.artifacts[0].name, "file-1.txt");
+        assert_eq!(bounded.artifacts_total as usize, MAX_VIEW_ARTIFACTS);
         // Kept back for its interactions, a bound still gives artifacts up.
         let mut bare = shown_snapshot(&holding(vec![artifact(0, None)]));
         bare.messages.clear();
