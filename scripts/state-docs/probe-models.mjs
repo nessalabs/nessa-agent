@@ -13,6 +13,7 @@ import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
+import { probes as chatDetails } from "./probes/chat-details.mjs"
 
 const probes = [
   ...desktop,
@@ -25,6 +26,7 @@ const probes = [
   ...issuesSource,
   ...issuesDesktop,
   ...issuesAgents,
+  ...chatDetails,
 ]
 async function main() {
   const args = process.argv.slice(2)
