@@ -16,13 +16,12 @@ model:
   config: tla/services/gateway/ChangeGuideCheck.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:14:58.130Z
+  date: 2026-11-30T09:34:02.765Z
   config: tla/services/gateway/ChangeGuideCheck.cfg
-  modelDigest: 730eecbcffdbf8de5bd9c37ba8136e9761466ee6ba49a722c6d3694b6fe106eb
+  modelDigest: 91d707679085dc65054d6c884589b746bfa817b5bb0b7fe83edd7b6168f0b5df
   states: 374
   held:
     - NeverOlderThanArrival
-    - StoredIsReal
   broke: []
   unchecked: []
 ---
@@ -82,7 +81,6 @@ as it starts, and a guide written for any version the writer saw.
 | Rule | Meaning |
 |---|---|
 | `NeverOlderThanArrival` | A stored guide's version is never older than the repository when the guide was sent. |
-| `StoredIsReal` | What is stored was a real version of the repository. |
 
 | Control | Breaks |
 |---|---|

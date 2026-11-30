@@ -15,12 +15,12 @@ model:
   config: tla/services/desktop/workspace/ChangeReviewMarks.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:14:54.046Z
+  date: 2026-11-30T09:34:00.297Z
   config: tla/services/desktop/workspace/ChangeReviewMarks.cfg
-  modelDigest: 84f4f0aed5dea6e60fe100e4c9fee9390ba7579f00302b00d50ed681d6b75e31
-  states: 156
+  modelDigest: a5cbc430a3aa54c427715538929183c7f11e27bc5c5b9ab2feb15f2b2bf9e4b9
+  states: 404
   held:
-    - MarkIsForItsBlob
+    - MarkIsForItsDiff
   broke: []
   unchecked: []
 ---
@@ -34,11 +34,17 @@ builds it. The listing marks are counted against is the one
 
 ## What a mark is
 
-A mark is `(gateway, root, path, newBlob ?? oldBlob)`: which file, at which
-contents, in which repository. A file whose contents change after it was
-marked shows not reviewed, and the conversation's folder moving to another
-repository never carries marks across, even when a file there has the same
-path and the same contents.
+A mark is `(gateway, root, path, oldBlob, newBlob)`, with `largeStamp`
+(size and modification time) standing in for `newBlob` for an untracked file
+too large to hash. That is the diff the person looked at: which file, both
+sides, in which repository. A file shows not reviewed again when:
+
+- its working-tree side changes, even if it later changes back to contents
+  that were never marked;
+- the base side changes, after a fetch or a rebase moves the merge base, even
+  though the working tree did not;
+- the conversation's folder moves to another repository, even when a file
+  there has the same path and the same contents.
 
 Marks are a fact of this device. The workspace store has no per-device
 storage for UI facts, so one adapter keeps them
@@ -50,30 +56,31 @@ are reviewed, over its files.
 ```mermaid
 stateDiagram-v2
     [*] --> NotReviewed
-    NotReviewed --> Reviewed: tick / keep (gateway, root, path, blob)
+    NotReviewed --> Reviewed: tick / keep (gateway, root, path, oldBlob, newBlob)
     Reviewed --> NotReviewed: untick / remove that mark
-    Reviewed --> NotReviewed: listing shows another blob for the path
+    Reviewed --> NotReviewed: listing shows another side for the path
     Reviewed --> NotReviewed: folder moves to another repository
-    NotReviewed --> Reviewed: listing shows a blob that was marked
+    NotReviewed --> Reviewed: listing shows a diff that was marked
 ```
 
 ## Rules the model checks
 
 [`ChangeReviewMarks.tla`](../../../tla/services/desktop/workspace/ChangeReviewMarks.tla)
-models two repositories whose one file starts with the same contents, edits,
-the folder moving once, the listing applied at any time, and ticking and
-unticking.
+models two repositories whose one file starts with the same contents, edits
+that can be undone, the base moving, the folder moving once, the listing
+applied at any time, and ticking and unticking.
 
 | Rule | Meaning |
 |---|---|
-| `MarkIsForItsBlob` | A file counts as reviewed only if that repository's file was marked at the contents shown. |
+| `MarkIsForItsDiff` | A file counts as reviewed only if that repository's file was marked with the diff shown: the same base side and the same working-tree side. |
 
 | Control | Breaks |
 |---|---|
-| Count marks by path alone | `MarkIsForItsBlob` |
-| Key marks without the repository | `MarkIsForItsBlob` |
+| Count marks by path alone | `MarkIsForItsDiff` |
+| Key marks by the working-tree side alone | `MarkIsForItsDiff` |
+| Key marks without the repository | `MarkIsForItsDiff` |
 
-Both controls are in
+The controls are in
 [`scripts/state-docs/probes/chat-details.mjs`](../../../../../scripts/state-docs/probes/chat-details.mjs).
 The storage cap and cross-window sync are outside the model.
 

@@ -1,12 +1,12 @@
 ---
 id: desktop-workspace-change-versions
-title: Follow a change and its guide
+title: Follow a change and its files
 kind: statechart
 status: proposed
 parent: desktop-workspace
 summary: One changes store per conversation shows the listing from the latest
-  changes.read it issued, drops file answers for any other version, and calls
-  the guide current only while its version is the shown listing's.
+  changes.read it issued, drops file answers for any other version, and never
+  leaves a file loading with nothing on its way.
 sources:
   - docs/state/tla/services/desktop/workspace/ChangeVersions.tla
   - protocol/product/v1.json
@@ -17,40 +17,39 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:14:50.023Z
+  date: 2026-11-30T09:34:01.111Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: cba68dfb747acb20765662ed2379afcd3ff5507d33dcc5f3feb3cc3edf7ed24a
-  states: 1204
+  modelDigest: d9bdc51ad94bd4fb133338798416ed6b2f0562a7e44efc061cb7da21ced5e303
+  states: 508
   held:
     - NeverOlder
     - DiffIsShownVersion
-    - GuideCurrentIsReal
+    - NoStuckLoading
   broke: []
   unchecked: []
 ---
-# Follow a change and its guide
+# Follow a change and its files
 
 The Changes row of the chat details card and the Changes view show the
 change in the repository that holds a conversation's folder: the listing
-from `changes.read`, each file's two sides from `changes.file`, and the
-agent's guide from `changes.guide.read`. The methods are described in
-[change review](../../../../design/change-review.md). Tracking issue
-[#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
+from `changes.read` and each file's two sides from `changes.file`. The
+methods are described in [change review](../../../../design/change-review.md).
+Tracking issue [#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
 [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds the
 store. Status is proposed: no code implements it yet.
 
 ## One owner
 
 The desktop keeps one **changes store per (gateway, conversationId)**. The
-card's row and the view both read it. It holds the latest `root` the
-gateway answered, the shown listing, the file sides it has read, and the
-guide. Guides and reviewed marks are kept by `(gateway, root)`
-([reviewed marks](change-review-marks.md)), so a folder that moves to
-another repository never shows the old repository's guide or marks.
+card's row and the view both read it. It holds the latest `root` the gateway
+answered, the shown listing, the file sides it has read, and the guide
+([follow the guide](change-guide-view.md)). Reviewed marks are their own
+fact ([reviewed marks](change-review-marks.md)).
 
-There is no file watcher. The store calls `changes.read` when the card
-opens, when the view opens, while the view is open each time the
-conversation's view shows a turn settled, and on Refresh.
+There is no file watcher. The store calls `changes.read` and
+`changes.guide.read` together when the card opens, when the view opens, while
+the view is open each time the conversation's view shows a turn settled, and
+on Refresh.
 
 ## Which answer wins
 
@@ -60,30 +59,27 @@ only the answer to the latest call issued is applied. An older answer that
 lands later is dropped, whatever it says.
 
 When an applied listing has a new version, the store drops every file side it
-holds (they belong to the old version) and decides again whether the guide is
-current. A `changes.file` answer is applied only when its version is the
-shown listing's. A `changed` answer shows the file as loading and calls
-`changes.read`; the answer to that call replaces the listing.
+holds: they belong to the old version. A `changes.file` answer is applied only
+when its version is the shown listing's.
 
-The guide is shown as current only while its version equals the shown
-listing's. That is decided when the guide arrives and again whenever a listing
-is applied. A guide written for another version still shows, with the quiet
-line "Written for an earlier version of this change", its line ranges ignored,
-files no longer in the change dropped, and changed files it does not name
-listed under Smaller changes as "Not in the guide".
+## A file is never left loading
+
+The view asks for a file's sides only when it has nothing for that file. A
+`changed` answer marks the file stale, which shows as loading, and calls
+`changes.read`. The next applied listing clears every stale file, **even when
+its version is the one shown before**: an edit that was undone, or a save read
+halfway, gives the same version back, and keeping the stale entry would leave
+the file loading with nothing asking for it.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Empty
-    Empty --> Loading: card or view opens / changes.read #n
-    Loading --> Shown: answer #n (the latest issued)
-    Loading --> Loading: answer #m, m older than n / dropped
-    Shown --> Shown: turn settled or Refresh / changes.read #n+1
-    Shown --> Shown: answer for the latest, new version / drop file sides, recheck guide
-    Shown --> Shown: file answer for the shown version / show the diff
-    Shown --> Shown: file answer for another version / dropped
-    Shown --> Shown: file changed / file loading, changes.read
-    Shown --> Shown: guide arrives / current when its version is the shown one
+    [*] --> NotAsked
+    NotAsked --> Loading: in view / changes.file
+    Loading --> Ready: ready for the shown version
+    Loading --> NotAsked: listing with a new version applied
+    Loading --> Stale: changed / changes.read
+    Stale --> NotAsked: next listing applied, any version
+    Ready --> NotAsked: listing with a new version applied
 ```
 
 ```mermaid
@@ -102,23 +98,23 @@ sequenceDiagram
     G-->>S: changed
     S-->>V: file loading
     S->>G: changes.read #3
-    G-->>S: answer #3, version C
-    S-->>V: listing C, file sides dropped, guide rechecked
+    G-->>S: answer #3, version B again (the edit was undone)
+    S-->>V: stale file cleared and asked again
 ```
 
 ## Rules the model checks
 
 [`ChangeVersions.tla`](../../../tla/services/desktop/workspace/ChangeVersions.tla)
-models one conversation with one changed file (its contents stand for the
-version), edits at any time, `changes.read` answers landing in any order, one
-`changes.file` request at a time with the gateway's hash check, a `changed`
-answer that reads the listing again, and a guide written and read at any time.
+models one conversation with one changed file whose contents stand for the
+version, edits that can put back earlier contents, `changes.read` answers
+landing in any order, `changes.file` asked only for a file with nothing, the
+gateway's hash check, and a `changed` answer that reads the listing again.
 
 | Rule | Meaning |
 |---|---|
 | `NeverOlder` | An answer to an older request never replaces a newer one. |
 | `DiffIsShownVersion` | A diff shown belongs to the shown listing's version and has that version's text. |
-| `GuideCurrentIsReal` | The guide is called current only while it was written for the shown listing. |
+| `NoStuckLoading` | A file shown loading always has an answer or a listing on its way. |
 
 Negative controls in
 [`scripts/state-docs/probes/chat-details.mjs`](../../../../../scripts/state-docs/probes/chat-details.mjs):
@@ -127,17 +123,16 @@ Negative controls in
 |---|---|
 | Apply listing answers in arrival order | `NeverOlder` |
 | Keep a file's sides across a listing change | `DiffIsShownVersion` |
+| Keep a stale file when the listing comes back with the same version | `NoStuckLoading` |
 | Apply a file answer for another version | `DiffIsShownVersion` |
 | Answer `changes.file` without hashing what was read | `DiffIsShownVersion` |
-| Decide whether the guide is current only when it arrives | `GuideCurrentIsReal` |
 
 ## What the model leaves out
 
-Many files behave as one here, because every rule is per file. The gateway's
-guide check is [its own page](../../gateway/change-guide-check.md). The
-conversation's folder moving is in [reviewed marks](change-review-marks.md),
-the only fact here that outlives a listing. The bounds are two edits and two
-`changes.read` calls.
+Many files behave as one here, because every rule is per file. The bounds
+are two edits and three `changes.read` calls; `NoStuckLoading` allows a stale
+file once the bound on reads is spent, which the real store does not have.
+The gateway's guide check is [its own page](../../gateway/change-guide-check.md).
 
 ## Model coverage
 

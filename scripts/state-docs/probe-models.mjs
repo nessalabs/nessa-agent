@@ -31,13 +31,16 @@ const probes = [
 async function main() {
   const args = process.argv.slice(2)
   const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
-  const requested = new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
-  if (requested.size !== args.length) {
+  const registered = args.length === 1 && args[0] === "--registered"
+  const requested = registered
+    ? new Set(probes.map((probe) => probe.document))
+    : new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
+  if (!registered && requested.size !== args.length) {
     process.exitCode = 2
     return {
       ok: false,
       error: "invalid-arguments",
-      usage: "node scripts/state-docs/probe-models.mjs [--page=<id>]...",
+      usage: "node scripts/state-docs/probe-models.mjs [--registered | --page=<id>...]",
     }
   }
   if (!process.env.NESSA_DOCS_ROOT) {

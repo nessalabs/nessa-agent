@@ -1133,6 +1133,66 @@ jobs:
         run: bash scripts/check-sdk-domain-coverage.sh
         timeout-minutes: 40
 
+  # The TLA+ models behind docs/state and their negative controls. A pull
+  # request that touches neither the pages nor their scripts skips the run.
+  # Nessa Docs is the checker, pinned to one commit; it downloads its own
+  # pinned, checksummed TLC and Java (`--install`).
+  state-models:
+    name: State models and negative controls
+    runs-on: ubuntu-latest
+    # On 2026-11-30 the models took 2 minutes and the controls 10. Forty
+    # minutes bounds a cold checker download.
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          if grep -qE '^(docs/state/|scripts/state-docs/)' changed.txt; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No state page or model changed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: ${{ steps.scope.outputs.run != 'false' }}
+      - uses: actions/checkout@v4
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        with:
+          repository: nessalabs/nessa-docs
+          ref: 987a272f0bf65696e5a79e1e862e045347850590
+          path: .nessa-docs
+      - uses: actions/setup-node@v4
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        with:
+          node-version: 24
+      - name: Build the checker
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        working-directory: .nessa-docs
+        run: npm ci && npm run build:server
+      - name: Check every model
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        env:
+          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
+        run: node scripts/state-docs/check.mjs --models --install > models.json || { cat models.json; exit 1; }
+      - name: Run every registered negative control
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        env:
+          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
+        run: node scripts/state-docs/probe-models.mjs --registered > probes.json || { cat probes.json; exit 1; }
+
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.

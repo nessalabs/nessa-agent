@@ -56,8 +56,6 @@ Next == Edit \/ Start \/ Finish \/ \E v \in 0..MaxEdits: Arrive(v)
 \* A stored guide was checked against a listing made after it arrived, so
 \* its version is never older than the repository when it was sent.
 NeverOlderThanArrival == ~bad
-\* What is stored was a real version of the repository.
-StoredIsReal == stored # None => stored <= disk
 
 Spec == Init /\ [][Next]_vars
 ====

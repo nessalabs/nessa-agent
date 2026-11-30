@@ -17,9 +17,9 @@ model:
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:15:02.291Z
+  date: 2026-11-30T09:34:01.937Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
-  modelDigest: c160ec339f19e4c30a41b62522b8618a3a4861a5bb09c6b2687edb78d76558c3
+  modelDigest: bf51e456926bd34019c10d1ad276a65f0cfa40eccb98a5688195613a02b3b860
   states: 89
   held:
     - OneCard
@@ -116,11 +116,15 @@ folds over 260 ms; both grid track values are `minmax()` so the fold animates.
 ## Keys while a view is open
 
 The window's workspace keys go through one handler
-(`useWorkspaceKeys(own, paused)` in `use-workspace-window.ts`). It runs an
-`own` command whether or not it is paused, and a shared command only when not
-paused. So a view open needs both: `own = {}` and `paused = true`, exactly as
-an open rail item does today. Pausing alone would let ⌥⌘I or the switcher run
-under the view. Zoom keeps working.
+(`useWorkspaceKeys(own, paused, before)` in `use-workspace-window.ts`). For
+every key it matches, it first runs `before` (today `dockPanel`), then an
+`own` command whether or not it is paused, then a shared command only when
+not paused. So a view open needs all three: `own = {}`, `paused = true` and
+`before = undefined`, exactly as an open rail item does today. Leaving any one
+out lets a key act under the view: ⌥⌘I or the switcher through `own`, or the
+panel docking through `before`. The handler takes whether a view is open from
+the store when the key comes, not from the last render, so a key pressed in
+the frame after a view opens is already suspended. Zoom keeps working.
 
 The view binds its own keys on its own element: ⌥⌘S for the sidebar, ⌥⌘C for
 the chat beside it, Escape to close. They do not go through the workspace
@@ -146,8 +150,8 @@ sequenceDiagram
 
 [`ChatDetailsCard.tla`](../../../tla/services/desktop/workspace/ChatDetailsCard.tla)
 models one window with two panes (symmetric), both view kinds that differ
-(Outputs behaves as Decisions here), the workspace key handler with its `own`
-and `paused` inputs, a shared shortcut that closes the focused pane, and a
+(Outputs behaves as Decisions here), the workspace key handler with its `own`,
+`paused` and `before` inputs, a shared shortcut that closes the focused pane, and a
 session deleted from elsewhere.
 
 | Rule | Meaning |
@@ -167,6 +171,7 @@ Each weakens one guard and names the rule it must break:
 | Control | Breaks |
 |---|---|
 | Pause the keys without emptying `own` | `NoShortcutInView`, `CardClosedInView` |
+| Keep the `before` hook while a view is open | `NoShortcutInView` |
 | Leave the card open when a view opens | `CardClosedInView` |
 | Open a view from the side chat beside the open one | `OneView` |
 | Keep the view when its session leaves | `ViewHasSession` |
@@ -176,7 +181,9 @@ Each weakens one guard and names the rule it must break:
 
 ## What the model leaves out
 
-Animation timing is a phase, not a clock. Focus placement inside the view, the
+`FirstDiffHidden` and `ChoiceKept` restate the rule `SetMode` and
+`ToggleSidebar` follow; they are there so a reducer replaying these actions is
+held to the same rule. Animation timing is a phase, not a clock. Focus placement inside the view, the
 chat beside the view keeping one draft and one subscription (#1569 proves that
 with a test), and the card's layout are outside the model. Several windows
 are independent: each has its own store slice, so the model holds one.

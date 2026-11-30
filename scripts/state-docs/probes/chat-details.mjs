@@ -13,6 +13,16 @@ export const probes = [
   },
   {
     document: card,
+    name: "Keep the before hook while a view is open",
+    expectedRules: ["NoShortcutInView"],
+    mutate: (spec) =>
+      spec.replace(
+        'Before == IF views = {} THEN "dockPanel" ELSE "none"',
+        'Before == "dockPanel"',
+      ),
+  },
+  {
+    document: card,
     name: "Leave the card open when a view opens",
     expectedRules: ["CardClosedInView"],
     mutate: (spec) =>
@@ -71,6 +81,7 @@ export const probes = [
 ]
 
 const versions = "desktop-workspace-change-versions"
+const guideView = "desktop-workspace-change-guide-view"
 const marks = "desktop-workspace-change-review-marks"
 const guideCheck = "gateway-change-guide-check"
 
@@ -87,8 +98,18 @@ probes.push(
     expectedRules: ["DiffIsShownVersion"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ file' = IF a.ver = shown.ver THEN file ELSE NoFile",
+        '/\\ file\' = IF a.ver = shown.ver /\\ file.st # "stale" THEN file ELSE NoFile',
         "/\\ file' = file",
+      ),
+  },
+  {
+    document: versions,
+    name: "Keep a stale file when the listing comes back with the same version",
+    expectedRules: ["NoStuckLoading"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ file\' = IF a.ver = shown.ver /\\ file.st # "stale" THEN file ELSE NoFile',
+        "/\\ file' = IF a.ver = shown.ver THEN file ELSE NoFile",
       ),
   },
   {
@@ -105,30 +126,73 @@ probes.push(
       spec.replace("/\\ fileAns' = {IF disk = shown.ver", "/\\ fileAns' = {IF TRUE"),
   },
   {
-    document: versions,
+    document: guideView,
+    name: "Apply guide answers in arrival order",
+    expectedRules: ["GuideNeverOlder"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ IF a.seq = gissued /\\ a.root = shown.root",
+        "/\\ IF a.root = shown.root",
+      ),
+  },
+  {
+    document: guideView,
+    name: "Apply a guide answer for another repository",
+    expectedRules: ["GuideForShownRoot"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ IF a.seq = gissued /\\ a.root = shown.root",
+        "/\\ IF a.seq = gissued",
+      ),
+  },
+  {
+    document: guideView,
+    name: "Keep the guide when the listing moves to another repository",
+    expectedRules: ["GuideForShownRoot"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ guide' = IF guide.root = root THEN guide ELSE None",
+        "/\\ guide' = guide",
+      ),
+  },
+  {
+    document: guideView,
     name: "Decide whether the guide is current only when it arrives",
     expectedRules: ["GuideCurrentIsReal"],
     mutate: (spec) =>
-      spec.replace("/\\ current' = (guideVer = a.ver)", "/\\ current' = current"),
+      spec.replace(
+        "/\\ current' = (guide'.ver # 99 /\\ guide'.root = root /\\ guide'.ver = disk[root])",
+        "/\\ current' = current",
+      ),
   },
   {
     document: marks,
     name: "Count marks by path alone",
-    expectedRules: ["MarkIsForItsBlob"],
+    expectedRules: ["MarkIsForItsDiff"],
     mutate: (spec) =>
       spec.replace(
-        "Key(v) == [root |-> v.root, blob |-> v.blob]",
-        "Key(v) == [root |-> v.root, blob |-> 0]",
+        "Key(v) == [root |-> v.root, old |-> v.old, new |-> v.new]",
+        "Key(v) == [root |-> v.root, old |-> 0, new |-> 0]",
+      ),
+  },
+  {
+    document: marks,
+    name: "Key marks by the working-tree side alone",
+    expectedRules: ["MarkIsForItsDiff"],
+    mutate: (spec) =>
+      spec.replace(
+        "Key(v) == [root |-> v.root, old |-> v.old, new |-> v.new]",
+        "Key(v) == [root |-> v.root, old |-> 0, new |-> v.new]",
       ),
   },
   {
     document: marks,
     name: "Key marks without the repository",
-    expectedRules: ["MarkIsForItsBlob"],
+    expectedRules: ["MarkIsForItsDiff"],
     mutate: (spec) =>
       spec.replace(
-        "Key(v) == [root |-> v.root, blob |-> v.blob]",
-        "Key(v) == [root |-> First, blob |-> v.blob]",
+        "Key(v) == [root |-> v.root, old |-> v.old, new |-> v.new]",
+        "Key(v) == [root |-> First, old |-> v.old, new |-> v.new]",
       ),
   },
   {

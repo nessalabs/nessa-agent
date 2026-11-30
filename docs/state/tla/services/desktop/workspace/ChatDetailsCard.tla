@@ -2,8 +2,9 @@
 \* One desktop window's chat details cards and its focus view. Each pane's
 \* header button opens that pane's card; the window's store holds which card
 \* is open and which focus view is open, and nothing else keeps either fact.
-\* Workspace keys go through the window's handler: `own` commands run even
-\* while paused, so a view open needs both own = {} and paused.
+\* Workspace keys go through the window's handler: `before` runs for every
+\* key and `own` commands run even while paused, so a view open needs
+\* own = {}, paused and no `before`.
 \* The focus view's own keys (sidebar, chat beside it, Escape) are bound on
 \* the view's element, not in the workspace handler.
 EXTENDS Naturals, FiniteSets, TLC
@@ -73,17 +74,22 @@ Leave(p) ==
               ELSE IF alive' = {} THEN NoPane ELSE CHOOSE q \in alive' : TRUE
   /\ IF views' = {} THEN ResetView ELSE UNCHANGED viewFlags
 
-\* A workspace key. An `own` command runs whether or not the keys are
-\* paused; any other runs only when they are not.
+\* A workspace key. The window's handler runs `before` for every key it
+\* matches, then an `own` command whether or not the keys are paused, and
+\* any other command only when they are not. It reads the open view from
+\* the store when the key comes, not from the last render.
+Before == IF views = {} THEN "dockPanel" ELSE "none"
 Key(command) ==
   /\ focus # NoPane
-  /\ \/ /\ command \in Own
-        /\ command = "toggleChatDetails"
-        /\ ToggleByKey(focus)
-        /\ UNCHANGED <<alive, focus, views, viewFlags>>
-     \/ /\ command \notin Own /\ ~Paused
-        /\ command = "closePane"
-        /\ Leave(focus)
+  /\ LET own == command \in Own
+         shared == command = "closePane" /\ command \notin Own /\ ~Paused
+     IN /\ own \/ shared \/ Before # "none"
+        /\ IF own
+           THEN /\ ToggleByKey(focus)
+                /\ UNCHANGED <<alive, focus, views, viewFlags>>
+           ELSE IF shared
+                THEN Leave(focus)
+                ELSE UNCHANGED <<alive, focus, card, views, viewFlags>>
   /\ ranInView' = (ranInView \/ views # {})
 
 FocusPane(p) ==
