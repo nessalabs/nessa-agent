@@ -6328,6 +6328,10 @@ pub mod product_method {
     pub const ISSUE_SET_HELPER: &str = "issue.setHelper";
     pub const ISSUE_COMMENT: &str = "issue.comment";
     pub const ISSUE_LINK_EXTERNAL: &str = "issue.linkExternal";
+    pub const CHANGES_READ: &str = "changes.read";
+    pub const CHANGES_FILE: &str = "changes.file";
+    pub const CHANGES_GUIDE_READ: &str = "changes.guide.read";
+    pub const CHANGES_GUIDE_SET: &str = "changes.guide.set";
     pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
     pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
     pub const ISSUE_SYNC: &str = "issue.sync";
@@ -6532,7 +6536,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 177
+                items.len() <= 181
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6728,6 +6732,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.setHelper",
     "issue.comment",
     "issue.linkExternal",
+    "changes.read",
+    "changes.file",
+    "changes.guide.read",
+    "changes.guide.set",
     "issue.readSource",
     "issue.setSource",
     "issue.sync",
@@ -6763,6 +6771,7 @@ pub enum ProductLane {
     Deletions,
     UploadBegins,
     ArtifactReads,
+    ChangeReads,
 }
 
 impl ProductLane {
@@ -6775,6 +6784,7 @@ impl ProductLane {
         ProductLane::Deletions,
         ProductLane::UploadBegins,
         ProductLane::ArtifactReads,
+        ProductLane::ChangeReads,
     ];
 
     /// The lane's manifest spelling.
@@ -6787,6 +6797,7 @@ impl ProductLane {
             ProductLane::Deletions => "deletions",
             ProductLane::UploadBegins => "uploadBegins",
             ProductLane::ArtifactReads => "artifactReads",
+            ProductLane::ChangeReads => "changeReads",
         }
     }
 }
@@ -7142,6 +7153,14 @@ pub enum ProductMethod {
     IssueComment,
     /// `issue.linkExternal`
     IssueLinkExternal,
+    /// `changes.read`
+    ChangesRead,
+    /// `changes.file`
+    ChangesFile,
+    /// `changes.guide.read`
+    ChangesGuideRead,
+    /// `changes.guide.set`
+    ChangesGuideSet,
     /// `issue.readSource`
     IssueReadSource,
     /// `issue.setSource`
@@ -7331,6 +7350,10 @@ impl ProductMethod {
         ProductMethod::IssueSetHelper,
         ProductMethod::IssueComment,
         ProductMethod::IssueLinkExternal,
+        ProductMethod::ChangesRead,
+        ProductMethod::ChangesFile,
+        ProductMethod::ChangesGuideRead,
+        ProductMethod::ChangesGuideSet,
         ProductMethod::IssueReadSource,
         ProductMethod::IssueSetSource,
         ProductMethod::IssueSync,
@@ -7521,6 +7544,10 @@ impl ProductMethod {
             "issue.setHelper" => Some(ProductMethod::IssueSetHelper),
             "issue.comment" => Some(ProductMethod::IssueComment),
             "issue.linkExternal" => Some(ProductMethod::IssueLinkExternal),
+            "changes.read" => Some(ProductMethod::ChangesRead),
+            "changes.file" => Some(ProductMethod::ChangesFile),
+            "changes.guide.read" => Some(ProductMethod::ChangesGuideRead),
+            "changes.guide.set" => Some(ProductMethod::ChangesGuideSet),
             "issue.readSource" => Some(ProductMethod::IssueReadSource),
             "issue.setSource" => Some(ProductMethod::IssueSetSource),
             "issue.sync" => Some(ProductMethod::IssueSync),
@@ -7708,6 +7735,10 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => "issue.setHelper",
             ProductMethod::IssueComment => "issue.comment",
             ProductMethod::IssueLinkExternal => "issue.linkExternal",
+            ProductMethod::ChangesRead => "changes.read",
+            ProductMethod::ChangesFile => "changes.file",
+            ProductMethod::ChangesGuideRead => "changes.guide.read",
+            ProductMethod::ChangesGuideSet => "changes.guide.set",
             ProductMethod::IssueReadSource => "issue.readSource",
             ProductMethod::IssueSetSource => "issue.setSource",
             ProductMethod::IssueSync => "issue.sync",
@@ -7893,6 +7924,10 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => Some("conversation.write"),
             ProductMethod::IssueComment => Some("conversation.write"),
             ProductMethod::IssueLinkExternal => Some("conversation.write"),
+            ProductMethod::ChangesRead => Some("conversation.write"),
+            ProductMethod::ChangesFile => Some("conversation.write"),
+            ProductMethod::ChangesGuideRead => Some("conversation.write"),
+            ProductMethod::ChangesGuideSet => Some("conversation.write"),
             ProductMethod::IssueReadSource => Some("conversation.write"),
             ProductMethod::IssueSetSource => Some("conversation.write"),
             ProductMethod::IssueSync => Some("conversation.write"),
@@ -8077,6 +8112,10 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => ProductLane::Requests,
             ProductMethod::IssueComment => ProductLane::Requests,
             ProductMethod::IssueLinkExternal => ProductLane::Requests,
+            ProductMethod::ChangesRead => ProductLane::ChangeReads,
+            ProductMethod::ChangesFile => ProductLane::ChangeReads,
+            ProductMethod::ChangesGuideRead => ProductLane::ChangeReads,
+            ProductMethod::ChangesGuideSet => ProductLane::ChangeReads,
             ProductMethod::IssueReadSource => ProductLane::Requests,
             ProductMethod::IssueSetSource => ProductLane::Requests,
             ProductMethod::IssueSync => ProductLane::Requests,
@@ -8660,6 +8699,18 @@ impl ProductMethod {
             ProductMethod::IssueLinkExternal => ProductParams::IssueLinkExternal(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ChangesRead => ProductParams::ChangesRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesFile => ProductParams::ChangesFile(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesGuideRead => ProductParams::ChangesGuideRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesGuideSet => ProductParams::ChangesGuideSet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::IssueReadSource => ProductParams::IssueReadSource(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -8860,6 +8911,10 @@ pub enum ProductParams {
     IssueSetHelper(IssueSetHelperParams),
     IssueComment(IssueCommentParams),
     IssueLinkExternal(IssueLinkExternalParams),
+    ChangesRead(ChangesReadParams),
+    ChangesFile(ChangesFileParams),
+    ChangesGuideRead(ChangesGuideReadParams),
+    ChangesGuideSet(ChangesGuideSetParams),
     IssueReadSource(IssueReadSourceParams),
     IssueSetSource(IssueSetSourceParams),
     IssueSync(IssueSyncParams),
@@ -9068,6 +9123,10 @@ impl ProductParams {
             ProductParams::IssueSetHelper(_) => ProductMethod::IssueSetHelper,
             ProductParams::IssueComment(_) => ProductMethod::IssueComment,
             ProductParams::IssueLinkExternal(_) => ProductMethod::IssueLinkExternal,
+            ProductParams::ChangesRead(_) => ProductMethod::ChangesRead,
+            ProductParams::ChangesFile(_) => ProductMethod::ChangesFile,
+            ProductParams::ChangesGuideRead(_) => ProductMethod::ChangesGuideRead,
+            ProductParams::ChangesGuideSet(_) => ProductMethod::ChangesGuideSet,
             ProductParams::IssueReadSource(_) => ProductMethod::IssueReadSource,
             ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
             ProductParams::IssueSync(_) => ProductMethod::IssueSync,
