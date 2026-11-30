@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -46,12 +38,18 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { useWaiting } from "./issue-card"
-import { StatusRing } from "./issue-glyphs"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker, useProjectThreads } from "./thread-picker"
+import {
+  IssueKeys,
+  IssuePeek,
+  NoRows,
+  phaseWords,
+  typedOutsideAField,
+} from "./issues-parts"
 import "./issues.css"
 import { ThreadAvatar } from "./thread-avatar"
 import { AllIssuesView } from "./issues-all"
@@ -156,23 +154,6 @@ function useWidth() {
   }, [])
   useEffect(() => () => observer.current?.disconnect(), [])
   return { ref, width }
-}
-
-const phaseWords: Partial<Record<IssuesCopy["phase"], string>> = {
-  loading: "Loading…",
-  down: "Reconnecting…",
-  replacing: "Catching up…",
-}
-
-function typedOutsideAField(event: KeyboardEvent): boolean {
-  if (event.metaKey || event.ctrlKey || event.altKey) return false
-  const target = event.target as HTMLElement
-  return !target.closest("input, textarea, select, [contenteditable='true']")
-}
-
-function pressedOnAControl(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement
-  return target.closest("button, a[href], [role='button'], [role='tab']") !== null
 }
 
 function holdFocus(node: HTMLDivElement | null) {
@@ -479,12 +460,7 @@ export function IssuesView({
             onOpen={setPeek}
           />
         ) : rows.length === 0 ? (
-          <EmptyState
-            title={query.trim() ? "Nothing matches" : "Nothing here"}
-            description={
-              query.trim() ? "Try fewer words." : "Issues in this tab show up here."
-            }
-          />
+          <NoRows query={query} />
         ) : (
           <IssuesList
             projectOf={() => project}
@@ -496,84 +472,27 @@ export function IssuesView({
           />
         )}
       </div>
-      <footer className="issues-keys" aria-hidden="true">
-        <Kbd>J</Kbd>
-        <Kbd>K</Kbd>
-        <span>move</span>
-        <Kbd>↵</Kbd>
-        <span>open</span>
-        <Kbd>Space</Kbd>
-        <span>peek</span>
-        {canCreate ? (
-          <>
-            <Kbd>C</Kbd>
-            <span>new</span>
-          </>
-        ) : null}
-      </footer>
+      <IssueKeys canCreate={canCreate} />
       {peek ? (
-        <Dialog
-          open
-          size="full"
-          title="Issue"
-          className="issues-peek"
-          overlayClassName="issues-peek-overlay"
-          showCloseButton={false}
-          onOpenChange={(open) => {
-            if (!open) setPeek(null)
-          }}
-        >
-          <div className="issues-peek-bar">
-            {Object.hasOwn(copy.held, peek) ? (
-              <>
-                <StatusRing status={shownStatus(copy, copy.held[peek] as IssueCard)} />
-                <span className="issues-peek-number">#{copy.held[peek]?.number}</span>
-              </>
-            ) : null}
-            <span className="issues-spacer" />
-            <Button
-              variant="plain"
-              size="28"
-              onClick={() => {
-                const id = peek
-                setPeek(null)
-                onOpenPage(id)
-              }}
-            >
-              Open page
-            </Button>
-            <Button
-              variant="plain"
-              size="icon-sm"
-              aria-label="Close"
-              onClick={() => setPeek(null)}
-            >
-              <DesktopIcon name="close" />
-            </Button>
-          </div>
-          <div
-            className="issues-peek-body"
-            onKeyDown={(event) => {
-              if (
-                event.key === " " &&
-                typedOutsideAField(event) &&
-                !pressedOnAControl(event)
-              ) {
-                event.preventDefault()
-                setPeek(null)
-              }
-            }}
-          >
-            <IssueDetail
-              key={peek}
-              project={project}
-              issueId={peek}
-              variant="peek"
-              onOpenThread={onOpenThread}
-              onOpenIssue={setPeek}
-            />
-          </div>
-        </Dialog>
+        <IssuePeek
+          project={project}
+          issueId={peek}
+          shown={
+            Object.hasOwn(copy.held, peek)
+              ? {
+                  status: shownStatus(
+                    copy,
+                    copy.held[peek] as IssueCard,
+                  ) as IssueStatusId,
+                  number: (copy.held[peek] as IssueCard).number,
+                }
+              : undefined
+          }
+          onClose={() => setPeek(null)}
+          onOpenPage={() => onOpenPage(peek)}
+          onOpenThread={onOpenThread}
+          onOpenIssue={setPeek}
+        />
       ) : null}
       {picking ? (
         <ThreadPicker

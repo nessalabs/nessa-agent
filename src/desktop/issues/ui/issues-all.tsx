@@ -1,8 +1,6 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { IssueCard } from "@nessa/client"
@@ -14,24 +12,17 @@ import { shownStatus } from "../model/issue-copy"
 import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { leadWaits } from "./issue-card"
-import { StatusRing } from "./issue-glyphs"
-import { IssueDetail } from "./issue-detail"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
 import { useFollowProject } from "./issues-context"
+import {
+  IssueKeys,
+  IssuePeek,
+  NoRows,
+  phaseWords,
+  typedOutsideAField,
+} from "./issues-parts"
 import { NewIssue, useCanCreate } from "./issues-view"
-
-const phaseWords: Partial<Record<string, string>> = {
-  loading: "Loading…",
-  down: "Reconnecting…",
-  replacing: "Catching up…",
-}
-
-function typedOutsideAField(event: KeyboardEvent): boolean {
-  if (event.metaKey || event.ctrlKey || event.altKey) return false
-  const target = event.target as HTMLElement
-  return !target.closest("input, textarea, select, [contenteditable='true']")
-}
 
 export function AllIssuesView({
   onOpenPage,
@@ -169,12 +160,7 @@ export function AllIssuesView({
             description="Say what should be true when it is done, and hand it to a thread."
           />
         ) : rows.length === 0 ? (
-          <EmptyState
-            title={query.trim() ? "Nothing matches" : "Nothing here"}
-            description={
-              query.trim() ? "Try fewer words." : "Issues in this tab show up here."
-            }
-          />
+          <NoRows query={query} />
         ) : (
           <IssuesList
             projectOf={projectFor}
@@ -188,67 +174,17 @@ export function AllIssuesView({
           />
         )}
       </div>
-      <footer className="issues-keys" aria-hidden="true">
-        <Kbd>J</Kbd>
-        <Kbd>K</Kbd>
-        <span>move</span>
-        <Kbd>↵</Kbd>
-        <span>open</span>
-        <Kbd>Space</Kbd>
-        <span>peek</span>
-        {target ? (
-          <>
-            <Kbd>C</Kbd>
-            <span>new</span>
-          </>
-        ) : null}
-      </footer>
+      <IssueKeys canCreate={target !== null} />
       {peek && peeked ? (
-        <Dialog
-          open
-          size="full"
-          title="Issue"
-          className="issues-peek"
-          overlayClassName="issues-peek-overlay"
-          showCloseButton={false}
-          onOpenChange={(next) => {
-            if (!next) setPeek(null)
-          }}
-        >
-          <div className="issues-peek-bar">
-            <StatusRing status={status(peeked.card)} />
-            <span className="issues-peek-number">#{peeked.card.number}</span>
-            <span className="issues-spacer" />
-            <Button
-              variant="plain"
-              size="28"
-              onClick={() => {
-                setPeek(null)
-                onOpenPage(peeked.project, peeked.card.issueId)
-              }}
-            >
-              Open page
-            </Button>
-            <Button
-              variant="plain"
-              size="icon-sm"
-              aria-label="Close"
-              onClick={() => setPeek(null)}
-            >
-              <DesktopIcon name="close" />
-            </Button>
-          </div>
-          <div className="issues-peek-body">
-            <IssueDetail
-              key={peek}
-              project={peeked.project}
-              issueId={peek}
-              variant="peek"
-              onOpenThread={onOpenThread}
-              onOpenIssue={setPeek}
-            />
-          </div>
-        </Dialog>
+        <IssuePeek
+          project={peeked.project}
+          issueId={peek}
+          shown={{ status: status(peeked.card), number: peeked.card.number }}
+          onClose={() => setPeek(null)}
+          onOpenPage={() => onOpenPage(peeked.project, peeked.card.issueId)}
+          onOpenThread={onOpenThread}
+          onOpenIssue={setPeek}
+        />
       ) : null}
       {creating && target ? (
         <NewIssue project={target} onClose={() => setCreating(false)} />
