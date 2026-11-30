@@ -8,7 +8,7 @@ pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
     IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
-    PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
+    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{
     CreateIssue, IssueError, IssueRead, IssueRef, IssuesService, PersonChange, TextField,

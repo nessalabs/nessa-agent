@@ -9,6 +9,7 @@ import type {
 } from "@nessa/client"
 import type { IssueFeed, IssueFeedEvents, IssuesGateway } from "../../application/ports"
 import { gatewayText, utf8Bytes } from "../../model/issue-text"
+import { isEveryProject } from "../../model/feed-key"
 
 interface Stored {
   issue: Issue
@@ -18,10 +19,12 @@ interface Stored {
 interface Live {
   id: string
   projectId: string
+  every: boolean
   cursor: number
   events: IssueFeedEvents
   incarnation: string
   closed: boolean
+  told?: string
 }
 
 export interface InMemoryIssuesOptions {
@@ -189,28 +192,47 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
   function wake(projectId: string) {
     for (const sub of live.values()) {
-      if (sub.projectId !== projectId || sub.closed) continue
+      if ((!sub.every && sub.projectId !== projectId) || sub.closed) continue
       deliver(() => send(sub))
     }
   }
 
+  const follows = (sub: Live, projectId: string) =>
+    sub.every ? !revoked.has(projectId) : projectId === sub.projectId
+
   function send(sub: Live) {
     if (sub.closed || sub.incarnation !== inc()) return
     const past = [...store.values()]
-      .filter(
-        (s) => s.issue.projectId === sub.projectId && s.issue.changeSeq > sub.cursor,
-      )
+      .filter((s) => follows(sub, s.issue.projectId) && s.issue.changeSeq > sub.cursor)
       .sort((a, b) => a.issue.changeSeq - b.issue.changeSeq)
       .slice(0, 64)
     const last = past.at(-1)
-    if (!last) return
-    const frame: IssueChangesFrame = {
-      after: { incarnation: sub.incarnation, changeSeq: sub.cursor },
-      cursor: { incarnation: sub.incarnation, changeSeq: last.issue.changeSeq },
-      issues: past.map(card),
+    if (last) {
+      const frame: IssueChangesFrame = {
+        after: { incarnation: sub.incarnation, changeSeq: sub.cursor },
+        cursor: { incarnation: sub.incarnation, changeSeq: last.issue.changeSeq },
+        issues: past.map(card),
+      }
+      sub.cursor = frame.cursor.changeSeq
+      sub.events.changes(frame)
     }
-    sub.cursor = frame.cursor.changeSeq
-    sub.events.changes(frame)
+    if (sub.every) sendCounts(sub)
+  }
+
+  function sendCounts(sub: Live) {
+    const open = new Map<string, number>()
+    for (const { issue } of store.values()) {
+      if (!follows(sub, issue.projectId)) continue
+      const closed = issue.status === "done" || issue.status === "canceled"
+      open.set(issue.projectId, (open.get(issue.projectId) ?? 0) + (closed ? 0 : 1))
+    }
+    const projects = [...open]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([projectId, count]) => ({ projectId, open: count }))
+    const told = JSON.stringify(projects)
+    if (sub.told === told) return
+    sub.told = told
+    sub.events.counts?.({ projects })
   }
 
   function end(sub: Live, end: Parameters<IssueFeedEvents["ended"]>[0]) {
@@ -241,6 +263,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
   const gateway: InMemoryIssues = {
     bounds: issueBounds,
+    projectOf: (projectId) => projectId,
     get calls() {
       return calls
     },
@@ -330,6 +353,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       for (const sub of [...live.values()])
         if (sub.projectId === projectId)
           end(sub, { reason: "refused", code: "issue_not_permitted" })
+      wake(projectId)
     },
 
     hold() {
@@ -345,12 +369,14 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     follow(projectId, events, { after }) {
       calls.push("subscribe")
       return answer((): IssueFeed => {
-        check(projectId)
+        const every = isEveryProject(projectId)
+        if (!every) check(projectId)
         const resumed =
           after !== undefined && after.incarnation === inc() && after.changeSeq <= seq
         const sub: Live = {
           id: String(++subscriptions),
           projectId,
+          every,
           cursor: resumed ? after.changeSeq : seq,
           events,
           incarnation: inc(),
@@ -376,18 +402,23 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       return answer(() => {
         const sub = live.get(subscriptionId)
         if (!sub) throw new NessaRpcError("unknown_subscription", "ended")
-        check(sub.projectId)
+        if (!sub.every) check(sub.projectId)
         if (closedSince !== undefined && !Number.isSafeInteger(closedSince))
           throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
         if (parent !== undefined && closedSince !== undefined)
           throw new NessaRpcError("invalid_request", "parent is not with closedSince")
-        if (parent !== undefined && store.get(parent)?.issue.projectId !== sub.projectId)
+        const parentProject =
+          parent === undefined ? undefined : store.get(parent)?.issue.projectId
+        if (
+          parent !== undefined &&
+          (parentProject === undefined || !follows(sub, parentProject))
+        )
           throw new NessaRpcError("issue_not_found", "no such issue")
         const from = cursor?.number ?? 0
         const all = [...store.values()]
           .filter(
             (s) =>
-              s.issue.projectId === sub.projectId &&
+              follows(sub, s.issue.projectId) &&
               s.issue.number > from &&
               (parent === undefined || s.issue.parentId === parent) &&
               (parent !== undefined ||

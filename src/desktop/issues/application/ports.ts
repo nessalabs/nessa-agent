@@ -9,6 +9,7 @@ import type {
   IssuePageResult,
   IssueReadResult,
   IssueSourceFrame,
+  IssueCountsFrame,
   IssueSourceResult,
   GithubRepositoriesResult,
   SubscriptionEnd,
@@ -34,10 +35,12 @@ export interface IssueFeedEvents {
   changes(frame: IssueChangesFrame): void
   ended(end: SubscriptionEnd): void
   sourceChanged?(frame: IssueSourceFrame): void
+  counts?(frame: IssueCountsFrame): void
 }
 
 export interface IssuesGateway {
   readonly bounds: IssueTextBounds
+  projectOf(projectId: string): string
   follow(
     project: string,
     events: IssueFeedEvents,
@@ -141,6 +144,11 @@ export interface IssuesEvents {
   sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void
   sourceFrame(at: { project: string; feed: number; source: SourceSeen }): void
   sourceRefused(at: { project: string; feed: number; code: string }): void
+  countsFrame(at: {
+    project: string
+    feed: number
+    projects: readonly { projectId: string; open: number }[]
+  }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
   moveSettled(at: {
     project: string

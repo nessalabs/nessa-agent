@@ -54,6 +54,7 @@ import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker, useProjectThreads } from "./thread-picker"
 import "./issues.css"
 import { ThreadAvatar } from "./thread-avatar"
+import { AllIssuesView } from "./issues-all"
 
 type WithIssues = { issues: IssuesState }
 
@@ -78,6 +79,31 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
+  if (shown.kind === "issues" && shown.scope === "all") {
+    return (
+      <AllIssuesView
+        onOpenPage={(at, issueId) =>
+          setShown({ kind: "page", project: at, issueId, from: "all" })
+        }
+        onOpenThread={openThread}
+      />
+    )
+  }
+  if (shown.kind === "page" && shown.from === "all") {
+    const back = () => setShown({ kind: "issues", scope: "all" })
+    return (
+      <IssuesView
+        key={shown.project}
+        project={shown.project}
+        page={shown.issueId}
+        onOpenPage={(issueId) =>
+          setShown({ kind: "page", project: shown.project, issueId, from: "all" })
+        }
+        onClosePage={back}
+        onOpenThread={openThread}
+      />
+    )
+  }
   if (shown.kind === "panes" || shown.kind === "agents" || !project) {
     return (
       <div className="issues-panes">
@@ -455,7 +481,7 @@ export function IssuesView({
           />
         ) : (
           <IssuesList
-            project={project}
+            projectOf={() => project}
             rows={rows}
             pending={(issueId) => Object.hasOwn(copy.pending, issueId)}
             onOpen={onOpenPage}
@@ -561,7 +587,7 @@ export function IssuesView({
   )
 }
 
-function NewIssue({ project, onClose }: { project: string; onClose: () => void }) {
+export function NewIssue({ project, onClose }: { project: string; onClose: () => void }) {
   const issues = useIssues()
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const [target, setTarget] = useState(project)

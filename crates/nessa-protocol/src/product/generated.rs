@@ -5738,7 +5738,8 @@ pub struct IssueReadTextResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSubscribeParams {
-    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<IssueCursor>,
 }
@@ -5780,6 +5781,18 @@ pub struct IssueChanged {
     pub after: IssueCursor,
     pub cursor: IssueCursor,
     pub issues: Vec<IssueCard>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueProjectCount {
+    pub project_id: String,
+    pub open: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCounts {
+    pub subscription_id: ConversationSubscriptionId,
+    pub projects: Vec<IssueProjectCount>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6062,6 +6075,7 @@ pub mod product_event {
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
     pub const ISSUE_CHANGED: &str = "issue.changed";
     pub const ISSUE_SOURCE_CHANGED: &str = "issue.sourceChanged";
+    pub const ISSUE_COUNTS: &str = "issue.counts";
     pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";

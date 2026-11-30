@@ -49,6 +49,7 @@ export {
   type IssueChangesFrame,
   type IssueFeedHandlers,
   type IssueSourceFrame,
+  type IssueCountsFrame,
   type IssueFeedSubscription,
 } from "./presentation/index.js"
 export { issueRefusal } from "./application/issue-error.js"

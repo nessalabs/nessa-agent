@@ -42,6 +42,12 @@ pub struct NumberPage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectCount {
+    pub project: ProjectId,
+    pub open: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Appender {
     Person { surface: String },
     Thread(Decided),
@@ -92,7 +98,7 @@ pub trait IssueStore: Send + Sync {
     fn changed_since(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         after: u64,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Issue>>;
@@ -100,11 +106,13 @@ pub trait IssueStore: Send + Sync {
     fn by_number(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         above: u32,
         closed_since: Option<i64>,
         limit: usize,
     ) -> IssueFuture<'_, NumberPage>;
+
+    fn project_counts(&self, owner: Owner) -> IssueFuture<'_, Vec<ProjectCount>>;
 
     fn children(
         &self,

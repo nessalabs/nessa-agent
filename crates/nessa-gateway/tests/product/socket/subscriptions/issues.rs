@@ -361,3 +361,94 @@ async fn a_parents_sub_issues_page_on_its_feed_and_a_closing_child_moves_the_par
     assert!(!frames.is_empty(), "the feed stays open after a refused page");
     client.close().await;
 }
+
+impl IssueFixture {
+    async fn open_in(&self, project: &str, title: &str) -> nessa_issues::domain::Issue {
+        self.service
+            .create(
+                self.owner(),
+                self.author(),
+                CreateIssue {
+                    project: ProjectId::new(project).unwrap(),
+                    title: Title::new(title).unwrap(),
+                    description: Description::default(),
+                    priority: Priority::None,
+                    labels: Labels::default(),
+                    parent: None,
+                    external: Vec::new(),
+                    lead: None,
+                },
+            )
+            .await
+            .unwrap()
+    }
+}
+
+async fn counts_until(client: &mut Client, id: &str, want: &Value) -> Vec<Value> {
+    client
+        .until(id, |frame| {
+            frame["event"] == "issue.counts" && &frame["payload"]["projects"] == want
+        })
+        .await
+}
+
+#[tokio::test]
+async fn a_feed_of_every_project_counts_and_shows_only_projects_the_person_may_read() {
+    let fixture = IssueFixture::new().await;
+    let kept = fixture.open("Mine").await;
+    fixture.open("Also mine").await;
+    let hidden = fixture.open_in("ch_aaaaaaaaaa", "Not a channel of theirs").await;
+    let mut client = fixture.connect();
+    client.send("feed", "issue.subscribe", json!({}));
+    let (reply, _) = client.reply("feed").await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    let id = reply["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    counts_until(&mut client, &id, &json!([{"projectId": "default", "open": 2}])).await;
+
+    client.send("page", "issue.page", json!({"subscriptionId": id}));
+    let (page, _) = client.reply("page").await;
+    assert_eq!(page["ok"], true, "{page}");
+    let titles: Vec<_> = page["payload"]["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|issue| issue["title"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(titles, ["Mine", "Also mine"]);
+
+    client.send(
+        "child",
+        "issue.page",
+        json!({"subscriptionId": id, "parent": hidden.id.as_str()}),
+    );
+    let (child, _) = client.reply("child").await;
+    assert_eq!(child["error"]["code"], "issue_not_found", "{child}");
+
+    fixture.open_in("ch_aaaaaaaaaa", "Hidden again").await;
+    fixture.close(&kept).await;
+    let frames = counts_until(&mut client, &id, &json!([{"projectId": "default", "open": 1}]))
+        .await;
+    for frame in &frames {
+        if frame["event"] != "issue.changed" {
+            continue;
+        }
+        for issue in frame["payload"]["issues"].as_array().unwrap() {
+            assert_eq!(issue["projectId"], "default", "{frame}");
+        }
+    }
+    client.quiet(&id).await;
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_feed_of_every_project_is_refused_a_null_project() {
+    let fixture = IssueFixture::new().await;
+    let mut client = fixture.connect();
+    client.send("feed", "issue.subscribe", json!({"projectId": null}));
+    let (reply, _) = client.reply("feed").await;
+    assert_eq!(reply["ok"], false, "{reply}");
+    client.close().await;
+}

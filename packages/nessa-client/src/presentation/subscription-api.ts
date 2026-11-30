@@ -10,6 +10,7 @@ import type {
   AgentsListResult,
   IssueChanged,
   IssueSourceChanged,
+  IssueCounts,
   IssueCursor,
   ConversationListResult,
   ConversationSubscriptionEnded,
@@ -32,6 +33,7 @@ import {
 } from "../protocol/subscription-validate.js"
 import {
   issueChangedFrame,
+  issueCountsFrame,
   issueSourceChangedFrame,
   issueSubscribeResult,
 } from "../protocol/issue-validate.js"
@@ -97,10 +99,16 @@ export type IssueFeedHandlers = {
   /** Where the project takes its issues from changed, or a sync of it
    * started or ended. Each frame is the latest state, not every step. */
   sourceChanged?(frame: IssueSourceFrame): void
+  /** On a feed of every project: each project's open count, as a whole list
+   * that replaces the last one. */
+  counts?(frame: IssueCountsFrame): void
 }
 
 /** One `issue.sourceChanged` frame. */
 export type IssueSourceFrame = Omit<IssueSourceChanged, "subscriptionId">
+
+/** One `issue.counts` frame. */
+export type IssueCountsFrame = Omit<IssueCounts, "subscriptionId">
 
 /** A live subscription on this connection. */
 export interface Subscription {
@@ -157,11 +165,12 @@ export interface SubscriptionApi {
     handlers: AgentsSubscriptionHandlers,
     options?: { signal?: AbortSignal },
   ): Promise<Subscription>
-  /** Follow one project's issues: the change feed from its head, or from
-   * `after` when that still resumes. Page the snapshot with `issues.page`
-   * on the subscription this answers. */
+  /** Follow one project's issues, or every project's when `projectId` is
+   * null: the change feed from its head, or from `after` when that still
+   * resumes. Page the snapshot with `issues.page` on the subscription this
+   * answers. */
   issues(
-    projectId: string,
+    projectId: string | null,
     handlers: IssueFeedHandlers,
     options?: { after?: IssueCursor; signal?: AbortSignal },
   ): Promise<IssueFeedSubscription>
@@ -175,8 +184,8 @@ export interface SubscriptionPort extends RpcRequester {
 
 type Live = {
   event: string
-  /** A second event of the same subscription, each frame the latest state. */
-  side?: { event: string; check(payload: unknown): () => void }
+  /** Other events of the same subscription, each frame the latest state. */
+  sides?: readonly { event: string; check(payload: unknown): () => void }[]
   /** The method that stops it: the one beside the method that made it. */
   stop: string
   /** Check a frame; the returned delivery hands it to the caller. */
@@ -187,14 +196,17 @@ type Live = {
 /** What arrived for an identity before its open registered it. */
 type Unclaimed = {
   frame?: { event: string; payload: unknown }
-  /** The latest side frame, kept apart so it never replaces the main one. */
-  side?: { event: string; payload: unknown }
+  /** The latest frame of each side event, kept apart so it never replaces the main one. */
+  sides?: Map<string, unknown>
   batches?: { event: string; payload: unknown }[]
   end?: SubscriptionEnd
 }
 
 /** Events that are a subscription's second, latest-state stream. */
-const sideEvents: ReadonlySet<string> = new Set([ProductEvent.IssueSourceChanged])
+const sideEvents: ReadonlySet<string> = new Set([
+  ProductEvent.IssueSourceChanged,
+  ProductEvent.IssueCounts,
+])
 
 export function createSubscriptionApi(session: SubscriptionPort): SubscriptionApi {
   // The first read can take the passive delivery budget before the reply.
@@ -302,7 +314,7 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
       }
       const held = hold(id)
       if (held && held.end === undefined) {
-        if (sideEvents.has(event)) held.side = { event, payload }
+        if (sideEvents.has(event)) (held.sides ??= new Map()).set(event, payload)
         else held.frame = { event, payload }
       }
       return
@@ -310,9 +322,7 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
     const check =
       entry.event === event
         ? entry.check
-        : entry.side?.event === event
-          ? entry.side.check
-          : undefined
+        : entry.sides?.find((side) => side.event === event)?.check
     if (!check) return
     let deliver: () => void
     try {
@@ -342,6 +352,9 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
   )
   session.onEvent(ProductEvent.IssueSourceChanged, (payload) =>
     route(ProductEvent.IssueSourceChanged, payload),
+  )
+  session.onEvent(ProductEvent.IssueCounts, (payload) =>
+    route(ProductEvent.IssueCounts, payload),
   )
   const onEnded = (payload: unknown) => {
     let ended: ConversationSubscriptionEnded
@@ -417,7 +430,9 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
     }
     if (held?.frame) route(held.frame.event, held.frame.payload)
     for (const batch of held?.batches ?? []) route(batch.event, batch.payload)
-    if (held?.side && live.has(subscriptionId)) route(held.side.event, held.side.payload)
+    for (const [event, payload] of held?.sides ?? []) {
+      if (live.has(subscriptionId)) route(event, payload)
+    }
     // A held frame that failed its checks has ended it already.
     if (held?.end && live.has(subscriptionId)) finish(subscriptionId, held.end)
     return {
@@ -514,14 +529,15 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
         ),
       ),
     issues: (projectId, handlers, options = {}) => {
-      if (projectId.length === 0)
+      if (projectId !== null && projectId.length === 0)
         return Promise.reject(new TypeError("Invalid project ID"))
-      return gated(`issues:${projectId}`, options.signal, () =>
+      return gated(`issues:${projectId ?? "*"}`, options.signal, () =>
         open(
           ProductMethod.IssueSubscribe,
-          options.after === undefined
-            ? { projectId }
-            : { projectId, after: options.after },
+          {
+            ...(projectId === null ? {} : { projectId }),
+            ...(options.after === undefined ? {} : { after: options.after }),
+          },
           {
             event: ProductEvent.IssueChanged,
             stop: ProductMethod.IssueUnsubscribe,
@@ -529,13 +545,22 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
               const frame = issueChangedFrame(payload)
               return () => handlers.changes(frame)
             },
-            side: {
-              event: ProductEvent.IssueSourceChanged,
-              check: (payload) => {
-                const frame = issueSourceChangedFrame(payload)
-                return () => handlers.sourceChanged?.(frame)
+            sides: [
+              {
+                event: ProductEvent.IssueSourceChanged,
+                check: (payload) => {
+                  const frame = issueSourceChangedFrame(payload)
+                  return () => handlers.sourceChanged?.(frame)
+                },
               },
-            },
+              {
+                event: ProductEvent.IssueCounts,
+                check: (payload) => {
+                  const frame = issueCountsFrame(payload)
+                  return () => handlers.counts?.(frame)
+                },
+              },
+            ],
             ended: (end) => handlers.ended(end),
           },
           options.signal,

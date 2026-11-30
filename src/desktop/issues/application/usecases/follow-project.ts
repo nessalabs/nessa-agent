@@ -4,6 +4,7 @@ import {
   type SubscriptionEnd,
 } from "@nessa/client"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
+import { isEveryProject } from "../../model/feed-key"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
@@ -147,7 +148,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine)) return
+    if (!alive(stamp, mine) || isEveryProject(project)) return
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
@@ -273,6 +274,10 @@ export function followProject(context: FollowContext): ProjectFollower {
           sourceChanged: (frame) => {
             if (!stopped && opening === mine)
               events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
+          },
+          counts: (frame) => {
+            if (!stopped && opening === mine)
+              events.countsFrame({ project, feed: stamp, projects: frame.projects })
           },
         },
         { ...(after ? { after } : {}), signal: controller.signal },

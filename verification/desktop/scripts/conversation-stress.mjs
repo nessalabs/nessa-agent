@@ -9157,6 +9157,95 @@ const steps = {
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
+  async issueSidebar(run, step, failures) {
+    const page = run.page
+    const choose = async (label) => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
+      await closeSettings(page)
+    }
+    await choose("Issues")
+    const side = page.locator(".issues-side")
+    await side.waitFor({ timeout: 15_000 })
+    const counts = () =>
+      side.evaluate((element) =>
+        Object.fromEntries(
+          [...element.querySelectorAll("[data-row]")].map((row) => {
+            const label = row.getAttribute("aria-label") ?? ""
+            const [name, rest] = label.split(", ")
+            return [name, rest ? Number.parseInt(rest, 10) : 0]
+          }),
+        ),
+      )
+    const current = () =>
+      side.evaluate(
+        (element) =>
+          element.querySelector('[aria-current="page"]')?.getAttribute("aria-label") ??
+          null,
+      )
+    const counted = await waitFor(async () => {
+      const read = await counts()
+      return Number.isFinite(read.Issues) && "Issues" in read ? read : null
+    }, 30_000)
+    if (!counted) {
+      failures.push(`the Issues sidebar never counted: ${JSON.stringify(await counts())}`)
+      await choose("Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+      return
+    }
+    const project = (await current())?.split(", ")[0]
+    if (!project) failures.push("no project row is current in the Issues layout")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    const title = `Sidebar issue ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    await page
+      .getByRole("dialog")
+      .locator("textarea")
+      .fill(`${title}. Counted by the stress run.`)
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Create issue", exact: true })
+      .click()
+    const moved = await waitFor(async () => {
+      const read = await counts()
+      return read.Issues === counted.Issues + 1 &&
+        (!project || read[project] === (counted[project] ?? 0) + 1)
+        ? read
+        : null
+    }, 15_000)
+    if (!moved)
+      failures.push(
+        `the sidebar did not count the new issue: ${JSON.stringify(counted)} then ${JSON.stringify(await counts())}`,
+      )
+    await side.locator("[data-row]", { hasText: "Issues" }).first().click()
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith("Issues"))
+      failures.push(`Issues is not the current row: ${await current()}`)
+    const row = page.locator(".issues-list-row", { hasText: title })
+    await row.waitFor({ timeout: 15_000 })
+    await row.click()
+    await page.locator(".issues-page .issue-detail").waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith("Issues"))
+      failures.push(`an issue opened from Issues left the Issues row: ${await current()}`)
+    await page.getByRole("button", { name: "Back to the issues" }).click()
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
+    if (project) {
+      await side.locator("[data-row]", { hasText: project }).first().click()
+      await page
+        .locator(".issues-view:not([data-scope='all'])")
+        .waitFor({ timeout: 10_000 })
+      if (!(await current())?.startsWith(project))
+        failures.push(
+          `the project row is not current after choosing it: ${await current()}`,
+        )
+    }
+    await choose("Three columns")
+    await openStressConversation(page, run.main.id, run.main.title)
+  },
   async gatewayPairing(run, step, failures) {
     // A gateway invitation needs the native listener, off in this run until
     // a person turns it on in Settings › Linked devices; it goes off again

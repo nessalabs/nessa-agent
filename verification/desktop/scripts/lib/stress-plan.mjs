@@ -193,6 +193,10 @@ export const KNOBS = {
     default: 1,
     what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
   },
+  issueSidebars: {
+    default: 1,
+    what: "times the Issues layout's sidebar counts a new issue in Issues and in its project from the owner-wide feed, opens every project's list and the issue's page from it, and goes back to the project",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -437,6 +441,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
+  add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))

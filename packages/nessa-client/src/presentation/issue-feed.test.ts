@@ -176,6 +176,39 @@ describe("issue feed", () => {
     wire.state({ status: "reconnecting" } as ConnectionState)
     expect(second.ended).toHaveBeenCalledExactlyOnceWith({ reason: "disconnected" })
   })
+
+  it("opens every project with no project id and hands its counts over", async () => {
+    const wire = port(() => subscribed)
+    const handlers = { changes: vi.fn(), counts: vi.fn(), ended: vi.fn() }
+    await createSubscriptionApi(wire.session).issues(null, handlers)
+    expect(wire.request).toHaveBeenCalledWith(
+      ProductMethod.IssueSubscribe,
+      {},
+      expect.anything(),
+    )
+    const projects = [
+      { projectId: "default", open: 3 },
+      { projectId: "ch_two", open: 0 },
+    ]
+    wire.emit(ProductEvent.IssueCounts, { subscriptionId: "7", projects })
+    expect(handlers.counts).toHaveBeenCalledExactlyOnceWith({ projects })
+    expect(handlers.ended).not.toHaveBeenCalled()
+  })
+
+  it("ends the feed invalid_frame on counts that name a project twice", async () => {
+    const wire = port(() => subscribed)
+    const handlers = { changes: vi.fn(), counts: vi.fn(), ended: vi.fn() }
+    await createSubscriptionApi(wire.session).issues(null, handlers)
+    wire.emit(ProductEvent.IssueCounts, {
+      subscriptionId: "7",
+      projects: [
+        { projectId: "default", open: 3 },
+        { projectId: "default", open: 1 },
+      ],
+    })
+    expect(handlers.counts).not.toHaveBeenCalled()
+    expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
+  })
 })
 
 describe("issue API", () => {

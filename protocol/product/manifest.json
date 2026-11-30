@@ -904,6 +904,7 @@
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
     "issue.changed": "IssueChanged",
     "issue.sourceChanged": "IssueSourceChanged",
+    "issue.counts": "IssueCounts",
     "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "workspace.command": "WorkspaceCommand",

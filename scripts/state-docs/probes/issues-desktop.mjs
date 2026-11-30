@@ -1,6 +1,7 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const counts = "desktop-workspace-issues-counts"
 
 export const probes = [
   {
@@ -196,5 +197,41 @@ export const probes = [
         '     ELSE phase\' = "Staging"\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, held, heldInc, heldEpoch, staged, req, cross>>',
         '     ELSE phase\' = "Staging"\n  /\\ held\' = IF phase\' = "Staging" THEN 0 ELSE held\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, heldInc, heldEpoch, staged, req, cross>>',
       ),
+  },
+  {
+    document: counts,
+    name: "Count every project, not only those the person may read",
+    expectedRules: ["NoLeak"],
+    mutate: (spec) =>
+      spec.replace(
+        "Counted == [p \\in Projects |-> IF allowed[p] THEN open[p] ELSE Absent]",
+        "Counted == [p \\in Projects |-> open[p]]",
+      ),
+  },
+  {
+    document: counts,
+    name: "Keep the last list sent across a new subscription",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ told' = None /\\ dirty' = TRUE /\\ phase' = \"Live\"",
+        "/\\ told' = told /\\ dirty' = TRUE /\\ phase' = \"Live\"",
+      ),
+  },
+  {
+    document: counts,
+    name: "Let the timer run without a pass",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ dirty' = TRUE /\\ accessMoved' = FALSE",
+        "/\\ dirty' = dirty /\\ accessMoved' = FALSE",
+      ),
+  },
+  {
+    document: counts,
+    name: "Apply a list after the feed was refused",
+    expectedRules: ["EndedShowsNothing"],
+    mutate: (spec) => spec.replace('IF phase = "Live" /\\ m.s = mine', "IF m.s = mine"),
   },
 ]

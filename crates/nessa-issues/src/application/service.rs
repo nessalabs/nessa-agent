@@ -1,7 +1,7 @@
 use super::ports::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssuePage,
     IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
-    PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
+    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 use super::sync::IssueSources;
 use crate::domain::{
@@ -110,15 +110,15 @@ struct Wakes {
 }
 
 impl Wakes {
-    fn key(owner: &Owner, project: &ProjectId) -> (String, String, String) {
+    fn key(owner: &Owner, project: Option<&ProjectId>) -> (String, String, String) {
         (
             owner.organization().as_str().to_owned(),
             owner.principal().as_str().to_owned(),
-            project.as_str().to_owned(),
+            project.map_or_else(String::new, |project| project.as_str().to_owned()),
         )
     }
 
-    fn watch(&self, owner: &Owner, project: &ProjectId) -> Arc<Notify> {
+    fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
         let mut projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
         projects.retain(|_, wake| wake.strong_count() > 0);
         let key = Self::key(owner, project);
@@ -132,11 +132,10 @@ impl Wakes {
 
     fn wake(&self, owner: &Owner, project: &ProjectId) {
         let projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(wake) = projects
-            .get(&Self::key(owner, project))
-            .and_then(Weak::upgrade)
-        {
-            wake.notify_waiters();
+        for key in [Self::key(owner, Some(project)), Self::key(owner, None)] {
+            if let Some(wake) = projects.get(&key).and_then(Weak::upgrade) {
+                wake.notify_waiters();
+            }
         }
     }
 }
@@ -165,7 +164,7 @@ impl IssuesService {
         }
     }
 
-    pub fn watch(&self, owner: &Owner, project: &ProjectId) -> Arc<Notify> {
+    pub fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
         self.wakes.watch(owner, project)
     }
 
@@ -365,7 +364,7 @@ impl IssuesService {
     pub async fn changed_since(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         after: u64,
         limit: usize,
     ) -> Result<Vec<Issue>, IssueError> {
@@ -378,7 +377,7 @@ impl IssuesService {
     pub async fn by_number(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         above: u32,
         closed_since: Option<i64>,
     ) -> Result<NumberPage, IssueError> {
@@ -386,6 +385,10 @@ impl IssuesService {
             .store
             .by_number(owner, project, above, closed_since, MAX_LIST)
             .await?)
+    }
+
+    pub async fn project_counts(&self, owner: Owner) -> Result<Vec<ProjectCount>, IssueError> {
+        Ok(self.store.project_counts(owner).await?)
     }
 
     pub async fn children(
