@@ -21,7 +21,7 @@ body {
 }
 
 /*
- * The part of the scale that menus and the model picker, portalled to <body>,
+ * The part of the scale that menus, the model picker and dialogs, portalled to <body>,
  * read as well as the surfaces (`styles.test.ts` keeps the list true): they sit outside every [data-surface], and a
  * `var()` with no value there drops the whole declaration (a menu then closes
  * without its fade). Defined once, for both.
@@ -35,6 +35,9 @@ body {
   /* Settles with a slight overshoot, like a spring, for things that appear. */
   --desktop-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --desktop-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --desktop-ink-2: color-mix(in oklab, var(--foreground) 82%, transparent);
+  --desktop-muted: color-mix(in oklab, var(--foreground) 56%, transparent);
+  --desktop-faint: color-mix(in oklab, var(--foreground) 40%, transparent);
 }
 
 /*
@@ -199,9 +202,6 @@ body {
   --desktop-unread-weight: 600;
 
   /* Ink and fills, from loud to quiet. */
-  --desktop-ink-2: color-mix(in oklab, var(--foreground) 82%, transparent);
-  --desktop-muted: color-mix(in oklab, var(--foreground) 56%, transparent);
-  --desktop-faint: color-mix(in oklab, var(--foreground) 40%, transparent);
   --desktop-fainter: color-mix(in oklab, var(--foreground) 30%, transparent);
   /* A control's hover (icon button, chip); a row's is `--desktop-hover`. */
   --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);

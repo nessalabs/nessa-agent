@@ -9,6 +9,7 @@ const samples: readonly {
   labels?: string[]
   description?: string
   comment?: string
+  github?: string[]
 }[] = [
   {
     title: "Retry flaky gateway tests until the cause is known",
@@ -38,6 +39,31 @@ const samples: readonly {
   { title: "Explain pairing codes in plain words", status: "backlog", labels: ["docs"] },
   { title: "Move the terminal resume setting into Terminal", status: "backlog" },
   { title: "Sign in with Boat", status: "done", labels: ["auth"] },
+  {
+    title: "Apply app ownership and grants to runtime resources and usage",
+    status: "review",
+    lead: "app-ownership",
+    labels: ["apps"],
+    description:
+      "An installed app's processes, files and usage belong to the app, and its grants limit them.",
+    comment:
+      "Limits are 32 running and 10,000 kept, per your note. Ready in nessalabs/nessa-agent#1519.",
+    github: ["nessalabs/nessa-agent#1519"],
+  },
+  {
+    title: "Make each Desktop gateway entry one state machine that owns its status",
+    status: "working",
+    lead: "gateway-entry",
+    labels: ["desktop", "gateways"],
+    github: ["nessalabs/nessa-agent#1532"],
+  },
+  {
+    title: "Declare two gateways the same person at pairing",
+    status: "done",
+    labels: ["devices"],
+    description: "Add device can say a new gateway belongs to the same person.",
+    github: ["nessalabs/nessa-agent#1296"],
+  },
 ]
 
 const columns: readonly IssueStatus[] = ["backlog", "todo", "working", "review", "done"]
@@ -50,6 +76,10 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
       status: sample.status,
       labels: sample.labels ?? [],
       description: sample.description ?? "",
+      external: (sample.github ?? []).map((reference) => ({
+        source: "github" as const,
+        reference,
+      })),
       ...(sample.lead
         ? { lead: { threadId: sample.lead, startedAt: 1_700_000_000_000 } }
         : {}),

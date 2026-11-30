@@ -1,5 +1,5 @@
 use super::{
-    socket::{failure, success},
+    socket::{admit_now, failure, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::ConversationError;
@@ -7,7 +7,7 @@ use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{
     CreateIssue, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
-    TextField,
+    Refresh, TextField,
 };
 use nessa_issues::domain::{
     Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue, Intent,
@@ -73,6 +73,12 @@ pub(super) async fn dispatch(
         "issue.setHelper" => call.set_helper().await,
         "issue.comment" => call.comment().await,
         "issue.linkExternal" => call.link_external().await,
+        "issue.readGithub" => {
+            return match call.read_github().await {
+                Ok(value) => success(&frame.id, &value),
+                Err(code) => failure(&frame.id, code.as_str()),
+            }
+        }
         _ => Err(Refused::Invalid),
     };
     match answer {
@@ -136,6 +142,34 @@ impl Call<'_> {
             .await?;
         self.project_allowed(&found.project).await?;
         Ok(found)
+    }
+
+    async fn read_github(&self) -> Result<serde_json::Value, wire::IssueErrorCode> {
+        let params: wire::IssueReadGithubParams =
+            self.params().map_err(|refused| code(&refused))?;
+        let issue = self
+            .allowed_issue(&params.issue)
+            .await
+            .map_err(|refused| code(&refused))?;
+        let holds_sign_in = self.state.accounts.github.is_some()
+            && admit_now(
+                self.state,
+                self.session,
+                nessa_protocol::product::generated::product_method::GITHUB_STATUS,
+            )
+            .await
+            .is_ok();
+        let refresh = match params.refresh {
+            wire::IssueGithubRefresh::Cached => Refresh::Cached,
+            wire::IssueGithubRefresh::Now => Refresh::Now,
+        };
+        let read = self
+            .service
+            .read_github(&self.owner, &issue, holds_sign_in, refresh)
+            .await
+            .map_err(|refused| super::issue_github::refused(&refused))?;
+        serde_json::to_value(super::issue_github::result(&issue.id, &read))
+            .map_err(|_| wire::IssueErrorCode::IssuesUnavailable)
     }
 
     async fn change(&self, issue: &str, version: u64, change: PersonChange) -> Answer {

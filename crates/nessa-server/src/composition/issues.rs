@@ -1,4 +1,7 @@
-use nessa_issues::application::{ExternalIssues, IssueSources, IssuesService, SourceNotifier};
+use nessa_issues::application::{
+    ExternalIssues, IssueSources, IssuesService, LinkedWorkNotifier, LinkedWorkReads,
+    LinkedWorkSource, SourceNotifier,
+};
 use nessa_issues::domain::{Owner, ProjectId};
 use nessa_issues::infrastructure::{
     cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
@@ -26,9 +29,18 @@ impl SourceNotifier for FeedWake {
     }
 }
 
+impl LinkedWorkNotifier for FeedWake {
+    fn changed(&self, owner: &Owner, project: &ProjectId) {
+        if let Some(service) = self.0.get() {
+            service.wake(owner, project);
+        }
+    }
+}
+
 pub(super) fn compose(
     namespace: &Path,
     external: Option<Arc<dyn ExternalIssues>>,
+    linked: Option<Arc<dyn LinkedWorkSource>>,
 ) -> Option<ComposedIssues> {
     let root = super::local_auth::conversation_root(namespace);
     let path = root.join("issues.sqlite3");
@@ -63,8 +75,11 @@ pub(super) fn compose(
         clock.clone(),
         feed.clone(),
     );
-    let service =
-        IssuesService::new(store.clone(), Arc::new(policy), clock).with_sources(sources.clone());
+    let mut service = IssuesService::new(store.clone(), Arc::new(policy), clock.clone())
+        .with_sources(sources.clone());
+    if let Some(linked) = linked {
+        service = service.with_linked(Arc::new(LinkedWorkReads::new(linked, clock, feed.clone())));
+    }
     let _ = feed.0.set(service.clone());
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::spawn(timer(sources));
