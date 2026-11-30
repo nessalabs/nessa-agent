@@ -44,7 +44,7 @@ impl AgentWorkplaces {
         }
     }
 
-    fn get(&self, id: &ConversationId) -> Option<TerminalPlace> {
+    pub(super) fn get(&self, id: &ConversationId) -> Option<TerminalPlace> {
         self.0
             .lock()
             .ok()
@@ -52,7 +52,39 @@ impl AgentWorkplaces {
     }
 }
 
+/// Where a conversation's agent works, as far as this gateway can say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConversationFolder {
+    Folder(PathBuf),
+    /// An earlier build placed it on another machine.
+    Elsewhere,
+    /// It has no folder here.
+    Missing,
+}
+
 impl ConversationService {
+    /// Where `id`'s agent works: nowhere here when an earlier build placed
+    /// it elsewhere, else where its opening found it, else its channel's
+    /// folder (the gateway's workspace for the default channel). Admits
+    /// nothing.
+    pub async fn conversation_folder(
+        &self,
+        id: &ConversationId,
+    ) -> Result<ConversationFolder, ConversationError> {
+        if self.inner.environment.elsewhere(id).await? {
+            return Ok(ConversationFolder::Elsewhere);
+        }
+        if let Some(TerminalPlace::Here { folder }) = self.inner.workplaces.get(id) {
+            return Ok(ConversationFolder::Folder(folder));
+        }
+        let channel = self.channel_id_of(id).await?;
+        let folder = match channel.filter(|channel| !channel.is_default()) {
+            None => self.inner.workspace.as_ref().map(PathBuf::from),
+            Some(channel) => self.channel_folder(&channel).await?,
+        };
+        Ok(folder.map_or(ConversationFolder::Missing, ConversationFolder::Folder))
+    }
+
     /// Remember where `id`'s agent works, as its opening found it.
     pub(super) fn note_workplace(
         &self,

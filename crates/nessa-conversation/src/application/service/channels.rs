@@ -871,6 +871,22 @@ impl ConversationService {
         })
     }
 
+    /// The folder of stored channel `id`, `None` when no such channel is
+    /// kept. Admits nothing: callers admit first.
+    pub(super) async fn channel_folder(
+        &self,
+        id: &ChannelId,
+    ) -> Result<Option<PathBuf>, ConversationError> {
+        let Some(store) = self.channel_store() else {
+            return Ok(None);
+        };
+        Ok(store
+            .get(id)
+            .await?
+            .filter(|found| found.id() == id)
+            .map(|found| found.folder().path.as_path().to_path_buf()))
+    }
+
     /// The stored channel `id` is in; `None` is the default one.
     pub async fn channel_id_of(
         &self,

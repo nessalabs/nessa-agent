@@ -2815,7 +2815,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "description": "How many files its agent published in all, of which artifacts lists the newest."
+          "description": "How many names its agent published files under in all, of which artifacts lists the newest record of each newest name."
         },
         "notes": {
           "type": "array",
