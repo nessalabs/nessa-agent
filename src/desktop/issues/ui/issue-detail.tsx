@@ -14,7 +14,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
-import { refusalText, statusLabels, type IssueStatusId } from "../model/board"
+import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-slice"
 import { useAge, useLead } from "./issue-card"
@@ -29,6 +29,13 @@ function useCopy(project: string) {
       project,
     ),
   )
+}
+
+function said(
+  table: Readonly<Record<string, string>>,
+  key: string | undefined,
+): string | undefined {
+  return key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 }
 
 export function useIssueDetail(project: string, issueId: string | null) {
@@ -233,12 +240,12 @@ function Properties({ card }: { card: IssueCard }) {
     <div className="issue-props">
       <span className="issue-prop">
         <StatusRing status={card.status} />
-        {statusLabels[card.status as IssueStatusId]}
+        {said(statusLabels, card.status) ?? card.status}
       </span>
       {card.priority !== "none" ? (
         <span className="issue-prop">
           <PriorityMark priority={card.priority} />
-          {priorityLabels[card.priority]}
+          {said(priorityLabels, card.priority) ?? card.priority}
         </span>
       ) : null}
       {card.labels.length > 0 ? (
@@ -494,15 +501,12 @@ function TimelineEntry({
       <div className="issue-event" data-change={event.change}>
         <span className="issue-rail-dot" aria-hidden="true" />
         <p className="issue-event-line">
-          <strong>{who.name}</strong> {changeWords[event.change] ?? event.change}
+          <strong>{who.name}</strong> {said(changeWords, event.change) ?? event.change}
           {moved ? (
             <>
               {" "}
-              from{" "}
-              <strong>
-                {statusLabels[event.from as IssueStatusId] ?? event.from}
-              </strong>{" "}
-              to <strong>{statusLabels[event.to as IssueStatusId] ?? event.to}</strong>
+              from <strong>{said(statusLabels, event.from) ?? event.from}</strong> to{" "}
+              <strong>{said(statusLabels, event.to) ?? event.to}</strong>
             </>
           ) : event.reference ? (
             ` ${event.reference}`
@@ -533,7 +537,7 @@ function TimelineEntry({
           ) : null}
           {intent ? (
             <span className="issue-entry-intent" data-intent={intent}>
-              {intentWords[intent] ?? intent}
+              {said(intentWords, intent) ?? intent}
             </span>
           ) : null}
           <span className="issue-entry-time">{when}</span>

@@ -55,6 +55,7 @@ export function IssuesList({
   const activeIndex = active
     ? rows.findIndex((row) => row.kind === "issue" && row.card.issueId === active)
     : -1
+  const shown = activeIndex >= 0 ? active : null
   const shownTop = Math.min(top, Math.max(0, rows.length * listRowHeight - height))
   const mounted =
     activeIndex >= 0 &&
@@ -64,8 +65,8 @@ export function IssuesList({
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (event.key === "j" || event.key === "ArrowDown") step(1)
     else if (event.key === "k" || event.key === "ArrowUp") step(-1)
-    else if (event.key === "Enter" && active) onOpen(active)
-    else if (event.key === " " && active) onPeek(active)
+    else if (event.key === "Enter" && shown) onOpen(shown)
+    else if (event.key === " " && shown) onPeek(shown)
     else return
     event.preventDefault()
   }
@@ -75,7 +76,7 @@ export function IssuesList({
       className="issues-list"
       role="listbox"
       aria-label="Issues"
-      aria-activedescendant={mounted ? `issue-row-${active}` : undefined}
+      aria-activedescendant={mounted ? `issue-row-${shown}` : undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
