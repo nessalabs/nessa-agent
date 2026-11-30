@@ -25,6 +25,7 @@ import {
   toggleShowAll,
   toggleSidebar,
 } from "./navigation"
+import { channelCreationOpened } from "./channel-creation"
 import { closePane, openBeside } from "./panes"
 import { indexLoaded, sessionRemoved } from "./updates"
 
@@ -70,6 +71,32 @@ describe("choosing what the list shows", () => {
     const state = loaded()
     expect(selectChannel(state, { channelId: "toString" })).toBe(state)
     expect(openChannel(state, { channelId: "missing", draftId: "x" })).toBe(state)
+  })
+})
+
+describe("choosing a channel while New channel is open", () => {
+  // The New channel sheet sits over the panes. A channel the person picks
+  // in the sidebar is where they are going now, so the sheet gives way.
+  const creating = () => {
+    const base = loaded()
+    return channelCreationOpened(
+      { ...base, channelMaking: { ...base.channelMaking, creatable: true } },
+      { opening: "o", model: { provider: "anthropic", modelId: "m" } },
+    )
+  }
+
+  it("closes the sheet when the list is shown for a channel", () => {
+    const before = creating()
+    expect(before.channelCreation).not.toBeNull()
+    const state = selectChannel(before, { channelId: "desktop" })
+    expect(state.channelCreation).toBeNull()
+    expect(state.view).toEqual({ channelId: "desktop" })
+  })
+
+  it("closes the sheet when a channel is opened from the sidebar", () => {
+    const state = openChannel(creating(), { channelId: "gateway", draftId: "unused" })
+    expect(state.channelCreation).toBeNull()
+    expect(state.view).toEqual({ channelId: "gateway" })
   })
 })
 
