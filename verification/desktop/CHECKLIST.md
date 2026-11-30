@@ -1190,6 +1190,31 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
 - [ ] **Auto-pick stays in reach while deciding.** Its countdown and Wait for
   me show under the choices in Decisions. _Check:_ `decisions-view.test.tsx`.
 
+## Issues: the Agents place
+
+- [ ] **Shift-Command-A in the Issues layout goes to its Agents place.** The
+  workspace overview stays closed. _Check:_ `issues-agents.mjs` `agents`,
+  `conversation-stress.mjs` step `issueAgents`.
+- [ ] **One row per project coordinator, in reading order.** Waiting on you,
+  working, finished and not opened, then the rest; a coordinator not yet begun
+  says "Starts with your first message." The list is 300px wide. _Check:_
+  `issues-agents.mjs` `agents`, `agents-place.test.ts`.
+- [ ] **Choosing a row opens its coordinator's chat beside the list and stays
+  in the place.** Exactly one row is current, the one whose chat has focus;
+  j/k and Enter do the same from the keyboard. _Check:_ `issues-agents.mjs`
+  `choose`, `keys`.
+- [ ] **A coordinator is never started twice.** Choosing a row not yet begun
+  twice opens one first message, and after writing there the project has one
+  chat. _Check:_ `issues-agents.mjs` `start`, stress step `issueAgents`.
+- [ ] **Under 760px the list gives way to the chat.** Any chat opening,
+  a new one with ⌘N or a terminal with ⌘J included, shows the panes; Back returns to the list, and
+  so does closing the chat (⌘W on the last pane, which leaves a fresh draft);
+  a chosen chat that is still open is shown when the window narrows. _Check:_
+  `issues-agents.mjs` `agents-narrow`; the terminal, stress step
+  `issueAgents`.
+- [ ] **10,000 sessions draw one row per project.** _Check:_
+  `issues-agents.mjs` `agents-virtual`, `agents-rows.test.ts`.
+
 ## Settings
 
 - [ ] **Live GitHub events are opt-in on the existing account.**

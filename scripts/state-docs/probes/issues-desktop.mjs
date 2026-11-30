@@ -1,6 +1,7 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const agents = "desktop-workspace-issues-agents"
 const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
 
@@ -198,6 +199,73 @@ export const probes = [
         '     ELSE phase\' = "Staging"\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, held, heldInc, heldEpoch, staged, req, cross>>',
         '     ELSE phase\' = "Staging"\n  /\\ held\' = IF phase\' = "Staging" THEN 0 ELSE held\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, heldInc, heldEpoch, staged, req, cross>>',
       ),
+  },
+  {
+    document: agents,
+    name: "Leave for the panes when a row opens its chat",
+    expectedRules: ["ChooseStays"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ chosen' = TRUE /\\ last' = \"open\"\n  /\\ UNCHANGED <<shown, filter,",
+        '  /\\ chosen\' = TRUE /\\ last\' = "open" /\\ shown\' = "panes"\n  /\\ UNCHANGED <<filter,',
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the coordinator's draft after its first message starts it",
+    expectedRules: ["OneStart"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ drafts' = drafts \\ {c} /\\ last'",
+        "/\\ drafts' = drafts /\\ last'",
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the current row as its own copy instead of reading focus",
+    expectedRules: ["OneCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        "Current == {p \\in Rows : Coord(p) = focus}",
+        "Current == {p \\in Rows : chosen}",
+      ),
+  },
+  {
+    document: agents,
+    name: "List every project whatever the filter says",
+    expectedRules: ["FilterHonest"],
+    mutate: (spec) =>
+      spec.replace(
+        'Rows == {p \\in live : filter = "all" \\/ (Coord(p) \\in begun /\\ status[Coord(p)] = "needsYou")}',
+        "Rows == live",
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the narrow chat step when its pane closes",
+    expectedRules: ["CloseShowsList"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ chosen' = FALSE /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live>>",
+        '  /\\ last\' = "close"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live, chosen>>',
+      ),
+  },
+  {
+    document: agents,
+    name: "Read the chat step from whether focus is a listed chat",
+    expectedRules: ["OpenShowsChat"],
+    mutate: (spec) =>
+      spec.replace(
+        "ShowsChat == chosen /\\ focus # None",
+        "ShowsChat == chosen /\\ focus \\in begun \\cup Coords",
+      ),
+  },
+  {
+    document: agents,
+    name: "Read the chat step from focus alone",
+    expectedRules: ["CloseShowsList"],
+    mutate: (spec) =>
+      spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
   },
   {
     document: viewer,
