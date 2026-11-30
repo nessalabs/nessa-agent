@@ -181,6 +181,8 @@ await main(meta, async ({ options, rep, url }) => {
     })
     await attempt(rep, { ...base, name: "sub-issues" }, async () => {
       const parent = page.locator(".issues-list-row", { hasText: "Gateways everywhere" })
+      const tally = await parent.first().locator(".issues-list-subs").textContent()
+      if (tally !== "1/5 sub-issues") throw new Error(`the list row says ${tally}`)
       await parent.first().click()
       const section = page.locator(".issues-page .issue-subs")
       await section.waitFor()

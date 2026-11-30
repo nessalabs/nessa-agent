@@ -18,6 +18,7 @@ import { boardCards, canMove, shownStatus } from "../model/issue-copy"
 import { inTab, type IssueTab } from "../model/issue-list"
 import type { IssuesCopy } from "../adapters/store/issues-store"
 import { IssueCardFace } from "./issue-card"
+import { StatusRing } from "./issue-glyphs"
 
 export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
   const columns: Record<string, IssueCard[]> = {}
@@ -82,11 +83,7 @@ export function IssuesBoard({
             data-status={column.id}
           >
             <div className="issues-column-head">
-              <span
-                className="issues-column-ring"
-                data-status={column.id}
-                aria-hidden="true"
-              />
+              <StatusRing status={column.id} />
               <span className="issues-column-name">{column.label}</span>
               <span className="issues-column-count">{cards.length}</span>
             </div>

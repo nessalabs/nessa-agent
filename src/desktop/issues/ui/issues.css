@@ -229,48 +229,10 @@
 }
 
 .issues-column-ring {
-  position: relative;
+  display: block;
   flex: none;
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--desktop-faint);
-  border-radius: 50%;
-}
-
-.issues-column-ring[data-status="backlog"] {
-  border-style: dashed;
-}
-
-.issues-column-ring[data-status="todo"] {
-  border-color: var(--issues-todo);
-}
-
-.issues-column-ring[data-status="working"] {
-  border-color: var(--issues-working);
-  background: conic-gradient(var(--issues-working) 0 50%, transparent 50% 100%);
-  background-clip: content-box;
-  padding: 2px;
-}
-
-.issues-column-ring[data-status="review"] {
-  border-color: var(--issues-review);
-  background: radial-gradient(circle, var(--issues-review) 0 2.5px, transparent 3px);
-}
-
-.issues-column-ring[data-status="done"] {
-  border-color: var(--issues-done);
-  background: var(--issues-done);
-}
-
-.issues-column-ring[data-status="canceled"] {
-  border-color: var(--desktop-faint);
-  background: linear-gradient(
-    135deg,
-    transparent 0 44%,
-    var(--desktop-faint) 44% 56%,
-    transparent 56%
-  );
+  width: 16px;
+  height: 16px;
 }
 
 .issue-priority-mark {
@@ -896,6 +858,12 @@
 
 .issue-sub .issues-column-ring {
   justify-self: center;
+}
+
+.issues-list-subs {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .issue-sub-number {
