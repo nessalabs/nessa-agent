@@ -421,6 +421,10 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
 it("installs a published page through the same steps as New app, and nothing on Cancel", async () => {
   const gateway = keeping()
   let install: ReturnType<typeof useInstallPage>
+  const installing = (appId: string, page: string) => {
+    if (!install) throw new Error("no install")
+    return install(appId, page)
+  }
   function Probe() {
     install = useInstallPage()
     return null
@@ -433,11 +437,11 @@ it("installs a published page through the same steps as New app, and nothing on 
     ),
   )
   host.confirmAppInstall.mockResolvedValueOnce(false)
-  await expect(install!("benchmarks", "PGgxPg==")).resolves.toBe(false)
+  await expect(installing("benchmarks", "PGgxPg==")).resolves.toBe(false)
   expect(gateway.pageStarter).toHaveBeenLastCalledWith("benchmarks", "1.0.0", "PGgxPg==")
   expect(gateway.install).not.toHaveBeenCalled()
   host.confirmAppInstall.mockResolvedValueOnce(true)
-  await expect(install!("benchmarks", "PGgxPg==")).resolves.toBe(true)
+  await expect(installing("benchmarks", "PGgxPg==")).resolves.toBe(true)
   expect(gateway.install).toHaveBeenCalledTimes(1)
   expect(host.stopInstalledApp).toHaveBeenLastCalledWith("benchmarks")
   expect(host.placeInstalledApp).toHaveBeenCalled()
@@ -449,5 +453,5 @@ it("installs a published page through the same steps as New app, and nothing on 
       </InstalledAppsProvider>,
     ),
   )
-  expect(install!).toBeUndefined()
+  expect(install).toBeUndefined()
 })
