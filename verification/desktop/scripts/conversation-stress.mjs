@@ -10823,6 +10823,10 @@ const steps = {
       await run.stack.gateway.restart("SIGKILL")
       client.close()
       run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+      // The window's refused dials are the restart's only while the window
+      // has read again over a new socket before this returns.
+      if (!(await run.restartConsole.readable(60_000)))
+        failures.push("the window did not read again after the crash")
       return failures.length === before
     })
     if (restarted === false || failures.length) return
