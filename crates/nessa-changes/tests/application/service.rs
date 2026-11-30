@@ -173,7 +173,7 @@ impl RepositoryReader for Disk {
         &'a self,
         repository: &'a RepositoryRoot,
         id: &'a ObjectId,
-        _: u64,
+        most: u64,
     ) -> ChangesFuture<'a, BlobRead> {
         let found = self
             .files
@@ -182,7 +182,13 @@ impl RepositoryReader for Disk {
             .values()
             .filter_map(|(old, _)| old.clone())
             .find(|bytes| blob_id(repository.format, bytes) == *id);
-        Box::pin(async move { Ok(found.map_or(BlobRead::Missing, BlobRead::Bytes)) })
+        Box::pin(async move {
+            Ok(match found {
+                None => BlobRead::Missing,
+                Some(bytes) if bytes.len() as u64 > most => BlobRead::TooLarge,
+                Some(bytes) => BlobRead::Bytes(bytes),
+            })
+        })
     }
 }
 
@@ -338,6 +344,36 @@ async fn a_file_edited_while_its_ranges_are_checked_answers_stale_with_the_new_v
             assert_eq!(current.as_str(), now)
         }
         other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_range_into_a_side_the_app_cannot_read_is_a_bad_range() {
+    let (disk, _, service) = fixture();
+    let big = "line\n".repeat(120_000);
+    assert!(big.len() as u64 > crate::domain::MAX_TEXT_BYTES);
+    disk.put("big-old.txt", Some(&big), None);
+    disk.put("big-new.txt", None, Some(&big));
+    let current = version(&service).await;
+    for (path, lines) in [("big-old.txt", 1), ("big-new.txt", 1)] {
+        let mut named = whole();
+        let files = named["parts"][0]["files"].as_array_mut().unwrap();
+        files.push(json!({"path": path, "lines": {"start": lines, "end": lines}}));
+        let other = if path == "big-old.txt" {
+            "big-new.txt"
+        } else {
+            "big-old.txt"
+        };
+        files.push(json!({"path": other}));
+        assert_eq!(
+            refused(
+                service
+                    .set_guide(Path::new("/repo"), "chat", &current, named)
+                    .await
+            ),
+            "guide_bad_range",
+            "{path}"
+        );
     }
 }
 

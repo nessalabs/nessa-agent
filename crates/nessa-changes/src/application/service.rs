@@ -435,7 +435,9 @@ impl ChangesService {
         listing: &Listing,
         range: &RangeCheck,
     ) -> Result<Option<Option<u64>>, ChangesError> {
-        let text = |bytes: Vec<u8>| (!is_binary(&bytes)).then(|| line_count(&bytes));
+        let text = |bytes: Vec<u8>| {
+            (!is_binary(&bytes) && std::str::from_utf8(&bytes).is_ok()).then(|| line_count(&bytes))
+        };
         let file = listing.file(&range.path);
         Ok(Some(match (range.side, file) {
             (
@@ -443,7 +445,7 @@ impl ChangesService {
                 Some(ChangedFile {
                     old_blob: Some(id), ..
                 }),
-            ) => match self.reader.blob(repository, id, MAX_HASHED_BYTES).await? {
+            ) => match self.reader.blob(repository, id, MAX_TEXT_BYTES).await? {
                 BlobRead::Bytes(bytes) => text(bytes),
                 _ => None,
             },
