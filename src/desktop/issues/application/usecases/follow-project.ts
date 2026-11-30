@@ -19,6 +19,7 @@ import {
   IssuesNotOffered,
   sourceSeen,
   type IssueFeed,
+  type SourceSeen,
   type IssuesCopy,
   type IssuesEvents,
   type IssuesGateway,
@@ -59,6 +60,16 @@ const retried = new Set([
 
 /** Refusals that say this gateway has no such method: its projects keep their own issues. */
 const notOffered = new Set(["unknown_method", "issues_not_offered"])
+
+/**
+ * A source read refused because the gateway has no such method: its projects
+ * keep their issues in Nessa, and nothing there can change that.
+ */
+export function sourceNotOffered(failure: Failure): SourceSeen | undefined {
+  return failure.kind === "final" && notOffered.has(failure.code)
+    ? { kind: "nessa", version: 0 }
+    : undefined
+}
 
 /**
  * What one failed request means, for every request the follower makes: with
@@ -211,8 +222,8 @@ export function followProject(context: FollowContext): ProjectFollower {
           return
         }
         source = "read"
-        if (notOffered.has(failure.code))
-          events.sourceRead({ project, source: { kind: "nessa", version: 0 } })
+        const kept = sourceNotOffered(failure)
+        if (kept) events.sourceRead({ project, source: kept })
         else events.sourceRefused({ project, code: failure.code })
       },
     )

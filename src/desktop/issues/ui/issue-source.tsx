@@ -16,7 +16,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"
 import { refusalText } from "../model/board"
-import { failureOf } from "../application/usecases/follow-project"
+import { failureOf, sourceNotOffered } from "../application/usecases/follow-project"
 import { sourceSeen } from "../application/ports"
 import {
   issuesActions,
@@ -169,7 +169,8 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const dispatch = useDispatch()
   const { gatewayId, rawId } = parseQualifiedId(channelId)
   const projectId = rawId === "" ? "default" : rawId
-  const gateway = issues.available ? issues.gatewayById(gatewayId) : undefined
+  // Looked up by id each time it is used: the context hands out a new port per call.
+  const offered = issues.available && issues.gatewayById(gatewayId) !== undefined
   const source = useWorkspaceSelector((state) =>
     selectProjectSource(state as unknown as { issues: IssuesState }, channelId),
   )
@@ -177,10 +178,15 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const [saving, setSaving] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const [unread, setUnread] = useState(false)
+  // A gateway with no source method keeps its issues in Nessa, as the board says too.
+  const [fixed, setFixed] = useState(false)
 
   useEffect(() => {
+    const gateway = offered ? issues.gatewayById(gatewayId) : undefined
     if (!gateway) return
     let current = true
+    setUnread(false)
+    setFixed(false)
     gateway.readSource(projectId).then(
       (answer) => {
         if (current)
@@ -188,21 +194,30 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
             issuesActions.sourceRead({ project: channelId, source: sourceSeen(answer) }),
           )
       },
-      () => {
-        if (current) setUnread(true)
+      (error: unknown) => {
+        if (!current) return
+        const kept = sourceNotOffered(failureOf(error))
+        if (!kept) {
+          setUnread(true)
+          return
+        }
+        setFixed(true)
+        dispatch(issuesActions.sourceRead({ project: channelId, source: kept }))
       },
     )
     return () => {
       current = false
     }
-  }, [gateway, projectId, channelId, dispatch])
+    // `issues` changes only with the window's gateways; the port is looked up again then.
+  }, [issues, offered, gatewayId, projectId, channelId, dispatch])
 
+  const gateway = offered ? issues.gatewayById(gatewayId) : undefined
   if (!gateway) return null
   const seen = source && source !== "unreadable" ? source : undefined
   const chosen = seen?.kind === "github" ? seen.repository : undefined
 
   const change = (next: string) => {
-    if (saving || !seen) return
+    if (saving || !seen || fixed) return
     const repository = repositoryOf(next)
     if (repository === chosen) return
     setSaving(true)
@@ -251,9 +266,11 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
         detail={
           unread && !seen
             ? "Where its issues come from could not be read."
-            : sourceDetail(repositories, chosen)
+            : fixed
+              ? "Nessa keeps them. This gateway can’t mirror a repository."
+              : sourceDetail(repositories, chosen)
         }
-        unavailable={saving || !seen}
+        unavailable={saving || !seen || fixed}
         control={
           <Choice
             label="Issues from"

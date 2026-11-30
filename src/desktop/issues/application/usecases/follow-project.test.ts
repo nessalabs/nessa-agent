@@ -16,7 +16,13 @@ import {
   issuesReducer,
   selectProjectCopy,
 } from "../../adapters/store/issues-slice"
-import { followProject, settledAfter, type ProjectFollower } from "./follow-project"
+import {
+  failureOf,
+  followProject,
+  settledAfter,
+  sourceNotOffered,
+  type ProjectFollower,
+} from "./follow-project"
 import { moveCard } from "./move-card"
 
 const settle = async (rounds = 20) => {
@@ -429,5 +435,17 @@ describe("following a project's issues", () => {
     // The closed feed then says it was disconnected: nothing changes.
     ends[0]?.({ reason: "disconnected" })
     expect(copy().pending.iss_2).toBeDefined()
+  })
+})
+
+describe("a source read the gateway has no method for", () => {
+  it("keeps the issues in Nessa, and says nothing for any other refusal", () => {
+    const kept = (code: string) =>
+      sourceNotOffered(failureOf(new NessaRpcError(code, code)))
+    expect(kept("unknown_method")).toEqual({ kind: "nessa", version: 0 })
+    expect(kept("issues_not_offered")).toEqual({ kind: "nessa", version: 0 })
+    expect(kept("not_found")).toBeUndefined()
+    expect(kept("issues_unavailable")).toBeUndefined()
+    expect(sourceNotOffered({ kind: "lost" })).toBeUndefined()
   })
 })

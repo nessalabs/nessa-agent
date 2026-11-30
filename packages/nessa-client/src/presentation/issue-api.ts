@@ -28,6 +28,7 @@ import {
   issuePage,
   issueRead,
   issueReadText,
+  issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
 
 /**
@@ -62,13 +63,10 @@ export interface IssueApi {
   sync(projectId: string): Promise<IssueSyncResult>
 }
 
+/** The same shape the feed's `issue.sourceChanged` carries, checked the same way. */
 function sourceResult(value: unknown): IssueSourceResult {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw new TypeError("issue answer has invalid source")
-  const item = value as Record<string, unknown>
-  if (typeof item.projectId !== "string" || typeof item.source !== "object")
-    throw new TypeError("issue answer has invalid source")
-  return item as unknown as IssueSourceResult
+  issueSourceChangedFrame(value)
+  return value as IssueSourceResult
 }
 
 export function createIssueApi(session: RpcRequester): IssueApi {

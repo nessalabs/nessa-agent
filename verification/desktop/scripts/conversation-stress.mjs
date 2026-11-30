@@ -3763,6 +3763,13 @@ async function makeChannel(
   await photograph(`${name}-3-coordinator`)
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press(keys.enter)
+  // Issues stay in Nessa unless a GitHub repository is chosen.
+  if (!(await asking("issues"))) return null
+  const issuesChoice = flow.locator("[data-new-channel-issues]")
+  if ((await issuesChoice.inputValue()) !== "nessa")
+    failures.push("a new channel's issues do not start in Nessa")
+  await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
+  await page.keyboard.press(keys.enter)
   if (!(await asking("model"))) return null
   await photograph(`${name}-3-model`)
   if (model) {

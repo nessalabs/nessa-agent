@@ -208,6 +208,35 @@ describe("issue API", () => {
     await expect(createIssueApi(wire.session).page("7")).rejects.toThrow(TypeError)
   })
 
+  it("refuses a source answer whose sync has no source version", async () => {
+    const answer = (sync: object) => ({
+      projectId: "default",
+      source: { kind: "nessa", state: "armed" },
+      sync,
+    })
+    const good = port(() => answer({ state: "off", sourceVersion: 2 }))
+    await expect(
+      createIssueApi(good.session).readSource("default"),
+    ).resolves.toMatchObject({
+      sync: { sourceVersion: 2 },
+    })
+    const missing = port(() => answer({ state: "off" }))
+    await expect(createIssueApi(missing.session).readSource("default")).rejects.toThrow(
+      TypeError,
+    )
+    const none = port(() => ({
+      projectId: "default",
+      source: { kind: "nessa", state: "armed" },
+    }))
+    await expect(
+      createIssueApi(none.session).setSource({
+        projectId: "default",
+        source: { kind: "nessa" },
+        sourceVersion: 1,
+      }),
+    ).rejects.toThrow(TypeError)
+  })
+
   it("hands over source changes, the one that came with the answer last", async () => {
     const source = (kind: "nessa" | "github", sourceVersion: number) => ({
       subscriptionId: "7",
