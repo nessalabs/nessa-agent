@@ -131,8 +131,8 @@ probes.push(
     expectedRules: ["GuideNeverOlder"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ IF a.seq = gissued /\\ a.root = shown.root",
-        "/\\ IF a.root = shown.root",
+        "/\\ IF a.seq = gissued",
+        "/\\ IF TRUE",
       ),
   },
   {
@@ -141,8 +141,8 @@ probes.push(
     expectedRules: ["GuideForShownRoot"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ IF a.seq = gissued /\\ a.root = shown.root",
-        "/\\ IF a.seq = gissued",
+        "/\\ guide' = IF held'.root = shown.root THEN held' ELSE None",
+        "/\\ guide' = held'",
       ),
   },
   {
@@ -151,8 +151,18 @@ probes.push(
     expectedRules: ["GuideForShownRoot"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ guide' = IF guide.root = root THEN guide ELSE None",
+        "/\\ guide' = IF held.root = root THEN held ELSE None",
         "/\\ guide' = guide",
+      ),
+  },
+  {
+    document: guideView,
+    name: "Drop a guide that lands before its listing",
+    expectedRules: ["GuideShownWhenHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ guide' = IF held.root = root THEN held ELSE None",
+        "/\\ guide' = IF guide.root = root THEN guide ELSE None",
       ),
   },
   {

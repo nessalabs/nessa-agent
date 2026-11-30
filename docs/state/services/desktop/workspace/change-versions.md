@@ -2,12 +2,14 @@
 id: desktop-workspace-change-versions
 title: Follow a change and its files
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: One changes store per conversation shows the listing from the latest
   changes.read it issued, drops file answers for any other version, and never
   leaves a file loading with nothing on its way.
 sources:
+  - src/desktop/workspace/model/changes.ts
+  - src/desktop/workspace/model/changes.test.ts
   - docs/state/tla/services/desktop/workspace/ChangeVersions.tla
   - protocol/product/v1.json
   - docs/design/change-review.md
@@ -17,7 +19,7 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:34:01.111Z
+  date: 2026-11-30T10:09:05.978Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
   modelDigest: d9bdc51ad94bd4fb133338798416ed6b2f0562a7e44efc061cb7da21ced5e303
   states: 508
@@ -36,7 +38,7 @@ from `changes.read` and each file's two sides from `changes.file`. The
 methods are described in [change review](../../../../design/change-review.md).
 Tracking issue [#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
 [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds the
-store. Status is proposed: no code implements it yet.
+store. The store is [`model/changes.ts`](../../../../../src/desktop/workspace/model/changes.ts) and [`ui/chrome/changes-source.tsx`](../../../../../src/desktop/workspace/ui/chrome/changes-source.tsx).
 
 ## One owner
 
@@ -136,5 +138,7 @@ The gateway's guide check is [its own page](../../gateway/change-guide-check.md)
 
 ## Model coverage
 
-Disposition: direct model, proposed. #1570 adds a random-order property test
-that replays these actions against the store's reducer.
+Disposition: direct model, implemented.
+[`changes.test.ts`](../../../../../src/desktop/workspace/model/changes.test.ts)
+replays these actions against the store's reducer in random order, and runs
+the controls against mutated reducers.
