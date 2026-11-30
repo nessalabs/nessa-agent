@@ -578,7 +578,7 @@
   cursor: default;
   transition:
     border-color var(--desktop-fast) ease,
-    transform 160ms var(--issues-ease);
+    transform var(--desktop-fast) var(--issues-ease);
 }
 
 @media (hover: hover) {
@@ -1206,7 +1206,7 @@
   text-align: left;
   transition:
     background-color var(--desktop-fast) ease,
-    transform 160ms var(--issues-ease);
+    transform var(--desktop-fast) var(--issues-ease);
 }
 
 @media (hover: hover) {
