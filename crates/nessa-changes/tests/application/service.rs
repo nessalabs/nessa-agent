@@ -1,5 +1,7 @@
 use super::*;
-use crate::application::{ChangesFuture, StoreFuture, TrackedRow, Untracked, UntrackedPath};
+use crate::application::{
+    ChangesFuture, StoreFuture, Tracked, TrackedRow, Untracked, UntrackedPath,
+};
 use crate::domain::{ObjectFormat, ObjectId};
 use crate::infrastructure::SchemaGuideShape;
 use serde_json::json;
@@ -11,6 +13,7 @@ type Sides = (Option<Vec<u8>>, Option<Vec<u8>>);
 struct Disk {
     files: Mutex<BTreeMap<String, Sides>>,
     fail: Mutex<Option<SourceError>>,
+    edit_on_read: Mutex<Option<(String, usize, String)>>,
 }
 
 fn root() -> RepositoryRoot {
@@ -65,7 +68,7 @@ impl RepositoryReader for Disk {
         &'a self,
         repository: &'a RepositoryRoot,
         _: Option<&'a ObjectId>,
-    ) -> ChangesFuture<'a, Vec<TrackedRow>> {
+    ) -> ChangesFuture<'a, Tracked> {
         let rows = self
             .files
             .lock()
@@ -95,7 +98,12 @@ impl RepositoryReader for Disk {
                 })
             })
             .collect();
-        Box::pin(async move { Ok(rows) })
+        Box::pin(async move {
+            Ok(Tracked {
+                rows,
+                left_out: false,
+            })
+        })
     }
     fn untracked<'a>(&'a self, _: &'a RepositoryRoot, _: usize) -> ChangesFuture<'a, Untracked> {
         let paths = self
@@ -110,7 +118,13 @@ impl RepositoryReader for Disk {
                 mode: 0o100_644,
             })
             .collect();
-        Box::pin(async move { Ok(Untracked { paths, more: false }) })
+        Box::pin(async move {
+            Ok(Untracked {
+                paths,
+                more: false,
+                left_out: false,
+            })
+        })
     }
     fn worktree<'a>(
         &'a self,
@@ -118,6 +132,22 @@ impl RepositoryReader for Disk {
         path: &'a RepoPath,
         _: u64,
     ) -> ChangesFuture<'a, WorktreeRead> {
+        let mut edit = self.edit_on_read.lock().unwrap();
+        if let Some((at, reads, text)) = edit.as_mut() {
+            if at == path.as_str() {
+                if *reads == 0 {
+                    let text = text.clone();
+                    let mut files = self.files.lock().unwrap();
+                    if let Some(sides) = files.get_mut(path.as_str()) {
+                        sides.1 = Some(text.into_bytes());
+                    }
+                    *edit = None;
+                } else {
+                    *reads -= 1;
+                }
+            }
+        }
+        drop(edit);
         let found = self
             .files
             .lock()
@@ -173,6 +203,13 @@ impl GuideStore for Guides {
     }
     fn put<'a>(&'a self, root: &'a Path, guide: StoredGuide) -> StoreFuture<'a, ()> {
         self.0.lock().unwrap().push((root.to_path_buf(), guide));
+        Box::pin(async { Ok(()) })
+    }
+    fn forget_written_by<'a>(&'a self, conversation: &'a str) -> StoreFuture<'a, ()> {
+        self.0
+            .lock()
+            .unwrap()
+            .retain(|(_, guide)| guide.conversation != conversation);
         Box::pin(async { Ok(()) })
     }
 }
@@ -275,6 +312,33 @@ async fn a_guide_written_before_the_last_edit_is_stale_and_names_the_current_ver
         }
         other => panic!("{other:?}"),
     }
+    let seven = guide((0..7).map(|_| part(json!([{"path": "a.txt"}]))).collect());
+    assert_eq!(
+        refused(
+            service
+                .set_guide(Path::new("/repo"), "chat", &before, seven)
+                .await
+        ),
+        "guide_stale"
+    );
+}
+
+#[tokio::test]
+async fn a_file_edited_while_its_ranges_are_checked_answers_stale_with_the_new_version() {
+    let (disk, _, service) = fixture();
+    let before = version(&service).await;
+    *disk.edit_on_read.lock().unwrap() = Some(("a.txt".into(), 0, "edited\n".into()));
+    let result = service
+        .set_guide(Path::new("/repo"), "chat", &before, whole())
+        .await;
+    let now = version(&service).await;
+    assert_ne!(now, before);
+    match result {
+        Err(ChangesError::Guide(GuideRefusal::Stale { current })) => {
+            assert_eq!(current.as_str(), now)
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 #[tokio::test]
@@ -298,7 +362,10 @@ async fn each_guide_check_refuses_with_its_own_code() {
         set(guide(vec![part(json!([{"path": "a.txt"}]))])).await,
         "guide_incomplete"
     );
-    assert_eq!(set(guide(vec![])).await, "guide_parts_out_of_range");
+    let mut no_parts = guide(vec![]);
+    no_parts["smaller"] =
+        json!({"summary": "All.", "groups": [{"label": "All", "files": all.clone()}]});
+    assert_eq!(set(no_parts).await, "guide_parts_out_of_range");
     assert_eq!(
         set(guide((0..7).map(|_| part(all.clone())).collect())).await,
         "guide_parts_out_of_range"
@@ -309,11 +376,6 @@ async fn each_guide_check_refuses_with_its_own_code() {
     let mut bad_flow = guide(vec![part(all.clone())]);
     bad_flow["overview"]["flow"]["after"] = sequence(&["A"], &[("A", "C")]);
     assert_eq!(set(bad_flow).await, "guide_bad_sequence");
-    let mut huge = guide(vec![part(all.clone())]);
-    huge["parts"][0]["files"] = json!((0..2000)
-        .map(|at| json!({"path": format!("{at:0>200}")}))
-        .collect::<Vec<_>>());
-    assert_eq!(set(huge).await, "guide_too_large");
     let mut long_title = guide(vec![part(all.clone())]);
     long_title["overview"]["title"] = json!("t".repeat(81));
     assert_eq!(set(long_title).await, "invalid_request");

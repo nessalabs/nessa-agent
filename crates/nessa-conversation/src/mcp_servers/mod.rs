@@ -35,6 +35,7 @@
 //! built. The design, with its state tables, is
 //! `docs/design/mcp-connections.md`.
 pub mod application;
+#[cfg(unix)]
 mod change_tools;
 #[cfg(unix)]
 pub mod conversation_tools;

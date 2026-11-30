@@ -123,8 +123,11 @@ listing at a time that reads the disk as it starts.
 
 The controls are in
 [`scripts/state-docs/probes/changes-service.mjs`](../../../../scripts/state-docs/probes/changes-service.mjs).
-`crates/nessa-changes/tests/application/listings.rs` replays the same rules
-against the real `Listings` in a random order.
+`crates/nessa-changes/tests/application/listings.rs` replays
+`NeverOlderThanArrival`, `NoOrphanJoined` and `JoinedIsRunning` against the
+real `Listings` in a random order. `StoredNeverRegresses` is the guide lock's
+rule: `ChangesService::set_guide` takes the root's lock before its listing and
+lets go only after the store, and only the model checks it.
 
 ## Model coverage
 

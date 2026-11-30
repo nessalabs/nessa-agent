@@ -79,6 +79,16 @@ pub struct Untracked {
     pub paths: Vec<UntrackedPath>,
     /// There were more than were read.
     pub more: bool,
+    /// A path was left out because it is not one `RepoPath` can name.
+    pub left_out: bool,
+}
+
+/// The tracked rows, and whether a path was left out because it is not one
+/// `RepoPath` can name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Tracked {
+    pub rows: Vec<TrackedRow>,
+    pub left_out: bool,
 }
 
 /// What is at a path in the working tree now. A symlink's bytes are its
@@ -110,7 +120,7 @@ pub trait RepositoryReader: Send + Sync {
         &'a self,
         repository: &'a RepositoryRoot,
         base: Option<&'a ObjectId>,
-    ) -> ChangesFuture<'a, Vec<TrackedRow>>;
+    ) -> ChangesFuture<'a, Tracked>;
     fn untracked<'a>(
         &'a self,
         repository: &'a RepositoryRoot,
@@ -158,6 +168,8 @@ pub type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StoreError>>
 pub trait GuideStore: Send + Sync {
     fn guide<'a>(&'a self, root: &'a Path) -> StoreFuture<'a, Option<StoredGuide>>;
     fn put<'a>(&'a self, root: &'a Path, guide: StoredGuide) -> StoreFuture<'a, ()>;
+    /// Drop every guide `conversation` wrote.
+    fn forget_written_by<'a>(&'a self, conversation: &'a str) -> StoreFuture<'a, ()>;
 }
 
 /// Whether a guide fits the product schema's `ChangeGuide`, every text

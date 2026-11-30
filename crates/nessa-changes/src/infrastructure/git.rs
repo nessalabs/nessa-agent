@@ -2,14 +2,15 @@
 
 use crate::application::{
     BaseFacts, BlobRead, ChangesFuture, Opened, RepositoryReader, RepositoryRoot, SourceError,
-    TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
+    Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use crate::domain::{BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE};
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const SHA1_EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const SHA256_EMPTY_TREE: &str = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
@@ -33,15 +34,19 @@ const SCRUBBED_ENV: [&str; 8] = [
 ];
 
 /// Read-only git, run as a process, and plain file reads. Every call runs
-/// with optional locks off, attributes from the empty tree, no fsmonitor,
-/// no external diff and no textconv, so it writes nothing into the
-/// repository and runs no program the repository's configuration names.
+/// with optional locks off, no lazy fetch, attributes from the empty tree
+/// and no attributes file but the repository's own, every filter driver
+/// configured anywhere emptied, no fsmonitor, no external diff and no
+/// textconv, so it writes nothing into the repository and runs no program
+/// any configuration names.
 #[derive(Clone)]
 pub struct GitRepositoryReader(Arc<Git>);
 
 struct Git {
     program: PathBuf,
     version: OnceLock<Result<(), SourceError>>,
+    /// The filter drivers configured for each root when it was last opened.
+    filters: Mutex<HashMap<PathBuf, Vec<String>>>,
 }
 
 impl GitRepositoryReader {
@@ -50,6 +55,7 @@ impl GitRepositoryReader {
         Self(Arc::new(Git {
             program: program.into(),
             version: OnceLock::new(),
+            filters: Mutex::new(HashMap::new()),
         }))
     }
 }
@@ -65,15 +71,28 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_NO_LAZY_FETCH", "1")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
             .env("LC_ALL", "C")
             .current_dir(directory)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        command.arg("--no-lazy-fetch");
         if let Some(format) = format {
             command.arg(format!("--attr-source={}", empty_tree(format)));
+            let filters = self.filters.lock().unwrap_or_else(PoisonError::into_inner);
+            for driver in filters.get(directory).into_iter().flatten() {
+                for key in ["clean", "smudge", "process"] {
+                    command.arg("-c").arg(format!("filter.{driver}.{key}="));
+                }
+                command
+                    .arg("-c")
+                    .arg(format!("filter.{driver}.required=false"));
+            }
         }
         command.args([
+            "-c",
+            "core.attributesFile=",
             "-c",
             "core.fsmonitor=false",
             "-c",
@@ -175,10 +194,22 @@ impl Git {
             "sha256" => ObjectFormat::Sha256,
             other => return Err(SourceError::GitFailed(format!("object format {other}"))),
         };
-        Ok(Opened::Repository(RepositoryRoot {
-            root: PathBuf::from(root),
-            format,
-        }))
+        let root = PathBuf::from(root);
+        let configured = self.run(
+            &root,
+            None,
+            &["config", "--name-only", "--get-regexp", r"^filter\."],
+        )?;
+        let drivers = if configured.success {
+            filter_drivers(&configured.stdout)
+        } else {
+            Vec::new()
+        };
+        self.filters
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(root.clone(), drivers);
+        Ok(Opened::Repository(RepositoryRoot { root, format }))
     }
 
     fn base_now(&self, repository: &RepositoryRoot) -> Result<BaseFacts, SourceError> {
@@ -234,7 +265,7 @@ impl Git {
         &self,
         repository: &RepositoryRoot,
         base: Option<&ObjectId>,
-    ) -> Result<Vec<TrackedRow>, SourceError> {
+    ) -> Result<Tracked, SourceError> {
         let against = base.map_or(empty_tree(repository.format), ObjectId::as_str);
         let output = self.must(
             &repository.root,
@@ -276,14 +307,27 @@ impl Git {
             .stdout
             .take()
             .ok_or_else(|| SourceError::GitFailed("no output".into()))?;
+        let stderr = child.stderr.take().map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = pipe.read_to_end(&mut bytes);
+                bytes
+            })
+        });
         let mut paths = Vec::new();
         let mut more = false;
+        let mut left_out = false;
         let mut pending = Vec::new();
         let mut buffer = [0_u8; 64 * 1024];
         'read: loop {
-            let read = stdout
-                .read(&mut buffer)
-                .map_err(|error| SourceError::GitFailed(error.to_string()))?;
+            let read = match stdout.read(&mut buffer) {
+                Ok(read) => read,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(SourceError::GitFailed(error.to_string()));
+                }
+            };
             if read == 0 {
                 break;
             }
@@ -294,36 +338,41 @@ impl Git {
                     more = true;
                     break 'read;
                 }
-                let text = String::from_utf8_lossy(&entry[..entry.len() - 1]).into_owned();
-                let nested = text.ends_with('/');
-                if let Some(path) = RepoPath::parse(text.trim_end_matches('/')) {
-                    let mode = if nested {
-                        GITLINK_MODE
-                    } else {
-                        untracked_mode(&repository.root.join(path.as_str()))
-                    };
-                    paths.push(UntrackedPath {
-                        path,
-                        nested_repository: nested,
-                        mode,
-                    });
-                }
+                let name = &entry[..entry.len() - 1];
+                let nested = name.ends_with(b"/");
+                let Some(path) = named(name.strip_suffix(b"/").unwrap_or(name)) else {
+                    left_out = true;
+                    continue;
+                };
+                let mode = if nested {
+                    GITLINK_MODE
+                } else {
+                    untracked_mode(&repository.root.join(path.as_str()))
+                };
+                paths.push(UntrackedPath {
+                    path,
+                    nested_repository: nested,
+                    mode,
+                });
             }
         }
         if more {
             let _ = child.kill();
         }
-        let mut stderr = Vec::new();
-        if let Some(mut pipe) = child.stderr.take() {
-            let _ = pipe.read_to_end(&mut stderr);
-        }
         let status = child
             .wait()
             .map_err(|error| SourceError::GitFailed(error.to_string()))?;
+        let stderr = stderr
+            .and_then(|drain| drain.join().ok())
+            .unwrap_or_default();
         if !more && !status.success() {
             return Err(failed(&stderr));
         }
-        Ok(Untracked { paths, more })
+        Ok(Untracked {
+            paths,
+            more,
+            left_out,
+        })
     }
 
     fn worktree_now(
@@ -528,9 +577,12 @@ fn is_not_a_file(error: &std::io::Error) -> bool {
     }
 }
 
+/// A git that `checked` found and that then cannot start: the folder it runs
+/// in went away, or something else failed. Never `GitUnavailable`, which only
+/// `checked` decides.
 fn spawn_failure(error: std::io::Error) -> SourceError {
     if error.kind() == ErrorKind::NotFound {
-        SourceError::GitUnavailable
+        SourceError::GitFailed("git or the repository's folder is gone".into())
     } else {
         SourceError::GitFailed(error.to_string())
     }
@@ -585,8 +637,19 @@ fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
         })
 }
 
-/// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
-/// first, then every numstat record in the same order.
+/// The driver names in `git config --name-only --get-regexp ^filter\.`.
+fn filter_drivers(output: &[u8]) -> Vec<String> {
+    let mut drivers: Vec<String> = String::from_utf8_lossy(output)
+        .lines()
+        .filter_map(|key| key.strip_prefix("filter."))
+        .filter_map(|rest| rest.rsplit_once('.'))
+        .map(|(driver, _)| driver.to_owned())
+        .collect();
+    drivers.sort();
+    drivers.dedup();
+    drivers
+}
+
 /// The mode git would give an untracked file at `path`.
 fn untracked_mode(path: &Path) -> u32 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
@@ -605,31 +668,33 @@ fn untracked_mode(path: &Path) -> u32 {
     0o100_644
 }
 
-fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
-    let mut tokens = output
-        .split(|byte| *byte == 0)
-        .map(|token| String::from_utf8_lossy(token).into_owned())
-        .peekable();
+/// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
+/// first, then every numstat record in the same order. A path `RepoPath`
+/// cannot name is left out and said so.
+fn parse_diff(output: &[u8]) -> Option<Tracked> {
+    let mut tokens = output.split(|byte| *byte == 0).peekable();
     struct Raw {
         old_mode: u32,
         new_mode: u32,
         old_blob: Option<ObjectId>,
         status: char,
         old_path: Option<RepoPath>,
-        path: RepoPath,
+        path: Option<RepoPath>,
     }
     let mut raws = Vec::new();
-    while tokens.peek().is_some_and(|token| token.starts_with(':')) {
-        let header = tokens.next()?;
+    while tokens.peek().is_some_and(|token| token.starts_with(b":")) {
+        let header = std::str::from_utf8(tokens.next()?).ok()?;
         let fields: Vec<&str> = header[1..].split(' ').collect();
         let [old_mode, new_mode, old_sha, _, status] = fields[..] else {
             return None;
         };
         let mode = |text: &str| u32::from_str_radix(text, 8).ok();
         let status = status.chars().next()?;
-        let first = RepoPath::parse(&tokens.next()?)?;
+        let first = named(tokens.next()?);
         let (old_path, path) = if matches!(status, 'R' | 'C') {
-            (Some(first), RepoPath::parse(&tokens.next()?)?)
+            let second = named(tokens.next()?);
+            let both = first.is_some();
+            (first, second.filter(|_| both))
         } else {
             (None, first)
         };
@@ -643,14 +708,20 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
         });
     }
     let mut rows = Vec::with_capacity(raws.len());
+    let mut left_out = false;
     for raw in raws {
-        let numstat = tokens.next()?;
-        let mut fields = numstat.splitn(3, '\t');
-        let (added, deleted, rest) = (fields.next()?, fields.next()?, fields.next()?);
+        let mut fields = tokens.next()?.splitn(3, |byte| *byte == b'\t');
+        let added = std::str::from_utf8(fields.next()?).ok()?;
+        let deleted = std::str::from_utf8(fields.next()?).ok()?;
+        let rest = fields.next()?;
         if rest.is_empty() {
             tokens.next()?;
             tokens.next()?;
         }
+        let Some(path) = raw.path else {
+            left_out = true;
+            continue;
+        };
         let binary = added == "-" && deleted == "-";
         let count = |text: &str| {
             if text == "-" {
@@ -674,7 +745,7 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
             _ => ChangedStatus::Modified,
         };
         rows.push(TrackedRow {
-            path: raw.path,
+            path,
             old_path: if status == ChangedStatus::Renamed {
                 raw.old_path
             } else {
@@ -690,7 +761,11 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
             kind,
         });
     }
-    Some(rows)
+    Some(Tracked { rows, left_out })
+}
+
+fn named(bytes: &[u8]) -> Option<RepoPath> {
+    RepoPath::parse(std::str::from_utf8(bytes).ok()?)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -716,7 +791,7 @@ impl RepositoryReader for GitRepositoryReader {
         &'a self,
         repository: &'a RepositoryRoot,
         base: Option<&'a ObjectId>,
-    ) -> ChangesFuture<'a, Vec<TrackedRow>> {
+    ) -> ChangesFuture<'a, Tracked> {
         let (reader, repository, base) = (self.0.clone(), repository.clone(), base.cloned());
         Box::pin(blocking(move || {
             reader.tracked_now(&repository, base.as_ref())

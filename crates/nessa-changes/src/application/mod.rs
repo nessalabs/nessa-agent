@@ -18,8 +18,8 @@ mod service;
 pub use listings::Listings;
 pub use ports::{
     BaseFacts, BlobRead, ChangesFuture, GuideShape, GuideStore, Opened, RepositoryReader,
-    RepositoryRoot, SourceError, StoreError, StoreFuture, StoredGuide, TrackedRow, Untracked,
-    UntrackedPath, WorktreeKind, WorktreeRead,
+    RepositoryRoot, SourceError, StoreError, StoreFuture, StoredGuide, Tracked, TrackedRow,
+    Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 pub use service::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, ReadyChange,

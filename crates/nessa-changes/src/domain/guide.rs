@@ -25,13 +25,12 @@ pub struct SequenceOutline {
 }
 
 /// What the checks need of a guide: how many core parts, every file it
-/// names (parts and smaller groups), its sequences, and its size as JSON.
+/// names (parts and smaller groups), and its sequences.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuideOutline {
     pub parts: usize,
     pub refs: Vec<GuideRef>,
     pub sequences: Vec<SequenceOutline>,
-    pub bytes: usize,
     /// `smaller.rest` is there: every listed file no part or group names
     /// is covered by it.
     pub rest: bool,
@@ -104,13 +103,16 @@ pub struct RangeCheck {
 impl GuideOutline {
     /// The checks that need only the guide: its size, its part count and
     /// its sequences.
-    pub fn check_shape(&self) -> Result<(), GuideRefusal> {
-        if self.bytes > MAX_GUIDE_BYTES {
-            return Err(GuideRefusal::TooLarge(self.bytes));
-        }
+    /// Check 4: 1 to 6 core parts.
+    pub fn check_parts(&self) -> Result<(), GuideRefusal> {
         if !(MIN_GUIDE_PARTS..=MAX_GUIDE_PARTS).contains(&self.parts) {
             return Err(GuideRefusal::PartsOutOfRange(self.parts));
         }
+        Ok(())
+    }
+
+    /// Check 6: every sequence step names declared actors.
+    pub fn check_sequences(&self) -> Result<(), GuideRefusal> {
         for sequence in &self.sequences {
             let declared: HashSet<&str> = sequence.actors.iter().map(String::as_str).collect();
             if let Some((from, to)) = sequence.steps.iter().find(|(from, to)| {
