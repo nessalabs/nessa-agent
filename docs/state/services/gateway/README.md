@@ -85,6 +85,7 @@ models link back to the source that owns those decisions.
 - [Stop captured parent and descendant turns](parent-stop.md)
 - [Count what an installed app keeps and runs](app-principal-gate.md)
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
+- [Delete a file a chat published](output-unpublish.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
 
 

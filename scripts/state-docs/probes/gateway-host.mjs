@@ -770,4 +770,37 @@ export const probes = [
         "phase' = \"Waiting\" /\\ held' = FALSE /\\ UNCHANGED <<started,elapsed,steps,validated,targetOccupied,otherOccupied>>",
       ),
   },
+  {
+    document: "gateway-output-unpublish",
+    name: "Let go of the hold after the session lock is released",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec
+        .replace("    /\\ lock' = \"un\"\n", "    /\\ UNCHANGED lock\n")
+        .replace(
+          "    /\\ un = \"removed\" /\\ lock = \"un\"\n    /\\ held' = (held /\\ named)\n    /\\ lock' = \"none\"",
+          "    /\\ un = \"removed\"\n    /\\ held' = (held /\\ named)\n    /\\ UNCHANGED lock",
+        ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Record without checking the hold is still there",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec
+        .replace("/\\ records' = IF held THEN records + 1 ELSE records", "/\\ records' = records + 1")
+        .replace("/\\ since' = IF held THEN since + 1 ELSE since", "/\\ since' = since + 1"),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Let go of bytes a prompt still names",
+    expectedRules: ["NamedIsHeld"],
+    mutate: (spec) => spec.replace("/\\ held' = (held /\\ named)", "/\\ held' = FALSE"),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Remove the records but keep the hold",
+    expectedRules: ["UnpublishLeavesNothing"],
+    mutate: (spec) => spec.replace("/\\ held' = (held /\\ named)", "/\\ UNCHANGED held"),
+  },
 ]
