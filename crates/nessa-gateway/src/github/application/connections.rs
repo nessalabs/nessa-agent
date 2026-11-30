@@ -169,6 +169,22 @@ impl GithubConnections {
         }
     }
 
+    /// The vault generation and GitHub account of the sign-in in use, or
+    /// `None` when there is none. A read made under one is not shown under
+    /// another.
+    pub fn signed_in(&self) -> Option<(u64, u64)> {
+        match &*self.inner.state.lock().unwrap() {
+            State::Connected {
+                generation,
+                sign_in,
+                ..
+            } if self.inner.access.generation() == Some(*generation) => {
+                Some((*generation, sign_in.account.id))
+            }
+            _ => None,
+        }
+    }
+
     /// Project current state, retiring a stale cache first. Retirement may perform
     /// one blocking cleanup audit when a pending sign-in belongs to an old vault.
     pub fn status(&self) -> GithubStatus {

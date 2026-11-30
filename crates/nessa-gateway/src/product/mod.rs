@@ -70,6 +70,7 @@ mod cloud_boxes;
 mod conversation;
 mod github;
 mod installed_apps;
+mod issue_github;
 mod issue_source;
 mod issues;
 pub use issues::{

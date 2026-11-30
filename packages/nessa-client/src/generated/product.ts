@@ -4750,7 +4750,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -4781,6 +4781,7 @@ export const IssueErrorCode = {
   IssueLinkTaken: "issue_link_taken",
   IssueLinkFromSource: "issue_link_from_source",
   IssueSourcePending: "issue_source_pending",
+  IssueSourceRateLimited: "issue_source_rate_limited",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -5182,6 +5183,86 @@ export interface IssueSourceChanged {
   /** How the project's syncs stand now. */
   sync: IssueSyncStatus
 }
+/** cached: the gateway's read while it is fresh (30 seconds while a check runs, else 5 minutes), read again past that. now: read again unless the held read is under 10 seconds old. */
+export const IssueGithubRefresh = { Cached: "cached", Now: "now" } as const
+export type IssueGithubRefresh =
+  (typeof IssueGithubRefresh)[keyof typeof IssueGithubRefresh]
+/** Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only. */
+export interface IssueReadGithubParams {
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** How old a held read may be. */
+  refresh: IssueGithubRefresh
+}
+/** One check run on a pull request's head commit. */
+export interface IssueGithubCheck {
+  /** The check's name. */
+  name: string
+  /** Where the check stands. */
+  state: "passed" | "failed" | "running" | "queued" | "skipped"
+  /** How long a finished check took. */
+  seconds?: number
+}
+/** A pull request linked to the issue, or one that cross-references a linked GitHub issue. */
+export interface IssueGithubPull {
+  /** owner/repository#number on GitHub. */
+  reference: string
+  /** The pull request's title. */
+  title: string
+  /** Where the pull request stands. */
+  state: "open" | "draft" | "merged" | "closed"
+  /** Merged; else failed when any check failed; else passed when every check passed or was skipped; else running. noChecks when it has none. */
+  roll: "merged" | "failed" | "passed" | "running" | "noChecks"
+  /** Its commits. */
+  commits: number
+  /** The branch it merges into. */
+  base: string
+  /** Who merged it. */
+  mergedBy?: string
+  /** Whether it conflicts with its base. Missing while GitHub has not worked it out. */
+  conflicts?: boolean
+  /** Who reviewed it, first review first. */
+  reviewers: string[]
+  /** Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none. */
+  review: "none" | "commented" | "approved" | "changesRequested"
+  /** Its head commit's check runs, at most 50. */
+  checks: IssueGithubCheck[]
+  /** It has more checks than shown. */
+  checksTruncated: boolean
+}
+/** A GitHub issue linked to the issue. */
+export interface IssueGithubIssue {
+  /** owner/repository#number on GitHub. */
+  reference: string
+  /** The GitHub issue's title. */
+  title: string
+  /** It is closed on GitHub. */
+  closed: boolean
+}
+/** What GitHub says about an issue's links, as the gateway last read it. */
+export interface IssueReadGithubResult {
+  /** The issue read. */
+  issueId: string
+  /** When the gateway read GitHub for this, in Unix milliseconds. */
+  readAt: number
+  /** The read is inside its freshness window. False when GitHub could not be read again and this is the read held from before. */
+  fresh: boolean
+  /** GitHub's rate limit holds reads back until then, in Unix milliseconds. */
+  retryAt?: number
+  /** At most 10, open ones first. */
+  pullRequests: IssueGithubPull[]
+  /** The linked GitHub issues. */
+  issues: IssueGithubIssue[]
+  /** More pull requests are linked than shown. */
+  truncated: boolean
+}
+/** The gateway read an issue's linked GitHub work again and it changed. A sheet showing it asks issue.readGithub again with cached; nothing reads GitHub because of this frame. */
+export interface IssueGithubChanged {
+  /** The issue.subscribe feed this frame belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** The issue whose GitHub read changed. */
+  issueId: string
+}
 /** Stop following a project's issues (issue.unsubscribe). */
 export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
@@ -5249,7 +5330,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 177,
+  maxReadyMethods: 178,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5645,6 +5726,7 @@ export const ProductMethod = {
   IssueReadSource: "issue.readSource",
   IssueSetSource: "issue.setSource",
   IssueSync: "issue.sync",
+  IssueReadGithub: "issue.readGithub",
   IssueSubscribe: "issue.subscribe",
   IssuePage: "issue.page",
   IssueUnsubscribe: "issue.unsubscribe",
@@ -5660,6 +5742,7 @@ export const ProductEvent = {
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
   IssueChanged: "issue.changed",
   IssueSourceChanged: "issue.sourceChanged",
+  IssueGithubChanged: "issue.githubChanged",
   IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   WorkspaceCommand: "workspace.command",
@@ -5843,6 +5926,7 @@ export const productReadyMethods = [
   "issue.readSource",
   "issue.setSource",
   "issue.sync",
+  "issue.readGithub",
   "issue.subscribe",
   "issue.page",
   "issue.unsubscribe",
@@ -6024,6 +6108,7 @@ export const productMethodGrants = {
   "issue.readSource": "conversation.write",
   "issue.setSource": "conversation.write",
   "issue.sync": "conversation.write",
+  "issue.readGithub": "conversation.write",
   "issue.subscribe": "conversation.write",
   "issue.page": "conversation.write",
   "issue.unsubscribe": "conversation.write",

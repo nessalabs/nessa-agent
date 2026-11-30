@@ -477,9 +477,16 @@ pub(super) async fn product_state(
         super::issues::GithubIssueSource::new(github.connections.clone())
             as Arc<dyn nessa_issues::application::ExternalIssues>
     });
+    #[cfg(unix)]
+    let linked_work = github.as_ref().map(|github| {
+        super::issue_linked_work::GithubLinkedWork::new(github.connections.clone())
+            as Arc<dyn nessa_issues::application::LinkedWorkSource>
+    });
     #[cfg(not(unix))]
     let issue_source = None;
-    let issues = super::issues::compose(namespace, issue_source);
+    #[cfg(not(unix))]
+    let linked_work = None;
+    let issues = super::issues::compose(namespace, issue_source, linked_work);
     let (conversations, agent_probe, warm_ups, mcp) = match (&settings.agents, receivers.clone()) {
         (Some(agents), Some(receivers)) => {
             let mut built = conversations(

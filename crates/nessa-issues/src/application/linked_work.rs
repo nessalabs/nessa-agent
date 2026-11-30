@@ -1,0 +1,637 @@
+use super::{SourceError, SourceFuture, WallClock};
+use crate::domain::{GithubIssueRef, IssueId, LinkedWork, Owner, ProjectId};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
+use tokio::sync::Semaphore;
+
+pub const FRESH_WHILE_RUNNING_MS: i64 = 30_000;
+pub const FRESH_MS: i64 = 300_000;
+pub const REFRESH_FLOOR_MS: i64 = 10_000;
+pub const RATE_LIMIT_PAUSE_MS: i64 = 60_000;
+pub const MAX_FETCHES: usize = 4;
+pub const MAX_HELD: usize = 256;
+pub const MAX_CHANGES: usize = 64;
+
+pub type SignInMark = (u64, u64);
+
+pub trait LinkedWorkSource: Send + Sync {
+    fn generation(&self) -> Option<SignInMark>;
+    fn read<'a>(&'a self, links: &'a [GithubIssueRef]) -> SourceFuture<'a, LinkedWork>;
+}
+
+pub trait LinkedWorkNotifier: Send + Sync {
+    fn changed(&self, owner: &Owner, project: &ProjectId);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refresh {
+    Cached,
+    Now,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedRead {
+    pub work: LinkedWork,
+    pub read_at: i64,
+    pub fresh: bool,
+    pub retry_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkedError {
+    NotConnected,
+    Unauthorized,
+    Unreachable,
+    RateLimited { retry_at: i64 },
+}
+
+type Key = (String, String, String);
+
+struct Held {
+    project: ProjectId,
+    links: Vec<GithubIssueRef>,
+    work: LinkedWork,
+    read_at: i64,
+    generation: SignInMark,
+}
+
+#[derive(Default)]
+struct State {
+    held: HashMap<Key, Held>,
+    order: VecDeque<Key>,
+    flights: HashMap<Key, Arc<tokio::sync::Mutex<()>>>,
+    limited_until: i64,
+    seq: u64,
+    changes: HashMap<(String, String, String), VecDeque<(u64, IssueId)>>,
+}
+
+pub struct LinkedWorkReads {
+    source: Arc<dyn LinkedWorkSource>,
+    clock: Arc<dyn WallClock>,
+    notifier: Arc<dyn LinkedWorkNotifier>,
+    fetches: Semaphore,
+    state: Mutex<State>,
+}
+
+fn key(owner: &Owner, issue: &IssueId) -> Key {
+    (
+        owner.organization().as_str().to_owned(),
+        owner.principal().as_str().to_owned(),
+        issue.as_str().to_owned(),
+    )
+}
+
+fn project_key(owner: &Owner, project: &ProjectId) -> Key {
+    (
+        owner.organization().as_str().to_owned(),
+        owner.principal().as_str().to_owned(),
+        project.as_str().to_owned(),
+    )
+}
+
+struct Asked<'a> {
+    owner: &'a Owner,
+    project: &'a ProjectId,
+    issue: &'a IssueId,
+    key: Key,
+    links: &'a [GithubIssueRef],
+}
+
+enum Look {
+    Answer(LinkedRead),
+    Limited(i64),
+    Fetch,
+}
+
+impl LinkedWorkReads {
+    pub fn new(
+        source: Arc<dyn LinkedWorkSource>,
+        clock: Arc<dyn WallClock>,
+        notifier: Arc<dyn LinkedWorkNotifier>,
+    ) -> Self {
+        Self {
+            source,
+            clock,
+            notifier,
+            fetches: Semaphore::new(MAX_FETCHES),
+            state: Mutex::new(State::default()),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn head(&self) -> u64 {
+        self.lock().seq
+    }
+
+    pub fn changed_since(
+        &self,
+        owner: &Owner,
+        project: &ProjectId,
+        after: u64,
+    ) -> (Vec<IssueId>, u64) {
+        let state = self.lock();
+        let mut seen: Vec<IssueId> = Vec::new();
+        let changes = state.changes.get(&project_key(owner, project));
+        let gap = changes
+            .and_then(|changes| changes.front())
+            .is_some_and(|(first, _)| *first > after + 1)
+            && changes.is_some_and(|changes| changes.len() == MAX_CHANGES);
+        if gap {
+            for ((organization, principal, issue), held) in &state.held {
+                if &held.project == project
+                    && organization == owner.organization().as_str()
+                    && principal == owner.principal().as_str()
+                {
+                    if let Ok(issue) = IssueId::new(issue) {
+                        seen.push(issue);
+                    }
+                }
+            }
+        }
+        for (seq, issue) in changes.into_iter().flatten() {
+            if *seq > after && !seen.contains(issue) {
+                seen.push(issue.clone());
+            }
+        }
+        (seen, state.seq)
+    }
+
+    fn fence(state: &mut State, generation: Option<SignInMark>) {
+        match generation {
+            None => {
+                state.held.clear();
+                state.order.clear();
+            }
+            Some(current) => {
+                state.held.retain(|_, held| held.generation == current);
+                let held = &state.held;
+                state.order.retain(|key| held.contains_key(key));
+            }
+        }
+    }
+
+    fn look(
+        &self,
+        key: &Key,
+        links: &[GithubIssueRef],
+        refresh: Refresh,
+        generation: SignInMark,
+    ) -> Look {
+        let now = self.clock.now_millis();
+        let mut state = self.lock();
+        Self::fence(&mut state, Some(generation));
+        let held = state.held.get(key).filter(|held| held.links == links);
+        if let Some(held) = held {
+            let age = now.saturating_sub(held.read_at);
+            let window = match refresh {
+                Refresh::Now => REFRESH_FLOOR_MS,
+                Refresh::Cached if held.work.running() => FRESH_WHILE_RUNNING_MS,
+                Refresh::Cached => FRESH_MS,
+            };
+            if age < window {
+                return Look::Answer(LinkedRead {
+                    work: held.work.clone(),
+                    read_at: held.read_at,
+                    fresh: true,
+                    retry_at: None,
+                });
+            }
+        }
+        if now < state.limited_until {
+            return match held {
+                Some(held) => Look::Answer(LinkedRead {
+                    work: held.work.clone(),
+                    read_at: held.read_at,
+                    fresh: false,
+                    retry_at: Some(state.limited_until),
+                }),
+                None => Look::Limited(state.limited_until),
+            };
+        }
+        Look::Fetch
+    }
+
+    fn flight(&self, key: &Key) -> Arc<tokio::sync::Mutex<()>> {
+        let mut state = self.lock();
+        state
+            .flights
+            .retain(|_, flight| Arc::strong_count(flight) > 1);
+        state.flights.entry(key.clone()).or_default().clone()
+    }
+
+    fn held_answer(&self, key: &Key, links: &[GithubIssueRef]) -> Option<LinkedRead> {
+        let state = self.lock();
+        state
+            .held
+            .get(key)
+            .filter(|held| held.links == links)
+            .map(|held| LinkedRead {
+                work: held.work.clone(),
+                read_at: held.read_at,
+                fresh: false,
+                retry_at: None,
+            })
+    }
+
+    pub async fn read(
+        &self,
+        owner: &Owner,
+        project: &ProjectId,
+        issue: &IssueId,
+        links: &[GithubIssueRef],
+        refresh: Refresh,
+    ) -> Result<LinkedRead, LinkedError> {
+        let Some(generation) = self.source.generation() else {
+            Self::fence(&mut self.lock(), None);
+            return Err(LinkedError::NotConnected);
+        };
+        let key = key(owner, issue);
+        match self.look(&key, links, refresh, generation) {
+            Look::Answer(read) => return Ok(read),
+            Look::Limited(retry_at) => return Err(LinkedError::RateLimited { retry_at }),
+            Look::Fetch => {}
+        }
+        let flight = self.flight(&key);
+        let _flight = flight.lock().await;
+        match self.look(&key, links, refresh, generation) {
+            Look::Answer(read) if read.fresh || read.retry_at.is_some() => return Ok(read),
+            Look::Limited(retry_at) => return Err(LinkedError::RateLimited { retry_at }),
+            Look::Answer(_) | Look::Fetch => {}
+        }
+        let read = {
+            let _permit = self
+                .fetches
+                .acquire()
+                .await
+                .map_err(|_| LinkedError::Unreachable)?;
+            self.source.read(links).await
+        };
+        match read {
+            Ok(work) => self.keep(
+                Asked {
+                    owner,
+                    project,
+                    issue,
+                    key,
+                    links,
+                },
+                work,
+                generation,
+            ),
+            Err(SourceError::RateLimited) => {
+                let now = self.clock.now_millis();
+                let retry_at = {
+                    let mut state = self.lock();
+                    state.limited_until = state.limited_until.max(now + RATE_LIMIT_PAUSE_MS);
+                    state.limited_until
+                };
+                match self.held_answer(&key, links) {
+                    Some(held) => Ok(LinkedRead {
+                        retry_at: Some(retry_at),
+                        ..held
+                    }),
+                    None => Err(LinkedError::RateLimited { retry_at }),
+                }
+            }
+            Err(SourceError::NotConnected) => {
+                Self::fence(&mut self.lock(), None);
+                Err(LinkedError::NotConnected)
+            }
+            Err(SourceError::Unauthorized) => Err(LinkedError::Unauthorized),
+            Err(SourceError::Unreachable | SourceError::NotFound) => self
+                .held_answer(&key, links)
+                .ok_or(LinkedError::Unreachable),
+        }
+    }
+
+    fn keep(
+        &self,
+        asked: Asked<'_>,
+        work: LinkedWork,
+        generation: SignInMark,
+    ) -> Result<LinkedRead, LinkedError> {
+        let Asked {
+            owner,
+            project,
+            issue,
+            key,
+            links,
+        } = asked;
+        let read_at = self.clock.now_millis();
+        let changed = {
+            let mut state = self.lock();
+            if self.source.generation() != Some(generation) {
+                Self::fence(&mut state, self.source.generation());
+                return Err(LinkedError::NotConnected);
+            }
+            let changed = state
+                .held
+                .get(&key)
+                .is_none_or(|held| held.work != work || held.links != links);
+            state.held.insert(
+                key.clone(),
+                Held {
+                    project: project.clone(),
+                    links: links.to_vec(),
+                    work: work.clone(),
+                    read_at,
+                    generation,
+                },
+            );
+            state.order.retain(|known| known != &key);
+            state.order.push_back(key);
+            while state.order.len() > MAX_HELD {
+                if let Some(oldest) = state.order.pop_front() {
+                    state.held.remove(&oldest);
+                }
+            }
+            if changed {
+                state.seq += 1;
+                let seq = state.seq;
+                let changes = state
+                    .changes
+                    .entry(project_key(owner, project))
+                    .or_default();
+                changes.push_back((seq, issue.clone()));
+                while changes.len() > MAX_CHANGES {
+                    changes.pop_front();
+                }
+            }
+            changed
+        };
+        if changed {
+            self.notifier.changed(owner, project);
+        }
+        Ok(LinkedRead {
+            work,
+            read_at,
+            fresh: true,
+            retry_at: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::LinkedIssue;
+    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+    use tokio::sync::Notify;
+
+    struct Clock(AtomicI64);
+    impl WallClock for Clock {
+        fn now_millis(&self) -> i64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+
+    struct Source {
+        mark: Mutex<Option<SignInMark>>,
+        answers: Mutex<VecDeque<Result<LinkedWork, SourceError>>>,
+        reads: AtomicUsize,
+        gate: Mutex<Option<Arc<Notify>>>,
+    }
+    impl LinkedWorkSource for Source {
+        fn generation(&self) -> Option<SignInMark> {
+            *self.mark.lock().unwrap()
+        }
+        fn read<'a>(&'a self, _links: &'a [GithubIssueRef]) -> SourceFuture<'a, LinkedWork> {
+            Box::pin(async move {
+                self.reads.fetch_add(1, Ordering::SeqCst);
+                let gate = self.gate.lock().unwrap().clone();
+                if let Some(gate) = gate {
+                    gate.notified().await;
+                }
+                self.answers
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(Err(SourceError::Unreachable))
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct Told(AtomicUsize);
+    impl LinkedWorkNotifier for Told {
+        fn changed(&self, _owner: &Owner, _project: &ProjectId) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn work(title: &str) -> LinkedWork {
+        LinkedWork {
+            issues: vec![LinkedIssue {
+                reference: GithubIssueRef::parse("nessalabs/nessa-agent#7").unwrap(),
+                title: title.into(),
+                closed: false,
+            }],
+            ..LinkedWork::default()
+        }
+    }
+
+    struct World {
+        reads: Arc<LinkedWorkReads>,
+        source: Arc<Source>,
+        clock: Arc<Clock>,
+        told: Arc<Told>,
+        owner: Owner,
+        project: ProjectId,
+        issue: IssueId,
+        links: Vec<GithubIssueRef>,
+    }
+
+    fn world(answers: Vec<Result<LinkedWork, SourceError>>) -> World {
+        let source = Arc::new(Source {
+            mark: Mutex::new(Some((1, 9))),
+            answers: Mutex::new(answers.into()),
+            reads: AtomicUsize::new(0),
+            gate: Mutex::new(None),
+        });
+        let clock = Arc::new(Clock(AtomicI64::new(1_000_000)));
+        let told = Arc::new(Told::default());
+        World {
+            reads: Arc::new(LinkedWorkReads::new(
+                source.clone(),
+                clock.clone(),
+                told.clone(),
+            )),
+            source,
+            clock,
+            told,
+            owner: Owner::new(
+                OrganizationId::new("org".to_owned()).unwrap(),
+                PrincipalId::new("person".to_owned()).unwrap(),
+            ),
+            project: ProjectId::new("default").unwrap(),
+            issue: IssueId::new("issue-1").unwrap(),
+            links: vec![GithubIssueRef::parse("nessalabs/nessa-agent#7").unwrap()],
+        }
+    }
+
+    impl World {
+        async fn read(&self, refresh: Refresh) -> Result<LinkedRead, LinkedError> {
+            self.reads
+                .read(
+                    &self.owner,
+                    &self.project,
+                    &self.issue,
+                    &self.links,
+                    refresh,
+                )
+                .await
+        }
+        fn later(&self, ms: i64) {
+            self.clock.0.fetch_add(ms, Ordering::SeqCst);
+        }
+        fn fetched(&self) -> usize {
+            self.source.reads.load(Ordering::SeqCst)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fresh_read_is_answered_without_asking_github_again() {
+        let w = world(vec![Ok(work("a")), Ok(work("b"))]);
+        let first = w.read(Refresh::Cached).await.unwrap();
+        assert!(first.fresh);
+        w.later(FRESH_MS - 1);
+        assert_eq!(w.read(Refresh::Cached).await.unwrap(), first);
+        assert_eq!(w.fetched(), 1);
+        w.later(1);
+        let again = w.read(Refresh::Cached).await.unwrap();
+        assert_eq!(again.work, work("b"));
+        assert_eq!(w.fetched(), 2);
+        assert_eq!(w.told.0.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn refresh_now_reads_again_only_past_the_floor() {
+        let w = world(vec![Ok(work("a")), Ok(work("a"))]);
+        w.read(Refresh::Cached).await.unwrap();
+        w.later(REFRESH_FLOOR_MS - 1);
+        w.read(Refresh::Now).await.unwrap();
+        assert_eq!(w.fetched(), 1);
+        w.later(1);
+        w.read(Refresh::Now).await.unwrap();
+        assert_eq!(w.fetched(), 2);
+        assert_eq!(
+            w.told.0.load(Ordering::SeqCst),
+            1,
+            "the same read tells no one"
+        );
+    }
+
+    #[tokio::test]
+    async fn asks_that_arrive_during_a_fetch_share_it() {
+        let w = world(vec![Ok(work("a")), Ok(work("b"))]);
+        let gate = Arc::new(Notify::new());
+        *w.source.gate.lock().unwrap() = Some(gate.clone());
+        let w = Arc::new(w);
+        let asks: Vec<_> = (0..5)
+            .map(|_| {
+                let w = w.clone();
+                tokio::spawn(async move { w.read(Refresh::Cached).await })
+            })
+            .collect();
+        while w.fetched() == 0 {
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        gate.notify_one();
+        for ask in asks {
+            assert_eq!(ask.await.unwrap().unwrap().work, work("a"));
+        }
+        assert_eq!(w.fetched(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_read_made_under_another_sign_in_is_dropped() {
+        let w = world(vec![Ok(work("a")), Ok(work("b"))]);
+        w.read(Refresh::Cached).await.unwrap();
+        *w.source.mark.lock().unwrap() = Some((1, 10));
+        assert_eq!(w.read(Refresh::Cached).await.unwrap().work, work("b"));
+        *w.source.mark.lock().unwrap() = None;
+        assert_eq!(
+            w.read(Refresh::Cached).await,
+            Err(LinkedError::NotConnected)
+        );
+        *w.source.mark.lock().unwrap() = Some((1, 10));
+        assert_eq!(
+            w.read(Refresh::Cached).await,
+            Err(LinkedError::Unreachable),
+            "nothing from before the sign-out is shown"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_fetch_that_lands_after_the_sign_in_changed_is_thrown_away() {
+        let w = Arc::new(world(vec![Ok(work("a"))]));
+        let gate = Arc::new(Notify::new());
+        *w.source.gate.lock().unwrap() = Some(gate.clone());
+        let ask = {
+            let w = w.clone();
+            tokio::spawn(async move { w.read(Refresh::Cached).await })
+        };
+        while w.fetched() == 0 {
+            tokio::task::yield_now().await;
+        }
+        *w.source.mark.lock().unwrap() = Some((2, 9));
+        gate.notify_one();
+        assert_eq!(ask.await.unwrap(), Err(LinkedError::NotConnected));
+        assert_eq!(w.told.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn the_rate_limit_holds_reads_back_and_keeps_what_is_held() {
+        let w = world(vec![Err(SourceError::RateLimited), Ok(work("a"))]);
+        let refused = w.read(Refresh::Cached).await;
+        let retry_at = 1_000_000 + RATE_LIMIT_PAUSE_MS;
+        assert_eq!(refused, Err(LinkedError::RateLimited { retry_at }));
+        w.later(RATE_LIMIT_PAUSE_MS - 1);
+        assert_eq!(
+            w.read(Refresh::Now).await,
+            Err(LinkedError::RateLimited { retry_at })
+        );
+        assert_eq!(w.fetched(), 1);
+        w.later(1);
+        assert!(w.read(Refresh::Cached).await.unwrap().fresh);
+        w.source
+            .answers
+            .lock()
+            .unwrap()
+            .push_back(Err(SourceError::RateLimited));
+        w.later(FRESH_MS);
+        let held = w.read(Refresh::Cached).await.unwrap();
+        assert!(!held.fresh);
+        assert_eq!(held.work, work("a"));
+        assert!(held.retry_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_github_keeps_the_held_read_as_not_fresh() {
+        let w = world(vec![Ok(work("a")), Err(SourceError::Unreachable)]);
+        w.read(Refresh::Cached).await.unwrap();
+        w.later(FRESH_MS);
+        let held = w.read(Refresh::Cached).await.unwrap();
+        assert!(!held.fresh);
+        assert_eq!(held.retry_at, None);
+    }
+
+    #[tokio::test]
+    async fn open_feeds_learn_which_issues_changed() {
+        let w = world(vec![Ok(work("a")), Ok(work("b"))]);
+        let head = w.reads.head();
+        w.read(Refresh::Cached).await.unwrap();
+        let (changed, now) = w.reads.changed_since(&w.owner, &w.project, head);
+        assert_eq!(changed, vec![w.issue.clone()]);
+        assert_eq!(w.reads.changed_since(&w.owner, &w.project, now).0, vec![]);
+        let other = ProjectId::new("other").unwrap();
+        assert_eq!(w.reads.changed_since(&w.owner, &other, head).0, vec![]);
+    }
+}

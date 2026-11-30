@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::{IssueFuture, PolicyUnavailable, ThreadFacts};
+use crate::application::{GithubReadFacts, IssueFuture, PolicyUnavailable, ThreadFacts};
 use crate::domain::{Label, PersonMove, Role};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -17,6 +17,10 @@ struct Broken;
 
 impl IssuePolicyEvaluator for Broken {
     fn evaluate(&self, _: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Err(PolicyUnavailable)
+    }
+
+    fn read_github(&self, _: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
         Err(PolicyUnavailable)
     }
 }
@@ -1049,6 +1053,12 @@ struct DenyAll;
 
 impl IssuePolicyEvaluator for DenyAll {
     fn evaluate(&self, _: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Ok(PolicyAnswer::Deny {
+            policy_ids: Box::new([]),
+        })
+    }
+
+    fn read_github(&self, _: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
         Ok(PolicyAnswer::Deny {
             policy_ids: Box::new([]),
         })

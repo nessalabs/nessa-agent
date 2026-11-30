@@ -1,4 +1,5 @@
 entity Thread;
+entity Person;
 entity Issue;
 action "read", "post", "move", "split" appliesTo {
     principal: Thread,
@@ -7,5 +8,12 @@ action "read", "post", "move", "split" appliesTo {
         onIssue: Bool,
         role: String,
         closed: Bool
+    }
+};
+action "readGithub" appliesTo {
+    principal: [Person, Thread],
+    resource: Issue,
+    context: {
+        holdsSignIn: Bool
     }
 };

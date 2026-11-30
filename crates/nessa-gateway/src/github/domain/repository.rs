@@ -63,6 +63,31 @@ pub enum GithubReadKind {
         page: u32,
         per_page: u32,
     },
+    /// The first hundred events on one issue's timeline, for the pull
+    /// requests that cross-reference it.
+    IssueTimeline(u64),
+    /// The first hundred check runs on one commit.
+    CheckRuns(CommitSha),
+    /// The first hundred reviews of one pull request.
+    PullReviews(u64),
+}
+
+/// A full commit id: forty lowercase hexadecimal characters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommitSha([u8; 40]);
+
+impl CommitSha {
+    pub fn parse(value: &str) -> Option<Self> {
+        let bytes: [u8; 40] = value.as_bytes().try_into().ok()?;
+        bytes
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte))
+            .then_some(Self(bytes))
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0).unwrap_or_default()
+    }
 }
 
 impl GithubReadKind {
@@ -78,8 +103,10 @@ impl GithubReadKind {
     /// body runs to about 256 KB, so one issue may be large.
     pub fn answer_limit(self) -> usize {
         match self {
-            Self::IssuesSince { .. } => 4 * 1024 * 1024,
-            Self::Issue(_) => 1024 * 1024,
+            Self::IssuesSince { .. } | Self::IssueTimeline(_) | Self::CheckRuns(_) => {
+                4 * 1024 * 1024
+            }
+            Self::Issue(_) | Self::PullRequest(_) | Self::PullReviews(_) => 1024 * 1024,
             _ => 64 * 1024,
         }
     }
@@ -181,6 +208,15 @@ impl GithubRepository {
                     "{root}/issues?state=all&sort=created&direction=asc&per_page={per_page}&page={page}{since}"
                 )
             }
+            GithubReadKind::IssueTimeline(number) if number > 0 => {
+                format!("{root}/issues/{number}/timeline?per_page=100")
+            }
+            GithubReadKind::CheckRuns(sha) => {
+                format!("{root}/commits/{}/check-runs?per_page=100", sha.as_str())
+            }
+            GithubReadKind::PullReviews(number) if number > 0 => {
+                format!("{root}/pulls/{number}/reviews?per_page=100")
+            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -276,6 +312,34 @@ mod tests {
             repo.path(GithubReadKind::Issue(0)),
             Err(GithubReadInputError::Number)
         );
+        assert_eq!(
+            repo.path(GithubReadKind::IssueTimeline(7)).unwrap(),
+            "repos/nessalabs/nessa-agent/issues/7/timeline?per_page=100"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::PullReviews(9)).unwrap(),
+            "repos/nessalabs/nessa-agent/pulls/9/reviews?per_page=100"
+        );
+        let sha = CommitSha::parse("0123456789abcdef0123456789abcdef01234567").unwrap();
+        assert_eq!(
+            repo.path(GithubReadKind::CheckRuns(sha)).unwrap(),
+            "repos/nessalabs/nessa-agent/commits/0123456789abcdef0123456789abcdef01234567/check-runs?per_page=100"
+        );
+        for refused in [
+            "",
+            "0123456789ABCDEF0123456789abcdef01234567",
+            "0123456789abcdef0123456789abcdef0123456",
+            "0123456789abcdef0123456789abcdef01234567/",
+            "../456789abcdef0123456789abcdef0123456789",
+        ] {
+            assert_eq!(CommitSha::parse(refused), None, "{refused}");
+        }
+        for kind in [
+            GithubReadKind::IssueTimeline(0),
+            GithubReadKind::PullReviews(0),
+        ] {
+            assert_eq!(repo.path(kind), Err(GithubReadInputError::Number));
+        }
         let since = |since, page, per_page| GithubReadKind::IssuesSince {
             since,
             page,
