@@ -27,6 +27,7 @@ fn draft(title: &str) -> NewIssue {
         labels: Labels::new(vec![Label::new("gateway").unwrap()]).unwrap(),
         parent: None,
         external: vec![ExternalIssue::parse("github", "a/b#1").unwrap()],
+        mirror_of: None,
         created_by: author.clone(),
         created_at: 10,
         updated_at: 10,
@@ -655,8 +656,9 @@ async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refuse
         .lock()
         .unwrap()
         .execute(
-            "INSERT INTO project_sources (organization_id, owner_id, project, source, reference) \
-             VALUES ('org', 'a', 'default', 'github', 'a/b')",
+            "INSERT INTO project_sources (organization_id, owner_id, project, kind, state, \
+             repo_id, repo_name, source_version) \
+             VALUES ('org', 'a', 'default', 'github', 'armed', 7, 'a/b', 1)",
             [],
         )
         .unwrap();
@@ -672,9 +674,7 @@ async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refuse
     assert_eq!(store.head(owner("a")).await.unwrap().change_seq, 0);
     // A mirror, and an issue under a parent, still open there.
     let mut mirror = draft("Mirror");
-    mirror.only_if = crate::application::Opening::Mirror {
-        of: ExternalIssue::parse("github", "a/b#1").unwrap(),
-    };
+    mirror.only_if = crate::application::Opening::Mirror;
     let mirror = store.create(owner("a"), mirror).await.unwrap().unwrap();
     assert_eq!(mirror.number.get(), 1);
     let mut child = draft("Child");
@@ -805,6 +805,27 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
         .await
         .unwrap();
     assert!(!closed_in(&later));
+}
+
+#[test]
+fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    drop(LocalIssueStore::open(&path).unwrap());
+    // The shape before this one, which never shipped, stood at version 2.
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_update(None, "user_version", 2)
+        .unwrap();
+    match LocalIssueStore::open(&path) {
+        Err(nessa_local_database::OpenError::Version { found, expected }) => {
+            assert_eq!((found, expected), (2, 3));
+        }
+        Err(other) => panic!("{other}"),
+        Ok(_) => panic!("an older file opened"),
+    }
 }
 
 /// What Cedar permits a lead's post on.

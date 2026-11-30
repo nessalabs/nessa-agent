@@ -63,6 +63,7 @@ stateDiagram-v2
     [*] --> Pending: source stored under the channel id
     Pending --> Armed: channel made
     Pending --> [*]: create refused, row removed
+    [*] --> Armed: channel made, its row removed by a refused create
     Armed --> Armed: source changed in settings
 ```
 
@@ -71,8 +72,16 @@ it, and `issue.create` treats it as a GitHub project. A refused create
 removes the row; a sweep removes pending rows older than a day. Once the
 channel is made, the row is **armed** and the first sync starts. If the
 gateway stops between the two, the next `issue.readSource` or `issue.sync`
-arms it once the channel shows. The channel is therefore never listed
-without its source, and no sync writes into a project that was never made.
+arms it once the channel shows. Two creates under one request share the
+project id, so they take turns, from choosing the source to making the
+channel, Nessa's own source included: the second then finds the first's
+channel, answers it as a retry, and keeps the source that one chose. The
+turn is the gateway's own, so beneath it each step still holds alone: a
+refused create could remove or replace the shared row while the other is
+making the channel. The one that made it arms the source it asked for in one
+transaction, storing that one armed when no row is left or another is
+pending; a removal only ever takes a pending row. The channel is therefore never listed without its source, and no sync
+writes into a project that was never made.
 
 ## When a sync runs
 

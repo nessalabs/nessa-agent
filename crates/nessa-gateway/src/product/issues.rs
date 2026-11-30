@@ -21,12 +21,12 @@ use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{
     CreateIssue, IssueCursor, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
-    ProjectSource, SourceError, TextField,
+    TextField,
 };
 use nessa_issues::domain::{
-    Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue,
-    ExternalProject, Intent, Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal,
-    Label, Labels, OpenedValues, Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
+    Actor, Assignment, CommentBody, Description, Entry, EntryId, EntryKind, ExternalIssue, Intent,
+    Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
+    Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -74,6 +74,12 @@ pub(super) async fn dispatch(
         owner,
         frame: &frame,
     };
+    let sources = service.sources().cloned();
+    if let Some(answer) =
+        super::issue_source::dispatch(state, session, sources, &call.owner, &frame).await
+    {
+        return answer;
+    }
     let answer = match frame.method.as_str() {
         "issue.create" => call.create().await,
         "issue.list" => call.list().await,
@@ -85,9 +91,6 @@ pub(super) async fn dispatch(
         "issue.setHelper" => call.set_helper().await,
         "issue.comment" => call.comment().await,
         "issue.linkExternal" => call.link_external().await,
-        "issue.readSource" => call.read_source().await,
-        "issue.setSource" => call.set_source().await,
-        "issue.sync" => call.sync().await,
         _ => Err(Refused::Invalid),
     };
     match answer {
@@ -451,78 +454,6 @@ impl Call<'_> {
     }
 }
 
-impl Call<'_> {
-    /// A project the caller may use.
-    async fn project(&self, id: &str) -> Result<ProjectId, Refused> {
-        let project = ProjectId::new(id).map_err(|_| Refused::Invalid)?;
-        self.project_allowed(&project).await?;
-        Ok(project)
-    }
-
-    async fn read_source(&self) -> Answer {
-        let params: wire::IssueReadSourceParams = self.params()?;
-        let project = self.project(&params.project_id).await?;
-        let source = self
-            .service
-            .source(self.owner.clone(), project.clone())
-            .await?;
-        json(&wire_source(&project, source.as_ref()))
-    }
-
-    async fn set_source(&self) -> Answer {
-        let params: wire::IssueSetSourceParams = self.params()?;
-        let project = self.project(&params.project_id).await?;
-        let source = match (
-            params.source.kind.as_str(),
-            params.source.repository.as_deref(),
-        ) {
-            ("nessa", None) => None,
-            ("github", Some(repository)) => {
-                Some(ExternalProject::parse("github", repository).map_err(|_| Refused::Invalid)?)
-            }
-            _ => return Err(Refused::Invalid),
-        };
-        let source = self
-            .service
-            .set_source(self.owner.clone(), project.clone(), source)
-            .await?;
-        json(&wire_source(&project, source.as_ref()))
-    }
-
-    async fn sync(&self) -> Answer {
-        let params: wire::IssueSyncParams = self.params()?;
-        let report = self
-            .service
-            .sync(self.owner.clone(), self.project(&params.project_id).await?)
-            .await?;
-        let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
-        json(&wire::IssueSyncResult {
-            created: count(report.created),
-            updated: count(report.updated),
-            closed: count(report.closed),
-            reopened: count(report.reopened),
-            skipped: count(report.skipped),
-            complete: report.complete,
-            synced_at: millis(report.synced_at),
-        })
-    }
-}
-
-fn wire_source(project: &ProjectId, source: Option<&ProjectSource>) -> wire::IssueSourceResult {
-    let (kind, repository) = match source.map(|source| &source.project) {
-        None => ("nessa", None),
-        Some(ExternalProject::Github(repo)) => ("github", Some(repo.to_string())),
-    };
-    wire::IssueSourceResult {
-        project_id: project.as_str().to_owned(),
-        source: wire::IssueSource {
-            kind: kind.to_owned(),
-            repository,
-        },
-        synced_at: source.and_then(|source| source.synced_at).map(millis),
-    }
-}
-
 /// `iss_…` names an issue by identity; digits name it by number.
 fn issue_ref(value: &str) -> Result<IssueRef, Refused> {
     if value.starts_with("iss_") {
@@ -570,11 +501,6 @@ pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
         IssueError::NotPermitted { .. } => Code::IssueNotPermitted,
         IssueError::PolicyUnavailable | IssueError::Unavailable => Code::IssuesUnavailable,
         IssueError::SourcedElsewhere => Code::IssueProjectExternal,
-        IssueError::NoSource => Code::IssueProjectNotExternal,
-        IssueError::Source(SourceError::NotConnected) => Code::IssueSourceNotConnected,
-        IssueError::Source(SourceError::NotFound) => Code::IssueSourceNotFound,
-        IssueError::Source(SourceError::Unauthorized) => Code::IssueSourceUnauthorized,
-        IssueError::Source(SourceError::Unreachable) => Code::IssueSourceUnreachable,
         IssueError::ParentCycle => Code::IssueParentCycle,
         IssueError::ParentTooDeep => Code::IssueParentTooDeep,
         IssueError::ParentOtherProject => Code::IssueParentOtherProject,

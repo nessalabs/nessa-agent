@@ -204,6 +204,10 @@ pub struct Issue {
     pub labels: Labels,
     pub parent: Option<IssueId>,
     pub external: Vec<ExternalIssue>,
+    /// The outside issue this one mirrors, from its mirror link, the one
+    /// authority on it: its tracker owns its title and description, and
+    /// this link in `external` is the one a person may not remove.
+    pub mirror_of: Option<ExternalIssue>,
     pub created_by: Actor,
     pub created_at: i64,
     pub updated_at: i64,
@@ -280,7 +284,7 @@ impl Issue {
 
     /// Whether its outside tracker owns its title and description.
     pub fn is_mirror(&self) -> bool {
-        matches!(self.created_by, Actor::Tracker(_))
+        self.mirror_of.is_some()
     }
 
     /// Every thread on the issue, lead first.

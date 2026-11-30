@@ -70,6 +70,7 @@ mod cloud_boxes;
 mod conversation;
 mod github;
 mod installed_apps;
+mod issue_source;
 mod issues;
 pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,

@@ -72,6 +72,7 @@ fn issue() -> Issue {
         external: vec![ExternalIssue::Github(
             GithubIssueRef::parse("nessalabs/nessa-agent#1540").unwrap(),
         )],
+        mirror_of: None,
         created_by: Actor::Person(PrincipalId::new("person").unwrap()),
         created_at: 10,
         updated_at: 20,
@@ -200,46 +201,11 @@ fn labels_and_links_out_of_bounds_are_invalid() {
 }
 
 #[test]
-fn a_projects_source_reads_as_the_schema_names_it_and_each_source_refusal_has_its_code() {
-    let project = ProjectId::new("default").unwrap();
+fn a_project_sourced_elsewhere_has_its_code_and_a_tracker_reads_as_one() {
     assert_eq!(
-        serde_json::to_value(wire_source(&project, None)).unwrap(),
-        json!({"projectId": "default", "source": {"kind": "nessa"}})
+        error_code(&IssueError::SourcedElsewhere).as_str(),
+        "issue_project_external"
     );
-    let github = ProjectSource {
-        project: ExternalProject::parse("github", "nessalabs/nessa-agent").unwrap(),
-        synced_at: Some(42),
-    };
-    assert_eq!(
-        serde_json::to_value(wire_source(&project, Some(&github))).unwrap(),
-        json!({
-            "projectId": "default",
-            "source": {"kind": "github", "repository": "nessalabs/nessa-agent"},
-            "syncedAt": 42
-        })
-    );
-    for (error, expected) in [
-        (IssueError::SourcedElsewhere, "issue_project_external"),
-        (IssueError::NoSource, "issue_project_not_external"),
-        (
-            IssueError::Source(SourceError::NotConnected),
-            "issue_source_not_connected",
-        ),
-        (
-            IssueError::Source(SourceError::NotFound),
-            "issue_source_not_found",
-        ),
-        (
-            IssueError::Source(SourceError::Unauthorized),
-            "issue_source_unauthorized",
-        ),
-        (
-            IssueError::Source(SourceError::Unreachable),
-            "issue_source_unreachable",
-        ),
-    ] {
-        assert_eq!(error_code(&error).as_str(), expected);
-    }
     let tracker = wire_actor(&Actor::Tracker(
         nessa_issues::domain::ExternalSource::Github,
     ));

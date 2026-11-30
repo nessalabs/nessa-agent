@@ -17,6 +17,7 @@ fn fresh() -> Issue {
         labels: Labels::default(),
         parent: None,
         external: Vec::new(),
+        mirror_of: None,
         created_by: Actor::Person(nessa_auth::domain::PrincipalId::new("p").unwrap()),
         created_at: 0,
         updated_at: 0,

@@ -3072,7 +3072,7 @@ export interface GithubConnection {
   /** Where the person chooses the repositories the Nessa app may use. A token reaches only those. */
   installUrl: string
 }
-/** Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status). */
+/** Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status). github_not_connected: no GitHub sign-in to read with (github.repositories). */
 export const GithubErrorCode = {
   GithubNotConfigured: "github_not_configured",
   GithubUnreachable: "github_unreachable",
@@ -3082,8 +3082,29 @@ export const GithubErrorCode = {
   GithubLiveUnavailable: "github_live_unavailable",
   GithubLiveCapacity: "github_live_capacity",
   VaultLocked: "vault_locked",
+  GithubNotConnected: "github_not_connected",
 } as const
 export type GithubErrorCode = (typeof GithubErrorCode)[keyof typeof GithubErrorCode]
+/** A repository the Nessa GitHub app can read for this sign-in. */
+export interface GithubRepository {
+  /** GitHub's numeric repository id. */
+  id: number
+  /** owner/repository. */
+  fullName: string
+  /** Whether only people GitHub lets in can see it. */
+  private: boolean
+  /** Whether GitHub has it archived, read-only there. */
+  archived: boolean
+}
+/** The repositories a project can take its issues from (github.repositories). Only reads GitHub. */
+export interface GithubRepositoriesResult {
+  /** The repositories the app is installed on for this sign-in, by name. */
+  repositories: GithubRepository[]
+  /** False when there were more than this list holds. */
+  complete: boolean
+  /** Where the person adds repositories to the app. */
+  installUrl: string
+}
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */
 export interface PeerEnrollParams {
   /** The peer gateway's native listen address, as an IP address and port (`192.0.2.7:7443`, `[2001:db8::7]:7443`). No name is resolved. */
@@ -3708,7 +3729,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -3721,6 +3742,10 @@ export const ChannelErrorCode = {
   ChannelRequestConflict: "channel_request_conflict",
   ChannelStorageUnavailable: "channel_storage_unavailable",
   TemporarilyUnavailable: "temporarily_unavailable",
+  ChannelIssuesSourceNotFound: "channel_issues_source_not_found",
+  ChannelIssuesSourceNotConnected: "channel_issues_source_not_connected",
+  ChannelIssuesSourceUnauthorized: "channel_issues_source_unauthorized",
+  ChannelIssuesSourceUnreachable: "channel_issues_source_unreachable",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed. */
@@ -3766,10 +3791,14 @@ export interface ChannelCreateParams {
   resources?: string[]
   /** Whether the channel starts with a coordinator; omitted is true. It can be switched later (channel.setCoordinator), so a retry is not told apart by it. */
   coordinator?: boolean
+  /** Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored. */
+  issues?: IssueSource
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
   channel: Channel
+  /** The channel's issue source as stored, when it has one other than nessa. */
+  issues?: IssueSourceView
 }
 /** Turn a channel's coordinator on or off (channel.setCoordinator): a made channel's, or the caller's own in the default channel. Off keeps its main conversation and its threads; the channel is no longer opened at it. On again, the same conversation is its coordinator. A channel the caller may not change is refused forbidden; the default channel on a gateway that keeps no channels is refused forbidden too, and on one with no workspace conversations_not_configured. */
 export interface ChannelSetCoordinatorParams {
@@ -4719,7 +4748,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the project's source changed while the tracker was read; nothing was written. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -4749,6 +4778,7 @@ export const IssueErrorCode = {
   IssueSourceChanged: "issue_source_changed",
   IssueLinkTaken: "issue_link_taken",
   IssueLinkFromSource: "issue_link_from_source",
+  IssueSourcePending: "issue_source_pending",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -4922,6 +4952,40 @@ export interface IssueSource {
   /** For github: owner/repository. */
   repository?: string
 }
+/** Where a project takes its issues from, as stored. */
+export interface IssueSourceView {
+  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. */
+  kind: "nessa" | "github"
+  /** For github: owner/repository as GitHub last named it. A rename shows here; the source follows the repository's id. */
+  repository?: string
+  /** For github: GitHub's numeric repository id. */
+  repositoryId?: number
+  /** pending: stored with a project that is still being made; nothing syncs it yet. armed: in force. */
+  state: "pending" | "armed"
+}
+/** How a project's syncs with its source stand. */
+export interface IssueSyncStatus {
+  /** off: the project keeps its own issues, or its source is pending. idle: no sync is running. syncing: one is. */
+  state: "off" | "idle" | "syncing"
+  /** Moves on with every change of source, back to an earlier one too; 0 when the project never had one. Name it in issue.setSource to refuse a change decided on an older one. */
+  sourceVersion: number
+  /** When a sync of this source version last finished reading everything, in Unix milliseconds. A failed sync leaves it as it was. */
+  lastSyncedAt?: number
+  /** How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository (see readSoFar). too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
+  lastOutcome?:
+    | "complete"
+    | "paging"
+    | "not_connected"
+    | "unauthorized"
+    | "not_found"
+    | "unreachable"
+    | "rate_limited"
+    | "too_many_changes"
+  /** When the last sync of this source version ended, in Unix milliseconds. */
+  lastAttemptAt?: number
+  /** Issues the first sync has read so far, while it is paging. */
+  readSoFar?: number
+}
 /** Where a project takes its issues from (issue.readSource). */
 export interface IssueReadSourceParams {
   /** The project (channel): default for the default channel. */
@@ -4931,39 +4995,29 @@ export interface IssueReadSourceParams {
 export interface IssueSetSourceParams {
   /** The project (channel): default for the default channel. */
   projectId: string
-  /** The new source. A different repository starts unread; issues already in the project stay. */
+  /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
   source: IssueSource
+  /** The source version this change was decided on (from issue.readSource; 0 when the project has none yet). When given and no longer current, the change is refused issue_source_stale. Omitted, the change applies whatever came before. */
+  sourceVersion?: number
 }
-/** A project's issue source. */
+/** A project's issue source and its syncs. */
 export interface IssueSourceResult {
   /** The project (channel): default for the default channel. */
   projectId: string
   /** Where the project takes its issues from. */
-  source: IssueSource
-  /** When the source was last read, in Unix milliseconds; absent until it has been. */
-  syncedAt?: number
+  source: IssueSourceView
+  /** How the project's syncs stand: the runner, the source version and how the last read ended. */
+  sync: IssueSyncStatus
 }
-/** Read a project's outside tracker and bring its issues in step (issue.sync). Only reads the tracker. */
+/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
 export interface IssueSyncParams {
   /** The project (channel): default for the default channel. */
   projectId: string
 }
-/** What one read of the tracker changed. */
+/** A sync was asked for. */
 export interface IssueSyncResult {
-  /** Outside issues that now have a Nessa issue. */
-  created: number
-  /** Issues that took the tracker's new title. */
-  updated: number
-  /** Issues closed because they are closed in the tracker. */
-  closed: number
-  /** Issues reopened because they are open in the tracker again. */
-  reopened: number
-  /** Changes another write got to first; the next read tries them again. */
-  skipped: number
-  /** Whether every open issue was read. When not, none was closed. */
-  complete: boolean
-  /** When the tracker was read, in Unix milliseconds. */
-  syncedAt: number
+  /** How the project's syncs stand as the sync is asked for. */
+  status: IssueSyncStatus
 }
 /** A place in an owner's issue changes. A cursor from another incarnation, or past the store's newest number, is answered as a restart, never refused. */
 export interface IssueCursor {
@@ -5111,6 +5165,17 @@ export interface IssueChanged {
   /** The project's issues changed since after, lowest changeSeq first, each as it stands now. */
   issues: IssueCard[]
 }
+/** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
+export interface IssueSourceChanged {
+  /** The issue.subscribe feed this frame belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** The project's issue source as it stands now. */
+  source: IssueSourceView
+  /** How the project's syncs stand now. */
+  sync: IssueSyncStatus
+}
 /** Stop following a project's issues (issue.unsubscribe). */
 export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
@@ -5178,7 +5243,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 176,
+  maxReadyMethods: 177,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5487,6 +5552,7 @@ export const ProductMethod = {
   DevicesList: "devices.list",
   GithubCancel: "github.cancel",
   GithubDisconnect: "github.disconnect",
+  GithubRepositories: "github.repositories",
   PeerEnroll: "peer.enroll",
   PeerList: "peer.list",
   PeerForget: "peer.forget",
@@ -5585,6 +5651,7 @@ export const ProductEvent = {
   GrantsChanged: "grants.changed",
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
   IssueChanged: "issue.changed",
+  IssueSourceChanged: "issue.sourceChanged",
   IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
   WorkspaceCommand: "workspace.command",
@@ -5683,6 +5750,7 @@ export const productReadyMethods = [
   "devices.list",
   "github.cancel",
   "github.disconnect",
+  "github.repositories",
   "peer.enroll",
   "peer.list",
   "peer.forget",
@@ -5863,6 +5931,7 @@ export const productMethodGrants = {
   "devices.list": "server.read",
   "github.cancel": "credential.manage",
   "github.disconnect": "credential.manage",
+  "github.repositories": "credential.manage",
   "peer.enroll": "credential.manage",
   "peer.list": "credential.manage",
   "peer.forget": "credential.manage",

@@ -11,13 +11,13 @@
 use crate::application::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
     IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable,
-    ProjectSource, StoreError, ThreadAction, ThreadFacts,
+    StoreError, ThreadAction, ThreadFacts,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
-    Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue, ExternalProject,
-    ExternalSource, Intent, Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues,
-    Owner, Priority, ProjectId, Role, Status, Tally, ThreadId, Title,
+    Description, EndReason, Entry, EntryId, EntryKind, ExternalIssue, ExternalSource, Intent,
+    Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues, Owner, Priority,
+    ProjectId, Role, Status, Tally, ThreadId, Title,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::{
@@ -85,7 +85,7 @@ impl LocalIssueStore {
         })
     }
 
-    pub(super) fn run<T: Send + 'static>(
+    pub(crate) fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, StoreError> + Send + 'static,
     ) -> IssueFuture<'_, T> {
@@ -127,12 +127,12 @@ pub(crate) fn begin(connection: &mut Connection) -> Result<Transaction<'_>, Stor
         .map_err(failed)
 }
 
-pub(super) fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
+pub(crate) fn failed(error: nessa_local_database::rusqlite::Error) -> StoreError {
     tracing::warn!(%error, "the issue store did not answer");
     StoreError::Unavailable
 }
 
-pub(super) fn unreadable(what: &str) -> StoreError {
+pub(crate) fn unreadable(what: &str) -> StoreError {
     tracing::warn!(what, "a stored issue does not read back");
     StoreError::Unavailable
 }
@@ -290,6 +290,21 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         .prepare("SELECT count(*) FROM issues WHERE parent = ?1")
         .and_then(|mut statement| statement.query_row(params![row.id], |r| r.get(0)))
         .map_err(failed)?;
+    // The one authority on whether it is a mirror: its mirror link.
+    let mirror_of: Option<String> = connection
+        .query_row(
+            "SELECT reference FROM issue_links WHERE issue = ?1 AND role = 'mirror'",
+            params![row.id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let mirror_of = mirror_of
+        .map(|reference| {
+            ExternalIssue::parse(ExternalSource::Github.as_str(), &reference)
+                .map_err(|_| unreadable("mirror link"))
+        })
+        .transpose()?;
     let count = |value: i64, what: &str| u64::try_from(value).map_err(|_| unreadable(what));
     Ok(Issue {
         id: IssueId::new(&row.id).map_err(bad)?,
@@ -308,6 +323,7 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
             .transpose()
             .map_err(bad)?,
         external,
+        mirror_of,
         created_by: actor(&row.created_by_kind, &row.created_by)?,
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -352,7 +368,7 @@ fn read_where(
     row.map(|row| issue(connection, row)).transpose()
 }
 
-fn read_id(
+pub(crate) fn read_id(
     connection: &Connection,
     owner: &Owner,
     id: &IssueId,
@@ -473,7 +489,8 @@ fn sourced(
     transaction
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM project_sources \
-             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3)",
+             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+             AND kind = 'github')",
             params![
                 owner.organization().as_str(),
                 owner.principal().as_str(),
@@ -839,7 +856,7 @@ fn opening_refused(
     new: &NewIssue,
 ) -> Result<Option<CommitRefusal>, StoreError> {
     match &new.only_if {
-        Opening::Mirror { .. } => Ok(None),
+        Opening::Mirror => Ok(None),
         // Every top-level issue in a tracked project is a mirror; under a
         // parent, an issue is Nessa's own anywhere (decision 8).
         Opening::InNessaProject => Ok((new.issue.parent.is_none()
@@ -919,7 +936,7 @@ pub(crate) fn insert_issue(
     let NewIssue {
         issue,
         opened,
-        only_if,
+        only_if: _,
     } = new;
     let number = IssueNumber::new(u32::try_from(number).map_err(|_| StoreError::Unavailable)?)
         .map_err(|_| StoreError::Unavailable)?;
@@ -955,14 +972,6 @@ pub(crate) fn insert_issue(
             ],
         )
         .map_err(failed)?;
-    if let Opening::Mirror { of } = &only_if {
-        transaction
-            .execute(
-                "UPDATE issues SET mirror_source = ?1, mirror_reference = ?2 WHERE id = ?3",
-                params![of.source().as_str(), of.reference(), issue.id.as_str()],
-            )
-            .map_err(failed)?;
-    }
     open_assignments(transaction, &issue)?;
     add_entries(transaction, &issue.id, std::slice::from_ref(&opened))?;
     if let Some(parent) = &issue.parent {
@@ -1182,77 +1191,6 @@ fn entries_in(
 impl IssueStore for LocalIssueStore {
     fn create(&self, owner: Owner, new: NewIssue) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.write(move |transaction| insert_issue(transaction, &owner, new))
-    }
-
-    fn mirror_of(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        of: ExternalIssue,
-    ) -> IssueFuture<'_, Option<Issue>> {
-        self.run(move |connection| {
-            let row = connection
-                .query_row(
-                    &format!(
-                        "SELECT {} FROM issues \
-                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                         AND mirror_source = ?4 AND mirror_reference = ?5",
-                        columns("")
-                    ),
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str(),
-                        of.source().as_str(),
-                        of.reference(),
-                    ],
-                    stored,
-                )
-                .optional()
-                .map_err(failed)?;
-            row.map(|row| issue(connection, row)).transpose()
-        })
-    }
-
-    fn open_mirrors(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>> {
-        self.run(move |connection| {
-            let mut statement = connection
-                .prepare(&format!(
-                    "SELECT {}, mirror_source, mirror_reference FROM issues \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                     AND mirror_source IS NOT NULL \
-                     AND status NOT IN ('done', 'canceled') ORDER BY number",
-                    columns("")
-                ))
-                .map_err(failed)?;
-            let rows = statement
-                .query_map(
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str(),
-                    ],
-                    |row| {
-                        let source: String = row.get(COLUMNS.len())?;
-                        let reference: String = row.get(COLUMNS.len() + 1)?;
-                        Ok((source, reference, stored(row)?))
-                    },
-                )
-                .map_err(failed)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(failed)?;
-            rows.into_iter()
-                .map(|(source, reference, row)| {
-                    let of = ExternalIssue::parse(&source, &reference)
-                        .map_err(|_| unreadable("mirror"))?;
-                    Ok((of, issue(connection, row)?))
-                })
-                .collect()
-        })
     }
 
     fn record_decisions(&self, decisions: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
@@ -1716,107 +1654,6 @@ impl IssueStore for LocalIssueStore {
                     })
                 })
                 .collect()
-        })
-    }
-
-    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
-        self.run(move |connection| {
-            let row = connection
-                .query_row(
-                    "SELECT source, reference, synced_at FROM project_sources \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str()
-                    ],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, Option<i64>>(2)?,
-                        ))
-                    },
-                )
-                .optional()
-                .map_err(failed)?;
-            row.map(|(source, reference, synced_at)| {
-                Ok(ProjectSource {
-                    project: ExternalProject::parse(&source, &reference)
-                        .map_err(|_| unreadable("project source"))?,
-                    synced_at,
-                })
-            })
-            .transpose()
-        })
-    }
-
-    fn set_source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: Option<ExternalProject>,
-    ) -> IssueFuture<'_, ()> {
-        self.run(move |connection| {
-            let key = params![
-                owner.organization().as_str(),
-                owner.principal().as_str(),
-                project.as_str()
-            ];
-            match source {
-                None => connection.execute(
-                    "DELETE FROM project_sources \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                    key,
-                ),
-                // Another outside project starts unread.
-                Some(source) => connection.execute(
-                    "INSERT INTO project_sources \
-                     (organization_id, owner_id, project, source, reference, synced_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, NULL) \
-                     ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
-                     synced_at = CASE WHEN source = excluded.source \
-                       AND reference = excluded.reference THEN synced_at END, \
-                     source = excluded.source, reference = excluded.reference",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str(),
-                        source.source().as_str(),
-                        source.reference(),
-                    ],
-                ),
-            }
-            .map_err(failed)?;
-            Ok(())
-        })
-    }
-
-    fn mark_synced(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: ExternalProject,
-        at: i64,
-    ) -> IssueFuture<'_, ()> {
-        self.run(move |connection| {
-            // Only while the project still takes its issues from `source`.
-            connection
-                .execute(
-                    "UPDATE project_sources SET synced_at = ?6 \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                     AND source = ?4 AND reference = ?5",
-                    params![
-                        owner.organization().as_str(),
-                        owner.principal().as_str(),
-                        project.as_str(),
-                        source.source().as_str(),
-                        source.reference(),
-                        at,
-                    ],
-                )
-                .map_err(failed)?;
-            Ok(())
         })
     }
 }

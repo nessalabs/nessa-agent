@@ -1,16 +1,28 @@
-//! How issues are read and changed: the service and the ports it needs.
+//! How issues are read and changed: the service and the ports it needs,
+//! and a project's outside issue source with its sync runner.
 mod outbox;
 mod ports;
 mod service;
+mod source_ports;
+mod sync;
 
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
-    Appender, CommitRefusal, Decided, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter,
-    IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, OpenIssues,
-    Opening, OutsideIssue, PolicyAnswer, PolicyUnavailable, ProjectSource, SourceError,
-    SourceFuture, StoreError, ThreadAction, ThreadFacts, WallClock,
+    Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
+    IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
+    PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use service::{
-    CreateIssue, IssueError, IssueRead, IssueRef, IssuesService, PersonChange, SyncReport,
-    TextField, MAX_ENTRIES, MAX_LIST,
+    CreateIssue, IssueError, IssueRead, IssueRef, IssuesService, PersonChange, TextField,
+    MAX_ENTRIES, MAX_LIST,
+};
+pub use source_ports::{
+    ChangedPage, ExternalIssues, Fenced, GithubSource, Look, MirrorLink, OutsideIssue,
+    OutsideState, RepoIdentity, Scan, Seeing, SourceError, SourceFuture, SourceKind, SourceRow,
+    SourceStale, SourceState, SourceStore, SyncOutcome,
+};
+pub use sync::{
+    due, IssueSources, Making, Quiet, RunEnd, RunnerState, SourceNotifier, SourceRefused,
+    SourceView, SyncReport, FIRST_WITHIN_MINUTES, MAX_SCAN_ENTRIES, PAGES_PER_RUN,
+    SCAN_MARGIN_SECONDS, SWEEP_PAGE, TIMER_MINUTES,
 };

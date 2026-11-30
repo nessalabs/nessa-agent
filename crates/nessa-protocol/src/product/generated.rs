@@ -3201,6 +3201,8 @@ pub enum GithubErrorCode {
     GithubLiveCapacity,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+    #[serde(rename = "github_not_connected")]
+    GithubNotConnected,
 }
 impl GithubErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3213,8 +3215,24 @@ impl GithubErrorCode {
             Self::GithubLiveUnavailable => "github_live_unavailable",
             Self::GithubLiveCapacity => "github_live_capacity",
             Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubRepository {
+    pub id: u64,
+    pub full_name: String,
+    pub private: bool,
+    pub archived: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubRepositoriesResult {
+    pub repositories: Vec<GithubRepository>,
+    pub complete: bool,
+    pub install_url: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4003,6 +4021,14 @@ pub enum ChannelErrorCode {
     ChannelStorageUnavailable,
     #[serde(rename = "temporarily_unavailable")]
     TemporarilyUnavailable,
+    #[serde(rename = "channel_issues_source_not_found")]
+    ChannelIssuesSourceNotFound,
+    #[serde(rename = "channel_issues_source_not_connected")]
+    ChannelIssuesSourceNotConnected,
+    #[serde(rename = "channel_issues_source_unauthorized")]
+    ChannelIssuesSourceUnauthorized,
+    #[serde(rename = "channel_issues_source_unreachable")]
+    ChannelIssuesSourceUnreachable,
 }
 impl ChannelErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4018,6 +4044,10 @@ impl ChannelErrorCode {
             Self::ChannelRequestConflict => "channel_request_conflict",
             Self::ChannelStorageUnavailable => "channel_storage_unavailable",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::ChannelIssuesSourceNotFound => "channel_issues_source_not_found",
+            Self::ChannelIssuesSourceNotConnected => "channel_issues_source_not_connected",
+            Self::ChannelIssuesSourceUnauthorized => "channel_issues_source_unauthorized",
+            Self::ChannelIssuesSourceUnreachable => "channel_issues_source_unreachable",
         }
     }
 }
@@ -4055,11 +4085,15 @@ pub struct ChannelCreateParams {
     pub resources: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinator: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issues: Option<IssueSource>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelCreateResult {
     pub channel: Channel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issues: Option<IssueSourceView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5381,6 +5415,8 @@ pub enum IssueErrorCode {
     IssueLinkTaken,
     #[serde(rename = "issue_link_from_source")]
     IssueLinkFromSource,
+    #[serde(rename = "issue_source_pending")]
+    IssueSourcePending,
 }
 impl IssueErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -5413,6 +5449,7 @@ impl IssueErrorCode {
             Self::IssueSourceChanged => "issue_source_changed",
             Self::IssueLinkTaken => "issue_link_taken",
             Self::IssueLinkFromSource => "issue_link_from_source",
+            Self::IssueSourcePending => "issue_source_pending",
         }
     }
 }
@@ -5572,6 +5609,30 @@ pub struct IssueSource {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSourceView {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<u64>,
+    pub state: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSyncStatus {
+    pub state: String,
+    pub source_version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_synced_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_so_far: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueReadSourceParams {
     pub project_id: String,
 }
@@ -5580,14 +5641,15 @@ pub struct IssueReadSourceParams {
 pub struct IssueSetSourceParams {
     pub project_id: String,
     pub source: IssueSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_version: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSourceResult {
     pub project_id: String,
-    pub source: IssueSource,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub synced_at: Option<u64>,
+    pub source: IssueSourceView,
+    pub sync: IssueSyncStatus,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5597,13 +5659,7 @@ pub struct IssueSyncParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSyncResult {
-    pub created: u64,
-    pub updated: u64,
-    pub closed: u64,
-    pub reopened: u64,
-    pub skipped: u64,
-    pub complete: bool,
-    pub synced_at: u64,
+    pub status: IssueSyncStatus,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5720,6 +5776,14 @@ pub struct IssueChanged {
     pub after: IssueCursor,
     pub cursor: IssueCursor,
     pub issues: Vec<IssueCard>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSourceChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub project_id: String,
+    pub source: IssueSourceView,
+    pub sync: IssueSyncStatus,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5894,6 +5958,7 @@ pub mod product_method {
     pub const DEVICES_LIST: &str = "devices.list";
     pub const GITHUB_CANCEL: &str = "github.cancel";
     pub const GITHUB_DISCONNECT: &str = "github.disconnect";
+    pub const GITHUB_REPOSITORIES: &str = "github.repositories";
     pub const PEER_ENROLL: &str = "peer.enroll";
     pub const PEER_LIST: &str = "peer.list";
     pub const PEER_FORGET: &str = "peer.forget";
@@ -5992,6 +6057,7 @@ pub mod product_event {
     pub const GRANTS_CHANGED: &str = "grants.changed";
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
     pub const ISSUE_CHANGED: &str = "issue.changed";
+    pub const ISSUE_SOURCE_CHANGED: &str = "issue.sourceChanged";
     pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
@@ -6178,7 +6244,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 176
+                items.len() <= 177
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6292,6 +6358,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "devices.list",
     "github.cancel",
     "github.disconnect",
+    "github.repositories",
     "peer.enroll",
     "peer.list",
     "peer.forget",
@@ -6623,6 +6690,8 @@ pub enum ProductMethod {
     GithubCancel,
     /// `github.disconnect`
     GithubDisconnect,
+    /// `github.repositories`
+    GithubRepositories,
     /// `peer.enroll`
     PeerEnroll,
     /// `peer.list`
@@ -6892,6 +6961,7 @@ impl ProductMethod {
         ProductMethod::DevicesList,
         ProductMethod::GithubCancel,
         ProductMethod::GithubDisconnect,
+        ProductMethod::GithubRepositories,
         ProductMethod::PeerEnroll,
         ProductMethod::PeerList,
         ProductMethod::PeerForget,
@@ -7079,6 +7149,7 @@ impl ProductMethod {
             "devices.list" => Some(ProductMethod::DevicesList),
             "github.cancel" => Some(ProductMethod::GithubCancel),
             "github.disconnect" => Some(ProductMethod::GithubDisconnect),
+            "github.repositories" => Some(ProductMethod::GithubRepositories),
             "peer.enroll" => Some(ProductMethod::PeerEnroll),
             "peer.list" => Some(ProductMethod::PeerList),
             "peer.forget" => Some(ProductMethod::PeerForget),
@@ -7267,6 +7338,7 @@ impl ProductMethod {
             ProductMethod::DevicesList => "devices.list",
             ProductMethod::GithubCancel => "github.cancel",
             ProductMethod::GithubDisconnect => "github.disconnect",
+            ProductMethod::GithubRepositories => "github.repositories",
             ProductMethod::PeerEnroll => "peer.enroll",
             ProductMethod::PeerList => "peer.list",
             ProductMethod::PeerForget => "peer.forget",
@@ -7451,6 +7523,7 @@ impl ProductMethod {
             ProductMethod::DevicesList => Some("server.read"),
             ProductMethod::GithubCancel => Some("credential.manage"),
             ProductMethod::GithubDisconnect => Some("credential.manage"),
+            ProductMethod::GithubRepositories => Some("credential.manage"),
             ProductMethod::PeerEnroll => Some("credential.manage"),
             ProductMethod::PeerList => Some("credential.manage"),
             ProductMethod::PeerForget => Some("credential.manage"),
@@ -7634,6 +7707,7 @@ impl ProductMethod {
             ProductMethod::DevicesList => ProductLane::Requests,
             ProductMethod::GithubCancel => ProductLane::Requests,
             ProductMethod::GithubDisconnect => ProductLane::Requests,
+            ProductMethod::GithubRepositories => ProductLane::Requests,
             ProductMethod::PeerEnroll => ProductLane::Requests,
             ProductMethod::PeerList => ProductLane::Requests,
             ProductMethod::PeerForget => ProductLane::Requests,
@@ -8030,6 +8104,10 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::GithubDisconnect,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::GithubRepositories => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::GithubRepositories,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::PeerEnroll => ProductParams::PeerEnroll(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -8412,6 +8490,7 @@ pub enum ProductParams {
     DevicesList,
     GithubCancel,
     GithubDisconnect,
+    GithubRepositories,
     PeerEnroll(PeerEnrollParams),
     PeerList,
     PeerForget(PeerForgetParams),
@@ -8613,6 +8692,7 @@ impl ProductParams {
             ProductParams::DevicesList => ProductMethod::DevicesList,
             ProductParams::GithubCancel => ProductMethod::GithubCancel,
             ProductParams::GithubDisconnect => ProductMethod::GithubDisconnect,
+            ProductParams::GithubRepositories => ProductMethod::GithubRepositories,
             ProductParams::PeerEnroll(_) => ProductMethod::PeerEnroll,
             ProductParams::PeerList => ProductMethod::PeerList,
             ProductParams::PeerForget(_) => ProductMethod::PeerForget,

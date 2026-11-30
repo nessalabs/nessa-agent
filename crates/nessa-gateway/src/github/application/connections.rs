@@ -21,6 +21,7 @@ use super::ports::{
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
+    GithubUserRead,
 };
 use crate::timer::{within, Moment, Timer};
 
@@ -241,6 +242,36 @@ impl GithubConnections {
         answer.map_err(GithubReadError::Api)
     }
 
+    /// Read the signed-in person's own installations within the vault
+    /// generation that admitted this call, as `read_repository` does.
+    pub async fn read_user(&self, read: GithubUserRead) -> Result<Value, GithubReadError> {
+        let generation = self
+            .inner
+            .access
+            .generation()
+            .ok_or(GithubReadError::NotConnected)?;
+        let _change = self
+            .inner
+            .change_in(generation)
+            .await
+            .map_err(|_| GithubReadError::NotConnected)?;
+        let token = match &*self.inner.state.lock().unwrap() {
+            State::Connected {
+                generation: held,
+                sign_in,
+                ..
+            } if *held == generation && self.inner.access.generation() == Some(generation) => {
+                sign_in.token.clone()
+            }
+            _ => return Err(GithubReadError::NotConnected),
+        };
+        let answer = self.inner.api.read_user(&token, read).await;
+        if self.inner.access.generation() != Some(generation) {
+            return Err(GithubReadError::NotConnected);
+        }
+        answer.map_err(GithubReadError::Api)
+    }
+
     /// Restore encrypted persistence after an explicit vault unlock. No provider call.
     pub async fn restore(&self) -> Result<(), GithubError> {
         if self.inner.store.discard_plaintext().await.is_err() {
@@ -326,7 +357,7 @@ impl GithubConnections {
                         EndCause::GithubAnswered,
                         GithubError::Rejected,
                     ),
-                    ApiFailure::Unreachable | ApiFailure::Malformed => (
+                    ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge => (
                         ConnectEnd::Unreachable,
                         EndCause::GithubUnreachable,
                         GithubError::Unreachable,
@@ -889,7 +920,9 @@ async fn poll(
                     )
                     .await
                 }
-                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed)) => continue,
+                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
+                    continue
+                }
                 Ok(Ok(PollAnswer::Granted(token))) => {
                     granted = Some(token.clone());
                     token
@@ -922,7 +955,9 @@ async fn poll(
                 )
                 .await
             }
-            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed)) => continue,
+            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
+                continue
+            }
             Err(_) => {
                 return finish(
                     &owner,

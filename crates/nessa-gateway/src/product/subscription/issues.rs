@@ -18,10 +18,16 @@
 //! once refused the subscription ends `refused` with that code. A cursor from
 //! another incarnation, or past the head, is answered `resumed: false`.
 //! The statechart is `docs/state/services/gateway/issue-timeline.md`.
+//!
+//! A wake also sends `issue.sourceChanged` when the project's issue source
+//! or its sync reads differently from the last one this feed sent
+//! (`issue-source-sync.md`): a run starting or ending, a page read, a source
+//! set or armed.
 
 use super::delivery::{Deadline, Outgoing, Owed, SubscriptionDeliveries};
 use super::target::{Run, Target, DELIVERY_TIMEOUT};
 use crate::product::{
+    issue_source::{source_view, sync_status},
     issues::{cursor_from, fit, project_allowed, wire_card, wire_cursor},
     socket::{admit_now, failure, success},
     state::note_limit,
@@ -33,7 +39,7 @@ use nessa_issues::domain::{Owner, ProjectId};
 use nessa_protocol::product::generated::{
     product_event, product_method, ConversationSubscriptionEndReason,
     ConversationSubscriptionEnded, IssueChanged, IssueErrorCode, IssuePageCursor, IssuePageResult,
-    IssueSubscribeResult,
+    IssueSourceChanged, IssueSubscribeResult,
 };
 use std::sync::Arc;
 use tokio::sync::{mpsc, OwnedSemaphorePermit};
@@ -71,6 +77,8 @@ struct Feed {
     incarnation: String,
     /// The change number every frame so far covers.
     position: u64,
+    /// The source and sync the last `issue.sourceChanged` told.
+    told_source: Option<serde_json::Value>,
 }
 
 /// Serve `issue.subscribe` until the connection drops it.
@@ -118,6 +126,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         id: id.clone(),
         incarnation: String::new(),
         position: 0,
+        told_source: None,
     };
     if let Err(stop) = feed.admitted(&request).await {
         return refuse(&stop_code(&stop), slot);
@@ -159,6 +168,9 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     }
     // Frames first, at once: changes after a resumed cursor are already due.
     let mut due = true;
+    // The source as it stands now, once the frames are out: what changed while
+    // no feed was open is told too.
+    let mut source_due = true;
     loop {
         if due {
             match feed.frames(&request).await {
@@ -181,11 +193,18 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
                 continue;
             }
         }
+        if source_due {
+            source_due = false;
+            if let Err(stop) = feed.source(&request).await {
+                return feed.end(stop).await;
+            }
+        }
         tokio::select! {
             () = notified.as_mut() => {
                 notified = Box::pin(wake.notified());
                 notified.as_mut().enable();
                 due = true;
+                source_due = true;
             }
             ask = pages.recv() => {
                 let Some(ask) = ask else { return };
@@ -272,6 +291,38 @@ impl Feed {
         .await?;
         self.position = last;
         Ok(more)
+    }
+
+    /// Send `issue.sourceChanged` when the project's source and sync read
+    /// differently from the last one sent. A view that cannot be read now
+    /// is left for the next wake.
+    async fn source(&mut self, request: &str) -> Result<(), Stop> {
+        let Some(sources) = self.service.sources().cloned() else {
+            return Ok(());
+        };
+        self.admitted(request).await?;
+        let Ok(view) = sources.view(self.owner.clone(), self.project.clone()).await else {
+            return Ok(());
+        };
+        let event = IssueSourceChanged {
+            subscription_id: self.id.clone(),
+            project_id: self.project.as_str().to_owned(),
+            source: source_view(&view),
+            sync: sync_status(&view),
+        };
+        let told =
+            serde_json::to_value((&event.source, &event.sync)).map_err(|_| Stop::SourceClosed)?;
+        if self.told_source.as_ref() == Some(&told) {
+            return Ok(());
+        }
+        let payload = serde_json::to_value(&event).map_err(|_| Stop::SourceClosed)?;
+        self.offer(Outgoing::Event {
+            name: product_event::ISSUE_SOURCE_CHANGED,
+            payload,
+        })
+        .await?;
+        self.told_source = Some(told);
+        Ok(())
     }
 
     /// Answer one `issue.page`: the project's issues by number above the

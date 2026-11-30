@@ -67,7 +67,11 @@ impl Drop for RelayRuntime {
         self.0.abort();
     }
 }
-pub(super) fn start(environment: &Environment, live: Arc<LiveEvents>) -> Option<RelayRuntime> {
+pub(super) fn start(
+    environment: &Environment,
+    live: Arc<LiveEvents>,
+    sources: Option<Arc<nessa_issues::application::IssueSources>>,
+) -> Option<RelayRuntime> {
     let source = match source(environment) {
         Ok(source) => source,
         Err(Failure::UnconfiguredStage) => return None,
@@ -76,10 +80,17 @@ pub(super) fn start(environment: &Environment, live: Arc<LiveEvents>) -> Option<
             return None;
         }
     };
-    let store = Arc::new(ConnectedRelayStore::new(
+    let store: Arc<dyn RelayStore> = Arc::new(ConnectedRelayStore::new(
         live.store.clone(),
         live.credentials.clone(),
     ));
+    let store = match sources {
+        Some(sources) => Arc::new(IssueWake {
+            inner: store,
+            sources,
+        }),
+        None => store,
+    };
     let credentials = live.credentials.clone();
     Some(RelayRuntime(tokio::spawn(
         crate::github_relay::application::serve(
@@ -238,4 +249,63 @@ async fn cli_vault(
     .await
     .map_err(|_| RunError::Runtime("vault worker unavailable".into()))?
     .map_err(|message| RunError::Runtime(message.into()))
+}
+
+/// The relay's store, which also wakes the issue sync of every project that
+/// takes its issues from a repository once an `issues` event of it is kept
+/// (nessa-agent#1540). The sync reads GitHub itself: the event only says
+/// when.
+struct IssueWake {
+    inner: Arc<dyn RelayStore>,
+    sources: Arc<nessa_issues::application::IssueSources>,
+}
+
+#[async_trait::async_trait]
+impl RelayStore for IssueWake {
+    async fn bindings(&self) -> Result<Vec<crate::github_relay::domain::Binding>, Failure> {
+        self.inner.bindings().await
+    }
+    async fn bind(
+        &self,
+        binding: &crate::github_relay::domain::Binding,
+        accept_gap: bool,
+    ) -> Result<(), Failure> {
+        self.inner.bind(binding, accept_gap).await
+    }
+    async fn unbind(&self, binding: &crate::github_relay::domain::Binding) -> Result<(), Failure> {
+        self.inner.unbind(binding).await
+    }
+    async fn cursor(&self, binding: &crate::github_relay::domain::Binding) -> Result<i64, Failure> {
+        self.inner.cursor(binding).await
+    }
+    async fn commit(
+        &self,
+        binding: &crate::github_relay::domain::Binding,
+        after: i64,
+        page: &crate::github_relay::domain::Page,
+    ) -> Result<(), Failure> {
+        self.inner.commit(binding, after, page).await?;
+        let mut woken = std::collections::BTreeSet::new();
+        for event in page.events.iter().filter(|event| event.event == "issues") {
+            if let Ok(repo_id) = event.repository_id.parse::<u64>() {
+                if woken.insert(repo_id) {
+                    let _ = self.sources.wake_repository(repo_id).await;
+                }
+            }
+        }
+        Ok(())
+    }
+    async fn gap(
+        &self,
+        binding: &crate::github_relay::domain::Binding,
+        through: i64,
+    ) -> Result<(), Failure> {
+        self.inner.gap(binding, through).await
+    }
+    async fn events(
+        &self,
+        binding: &crate::github_relay::domain::Binding,
+    ) -> Result<Vec<crate::github_relay::domain::Event>, Failure> {
+        self.inner.events(binding).await
+    }
 }

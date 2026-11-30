@@ -35,12 +35,6 @@ CREATE TABLE issues (
     -- When a reader last saw it change: a field, an entry, or a child
     -- moving in or out. A closed issue's page cutoff reads it.
     changed_at INTEGER NOT NULL DEFAULT 0,
-    -- The outside issue this one mirrors, set once when the sync opens it.
-    -- Only a mirror follows its tracker; a link a person added in
-    -- `external` is a reference and never closes, reopens or renames it.
-    mirror_source TEXT CHECK (mirror_source IN ('github')),
-    mirror_reference TEXT,
-    CHECK ((mirror_source IS NULL) = (mirror_reference IS NULL)),
     UNIQUE (organization_id, owner_id, number),
     UNIQUE (organization_id, owner_id, change_seq)
 ) STRICT;
@@ -52,9 +46,6 @@ CREATE INDEX open_issues_by_project ON issues (organization_id, owner_id, projec
     WHERE status NOT IN ('done', 'canceled');
 CREATE INDEX issues_by_number ON issues (organization_id, owner_id, project, number);
 CREATE INDEX issues_by_parent ON issues (parent) WHERE parent IS NOT NULL;
-CREATE UNIQUE INDEX one_mirror_per_outside_issue
-    ON issues (organization_id, owner_id, project, mirror_source, mirror_reference)
-    WHERE mirror_source IS NOT NULL;
 -- Each owner's change counter: the newest number handed out. Only a write
 -- transaction moves it.
 CREATE TABLE issue_meta (
@@ -127,17 +118,72 @@ CREATE TABLE issue_note_outbox (
 ) STRICT;
 CREATE INDEX outbox_due ON issue_note_outbox (state, next_attempt_at);
 CREATE INDEX outbox_by_assignment ON issue_note_outbox (assignment_id);
--- Where a project takes its issues from, when that is not Nessa itself:
--- one outside project per Nessa project, and when it was last read.
+-- Where a project takes its issues from (sources.rs). A row is kept for
+-- Nessa too, so `source_version` never starts again: it moves on with every
+-- change of source, back to an earlier one too, and every sync write names
+-- the version it read. A GitHub source names its repository by GitHub's
+-- numeric id; `repo_name` is for display. A source made with its project is
+-- `pending` until the project exists. The sync fields are this version's.
 CREATE TABLE project_sources (
     organization_id TEXT NOT NULL,
     owner_id TEXT NOT NULL,
     project TEXT NOT NULL CHECK (length(project) BETWEEN 1 AND 256),
-    source TEXT NOT NULL CHECK (source IN ('github')),
-    reference TEXT NOT NULL CHECK (length(reference) BETWEEN 1 AND 256),
+    kind TEXT NOT NULL CHECK (kind IN ('nessa', 'github')),
+    state TEXT NOT NULL CHECK (state IN ('pending', 'armed')),
+    repo_id INTEGER CHECK (repo_id > 0),
+    repo_name TEXT CHECK (length(repo_name) BETWEEN 3 AND 140),
+    source_version INTEGER NOT NULL CHECK (source_version > 0),
+    -- Every change on GitHub before this time (Unix seconds) has been
+    -- applied; a scan lists what changed from it on.
+    watermark INTEGER,
+    read_count INTEGER NOT NULL DEFAULT 0 CHECK (read_count >= 0),
+    -- The scan under way: issues changed since `scan_since`, oldest created
+    -- first, `scan_offset` listed entries in. `scan_began` is when it
+    -- started, less a margin; `scan_floor` the earliest change it could
+    -- not take; `scan_last` the number of the entry it listed last. Each is
+    -- null while no scan runs.
+    scan_on INTEGER NOT NULL DEFAULT 0 CHECK (scan_on IN (0, 1)),
+    scan_since INTEGER,
+    scan_began INTEGER,
+    scan_offset INTEGER NOT NULL DEFAULT 0 CHECK (scan_offset >= 0),
+    scan_floor INTEGER,
+    scan_last INTEGER CHECK (scan_last > 0),
     synced_at INTEGER,
+    outcome TEXT CHECK (outcome IN ('complete', 'paging', 'not_connected', 'unauthorized',
+        'not_found', 'unreachable', 'rate_limited', 'too_many_changes')),
+    attempted_at INTEGER,
+    swept_at INTEGER,
+    sweep_after INTEGER NOT NULL DEFAULT 0 CHECK (sweep_after >= 0),
+    pending_since INTEGER,
+    CHECK ((kind = 'github') = (repo_id IS NOT NULL AND repo_name IS NOT NULL)),
+    CHECK ((state = 'pending') = (pending_since IS NOT NULL)),
+    CHECK ((scan_on = 1) = (scan_began IS NOT NULL)),
     PRIMARY KEY (organization_id, owner_id, project)
 ) STRICT;
+CREATE INDEX armed_github_sources ON project_sources (repo_id)
+    WHERE kind = 'github' AND state = 'armed';
+-- The outside issue each mirror stands for, and what the sync last saw of
+-- it. Keyed by GitHub's repository id, so a renamed repository keeps its
+-- mirrors; at most one mirror per outside issue in a project.
+CREATE TABLE issue_links (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    project TEXT NOT NULL,
+    repo_id INTEGER NOT NULL CHECK (repo_id > 0),
+    number INTEGER NOT NULL CHECK (number > 0),
+    issue TEXT NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('mirror', 'reference')),
+    seen TEXT NOT NULL CHECK (seen IN ('open', 'closed', 'gone')),
+    -- GitHub's `updated_at` when the sync last looked (Unix seconds).
+    seen_updated_at INTEGER NOT NULL,
+    body_hash TEXT NOT NULL,
+    -- How the mirror names its outside issue, as its issue's `external`
+    -- does: the one link of the issue a person may not remove.
+    reference TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX one_mirror_each ON issue_links (organization_id, owner_id, project, repo_id, number)
+    WHERE role = 'mirror';
+CREATE INDEX links_by_issue ON issue_links (issue);
 -- Every Cedar decision on a thread's read or write of an issue, permit,
 -- deny or unavailable, written before the read is answered or the write is
 -- tried. Appended and never changed; kept when the issue moves on.
@@ -157,6 +203,7 @@ CREATE TABLE policy_decisions (
     at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
--- Version 1 was the shape before change numbers; it never shipped, so a
--- file at it is refused rather than upgraded.
-PRAGMA user_version = 2;
+-- Version 1 was the shape before change numbers, and 2 the one before the
+-- sync's scan and mirror links; neither shipped, so a file at either is
+-- refused rather than upgraded.
+PRAGMA user_version = 3;

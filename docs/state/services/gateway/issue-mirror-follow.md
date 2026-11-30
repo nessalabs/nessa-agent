@@ -38,16 +38,45 @@ since I last looked?" and does only that.
 | `seen` | open, closed or gone: GitHub's state when the sync last saw it |
 | `seenUpdatedAt` | GitHub's `updated_at` then |
 
-And per source: the **cursor**, the latest `updated_at` the sync has
-applied.
+And per source: the **watermark**, a time every change before which has
+been applied (the model's `cursor`), and the **scan** under way, if any.
 
 ## One read
 
-`GET issues?state=all&sort=updated&direction=asc&since=<cursor>`, pull
-requests skipped. A typical run is one page. The first sync starts from
-the beginning and pages on over several runs, saving the cursor as it
-goes, with no cap on how many issues a repository has. Each listed issue is
-one look at it, with its state at that moment:
+A scan lists
+`GET issues?state=all&sort=created&direction=asc&since=<watermark>`: the
+issues changed since the watermark, the oldest created first. That order
+never moves under the scan. An issue's creation time is fixed, one changed
+meanwhile stays in the listing where it was, and a new one lands at its end.
+So the scan's place is a plain count of the entries it has listed, pull
+requests included, however many share one second. Its pages need not be one
+size: a page too large to take is asked again at a smaller size that starts
+at the same place.
+
+The scan records when it began, set back five minutes for the clocks to
+differ. Once it has listed everything, the watermark moves to that time,
+never to the latest `updated_at` seen, so what changed while it read is
+listed again next time. An issue that lost a race moves the watermark no
+later than its own change. A run reads ten pages at most and the next one goes
+on where it stopped, so the first sync of a large repository takes several
+runs. A scan that would list more than 100,000 entries, as after a bulk import,
+ends as `too_many_changes` and starts over.
+
+One thing does move it: an entry before the place going away (a deleted or
+transferred issue). Every later entry then moves one place back, so the next
+page would begin past one never read, and an unchanged issue there would get
+no mirror, since the sweep below reads only mirrors. So the scan keeps the
+number of the entry it listed last. Right after each page it asks for the
+entry just before that page's start. When that is not the one it listed
+last, the scan starts over from the beginning of the same listing. What it
+already took stands, and listing it again writes nothing for an unchanged
+issue. A new entry landing before the place only moves later entries on, and
+lists one twice, which changes nothing. Asked after the page, a deletion in
+between shows; what it cannot see is a deletion before the page exactly
+undone by a newly changed issue landing before the place between the page
+and the check.
+
+Each listed issue is one look at it, with its state at that moment:
 
 - no mirror and open: open a mirror, in Todo with nobody on it;
 - `seen` was open and it is closed now: close the mirror (Done, or Canceled
@@ -58,11 +87,11 @@ one look at it, with its state at that moment:
   limit and ends with a link to the issue on GitHub. A person or agent
   cannot edit either (`issue_mirror_field`).
 
-Then `seen` and `seenUpdatedAt` take what was listed, and the cursor moves
-to the listed `updated_at`, never to now. `since` counts whole seconds, so
-the next read asks from that same second and drops what it already
-applied. An issue changed during the read has a later `updated_at` and is
-listed again next time. Pages cannot miss one.
+Then `seen` and `seenUpdatedAt` take what was listed. A look is compared with
+what was taken, not with when: a look older than the one taken changes
+nothing, but one from the same second may differ, since GitHub counts whole
+seconds, and it is followed. An issue listed again and unchanged writes
+nothing.
 
 ```mermaid
 stateDiagram-v2
@@ -87,7 +116,9 @@ A deleted issue is never listed again. Now and then the runner sweeps the
 open mirrors whose link was not seen gone, a page at a time from a store
 query, and for each:
 
-1. reads that one issue by its own link (`GET repositories/{id}/issues/{n}`);
+1. reads that one issue by its own link (`GET repositories/{id}/issues/{n}`),
+   and follows what it finds as a listed look would be followed, so a change
+   a scan missed is still taken;
 2. if that answers 404 or 410, reads the repository itself;
 3. closes the mirror and marks the link gone only when the repository still
    reads.

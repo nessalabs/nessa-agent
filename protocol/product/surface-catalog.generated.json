@@ -701,6 +701,13 @@
       "destructive": true
     },
     {
+      "name": "github.repositories",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "peer.enroll",
       "params": "PeerEnrollParams",
       "grant": "credential.manage",
