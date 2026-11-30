@@ -2,12 +2,16 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { emptyTranscript } from "../../model/transcript"
+import { makeDesktopStore } from "../../../store"
+import { createQuestionFlights } from "../../application/question-flights"
 
 import {
   astra,
   fakeSource,
+  keptFilter,
   outboxOf,
   ready,
+  roomyGrid,
   settle,
   shown,
   summary,
@@ -23,6 +27,7 @@ import {
   deny,
   discardUnsent,
   followWorkspace,
+  loadWorkspace,
   newSession,
   openBeside,
   openSession,
@@ -1107,6 +1112,40 @@ describe("composer selection", () => {
       parts: [{ kind: "text", text: "Spoken message" }],
       spoken: true,
     })
+  })
+
+  it("does not deliver a Send refused after the clock advanced the draft", async () => {
+    const source = fakeSource()
+    const now = vi.fn(() => 1000)
+    let next = 0
+    const store = makeDesktopStore({
+      workspace: source,
+      now,
+      newId: () => `id-${++next}`,
+      measure: () => roomyGrid,
+      overviewFilter: keptFilter(),
+      questionFlights: createQuestionFlights(),
+    })
+    await store.dispatch(loadWorkspace())
+    store.dispatch(setComposerText({ sessionId: "a", text: "Old draft" }))
+    const selection = store.getState().workspace.composerText.a
+    now.mockImplementationOnce(() => {
+      store.dispatch(setComposerText({ sessionId: "a", text: "New draft" }))
+      return 1001
+    })
+    expect(
+      await store.dispatch(
+        sendMessage({
+          sessionId: "a",
+          text: selection.text,
+          initiator: "person",
+          selection,
+        }),
+      ),
+    ).toBe("not-asked")
+    expect(outboxOf(store, "a")).toEqual([])
+    expect(store.getState().workspace.composerText.a?.text).toBe("New draft")
+    expect(source.calls.some(([command]) => command === "send")).toBe(false)
   })
 })
 

@@ -99,6 +99,7 @@ it("lets go of the home's field before the first message is written, not after",
   }
   // The send happened: the message waits in the outbox.
   expect(JSON.stringify(store.getState().workspace.outbox)).toContain('"text":"Hello"')
+  expect(store.getState().workspace.composerText).toEqual({})
   expect(focusAtWrite.length).toBeGreaterThan(0)
   expect(
     focusAtWrite[0],

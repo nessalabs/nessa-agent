@@ -299,6 +299,24 @@ describe("a pane's composer shows the model the next message is sent with", () =
     await act(async () => send?.click())
     await settle()
     expect(source.calls.filter((call) => call[0] === "send")).toHaveLength(1)
+    expect(store.getState().workspace.composerText.a).toBeUndefined()
+  })
+
+  it("does not send an older render after a same-task edit", async () => {
+    const { store, source } = await conversation()
+    await act(async () => {
+      store.dispatch(setComposerText({ sessionId: "a", text: "Rendered text" }))
+    })
+    const send = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
+    expect(send?.disabled).toBe(false)
+    await act(async () => {
+      store.dispatch(setComposerText({ sessionId: "a", text: "Newer text" }))
+      send?.click()
+    })
+    expect(source.calls.filter(([name]) => name === "send")).toEqual([])
+    expect(store.getState().workspace.outbox.a).toBeUndefined()
+    expect(store.getState().workspace.composerText.a?.text).toBe("Newer text")
+    expect((field() as HTMLTextAreaElement | null)?.value).toBe("Newer text")
   })
 })
 

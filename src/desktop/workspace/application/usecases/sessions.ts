@@ -67,6 +67,7 @@ export function messageSent(
 ): WorkspaceState {
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
+  if (message.role !== "user") return state
   if (
     selection &&
     !canConsumeComposerSelection(state, sessionId, selection, {
@@ -283,7 +284,11 @@ export function unsentDiscarded(
       paneCount(panes) > 1 ? removePane(panes, showing.key) : null,
     )
   }
-  return discarded.panes && paneShowingSession(discarded.panes, sessionId)
+  const stillShown = discarded.panes && paneShowingSession(discarded.panes, sessionId)
+  const hasSeparateInput =
+    Object.hasOwn(state.composerText, sessionId) ||
+    Object.hasOwn(state.composerImages, sessionId)
+  return stillShown || hasSeparateInput
     ? composerTextChanged(
         {
           ...unlisted,

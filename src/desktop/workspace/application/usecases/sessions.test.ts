@@ -12,6 +12,7 @@ import {
   approvalAnswering,
   approvalFailed,
   chooseModel,
+  composerImagesAdded,
   composerTextChanged,
   messageDelivered,
   messageResent,
@@ -523,6 +524,49 @@ describe("what the person changes", () => {
     expect(discarded.drafts).toEqual({})
   })
 
+  it("keeps separate composer input when a refused first Talk send is discarded off-pane", () => {
+    const attached = {
+      id: "image",
+      kind: "image" as const,
+      name: "test.png",
+      mimeType: "image/png",
+      size: 1,
+      url: "blob:test",
+    }
+    const draft = createDraft(loaded(), { draftId: "new" })
+    const typed = composerTextChanged(draft, { sessionId: "new", text: "Still typing" })
+    const withImages = composerImagesAdded(typed, {
+      sessionId: "new",
+      images: [attached],
+    })
+    const sent = messageSent(withImages, {
+      initiator: "person",
+      sessionId: "new",
+      message: { ...message("spoken", "Talk text"), spoken: true },
+    })
+    const refused = sendFailed(sent, {
+      sessionId: "new",
+      messageId: "spoken",
+      reason: "unavailable",
+    })
+    const elsewhere = openSession(refused, { sessionId: "a" })
+    const discarded = unsentDiscarded(elsewhere, {
+      sessionId: "new",
+      messageId: "spoken",
+    })
+    expect(discarded.sessions.new).toBeUndefined()
+    expect(discarded.outbox.new).toBeUndefined()
+    expect(shown(discarded)).toEqual(["a"])
+    const recovered = createDraft(discarded, {
+      draftId: "another",
+      channelId: "desktop",
+      restore: true,
+    })
+    expect(shown(recovered)).toEqual(["new"])
+    expect(recovered.composerText.new?.text).toBe("Still typing")
+    expect(recovered.composerImages.new).toEqual([attached])
+  })
+
   it("releases a refused first send when its channel has disappeared", () => {
     const drafted = createDraft(loaded(), { draftId: "new" })
     const sent = messageSent(drafted, {
@@ -633,6 +677,21 @@ describe("what is typed and not sent", () => {
         selection,
       }),
     ).toBe(replaced)
+  })
+
+  it("refuses to consume the draft into a non-user row", () => {
+    const typed = composerTextChanged(loadedState(), {
+      sessionId: "a",
+      text: "same words",
+    })
+    expect(
+      messageSent(typed, {
+        initiator: "person",
+        sessionId: "a",
+        message: { ...message("agent", "same words"), role: "agent" },
+        selection: typed.composerText.a,
+      }),
+    ).toBe(typed)
   })
 
   it("goes with its session removed, and stays with a new session another chat took the pane of", () => {

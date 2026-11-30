@@ -242,7 +242,12 @@ export function sendMessage({
       ...(spoken ? { spoken: true as const } : {}),
       delivery: { state: "sending" },
     }
+    const previous = entry(getState().workspace.outbox, sessionId)
     dispatch(messageSent({ sessionId, message, initiator, selection }))
+    const admitted = entry(getState().workspace.outbox, sessionId)?.some(
+      (row) => row.id === message.id && !previous?.includes(row),
+    )
+    if (!admitted) return "not-asked"
     return dispatch(deliverOnStagedModel(sessionId, message, model, initiator))
   }
 }
