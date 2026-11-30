@@ -10,9 +10,16 @@ use wry::{
     NewWindowResponse, Rect, WebView, WebViewBuilder,
 };
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::Browser;
+#[cfg(not(target_os = "linux"))]
+type Browser = WebView;
+
 thread_local! {
     // AppKit and GTK webviews must be created, queried and dropped on the UI thread.
-    static PANES: RefCell<HashMap<String, WebView>> = RefCell::default();
+    static PANES: RefCell<HashMap<String, Browser>> = RefCell::default();
 }
 
 /// A fresh desktop document has no owners for the previous document’s child views.
@@ -28,7 +35,7 @@ pub struct Bounds {
     height: f64,
 }
 impl Bounds {
-    fn rect(self) -> Result<Rect, String> {
+    fn rect(&self) -> Result<Rect, String> {
         if ![self.left, self.top, self.width, self.height]
             .iter()
             .all(|&n| n.is_finite() && (0.0..=65536.0).contains(&n))
@@ -192,6 +199,16 @@ fn favicon(key: &str) -> Option<tokio::sync::mpsc::Receiver<String>> {
     })
 }
 
+fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'a> {
+    WebViewBuilder::new()
+        .with_incognito(true)
+        .with_visible(visible)
+        .with_bounds(rect)
+        .with_url(url)
+        .with_navigation_handler(|target| website(&target).is_ok())
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+}
+
 fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<Page>, String> {
     PANES.with_borrow_mut(|panes| {
         match action {
@@ -204,15 +221,20 @@ fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<P
                     return Err("Browser view already exists".into());
                 }
                 let url = website(&url)?;
-                let view = WebViewBuilder::new()
-                    .with_incognito(true)
-                    .with_visible(bounds.is_some())
-                    .with_bounds(bounds.map(Bounds::rect).transpose()?.unwrap_or_default())
-                    .with_url(url.as_str())
-                    .with_navigation_handler(|target| website(&target).is_ok())
-                    .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-                    .build_as_child(window)
-                    .map_err(|err| err.to_string())?;
+                #[cfg(target_os = "linux")]
+                let view = linux::create(window, url.as_str(), bounds)?;
+                #[cfg(not(target_os = "linux"))]
+                let view = browser_builder(
+                    url.as_str(),
+                    bounds
+                        .as_ref()
+                        .map(Bounds::rect)
+                        .transpose()?
+                        .unwrap_or_default(),
+                    bounds.is_some(),
+                )
+                .build_as_child(window)
+                .map_err(|err| err.to_string())?;
                 panes.insert(key, view);
                 return Ok(None);
             }
@@ -223,6 +245,9 @@ fn apply(window: &WebviewWindow, key: String, action: Action) -> Result<Option<P
             Action::Navigate { url } => view.load_url(website(&url)?.as_str()),
             Action::Place { bounds } => {
                 if let Some(bounds) = bounds {
+                    #[cfg(target_os = "linux")]
+                    linux::place(view, bounds.rect()?);
+                    #[cfg(not(target_os = "linux"))]
                     view.set_bounds(bounds.rect()?).map_err(|e| e.to_string())?;
                     view.set_visible(true)
                 } else {
