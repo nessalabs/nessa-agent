@@ -47,9 +47,10 @@ export function sampleChanges(): ChangesSource {
     async read(sessionId) {
       return changes[sessionId]?.listing ?? { state: "notRepository" }
     },
-    async file(_, __, file) {
-      const text = sampleChangeTexts[file.path]
-      return text ? { state: "ready", ...text } : { state: "binary" }
+    async file(_, __, file, side) {
+      const texts = sampleChangeTexts[file.path]
+      const text = side === "old" ? texts?.oldText : texts?.newText
+      return typeof text === "string" ? { state: "ready", text } : { state: "binary" }
     },
     async guide(sessionId) {
       const held = changes[sessionId]

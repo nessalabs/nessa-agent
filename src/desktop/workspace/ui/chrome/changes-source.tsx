@@ -8,7 +8,8 @@ import {
 } from "react"
 import type { ChangesSource } from "../../application/ports"
 import {
-  filesToAsk,
+  sideKey,
+  sidesToAsk,
   noChanges,
   stepChanges,
   type ChangesEvent,
@@ -38,7 +39,13 @@ export class ChangeReads {
     const seq = this.seq
     this.apply(sessionId, { kind: "read", seq })
     this.source.read(sessionId).then(
-      (listing) => this.apply(sessionId, { kind: "listed", seq, listing }),
+      (listing) => {
+        const before = this.get(sessionId)
+        this.apply(sessionId, { kind: "listed", seq, listing })
+        const after = this.get(sessionId)
+        if (listing.state === "moved" && after.moved > before.moved)
+          this.refresh(sessionId)
+      },
       (error: unknown) =>
         this.apply(sessionId, { kind: "listFailed", seq, message: messageOf(error) }),
     )
@@ -52,18 +59,16 @@ export class ChangeReads {
     const state = this.get(sessionId)
     const listing = state.listing
     if (listing?.state !== "ready") return
-    const asked = filesToAsk(state, paths)
+    const asked = sidesToAsk(state, paths)
     if (asked.length === 0) return
     const version = listing.version
-    this.apply(sessionId, { kind: "fileAsked", version, paths: asked })
-    const loading = this.get(sessionId).texts
-    for (const path of asked) {
-      const file = listing.files.find((each) => each.path === path)
-      if (!file || loading.get(path)?.state !== "loading") continue
-      this.source.file(sessionId, version, file).then(
+    this.apply(sessionId, { kind: "fileAsked", version, paths })
+    for (const { file, side } of asked) {
+      const path = file.path
+      this.source.file(sessionId, version, file, side).then(
         (answer) => {
-          this.apply(sessionId, { kind: "fileRead", version, path, answer })
-          if (this.get(sessionId).texts.get(path)?.state === "stale")
+          this.apply(sessionId, { kind: "fileRead", version, path, side, answer })
+          if (this.get(sessionId).texts.get(sideKey(path, side))?.state === "stale")
             this.refresh(sessionId)
         },
         (error: unknown) =>
@@ -71,6 +76,7 @@ export class ChangeReads {
             kind: "fileRead",
             version,
             path,
+            side,
             answer: { state: "error", message: messageOf(error) },
           }),
       )

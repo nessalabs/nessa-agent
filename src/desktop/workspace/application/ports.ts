@@ -48,8 +48,9 @@ import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
 import type {
   ChangedFile,
-  ChangeListing,
-  FileAnswer,
+  ReadAnswer,
+  Side,
+  SideAnswer,
   GuideAnswer,
 } from "../model/changes"
 import type { AgentsFilter } from "../model/overview/filter"
@@ -374,8 +375,13 @@ export interface DecisionSource {
 }
 
 export interface ChangesSource {
-  read(sessionId: string): Promise<ChangeListing>
-  file(sessionId: string, version: string, file: ChangedFile): Promise<FileAnswer>
+  read(sessionId: string): Promise<ReadAnswer>
+  file(
+    sessionId: string,
+    version: string,
+    file: ChangedFile,
+    side: Side,
+  ): Promise<SideAnswer>
   guide(sessionId: string): Promise<GuideAnswer | null>
 }
 

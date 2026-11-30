@@ -2,12 +2,15 @@
 id: desktop-workspace-change-versions
 title: Follow a change and its files
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: One changes store per conversation shows the listing from the latest
   changes.read it issued, drops file answers for any other version, never leaves
   anything loading with nothing on its way, and cannot loop through changed.
 sources:
+  - src/desktop/workspace/model/changes.ts
+  - src/desktop/workspace/model/changes.test.ts
+  - src/desktop/workspace/ui/chrome/changes-source.tsx
   - docs/state/tla/services/desktop/workspace/ChangeVersions.tla
   - protocol/product/v1.json
   - docs/design/change-review.md
@@ -37,7 +40,8 @@ from `changes.read` and each file's sides from `changes.file`. The methods
 are described in [change review](../../../../design/change-review.md).
 Tracking issue [#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
 [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds the
-store. Status is proposed: no code implements it yet.
+store. The store is [`model/changes.ts`](../../../../../src/desktop/workspace/model/changes.ts), driven by
+[`changes-source.tsx`](../../../../../src/desktop/workspace/ui/chrome/changes-source.tsx).
 
 ## One owner
 
@@ -182,5 +186,6 @@ real store does not need. The gateway's guide check is
 
 ## Model coverage
 
-Disposition: direct model, proposed. #1570 adds a random-order property test
-that replays these actions against the store's reducer.
+Disposition: direct model, implemented. [`changes.test.ts`](../../../../../src/desktop/workspace/model/changes.test.ts)
+replays these actions against the store's reducer in random order, with each
+side of a file on its own, and runs the controls against mutated reducers.

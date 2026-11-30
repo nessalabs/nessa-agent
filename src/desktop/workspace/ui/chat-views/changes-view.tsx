@@ -88,21 +88,18 @@ function Review({
   const guide = shownGuide(state)
   const texts = useMemo(() => {
     const shown = new Map<string, DiffFileText>()
-    for (const [path, text] of state.texts) {
-      const each = shownText(text)
+    for (const file of listing.files) {
+      const each = shownText(state, file)
       if (!each) continue
-      if (each.state !== "error") shown.set(path, each)
-      else {
-        const failed: DiffFileText = {
-          state: "error",
-          message: each.message,
-          ...(each.retry ? { retry } : {}),
-        }
-        shown.set(path, failed)
-      }
+      shown.set(
+        file.path,
+        each.state === "error"
+          ? { state: "error", message: each.message, ...(each.retry ? { retry } : {}) }
+          : each,
+      )
     }
     return shown
-  }, [state.texts, retry])
+  }, [state, listing.files, retry])
   const reviewed = useMemo(
     () => reviewedPaths(marks, gateway, listing),
     [marks, gateway, listing],

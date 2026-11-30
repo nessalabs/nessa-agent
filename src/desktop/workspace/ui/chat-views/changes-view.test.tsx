@@ -22,7 +22,7 @@ import {
 import type {
   ChangedFile,
   ChangeListing,
-  FileAnswer,
+  SideAnswer,
   GuideAnswer,
 } from "../../model/changes"
 import {
@@ -117,8 +117,8 @@ function changesSource() {
       reads.push(sessionId)
       return state.listing
     },
-    async file(): Promise<FileAnswer> {
-      return { state: "ready", oldText: "a\n", newText: "b\n" }
+    async file(_, __, ___, side): Promise<SideAnswer> {
+      return { state: "ready", text: side === "old" ? "a\n" : "b\n" }
     },
     async guide() {
       return state.guide

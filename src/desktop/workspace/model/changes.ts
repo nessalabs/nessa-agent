@@ -95,29 +95,30 @@ export interface GuideAnswer {
   readonly version: string | null
 }
 
-export type FileText =
+export type Side = "old" | "new"
+
+export type SideText =
   | { readonly state: "loading" }
   | { readonly state: "stale" }
-  | {
-      readonly state: "ready"
-      readonly oldText: string | null
-      readonly newText: string | null
-    }
+  | { readonly state: "ready"; readonly text: string }
   | { readonly state: "binary" }
   | { readonly state: "tooLarge"; readonly limit: number }
   | { readonly state: "error"; readonly message: string }
   | { readonly state: "missing" }
 
-export type FileAnswer =
-  | Exclude<FileText, { state: "loading" } | { state: "stale" }>
+export type SideAnswer =
+  | Exclude<SideText, { state: "loading" } | { state: "stale" }>
   | { readonly state: "changed" }
+
+export type ReadAnswer = ChangeListing | { readonly state: "moved" }
 
 export interface ChangesState {
   readonly issued: number
   readonly applied: number
+  readonly moved: number
   readonly listing: ChangeListing | null
   readonly failure: string | null
-  readonly texts: ReadonlyMap<string, FileText>
+  readonly texts: ReadonlyMap<string, SideText>
   readonly guideIssued: number
   readonly guideApplied: number
   readonly guide: GuideAnswer | null
@@ -126,6 +127,7 @@ export interface ChangesState {
 export const noChanges: ChangesState = {
   issued: 0,
   applied: 0,
+  moved: 0,
   listing: null,
   failure: null,
   texts: new Map(),
@@ -134,9 +136,12 @@ export const noChanges: ChangesState = {
   guide: null,
 }
 
+export const movedTooOften = "The change kept moving while it was read."
+export const movedReadsInARow = 2
+
 export type ChangesEvent =
   | { readonly kind: "read"; readonly seq: number }
-  | { readonly kind: "listed"; readonly seq: number; readonly listing: ChangeListing }
+  | { readonly kind: "listed"; readonly seq: number; readonly listing: ReadAnswer }
   | { readonly kind: "listFailed"; readonly seq: number; readonly message: string }
   | {
       readonly kind: "guideRead"
@@ -152,8 +157,21 @@ export type ChangesEvent =
       readonly kind: "fileRead"
       readonly version: string
       readonly path: string
-      readonly answer: FileAnswer
+      readonly side: Side
+      readonly answer: SideAnswer
     }
+
+export function sideKey(path: string, side: Side): string {
+  return `${side}:${path}`
+}
+
+export function sidesOf(file: ChangedFile): readonly Side[] {
+  if (file.status === "submodule") return []
+  const sides: Side[] = []
+  if (file.oldBlob !== null) sides.push("old")
+  if (file.newBlob !== null || file.largeStamp !== null) sides.push("new")
+  return sides
+}
 
 export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesState {
   switch (event.kind) {
@@ -162,8 +180,12 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       return { ...state, issued: event.seq, guideIssued: event.seq }
     case "listed": {
       if (event.seq !== state.issued) return state
-      const before = state.listing
       const next = event.listing
+      if (next.state === "moved") {
+        if (state.moved < movedReadsInARow) return { ...state, moved: state.moved + 1 }
+        return failed({ ...state, moved: 0 }, event.seq, movedTooOften)
+      }
+      const before = state.listing
       const same =
         before?.state === "ready" &&
         next.state === "ready" &&
@@ -171,6 +193,7 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       return {
         ...state,
         applied: event.seq,
+        moved: 0,
         listing: next,
         failure: null,
         texts: same ? settled(state.texts) : new Map(),
@@ -178,12 +201,7 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
     }
     case "listFailed":
       if (event.seq !== state.issued) return state
-      return {
-        ...state,
-        applied: event.seq,
-        failure: event.message,
-        texts: failedStale(state.texts, event.message),
-      }
+      return failed({ ...state, moved: 0 }, event.seq, event.message)
     case "guideRead":
       if (event.seq !== state.guideIssued) return state
       return { ...state, guideApplied: event.seq, guide: event.answer }
@@ -191,63 +209,70 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       const listing = state.listing
       if (listing?.state !== "ready" || listing.version !== event.version) return state
       const rows = new Map(listing.files.map((file) => [file.path, file]))
-      const asked = event.paths.filter((path) => rows.has(path) && !state.texts.has(path))
-      if (asked.length === 0) return state
-      const texts = new Map(state.texts)
-      for (const path of asked)
-        texts.set(
-          path,
-          rows.get(path)?.status === "submodule"
-            ? { state: "binary" }
-            : { state: "loading" },
-        )
-      return { ...state, texts }
+      let texts: Map<string, SideText> | null = null
+      for (const path of event.paths) {
+        const row = rows.get(path)
+        if (!row) continue
+        for (const side of sidesOf(row)) {
+          const key = sideKey(path, side)
+          if (state.texts.has(key)) continue
+          texts ??= new Map(state.texts)
+          texts.set(key, { state: "loading" })
+        }
+      }
+      return texts ? { ...state, texts } : state
     }
     case "fileRead": {
       const listing = state.listing
       if (listing?.state !== "ready" || listing.version !== event.version) return state
-      if (state.texts.get(event.path)?.state !== "loading") return state
+      const key = sideKey(event.path, event.side)
+      if (state.texts.get(key)?.state !== "loading") return state
       const texts = new Map(state.texts)
-      texts.set(
-        event.path,
-        event.answer.state === "changed" ? { state: "stale" } : event.answer,
-      )
+      texts.set(key, event.answer.state === "changed" ? { state: "stale" } : event.answer)
       return { ...state, texts }
     }
   }
 }
 
-function failedStale(
-  texts: ReadonlyMap<string, FileText>,
-  message: string,
-): ReadonlyMap<string, FileText> {
-  let failed: Map<string, FileText> | null = null
-  for (const [path, text] of texts) {
+function failed(state: ChangesState, seq: number, message: string): ChangesState {
+  let texts: Map<string, SideText> | null = null
+  for (const [key, text] of state.texts) {
     if (text.state !== "stale") continue
-    failed ??= new Map(texts)
-    failed.set(path, { state: "error", message })
+    texts ??= new Map(state.texts)
+    texts.set(key, { state: "error", message })
   }
-  return failed ?? texts
+  return { ...state, applied: seq, failure: message, texts: texts ?? state.texts }
 }
 
-function settled(texts: ReadonlyMap<string, FileText>): ReadonlyMap<string, FileText> {
-  let kept: Map<string, FileText> | null = null
-  for (const [path, text] of texts) {
+function settled(texts: ReadonlyMap<string, SideText>): ReadonlyMap<string, SideText> {
+  let kept: Map<string, SideText> | null = null
+  for (const [key, text] of texts) {
     if (text.state !== "stale" && text.state !== "error") continue
     kept ??= new Map(texts)
-    kept.delete(path)
+    kept.delete(key)
   }
   return kept ?? texts
 }
 
-export function filesToAsk(
+export interface SideToAsk {
+  readonly file: ChangedFile
+  readonly side: Side
+}
+
+export function sidesToAsk(
   state: ChangesState,
   paths: readonly string[],
-): readonly string[] {
+): readonly SideToAsk[] {
   const listing = state.listing
   if (listing?.state !== "ready") return []
-  const known = new Set(listing.files.map((file) => file.path))
-  return paths.filter((path) => known.has(path) && !state.texts.has(path))
+  const wanted = new Set(paths)
+  const asked: SideToAsk[] = []
+  for (const file of listing.files) {
+    if (!wanted.has(file.path)) continue
+    for (const side of sidesOf(file))
+      if (!state.texts.has(sideKey(file.path, side))) asked.push({ file, side })
+  }
+  return asked
 }
 
 export interface ShownGuide {
@@ -298,17 +323,41 @@ export function earlierGuide(
 }
 
 export type ShownText =
-  | Exclude<FileText, { state: "stale" } | { state: "missing" } | { state: "error" }>
+  | { readonly state: "loading" }
+  | {
+      readonly state: "ready"
+      readonly oldText: string | null
+      readonly newText: string | null
+    }
+  | { readonly state: "binary" }
+  | { readonly state: "tooLarge"; readonly limit: number }
   | { readonly state: "error"; readonly message: string; readonly retry: boolean }
 
 export const missingBase = "The base side of this file is no longer in the repository."
 
-export function shownText(text: FileText | undefined): ShownText | undefined {
-  if (text?.state === "stale") return { state: "loading" }
-  if (text?.state === "missing")
+export function shownText(state: ChangesState, file: ChangedFile): ShownText | undefined {
+  if (file.status === "submodule") return { state: "binary" }
+  const sides = sidesOf(file).map((side) => ({
+    side,
+    text: state.texts.get(sideKey(file.path, side)),
+  }))
+  if (sides.some(({ text }) => text === undefined)) return undefined
+  const texts = sides.map(({ text }) => text as SideText)
+  const error = texts.find((text) => text.state === "error")
+  if (error?.state === "error")
+    return { state: "error", message: error.message, retry: true }
+  if (texts.some((text) => text.state === "missing"))
     return { state: "error", message: missingBase, retry: false }
-  if (text?.state === "error") return { ...text, retry: true }
-  return text
+  if (texts.some((text) => text.state === "loading" || text.state === "stale"))
+    return { state: "loading" }
+  if (texts.some((text) => text.state === "binary")) return { state: "binary" }
+  const large = texts.find((text) => text.state === "tooLarge")
+  if (large?.state === "tooLarge") return large
+  const text = (side: Side) => {
+    const found = sides.find((each) => each.side === side)?.text
+    return found?.state === "ready" ? found.text : null
+  }
+  return { state: "ready", oldText: text("old"), newText: text("new") }
 }
 
 export function hasChanges(state: ChangesState): boolean {
