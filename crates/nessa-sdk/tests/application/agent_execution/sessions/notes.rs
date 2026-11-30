@@ -743,6 +743,7 @@ fn marked(id: &str, request: &str, key: &str) -> NoteRecord {
     }
 }
 
+/// nessa-agent#1540: a host mark is bounded, and one note per mark.
 #[test]
 fn a_host_mark_is_bounded_and_names_one_note() {
     assert!(HostMark::new("issue", "a").is_ok());
@@ -778,6 +779,10 @@ fn a_host_mark_is_bounded_and_names_one_note() {
     );
 }
 
+/// nessa-agent#1540: the host gate's refusal retires a marked note
+/// `withdrawn`; an unmarked note under a request that looks like the
+/// host's keeps its author's rules, and `withdrawn` is a reason only a
+/// marked note can have.
 #[test]
 fn only_a_marked_note_is_withdrawn() {
     let mut saved = snapshot(Vec::new());

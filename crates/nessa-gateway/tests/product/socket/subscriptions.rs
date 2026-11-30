@@ -6221,12 +6221,16 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
     );
 }
 
+/// What [`PausingGate`] answers about every mark it is asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GateSays {
     Allow,
     Withdraw,
 }
 
+/// A host note gate that answers one verdict and, once told to, holds its
+/// answer after deciding it: a turn's admission is then between the gate's
+/// check and the take, the window the issue relay's withdraw races.
 struct PausingGate {
     says: Mutex<GateSays>,
     pause: AtomicBool,
@@ -6255,6 +6259,13 @@ impl crate::conversation::application::HostNoteGate for PausingGate {
     }
 }
 
+/// nessa-agent#1540 (`issue-agent-delivery.md`): a note the host marks waits
+/// on the host's gate, not its author's grant. A withdraw that lands between
+/// the gate's yes and the turn's take wins, and the turn takes nothing; a
+/// note the gate refuses is retired `withdrawn` at the admission; one it
+/// allows is taken, and a withdraw after that finds it taken. A note a
+/// client leaves under a request that looks like the host's is an ordinary
+/// note, and the gate never judges it.
 #[tokio::test]
 async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() {
     use nessa_sdk::application::agent_execution::permissions::ActionContext;

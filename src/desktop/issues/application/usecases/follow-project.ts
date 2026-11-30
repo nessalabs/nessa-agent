@@ -7,10 +7,8 @@ import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
-  nessaSource,
   sourceSeen,
   type IssueFeed,
-  type SourceSeen,
   type IssuesCopy,
   type IssuesEvents,
   type IssuesGateway,
@@ -41,14 +39,6 @@ const retried = new Set([
   "issues_unavailable",
   "issue_source_unreachable",
 ])
-
-const notOffered = new Set(["unknown_method", "issues_not_offered"])
-
-export function sourceNotOffered(failure: Failure): SourceSeen | undefined {
-  return failure.kind === "final" && notOffered.has(failure.code)
-    ? nessaSource
-    : undefined
-}
 
 export type Failure =
   | { readonly kind: "lost" }
@@ -172,9 +162,7 @@ export function followProject(context: FollowContext): ProjectFollower {
           again.later(sourceKey, () => readSource(stamp, mine))
           return
         }
-        const kept = sourceNotOffered(failure)
-        if (kept) events.sourceAnswered({ project, feed: stamp, source: kept })
-        else events.sourceRefused({ project, feed: stamp, code: failure.code })
+        events.sourceRefused({ project, feed: stamp, code: failure.code })
       },
     )
   }

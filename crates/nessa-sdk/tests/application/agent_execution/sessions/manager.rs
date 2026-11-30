@@ -2379,6 +2379,10 @@ mod note_records {
         }
     }
 
+    /// nessa-agent#1540: the host's mark is a note's identity, so leaving
+    /// it again after a crash finds the note, whatever its text; the host
+    /// gate's refusal retires it `withdrawn`; and a withdraw decided under
+    /// the manager's lock answers where the note stands.
     #[tokio::test]
     async fn a_marked_note_is_one_per_mark_withdrawn_once_and_never_after_a_take() {
         let (manager, lease, clock) = at(0).await;

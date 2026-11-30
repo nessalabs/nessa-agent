@@ -129,6 +129,7 @@ export class NessaClient {
   readonly peer: PeerApi
   /** The gateway's GitHub sign-in: read it, start it, cancel it, or forget it. */
   readonly github: GithubApi
+  /** A project's issues: read, write, and page what `subscriptions.issues` follows. */
   readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi

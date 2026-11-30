@@ -1211,6 +1211,7 @@ struct Inner {
     /// turn takes it. Composition binds the gateway's table; without one, a
     /// grant's note is never checked and waits, and an owner's is taken.
     note_authors: Arc<OnceLock<Arc<dyn super::ShareGrants>>>,
+    /// The host's gate for the notes it marks (`host_notes`).
     note_gate: Arc<OnceLock<Arc<dyn HostNoteGate>>>,
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
@@ -3952,6 +3953,9 @@ impl ConversationService {
         .await
         .map(Some)
     }
+    /// Whether `caller` may see conversation `id`: the same check a read
+    /// makes, without opening or folding anything. Issues use it before a
+    /// conversation is put on one (nessa-agent#1540).
     pub async fn admits_viewer(
         &self,
         id: &ConversationId,

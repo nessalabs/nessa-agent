@@ -2885,8 +2885,17 @@ const sendShown = (page, ms = 15_000) =>
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
+/**
+ * One `issue.*` call on the check's connection. `@nessa/client` has no issue
+ * API yet, so it goes on the connection's own requester: the person's side of
+ * an `issue` step, which no window surface calls yet.
+ */
 const issueCall = (run, method, params) => run.client.wire.request(method, params)
 
+/**
+ * An entry's whole body: a page that could not hold it whole shows its
+ * preview, marked `bodyCut`, and `issue.readText` gives the rest.
+ */
 async function wholeBody(run, issueId, entry) {
   if (!entry?.bodyCut) return entry?.body
   const { text } = await issueCall(run, "issue.readText", {
@@ -2897,6 +2906,10 @@ async function wholeBody(run, issueId, entry) {
   return text
 }
 
+/**
+ * Follow one project's issues (`issue.subscribe`): every `issue.changed`
+ * frame of the subscription, in order, from the moment it replies.
+ */
 async function followIssues(run, projectId) {
   const frames = []
   let subscriptionId
@@ -2927,18 +2940,24 @@ async function followIssues(run, projectId) {
   }
 }
 
+/** The `issue` step's description: past what `read_issue` shows of it. */
 const ISSUE_DESCRIPTION_BYTES = 4096
+/** How much of a description, and of an entry's body, `read_issue` shows. */
 const CUT_DESCRIPTION_BYTES = 2048
 const CUT_BODY_BYTES = 1024
+/** The mark a cut text may end with. */
 const ELLIPSIS_BYTES = Buffer.byteLength("…")
+/** How the issue tools refuse a thread no longer on the issue. */
 const LATE_REFUSALS = ["issue_stale", "issue_not_found", "issue_not_permitted"]
 
+/** A turn's text parts, joined. */
 const turnText = (turn) =>
   (turn?.parts ?? [])
     .filter((part) => part.kind === "text")
     .map((part) => part.text)
     .join("")
 
+/** Whether `value`, or anything inside it, is `wanted`. */
 const holds = (value, wanted) =>
   value === wanted ||
   (value !== null &&
@@ -5879,15 +5898,14 @@ const steps = {
     await settled(run, run.main.id, resumed, next, "completed", failures)
     const drained = await waitFor(async () => {
       const view = await readWithReviews(run.client, run.main.id)
-      const report = view.messages.find((turn) =>
-        hasAgentSource(turn, { conversationId: childIds[1], executionId: seedExecution }),
+      const answered = view.messages.some(
+        (turn) =>
+          hasAgentSource(turn, {
+            conversationId: childIds[1],
+            executionId: seedExecution,
+          }) && turn.status === "completed",
       )
-      return (
-        report !== undefined &&
-        ended(report) &&
-        view.queueComplete &&
-        view.messages.every(ended)
-      )
+      return answered && view.queueComplete && view.messages.every(ended)
     }, 90_000)
     if (!drained)
       failures.push("the report held at Stop was not answered after the next turn")
@@ -10399,6 +10417,13 @@ const steps = {
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 
+  /**
+   * An issue a lead thread works through the built-in `nessa-issues` tools,
+   * in turns the person sends from the window: the tool path a live turn
+   * takes (relay, admission, issues service), not the tools called directly.
+   * The person's side (open, hand off, comment, read) is `issue.*` on the
+   * gateway, which no window surface calls yet.
+   */
   async issue(run, step, failures) {
     const lead = randomUUID()
     const next = randomUUID()
@@ -10718,6 +10743,16 @@ const steps = {
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 
+  /**
+   * A person's issue comments reach the issue's lead thread as next-turn
+   * notes, exactly once each, while a hand-off races them and a turn runs
+   * (docs/state/services/gateway/issue-agent-delivery.md). Everything is
+   * read from the conversations' records, never from a reply. Then: a
+   * comment just before a gateway kill still reaches the lead once; a
+   * question asked on the issue is a Decision the issue points at; and a
+   * deleted lead frees the issue. The check-then-hand-off-then-take window
+   * itself is forced in a Rust test; this step is the concurrency around it.
+   */
   async issueDelivery(run, step, failures) {
     const old = randomUUID()
     const next = randomUUID()
@@ -16847,6 +16882,16 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     )
 }
 
+/**
+ * A project that takes its issues from GitHub (nessa-agent#1540): made by
+ * `channel.create` naming the fake repository, armed once the channel is
+ * made, and synced with no window open on it. Its issues are the
+ * repository's, read-only: only open ones are mirrored (a pull request and
+ * an issue already closed are not), a person's own top-level issue is
+ * refused, and a title changed and a close on GitHub are followed after
+ * `issue.sync`. The picker's `github.repositories`
+ * lists what the installation reaches.
+ */
 async function githubIssueSource(run, step, failures) {
   const github = run.stack.github
   const call = (method, params) => issueCall(run, method, params)

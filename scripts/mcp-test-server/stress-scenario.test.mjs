@@ -74,6 +74,7 @@ test("recursive Stop creates owned work through the selected server and waits fo
   )
 })
 
+/** Runs `phrase`'s turn on `text` against `answer(name, arguments)`; its calls and what it said. */
 async function issueTurn(phrase, text, answer) {
   const scenario = parseScenario(stressScenario())
   const calls = []

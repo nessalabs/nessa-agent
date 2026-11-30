@@ -719,6 +719,10 @@ export function sameWords(a: string, b: string): boolean {
 /** The longest title a first message is cut to, at a word. */
 export const titleLength = 48
 
+/**
+ * A title from the first thing written: its first sentence, kept short — a
+ * session's from its first message, an issue's (longer) from what it asks.
+ */
 export function titleFrom(text: string, length = titleLength): string {
   const first = text
     .trim()

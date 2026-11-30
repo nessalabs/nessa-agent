@@ -1,5 +1,8 @@
 //! Put an accepted restore where the gateway's conversation service reads.
 //!
+//! The sealed tree stays the backup. Metadata rows, session streams, and the
+//! channel and issue databases are copied into the namespace the service
+//! opens, which is not that tree.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -56,10 +59,10 @@ pub(crate) fn install_serving_stores_audited(
     if canonical.is_file() && !serving.exists() {
         publish_copy(&canonical, &serving, || Ok(None))?;
     }
-    for (store, name) in WHOLE_DATABASES {
+    for (store, name, adopt) in WHOLE_DATABASES {
         let image = live.join("records").join(store.as_str()).join(name);
         if image.is_file() {
-            publish_copy(&image, &conversations.join(name), || Ok(None))?;
+            publish_prepared(&image, &conversations.join(name), adopt)?;
         }
     }
     for id in servable {
@@ -201,6 +204,24 @@ fn publish_copy(
     destination: &Path,
     exclude: impl FnOnce() -> Result<Option<String>, String>,
 ) -> Result<(), String> {
+    publish_prepared(source, destination, |partial| {
+        if let Some(conversation_id) = exclude()? {
+            let mut connection = Connection::open(partial).map_err(|error| error.to_string())?;
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|error| error.to_string())?;
+            delete_stream(&transaction, &conversation_id)?;
+            transaction.commit().map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })
+}
+
+fn publish_prepared(
+    source: &Path,
+    destination: &Path,
+    prepare: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     if destination.exists() {
         return Ok(());
     }
@@ -220,15 +241,7 @@ fn publish_copy(
         output.sync_all().map_err(|error| error.to_string())?;
         // Asked after the copy. A deletion that finishes while the bytes are
         // moving is excluded before the rename publishes the file.
-        if let Some(conversation_id) = exclude()? {
-            let mut connection = Connection::open(&partial).map_err(|error| error.to_string())?;
-            let transaction = connection
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(|error| error.to_string())?;
-            delete_stream(&transaction, &conversation_id)?;
-            transaction.commit().map_err(|error| error.to_string())?;
-        }
-        Ok(())
+        prepare(&partial)
     })();
     if let Err(error) = copied {
         let _ = fs::remove_file(&partial);
@@ -241,9 +254,16 @@ fn publish_copy(
     Ok(())
 }
 
-const WHOLE_DATABASES: [(StoreKind, &str); 2] = [
-    (StoreKind::Channels, "channels.sqlite3"),
-    (StoreKind::Issues, "issues.sqlite3"),
+/// The stores the cut copies as one SQLite file, by their manifest name, and
+/// the file each is installed as in `conversations`.
+type Adopt = fn(&Path) -> Result<(), String>;
+
+const WHOLE_DATABASES: [(StoreKind, &str, Adopt); 2] = [
+    (StoreKind::Channels, "channels.sqlite3", |_| Ok(())),
+    (StoreKind::Issues, "issues.sqlite3", |path| {
+        nessa_issues::infrastructure::LocalIssueStore::renew_incarnation(path)
+            .map_err(|error| error.to_string())
+    }),
 ];
 
 const INSTALL_HEADER: &str = "nessa-restore-install/1";

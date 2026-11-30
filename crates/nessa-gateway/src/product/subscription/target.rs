@@ -149,6 +149,7 @@ pub(in crate::product) enum Target {
     Grants {
         after: Option<Cursor>,
     },
+    /// One project's issues (`issue.subscribe`), resumed after `after`.
     Issues {
         project: String,
         after: Option<nessa_issues::application::IssueCursor>,
@@ -606,6 +607,7 @@ pub(super) struct Run {
     pub reply_by: Instant,
     /// `grants.page` for a grant subscription. Other targets leave it `None`.
     pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
+    /// `issue.page` for an issue feed. Other targets leave it `None`.
     pub issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
 }
 

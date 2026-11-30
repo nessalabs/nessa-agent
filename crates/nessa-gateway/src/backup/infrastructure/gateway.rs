@@ -1,6 +1,8 @@
 //! Read one namespace into the writer inventory.
 //!
 //! Admission is held only while each store is pinned: a SQLite read snapshot
+//! for a database, including `conversations/channels.sqlite3` and
+//! `conversations/issues.sqlite3`, a copy of a
 //! small file, or an open descriptor and its length for a directory, JSONL,
 //! or relay file. Bodies of those descriptors
 //! are read after admission is released, and only up to the length recorded
@@ -723,6 +725,8 @@ impl PinnedStore for CanonicalPin {
     }
 }
 
+/// One private SQLite file the cut copies whole: `channels.sqlite3` and
+/// `issues.sqlite3`. Restore installs the image at the same name.
 struct DatabaseFile {
     kind: StoreKind,
     name: &'static str,

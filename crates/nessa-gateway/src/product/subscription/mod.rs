@@ -6,6 +6,8 @@
 //! through `delivery.rs`. The agent catalog (`agents.subscribe`) is one more
 //! target of the same machinery, woken by the paired environments'
 //! connection changes rather than by records (`docs/design/auth/peer-gateways.md`,
+//! row I10). A project's issues (`issue.subscribe`) are one more, woken by
+//! the issues service's per-project wake (`issues.rs`).
 
 mod connection;
 mod delivery;

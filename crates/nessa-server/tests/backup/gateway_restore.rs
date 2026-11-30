@@ -1460,6 +1460,8 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Issues and the channels they name their projects by are whole SQLite
+/// images in a cut, and an accepted restore serves both.
 #[tokio::test]
 async fn a_restored_gateway_keeps_its_issues_and_channels() {
     let namespace = tempfile::tempdir().unwrap();
@@ -1471,7 +1473,13 @@ async fn a_restored_gateway_keeps_its_issues_and_channels() {
         ("channels.sqlite3", "channel-kept"),
     ] {
         let path = conversations.join(name);
-        drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap());
+        if name == "issues.sqlite3" {
+            drop(nessa_issues::infrastructure::LocalIssueStore::open(&path).unwrap());
+        } else {
+            drop(
+                nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap(),
+            );
+        }
         let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
         connection
             .execute_batch(&format!(
@@ -1479,6 +1487,17 @@ async fn a_restored_gateway_keeps_its_issues_and_channels() {
             ))
             .unwrap();
     }
+    let incarnation = |path: &std::path::Path| -> String {
+        nessa_local_database::rusqlite::Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT value FROM store_meta WHERE key = 'incarnation'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let backed_up = incarnation(&conversations.join("issues.sqlite3"));
 
     let inventory = FileDeletionLog::open(root.join("backup")).unwrap();
     let published = tempfile::tempdir().unwrap();
@@ -1538,4 +1557,9 @@ async fn a_restored_gateway_keeps_its_issues_and_channels() {
             .unwrap_or_else(|error| panic!("{name} was not restored: {error}"));
         assert_eq!(kept, row);
     }
+    let served = incarnation(&gateway.join("conversations").join("issues.sqlite3"));
+    assert_ne!(
+        served, backed_up,
+        "a restored issue store kept the old incarnation"
+    );
 }

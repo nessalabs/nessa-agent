@@ -248,10 +248,17 @@ fn channel_id_for(caller: &ConversationCaller, request_id: &str) -> ChannelId {
 }
 
 impl ConversationService {
+    /// The id `channel.create` gives the channel `caller` asks for under
+    /// `request_id`, before it is made: a project's issue source is kept
+    /// under it first (nessa-agent#1540).
     pub fn channel_id(caller: &ConversationCaller, request_id: &str) -> ChannelId {
         channel_id_for(caller, request_id)
     }
 
+    /// The channel `caller` already made under `request_id`, if any.
+    ///
+    /// # Errors
+    /// `NotConfigured` without a channel store; `Storage` when it cannot answer.
     pub async fn channel_by_request(
         &self,
         caller: &ConversationCaller,
@@ -526,6 +533,14 @@ impl ConversationService {
             .map(Some)
     }
 
+    /// Whether `caller` may use channel `id` as a project: put work in it,
+    /// read and change its issues. The default channel is every caller's
+    /// own; a stored one is asked of the policy on current stored owner
+    /// facts, as a creation in it is.
+    ///
+    /// # Errors
+    /// `ChannelNotFound` when the caller has no such channel or may not use
+    /// it; `Unavailable` when that could not be decided.
     pub async fn admits_channel_use(
         &self,
         caller: &ConversationCaller,
