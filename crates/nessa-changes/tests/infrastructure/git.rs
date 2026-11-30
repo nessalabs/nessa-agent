@@ -701,3 +701,53 @@ async fn a_page_fits_the_frame_and_the_next_page_follows_on() {
         ChangesRead::Ready(_)
     ));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pipe_is_not_listed_and_never_waited_on() {
+    let dir = repository();
+    let pipe = dir.path().join("pipe");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    write(dir.path(), "new.txt", b"n\n");
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    assert!(ready.listing.file("pipe").is_none());
+    assert!(ready.listing.file("new.txt").is_some());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_that_cannot_be_read_fails_the_listing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = repository();
+    write(dir.path(), "locked.txt", b"secret\n");
+    let path = dir.path().join("locked.txt");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&path).is_ok() {
+        return;
+    }
+    let answer = service().read(dir.path()).await;
+    assert!(matches!(answer, Err(ChangesError::GitFailed(_))), "{answer:?}");
+}
+
+#[tokio::test]
+async fn every_added_modified_or_renamed_row_has_a_new_side() {
+    let dir = repository();
+    write(dir.path(), "a.txt", b"one\ntwo\nmore\n");
+    write(dir.path(), "new.txt", b"n\n");
+    write(dir.path(), "big.txt", &vec![b'a'; 1024 * 1024 + 1]);
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    for row in ready.listing.files() {
+        if matches!(
+            row.status,
+            ChangedStatus::Added | ChangedStatus::Modified | ChangedStatus::Renamed
+        ) {
+            assert!(
+                row.new_blob().is_some() || row.large_stamp().is_some(),
+                "{row:?}"
+            );
+        }
+    }
+}

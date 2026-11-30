@@ -552,6 +552,10 @@ async fn list(
             }
         });
     }
+    files.retain(|file| {
+        matches!(file.status, ChangedStatus::Deleted | ChangedStatus::Submodule)
+            || !matches!(file.new_side, NewSide::Absent | NewSide::Commit(_))
+    });
     Ok(ReadyChange {
         root: repository.root.clone(),
         listing: Listing::new(
@@ -608,11 +612,14 @@ async fn untracked_again(
         .await?;
     let (additions, binary) = text_counts(&worktree);
     let gitlink = row.old_mode == GITLINK_MODE || found.nested_repository;
+    let gone = matches!(worktree, WorktreeRead::Missing);
     Ok(ChangedFile {
         path: row.path,
         old_path: None,
         status: if gitlink {
             ChangedStatus::Submodule
+        } else if gone {
+            ChangedStatus::Deleted
         } else {
             ChangedStatus::Modified
         },
@@ -620,9 +627,9 @@ async fn untracked_again(
         deletions: row.deletions,
         binary: binary || row.binary,
         old_blob: row.old_blob,
+        new_mode: if gone { 0 } else { found.mode },
         new_side: side(repository, worktree),
         old_mode: row.old_mode,
-        new_mode: found.mode,
     })
 }
 

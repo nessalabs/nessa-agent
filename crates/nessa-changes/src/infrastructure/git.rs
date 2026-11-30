@@ -356,21 +356,22 @@ impl Git {
                     .flatten(),
             ));
         }
+        if !metadata.is_file() {
+            return Ok(WorktreeRead::Missing);
+        }
         if metadata.len() > most {
             return Ok(WorktreeRead::TooLarge {
                 size: metadata.len(),
                 modified: modified_nanos(&metadata),
             });
         }
+        let Some(file) = open_file(&full)? else {
+            return Ok(WorktreeRead::Missing);
+        };
         let mut bytes = Vec::new();
-        match std::fs::File::open(&full) {
-            Ok(file) => {
-                file.take(most + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|error| SourceError::GitFailed(error.to_string()))?;
-            }
-            Err(_) => return Ok(WorktreeRead::Missing),
-        }
+        file.take(most + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| SourceError::GitFailed(error.to_string()))?;
         if bytes.len() as u64 > most {
             return Ok(WorktreeRead::TooLarge {
                 size: bytes.len() as u64,
@@ -396,7 +397,7 @@ impl Git {
         if !metadata.is_file() {
             return Ok(None);
         }
-        let Ok(mut file) = std::fs::File::open(&full) else {
+        let Some(mut file) = open_file(&full)? else {
             return Ok(None);
         };
         let mut hasher = BlobHasher::new(repository.format, metadata.len());
@@ -483,6 +484,48 @@ fn inside(repository: &RepositoryRoot, path: &RepoPath) -> Option<(PathBuf, std:
     full.push(last);
     let metadata = std::fs::symlink_metadata(&full).ok()?;
     Some((full, metadata))
+}
+
+/// Opens the regular file at `full` for reading without following a
+/// symlink and without waiting on a pipe; `None` when nothing regular is
+/// there now. A file that is there and cannot be read fails.
+fn open_file(full: &Path) -> Result<Option<std::fs::File>, SourceError> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = match options.open(full) {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) if is_not_a_file(&error) => return Ok(None),
+        Err(error) => {
+            return Err(SourceError::GitFailed(format!(
+                "{}: {error}",
+                full.display()
+            )))
+        }
+    };
+    let regular = file
+        .metadata()
+        .map_err(|error| SourceError::GitFailed(error.to_string()))?
+        .is_file();
+    Ok(regular.then_some(file))
+}
+
+/// A symlink put where a file was, under `O_NOFOLLOW`.
+fn is_not_a_file(error: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        error.raw_os_error() == Some(libc::ELOOP)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = error;
+        false
+    }
 }
 
 fn spawn_failure(error: std::io::Error) -> SourceError {
