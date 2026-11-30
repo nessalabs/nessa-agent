@@ -34,3 +34,4 @@ export {
   type IssuesScope,
   type IssuesShown,
 } from "./places-slice"
+export { selectIssuesOfThread, type ThreadIssue } from "./thread-issues"

@@ -18,9 +18,13 @@ import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
 import { useAge, useLead } from "./issue-card"
-import { GithubMark, PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
+import { PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
+import { GithubChip } from "./sections/github-chip"
+import { QuestionEntry } from "./sections/question-entry"
+import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
+import { ThreadAvatar } from "./thread-avatar"
 
 function useCopy(project: string) {
   return useWorkspaceSelector((state) =>
@@ -78,11 +82,13 @@ export function IssueDetail({
   issueId,
   variant,
   onOpenThread,
+  onOpenIssue,
 }: {
   project: string
   issueId: string
   variant: "peek" | "page"
   onOpenThread: (threadId: string) => void
+  onOpenIssue: (issueId: string) => void
 }) {
   useIssueDetail(project, issueId)
   const copy = useCopy(project)
@@ -168,12 +174,12 @@ export function IssueDetail({
       <Properties card={card} />
       <Owner project={project} card={card} onOpenThread={onOpenThread} />
       <Description data={data} clamp={variant === "page"} />
-      {card.childCount > 0 ? (
-        <p className="issue-subs-line">
-          <strong>Sub-issues</strong>
-          <span>{card.childCount}</span>
-        </p>
-      ) : null}
+      <SubIssues
+        project={project}
+        card={card}
+        variant={variant}
+        onOpenIssue={onOpenIssue}
+      />
       <section
         className="issue-activity"
         aria-label={view === "comments" ? "Comments" : "Activity"}
@@ -235,7 +241,6 @@ export function IssueDetail({
 }
 
 function Properties({ card }: { card: IssueCard }) {
-  const github = card.external.filter((link) => link.source === "github")
   return (
     <div className="issue-props">
       <span className="issue-prop">
@@ -254,15 +259,7 @@ function Properties({ card }: { card: IssueCard }) {
           {card.labels.join(", ")}
         </span>
       ) : null}
-      {github.length > 0 ? (
-        <span className="issue-prop">
-          <GithubMark />
-          {github[0]?.reference.replace(/^.*#/, "#")}
-          {github.length > 1 ? (
-            <span className="issue-prop-more">+{github.length - 1}</span>
-          ) : null}
-        </span>
-      ) : null}
+      <GithubChip card={card} />
     </div>
   )
 }
@@ -321,11 +318,11 @@ function Owner({
     >
       {lead.threadId ? (
         <div className="issue-owner-lead">
-          <RandomAvatar
+          <ThreadAvatar
             className="issue-owner-avatar"
-            seed={lead.threadId}
+            sessionId={lead.threadId}
             name={lead.title ?? "Lead thread"}
-            data-working={lead.state === "working" || undefined}
+            working={lead.state === "working"}
           />
           <div className="issue-owner-text">
             <span className="issue-owner-name">
@@ -364,9 +361,8 @@ function Owner({
         <ul className="issue-helpers">
           {helpers.map((helper) => (
             <li key={helper.id} className="issue-helper">
-              <RandomAvatar
-                className="issue-avatar"
-                seed={helper.id}
+              <ThreadAvatar
+                sessionId={helper.id}
                 name={helper.session?.title ?? "Helper"}
               />
               <span className="issue-helper-name">
@@ -517,7 +513,7 @@ function TimelineEntry({
     )
   }
   const intent = entry.intent && entry.intent !== "note" ? entry.intent : undefined
-  return (
+  const comment = (
     <div className="issue-comment">
       <RandomAvatar className="issue-comment-avatar" seed={who.seed} name={who.name} />
       <div className="issue-comment-box-body" data-intent={intent}>
@@ -556,6 +552,18 @@ function TimelineEntry({
         </div>
       </div>
     </div>
+  )
+  if (!entry.decision) return comment
+  return (
+    <QuestionEntry
+      project={project}
+      issueId={issueId}
+      entry={entry}
+      decision={entry.decision}
+      onOpenThread={onOpenThread}
+    >
+      {comment}
+    </QuestionEntry>
   )
 }
 
