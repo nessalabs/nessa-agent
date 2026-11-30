@@ -58,7 +58,7 @@ stateDiagram-v2
 
 The controller tests enumerate V1–V22 (V19–V22 are pause and resume), including late connection release, ordered transcript waits, stop before dispatch and reply provenance. They were inspected, not executed here. Provider audio capture, transcription quality and physical microphone release are external transport boundaries. The panel composer voice button and the desktop voice call are distinct surfaces.
 
-The proposed [permission handoff repair](talk-permission-handoff.md) covers the Talk transport's abort window before a connection is returned. It is a separate prerequisite for sharing the microphone with dictation, not part of this call model.
+The [permission handoff](talk-permission-handoff.md) covers how the Talk transport owns its tracks before returning a connection. It is a separate prerequisite for sharing the microphone with dictation, not part of this call model.
 
 ## Bounded rule model
 

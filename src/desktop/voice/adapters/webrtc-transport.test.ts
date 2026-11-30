@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { VoiceCall } from "@nessa/client"
+import { TransportRefused } from "../application/ports"
 import { audioBytesIn, tracksLive, webrtcTransport } from "./webrtc-transport"
 
 const call = {
@@ -16,6 +17,41 @@ afterEach(() => {
 })
 
 describe("webrtcTransport", () => {
+  it("does not ask for the microphone on an already aborted attempt", async () => {
+    const getUserMedia = vi.fn()
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } })
+    vi.stubGlobal("Audio", class {})
+    const abort = new AbortController()
+    abort.abort()
+    await expect(webrtcTransport().connect(call, abort.signal)).rejects.toBeInstanceOf(
+      TransportRefused,
+    )
+    expect(getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    () => {
+      throw new TypeError("no microphone API")
+    },
+    () => Promise.reject(new DOMException("denied", "NotAllowedError")),
+  ])(
+    "refuses a microphone request that fails before any peer exists (%#)",
+    async (ask) => {
+      const peer = vi.fn()
+      vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: ask } })
+      vi.stubGlobal("Audio", class {})
+      vi.stubGlobal("RTCPeerConnection", peer)
+      vi.spyOn(console, "warn").mockImplementation(() => {})
+      await expect(
+        webrtcTransport().connect(call, new AbortController().signal),
+      ).rejects.toMatchObject({
+        name: "TransportRefused",
+        sentence: expect.stringContaining("Nessa can’t use the microphone."),
+      })
+      expect(peer).not.toHaveBeenCalled()
+    },
+  )
+
   it("lets go of the microphone when setting up the call throws", async () => {
     const stop = vi.fn()
     const closed = vi.fn()
