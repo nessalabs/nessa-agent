@@ -722,11 +722,14 @@ impl IssuesService {
         Ok(entry)
     }
 
-    /// An issue a thread is on, with its newest `limit` entries.
+    /// An issue a thread is on, with its newest `limit` entries, or the
+    /// newest `limit` older than `before` (an entry of the issue) to page
+    /// back.
     pub async fn thread_read(
         &self,
         thread: ThreadId,
         issue: IssueRef,
+        before: Option<EntryId>,
         limit: usize,
     ) -> Result<IssueRead, IssueError> {
         let (owner, issue, _) = self
@@ -734,7 +737,7 @@ impl IssuesService {
             .await?;
         let mut entries = self
             .store
-            .entries(owner, issue.id.clone(), None, limit + 1)
+            .entries(owner, issue.id.clone(), before, limit + 1)
             .await?;
         let more = entries.len() > limit;
         if more {

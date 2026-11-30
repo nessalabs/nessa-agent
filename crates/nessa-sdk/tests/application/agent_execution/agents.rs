@@ -752,6 +752,7 @@ fn next_turn_note(
         delivery: NoteDelivery::NextTurn,
         actor: ActionContext::new("person", "phone", request).unwrap(),
         author: nessa_sdk::domain::agent_execution::executions::Initiator::Owner,
+        mark: None,
     }
 }
 

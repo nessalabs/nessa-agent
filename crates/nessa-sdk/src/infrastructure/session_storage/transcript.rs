@@ -2127,6 +2127,7 @@ mod tests {
             accepted_at_ms: 1_700_000_000_000,
             after_execution: None,
             retired: None,
+            mark: None,
         };
         fold.apply(&records(
             &scope,
@@ -3750,6 +3751,7 @@ mod tests {
                 accepted_at_ms: 1_700_000_000_000,
                 after_execution: None,
                 retired: None,
+                mark: None,
             })
         };
         let scope = scope();
@@ -3835,6 +3837,7 @@ mod tests {
             accepted_at_ms: 1_700_000_000_000,
             after_execution: None,
             retired: None,
+            mark: None,
         };
         fold.apply(&one_unit(
             &fold,

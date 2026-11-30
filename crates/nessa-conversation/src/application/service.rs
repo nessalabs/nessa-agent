@@ -1,4 +1,5 @@
 mod agent_tools;
+pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 mod auto_picks;
 mod background_tasks;
 mod channels;
@@ -1210,6 +1211,8 @@ struct Inner {
     /// turn takes it. Composition binds the gateway's table; without one, a
     /// grant's note is never checked and waits, and an owner's is taken.
     note_authors: Arc<OnceLock<Arc<dyn super::ShareGrants>>>,
+    /// The host's gate for the notes it marks (`host_notes`).
+    note_gate: Arc<OnceLock<Arc<dyn HostNoteGate>>>,
     /// Where a conversation that may have unfinished turns is marked
     /// (`resumption`). Unbound, nothing is marked or resumed.
     unfinished_turns: OnceLock<Arc<dyn super::UnfinishedTurns>>,
@@ -1732,6 +1735,7 @@ impl ConversationService {
                 app_calls: Arc::new(Semaphore::new(app_calls::MAX_APP_CALLS)),
                 commands: Arc::new(OnceLock::new()),
                 note_authors: Arc::new(OnceLock::new()),
+                note_gate: Arc::new(OnceLock::new()),
                 unfinished_turns: OnceLock::new(),
                 loaded_marks: tokio::sync::OnceCell::new(),
                 failure_backoff: OnceLock::new(),
@@ -8416,6 +8420,7 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
 mod activity;
 mod event_read;
 mod handoffs;
+mod host_notes;
 mod notes;
 mod parking;
 mod raised_access;

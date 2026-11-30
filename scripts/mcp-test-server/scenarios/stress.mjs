@@ -99,7 +99,21 @@ export const STRESS = {
    * says back its refusals.
    */
   issueLate: "stress issue late",
+  /**
+   * A turn that holds for {@link ISSUE_NOTES_HOLD_MS} and then says
+   * {@link SAYS.issueNoted}: running while comments race a hand-off. The
+   * notes it took are read from the conversation's records, not its words.
+   */
+  issueNotes: "stress issue notes",
+  /**
+   * `ask_on_issue` on the issue the prompt names (`${prompt.arguments}`),
+   * said back with `keepErrors`.
+   */
+  issueAsk: "stress issue ask",
 }
+
+/** How long an `issueNotes` turn runs before it answers. */
+export const ISSUE_NOTES_HOLD_MS = 1_500
 
 /** The plan an `issueWork` turn posts. */
 export const ISSUE_PLAN =
@@ -237,6 +251,9 @@ export const SAYS = {
   issueWorked: "Issue tools: ",
   issueMine: "Issues mine: ",
   issueLate: "Issue late: ",
+  /** Fixed: it never echoes the prompt or the notes. */
+  issueNoted: "Issue notes read.",
+  issueAsked: "Issue asked: ",
 }
 
 /**
@@ -1088,6 +1105,44 @@ export function stressScenario({
             save: "mine",
           },
           { do: "text", chunks: [SAYS.issueMine, "\nmine=${mine}"] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueNotes,
+        steps: [
+          { do: "pause", ms: ISSUE_NOTES_HOLD_MS },
+          { do: "text", chunks: [SAYS.issueNoted] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueAsk,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "ask_on_issue",
+            arguments: {
+              issueId: "${prompt.arguments.issueId}",
+              question: "Ship the Safari fix first?",
+              choices: [
+                {
+                  label: "Safari first",
+                  consequence: "The Safari export is fixed first.",
+                },
+                {
+                  label: "Firefox first",
+                  consequence: "The Firefox upload is fixed first.",
+                },
+              ],
+              recommended: 0,
+              reason: "Most reports come from Safari.",
+            },
+            save: "ask",
+            keepErrors: true,
+          },
+          { do: "text", chunks: [SAYS.issueAsked, "\nask=${ask}"] },
           { do: "end" },
         ],
       },

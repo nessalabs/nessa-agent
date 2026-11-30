@@ -61,12 +61,18 @@ export const probes = [
   },
   {
     document: "gateway-issue-agent-delivery",
+    name: "Owe a deleted lead's recalled comment on though a note may have been left there",
+    expectedRules: ["NoDoubleDelivery"],
+    mutate: (spec) => spec.replace("IF ~live[asgOf[a]] /\\ tried", "IF FALSE /\\ tried"),
+  },
+  {
+    document: "gateway-issue-agent-delivery",
     name: "Count a deleted conversation's note as delivered",
     expectedRules: ["DoneMeansTaken"],
     mutate: (spec) =>
       spec.replace(
-        `IF note[a] = "taken"\n       THEN /\\ row' = [st |-> "done", a |-> a]`,
-        `IF note[a] \\in {"taken", "gone"}\n       THEN /\\ row' = [st |-> "done", a |-> a]`,
+        `IF ~live[asgOf[a]] /\\ tried\n       THEN /\\ row' = [st |-> "ended", a |-> a]`,
+        `IF ~live[asgOf[a]] /\\ tried\n       THEN /\\ row' = [st |-> "done", a |-> a]`,
       ),
   },
   {
@@ -101,12 +107,12 @@ export const probes = [
   },
   {
     document: "gateway-issue-agent-delivery",
-    name: "Sweep left rows only for taken notes",
+    name: "Never sweep a left row whose conversation was deleted",
     expectedRules: ["NoLostDelivery"],
     mutate: (spec) =>
       spec.replace(
-        `/\\ row.st = "left" /\\ note[row.a] \\in {"taken", "expired", "gone"}`,
-        `/\\ row.st = "left" /\\ note[row.a] \\in {"taken"}`,
+        `    /\\ \\/ ~live[asgOf[row.a]]\n       \\/ note[row.a] \\in {"taken", "expired"}`,
+        `    /\\ note[row.a] \\in {"taken", "expired"}`,
       ),
   },
   {

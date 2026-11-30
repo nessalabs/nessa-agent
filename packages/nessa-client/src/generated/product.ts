@@ -3345,10 +3345,11 @@ export const ConversationMessageState = {
 } as const
 export type ConversationMessageState =
   (typeof ConversationMessageState)[keyof typeof ConversationMessageState]
-/** Why a next_turn note was retired. expired: it was still pending 24 hours after it was accepted. permission_lost: when a turn was admitted, its author's grant had been revoked or lowered below comment. */
+/** Why a next_turn note was retired. expired: it was still pending 24 hours after it was accepted. permission_lost: when a turn was admitted, its author's grant had been revoked or lowered below comment. withdrawn: Nessa left it for a feature of its own (an issue comment for the issue's lead thread) and took it back before a turn took it, because the thread no longer leads that issue; the issue's new lead is told instead. */
 export const ConversationMessageRetiredReason = {
   Expired: "expired",
   PermissionLost: "permission_lost",
+  Withdrawn: "withdrawn",
 } as const
 export type ConversationMessageRetiredReason =
   (typeof ConversationMessageRetiredReason)[keyof typeof ConversationMessageRetiredReason]

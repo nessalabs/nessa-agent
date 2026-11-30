@@ -51,12 +51,27 @@ impl ConversationService {
         let Some(snapshot) = live.agent.session_manager().snapshot().await else {
             return NoteCandidates::default();
         };
-        let waiting: Vec<NoteRecord> = snapshot
+        let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
             .notes
             .iter()
             .filter(|note| snapshot.note_state(note) == NoteState::Pending)
             .cloned()
-            .collect();
+            .partition(|note| note.mark.is_some());
+        // A note the host marked is the host gate's to judge, never its
+        // author's: the owner left none of them by hand.
+        let mut candidates = self.request_note_candidates(id, &waiting).await;
+        self.host_note_candidates(id, &marked, &mut candidates)
+            .await;
+        candidates
+    }
+
+    /// The verdict on the unmarked notes waiting for a turn: an author's
+    /// grant, or the owner.
+    async fn request_note_candidates(
+        &self,
+        id: &ConversationId,
+        waiting: &[NoteRecord],
+    ) -> NoteCandidates {
         let owners_only = || NoteCandidates {
             authorized: waiting
                 .iter()
@@ -73,7 +88,7 @@ impl ConversationService {
             self.inner.metadata.as_ref(),
             grants.as_ref(),
             id,
-            &waiting,
+            waiting,
         )
         .await
     }
@@ -133,6 +148,7 @@ impl ConversationService {
                 delivery,
                 actor,
                 author,
+                mark: None,
             })
             .await
             .map_err(|error| match error {
