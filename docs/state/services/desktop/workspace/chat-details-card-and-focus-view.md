@@ -17,7 +17,7 @@ model:
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:09:39.793Z
+  date: 2026-11-30T09:15:02.291Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
   modelDigest: c160ec339f19e4c30a41b62522b8618a3a4861a5bb09c6b2687edb78d76558c3
   states: 89
