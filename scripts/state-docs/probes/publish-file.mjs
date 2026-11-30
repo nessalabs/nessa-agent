@@ -18,7 +18,10 @@ export const probes = [
     name: "Let two calls read and record at once",
     expectedRules: ["ShowsNewestRead"],
     mutate: (spec) =>
-      spec.replace('/\\ call[c].st = "admitted" /\\ slot = None', '/\\ call[c].st = "admitted"'),
+      spec.replace(
+        '/\\ call[c].st = "admitted" /\\ slot = None',
+        '/\\ call[c].st = "admitted"',
+      ),
   },
   {
     document: again,
@@ -57,14 +60,13 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "  /\\ slot' = None\n  /\\ call' = [call EXCEPT ![c].st = \"done\"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted>>",
-        "  /\\ call' = [call EXCEPT ![c].st = \"done\"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted, slot>>",
+        '  /\\ call\' = [call EXCEPT ![c].st = "done"]\n  /\\ UNCHANGED <<disk, edits, recorded, deleted, slot>>',
       ),
   },
   {
     document: bytes,
     name: "Hold new bytes after a delete",
     expectedRules: ["NothingAfterDelete"],
-    mutate: (spec) =>
-      spec.replace("LET fresh == ~deleted /\\ disk", "LET fresh == disk"),
+    mutate: (spec) => spec.replace("LET fresh == ~deleted /\\ disk", "LET fresh == disk"),
   },
 ]
