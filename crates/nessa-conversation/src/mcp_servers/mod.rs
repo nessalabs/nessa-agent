@@ -36,6 +36,8 @@
 //! `docs/design/mcp-connections.md`.
 pub mod application;
 #[cfg(unix)]
+mod change_tools;
+#[cfg(unix)]
 pub mod conversation_tools;
 pub mod domain;
 pub mod infrastructure;

@@ -64,6 +64,7 @@ pub use state::{InvalidSessionSettings, ProductDependencies, ProductRouteState, 
 
 mod agent37;
 mod boat;
+mod changes;
 mod channel;
 mod cloud;
 mod cloud_boxes;

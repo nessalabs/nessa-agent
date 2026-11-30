@@ -1,0 +1,52 @@
+//! Immutable, acknowledged records of each person's changes decision.
+use super::mode_audit::write_once;
+use crate::application::{ChangesAudit, ChangesAuditRecord, ConversationError, ConversationFuture};
+use nessa_auth::application::ports::Clock;
+use nessa_local_storage::create_directory;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{path::PathBuf, sync::Arc};
+
+pub struct DurableChangesAudit {
+    directory: PathBuf,
+    clock: Arc<dyn Clock>,
+}
+
+impl DurableChangesAudit {
+    pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, ConversationError> {
+        create_directory(&directory).map_err(|_| ConversationError::Audit)?;
+        Ok(Self { directory, clock })
+    }
+}
+
+impl ChangesAudit for DurableChangesAudit {
+    fn record(&self, record: ChangesAuditRecord) -> ConversationFuture<'_, ()> {
+        let key = serde_json::to_vec(&(
+            record.conversation.to_string(),
+            record.action,
+            &record.organization,
+            &record.principal,
+            &record.action_id,
+        ))
+        .expect("strings serialize");
+        let id = format!("changes-{:x}", Sha256::digest(key));
+        let value = json!({
+            "recordId": id, "kind": "changes_decision",
+            "conversationId": record.conversation.to_string(),
+            "action": record.action,
+            "initiator": {
+                "organizationId": record.organization,
+                "principalId": record.principal,
+                "surfaceId": record.surface,
+                "actionId": record.action_id,
+            },
+            "decision": { "allowed": record.allowed, "policies": record.policies, "reason": record.reason },
+            "observedAtMs": self.clock.unix_milliseconds(),
+        });
+        Box::pin(write_once(self.directory.clone(), id, value))
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/conversation/changes_audit.rs"]
+mod tests;

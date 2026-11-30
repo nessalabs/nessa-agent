@@ -31,6 +31,7 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
 nessa-issues = { path = "../nessa-issues" }
 base64 = "0.22"
