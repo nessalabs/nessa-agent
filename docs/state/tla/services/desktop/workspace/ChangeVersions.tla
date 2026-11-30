@@ -105,14 +105,22 @@ ReadFile ==
                    ELSE [kind |-> "missing", ver |-> shown.ver, content |-> None]}
   /\ UNCHANGED <<disk, edits, issued, lists, shown, listErr, retry, wasted, before, moves>>
 
+\* The latest changes.read is still on its way.
+Reading == \E a \in lists : a.seq = issued
+
 \* A file answer lands. One for another version is dropped. changed shows
 \* the file as loading (stale) and reads the listing again; missing shows
-\* that the base side is not there, and asks nothing.
+\* that the base side is not there, and asks nothing. While a read is on
+\* its way, changed and moved only mark the file stale: that read's answer
+\* settles it, and moved is not counted again.
 FileArrives ==
   \E a \in fileAns:
     /\ fileAns' = {}
     /\ IF a.ver # shown.ver
        THEN UNCHANGED <<file, issued, lists, listErr, retry>>
+       ELSE IF a.kind \in {"changed", "moved"} /\ Reading
+            THEN /\ file' = [file EXCEPT !.st = "stale"]
+                 /\ UNCHANGED <<issued, lists, listErr, retry>>
        ELSE IF a.kind = "ready"
             THEN /\ file' = [st |-> "ready", content |-> a.content]
                  /\ UNCHANGED <<issued, lists, listErr, retry>>
@@ -132,7 +140,8 @@ FileArrives ==
                       /\ retry' = issued + 1
                  ELSE /\ file' = [file EXCEPT !.st = "error"]
                       /\ UNCHANGED <<issued, lists, listErr, retry>>
-    /\ moves' = IF a.ver = shown.ver /\ a.kind = "moved" /\ moves < MaxMoves /\ issued < MaxReads
+    /\ moves' = IF a.ver = shown.ver /\ a.kind = "moved" /\ ~Reading
+                    /\ moves < MaxMoves /\ issued < MaxReads
                  THEN moves + 1 ELSE moves
     /\ UNCHANGED <<disk, edits, shown, wasted, before>>
 

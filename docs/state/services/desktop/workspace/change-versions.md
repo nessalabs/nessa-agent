@@ -20,10 +20,10 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T10:30:42.377Z
+  date: 2026-11-30T11:23:36.747Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: 5b0a9a888bef58efa9264cb498d67c4243df95fcbe56f4d0a1ecf2afd73f90a0
-  states: 1692
+  modelDigest: d2547d641fb8c12fa0226a1f4e981457770b117d0207f5f714aa9dbe444efea5
+  states: 1658
   held:
     - DiffIsShownVersion
     - NoStuckLoading
@@ -86,7 +86,8 @@ the old one, so a file can show its new side while its old side is missing.
 The view asks for a side only when it has nothing for that side.
 
 - A `changed` answer marks the side stale, which shows as loading, and calls
-  `changes.read`. The next applied listing clears every stale file, **even
+  `changes.read`, unless a read is already on its way, whose answer settles
+  the side. The next applied listing clears every stale file, **even
   when its version is the one shown before**: an edit that was undone, or a
   save read halfway, gives the same version back, and keeping the stale entry
   would leave the side loading with nothing asking for it. The other side of
@@ -99,7 +100,9 @@ The view asks for a side only when it has nothing for that side.
 - A `changes.file` answer `moved` (the gateway no longer keeps the shown
   listing, or restarted) marks the side stale and reads the listing again,
   like `changed`, and counts toward the same at-most-twice bound as a
-  `moved` page.
+  `moved` page. While a read is already on its way it only marks the side
+  stale and is not counted, so several sides answering `moved` at once, as
+  after a gateway restart, send one read, not one each.
 - A `missing` answer (the base side's blob is no longer in the repository)
   shows that the base side is not there. It asks nothing and is kept while the
   version stays, so the file is never asked again for that version. Only a
