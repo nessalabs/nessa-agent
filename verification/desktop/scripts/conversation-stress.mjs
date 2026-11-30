@@ -9435,9 +9435,10 @@ const steps = {
     const labels = await entry
       .locator("[data-question-choice]")
       .evaluateAll((each) => each.map((one) => one.getAttribute("data-question-choice")))
-    if (JSON.stringify(labels) !== JSON.stringify(asked.choices.map((one) => one.label)))
+    const choices = [`${STRESS.answer} Safari first`, `${STRESS.answer} Firefox first`]
+    if (JSON.stringify(labels) !== JSON.stringify(choices))
       failures.push(
-        `the entry lists ${JSON.stringify(labels)}, not the ask's ${JSON.stringify(asked.choices.map((one) => one.label))}`,
+        `the entry lists ${JSON.stringify(labels)}, not the ask's ${JSON.stringify(choices)}`,
       )
     const label = labels[0]
     await entry.locator(`[data-question-choice="${label}"] input`).click()
