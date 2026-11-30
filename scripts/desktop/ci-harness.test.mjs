@@ -383,6 +383,7 @@ test("apt installs and every CI job are bounded", () => {
       "local-auth": 140,
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
+      "state-models": 40,
       "required-checks": 10,
     },
     "conversation-stress-load.yml": { load: 210 },
