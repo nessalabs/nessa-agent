@@ -16986,6 +16986,86 @@ async function githubIssueSource(run, step, failures) {
     failures.push(`github.repositories answered ${JSON.stringify(listed)}`)
   if (listed && listed.installUrl !== github.installUrl)
     failures.push(`the picker installs at ${listed.installUrl}, not ${github.installUrl}`)
+  if (followed) await githubLinkedWork(run, project, followed.issueId, failures)
+}
+
+/**
+ * The issue's linked GitHub work (`issue.readGithub`): the mirrored issue,
+ * the pull request its timeline names, that pull request's checks and
+ * review. A second cached read asks GitHub nothing; once the running check
+ * passes, a read that asks GitHub now shows it, and the project's feed
+ * says the issue's GitHub work changed (`issue.githubChanged`).
+ */
+async function githubLinkedWork(run, project, issueId, failures) {
+  const github = run.stack.github
+  const read = (refresh) =>
+    issueCall(run, "issue.readGithub", { issue: issueId, refresh })
+  const changes = []
+  const off = run.client.wire.onEvent("issue.githubChanged", (payload) =>
+    changes.push(payload),
+  )
+  const feed = await followIssues(run, project)
+  try {
+    const first = await read("cached")
+    const pull = first.pullRequests?.[0]
+    if (
+      first.pullRequests?.length !== 1 ||
+      pull?.reference !== `${FAKE_REPOSITORY.fullName}#3` ||
+      pull?.roll !== "running" ||
+      pull?.review !== "approved" ||
+      pull?.reviewers?.[0] !== "stress-reviewer" ||
+      pull?.conflicts !== false ||
+      pull?.checks?.length !== 2
+    )
+      failures.push(
+        `issue.readGithub answered the pull requests ${JSON.stringify(first.pullRequests)}`,
+      )
+    const linked = first.issues?.[0]
+    if (
+      first.issues?.length !== 1 ||
+      linked?.reference !== `${FAKE_REPOSITORY.fullName}#1` ||
+      !linked?.closed
+    )
+      failures.push(
+        `issue.readGithub answered the issues ${JSON.stringify(first.issues)}`,
+      )
+    if (!first.fresh) failures.push("the first linked-work read is not fresh")
+    const asked = github.calls.linked
+    const again = await read("cached")
+    if (github.calls.linked !== asked)
+      failures.push(
+        `a cached read asked GitHub ${github.calls.linked - asked} more times`,
+      )
+    if (again.readAt !== first.readAt)
+      failures.push("a cached read did not answer the held read")
+    github.finishChecks()
+    await new Promise((resolve) => setTimeout(resolve, 10_500))
+    const now = await read("now")
+    if (now.pullRequests?.[0]?.roll !== "passed")
+      failures.push(
+        `after the check passed, a read now shows ${JSON.stringify(now.pullRequests?.[0])}`,
+      )
+    if (!(now.readAt > first.readAt))
+      failures.push("a read now kept the older read's time")
+    const told = await waitFor(
+      async () =>
+        changes.some(
+          (each) =>
+            each?.subscriptionId === feed.reply.subscriptionId &&
+            each?.issueId === issueId,
+        ),
+      30_000,
+    )
+    if (!told)
+      failures.push(
+        `the feed did not say the issue's GitHub work changed: ${JSON.stringify(changes)}`,
+      )
+  } catch (error) {
+    failures.push(`issue.readGithub was refused: ${explain(error)}`)
+  } finally {
+    off()
+    await feed.stop()
+  }
 }
 
 /** The gateway uses its sign-in for a bounded repository GET, then returns no token. */

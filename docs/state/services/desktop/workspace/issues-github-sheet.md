@@ -48,8 +48,10 @@ Cedar's `readGithub` decides that, and agents are not allowed it.
 
 ## What reads GitHub, and when
 
-The board and the list never read GitHub. Only an open sheet asks, with
-`issue.readGithub {issueId, refresh}`. The gateway's side, its held read,
+The board and the list never read GitHub. Only an issue's page or peek
+asks, and only when the issue has GitHub links, with
+`issue.readGithub {issueId, refresh}`; the chip shows the first pull
+request's roll from that answer, and the sheet shows the same answer. The gateway's side, its held read,
 its one fetch per issue, the rate limit and the sign-in generation, is in
 [Read an issue's linked GitHub work](../../gateway/issue-linked-work.md).
 When a fetch reads something new, the gateway sends
@@ -109,7 +111,7 @@ answer for any other number is dropped. One ask is out at a time: a
 `githubChanged` or a poll that comes while one is out marks `again`, and
 one more ask goes when the answer lands. A held read is replaced only by
 one whose `readAt` is not older. A refusal drops what was held. The poll
-runs only while the sheet is open, on the injected clock: 30 seconds while
+runs only while the issue's page or peek is open, on the injected clock: 30 seconds while
 a check runs, 5 minutes otherwise.
 
 ## Model coverage
@@ -133,3 +135,11 @@ and three gateway reads: 203,016 distinct states, every rule held.
 Together they give the end-to-end rule: the gateway raises a notice for
 every new read, and the sheet asks again for every notice. Negative
 controls for both are in `scripts/state-docs/probes/issues-github.mjs`.
+
+The reducer is also checked over every sequence of seven events in
+`src/desktop/issues/model/github-sheet.test.ts`. In a browser,
+`verification/desktop/scripts/issues-github.mjs` opens the chip and the
+sheet in both themes, and the conversation stress check's `github` step
+reads a mirrored issue's linked work from a fake GitHub, sees a running
+check pass after a read that asks GitHub now, and sees the feed's
+`issue.githubChanged`.

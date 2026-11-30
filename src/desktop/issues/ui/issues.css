@@ -1431,7 +1431,7 @@ button.issue-git-chip {
 }
 
 button.issue-git-chip:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: var(--desktop-focus-outline);
   outline-offset: 1px;
 }
 
@@ -1640,7 +1640,7 @@ button.issue-git-chip:focus-visible {
   height: 14px;
   margin-left: auto;
   color: var(--desktop-faint);
-  transition: transform 160ms var(--issues-ease);
+  transition: transform var(--desktop-medium) var(--issues-ease);
 }
 
 .issue-git-checks[open] .issue-git-chevron {
