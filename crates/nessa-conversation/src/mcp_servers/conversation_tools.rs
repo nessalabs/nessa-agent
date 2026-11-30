@@ -7,8 +7,9 @@ use crate::application::{
     WindowControlError, WindowControlVia, WindowReading, WindowTarget, MAX_EVENT_READERS,
 };
 use crate::application::{
-    AccessRequestOutcome, ChainEnd, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    AccessRequestOutcome, ChainEnd, PublishKept, TurnChain, TurnOrigin, TurnReading,
+    ASK_OWNER_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -109,6 +110,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Owner interaction\n\
 - Use `ask_owner` for structured decisions that require human input.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
+## Showing the person your work\n\
+- Call `publish_file` with a file's path when you made a deliverable the person should see (a report, a plan, a page, an image). It appears in the chat's Outputs. Publish deliverables only, not every file you touch; publishing the same name again replaces it.\n\n\
 ## Concurrency limits\n\
 - If `create_thread` returns `thread_limit_reached`, finish your turn; a child thread's completion wakes you to spawn the next one.\n",
                     ),
@@ -301,6 +304,21 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
             json!({
+                "name": PUBLISH_FILE_TOOL,
+                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Publishing the same name again replaces what Outputs shows for it. Answers the name, digest, size and media type, and whether the bytes were new (held) or already kept (alreadyHeld).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "The file, relative to this conversation's folder or absolute inside it."},
+                        "name": {"type": "string", "minLength": 1, "maxLength": 255, "description": "What Outputs calls it. Defaults to the file name."},
+                        "mediaType": {"type": "string", "minLength": 3, "maxLength": 127, "description": "Its media type, such as text/markdown. Defaults to one read from the name."},
+                    },
+                    "required": ["path"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            }),
+            json!({
                 "name": "close_thread",
                 "description": "Close a thread once its work is done and nothing it started needs to keep running. Without threadId it closes this thread: when this turn ends, its agent stops. With threadId it closes a thread this thread created with create_thread (any other is refused with not_your_thread): idle, it stops now; at work, it stops once its turn ends. A thread in the cloud also stops its VM, keeping its files. The thread stays: the person's next message to it opens it again where it left off. Do not call it while a background command should keep running.",
                 "inputSchema": {
@@ -355,6 +373,15 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Publish {
+    path: String,
+    #[serde(default, deserialize_with = "supplied")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    media_type: Option<String>,
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Create {
@@ -1110,6 +1137,38 @@ async fn run(
                     "next": "The person's answer arrives as their next message in this conversation. \"Approve\" is their answer, not proof of the access: your next commands show what you may do. End your turn now.",
                 })),
             }
+        }
+        PUBLISH_FILE_TOOL => {
+            let args: Publish = parse(arguments)?;
+            let action = identity(&source, &call, "publish");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            let published = service
+                .publish_file(source, &args.path, args.name, args.media_type)
+                .await
+                .map_err(|error| error.code().to_owned())?;
+            Ok(json!({
+                "name": published.name,
+                "digest": published.digest.to_string(),
+                "size": published.size,
+                "mediaType": published.media_type.as_str(),
+                "kept": match published.kept {
+                    PublishKept::Held => "held",
+                    PublishKept::AlreadyHeld => "alreadyHeld",
+                },
+            }))
         }
         "close_thread" => {
             let args: Close = parse(arguments)?;
@@ -1975,6 +2034,7 @@ mod tests {
                 "read_turn" => parse::<ReadTurn>(arguments).map(|_| ()),
                 "ask_owner" => parse::<Ask>(arguments).map(|_| ()),
                 "request_access" => parse::<RequestAccess>(arguments)?.kept().map(|_| ()),
+                "publish_file" => parse::<Publish>(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -2256,6 +2316,7 @@ mod tests {
                 "read_turn",
                 "ask_owner",
                 "request_access",
+                "publish_file",
                 "close_thread"
             ]
         );

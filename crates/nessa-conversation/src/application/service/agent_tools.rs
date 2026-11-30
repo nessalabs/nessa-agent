@@ -40,6 +40,8 @@ pub enum AccessRequestOutcome {
 /// asked under [`AccessAction::CloseCreated`] on that thread.
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 
+pub const PUBLISH_FILE_TOOL: &str = "publish_file";
+
 impl ConversationService {
     /// Keep the question an admitted turn asked its conversation's owner, in
     /// place of any earlier one, until the owner writes in the conversation,
@@ -351,6 +353,7 @@ impl ConversationService {
                 READ_TURN_TOOL => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
+                PUBLISH_FILE_TOOL => AccessAction::PublishFile,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),
@@ -433,6 +436,7 @@ impl ConversationService {
             caller,
             source,
             execution,
+            lease,
         })
     }
 }

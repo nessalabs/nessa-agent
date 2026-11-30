@@ -1855,6 +1855,9 @@ async fn conversations(
         audit: Arc::new(drive_audit),
     });
     service.bind_permission_rules(permission_memory.clone());
+    service.bind_folder_files(Arc::new(
+        nessa_conversation::infrastructure::LocalFolderFiles,
+    ));
     service.bind_setup_steps(setup_steps);
     if warm_current_opencode {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
