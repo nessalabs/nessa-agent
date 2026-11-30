@@ -19,6 +19,9 @@ const statusOrder: Readonly<Record<string, number>> = {
   canceled: 5,
 }
 
+const rank = (status: string) =>
+  (Object.hasOwn(statusOrder, status) ? statusOrder[status] : undefined) ?? 6
+
 function rowsOf<C extends CardShape, D>(
   copy: ProjectCopy<C, D>,
   parent: string,
@@ -117,8 +120,7 @@ export function subIssues<C extends CardShape, D>(
     .map((card) => ({ card, status: shownStatus(copy, card) }))
     .sort(
       (a, b) =>
-        (statusOrder[a.status] ?? 6) - (statusOrder[b.status] ?? 6) ||
-        (a.card.number ?? 0) - (b.card.number ?? 0),
+        rank(a.status) - rank(b.status) || (a.card.number ?? 0) - (b.card.number ?? 0),
     )
   return {
     rows: cards,

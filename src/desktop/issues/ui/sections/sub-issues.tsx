@@ -109,7 +109,11 @@ function SubIssueRow({
       onClick={onOpen}
     >
       <StatusRing status={status} />
-      <span className="sr-only">{statusLabels[status as IssueStatusId] ?? status}</span>
+      <span className="sr-only">
+        {Object.hasOwn(statusLabels, status)
+          ? statusLabels[status as IssueStatusId]
+          : status}
+      </span>
       <span className="issue-sub-number">{card.number}</span>
       <span className="issue-sub-title">{card.title}</span>
       <span className="issue-sub-who">
