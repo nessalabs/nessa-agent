@@ -1,6 +1,7 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const agents = "desktop-workspace-issues-agents"
 
 export const probes = [
   {
@@ -196,5 +197,52 @@ export const probes = [
         '     ELSE phase\' = "Staging"\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, held, heldInc, heldEpoch, staged, req, cross>>',
         '     ELSE phase\' = "Staging"\n  /\\ held\' = IF phase\' = "Staging" THEN 0 ELSE held\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, heldInc, heldEpoch, staged, req, cross>>',
       ),
+  },
+  {
+    document: agents,
+    name: "Leave for the panes when a row opens its chat",
+    expectedRules: ["ChooseStays"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ chosen' = TRUE\n  /\\ UNCHANGED <<shown, filter,",
+        "  /\\ chosen' = TRUE /\\ shown' = \"panes\"\n  /\\ UNCHANGED <<filter,",
+      ),
+  },
+  {
+    document: agents,
+    name: "Start a new draft on every choice of a row",
+    expectedRules: ["OneStart"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ drafts' = IF Coord(p) \\in begun THEN drafts ELSE drafts \\cup {Coord(p)}",
+        "/\\ drafts' = drafts \\cup {Coord(p)}",
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the current row as its own copy instead of reading focus",
+    expectedRules: ["OneCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        "Current == {p \\in Rows : Coord(p) = focus}",
+        "Current == {p \\in Rows : chosen}",
+      ),
+  },
+  {
+    document: agents,
+    name: "List every project whatever the filter says",
+    expectedRules: ["FilterHonest"],
+    mutate: (spec) =>
+      spec.replace(
+        'Rows == {p \\in live : filter = "all" \\/ (Coord(p) \\in begun /\\ status[Coord(p)] = "needsYou")}',
+        "Rows == live",
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the narrow chat step after its chat closed",
+    expectedRules: ["NarrowChatHasFocus"],
+    mutate: (spec) =>
+      spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == chosen"),
   },
 ]

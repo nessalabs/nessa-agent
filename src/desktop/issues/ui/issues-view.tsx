@@ -45,6 +45,7 @@ import {
   type IssuesCopy,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { AgentsPlace } from "./agents-place"
 import { useWaiting } from "./issue-card"
 import { StatusRing } from "./issue-glyphs"
 import { IssueDetail, useOpenThread } from "./issue-detail"
@@ -54,6 +55,7 @@ import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker, useProjectThreads } from "./thread-picker"
 import "./issues.css"
 import { ThreadAvatar } from "./thread-avatar"
+import { useWidth } from "./use-width"
 
 type WithIssues = { issues: IssuesState }
 
@@ -78,7 +80,8 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
-  if (shown.kind === "panes" || shown.kind === "agents" || !project) {
+  if (shown.kind === "agents") return <AgentsPlace entry={shown} panes={panes} />
+  if (shown.kind === "panes" || !project) {
     return (
       <div className="issues-panes">
         {project ? (
@@ -107,23 +110,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       onOpenThread={openThread}
     />
   )
-}
-
-function useWidth() {
-  const [width, setWidth] = useState<number | null>(null)
-  const observer = useRef<ResizeObserver | null>(null)
-  const ref = useCallback((element: HTMLDivElement | null) => {
-    observer.current?.disconnect()
-    observer.current = null
-    if (!element) return
-    const next = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width)
-    })
-    next.observe(element)
-    observer.current = next
-  }, [])
-  useEffect(() => () => observer.current?.disconnect(), [])
-  return { ref, width }
 }
 
 const phaseWords: Partial<Record<IssuesCopy["phase"], string>> = {

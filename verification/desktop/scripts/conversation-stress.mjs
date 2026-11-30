@@ -4039,6 +4039,14 @@ async function awaitThread(run, step, parentId, failures, extra = "") {
  * folder, told the channel's notes (Claude's system prompt, where it has one).
  * Answers the session's id, or `undefined` when it was never listed.
  */
+async function chooseLayout(page, label) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+  await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+  await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
+  await closeSettings(page)
+}
+
 async function talkInChannel(run, step, channel, failures, notes, attached = []) {
   const text = prompt(run, STRESS.channel, step, ` ${channel.name}`)
   const home = run.page.locator(`${css.focusedPane} ${css.paneHome}`)
@@ -9077,15 +9085,7 @@ const steps = {
 
   async issueBoard(run, step, failures) {
     const page = run.page
-    const choose = async (label) => {
-      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
-      await page
-        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
-        .click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
-      await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
-      await closeSettings(page)
-    }
+    const choose = (label) => chooseLayout(page, label)
     await choose("Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
     const board = () =>
@@ -9156,6 +9156,81 @@ const steps = {
     await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
+  },
+  async issueAgents(run, step, failures) {
+    const page = run.page
+    const made = await makeChannel(run, failures, {
+      name: `stress-agents-r${step.index ?? 0}-s${run.knobs.seed}`,
+    })
+    if (!made) return
+    await chooseLayout(page, "Issues")
+    try {
+      await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+      await page.keyboard.press(keys.overview)
+      const place = page.locator(css.issuesAgents)
+      await place.waitFor({ timeout: 10_000 })
+      if (await page.locator(css.overview).count())
+        failures.push("⇧⌘A in the Issues layout opened the workspace overview")
+      const row = place.locator(css.issuesAgentRow, { hasText: made.name })
+      await row.waitFor({ timeout: 10_000 })
+      if (!(await row.innerText()).includes("Starts with your first message."))
+        failures.push(`a coordinator not yet begun reads ${fold(await row.innerText())}`)
+      const conversationsIn = async () =>
+        (await run.client.conversation.list({})).conversations.filter(
+          (each) => each.channelId === made.channelId,
+        )
+      for (let time = 0; time < 2; time += 1) {
+        await row.click({ timeout: 10_000 })
+        const current = await waitFor(
+          async () => (await row.getAttribute("aria-current")) === "true",
+          5_000,
+        )
+        if (!current) failures.push("the chosen coordinator's row is not current")
+        if (!(await place.count()))
+          failures.push("choosing a coordinator left the Agents place")
+      }
+      const text = prompt(run, STRESS.channel, step, ` ${made.name}`)
+      const home = page.locator(`${css.issuesAgents} ${css.focusedPane} ${css.paneHome}`)
+      await home.locator(css.field).waitFor({ timeout: 15_000 })
+      await home.locator(css.field).fill(text)
+      await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+      run.checked.push(made.coordinatorConversationId)
+      await settled(
+        run,
+        made.coordinatorConversationId,
+        new Set(),
+        text,
+        "completed",
+        failures,
+      )
+      const begun = await waitFor(
+        async () =>
+          (await row.getAttribute("aria-current")) === "true" &&
+          !(await row.innerText()).includes("Starts with your first message."),
+        15_000,
+      )
+      if (!begun)
+        failures.push(
+          `the coordinator's row did not follow its chat: ${fold(await row.innerText())}`,
+        )
+      if (!(await place.count()))
+        failures.push("writing to a coordinator left the Agents place")
+      const listed = await conversationsIn()
+      if (
+        listed.length !== 1 ||
+        listed[0]?.conversationId !== made.coordinatorConversationId
+      )
+        failures.push(
+          `the project has ${listed.length} chats after its row was chosen twice: ${listed.map((each) => each.conversationId).join(", ")}`,
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `issues-agents-${run.engine}.png`),
+        })
+    } finally {
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
   },
   async gatewayPairing(run, step, failures) {
     // A gateway invitation needs the native listener, off in this run until

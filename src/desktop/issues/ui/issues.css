@@ -1,5 +1,6 @@
 .issues-view,
 .issues-panes,
+.issues-agents,
 .issues-new,
 .issues-peek,
 .issues-thread-dialog {
@@ -19,10 +20,13 @@
   --issues-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
   --issues-group: color-mix(in oklab, var(--foreground) 2.5%, transparent);
   --issues-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --issues-hover: rgba(28, 27, 25, 0.045);
+  --issues-select: rgba(28, 27, 25, 0.075);
 }
 
 :root.dark .issues-view,
 :root.dark .issues-panes,
+:root.dark .issues-agents,
 :root.dark .issues-new,
 :root.dark .issues-peek,
 :root.dark .issues-thread-dialog {
@@ -37,6 +41,8 @@
   --issues-ask: oklch(0.84 0.08 215);
   --issues-page-fill: #131416;
   --issues-raised-fill: #202124;
+  --issues-hover: rgba(235, 232, 227, 0.045);
+  --issues-select: rgba(235, 232, 227, 0.08);
 }
 
 .issues-view {
@@ -1395,7 +1401,182 @@
   transform: none;
 }
 
+.issues-agents {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+}
+
+.issues-agents[data-narrow] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.issues-agents-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--issues-line);
+}
+
+.issues-agents[data-narrow] .issues-agents-list {
+  border-right: 0;
+}
+
+.issues-agents-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--issues-line);
+}
+
+.issues-agents-head h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.issues-agents-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding-top: 6px;
+  outline: none;
+}
+
+.issues-agents-rows [data-slot="virtual-list"] {
+  outline: none;
+}
+
+.issues-agent-cell {
+  height: 100%;
+  padding: 0 6px;
+}
+
+.issues-agents-empty {
+  margin: 0;
+  padding: 14px 18px;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issues-agent-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 11px;
+  align-items: center;
+  height: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: default;
+  transition: background-color 100ms ease;
+}
+
+.issues-agent-row[aria-current="true"] {
+  background: var(--issues-select);
+}
+
+.issues-agents-rows:focus-visible .issues-agent-row[data-active] {
+  box-shadow: inset 0 0 0 1px var(--issues-line-2);
+}
+
+@media (hover: hover) {
+  .issues-agent-row:hover {
+    background: var(--issues-hover);
+  }
+
+  .issues-agent-row[aria-current="true"]:hover {
+    background: var(--issues-select);
+  }
+}
+
+.issues-agent-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.issues-agent-avatar[data-working] svg {
+  animation: issues-turn 7s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+.issues-agent-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.issues-agent-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.issues-agent-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issues-agent-name[data-unread] {
+  font-weight: 650;
+}
+
+.issues-agent-when {
+  flex: none;
+  color: var(--desktop-faint);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.issues-agent-preview {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issues-agent-preview .issue-needs-you-mark {
+  width: 12px;
+  height: 12px;
+}
+
+.issues-agent-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issues-agents-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.issues-agents-chat > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
 :root[data-motion="reduced"] .issue-avatar[data-working] svg,
+:root[data-motion="reduced"] .issues-agent-avatar[data-working] svg,
 :root[data-motion="reduced"] .issue-owner-avatar[data-working] svg,
 :root[data-motion="reduced"] .issue-rail-dot[data-working]::before {
   animation: none;
@@ -1403,6 +1584,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .issue-avatar[data-working] svg,
+  .issues-agent-avatar[data-working] svg,
   .issue-owner-avatar[data-working] svg,
   .issue-rail-dot[data-working]::before {
     animation: none;

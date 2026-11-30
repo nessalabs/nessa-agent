@@ -43,6 +43,7 @@ export const cleanScripts = [
   "scripts/state-docs/probes/issues-core.mjs",
   "scripts/state-docs/probes/issues-desktop.mjs",
   "scripts/state-docs/probes/issues-source.mjs",
+  "verification/desktop/scripts/issues-agents.mjs",
   "verification/desktop/scripts/issues-board.mjs",
 ]
 

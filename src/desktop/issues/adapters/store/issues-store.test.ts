@@ -46,6 +46,23 @@ describe("what the Issues layout shows", () => {
     expect(opened.places).toBe(agents.places)
   })
 
+  it("stays in Agents when a row opens its coordinator, and leaves when a project is chosen", () => {
+    const agents = issuesReducer(
+      start,
+      issuesActions.shown({ kind: "agents", filter: "all" }),
+    )
+    const coordinator = issuesReducer(
+      agents,
+      workspaceActions.channelOpened({ channelId: "p", draftId: "d1", beside: false }),
+    )
+    expect(coordinator.places).toBe(agents.places)
+    const left = issuesReducer(
+      coordinator,
+      workspaceActions.selectChannel({ channelId: "p" }),
+    )
+    expect(left.places.shown).toEqual({ kind: "issues", scope: "project" })
+  })
+
   it("leaves the project copies alone when the place changes", () => {
     const panes = issuesReducer(start, workspaceActions.openSession({ sessionId: "s1" }))
     expect(panes.copies).toBe(start.copies)

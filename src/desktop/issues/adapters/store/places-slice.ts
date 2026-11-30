@@ -1,9 +1,10 @@
 import { createSlice, isAnyOf, type PayloadAction } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import type { AgentsFilter } from "../../model/agents-place"
 
 export type IssuesScope = "all" | "project"
 
-export type AgentsFilter = "all" | "needsYou"
+export type { AgentsFilter }
 
 export type IssuesShown =
   | { readonly kind: "issues"; readonly scope: IssuesScope }
