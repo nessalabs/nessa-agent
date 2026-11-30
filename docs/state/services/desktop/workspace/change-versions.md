@@ -20,14 +20,15 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T10:21:56.924Z
+  date: 2026-11-30T10:30:42.377Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: 6069fa267d29bf85478306a706782d3a6b145898eebac186c1b8e0ec71e7e48b
-  states: 1694
+  modelDigest: 5b0a9a888bef58efa9264cb498d67c4243df95fcbe56f4d0a1ecf2afd73f90a0
+  states: 1692
   held:
     - DiffIsShownVersion
     - NoStuckLoading
     - NoRetryLoop
+    - MovesBounded
     - NeverOlder
   broke: []
   unchecked: []
@@ -95,6 +96,10 @@ The view asks for a side only when it has nothing for that side.
   an error with Retry, and a stale file shows an error too, not loading.
   Retry is a new read. A lost or refused `changes.file` answer shows that
   file in error with Retry the same way.
+- A `changes.file` answer `moved` (the gateway no longer keeps the shown
+  listing, or restarted) marks the side stale and reads the listing again,
+  like `changed`, and counts toward the same at-most-twice bound as a
+  `moved` page.
 - A `missing` answer (the base side's blob is no longer in the repository)
   shows that the base side is not there. It asks nothing and is kept while the
   version stays, so the file is never asked again for that version. Only a
@@ -111,7 +116,7 @@ stateDiagram-v2
     Loading --> Ready: ready for the shown version
     Loading --> Missing: missing for the shown version
     Loading --> NotAsked: listing with a new version applied
-    Loading --> Stale: changed / changes.read
+    Loading --> Stale: changed or moved / changes.read
     Stale --> NotAsked: next listing applied, any version
     Stale --> Error: the latest read failed
     Loading --> Error: the file answer failed
@@ -150,8 +155,10 @@ version, edits that can put back earlier contents, `changes.read` answers
 landing in any order or never, file answers that can be lost, `changes.file` asked only for a file with
 nothing, the gateway's hash check, a base blob that may be missing, and a
 `changed` answer that reads the listing again. One read stands for all its
-pages, and `moved` is modelled with its bound: the store reads again at most
-twice in a row, then shows an error. The model's file is one side: the two
+pages, and `moved` is modelled for a page and for a file with its bound,
+`MaxMoves`, which is 1 in the model to stay inside the state bound (twice in
+the store). The store starts with its opening read on its way. A file
+answer `moved` is modelled only while the disk still matches the listing. The model's file is one side: the two
 sides of a real file have the same rules and no rule joins them.
 
 | Rule | Meaning |
@@ -160,6 +167,7 @@ sides of a real file have the same rules and no rule joins them.
 | `DiffIsShownVersion` | A diff shown belongs to the shown listing's version and has that version's text. |
 | `NoStuckLoading` | A file or a listing shown loading always has an answer on its way. |
 | `NoRetryLoop` | Reads sent by `changed` that come back with the same version are no more than the edits made. |
+| `MovesBounded` | `moved`, for a page or a file, never sends the store round more reads in a row than the bound. |
 
 Negative controls in
 [`scripts/state-docs/probes/chat-details.mjs`](../../../../../scripts/state-docs/probes/chat-details.mjs):
@@ -174,6 +182,8 @@ Negative controls in
 | Apply a file answer for another version | `DiffIsShownVersion` |
 | Answer `changes.file` without hashing what was read | `DiffIsShownVersion` |
 | Answer changed when the old side's blob is missing | `NoRetryLoop` |
+| Read again after moved without a bound | `MovesBounded` |
+| Keep a file loading when its answer is moved | `NoStuckLoading` |
 
 ## What the model leaves out
 

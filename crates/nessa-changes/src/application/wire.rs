@@ -1,0 +1,174 @@
+use super::service::{ChangesError, ChangesRead, FileAnswer};
+use crate::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_protocol::product::generated::{
+    self as wire, ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository,
+    ChangesTotals,
+};
+
+/// The most bytes of JSON one `changes.read` page takes.
+pub const MAX_PAGE_BYTES: usize = 61_440;
+/// The most rows one `changes.read` page holds.
+pub const MAX_PAGE_ROWS: usize = 256;
+
+/// `changes.read`'s answer for `read` from row `offset`; `None` read is a
+/// folder on another machine. A page ends before its JSON would pass
+/// [`MAX_PAGE_BYTES`], holds at most [`MAX_PAGE_ROWS`] rows and at least
+/// one unless the listing is empty. `None` when `offset` is past the last
+/// row of a listing that has rows.
+pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesReadResult> {
+    let state = |state: &str| ChangesReadResult {
+        state: state.to_owned(),
+        version: None,
+        root: None,
+        repository: None,
+        files: None,
+        offset: None,
+        next: None,
+        totals: None,
+        truncated: None,
+    };
+    let ready = match read {
+        None => return Some(state("elsewhere")),
+        Some(ChangesRead::Moved) => return Some(state("moved")),
+        Some(ChangesRead::NotRepository) => return Some(state("notRepository")),
+        Some(ChangesRead::FolderMissing) => return Some(state("folderMissing")),
+        Some(ChangesRead::Ready(ready)) => ready,
+    };
+    let rows = ready.listing.files();
+    let start = usize::try_from(offset).ok()?;
+    if start > rows.len() || (start == rows.len() && !rows.is_empty()) {
+        return None;
+    }
+    let totals = ready.listing.totals();
+    let mut page = ChangesReadResult {
+        state: "ready".into(),
+        version: Some(ready.listing.version().to_string()),
+        root: Some(ready.root.to_string_lossy().into_owned()),
+        repository: Some(ChangesRepository {
+            name: ready.repository.name.clone(),
+            branch: ready.repository.branch.clone(),
+            base_ref: ready.repository.base_ref.clone(),
+            base_commit: ready
+                .repository
+                .base_commit
+                .as_ref()
+                .map(ToString::to_string),
+        }),
+        files: Some(Vec::new()),
+        offset: Some(offset),
+        next: Some(rows.len() as u64),
+        totals: Some(ChangesTotals {
+            files: totals.files,
+            additions: totals.additions,
+            deletions: totals.deletions,
+        }),
+        truncated: Some(ready.listing.truncated()),
+    };
+    let mut bytes = json_bytes(&page);
+    let mut taken = Vec::new();
+    for file in rows.iter().skip(start).take(MAX_PAGE_ROWS) {
+        let row = changed_file(file);
+        let cost = json_bytes(&row) + 1;
+        if !taken.is_empty() && bytes + cost > MAX_PAGE_BYTES {
+            break;
+        }
+        bytes += cost;
+        taken.push(row);
+    }
+    let end = start + taken.len();
+    page.files = Some(taken);
+    page.next = (end < rows.len()).then_some(end as u64);
+    Some(page)
+}
+
+fn json_bytes<T: serde::Serialize>(value: &T) -> usize {
+    serde_json::to_vec(value).map_or(usize::MAX / 2, |bytes| bytes.len())
+}
+
+pub fn changed_file(file: &ChangedFile) -> wire::ChangedFile {
+    wire::ChangedFile {
+        path: file.path.to_string(),
+        old_path: file.old_path.as_ref().map(ToString::to_string),
+        status: status(file.status),
+        additions: file.additions,
+        deletions: file.deletions,
+        binary: file.binary,
+        new_blob: file.new_blob().map(ToString::to_string),
+        old_blob: file.old_blob.as_ref().map(ToString::to_string),
+        large_stamp: file.large_stamp(),
+    }
+}
+
+pub fn status(status: ChangedStatus) -> wire::ChangedStatus {
+    match status {
+        ChangedStatus::Added => wire::ChangedStatus::Added,
+        ChangedStatus::Modified => wire::ChangedStatus::Modified,
+        ChangedStatus::Deleted => wire::ChangedStatus::Deleted,
+        ChangedStatus::Renamed => wire::ChangedStatus::Renamed,
+        ChangedStatus::Submodule => wire::ChangedStatus::Submodule,
+    }
+}
+
+pub fn file_result(answer: FileAnswer) -> ChangesFileResult {
+    let state = |state: &str| ChangesFileResult {
+        state: state.to_owned(),
+        size: None,
+        offset: None,
+        data: None,
+        limit: None,
+    };
+    match answer {
+        FileAnswer::Ready { size, offset, data } => ChangesFileResult {
+            size: Some(size),
+            offset: Some(offset),
+            data: Some(STANDARD.encode(data)),
+            ..state("ready")
+        },
+        FileAnswer::Binary => state("binary"),
+        FileAnswer::TooLarge { .. } => ChangesFileResult {
+            limit: Some(MAX_TEXT_BYTES),
+            ..state("tooLarge")
+        },
+        FileAnswer::Changed => state("changed"),
+        FileAnswer::Missing => state("missing"),
+        FileAnswer::Moved => state("moved"),
+    }
+}
+
+/// The wire code for `error`; `None` for a store that did not answer, which
+/// the caller reports as temporarily unavailable.
+pub fn error_code(error: &ChangesError) -> Option<ChangesErrorCode> {
+    Some(match error {
+        ChangesError::InvalidRequest(_) => ChangesErrorCode::InvalidRequest,
+        ChangesError::GitUnavailable => ChangesErrorCode::ChangesGitUnavailable,
+        ChangesError::GitFailed(_) => ChangesErrorCode::ChangesGitFailed,
+        ChangesError::Unavailable => ChangesErrorCode::ChangesUnavailable,
+        ChangesError::Guide(refusal) => match refusal {
+            crate::domain::GuideRefusal::Stale { .. } => ChangesErrorCode::GuideStale,
+            crate::domain::GuideRefusal::UnknownPath(_) => ChangesErrorCode::GuideUnknownPath,
+            crate::domain::GuideRefusal::Incomplete(_) => ChangesErrorCode::GuideIncomplete,
+            crate::domain::GuideRefusal::PartsOutOfRange(_) => {
+                ChangesErrorCode::GuidePartsOutOfRange
+            }
+            crate::domain::GuideRefusal::BadRange(_) => ChangesErrorCode::GuideBadRange,
+            crate::domain::GuideRefusal::BadSequence(_) => ChangesErrorCode::GuideBadSequence,
+            crate::domain::GuideRefusal::TooLarge(_) => ChangesErrorCode::GuideTooLarge,
+        },
+        ChangesError::StoreUnavailable => return None,
+    })
+}
+
+/// What to fix, for a person or an agent reading the refusal.
+pub fn error_message(error: &ChangesError) -> String {
+    match error {
+        ChangesError::InvalidRequest(what) => format!("The request is not valid: {what}."),
+        ChangesError::GitUnavailable => {
+            "Git 2.44 or newer is not available on this computer.".into()
+        }
+        ChangesError::GitFailed(line) => line.clone(),
+        ChangesError::Unavailable => "The chat's folder is not in a git repository here.".into(),
+        ChangesError::Guide(refusal) => refusal.message(),
+        ChangesError::StoreUnavailable => "The guide store did not answer.".into(),
+    }
+}

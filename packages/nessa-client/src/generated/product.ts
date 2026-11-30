@@ -487,7 +487,7 @@ export const ChangedStatus = {
   Submodule: "submodule",
 } as const
 export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
-/** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
+/** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
 export const ChangesErrorCode = {
   InvalidRequest: "invalid_request",
   ConversationNotFound: "conversation_not_found",
@@ -503,7 +503,7 @@ export const ChangesErrorCode = {
   GuideTooLarge: "guide_too_large",
 } as const
 export type ChangesErrorCode = (typeof ChangesErrorCode)[keyof typeof ChangesErrorCode]
-/** Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version, or moved when the gateway no longer keeps it. Owner only. */
+/** Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version and the conversation's current root, or moved when the gateway keeps no such listing. Owner only. */
 export interface ChangesReadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -579,7 +579,7 @@ export interface ChangesReadResult {
   /** Not every changed file is listed: more than 2,000 changed, more than 500 untracked, or a path is over 1,024 bytes. Present exactly when ready. */
   truncated?: boolean
 }
-/** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
+/** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, which must be for the conversation's current root, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
 export interface ChangesFileParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -598,7 +598,7 @@ export interface ChangesFileParams {
   /** Most bytes to answer with. The answer carries fewer only at the end of the side. */
   maxBytes: number
 }
-/** One range of one side of a file. The new side's identity is checked first: if the file on disk no longer hashes to the row's newBlob (or no longer has its size:mtime stamp), the answer is changed and nothing else is said about it. Only a side that matches is answered ready, binary or tooLarge. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or the row is a submodule. tooLarge: the side is over limit bytes. changed: read the listing again. missing: the old side's blob is no longer in the repository; the view says so and does not ask again for this version. moved: the gateway no longer keeps the listing; read it again. */
+/** One range of one side of a file. The new side's identity is checked first: if the file on disk no longer hashes to the row's newBlob (or no longer has its size:mtime stamp), the answer is changed and nothing else is said about it. Only a side that matches is answered ready, binary or tooLarge. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or the row is a submodule, which is answered from the kept row with no identity check. tooLarge: the side is over limit bytes. changed: read the listing again. missing: the old side's blob is no longer in the repository; the view says so and does not ask again for this version. moved: the gateway no longer keeps the listing; read it again. */
 export interface ChangesFileResult {
   /** Whether the range is here. */
   state: "ready" | "binary" | "tooLarge" | "changed" | "missing" | "moved"
@@ -5512,7 +5512,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 177,
+  maxReadyMethods: 181,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5905,6 +5905,10 @@ export const ProductMethod = {
   IssueSetHelper: "issue.setHelper",
   IssueComment: "issue.comment",
   IssueLinkExternal: "issue.linkExternal",
+  ChangesRead: "changes.read",
+  ChangesFile: "changes.file",
+  ChangesGuideRead: "changes.guide.read",
+  ChangesGuideSet: "changes.guide.set",
   IssueReadSource: "issue.readSource",
   IssueSetSource: "issue.setSource",
   IssueSync: "issue.sync",
@@ -6103,6 +6107,10 @@ export const productReadyMethods = [
   "issue.setHelper",
   "issue.comment",
   "issue.linkExternal",
+  "changes.read",
+  "changes.file",
+  "changes.guide.read",
+  "changes.guide.set",
   "issue.readSource",
   "issue.setSource",
   "issue.sync",
@@ -6284,6 +6292,10 @@ export const productMethodGrants = {
   "issue.setHelper": "conversation.write",
   "issue.comment": "conversation.write",
   "issue.linkExternal": "conversation.write",
+  "changes.read": "conversation.write",
+  "changes.file": "conversation.write",
+  "changes.guide.read": "conversation.write",
+  "changes.guide.set": "conversation.write",
   "issue.readSource": "conversation.write",
   "issue.setSource": "conversation.write",
   "issue.sync": "conversation.write",

@@ -1730,6 +1730,13 @@ async fn conversations(
                 )
             })?,
     ));
+    service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
+        Arc::new(nessa_changes::infrastructure::GitRepositoryReader::new(
+            "git",
+        )),
+        channel_file.clone(),
+        Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
+    )));
     service.bind_reply_styles(channel_file);
     // Channels and which conversation is in which; a channel with no chosen
     // folder works in `<data>/channels/<id>`.
