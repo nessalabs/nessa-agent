@@ -349,7 +349,6 @@ impl SourceStore for LocalIssueStore {
         owner: Owner,
         project: ProjectId,
         kind: SourceKind,
-        state: SourceState,
         expected: Option<u64>,
         at: i64,
     ) -> IssueFuture<'_, Result<SourceRow, SourceStale>> {
@@ -357,6 +356,9 @@ impl SourceStore for LocalIssueStore {
             let transaction = begin(connection)?;
             let stored = read_source(&transaction, &owner, &project)?;
             let current = stored.as_ref().map_or(0, |row| row.version);
+            // Whether the project is made yet is the store's own fact,
+            // read here, never an earlier look passed in.
+            let state = stored.as_ref().map_or(SourceState::Armed, |row| row.state);
             if expected.is_some_and(|expected| expected != current) {
                 return Ok(Err(SourceStale));
             }

@@ -320,16 +320,12 @@ impl IssueSources {
             None => SourceKind::Nessa,
             Some(repository) => SourceKind::Github(self.resolve(repository).await?),
         };
-        let stored = self.store.source(owner.clone(), project.clone()).await?;
-        // A pending source stays pending: its project is not made yet.
-        let state = stored.as_ref().map_or(SourceState::Armed, |row| row.state);
         let row = self
             .store
             .put_source(
                 owner.clone(),
                 project.clone(),
                 kind,
-                state,
                 expected,
                 self.clock.now_millis(),
             )

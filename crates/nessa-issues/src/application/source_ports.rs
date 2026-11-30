@@ -195,16 +195,17 @@ pub struct SourceStale;
 pub trait SourceStore: Send + Sync {
     fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>>;
 
-    /// Take `project`'s issues from `kind`, as `state`, moving the version
-    /// on, and start the new setting unread. Setting what is in force
-    /// already changes nothing. With `expected`, only while the stored
-    /// version is that one (0 when none is stored).
+    /// Take `project`'s issues from `kind`, moving the version on, and start
+    /// the new setting unread. Its state is the stored one, read in the same
+    /// transaction: a pending source stays pending, an armed one armed, and
+    /// a new one is armed. Setting what is in force already changes nothing.
+    /// With `expected`, only while the stored version is that one (0 when
+    /// none is stored).
     fn put_source(
         &self,
         owner: Owner,
         project: ProjectId,
         kind: SourceKind,
-        state: SourceState,
         expected: Option<u64>,
         at: i64,
     ) -> IssueFuture<'_, Result<SourceRow, SourceStale>>;
