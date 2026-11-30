@@ -35,9 +35,7 @@ function nextAsked(
   answered: readonly ChannelStep[],
 ): ChannelStep | null {
   return (
-    channelStepsFor(state.channelMaking.pickable).find(
-      (step) => !answered.includes(step),
-    ) ?? null
+    channelStepsFor(state.channelMaking).find((step) => !answered.includes(step)) ?? null
   )
 }
 

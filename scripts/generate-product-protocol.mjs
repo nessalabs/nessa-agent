@@ -747,6 +747,16 @@ const bounds = {
   maxQuestionEntryMessageBytes:
     schema.$defs.ConversationQuestionEntry.properties.message["x-utf8MaxBytes"],
   maxOpenQuestions: maxOpenQuestions,
+  // An issue's text, as the gateway bounds it (UTF-8 bytes once trimmed).
+  maxIssueTitleBytes: agreeing("issue title bytes", [
+    schema.$defs.IssueCreateParams.properties.title["x-utf8MaxBytes"],
+    schema.$defs.IssueUpdateParams.properties.title["x-utf8MaxBytes"],
+  ]),
+  maxIssueTextBytes: agreeing("issue text bytes", [
+    schema.$defs.IssueCreateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssueUpdateParams.properties.description["x-utf8MaxBytes"],
+    schema.$defs.IssueCommentParams.properties.body["x-utf8MaxBytes"],
+  ]),
   maxReviewInputBytes: permission.argumentsJson["x-utf8MaxBytes"],
   maxReviewOptions: permission.options.maxItems,
   maxReviewOptionLabelBytes:

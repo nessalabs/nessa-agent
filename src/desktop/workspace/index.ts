@@ -70,6 +70,7 @@ export {
   useDecisionsOpening,
 } from "./ui/decisions/decisions-view"
 export { ThreeColumns } from "./ui/layouts/three-columns"
+export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
 export { RailContentProvider } from "./ui/chrome/side-rail"
 export { shortcutNames, workspaceShortcuts } from "./ui/layouts/shortcuts"
 export { focusInFront, performanceFocusClock } from "./adapters/dom/focus"

@@ -5300,6 +5300,8 @@ export const bounds = {
   maxReviewEntryToolNameBytes: 64,
   maxQuestionEntryMessageBytes: 48,
   maxOpenQuestions: 8,
+  maxIssueTitleBytes: 256,
+  maxIssueTextBytes: 16384,
   maxReviewInputBytes: 33554432,
   maxReviewOptions: 64,
   maxReviewOptionLabelBytes: 2048,

@@ -3763,6 +3763,13 @@ async function makeChannel(
   await photograph(`${name}-3-coordinator`)
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press(keys.enter)
+  // Issues stay in Nessa unless a GitHub repository is chosen.
+  if (!(await asking("issues"))) return null
+  const issuesChoice = flow.locator("[data-new-channel-issues]")
+  if ((await issuesChoice.inputValue()) !== "nessa")
+    failures.push("a new channel's issues do not start in Nessa")
+  await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
+  await page.keyboard.press(keys.enter)
   if (!(await asking("model"))) return null
   await photograph(`${name}-3-model`)
   if (model) {
@@ -5887,6 +5894,28 @@ const steps = {
       )
     if (!(await sendShown(run.page)))
       failures.push("a report returned the parent to Stop")
+    // Stop withdrew the child's queued seed report and holds it until the
+    // person writes again (thread_reports.rs). Leave nothing behind: write
+    // once, and wait for that report to be answered and the queue to empty,
+    // so the next step does not take the report's answer for its own.
+    // Its retry backs off to a minute, so the wait allows for one more.
+    const next = prompt(run, STRESS.reply, step, " after Stop")
+    const resumed = await send(run, run.main.id, next, failures)
+    await settled(run, run.main.id, resumed, next, "completed", failures)
+    const drained = await waitFor(async () => {
+      const view = await readWithReviews(run.client, run.main.id)
+      const report = view.messages.find((turn) =>
+        hasAgentSource(turn, { conversationId: childIds[1], executionId: seedExecution }),
+      )
+      return (
+        report !== undefined &&
+        ended(report) &&
+        view.queueComplete &&
+        view.messages.every(ended)
+      )
+    }, 90_000)
+    if (!drained)
+      failures.push("the report held at Stop was not answered after the next turn")
   },
 
   async restore(run, step, failures) {
@@ -9053,6 +9082,83 @@ const steps = {
     if (failures.length === 0) await steps.reply(run, step, failures)
   },
 
+  async issueBoard(run, step, failures) {
+    const page = run.page
+    const choose = async (label) => {
+      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+      await page
+        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
+        .click()
+      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+      await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
+      await closeSettings(page)
+    }
+    await choose("Issues")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    // Live: every page read, so a card can be moved. If it never is, say
+    // what the board shows instead, so the run says why.
+    const board = () =>
+      page.evaluate(() => {
+        const view = document.querySelector(".issues-view")
+        return {
+          phase: view?.getAttribute("data-phase") ?? null,
+          ended: view?.getAttribute("data-ended") ?? null,
+          notice: view?.querySelector("[data-notice]")?.textContent ?? null,
+          noticeCode:
+            view?.querySelector("[data-notice]")?.getAttribute("data-notice") ?? null,
+          text: view?.textContent?.replace(/\s+/g, " ").slice(0, 200) ?? null,
+        }
+      })
+    const live = await waitFor(async () => (await board()).phase === "live", 30_000)
+    if (!live) {
+      failures.push(`the Issues board never went live: ${JSON.stringify(await board())}`)
+      return
+    }
+    const title = `Stress issue ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    await page
+      .getByRole("dialog")
+      .locator("textarea")
+      .fill(`${title}. Opened by the stress run.`)
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Open issue", exact: true })
+      .click()
+    const card = page.locator(".issue-card", { hasText: title })
+    await card.waitFor({ timeout: 15_000 })
+    const column = async () =>
+      card.evaluate((element) =>
+        element.closest("[data-status]")?.getAttribute("data-status"),
+      )
+    if ((await column()) !== "todo")
+      failures.push(`a new issue stood in ${await column()}`)
+    // Keyboard move, as a person without a pointer does: Space lifts, Left moves, Space drops.
+    await card.focus()
+    await page.keyboard.press("Space")
+    await page.keyboard.press("ArrowLeft")
+    await page.keyboard.press("Space")
+    await page
+      .waitForFunction(
+        (text) => {
+          const found = [...document.querySelectorAll(".issue-card")].find((each) =>
+            each.textContent?.includes(text),
+          )
+          return (
+            found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
+            !found.querySelector("[data-pending]")
+          )
+        },
+        title,
+        { timeout: 15_000 },
+      )
+      .catch(() => failures.push("the moved issue did not settle in Backlog"))
+    await card.focus()
+    await page.keyboard.press("Enter")
+    await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
+    await page.keyboard.press("Escape")
+    await choose("Three columns")
+    await openStressConversation(page, run.main.id, run.main.title)
+  },
   async gatewayPairing(run, step, failures) {
     // A gateway invitation needs the native listener, off in this run until
     // a person turns it on in Settings › Linked devices; it goes off again

@@ -221,7 +221,11 @@ describe("subscription API", () => {
     await bothAdmitted
     for (
       let count = 0;
-      count < subscriptionLimits.conversationTargets + subscriptionLimits.listTargets + 2;
+      count <
+      subscriptionLimits.conversationTargets +
+        subscriptionLimits.listTargets +
+        subscriptionLimits.issueTargets +
+        2;
       count++
     ) {
       // Empty filtered batches still introduce identities and must be bounded.

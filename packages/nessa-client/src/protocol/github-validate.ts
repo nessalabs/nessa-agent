@@ -10,6 +10,7 @@ import {
   type GithubAccount,
   type GithubCode,
   type GithubConnection,
+  type GithubRepositoriesResult,
 } from "../generated/product.js"
 
 function invalid(what: string): never {
@@ -112,4 +113,31 @@ function liveEvents(value: unknown) {
   if (typeof enabled !== "boolean" || gaps > repositories || enabled !== repositories > 0)
     invalid("liveEvents")
   return { enabled, repositories, gaps }
+}
+
+/** The answer to `github.repositories`: the repositories a project can take its issues from. */
+export function githubRepositories(value: unknown): GithubRepositoriesResult {
+  const item = record(value, "repositories")
+  const list = own(item, "repositories")
+  if (!Array.isArray(list)) invalid("repositories")
+  const complete = own(item, "complete")
+  if (typeof complete !== "boolean") invalid("complete")
+  return {
+    repositories: list.map((entry: unknown) => {
+      const repository = record(entry, "repository")
+      const flag = (key: string) => {
+        const value = own(repository, key)
+        if (typeof value !== "boolean") invalid(`repository ${key}`)
+        return value
+      }
+      return {
+        id: whole(own(repository, "id"), "repository id"),
+        fullName: text(own(repository, "fullName"), 512, "repository fullName"),
+        private: flag("private"),
+        archived: flag("archived"),
+      }
+    }),
+    complete,
+    installUrl: text(own(item, "installUrl"), 2048, "installUrl"),
+  }
 }
