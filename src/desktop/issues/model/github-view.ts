@@ -1,11 +1,12 @@
 import type {
-  IssueGithubCheck,
-  IssueGithubPull,
-  IssueReadGithubResult,
-} from "@nessa/client"
-import type { GithubSheet } from "./github-sheet"
+  GithubCheck,
+  GithubPull,
+  GithubRead,
+  GithubRoll,
+  GithubSheet,
+} from "./github-sheet"
 
-export type GithubRollShown = IssueGithubPull["roll"]
+export type GithubRollShown = GithubRoll
 
 const rollWords: Readonly<Record<GithubRollShown, string>> = {
   merged: "Merged",
@@ -15,7 +16,7 @@ const rollWords: Readonly<Record<GithubRollShown, string>> = {
   noChecks: "No checks yet",
 }
 
-const stateWords: Readonly<Record<IssueGithubPull["state"], string>> = {
+const stateWords: Readonly<Record<GithubPull["state"], string>> = {
   open: "Open",
   draft: "Draft",
   merged: "Merged",
@@ -40,12 +41,12 @@ export function githubUrl(reference: string, kind: "pull" | "issues"): string | 
   return `https://github.com/${match[1]}/${match[2]}/${kind}/${match[3]}`
 }
 
-export function pullMeta(pull: IssueGithubPull): string {
+export function pullMeta(pull: GithubPull): string {
   const commits = `${pull.commits} commit${pull.commits === 1 ? "" : "s"}`
   return [shortReference(pull.reference), stateWords[pull.state], commits].join(" · ")
 }
 
-export function checksDone(pull: IssueGithubPull): number {
+export function checksDone(pull: GithubPull): number {
   return pull.checks.filter(
     (check) => check.state === "passed" || check.state === "skipped",
   ).length
@@ -56,7 +57,7 @@ function names(reviewers: readonly string[]): string {
   return `${reviewers[0]} and ${reviewers.length - 1} more`
 }
 
-function reviewWords(pull: IssueGithubPull): string {
+function reviewWords(pull: GithubPull): string {
   switch (pull.review) {
     case "approved":
       return `${names(pull.reviewers)} approved`
@@ -69,7 +70,7 @@ function reviewWords(pull: IssueGithubPull): string {
   }
 }
 
-export function pullFooter(pull: IssueGithubPull): string {
+export function pullFooter(pull: GithubPull): string {
   if (pull.state === "merged") {
     const by = pull.mergedBy ? `Merged by ${pull.mergedBy}` : "Merged"
     return pull.review === "none" ? by : `${by} after review`
@@ -81,7 +82,7 @@ export function pullFooter(pull: IssueGithubPull): string {
   return parts.join(" · ")
 }
 
-export function checkTime(check: IssueGithubCheck): string {
+export function checkTime(check: GithubCheck): string {
   if (check.state === "running") return "running"
   if (check.state === "queued") return "queued"
   if (check.seconds === undefined) return check.state === "skipped" ? "skipped" : ""
@@ -93,7 +94,7 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`
 }
 
-export function sheetCount(read: IssueReadGithubResult): string {
+export function sheetCount(read: GithubRead): string {
   return `${plural(read.pullRequests.length, "pull request")}, ${plural(read.issues.length, "issue")}`
 }
 
@@ -105,7 +106,7 @@ export interface GithubChipShown {
 
 export function chipShown(
   links: readonly string[],
-  read: IssueReadGithubResult | null,
+  read: GithubRead | null,
 ): GithubChipShown | null {
   const first = read?.pullRequests[0]
   if (read && first) {

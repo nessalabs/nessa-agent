@@ -1,6 +1,10 @@
-import type { IssueGithubPull, IssueReadGithubResult } from "@nessa/client"
 import { describe, expect, it } from "vitest"
-import { closedSheet, type GithubSheet } from "./github-sheet"
+import {
+  closedSheet,
+  type GithubPull,
+  type GithubRead,
+  type GithubSheet,
+} from "./github-sheet"
 import {
   ageWords,
   checkTime,
@@ -13,7 +17,7 @@ import {
   sheetNote,
 } from "./github-view"
 
-function pull(extra: Partial<IssueGithubPull> = {}): IssueGithubPull {
+function pull(extra: Partial<GithubPull> = {}): GithubPull {
   return {
     reference: "nessalabs/nessa-agent#1519",
     title: "Apply",
@@ -29,7 +33,7 @@ function pull(extra: Partial<IssueGithubPull> = {}): IssueGithubPull {
   }
 }
 
-function read(extra: Partial<IssueReadGithubResult> = {}): IssueReadGithubResult {
+function read(extra: Partial<GithubRead> = {}): GithubRead {
   return {
     issueId: "iss_1",
     readAt: 0,
@@ -66,7 +70,7 @@ describe("the words the GitHub sheet shows", () => {
   })
 
   it("counts passed and skipped checks as done and times each check", () => {
-    const checks: IssueGithubPull["checks"] = [
+    const checks: GithubPull["checks"] = [
       { name: "a", state: "passed", seconds: 48 },
       { name: "b", state: "skipped" },
       { name: "c", state: "running" },

@@ -1,4 +1,3 @@
-import type { IssueReadGithubResult } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import {
   closedSheet,
@@ -9,14 +8,12 @@ import {
   stepGithubSheet,
   type GithubSheet,
   type GithubSheetEvent,
+  type GithubRead,
 } from "./github-sheet"
 
 const target = { project: "gw:default", issueId: "iss_1" }
 
-function read(
-  readAt: number,
-  extra: Partial<IssueReadGithubResult> = {},
-): IssueReadGithubResult {
+function read(readAt: number, extra: Partial<GithubRead> = {}): GithubRead {
   return {
     issueId: "iss_1",
     readAt,

@@ -1,4 +1,43 @@
-import type { IssueGithubPull, IssueReadGithubResult } from "@nessa/client"
+export type GithubCheckState = "passed" | "failed" | "running" | "queued" | "skipped"
+
+export interface GithubCheck {
+  readonly name: string
+  readonly state: GithubCheckState
+  readonly seconds?: number
+}
+
+export type GithubRoll = "merged" | "failed" | "passed" | "running" | "noChecks"
+
+export interface GithubPull {
+  readonly reference: string
+  readonly title: string
+  readonly state: "open" | "draft" | "merged" | "closed"
+  readonly roll: GithubRoll
+  readonly commits: number
+  readonly base: string
+  readonly mergedBy?: string
+  readonly conflicts?: boolean
+  readonly reviewers: readonly string[]
+  readonly review: "none" | "commented" | "approved" | "changesRequested"
+  readonly checks: readonly GithubCheck[]
+  readonly checksTruncated: boolean
+}
+
+export interface GithubLinkedIssue {
+  readonly reference: string
+  readonly title: string
+  readonly closed: boolean
+}
+
+export interface GithubRead {
+  readonly issueId: string
+  readonly readAt: number
+  readonly fresh: boolean
+  readonly retryAt?: number
+  readonly pullRequests: readonly GithubPull[]
+  readonly issues: readonly GithubLinkedIssue[]
+  readonly truncated: boolean
+}
 
 export type GithubSheetPhase =
   | "idle"
@@ -21,7 +60,7 @@ export interface GithubSheet {
   readonly seq: number
   readonly inflight: boolean
   readonly again: boolean
-  readonly read: IssueReadGithubResult | null
+  readonly read: GithubRead | null
   readonly refusal: string | null
 }
 
@@ -42,7 +81,7 @@ export type GithubSheetEvent =
   | {
       readonly kind: "answered"
       readonly seq: number
-      readonly read: IssueReadGithubResult
+      readonly read: GithubRead
     }
   | { readonly kind: "refused"; readonly seq: number; readonly code: string }
   | { readonly kind: "changed"; readonly target: GithubSheetTarget }
@@ -57,7 +96,7 @@ const dropsData = new Set([
 const sameTarget = (a: GithubSheetTarget | null, b: GithubSheetTarget) =>
   a !== null && a.project === b.project && a.issueId === b.issueId
 
-function shown(read: IssueReadGithubResult): GithubSheetPhase {
+function shown(read: GithubRead): GithubSheetPhase {
   return read.fresh && read.retryAt === undefined ? "fresh" : "stale"
 }
 
@@ -126,11 +165,9 @@ export function githubSheetOwesAsk(sheet: GithubSheet): boolean {
 export const pollWhileRunningMs = 30_000
 export const pollMs = 300_000
 
-export function githubPollDelay(read: IssueReadGithubResult | null, now: number): number {
+export function githubPollDelay(read: GithubRead | null, now: number): number {
   if (read?.retryAt !== undefined && read.retryAt > now) return read.retryAt - now
   return read?.pullRequests.some((pull) => pull.roll === "running")
     ? pollWhileRunningMs
     : pollMs
 }
-
-export type GithubRoll = IssueGithubPull["roll"]

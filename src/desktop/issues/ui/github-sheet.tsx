@@ -1,10 +1,9 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { IssueGithubCheck, IssueGithubPull } from "@nessa/client"
 import { useNow } from "../../../clock"
 import { openSettings } from "../../settings"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
-import type { GithubSheet } from "../model/github-sheet"
+import type { GithubCheck, GithubPull, GithubSheet } from "../model/github-sheet"
 import {
   ageWords,
   checkTime,
@@ -30,7 +29,7 @@ const rollMarks: Readonly<Record<GithubRollShown, Mark>> = {
   noChecks: "waiting",
 }
 
-const checkMarks: Readonly<Record<IssueGithubCheck["state"], Mark>> = {
+const checkMarks: Readonly<Record<GithubCheck["state"], Mark>> = {
   passed: "ok",
   skipped: "waiting",
   failed: "fail",
@@ -117,7 +116,7 @@ function Checks({
   readAt,
   now,
 }: {
-  pull: IssueGithubPull
+  pull: GithubPull
   readAt: number
   now: number
 }) {
@@ -145,15 +144,7 @@ function Checks({
   )
 }
 
-function Pull({
-  pull,
-  readAt,
-  now,
-}: {
-  pull: IssueGithubPull
-  readAt: number
-  now: number
-}) {
+function Pull({ pull, readAt, now }: { pull: GithubPull; readAt: number; now: number }) {
   const url = githubUrl(pull.reference, "pull")
   return (
     <section className="issue-git-pull" aria-label={pull.title}>
