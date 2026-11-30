@@ -110,6 +110,50 @@ export const STRESS = {
    * said back with `keepErrors`.
    */
   issueAsk: "stress issue ask",
+  /**
+   * The change tools in one turn: `read_changes`, then `set_change_guide`
+   * with {@link CHANGE_GUIDE} at the version it read, both said back.
+   */
+  changes: "stress changes",
+}
+
+/**
+ * The guide a `changes` turn writes: one part naming `a.txt` (lines 1 to 2)
+ * and a smaller group naming `new.txt`, the two files the check changes.
+ */
+export const CHANGE_GUIDE = {
+  overview: {
+    title: "Stress change",
+    summary: "One edit and one new file.",
+    points: ["a.txt grows", "new.txt is new", "nothing else moves"],
+    flow: {
+      before: {
+        actors: [
+          { id: "app", label: "App" },
+          { id: "file", label: "a.txt" },
+        ],
+        steps: [{ from: "app", to: "file", label: "reads" }],
+      },
+      after: {
+        actors: [
+          { id: "app", label: "App" },
+          { id: "file", label: "a.txt" },
+        ],
+        steps: [{ from: "app", to: "file", label: "reads more" }],
+      },
+    },
+  },
+  parts: [
+    {
+      title: "The edit",
+      body: "a.txt gains a line.",
+      files: [{ path: "a.txt", lines: { start: 1, end: 2 } }],
+    },
+  ],
+  smaller: {
+    summary: "A new file.",
+    groups: [{ label: "New", files: [{ path: "new.txt" }] }],
+  },
 }
 
 /** How long an `issueNotes` turn runs before it answers. */
@@ -254,6 +298,8 @@ export const SAYS = {
   /** Fixed: it never echoes the prompt or the notes. */
   issueNoted: "Issue notes read.",
   issueAsked: "Issue asked: ",
+  /** Then `listed=` and `guided=` lines: the two tool results. */
+  changes: "Change tools: ",
 }
 
 /**
@@ -1113,6 +1159,31 @@ export function stressScenario({
         steps: [
           { do: "pause", ms: ISSUE_NOTES_HOLD_MS },
           { do: "text", chunks: [SAYS.issueNoted] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.changes,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "read_changes",
+            arguments: {},
+            save: "listed",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "set_change_guide",
+            arguments: { version: "${listed.version}", guide: CHANGE_GUIDE },
+            save: "guided",
+            keepErrors: true,
+          },
+          {
+            do: "text",
+            chunks: [SAYS.changes, "\nlisted=${listed}", "\nguided=${guided}"],
+          },
           { do: "end" },
         ],
       },

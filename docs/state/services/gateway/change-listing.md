@@ -49,6 +49,7 @@ the requests that are not guides and the order guides are stored in.
 | The rows and their version | the listing computation (`Listing::new`), and nothing else |
 | Which guide is stored for a root | the guide store, written only while the root's guide lock is held |
 | Which folder a conversation has | `ConversationService::conversation_folder` |
+| Which listings a page or file read may use | `Kept` in `nessa-changes`: the four a root used most recently, sixteen in all, none unused for ten minutes |
 
 ## A request and its listing
 
@@ -65,6 +66,17 @@ read the disk before the request was sent, and may be from before the agent's
 last edit. It waits for the next listing, which starts when the running one
 ends and which every request waiting by then shares. A listing that fails
 answers every request that joined it with the same failure.
+
+## Kept listings
+
+Every listing that ends is kept by root and version, and so is used again
+each time it serves a page or a file. A page or file read names a version:
+it is answered from the kept listing of that version for the root the
+conversation's folder is in now, or `moved` when there is none. A kept
+listing is only ever read, never changed, so the order of reads does not
+matter; what matters is that a read never reaches a listing of another root,
+and the key is the root resolved for this request, not anything the request
+says.
 
 ## A guide and the lock
 
