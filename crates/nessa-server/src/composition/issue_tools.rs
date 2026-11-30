@@ -5,11 +5,11 @@
 //! Cedar policies and version check decide the write.
 use crate::conversation::application::{AgentToolRequest, ConversationService};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use crate::product::{issue_entry_wire, issue_error_code};
+use crate::product::{issue_entry_preview, issue_error_code};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
-    AgentMove, CommentBody, Description, Entry, EntryId, EntryKind, Intent, Issue, IssueId,
-    Priority, Role, ThreadId, Title,
+    AgentMove, CommentBody, Description, Entry, EntryId, Intent, Issue, IssueId, Priority, Role,
+    ThreadId, Title,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
@@ -30,8 +30,6 @@ const MAX_RESULT_BYTES: usize =
 const READ_ENTRIES: usize = 20;
 /// How much of the description `read_issue` and `my_issues` show.
 const DESCRIPTION_PREVIEW_BYTES: usize = 2 * 1024;
-/// How much of each entry's text `read_issue` shows.
-const ENTRY_PREVIEW_BYTES: usize = 1024;
 /// What the entries of one `read_issue` answer may take, encoded.
 const READ_ENTRY_BUDGET_BYTES: usize = 20 * 1024;
 /// How many issues `my_issues` lists, newest change first, and how much of
@@ -310,24 +308,13 @@ fn summary_within(issue: &Issue, thread: &ThreadId, description_bytes: usize) ->
     value
 }
 
-/// One timeline entry for a thread's read. A long comment is cut, and
-/// `read_text` with its `entryId` returns the whole of it. An edit's
-/// before and after descriptions are left out; the issue shows the current
-/// one.
+/// One timeline entry for a thread's read, in the gateway's one cut shape:
+/// each long text (a comment, an edit's before and after, the opened
+/// description) is a preview with its whole size, so every entry is small
+/// and the newest always fits. `read_text` returns a whole comment, or the
+/// current description.
 fn entry_preview(entry: &Entry) -> Value {
-    let mut value = serde_json::to_value(issue_entry_wire(entry)).unwrap_or(Value::Null);
-    if let EntryKind::Comment { body, .. } = &entry.kind {
-        let (text, cut) = preview(body.as_str(), ENTRY_PREVIEW_BYTES);
-        value["body"] = json!(text);
-        if cut {
-            value["bodyBytes"] = json!(body.as_str().len());
-        }
-    }
-    if let Some(event) = value.get_mut("event").and_then(Value::as_object_mut) {
-        event.remove("fromText");
-        event.remove("toText");
-    }
-    value
+    serde_json::to_value(issue_entry_preview(entry)).unwrap_or(Value::Null)
 }
 
 async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Value {
