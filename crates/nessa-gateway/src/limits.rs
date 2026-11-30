@@ -352,6 +352,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "artifact.read requests the gateway reads or waits on at once, apart from server.requests; past this one is refused temporarily_unavailable at once",
         },
         Limit {
+            id: "server.change_reads",
+            tier: "fixed",
+            owner: "changes ChangesService::CONCURRENT_READS",
+            meaning: "changes requests the gateway runs git for at once, apart from server.requests; past this one is refused temporarily_unavailable at once",
+        },
+        Limit {
             id: "artifact.publish_deadline",
             tier: "fixed",
             owner: "attachments AttachmentLimits::publish_deadline",
@@ -585,6 +591,10 @@ pub fn effective_json(
     );
     put("artifact.read_busy_wait", millis(HeldReads::BUSY_WAIT));
     put("server.artifact_reads", count(HeldReads::CONCURRENT_READS));
+    put(
+        "server.change_reads",
+        count(nessa_changes::application::ChangesService::CONCURRENT_READS),
+    );
     put(
         "artifact.publish_deadline",
         millis(AttachmentLimits::default().publish_deadline),

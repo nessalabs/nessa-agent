@@ -220,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 178,
+          "maxItems": 182,
           "description": "Registered product methods; permission is checked for every command."
         }
       },

@@ -585,7 +585,8 @@ impl ResponseClass {
             ProductLane::Requests
             | ProductLane::Deletions
             | ProductLane::UploadBegins
-            | ProductLane::ArtifactReads => Self::Ordinary,
+            | ProductLane::ArtifactReads
+            | ProductLane::ChangeReads => Self::Ordinary,
         }
     }
 }
@@ -2364,6 +2365,10 @@ async fn dispatch_authorized(
         ProductMethod::ArtifactRead => {
             super::attachment::dispatch_read(state, session, frame).await
         }
+        ProductMethod::ChangesRead
+        | ProductMethod::ChangesFile
+        | ProductMethod::ChangesGuideRead
+        | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, session, frame).await,
         ProductMethod::McpCallTool
         | ProductMethod::McpReadResource
         | ProductMethod::McpReleaseApp
@@ -8230,6 +8235,11 @@ mod tests {
                 "server.artifact_reads",
                 AssignLimit::ArtifactReads,
             ),
+            (
+                "changes.read",
+                "server.change_reads",
+                AssignLimit::ChangeReads,
+            ),
         ] {
             let (captured, _guard) = limit_log();
             let (mut state, _) = fixture(MembershipRole::Member);
@@ -8241,6 +8251,7 @@ mod tests {
                 AssignLimit::Deletions => ProductLane::Deletions,
                 AssignLimit::Uploads => ProductLane::UploadBegins,
                 AssignLimit::ArtifactReads => ProductLane::ArtifactReads,
+                AssignLimit::ChangeReads => ProductLane::ChangeReads,
             };
             state.admission.replace(lane, closed);
             let session = authenticate(&state).await;
@@ -8537,6 +8548,7 @@ mod tests {
         Deletions,
         Uploads,
         ArtifactReads,
+        ChangeReads,
     }
 
     include!("../../tests/conversation/gateway.rs");
