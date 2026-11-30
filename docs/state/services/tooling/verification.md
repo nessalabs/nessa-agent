@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "0a43b3dd9b75cb491f8aa91d8258dc9b335a4a4d"
+sourceRevision: "ee7fb600b4092b626316ee05e01895f9891c0bad"
 sources:
   - package.json
   - scripts/check-changed.mjs
@@ -16,6 +16,7 @@ sources:
   - scripts/generate-protocol-types.mjs
   - scripts/generate-product-protocol.mjs
   - scripts/check-protocol.mjs
+  - scripts/desktop/ci-harness.test.mjs
   - .github/workflows/local-auth.yml
   - scripts/state-docs/check.mjs
   - scripts/state-docs/check.test.mjs
@@ -132,16 +133,20 @@ owners even when another file widens the baseline.
 
 The hook harness owns the workflow assertions. UI preparation inputs run the
 real UI tooling tests; the cloud fixture's stub does not stand in for them.
-Desktop helper tests own desktop source and fixtures, the shared client
-package (including its entry point and runtime), SDK model data, and the
-shared harness and schema inputs they use. A model catalog or client runtime
-change still selects the helper tests when a lockfile change widens the plan.
+Desktop helper tests own frontend source and desktop fixtures, the shared
+client package, SDK model data, and the shared harness, schemas, defaults, and
+configuration they use. The frontend source boundary includes features such as
+onboarding, which the seeded workspace can load through shared models. A model
+catalog or client runtime change still selects the helper tests when a lockfile
+change widens the plan.
 The protocol generators publish their output paths in one inventory. A change
 to one of those paths selects `protocol:check` directly, for Rust and TypeScript
 alike, before `pnpm check` in a full plan. This includes `generated_types.rs`,
-the two product Rust `generated.rs` files, and `catalog.ts`. Webhook package changes run the
-webhook suite directly even in a full plan. A script
-named `test` is not evidence that it still calls another package's tests.
+the two product Rust `generated.rs` files, and `catalog.ts`. Changes to the
+generator tooling also run the drift check without replacing the full
+baseline. Webhook package changes run the webhook suite directly even in a
+full plan. A script named `test` is not evidence that it still calls another
+package's tests.
 The local plan does not replace the required hosted gate.
 
 Cloud startup fixtures use Bash, Python and tar against an isolated tool
