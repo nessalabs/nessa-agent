@@ -13174,7 +13174,7 @@ const steps = {
       failures.push("Show chat did not put the chat beside Decisions")
     else if (!(await side.getByText(asking, { exact: false }).count()))
       failures.push("the chat beside Decisions does not show the chat's own turns")
-    await view.getByRole("button", { name: "Hide chat" }).click()
+    await view.getByRole("button", { name: "Hide chat" }).first().click()
     if (!(await until(side, "detached")))
       failures.push("Hide chat did not take the chat away")
     const other = ASK.choices.findIndex((_, index) => index !== ASK.recommended)
