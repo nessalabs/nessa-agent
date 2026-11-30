@@ -4,7 +4,12 @@ import { createIssueApi } from "./issue-api.js"
 import { issueRefusal } from "../application/issue-error.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { ConnectionState } from "../application/managed-session.js"
-import { ProductEvent, ProductMethod, type IssueCard } from "../generated/product.js"
+import {
+  ProductEvent,
+  ProductMethod,
+  maxIssueCountsProjects,
+  type IssueCard,
+} from "../generated/product.js"
 
 const head = { incarnation: "inc-1", changeSeq: 10 }
 
@@ -175,6 +180,64 @@ describe("issue feed", () => {
     })
     wire.state({ status: "reconnecting" } as ConnectionState)
     expect(second.ended).toHaveBeenCalledExactlyOnceWith({ reason: "disconnected" })
+  })
+
+  it("opens every project with no project id and hands its counts over", async () => {
+    const wire = port(() => subscribed)
+    const handlers = { changes: vi.fn(), counts: vi.fn(), ended: vi.fn() }
+    await createSubscriptionApi(wire.session).issues(null, handlers)
+    expect(wire.request).toHaveBeenCalledWith(
+      ProductMethod.IssueSubscribe,
+      {},
+      expect.anything(),
+    )
+    const projects = [
+      { projectId: "default", open: 3 },
+      { projectId: "ch_two", open: 0 },
+    ]
+    wire.emit(ProductEvent.IssueCounts, { subscriptionId: "7", projects })
+    expect(handlers.counts).toHaveBeenCalledExactlyOnceWith({ projects })
+    expect(handlers.ended).not.toHaveBeenCalled()
+  })
+
+  it("takes counts of as many projects as the schema allows, and ends on one more", async () => {
+    const wire = port(() => subscribed)
+    const handlers = { changes: vi.fn(), counts: vi.fn(), ended: vi.fn() }
+    await createSubscriptionApi(wire.session).issues(null, handlers)
+    const projects = (length: number) =>
+      Array.from({ length }, (_, at) => ({
+        projectId: `ch_${Array.from({ length: 10 }, (_, place) =>
+          String.fromCharCode(97 + (Math.floor(at / 26 ** (9 - place)) % 26)),
+        ).join("")}`,
+        open: 1,
+      }))
+    wire.emit(ProductEvent.IssueCounts, {
+      subscriptionId: "7",
+      projects: projects(maxIssueCountsProjects),
+    })
+    expect(handlers.counts).toHaveBeenCalledOnce()
+    expect(handlers.ended).not.toHaveBeenCalled()
+    wire.emit(ProductEvent.IssueCounts, {
+      subscriptionId: "7",
+      projects: projects(maxIssueCountsProjects + 1),
+    })
+    expect(handlers.counts).toHaveBeenCalledOnce()
+    expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
+  })
+
+  it("ends the feed invalid_frame on counts that name a project twice", async () => {
+    const wire = port(() => subscribed)
+    const handlers = { changes: vi.fn(), counts: vi.fn(), ended: vi.fn() }
+    await createSubscriptionApi(wire.session).issues(null, handlers)
+    wire.emit(ProductEvent.IssueCounts, {
+      subscriptionId: "7",
+      projects: [
+        { projectId: "default", open: 3 },
+        { projectId: "default", open: 1 },
+      ],
+    })
+    expect(handlers.counts).not.toHaveBeenCalled()
+    expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })
 })
 

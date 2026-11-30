@@ -1,7 +1,7 @@
 use crate::application::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
     IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable,
-    StoreError, ThreadAction, ThreadFacts,
+    ProjectCount, StoreError, ThreadAction, ThreadFacts,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -1343,64 +1343,118 @@ impl IssueStore for LocalIssueStore {
     fn changed_since(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         after: u64,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Issue>> {
         self.run(move |connection| {
             let (organization, principal) = owner_values(&owner);
-            rows(
-                connection,
-                &format!(
-                    "SELECT {} FROM issues \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                     AND change_seq > ?4 ORDER BY change_seq LIMIT ?5",
-                    columns("")
+            let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+            let after = int(after)?;
+            match &project {
+                Some(project) => rows(
+                    connection,
+                    &format!(
+                        "SELECT {} FROM issues \
+                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+                         AND change_seq > ?4 ORDER BY change_seq LIMIT ?5",
+                        columns("")
+                    ),
+                    params![organization, principal, project.as_str(), after, limit],
                 ),
-                params![
-                    organization,
-                    principal,
-                    project.as_str(),
-                    int(after)?,
-                    i64::try_from(limit).unwrap_or(i64::MAX),
-                ],
-            )
+                None => rows(
+                    connection,
+                    &format!(
+                        "SELECT {} FROM issues \
+                         WHERE organization_id = ?1 AND owner_id = ?2 \
+                         AND change_seq > ?3 ORDER BY change_seq LIMIT ?4",
+                        columns("")
+                    ),
+                    params![organization, principal, after, limit],
+                ),
+            }
         })
     }
 
     fn by_number(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         above: u32,
         closed_since: Option<i64>,
         limit: usize,
     ) -> IssueFuture<'_, NumberPage> {
         self.run(move |connection| {
             let (organization, principal) = owner_values(&owner);
-            let mut issues = rows(
-                connection,
-                &format!(
-                    "SELECT {} FROM issues \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                     AND number > ?4 \
-                     AND (status NOT IN ('done', 'canceled') \
-                          OR (?5 IS NOT NULL AND max(updated_at, changed_at) >= ?5)) \
-                     ORDER BY number LIMIT ?6",
-                    columns("")
-                ),
-                params![
-                    organization,
-                    principal,
-                    project.as_str(),
-                    above,
-                    closed_since,
-                    i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX),
-                ],
-            )?;
+            let asked = i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX);
+            let mut issues = match &project {
+                Some(project) => rows(
+                    connection,
+                    &format!(
+                        "SELECT {} FROM issues \
+                         WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
+                         AND number > ?4 \
+                         AND (status NOT IN ('done', 'canceled') \
+                              OR (?5 IS NOT NULL AND max(updated_at, changed_at) >= ?5)) \
+                         ORDER BY number LIMIT ?6",
+                        columns("")
+                    ),
+                    params![
+                        organization,
+                        principal,
+                        project.as_str(),
+                        above,
+                        closed_since,
+                        asked
+                    ],
+                )?,
+                None => rows(
+                    connection,
+                    &format!(
+                        "SELECT {} FROM issues \
+                         WHERE organization_id = ?1 AND owner_id = ?2 \
+                         AND number > ?3 \
+                         AND (status NOT IN ('done', 'canceled') \
+                              OR (?4 IS NOT NULL AND max(updated_at, changed_at) >= ?4)) \
+                         ORDER BY number LIMIT ?5",
+                        columns("")
+                    ),
+                    params![organization, principal, above, closed_since, asked],
+                )?,
+            };
             let complete = issues.len() <= limit;
             issues.truncate(limit);
             Ok(NumberPage { issues, complete })
+        })
+    }
+
+    fn project_counts(&self, owner: Owner) -> IssueFuture<'_, Vec<ProjectCount>> {
+        self.run(move |connection| {
+            let (organization, principal) = owner_values(&owner);
+            let mut statement = connection
+                .prepare(
+                    "SELECT project, \
+                     SUM(CASE WHEN status NOT IN ('done', 'canceled') THEN 1 ELSE 0 END) \
+                     FROM issues WHERE organization_id = ?1 AND owner_id = ?2 \
+                     GROUP BY project ORDER BY project",
+                )
+                .map_err(failed)?;
+            let found = statement
+                .query_map(params![organization, principal], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            found
+                .into_iter()
+                .map(|(project, open)| {
+                    Ok(ProjectCount {
+                        project: ProjectId::new(&project).map_err(|_| unreadable("project"))?,
+                        open: u32::try_from(open).map_err(|_| unreadable("open count"))?,
+                    })
+                })
+                .collect()
         })
     }
 

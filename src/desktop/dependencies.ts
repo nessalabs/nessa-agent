@@ -498,10 +498,15 @@ export function createDesktopDependencies(
         ? {
             gateway: (gatewayId) =>
               gatewayId === LOCAL_GATEWAY_ID
-                ? issueGateway(async () => asIssueClient(await source.connected()))
+                ? issueGateway(
+                    async () => asIssueClient(await source.connected()),
+                    gatewayId,
+                  )
                 : gatewayRegistry
-                  ? issueGateway(async () =>
-                      asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                  ? issueGateway(
+                      async () =>
+                        asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                      gatewayId,
                     )
                   : undefined,
           }

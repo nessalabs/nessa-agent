@@ -47,6 +47,7 @@ export interface ProjectCopy<C extends CardShape, D = unknown> {
   readonly ended?: string
   readonly downBecause?: string
   readonly source?: FeedSource
+  readonly counts?: Readonly<Record<string, number>>
 }
 
 export function emptyCopy<C extends CardShape, D = unknown>(): ProjectCopy<C, D> {
@@ -219,6 +220,19 @@ export function feedRefused<C extends CardShape, D>(
     pending: {},
     details: {},
     ended: refusal.code,
+  }
+}
+
+export function countsArrived<C extends CardShape, D>(
+  copy: ProjectCopy<C, D>,
+  list: { feed: number; projects: readonly { projectId: string; open: number }[] },
+): ProjectCopy<C, D> {
+  if (list.feed !== copy.feed) return copy
+  if (copy.phase === "ended" || copy.phase === "idle" || copy.phase === "down")
+    return copy
+  return {
+    ...copy,
+    counts: Object.fromEntries(list.projects.map((each) => [each.projectId, each.open])),
   }
 }
 

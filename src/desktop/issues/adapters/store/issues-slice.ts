@@ -7,6 +7,7 @@ import {
   detailRead,
   detailReadFailed,
   detailReadSent,
+  countsArrived,
   emptyCopy,
   feedDown,
   feedRefused,
@@ -180,6 +181,17 @@ const copiesSlice = createSlice({
           seen: payload.source,
         }),
       ),
+    countsFrame: (
+      state,
+      {
+        payload,
+      }: At<{ feed: number; projects: readonly { projectId: string; open: number }[] }>,
+    ) =>
+      update(
+        state,
+        payload.project,
+        countsArrived(copyOf(state, payload.project), payload),
+      ),
     sourceRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
       const before = copyOf(state, payload.project)
       const after = sourceRefused(before, payload)
@@ -312,6 +324,7 @@ export function issuesEvents(
     sourceAsked: (at) => void dispatch(a.sourceAsked(at)),
     sourceAnswered: (at) => void dispatch(a.sourceAnswered(at)),
     sourceFrame: (at) => void dispatch(a.sourceFrame(at)),
+    countsFrame: (at) => void dispatch(a.countsFrame(at)),
     sourceRefused: (at) => void dispatch(a.sourceRefused(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
