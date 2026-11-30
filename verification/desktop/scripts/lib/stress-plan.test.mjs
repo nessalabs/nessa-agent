@@ -73,6 +73,7 @@ test("every required step appears as often as its number says", () => {
   assert.equal(count("browserTab"), knobs.browserTabs)
   assert.equal(count("panel"), knobs.panels)
   assert.equal(count("menuPanel"), knobs.menuPanels)
+  assert.equal(count("chatDetails"), knobs.chatDetails)
   assert.equal(count("menu"), knobs.menus)
   assert.equal(count("composer"), knobs.composers)
   assert.equal(count("appMode"), knobs.appModes)
@@ -268,6 +269,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         appCredentials: "0",
         zooms: "0",
         dynamicApps: "0",
+        chatDetails: "0",
         publishes: "0",
         githubs: "0",
         boatSignIns: "0",

@@ -18,6 +18,7 @@ const cursor = { incarnation: "store", position: "7" }
 const view: ConversationView = {
   conversationId,
   artifacts: [],
+  artifactsTotal: 0,
   notes: [],
   unreadable: [],
   unreadableTruncated: false,

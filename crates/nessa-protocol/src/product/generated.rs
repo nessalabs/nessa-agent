@@ -1113,6 +1113,7 @@ pub struct ConversationView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<ConversationLease>,
     pub artifacts: Vec<ConversationArtifact>,
+    pub artifacts_total: u64,
     pub notes: Vec<ConversationNote>,
     pub handoffs: Vec<ConversationHandoff>,
     pub unreadable: Vec<ConversationUnreadable>,

@@ -2819,6 +2819,12 @@
           "maxItems": 64,
           "description": "Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
+        "artifactsTotal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many names its agent published files under in all, of which artifacts lists the newest record of each newest name."
+        },
         "notes": {
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationNote" },
@@ -2905,6 +2911,7 @@
         "title",
         "questions",
         "artifacts",
+        "artifactsTotal",
         "notes",
         "handoffs",
         "unreadable",

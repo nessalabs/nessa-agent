@@ -22,6 +22,7 @@ const conversationId = "00000000-0000-4000-8000-000000000001"
 const view: ConversationView = {
   conversationId,
   artifacts: [],
+  artifactsTotal: 0,
   notes: [],
   unreadable: [],
   unreadableTruncated: false,

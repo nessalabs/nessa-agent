@@ -1,4 +1,5 @@
 import {
+  CircleCheck,
   Clock3,
   Pause,
   Play,
@@ -199,4 +200,5 @@ export const lucideIcons: DesktopIconFamily = {
   lastWeek: lucide(CalendarRange),
   lastMonth: lucide(CalendarDays),
   tag: lucide(Tag),
+  decision: lucide(CircleCheck),
 }

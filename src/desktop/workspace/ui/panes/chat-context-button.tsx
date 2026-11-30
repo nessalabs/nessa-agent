@@ -1,27 +1,25 @@
 import { IconButton } from "../../../ui/icon-button"
+import { useWorkspaceFrame } from "../workspace-frame"
 
-/**
- * Chat context's button in a session pane's header: shows and hides
- * everything about this chat in a column on the pane's right, inside the
- * chat's own space (`Pane`).
- */
 export function ChatContextButton({
   shown,
   controls,
   onToggle,
 }: {
   shown: boolean
-  /** The id of the column it shows. */
   controls: string
   onToggle: () => void
 }) {
+  const frame = useWorkspaceFrame()
   return (
     <IconButton
       icon="chatContext"
-      label={shown ? "Hide Chat Context" : "Chat Context"}
+      label={shown ? "Hide chat details" : "Chat details"}
+      shortcut={frame.shortcut("toggleChatDetails")}
       draggable={false}
-      aria-pressed={shown}
-      aria-controls={controls}
+      aria-expanded={shown}
+      aria-haspopup="dialog"
+      aria-controls={shown ? controls : undefined}
       data-chat-context-button
       onClick={(event) => {
         event.stopPropagation()

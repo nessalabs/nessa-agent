@@ -431,6 +431,7 @@ export function view(
     approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
     model: "unselected",
     ...change,
+    artifactsTotal: change.artifactsTotal ?? change.artifacts?.length ?? 0,
   }
 }
 
