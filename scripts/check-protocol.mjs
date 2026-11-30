@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { protocolOutputs } from "./product-protocol/outputs.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const protocolDir = join(root, "protocol")
@@ -104,37 +105,15 @@ for (const { file, validate } of fixtureSpecs) {
   if (errors) fail(path, `fixture failed validation: ${JSON.stringify(errors)}`)
 }
 
-const generatedFiles = [
-  {
-    path: join(root, "packages/nessa-client/src/generated/protocol.ts"),
-    envKey: "NESSA_PROTOCOL_OUT",
-    label: "generated types",
-  },
-  {
-    path: join(root, "packages/nessa-client/src/generated/catalog.ts"),
-    envKey: "NESSA_PROTOCOL_CATALOG_TS_OUT",
-    label: "generated method/event catalog (TS)",
-  },
-  {
-    path: join(root, "crates/nessa-protocol/src/protocol/generated_catalog.rs"),
-    envKey: "NESSA_PROTOCOL_CATALOG_RS_OUT",
-    label: "generated method/event catalog (Rust)",
-  },
-  {
-    path: join(root, "crates/nessa-protocol/src/protocol/generated_types.rs"),
-    envKey: "NESSA_PROTOCOL_TYPES_RS_OUT",
-    label: "generated payload types (Rust)",
-  },
-]
+const generatedFiles = Object.values(protocolOutputs)
 
 const tempDir = mkdtempSync(join(tmpdir(), "nessa-protocol-check-"))
 try {
   const env = {
     ...process.env,
-    NESSA_PROTOCOL_OUT: join(tempDir, "protocol.ts"),
-    NESSA_PROTOCOL_CATALOG_TS_OUT: join(tempDir, "catalog.ts"),
-    NESSA_PROTOCOL_CATALOG_RS_OUT: join(tempDir, "generated_catalog.rs"),
-    NESSA_PROTOCOL_TYPES_RS_OUT: join(tempDir, "generated_types.rs"),
+    ...Object.fromEntries(
+      generatedFiles.map(({ path, envKey }) => [envKey, join(tempDir, path)]),
+    ),
   }
   execSync("node scripts/generate-protocol-types.mjs", {
     cwd: root,
@@ -142,15 +121,16 @@ try {
     env,
   })
 
-  for (const file of generatedFiles) {
-    if (!existsSync(file.path)) {
-      fail(file.path, `${file.label} missing — run pnpm protocol:generate`)
+  for (const { path, envKey } of generatedFiles) {
+    const target = join(root, path)
+    if (!existsSync(target)) {
+      fail(target, "generated output missing — run pnpm protocol:generate")
       continue
     }
-    const before = readFileSync(file.path, "utf8")
-    const expected = readFileSync(env[file.envKey], "utf8")
+    const before = readFileSync(target, "utf8")
+    const expected = readFileSync(env[envKey], "utf8")
     if (before !== expected) {
-      fail(file.path, `${file.label} stale — run pnpm protocol:generate and commit`)
+      fail(target, "generated output stale — run pnpm protocol:generate and commit")
     }
   }
 } finally {

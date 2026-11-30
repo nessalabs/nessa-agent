@@ -15,6 +15,19 @@ desktop surface_ and the workspace section).
 Every scripted item runs in **Chromium and WebKit** unless it says otherwise.
 The app ships in WKWebView; Chrome alone is not evidence.
 
+## Talk microphone handoff
+
+- [ ] **An aborted Talk attempt releases only its own microphone tracks.**
+  Abort between permission grant and the capture continuation stops both granted
+  tracks before peer setup. A late grant for the old attempt leaves the
+  reconnected attempt's tracks running until its own close. Abort during an
+  outstanding answer stops the tracks immediately and refuses the connection
+  when the answer returns, whether or not its data channel is already open.
+  _Check:_ [`talk-permission-handoff.mjs`](scripts/talk-permission-handoff.mjs),
+  with deterministic media and peer fixtures, and the `voice` step of
+  `conversation-stress.mjs` for Talk, Pause, Resume and End through the window
+  with a scripted provider. Contract: [Talk permission handoff](../../docs/state/services/desktop/workspace/talk-permission-handoff.md).
+
 ## Seeded workspace load
 
 Opt-in. Not part of `run-all`. The contract is

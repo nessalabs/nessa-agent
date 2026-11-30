@@ -16,15 +16,15 @@ import {
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
+import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
-const pairingDirectory = "crates/nessa-auth/src/domain/pairing/value_objects"
 const pairingValues = JSON.parse(
   readFileSync(resolve(root, `${pairingDirectory}/wire-values.json`), "utf8"),
 )
 const pairing = pairingValueSchema(pairingValues)
-const schema = JSON.parse(readFileSync(resolve(root, "protocol/product/v1.json"), "utf8"))
+const schema = JSON.parse(readFileSync(resolve(root, productOutputs.schema), "utf8"))
 const commonDefs = JSON.parse(
   readFileSync(resolve(root, "protocol/schemas/v1/common.json"), "utf8"),
 ).$defs
@@ -1050,20 +1050,20 @@ const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
   parser: "json",
 })
 const outputs = [
-  ["protocol/product/surface-catalog.generated.json", surfaceCatalogJson],
-  ["src-tauri/src/vault/application/contract.rs", formattedNativeVault.stdout],
-  [`${pairingDirectory}/wire_values.rs`, pairing.rust],
+  [productOutputs.surfaceCatalog, surfaceCatalogJson],
+  [productOutputs.nativeVault, formattedNativeVault.stdout],
+  [productOutputs.pairingRust, pairing.rust],
   [
-    "protocol/product/pairing-values.generated.json",
+    productOutputs.pairingSchema,
     await format(JSON.stringify(pairing.schema), {
       ...(await resolveConfig(resolve(root, "prettier.config.js"))),
       parser: "json",
     }),
   ],
-  ...(schemaOutput === undefined ? [] : [["protocol/product/v1.json", schemaOutput]]),
-  ["packages/nessa-client/src/generated/product.ts", ts],
-  ["crates/nessa-protocol/src/product/generated.rs", formatted.stdout],
-  ["crates/nessa-protocol/src/product_contract/generated.rs", formattedContract.stdout],
+  ...(schemaOutput === undefined ? [] : [[productOutputs.schema, schemaOutput]]),
+  [productOutputs.typescript, ts],
+  [productOutputs.rust, formatted.stdout],
+  [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
   const target = resolve(root, path)

@@ -25,7 +25,7 @@ packages=(
   libayatana-appindicator3-dev librsvg2-dev libxdo-dev "$@"
 )
 # A resumed container needs capability verification, not another mirror update.
-# cloud-startup.test.mjs exercises both the installed and missing-package paths.
+# scripts/cloud/startup.test.mjs exercises both the installed and missing-package paths.
 installed=true
 for package in "${packages[@]}"; do
   if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
