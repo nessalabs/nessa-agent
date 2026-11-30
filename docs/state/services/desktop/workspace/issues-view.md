@@ -2,7 +2,7 @@
 id: desktop-workspace-issues-view
 title: Follow a project's issues on the board
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: The Issues layout holds one copy of each project's issues, built
   from snapshot pages bound to a subscription and an ordered change feed;
@@ -10,6 +10,10 @@ summary: The Issues layout holds one copy of each project's issues, built
   takes the copy off screen.
 sources:
   - docs/state/tla/services/desktop/workspace/IssuesView.tla
+  - src/desktop/issues/model/issue-copy.ts
+  - src/desktop/issues/model/issue-source.ts
+  - src/desktop/issues/application/usecases/follow-project.ts
+  - src/desktop/issues/adapters/store/issues-slice.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/IssuesView.tla
@@ -123,6 +127,19 @@ sequenceDiagram
    the project is deleted, the feed ends `refused` with the code. The slice
    drops that project's copy, says why once, and does not open the feed
    again by itself. A page answer still on its way is dropped.
+7. **The source is the feed's too.** Where the project's issues come from
+   (Nessa, or a GitHub repository and how its syncs stand) is held in the
+   copy, stamped with the feed it was learnt on
+   (`src/desktop/issues/model/issue-source.ts`). Each feed that opens reads
+   it once, and every later change reaches the window as an
+   `issue.sourceChanged` frame on that feed, in order. A frame is always the
+   latest word. A read's answer counts only when no frame came after the
+   read went out, whatever the versions say. Anything stamped with another
+   feed is dropped, and a new subscribe makes the source unknown until the
+   new feed says it. So a source seen on an earlier connection is never
+   taken as current, and nothing orders two separate requests by version.
+   The project settings row holds the feed and shows this source; it reads
+   nothing of its own.
 
 ## States of one project's feed
 

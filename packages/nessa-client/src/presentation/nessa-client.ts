@@ -25,6 +25,7 @@ import { createChannelApi, type ChannelApi } from "./channel-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
 import { createVaultApi, type VaultApi } from "./vault-api.js"
 import { createGithubApi, type GithubApi } from "./github-api.js"
+import { createIssueApi, type IssueApi } from "./issue-api.js"
 import { createVoiceApi, type VoiceApi } from "./voice-api.js"
 import { createPairingApi, type PairingApi } from "./pairing-api.js"
 import { createPeerApi, type PeerApi } from "./peer-api.js"
@@ -128,6 +129,8 @@ export class NessaClient {
   readonly peer: PeerApi
   /** The gateway's GitHub sign-in: read it, start it, cancel it, or forget it. */
   readonly github: GithubApi
+  /** A project's issues: read, write, and page what `subscriptions.issues` follows. */
+  readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi
   /** Connection-owned local vault controls; no secret-read API. */
@@ -170,6 +173,7 @@ export class NessaClient {
     this.pairing = createPairingApi(wire)
     this.peer = createPeerApi(wire)
     this.github = createGithubApi(wire)
+    this.issues = createIssueApi(wire)
     this.voice = createVoiceApi(wire)
     this.vault = createVaultApi(wire)
     this.auth = createAuthApi(wire)

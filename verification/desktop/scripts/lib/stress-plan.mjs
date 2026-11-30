@@ -189,6 +189,10 @@ export const KNOBS = {
     default: 1,
     what: "times Devices › Add device › Gateway makes a PeerRead invitation with each choice (no person link, then the same person after an explicit Human sign-in), keeps the choice read-only once made and cancels it, before the conversation goes on",
   },
+  issueBoards: {
+    default: 1,
+    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -428,6 +432,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.transcriptViews, () => ({ kind: "transcriptView" }))
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
+  add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))

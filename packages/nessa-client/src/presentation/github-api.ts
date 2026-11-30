@@ -1,7 +1,11 @@
 import { NessaGithubError, type GithubMethod } from "../application/github-error.js"
 import type { RpcRequester } from "../application/session-port.js"
-import { ProductMethod, type GithubConnection } from "../generated/product.js"
-import { githubConnection } from "../protocol/github-validate.js"
+import {
+  ProductMethod,
+  type GithubConnection,
+  type GithubRepositoriesResult,
+} from "../generated/product.js"
+import { githubConnection, githubRepositories } from "../protocol/github-validate.js"
 
 /**
  * The gateway's GitHub sign-in through the Nessa GitHub App: read it, start
@@ -26,6 +30,9 @@ export type GithubApi = {
   /** Opt in to the stage relay for the App's selected repositories. Disabling
    * removes this gateway's local inbox. No agent actions are started. */
   liveEvents(enabled: boolean, acceptGaps?: boolean): Promise<GithubConnection>
+  /** The repositories a project can take its issues from. Only reads GitHub;
+   * refused `github_not_connected` with no sign-in to read with. */
+  repositories(): Promise<GithubRepositoriesResult>
 }
 
 export function createGithubApi(session: RpcRequester): GithubApi {
@@ -46,5 +53,14 @@ export function createGithubApi(session: RpcRequester): GithubApi {
     disconnect: () => call(ProductMethod.GithubDisconnect),
     liveEvents: (enabled, acceptGaps = false) =>
       call(ProductMethod.GithubLiveEvents, { enabled, acceptGaps }),
+    async repositories() {
+      try {
+        return githubRepositories(
+          await session.request(ProductMethod.GithubRepositories, {}),
+        )
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubRepositories, cause)
+      }
+    },
   }
 }

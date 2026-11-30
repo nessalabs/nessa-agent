@@ -260,6 +260,8 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
   remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
+  /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
+  remoteClient(gatewayId: string): Promise<object>
   onTopologyChange(listener: () => void): () => void
 }
 
@@ -1019,6 +1021,14 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
       return client.attachments
+    },
+
+    async remoteClient(gatewayId) {
+      const entry = remotes.get(gatewayId)
+      if (!entry || entry.disposed) {
+        throw new GatewayRegistryError("offline", "Gateway is unavailable")
+      }
+      return entry.mount.source.connected()
     },
 
     onTopologyChange(listener: () => void) {
