@@ -53,6 +53,7 @@ import {
   resizeSidebar,
   sendMessage,
   showContent,
+  toggleChatDetails,
   toggleSessionList,
   toggleSidebar,
 } from "../../adapters/store/commands"
@@ -64,6 +65,7 @@ import {
 import { reviewToOpen, reviewWaitsIn } from "../../adapters/gateway/review-notices"
 import { paneBoxFrame, usePaintedWithPanes } from "../../adapters/store/paint-with-panes"
 import {
+  selectWorkspaceKeysSuspended,
   selectChrome,
   selectColumnCount,
   selectDraft,
@@ -163,6 +165,7 @@ function useWorkspaceKeys(
     return focusAt(Math.min(Math.max(at + step, 0), order.length - 1))
   }
   useKeyBindings(workspaceShortcuts, (command) => {
+    if (selectWorkspaceKeysSuspended(store.getState())) return false
     before?.(command)
     const handler = own[command]
     if (handler) return handler()
@@ -205,6 +208,12 @@ function useWorkspaceKeys(
         return focusBeside(-1)
       case "focusNext":
         return focusBeside(1)
+      case "toggleChatDetails": {
+        const pane = focused()
+        if (pane === null) return false
+        dispatch(toggleChatDetails({ pane, instant: true }))
+        return
+      }
       default:
         return false
     }
@@ -502,8 +511,10 @@ function useWorkspaceSwitcher(
   // Under an item's full view the workspace answers no keys at all. Any window
   // key docks the expanded panel first, one it declines included: a key is
   // the person turning back to the workspace, and what it opens is seen.
+  const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
+  const inert = shownRailItem !== undefined || viewOpen
   useWorkspaceKeys(
-    shownRailItem !== undefined
+    inert
       ? {}
       : {
           switcher: () => setSwitcher((open) => (open ? null : "open")),
@@ -535,8 +546,8 @@ function useWorkspaceSwitcher(
             )
           },
         },
-    switcher !== null || shownRailItem !== undefined,
-    shownRailItem !== undefined ? undefined : dockPanel,
+    switcher !== null || inert,
+    inert ? undefined : dockPanel,
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is

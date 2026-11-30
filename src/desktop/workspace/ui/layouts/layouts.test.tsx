@@ -161,7 +161,11 @@ function outcome(store: ReturnType<typeof testStore>) {
     ),
     sidebar: state.chrome.sidebar,
     content: state.content,
-    dialog: host.querySelector('[role="dialog"]')?.getAttribute("aria-label") ?? null,
+    card: state.chatDetails.card?.pane ?? null,
+    dialog:
+      host
+        .querySelector('[role="dialog"]:not([data-chat-details-card])')
+        ?.getAttribute("aria-label") ?? null,
     panel: host.querySelector<HTMLElement>("[data-workspace]")?.dataset.panel,
   }
 }

@@ -197,6 +197,10 @@ export const KNOBS = {
     default: 1,
     what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
   },
+  issueSidebars: {
+    default: 1,
+    what: "times the Issues layout's sidebar counts a new issue in Issues and in its project from the owner-wide feed, opens every project's list and the issue's page from it, and goes back to the project",
+  },
   tunnels: {
     default: 1,
     what: "times the web tunnel is turned on in Settings, kept across a gateway restart with the same cloudflared, and turned off",
@@ -320,6 +324,10 @@ export const KNOBS = {
   dynamicApps: {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
+  },
+  chatDetails: {
+    default: 1,
+    what: "chats whose details card is opened from the header button and with ⌥⌘I: it sits under the header and 12px above the composer, Escape closes it and gives focus back, its one Decisions row says a decision waits and opens Decisions in the focus view, where the card is gone, workspace shortcuts do nothing, the chat shows beside it, and the decision is answered there",
   },
   publishes: {
     default: 1,
@@ -449,6 +457,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
+  add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
@@ -508,6 +517,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
   add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)

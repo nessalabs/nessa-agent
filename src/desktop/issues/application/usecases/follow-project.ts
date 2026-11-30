@@ -1,10 +1,12 @@
 import {
   NessaRpcError,
   type IssueChangesFrame,
+  type IssueCountsFrame,
   type SubscriptionEnd,
 } from "@nessa/client"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { childRowsNeedRead } from "../../model/sub-issues"
+import { isEveryProject } from "../../model/feed-key"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
@@ -200,7 +202,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   }
 
   function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine)) return
+    if (!alive(stamp, mine) || isEveryProject(project)) return
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
@@ -316,6 +318,7 @@ export function followProject(context: FollowContext): ProjectFollower {
     const after = before.staging ? undefined : before.cursor
     let ready = false
     const early: IssueChangesFrame[] = []
+    let earlyCounts: IssueCountsFrame | undefined
     controller = new AbortController()
     let opened: IssueFeed
     try {
@@ -327,6 +330,11 @@ export function followProject(context: FollowContext): ProjectFollower {
           sourceChanged: (frame) => {
             if (!stopped && opening === mine)
               events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
+          },
+          counts: (frame) => {
+            if (!ready) earlyCounts = frame
+            else if (!stopped && opening === mine)
+              events.countsFrame({ project, feed: stamp, projects: frame.projects })
           },
           githubChanged: (frame) => {
             if (!stopped && opening === mine)
@@ -351,6 +359,8 @@ export function followProject(context: FollowContext): ProjectFollower {
       resumed: opened.resumed,
     })
     ready = true
+    if (earlyCounts)
+      events.countsFrame({ project, feed: stamp, projects: earlyCounts.projects })
     for (const item of early) {
       if (isEndMark(item)) ended(stamp, mine, item.end)
       else apply(stamp, mine, item)

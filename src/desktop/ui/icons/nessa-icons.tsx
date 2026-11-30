@@ -476,4 +476,10 @@ export const nessaIcons: DesktopIconFamily = {
       <Dot x={7.25} y={7.25} r={1} />
     </>,
   ),
+  decision: drawn(
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <path d="m7 10.1 2.1 2.1 4-4.2" />
+    </>,
+  ),
 }

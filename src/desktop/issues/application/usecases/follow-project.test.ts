@@ -14,6 +14,7 @@ import {
 } from "../../adapters/store/issues-store"
 import { followProject, settledAfter, type ProjectFollower } from "./follow-project"
 import { moveCard } from "./move-card"
+import { everyProject } from "../../model/feed-key"
 
 const settle = async (rounds = 20) => {
   for (let i = 0; i < rounds; i += 1) await new Promise((done) => setTimeout(done, 0))
@@ -395,6 +396,47 @@ describe("following a project's issues", () => {
     gateway.release()
     await settle()
     expect(selectProjectSource(store.getState(), "default")).toBeDefined()
+  })
+
+  it("keeps counts sent on a reopened feed before its open was answered", async () => {
+    const gateway = seeded(1)
+    const early = Object.create(gateway) as InMemoryIssues
+    let opens = 0
+    early.follow = (projectId, events, options) => {
+      opens += 1
+      if (opens === 1) return gateway.follow(projectId, events, options)
+      events.counts?.({ projects: [{ projectId: "default", open: 9 }] })
+      return gateway.follow(projectId, { ...events, counts: undefined }, options)
+    }
+    const every = everyProject("local")
+    const { copy } = harness(early, every)
+    await settle()
+    expect(copy().counts).toEqual({ default: 1 })
+    gateway.drop()
+    await settle()
+    expect(opens).toBe(2)
+    expect(copy().phase).toBe("live")
+    expect(copy().counts).toEqual({ default: 9 })
+  })
+
+  it("takes a fresh snapshot when a project it skipped is readable again", async () => {
+    const gateway = seeded(1)
+    const other = gateway.seed({ projectId: "ch_aaaaaaaaaa", title: "Elsewhere" })
+    const { copy } = harness(gateway, everyProject("local"))
+    await settle()
+    expect(copy().held[other.issueId]?.title).toBe("Elsewhere")
+    gateway.revoke("ch_aaaaaaaaaa")
+    gateway.touch(other.issueId, { title: "Renamed while hidden" })
+    const mine = Object.values(copy().held).find((card) => card.projectId === "default")!
+    gateway.touch(mine.issueId, { title: "Seen after it" })
+    await settle()
+    expect(copy().held[mine.issueId]?.title).toBe("Seen after it")
+    expect(copy().counts).toEqual({ default: 1 })
+    gateway.grant("ch_aaaaaaaaaa")
+    await settle(60)
+    expect(copy().phase).toBe("live")
+    expect(copy().held[other.issueId]?.title).toBe("Renamed while hidden")
+    expect(copy().counts).toEqual({ default: 1, ch_aaaaaaaaaa: 1 })
   })
 
   it("leaves the copy on screen but not Live once nothing follows it", async () => {

@@ -4,9 +4,13 @@ import {
   type IssueApi,
   type SubscriptionApi,
 } from "@nessa/client"
-import { gatewayChannelId } from "../../../workspace/adapters/gateway/gateway-views"
-import { parseQualifiedId } from "../../../workspace/model/gateway-id"
+import {
+  channelIdFrom,
+  gatewayChannelId,
+} from "../../../workspace/adapters/gateway/gateway-views"
+import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
+import { isEveryProject } from "../../model/feed-key"
 
 export interface IssueClient {
   readonly issues: IssueApi
@@ -18,13 +22,17 @@ export function gatewayProjectId(project: string): string {
   return gatewayChannelId(parseQualifiedId(project).rawId) ?? "default"
 }
 
-export function issueGateway(connected: () => Promise<IssueClient>): IssuesGateway {
+export function issueGateway(
+  connected: () => Promise<IssueClient>,
+  gatewayId: string,
+): IssuesGateway {
   const issues = async () => (await connected()).issues
   return {
     bounds: issueBounds,
+    projectOf: (projectId) => qualifyEntityId(gatewayId, channelIdFrom(projectId)),
     follow: async (project, events, options) =>
       (await connected()).subscriptions.issues(
-        gatewayProjectId(project),
+        isEveryProject(project) ? null : gatewayProjectId(project),
         events,
         options,
       ),

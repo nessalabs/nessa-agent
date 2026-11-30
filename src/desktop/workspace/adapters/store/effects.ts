@@ -105,6 +105,7 @@ export function workspaceEffects(
       current.workspace.arrangement !== previous.workspace.arrangement ||
       // A session held off screen is read as a shown one is.
       current.workspace.heldSession !== previous.workspace.heldSession ||
+      current.workspace.chatDetails.view !== previous.workspace.chatDetails.view ||
       current.workspace.transcriptFailures !== previous.workspace.transcriptFailures,
     effect: (_action, api) => {
       const state = api.getState().workspace

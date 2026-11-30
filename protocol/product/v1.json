@@ -2819,6 +2819,12 @@
           "maxItems": 64,
           "description": "Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response."
         },
+        "artifactsTotal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many names its agent published files under in all, of which artifacts lists the newest record of each newest name."
+        },
         "notes": {
           "type": "array",
           "items": { "$ref": "#/$defs/ConversationNote" },
@@ -2905,6 +2911,7 @@
         "title",
         "questions",
         "artifacts",
+        "artifactsTotal",
         "notes",
         "handoffs",
         "unreadable",
@@ -13530,21 +13537,21 @@
     "IssueSubscribeParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["projectId"],
+      "required": [],
       "properties": {
         "projectId": {
           "type": "string",
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "The project (channel): default for the default channel."
+          "description": "The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts."
         },
         "after": {
           "$ref": "#/$defs/IssueCursor",
           "description": "The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false."
         }
       },
-      "description": "Follow one project's issues (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe."
+      "description": "Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe."
     },
     "IssueSubscribeResult": {
       "type": "object",
@@ -13598,10 +13605,10 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^iss_[0-9a-f]{32}$",
-          "description": "Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open."
+          "description": "Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open."
         }
       },
-      "description": "Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed."
+      "description": "Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed."
     },
     "IssuePageResult": {
       "type": "object",
@@ -13644,10 +13651,49 @@
           "minItems": 1,
           "maxItems": 64,
           "items": { "$ref": "#/$defs/IssueCard" },
-          "description": "The project's issues changed since after, lowest changeSeq first, each as it stands now."
+          "description": "The followed issues changed since after, lowest changeSeq first, each as it stands now."
         }
       },
-      "description": "Issues in the followed project changed. Apply each card whose changeSeq is above the one held."
+      "description": "Issues in the followed projects changed. Apply each card whose changeSeq is above the one held."
+    },
+    "IssueProjectCount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "open"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        },
+        "open": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its issues not done or canceled."
+        }
+      },
+      "description": "One project the person may read that has issues."
+    },
+    "IssueCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId", "projects"],
+      "properties": {
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId",
+          "description": "The owner-wide issue.subscribe feed this list belongs to."
+        },
+        "projects": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/IssueProjectCount" },
+          "description": "Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown."
+        }
+      },
+      "description": "The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it."
     },
     "IssueSourceChanged": {
       "type": "object",
