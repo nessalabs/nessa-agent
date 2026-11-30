@@ -131,16 +131,25 @@ pub fn review_of<'a>(
             }
         }
     }
-    let state = if latest.contains(&"CHANGES_REQUESTED") {
-        ReviewState::ChangesRequested
-    } else if latest.contains(&"APPROVED") {
-        ReviewState::Approved
-    } else if reviewers.is_empty() {
-        ReviewState::None
-    } else {
-        ReviewState::Commented
+    let who = |decided: &str| -> Vec<String> {
+        reviewers
+            .iter()
+            .zip(&latest)
+            .filter(|(_, state)| **state == decided)
+            .map(|(login, _)| login.clone())
+            .collect()
     };
-    (reviewers, state)
+    for (decided, state) in [
+        ("CHANGES_REQUESTED", ReviewState::ChangesRequested),
+        ("APPROVED", ReviewState::Approved),
+        ("COMMENTED", ReviewState::Commented),
+    ] {
+        let named = who(decided);
+        if !named.is_empty() {
+            return (named, state);
+        }
+    }
+    (Vec::new(), ReviewState::None)
 }
 
 pub fn check_state(status: &str, conclusion: Option<&str>) -> CheckState {
@@ -228,6 +237,17 @@ mod tests {
         assert_eq!(state, ReviewState::Approved);
         let (_, state) = review_of([("codex", "COMMENTED")]);
         assert_eq!(state, ReviewState::Commented);
+        let (who, state) = review_of([("alice", "COMMENTED"), ("bob", "CHANGES_REQUESTED")]);
+        assert_eq!(
+            (who, state),
+            (vec!["bob".to_owned()], ReviewState::ChangesRequested)
+        );
+        let (who, state) = review_of([("alice", "DISMISSED"), ("bob", "APPROVED")]);
+        assert_eq!(
+            (who, state),
+            (vec!["bob".to_owned()], ReviewState::Approved)
+        );
+        assert_eq!(review_of([("alice", "DISMISSED")]).1, ReviewState::None);
         assert_eq!(review_of([]).1, ReviewState::None);
     }
 

@@ -3,6 +3,7 @@ import { NessaRpcError } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import {
   closedSheet,
+  pollAfterLimitMs,
   pollMs,
   stepGithubSheet,
   type GithubSheet,
@@ -105,6 +106,15 @@ describe("reading an issue's GitHub work", () => {
     h.reader.close()
     expect(h.live()).toHaveLength(0)
     expect(h.sheet().target).toBeNull()
+  })
+
+  it("asks again once GitHub's pause is over when nothing was held", async () => {
+    const h = harness()
+    h.reader.open(target)
+    h.asks[0]?.reject(new NessaRpcError("issue_source_rate_limited", "wait"))
+    await h.settle()
+    expect(h.sheet().phase).toBe("rateLimited")
+    expect(h.live().map((wait) => wait.ms)).toEqual([pollAfterLimitMs])
   })
 
   it("asks GitHub now when the person tries again, and drops the older answer", async () => {

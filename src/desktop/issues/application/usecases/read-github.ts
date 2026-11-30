@@ -35,7 +35,7 @@ export function githubSheetReader(context: GithubSheetContext): GithubSheetReade
     cancelPoll = undefined
     const now = sheet()
     if (now.target === null) return
-    cancelPoll = timers.after(githubPollDelay(now.read, timers.now()), () => {
+    cancelPoll = timers.after(githubPollDelay(now, timers.now()), () => {
       cancelPoll = undefined
       if (sheet().inflight) return
       ask("cached")

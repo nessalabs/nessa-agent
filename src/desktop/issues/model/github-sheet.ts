@@ -165,8 +165,15 @@ export function githubSheetOwesAsk(sheet: GithubSheet): boolean {
 export const pollWhileRunningMs = 30_000
 export const pollMs = 300_000
 
-export function githubPollDelay(read: GithubRead | null, now: number): number {
+export const pollAfterLimitMs = 60_000
+
+export function githubPollDelay(
+  sheet: Pick<GithubSheet, "read" | "refusal">,
+  now: number,
+): number {
+  const read = sheet.read
   if (read?.retryAt !== undefined && read.retryAt > now) return read.retryAt - now
+  if (sheet.refusal === "issue_source_rate_limited") return pollAfterLimitMs
   return read?.pullRequests.some(
     (pull) =>
       pull.state !== "merged" &&

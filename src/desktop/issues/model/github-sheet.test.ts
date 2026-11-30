@@ -3,6 +3,7 @@ import {
   closedSheet,
   githubPollDelay,
   githubSheetOwesAsk,
+  pollAfterLimitMs,
   pollMs,
   pollWhileRunningMs,
   stepGithubSheet,
@@ -149,10 +150,20 @@ describe("the GitHub sheet", () => {
         },
       ],
     })
-    expect(githubPollDelay(running, 0)).toBe(pollWhileRunningMs)
-    expect(githubPollDelay(read(0), 0)).toBe(pollMs)
-    expect(githubPollDelay(null, 0)).toBe(pollMs)
-    expect(githubPollDelay(read(0, { retryAt: 70_000 }), 10_000)).toBe(60_000)
+    const shown = (held: GithubRead | null, refusal: string | null = null) => ({
+      read: held,
+      refusal,
+    })
+    expect(githubPollDelay(shown(running), 0)).toBe(pollWhileRunningMs)
+    expect(githubPollDelay(shown(read(0)), 0)).toBe(pollMs)
+    expect(githubPollDelay(shown(null), 0)).toBe(pollMs)
+    expect(githubPollDelay(shown(read(0, { retryAt: 70_000 })), 10_000)).toBe(60_000)
+    expect(githubPollDelay(shown(null, "issue_source_rate_limited"), 0)).toBe(
+      pollAfterLimitMs,
+    )
+    expect(githubPollDelay(shown(read(0), "issue_source_rate_limited"), 0)).toBe(
+      pollAfterLimitMs,
+    )
   })
 })
 
