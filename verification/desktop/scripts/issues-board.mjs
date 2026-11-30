@@ -159,8 +159,21 @@ await main(meta, async ({ options, rep, url }) => {
             ?.textContent?.includes("Reading"),
       )
       if (shots) await page.screenshot({ path: `${shots}/issues-page-${engine}.png` })
-      await page.getByRole("button", { name: "Back to the issues" }).click()
+      await page.keyboard.press("Escape")
       await need(page, ".issues-list", "the list again")
+      const listFocused = await page
+        .waitForFunction(
+          () => document.activeElement?.classList.contains("issues-list"),
+          undefined,
+          { timeout: 2_000 },
+        )
+        .then(() => true)
+        .catch(() => false)
+      if (!listFocused) throw new Error("focus did not return to the list from the page")
+      await page.keyboard.press("Enter")
+      await need(page, ".issues-page .issue-detail", "the issue page again")
+      await page.getByRole("button", { name: "Back to the issues" }).click()
+      await need(page, ".issues-list", "the list after Back")
       return {}
     })
     await attempt(rep, { ...base, name: "board" }, async () => {

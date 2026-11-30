@@ -15,16 +15,22 @@ export function IssuesList({
   pending,
   onOpen,
   onPeek,
+  startAt,
 }: {
   project: string
   rows: readonly ListRow<IssueCard>[]
   pending: (issueId: string) => boolean
   onOpen: (issueId: string) => void
   onPeek: (issueId: string) => void
+  startAt?: string | null
 }) {
   const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const focused = document.activeElement
+    if (!focused || focused === document.body) box.current?.focus({ preventScroll: true })
+  }, [])
   const [height, setHeight] = useState(480)
-  const [active, setActive] = useState<string | null>(null)
+  const [active, setActive] = useState<string | null>(startAt ?? null)
   const list = useRef<HTMLElement>(null)
   const [top, setTop] = useState(0)
   useEffect(() => {

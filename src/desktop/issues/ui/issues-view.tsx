@@ -161,6 +161,8 @@ export function IssuesView({
   onOpenThread: (threadId: string) => void
 }) {
   useFollowProject(project)
+  const lastPage = useRef<string | null>(null)
+  if (page) lastPage.current = page
   const issues = useIssues()
   const dispatch = useDispatch()
   const copy = useCopy(project)
@@ -457,6 +459,7 @@ export function IssuesView({
             pending={(issueId) => Object.hasOwn(copy.pending, issueId)}
             onOpen={onOpenPage}
             onPeek={setPeek}
+            startAt={lastPage.current}
           />
         )}
       </div>
