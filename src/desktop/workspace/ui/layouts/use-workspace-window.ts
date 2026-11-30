@@ -521,7 +521,7 @@ function useWorkspaceSwitcher(
           // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
           showOverview: () => {
             if (switcher) return false
-            dispatch(showContent({ content: "agents" }))
+            dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
           },
           // Searching the list brings it back first; with no list, it is a jump.
           search: () => {

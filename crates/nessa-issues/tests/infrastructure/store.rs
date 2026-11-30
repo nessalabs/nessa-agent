@@ -930,3 +930,139 @@ async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
         .unwrap()
         .unwrap();
 }
+
+async fn person_moves(store: &LocalIssueStore, id: &IssueId, to: PersonMove, now: i64) {
+    let issue = store.read(owner("a"), id.clone()).await.unwrap().unwrap();
+    let change = issue.person_move(issue.version, to, now).unwrap();
+    store
+        .commit(owner("a"), issue.version, change, Vec::new())
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_parents_children_page_by_number_with_closed_ones_and_nothing_else() {
+    let (_directory, store) = store();
+    let project = ProjectId::new("default").unwrap();
+    let parent = store
+        .create(owner("a"), draft("Parent"))
+        .await
+        .unwrap()
+        .unwrap();
+    let other = store
+        .create(owner("a"), draft("Other parent"))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut children = Vec::new();
+    for at in 0..5 {
+        let child = store
+            .create(owner("a"), draft(&format!("Child {at}")))
+            .await
+            .unwrap()
+            .unwrap();
+        move_under(&store, &child.id, Some(&parent.id), 20 + at).await;
+        children.push(child);
+    }
+    let elsewhere = store
+        .create(owner("a"), draft("Under the other"))
+        .await
+        .unwrap()
+        .unwrap();
+    move_under(&store, &elsewhere.id, Some(&other.id), 30).await;
+    person_moves(&store, &children[1].id, PersonMove::Close, 40).await;
+    person_moves(&store, &children[2].id, PersonMove::Cancel, 41).await;
+    let numbers = |page: &crate::application::NumberPage| {
+        page.issues
+            .iter()
+            .map(|issue| issue.number.get())
+            .collect::<Vec<_>>()
+    };
+    let first = store
+        .children(owner("a"), project.clone(), parent.id.clone(), 0, 3)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!first.complete);
+    let above = first.issues.last().unwrap().number.get();
+    let rest = store
+        .children(owner("a"), project.clone(), parent.id.clone(), above, 3)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(rest.complete);
+    let all: Vec<_> = numbers(&first).into_iter().chain(numbers(&rest)).collect();
+    let expected: Vec<_> = children.iter().map(|child| child.number.get()).collect();
+    assert_eq!(all, expected, "closed and canceled children are listed too");
+    assert!(store
+        .children(
+            owner("a"),
+            ProjectId::new("ch_aaaaaaaaaa").unwrap(),
+            parent.id.clone(),
+            0,
+            10,
+        )
+        .await
+        .unwrap()
+        .is_none());
+    assert!(store
+        .children(owner("b"), project.clone(), parent.id.clone(), 0, 10)
+        .await
+        .unwrap()
+        .is_none());
+    assert!(store
+        .children(owner("a"), project, IssueId::mint(), 0, 10)
+        .await
+        .unwrap()
+        .is_none());
+}
+
+#[tokio::test]
+async fn a_child_closing_or_reopening_moves_its_parents_done_tally_and_change_number() {
+    let (_directory, store) = store();
+    let parent = store
+        .create(owner("a"), draft("Parent"))
+        .await
+        .unwrap()
+        .unwrap();
+    let child = store
+        .create(owner("a"), draft("Child"))
+        .await
+        .unwrap()
+        .unwrap();
+    let sibling = store
+        .create(owner("a"), draft("Sibling"))
+        .await
+        .unwrap()
+        .unwrap();
+    move_under(&store, &child.id, Some(&parent.id), 20).await;
+    move_under(&store, &sibling.id, Some(&parent.id), 21).await;
+    let read = |id: IssueId| {
+        let store = &store;
+        async move { store.read(owner("a"), id).await.unwrap().unwrap() }
+    };
+    let before = read(parent.id.clone()).await;
+    assert_eq!((before.tally.children, before.tally.done_children), (2, 0));
+    person_moves(&store, &child.id, PersonMove::Close, 30).await;
+    let done = read(parent.id.clone()).await;
+    assert_eq!(done.tally.done_children, 1);
+    assert!(
+        done.change_seq > before.change_seq,
+        "the parent's card moved on"
+    );
+    person_moves(&store, &sibling.id, PersonMove::Cancel, 31).await;
+    let canceled = read(parent.id.clone()).await;
+    assert_eq!(
+        canceled.tally.done_children, 1,
+        "a canceled child is not done"
+    );
+    assert_eq!(
+        canceled.change_seq, done.change_seq,
+        "nothing a reader sees on the parent changed"
+    );
+    person_moves(&store, &child.id, PersonMove::Reopen, 40).await;
+    let reopened = read(parent.id.clone()).await;
+    assert_eq!(reopened.tally.done_children, 0);
+    assert!(reopened.change_seq > canceled.change_seq);
+}

@@ -1,9 +1,9 @@
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import type { IssueCard as Card } from "@nessa/client"
 import { useNow } from "../../../clock"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { qualifyEntityId, parseQualifiedId } from "../../workspace/model/gateway-id"
 import { sessionTime } from "../../workspace/model/time-labels"
+import { ThreadAvatar } from "./thread-avatar"
 
 export type LeadState = "working" | "waiting" | "idle" | "unknown"
 
@@ -48,11 +48,10 @@ export function LeadName({ project, card }: { project: string; card: Card }) {
   if (!lead.threadId) return <span className="issue-who issue-who-none">No one</span>
   return (
     <span className="issue-who" data-lead={lead.state}>
-      <RandomAvatar
-        className="issue-avatar"
-        seed={lead.threadId}
+      <ThreadAvatar
+        sessionId={lead.threadId}
         name={lead.title ?? "Lead thread"}
-        data-working={lead.state === "working" || undefined}
+        working={lead.state === "working"}
       />
       <span className="issue-who-name">{lead.title ?? "Lead thread"}</span>
     </span>

@@ -5,7 +5,7 @@ import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"
 import { refusalText } from "../model/board"
 import { failureOf } from "../application/usecases/follow-project"
-import { selectProjectSource, type IssuesState } from "../adapters/store/issues-slice"
+import { selectProjectSource, type IssuesState } from "../adapters/store/issues-store"
 import { useFollowProject, useIssues } from "./issues-context"
 
 type GithubRepository = GithubRepositoriesResult["repositories"][number]

@@ -65,11 +65,19 @@ import "./decisions-view.css"
 
 const openEvent = "nessa:open-decisions"
 
+export interface DecisionTarget {
+  readonly sessionId?: string
+  readonly askId?: string
+}
+
+export type IssueLink = (
+  sessionId: string,
+  askId: string,
+) => { readonly label: string; readonly open: () => void } | null
+
 /** Opens Decisions from anywhere in the window, on a chat's decision when one is named. */
-export function openDecisions(sessionId?: string) {
-  window.dispatchEvent(
-    new CustomEvent<string | undefined>(openEvent, { detail: sessionId }),
-  )
+export function openDecisions(target: DecisionTarget = {}) {
+  window.dispatchEvent(new CustomEvent<DecisionTarget>(openEvent, { detail: target }))
 }
 
 /**
@@ -78,14 +86,14 @@ export function openDecisions(sessionId?: string) {
  */
 export function useDecisionsOpening(): {
   open: boolean
-  on: string | undefined
+  on: DecisionTarget | undefined
   close: () => void
 } {
-  const [opened, setOpened] = useState<{ on: string | undefined } | null>(null)
+  const [opened, setOpened] = useState<{ on: DecisionTarget | undefined } | null>(null)
   useEffect(() => {
     const show = (event: Event) => {
-      const asked = event instanceof CustomEvent ? event.detail : undefined
-      setOpened({ on: typeof asked === "string" ? asked : undefined })
+      const asked: unknown = event instanceof CustomEvent ? event.detail : undefined
+      setOpened({ on: targetOf(asked) })
     }
     window.addEventListener(openEvent, show)
     return () => window.removeEventListener(openEvent, show)
@@ -94,16 +102,31 @@ export function useDecisionsOpening(): {
   return { open: opened !== null, on: opened?.on, close }
 }
 
+function targetOf(asked: unknown): DecisionTarget | undefined {
+  if (typeof asked !== "object" || asked === null) return undefined
+  const { sessionId, askId } = asked as Record<string, unknown>
+  return {
+    sessionId: typeof sessionId === "string" ? sessionId : undefined,
+    askId: typeof askId === "string" ? askId : undefined,
+  }
+}
+
 export function DecisionsHost({
   open,
   on,
   onClose,
+  title = "Decisions",
+  issueLink,
 }: {
   open: boolean
-  on: string | undefined
+  on: DecisionTarget | undefined
   onClose: () => void
+  title?: string
+  issueLink?: IssueLink
 }) {
-  return open ? <DecisionsSurface on={on} onClose={onClose} /> : null
+  return open ? (
+    <DecisionsSurface on={on} onClose={onClose} title={title} issueLink={issueLink} />
+  ) : null
 }
 
 /** "Something else": the person's own words, not one of the agent's choices. */
@@ -117,14 +140,22 @@ type Mode = "decide" | "queue" | "accept"
 function DecisionsSurface({
   on,
   onClose,
+  title,
+  issueLink,
 }: {
-  on: string | undefined
+  on: DecisionTarget | undefined
   onClose: () => void
+  title: string
+  issueLink: IssueLink | undefined
 }) {
   const dispatch = useWorkspaceDispatch()
   const now = useNow(60_000)
   const listed = useWorkspaceSelector(selectWaitingDecisions)
-  const [current, setCurrent] = useState<string | undefined>(on)
+  const [current, setCurrent] = useState<string | undefined>(
+    () =>
+      listed.find((each) => on?.askId !== undefined && each.ask.askId === on.askId)
+        ?.sessionId ?? on?.sessionId,
+  )
   const [mode, setMode] = useState<Mode>("decide")
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({})
   const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
@@ -212,7 +243,7 @@ function DecisionsSurface({
         if (!next) onClose()
       }}
       size="full"
-      title="Decisions"
+      title={title}
       description={progress}
       className="decisions-view"
       data-decisions-view=""
@@ -287,6 +318,8 @@ function DecisionsSurface({
                 draft={drafts[decision.ask.askId]}
                 sending={sending.has(decision.ask.askId)}
                 failure={failures[decision.ask.askId]}
+                link={issueLink?.(decision.sessionId, decision.ask.askId) ?? null}
+                onLeave={onClose}
                 onDraft={(draft) =>
                   setDrafts((held) => ({ ...held, [decision.ask.askId]: draft }))
                 }
@@ -358,11 +391,15 @@ function DecideColumn({
   draft,
   sending,
   failure,
+  link,
+  onLeave,
   onDraft,
   onLater,
   onDecide,
 }: {
   decision: WaitingDecision
+  link: ReturnType<IssueLink>
+  onLeave: () => void
   /** Whether the person moved here from another decision, so focus follows them. */
   takeFocus: boolean
   draft: Draft | undefined
@@ -405,6 +442,20 @@ function DecideColumn({
         {decision.agent}
         {decision.doing ? ` · ${decision.doing}` : " is waiting on you"}
       </p>
+      {link ? (
+        <Button
+          variant="plain"
+          size="sm"
+          className="decisions-view-issue"
+          data-decisions-issue=""
+          onClick={() => {
+            onLeave()
+            link.open()
+          }}
+        >
+          {link.label}
+        </Button>
+      ) : null}
       <QuestionnaireItem name={`decide-${ask.askId}`}>
         <QuestionnaireTitle className="decisions-view-question">
           {ask.question}

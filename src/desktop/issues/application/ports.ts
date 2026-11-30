@@ -45,7 +45,7 @@ export interface IssuesGateway {
   ): Promise<IssueFeed>
   page(
     subscriptionId: string,
-    options: { cursor?: { number: number }; closedSince?: number },
+    options: { cursor?: { number: number }; closedSince?: number; parent?: string },
   ): Promise<IssuePageResult>
   read(issueId: string, options?: { before?: string }): Promise<IssueReadResult>
   readText(params: {

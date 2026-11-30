@@ -150,6 +150,7 @@ pub enum IssueRefusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Tally {
     pub children: u64,
+    pub done_children: u64,
     pub entries: u64,
     pub last_entry_at: i64,
 }

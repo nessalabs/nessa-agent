@@ -14,6 +14,7 @@ import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
+import { probes as chatDetails } from "./probes/chat-details.mjs"
 
 const probes = [
   ...desktop,
@@ -27,17 +28,21 @@ const probes = [
   ...issuesDesktop,
   ...issuesAgents,
   ...publishFile,
+  ...chatDetails,
 ]
 async function main() {
   const args = process.argv.slice(2)
   const selectPage = /^--page=([a-z0-9]+(?:-[a-z0-9]+)*)$/
-  const requested = new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
-  if (requested.size !== args.length) {
+  const registered = args.length === 1 && args[0] === "--registered"
+  const requested = registered
+    ? new Set(probes.map((probe) => probe.document))
+    : new Set(args.flatMap((arg) => arg.match(selectPage)?.[1] ?? []))
+  if (!registered && requested.size !== args.length) {
     process.exitCode = 2
     return {
       ok: false,
       error: "invalid-arguments",
-      usage: "node scripts/state-docs/probe-models.mjs [--page=<id>]...",
+      usage: "node scripts/state-docs/probe-models.mjs [--registered | --page=<id>...]",
     }
   }
   if (!process.env.NESSA_DOCS_ROOT) {
