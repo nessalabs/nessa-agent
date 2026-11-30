@@ -173,7 +173,10 @@ const tabTitles = () =>
     tab.getAttribute("title"),
   )
 /** The focused pane's Chat context column, when it shows. */
-const paneContext = () => host.querySelector("[data-pane-focused] [data-chat-context]")
+const paneContext = () =>
+  host.querySelector(
+    '[data-pane-focused] [data-chat-details-card][data-state="open"] [data-chat-context]',
+  )
 /**
  * A plugin's part for the chat lives in Chat context (`chat-context.tsx`),
  * a column in the chat's pane: shown from the pane header's button, then the
@@ -399,7 +402,7 @@ describe("Chat context", () => {
       )
     expect(paneContext()).toBeNull()
     await click(toggle())
-    expect(toggle().getAttribute("aria-pressed")).toBe("true")
+    expect(toggle().getAttribute("aria-expanded")).toBe("true")
     // In the pane, beside the conversation, never in the window's panel.
     expect(paneContext()).not.toBeNull()
     expect(panel().querySelector("[data-chat-context]")).toBeNull()
@@ -410,7 +413,7 @@ describe("Chat context", () => {
       [...(paneContext()?.querySelectorAll("[data-chat-context-section]") ?? [])].map(
         (each) => each.getAttribute("data-chat-context-section"),
       ),
-    ).toEqual(["environment", "context", "outputs"])
+    ).toEqual(["environment", "context"])
     await click(section("environment").querySelector("button[aria-expanded]"))
     expect(section("environment").getAttribute("data-open")).toBe("false")
     expect(section("environment").querySelector(".chat-context-body")).toBeNull()
@@ -432,6 +435,7 @@ describe("Chat context", () => {
       host.querySelector(`[data-pane-key="${first}"] [data-chat-context-button]`),
     )
     expect(host.querySelectorAll("[data-chat-context]")).toHaveLength(1)
+    expect(store.getState().workspace.chatDetails.card?.pane).toBe(first)
     expect(
       host.querySelector(`[data-pane-key="${first}"] [data-chat-context]`),
     ).not.toBeNull()

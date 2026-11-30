@@ -321,6 +321,10 @@ export const KNOBS = {
     default: 1,
     what: "dynamic apps made in Settings with a Node server: the Install dialog says it runs its own program, the gateway issues its credential and the host is handed it; the app's server, run as its app host runs it with Nessa's own @nessa/client, refuses a call without its launch token, starts a chat that runs in Nessa, and lists only its own chats",
   },
+  chatDetails: {
+    default: 1,
+    what: "chats whose details card is opened from the header button and with ⌥⌘I: it sits under the header and 12px above the composer, Escape closes it and gives focus back, its one Decisions row says a decision waits and opens Decisions in the focus view, where the card is gone, workspace shortcuts do nothing, the chat shows beside it, and the decision is answered there",
+  },
   publishes: {
     default: 1,
     what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder",
@@ -508,6 +512,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
   add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)

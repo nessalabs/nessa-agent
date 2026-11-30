@@ -57,6 +57,13 @@ export const {
   panelTabShown: showPanelTab,
   panelTabClosed: closePanelTab,
   panelSet: setPanel,
+  toggleChatDetails,
+  closeChatDetails,
+  openView,
+  closeView,
+  viewSideChatSet: setViewSideChat,
+  viewSidebarSet: setViewSidebarHidden,
+  viewFileTabsSet: setViewFileTabs,
 } = workspaceActions
 
 export type WorkspaceCommand<Result = void> = ThunkAction<
