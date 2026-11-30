@@ -79,7 +79,10 @@ cannot keep the view loading.
 When an applied listing has a new version, the store drops every file side it
 holds: they belong to the old version. A `changes.file` answer is applied only
 when its version is the shown listing's. A side is read in ranges from offset
-0 and shown when its last range is in.
+0 and shown when its last range is in. The store reads at most two sides at
+a time for each gateway, below the gateway's four concurrent change reads, so
+a listing or guide read always has room; a side still waiting when the shown
+version changes is not read.
 
 ## Nothing is left loading
 

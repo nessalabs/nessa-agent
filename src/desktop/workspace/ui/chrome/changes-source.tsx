@@ -13,13 +13,17 @@ import {
   noChanges,
   reading,
   stepChanges,
+  type ChangedFile,
   type ChangesEvent,
   type ChangesState,
+  type Side,
 } from "../../model/changes"
+import { parseQualifiedId } from "../../model/gateway-id"
 
 export class ChangeReads {
   private readonly states = new Map<string, ChangesState>()
   private readonly listeners = new Set<() => void>()
+  private readonly lanes = new Lanes(sideReadsAtOnce)
   private seq = 0
 
   constructor(readonly source: ChangesSource) {}
@@ -64,28 +68,41 @@ export class ChangeReads {
     if (asked.length === 0) return
     const version = listing.version
     this.apply(sessionId, { kind: "fileAsked", version, paths })
+    const gateway = parseQualifiedId(sessionId).gatewayId
     for (const { file, side } of asked) {
       const path = file.path
-      this.source.file(sessionId, version, file, side).then(
-        (answer) => {
-          const pending = reading(this.get(sessionId))
-          this.apply(sessionId, { kind: "fileRead", version, path, side, answer })
-          if (
-            !pending &&
-            this.get(sessionId).texts.get(sideKey(path, side))?.state === "stale"
-          )
-            this.refresh(sessionId, false)
-        },
-        (error: unknown) =>
-          this.apply(sessionId, {
-            kind: "fileRead",
-            version,
-            path,
-            side,
-            answer: { state: "error", message: messageOf(error) },
-          }),
-      )
+      this.lanes.run(gateway, () => {
+        const now = this.get(sessionId)
+        const waiting =
+          now.listing?.state === "ready" &&
+          now.listing.version === version &&
+          now.texts.get(sideKey(path, side))?.state === "loading"
+        return waiting ? this.read(sessionId, version, file, side) : Promise.resolve()
+      })
     }
+  }
+
+  private read(sessionId: string, version: string, file: ChangedFile, side: Side) {
+    const path = file.path
+    return this.source.file(sessionId, version, file, side).then(
+      (answer) => {
+        const pending = reading(this.get(sessionId))
+        this.apply(sessionId, { kind: "fileRead", version, path, side, answer })
+        if (
+          !pending &&
+          this.get(sessionId).texts.get(sideKey(path, side))?.state === "stale"
+        )
+          this.refresh(sessionId, false)
+      },
+      (error: unknown) =>
+        this.apply(sessionId, {
+          kind: "fileRead",
+          version,
+          path,
+          side,
+          answer: { state: "error", message: messageOf(error) },
+        }),
+    )
   }
 
   private apply(sessionId: string, event: ChangesEvent) {
@@ -94,6 +111,29 @@ export class ChangeReads {
     if (after === before) return
     this.states.set(sessionId, after)
     this.listeners.forEach((listener) => listener())
+  }
+}
+
+export const sideReadsAtOnce = 2
+
+export class Lanes {
+  private readonly running = new Map<string, number>()
+  private readonly waiting = new Map<string, (() => void)[]>()
+
+  constructor(private readonly width: number) {}
+
+  run(lane: string, task: () => Promise<unknown>) {
+    const start = () => {
+      this.running.set(lane, (this.running.get(lane) ?? 0) + 1)
+      void task()
+        .catch(() => undefined)
+        .then(() => {
+          this.running.set(lane, (this.running.get(lane) ?? 1) - 1)
+          this.waiting.get(lane)?.shift()?.()
+        })
+    }
+    if ((this.running.get(lane) ?? 0) < this.width) start()
+    else this.waiting.set(lane, [...(this.waiting.get(lane) ?? []), start])
   }
 }
 
