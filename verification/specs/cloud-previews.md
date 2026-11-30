@@ -17,3 +17,17 @@ defines which services a preview can expose and when a forward ends.
 - **PREVIEW-005**: Opening a port outside the conversation's process scope is refused without publishing a URL.
 - **PREVIEW-006**: Content served in the preview cannot invoke desktop commands or navigate the privileged Nessa page.
 - **PREVIEW-007**: Concurrent opens of one conversation port return the same working URL, even when the matching port on the laptop is occupied.
+
+## Live verification
+
+The cloud test uses a disposable Linux VM, a macOS desktop development build and the OS-registered browser. On the VM, build `nessa-server` from the same checkout and start `node verification/desktop/scripts/cloud-preview/boat-gateway.mjs`. The scripted ACP harness hosts its HTTP, SSE and WebSocket fixture on VM loopback. Forward only the gateway connection to the laptop with `boat forward <sandbox> --remote 38162 --local 38162`. Copy the fixture's `/tmp/nessa-preview-owner.token` into a private temporary file on the laptop.
+
+With the desktop unlocked, run the pinned spec-test command from this checkout:
+
+```sh
+NESSA_PREVIEW_GATEWAY=ws://127.0.0.1:38162 \
+NESSA_PREVIEW_TOKEN_FILE=/path/to/private/token \
+NESSA_VERIFY_NATIVE_BROWSER=1 just specs
+```
+
+The driver reserves laptop port 38163 to force a collision, selects a remote conversation, opens two Nessa tabs, closes each, and reopens the service in Nessa and the default browser. The fixture records each browser’s URL and a per-run page marker. Deleting the conversation must end the WebSocket, SSE stream and listener. Set `NESSA_CLOUD_PREVIEW_SCREENSHOT` to a file path to capture and check the painted pane. For a desktop-free transport check, use the same gateway and token variables with `pnpm exec tsx verification/desktop/scripts/cloud-preview/native.mjs --transport-only`.

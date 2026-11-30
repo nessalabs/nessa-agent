@@ -6,8 +6,12 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "20487027098dd72abbefade4e71f9faa62530779"
+sourceRevision: "5844ffbda683d702fdfccb24d6a65ff800df6448"
 sources:
+  - "src/desktop/browser/browser-forwards.ts"
+  - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
+  - "src-tauri/src/preview_forward.rs"
+  - "crates/nessa-gateway/src/product/preview/mod.rs"
   - "src/desktop/browser/browser-view.tsx"
   - "src/desktop/browser/browser-surface.tsx"
   - "src/desktop/browser/browser-viewport.ts"
@@ -92,6 +96,25 @@ stateDiagram-v2
 ```
 
 A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. Failed creation leaves the tab free to retry. Reloading or destroying the desktop window disposes of the previous document’s native children.
+
+### Preview a cloud dev server
+
+In a conversation on a connected Linux gateway, enter the service’s HTTP address, such as `http://localhost:3000/report?q=1#chart`. The tab’s address bar shows the resulting laptop URL. **Open in browser** opens that same address in the system browser. If another app occupies the requested laptop port, Nessa assigns a free loopback port. A standalone browser tab or a tab in a local conversation opens laptop addresses directly.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested: Enter cloud localhost URL
+    Requested --> Unavailable: No authorized service in the worker group
+    Requested --> Listening: Gateway admits service and desktop binds loopback
+    Listening --> Listening: Another tab shares the listener
+    Listening --> Released: Last owning tab closes
+    Listening --> Released: Worker ends or connection is lost
+    Released --> Requested: Enter the cloud address again
+```
+
+Hiding or parking a tab keeps its forward available to the system browser. Closing its last owning tab releases it for both browsers. The remote dev server may continue running. Changing the component’s forwarding source starts a fresh browser session.
+
+[Boat verification screenshot](../../../../../verification/desktop/evidence/browser-pane/boat-preview.jpg)
 
 ## Source review scope
 
