@@ -109,6 +109,17 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       }),
     )
 
+  function tally(issueId: string) {
+    let childCount = 0
+    let doneChildren = 0
+    for (const each of store.values()) {
+      if (each.issue.parentId !== issueId) continue
+      childCount++
+      if (each.issue.status === "done") doneChildren++
+    }
+    return { childCount, doneChildren }
+  }
+
   function card(stored: Stored): IssueCard {
     const {
       description,
@@ -118,6 +129,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     } = stored.issue
     return {
       ...fields,
+      ...tally(stored.issue.issueId),
       descriptionBytes: textBytes(description),
       helperCount: fields.helpers.length,
       entryCount: stored.entries.length,
@@ -128,6 +140,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   function full(stored: Stored): Issue {
     return {
       ...stored.issue,
+      ...tally(stored.issue.issueId),
       entryCount: stored.entries.length,
       lastEntryAt: stored.entries.at(-1)?.at ?? 0,
     } as Issue
@@ -146,11 +159,31 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       throw new NessaRpcError("issue_not_permitted", "not yours")
   }
 
+  const seen = new Map<string, { readonly parentId?: string; readonly done: boolean }>()
+
+  function moveParent(parentId: string | undefined) {
+    const parent = parentId ? store.get(parentId) : undefined
+    if (!parent) return
+    seq += 1
+    parent.issue = { ...parent.issue, changeSeq: seq }
+  }
+
   function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "at">) {
     seq += 1
     stored.issue = { ...stored.issue, changeSeq: seq, updatedAt: now() }
     if (entry)
       stored.entries.push({ ...entry, entryId: `e${++entries}`, at: now() } as IssueEntry)
+    const after = {
+      parentId: stored.issue.parentId,
+      done: stored.issue.status === "done",
+    }
+    const before = seen.get(stored.issue.issueId)
+    seen.set(stored.issue.issueId, after)
+    if (before === undefined) moveParent(after.parentId)
+    else if (before.parentId !== after.parentId) {
+      moveParent(before.parentId)
+      moveParent(after.parentId)
+    } else if (before.done !== after.done) moveParent(after.parentId)
     wake(stored.issue.projectId)
   }
 
@@ -338,7 +371,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       })
     },
 
-    page(subscriptionId, { cursor, closedSince }) {
+    page(subscriptionId, { cursor, closedSince, parent }) {
       calls.push("page")
       return answer(() => {
         const sub = live.get(subscriptionId)
@@ -346,13 +379,19 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         check(sub.projectId)
         if (closedSince !== undefined && !Number.isSafeInteger(closedSince))
           throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
+        if (parent !== undefined && closedSince !== undefined)
+          throw new NessaRpcError("invalid_request", "parent is not with closedSince")
+        if (parent !== undefined && store.get(parent)?.issue.projectId !== sub.projectId)
+          throw new NessaRpcError("issue_not_found", "no such issue")
         const from = cursor?.number ?? 0
         const all = [...store.values()]
           .filter(
             (s) =>
               s.issue.projectId === sub.projectId &&
               s.issue.number > from &&
-              (closedSince === undefined ||
+              (parent === undefined || s.issue.parentId === parent) &&
+              (parent !== undefined ||
+                closedSince === undefined ||
                 (s.issue.status !== "done" && s.issue.status !== "canceled") ||
                 s.issue.updatedAt >= closedSince),
           )

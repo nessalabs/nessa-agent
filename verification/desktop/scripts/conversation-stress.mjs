@@ -9113,8 +9113,15 @@ const steps = {
       .fill(`${title}. Opened by the stress run.`)
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Open issue", exact: true })
+      .getByRole("button", { name: "Create issue", exact: true })
       .click()
+    // The list is the layout's first view: the new issue is a row under Todo.
+    const row = page.locator(".issues-list-row", { hasText: title })
+    await row.waitFor({ timeout: 15_000 })
+    const ring = await row.locator(".issues-column-ring").getAttribute("data-status")
+    if (ring !== "todo") failures.push(`a new issue stood in ${ring}`)
+    await page.getByRole("tab", { name: /^All/ }).click()
+    await page.getByRole("button", { name: "Board", exact: true }).click()
     const card = page.locator(".issue-card", { hasText: title })
     await card.waitFor({ timeout: 15_000 })
     const column = async () =>
@@ -9122,7 +9129,7 @@ const steps = {
         element.closest("[data-status]")?.getAttribute("data-status"),
       )
     if ((await column()) !== "todo")
-      failures.push(`a new issue stood in ${await column()}`)
+      failures.push(`a new card stood in ${await column()}`)
     await card.focus()
     await page.keyboard.press("Space")
     await page.keyboard.press("ArrowLeft")
@@ -9146,6 +9153,7 @@ const steps = {
     await page.keyboard.press("Enter")
     await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
     await page.keyboard.press("Escape")
+    await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },

@@ -106,6 +106,15 @@ pub trait IssueStore: Send + Sync {
         limit: usize,
     ) -> IssueFuture<'_, NumberPage>;
 
+    fn children(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        parent: IssueId,
+        above: u32,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<NumberPage>>;
+
     fn page(
         &self,
         owner: Owner,

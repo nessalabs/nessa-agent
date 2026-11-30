@@ -45,7 +45,7 @@ export interface IssuesGateway {
   ): Promise<IssueFeed>
   page(
     subscriptionId: string,
-    options: { cursor?: { number: number }; closedSince?: number },
+    options: { cursor?: { number: number }; closedSince?: number; parent?: string },
   ): Promise<IssuePageResult>
   read(issueId: string, options?: { before?: string }): Promise<IssueReadResult>
   readText(params: {
@@ -129,7 +129,12 @@ export interface IssuesEvents {
     cursor: FeedCursor
     issues: readonly IssueCard[]
   }): void
-  feedDown(at: { project: string; feed: number; connectionLost: boolean }): void
+  feedDown(at: {
+    project: string
+    feed: number
+    connectionLost: boolean
+    code?: string
+  }): void
   feedRefused(at: { project: string; feed: number; code: string }): void
   feedReleased(at: { project: string; feed: number }): void
   sourceAsked(at: { project: string; feed: number }): void

@@ -195,6 +195,11 @@ describe("issue API", () => {
       cursor: { number: 1 },
       closedSince: 5,
     })
+    await api.page("7", { parent: "iss_1" })
+    expect(wire.request).toHaveBeenLastCalledWith(ProductMethod.IssuePage, {
+      subscriptionId: "7",
+      parent: "iss_1",
+    })
     const refused = await api
       .setStatus({ issue: "1", version: 1, action: "park" })
       .catch((error: unknown) => error)

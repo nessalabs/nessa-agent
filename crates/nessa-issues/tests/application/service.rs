@@ -1233,6 +1233,16 @@ impl IssueStore for NoAudit {
     ) -> IssueFuture<'_, crate::application::NumberPage> {
         self.0.by_number(owner, project, above, closed_since, limit)
     }
+    fn children(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        parent: IssueId,
+        above: u32,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<crate::application::NumberPage>> {
+        self.0.children(owner, project, parent, above, limit)
+    }
     fn page(
         &self,
         owner: Owner,
