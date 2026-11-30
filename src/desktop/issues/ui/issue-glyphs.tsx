@@ -1,8 +1,3 @@
-/**
- * The Issues layout's small marks: a status ring, a priority's bars, the
- * GitHub mark, and the ring with a "!" that heads what waits on the person.
- * Each is decorative; the words beside it carry the meaning.
- */
 import type { IssuePriority } from "@nessa/client"
 
 export function StatusRing({ status }: { status: string }) {
@@ -19,7 +14,6 @@ export const priorityLabels: Record<IssuePriority, string> = {
   urgent: "Urgent",
 }
 
-/** Three rising bars, as many filled as the priority is high; urgent is a filled square with "!". */
 export function PriorityMark({ priority }: { priority: IssuePriority }) {
   if (priority === "urgent")
     return (
@@ -81,7 +75,6 @@ export function GithubMark() {
   )
 }
 
-/** A ring with "!", in the accent: what waits on the person. */
 export function NeedsYouMark() {
   return (
     <svg

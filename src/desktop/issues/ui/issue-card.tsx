@@ -1,9 +1,3 @@
-/**
- * One issue's face on the board: its number and title, its labels, the lead
- * thread's avatar and name, whether that thread waits on the person (the
- * conversation's fact, read from the window's sessions), and how long ago it
- * last changed. No pills, no badges.
- */
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import type { IssueCard as Card } from "@nessa/client"
 import { useNow } from "../../../clock"
@@ -11,7 +5,6 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { qualifyEntityId, parseQualifiedId } from "../../workspace/model/gateway-id"
 import { sessionTime } from "../../workspace/model/time-labels"
 
-/** What the lead thread is doing, from the window's own session index. */
 export type LeadState = "working" | "waiting" | "idle" | "unknown"
 
 export function useLead(project: string, card: Card) {
@@ -35,7 +28,6 @@ export function useLead(project: string, card: Card) {
   return { threadId: qualified, title: session?.title, state }
 }
 
-/** Which of a project's issues wait on the person, by their lead threads. */
 export function useWaiting(project: string): (card: Card) => boolean {
   const gatewayId = parseQualifiedId(project).gatewayId
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
@@ -47,12 +39,10 @@ export function useWaiting(project: string): (card: Card) => boolean {
   }
 }
 
-/** How long ago something changed, as the mock says it: "now", "4m", "3h", "Mon". */
 export function useAge(at: number): string {
   return sessionTime(at, useNow(60_000))
 }
 
-/** The lead's avatar and thread name, or "No one". */
 export function LeadName({ project, card }: { project: string; card: Card }) {
   const lead = useLead(project, card)
   if (!lead.threadId) return <span className="issue-who issue-who-none">No one</span>
@@ -76,7 +66,6 @@ export function IssueCardFace({
 }: {
   project: string
   card: Card
-  /** The move waiting on the gateway, drawn before its answer. */
   pending?: boolean
 }) {
   const lead = useLead(project, card)

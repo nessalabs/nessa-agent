@@ -1,12 +1,5 @@
-/**
- * What the list shows: the tab's issues, matched by the search, grouped by
- * where they stand with the ones waiting on the person first. Pure: the
- * caller says which issues wait on the person (the lead thread's state is
- * the conversation's fact, read from the window's sessions).
- */
 import type { IssueStatusId } from "./board"
 
-/** The list's tabs, as the mock names them. */
 export const issueTabs = [
   { id: "active", label: "Active" },
   { id: "backlog", label: "Backlog" },
@@ -23,7 +16,6 @@ const tabStatuses: Readonly<Record<IssueTab, readonly IssueStatusId[]>> = {
   all: ["working", "review", "todo", "backlog", "done", "canceled"],
 }
 
-/** A group in the list: the needs-you group, or one status. */
 export type IssueGroupId = "waiting" | IssueStatusId
 
 export const groupLabels: Readonly<Record<IssueGroupId, string>> = {
@@ -46,7 +38,6 @@ const groupOrder: readonly IssueGroupId[] = [
   "canceled",
 ]
 
-/** What the list needs of a card. */
 export interface ListedIssue {
   readonly issueId: string
   readonly number: number
@@ -55,15 +46,10 @@ export interface ListedIssue {
   readonly updatedAt: number
 }
 
-/** Whether a card is in a tab, by the status it is drawn at. */
 export function inTab(tab: IssueTab, status: string): boolean {
   return (tabStatuses[tab] as readonly string[]).includes(status)
 }
 
-/**
- * Whether a card matches what the person typed: every word is found in its
- * title, its labels, or its number written as `#n` or `n`.
- */
 export function matches(card: ListedIssue, query: string): boolean {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
@@ -78,16 +64,10 @@ export type ListRow<C> =
       readonly card: C
       readonly group: IssueGroupId
       readonly status: IssueStatusId
-      /** The first and last row of its group, which round its surface. */
       readonly first: boolean
       readonly last: boolean
     }
 
-/**
- * The rows of one tab: a heading per group, then its issues, the most
- * recently changed first. An issue waiting on the person leaves its status
- * group for the needs-you group, which comes first.
- */
 export function listRows<C extends ListedIssue>(
   cards: Iterable<C>,
   options: {
@@ -129,7 +109,6 @@ export function listRows<C extends ListedIssue>(
   return rows
 }
 
-/** How many issues each tab holds, by the status each is drawn at. */
 export function tabCounts(statuses: Iterable<string>): Record<IssueTab, number> {
   const counts: Record<IssueTab, number> = { active: 0, backlog: 0, done: 0, all: 0 }
   for (const status of statuses)
@@ -137,7 +116,6 @@ export function tabCounts(statuses: Iterable<string>): Record<IssueTab, number> 
   return counts
 }
 
-/** The issues of a list in the order it draws them, for stepping from a page. */
 export function listOrder<C extends ListedIssue>(rows: readonly ListRow<C>[]): string[] {
   return rows.flatMap((row) => (row.kind === "issue" ? [row.card.issueId] : []))
 }

@@ -1,7 +1,3 @@
-/**
- * Which of the project's threads leads an issue: asked when a card is
- * dropped on Working, and by Hand off on the issue page.
- */
 import { shallowEqual } from "react-redux"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
@@ -9,7 +5,6 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 
-/** The project's threads, most recently active first, at most 50. */
 export function useProjectThreads(project: string) {
   return useWorkspaceSelector(
     (state) =>

@@ -1,12 +1,3 @@
-/**
- * The Issues layout's content, as the mock draws it: a bar with the
- * project's name and New issue; tabs (Active, Backlog, Done, All) with a
- * search; the issues as a list grouped by where they stand (or as a board);
- * an issue's page with a bar that steps through the list; a peek over the
- * view; and — once a thread is opened — the panes, with a way back. The board
- * falls back to the list where five columns do not fit; nothing scrolls
- * sideways.
- */
 import {
   useCallback,
   useEffect,
@@ -74,11 +65,8 @@ function useCopy(project: string): IssuesCopy {
   return useIssuesSelector((state) => selectProjectCopy(state, project))
 }
 
-/** The content region of the Issues layout, handed the panes by the shell. */
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const project = useWorkspaceSelector(selectView).channelId
-  // The slice owns what is shown: choosing a project shows its issues, and
-  // going to any chat, terminal or widget shows the panes (`issues-slice.ts`).
   const shown = useIssuesSelector(selectIssuesShown)
   const dispatch = useDispatch()
   const setShown = useCallback(
@@ -86,7 +74,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       dispatch(issuesActions.shown(next)),
     [dispatch],
   )
-  // Choosing the layout starts on the issues.
   useEffect(() => {
     setShown({ kind: "issues" })
   }, [setShown])
@@ -122,7 +109,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
   )
 }
 
-/** The width of whichever view element is mounted now, followed as it changes. */
 function useWidth() {
   const [width, setWidth] = useState<number | null>(null)
   const observer = useRef<ResizeObserver | null>(null)
@@ -146,7 +132,6 @@ const phaseWords: Partial<Record<IssuesCopy["phase"], string>> = {
   replacing: "Catching up…",
 }
 
-/** A key typed while focus is not in a field. */
 function typedOutsideAField(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return false
   const target = event.target as HTMLElement
@@ -188,15 +173,15 @@ export function IssuesView({
   const showing = mode === "board" && fits ? "board" : "list"
   const ownNotice = useIssuesSelector((state) => selectProjectNotice(state, project))
   const sync = useIssuesSelector((state) => selectSourceSync(state, project))
-  // Said only while a feed holds the board: a dead feed's sync status is not current.
   const syncing = tracked && sync && copy.phase === "live" ? syncText(sync) : undefined
   const waiting = useWaiting(project)
-  const status = (card: IssueCard) => shownStatus(copy, card) as IssueStatusId
+  const status = useCallback(
+    (card: IssueCard) => shownStatus(copy, card) as IssueStatusId,
+    [copy],
+  )
   const rows = useMemo(
     () => listRows(Object.values(copy.held), { tab, query, status, waiting }),
-    // `status` and `waiting` read the copy and the sessions they are made from.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [copy, tab, query, waiting],
+    [copy, tab, query, status, waiting],
   )
   const counts = useMemo(
     () => tabCounts(Object.values(copy.held).map((card) => shownStatus(copy, card))),
@@ -208,7 +193,6 @@ export function IssuesView({
     ? "Issues are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
   const canCreate = source === "nessa"
-  // A notice is said once: it stays until the person's next move.
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -557,12 +541,6 @@ export function IssuesView({
   )
 }
 
-/**
- * New issue, as the mock has it: one prompt, like starting a chat, near the
- * top of the window. The first sentence becomes the title. The footer names
- * the project and who it goes to: one of the project's threads, which then
- * leads it from Working, or nobody yet.
- */
 function NewIssue({ project, onClose }: { project: string; onClose: () => void }) {
   const issues = useIssues()
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
@@ -574,7 +552,6 @@ function NewIssue({ project, onClose }: { project: string; onClose: () => void }
   const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const gatewayId = parseQualifiedId(project).gatewayId
-  // Only this gateway's projects: an issue is opened on the gateway that keeps the project.
   const projects = channels.filter(
     (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
   )

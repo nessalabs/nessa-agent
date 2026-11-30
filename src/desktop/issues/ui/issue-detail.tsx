@@ -1,12 +1,3 @@
-/**
- * One issue, as the mock draws it: a meta line, the title, a row of its
- * properties, the thread that leads it (and those helping), the description,
- * and its Comments or Activity on a rail, with a box to comment. The peek and
- * the issue page both draw it. What it shows comes from the slice's detail
- * for the issue, which the feed follower keeps as new as the card (rule 9);
- * older entries the person asks for are read once and kept here, since
- * entries are never changed.
- */
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
@@ -40,7 +31,6 @@ function useCopy(project: string) {
   )
 }
 
-/** Holds a detail open for as long as the calling view is on screen. */
 export function useIssueDetail(project: string, issueId: string | null) {
   const dispatch = useDispatch()
   const issues = useIssues()
@@ -54,7 +44,6 @@ export function useIssueDetail(project: string, issueId: string | null) {
 
 type Sessions = Record<string, { title: string; model: Parameters<typeof agentOf>[0] }>
 
-/** Who wrote an entry, and the thread it was written in, as the mock names them. */
 function authorOf(project: string, entry: IssueEntry, sessions: Sessions) {
   if (entry.author.kind === "person")
     return { name: "You", thread: undefined, seed: "person" }
@@ -101,7 +90,6 @@ export function IssueDetail({
   const [earlier, setEarlier] = useState<{
     readonly entries: readonly IssueEntry[]
     readonly more: boolean
-    /** The newest page these were read before: they join only that page. */
     readonly before: readonly IssueEntry[] | undefined
   }>({ entries: [], more: false, before: undefined })
   const [reading, setReading] = useState(false)
@@ -110,9 +98,6 @@ export function IssueDetail({
   if (!card)
     return <p className="issue-detail-gone">This issue is not on the board any more.</p>
   const newest = data?.entries ?? []
-  // Earlier entries are kept while they still join the newest page; a re-read
-  // that moved the page on would leave a hole between them, so they go and
-  // the person asks for them again.
   const joined = earlier.before === data?.entries
   const held = joined ? earlier.entries : []
   const seen = new Set(newest.map((entry) => entry.entryId))
@@ -144,7 +129,7 @@ export function IssueDetail({
         before: page,
       })
     } catch {
-      // Nothing changed; the button stays for another try.
+      return
     } finally {
       setReading(false)
     }
@@ -275,7 +260,6 @@ function Properties({ card }: { card: IssueCard }) {
   )
 }
 
-/** The thread that leads the issue, those helping, and Hand off. */
 function Owner({
   project,
   card,
@@ -403,7 +387,6 @@ function Owner({
   )
 }
 
-/** The description, clamped on the page with a way to read it whole. */
 function Description({
   data,
   clamp,
@@ -448,7 +431,6 @@ function Description({
   )
 }
 
-/** "Claude is working · what it is doing", while the lead thread runs. */
 function LiveLine({ project, card }: { project: string; card: IssueCard }) {
   const lead = useLead(project, card)
   const session = useWorkspaceSelector((state) =>
@@ -573,10 +555,6 @@ function TimelineEntry({
   )
 }
 
-/**
- * A comment the timeline holds only the start of: the rest is read when the
- * person asks for it, once, and the preview stays if the read fails.
- */
 function WholeComment({
   project,
   issueId,
@@ -645,7 +623,6 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
       await gateway.comment({ issue: issueId, body: written.text })
       setText("")
     } catch (error) {
-      // Not sent again: if it landed, the timeline shows it.
       setProblem(
         issueRefusal(error)
           ? refusalText(issueRefusal(error))
@@ -692,7 +669,6 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
   )
 }
 
-/** Opens a thread's session in the window's panes. */
 export function useOpenThread(onShown: () => void) {
   const dispatch = useDispatch()
   return (threadId: string) => {

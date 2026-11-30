@@ -1,11 +1,3 @@
-/*
- * The Issues layout, as the agreed mock draws it
- * (/mnt/project-files/issues-view, shots 1, 3, 18, 26, 43). Calm and flat:
- * status is a thin ring, words carry the rest. No pills, no badges, no
- * yellow. The four status colours and the four priority colours are the
- * layout's own; everything else is the window's ink, and "waits on you" is
- * the window's own attention colour.
- */
 .issues-view,
 .issues-panes,
 .issues-new,
@@ -19,16 +11,11 @@
   --issues-high: oklch(0.64 0.16 48);
   --issues-medium: oklch(0.58 0.13 245);
   --issues-low: oklch(0.62 0.04 245);
-  /* The mock's accent: "waits on you" is never yellow. */
   --issues-ask: oklch(0.52 0.09 228);
-  /* Dialogs float over a translucent window, so theirs are solid: the
-     mock's page and raised fills. */
   --issues-page-fill: #f7f6f3;
   --issues-raised-fill: #ffffff;
   --issues-line: color-mix(in oklab, var(--foreground) 9%, transparent);
   --issues-line-2: color-mix(in oklab, var(--foreground) 18%, transparent);
-  /* The window's background is a translucent material, so the layout's
-     surfaces are tints over it, and a dialog's is the card's own. */
   --issues-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
   --issues-group: color-mix(in oklab, var(--foreground) 2.5%, transparent);
   --issues-ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -82,8 +69,6 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-
-/* ——— The bar: project name and New issue, or a page's way back ——— */
 
 .issues-bar {
   display: flex;
@@ -145,8 +130,6 @@
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
-
-/* ——— Tabs, the list/board switch and search ——— */
 
 .issues-tabs-row {
   display: flex;
@@ -245,8 +228,6 @@
   margin-right: 0;
 }
 
-/* ——— Marks: status rings, priority bars, the waits-on-you ring ——— */
-
 .issues-column-ring {
   position: relative;
   flex: none;
@@ -335,8 +316,6 @@
   height: 18px;
 }
 
-/* ——— List: each group a quiet rounded surface under its heading ——— */
-
 .issues-list {
   flex: 1;
   min-height: 0;
@@ -369,8 +348,6 @@
   margin-left: 0;
 }
 
-/* The group's surface is drawn by its cells: the first rounds the top, the
-   last rounds the bottom, and inset hairlines part the rows between. */
 .issues-list-cell {
   position: relative;
   box-sizing: border-box;
@@ -502,7 +479,6 @@
   color: var(--desktop-faint);
 }
 
-/* A working lead's avatar slowly turns instead of a spinner. */
 .issue-avatar[data-working] svg,
 .issue-owner-avatar[data-working] svg {
   animation: issues-turn 7s linear infinite;
@@ -514,8 +490,6 @@
     transform: rotate(360deg);
   }
 }
-
-/* ——— Board ——— */
 
 .issues-board {
   flex: 1;
@@ -562,7 +536,6 @@
   padding: 0 6px 6px;
 }
 
-/* A column that will not take the card being dragged says so, quietly. */
 .issues-column-list[data-refusing] {
   opacity: 0.55;
 }
@@ -623,8 +596,6 @@
 .issue-card-meta .issue-who {
   flex: 1;
 }
-
-/* ——— The issue's page ——— */
 
 .issues-panes {
   display: flex;
@@ -718,7 +689,6 @@
   color: var(--desktop-faint);
 }
 
-/* Who has it, in one line between two hairlines. */
 .issue-owner {
   display: flex;
   flex-direction: column;
@@ -867,8 +837,6 @@
   font-size: 12.5px;
 }
 
-/* ——— Comments and activity ——— */
-
 .issue-activity {
   display: flex;
   flex-direction: column;
@@ -906,8 +874,6 @@
   gap: 14px;
 }
 
-/* The rail: each entry draws its stretch down to the next, leaving a gap
-   around its own mark, so nothing has to paint over it. */
 .issue-timeline > :not(:last-child)::after {
   position: absolute;
   bottom: -11px;
@@ -1135,7 +1101,6 @@
   white-space: nowrap;
 }
 
-/* The composer sits under the comments, in line with their boxes. */
 .issue-comment-box {
   display: flex;
   flex-direction: column;
@@ -1187,8 +1152,6 @@
 .issue-kbd {
   color: var(--desktop-faint);
 }
-
-/* ——— Who leads it: the thread picker ——— */
 
 .issue-thread {
   display: flex;
@@ -1244,8 +1207,6 @@
   overflow-y: auto;
   list-style: none;
 }
-
-/* ——— Peek: the issue over the list, Space to close ——— */
 
 .issues-peek-overlay {
   padding: 24px;
@@ -1305,8 +1266,6 @@
   max-width: 760px;
   margin: 0 auto;
 }
-
-/* ——— New issue: one prompt near the top, like starting a chat ——— */
 
 .issues-new-overlay {
   align-items: flex-start;
@@ -1426,7 +1385,6 @@
   height: 12px;
 }
 
-/* Less motion: nothing scales or turns. */
 :root[data-motion="reduced"] .issue-card,
 :root[data-motion="reduced"] .issue-thread {
   transition: none;

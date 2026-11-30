@@ -1,13 +1,6 @@
-/**
- * The board's columns and which moves the person may make between them (the
- * drag table in the desktop contract). A move is a request: the copy draws it
- * as pending until the gateway answers (`issue-copy.ts`, rule 7).
- */
-
 export type IssueStatusId =
   "backlog" | "todo" | "working" | "review" | "done" | "canceled"
 
-/** The board's columns, left to right. Canceled lives behind the filter. */
 export const boardColumns = [
   { id: "backlog", label: "Backlog" },
   { id: "todo", label: "Todo" },
@@ -25,28 +18,19 @@ export const statusLabels: Readonly<Record<IssueStatusId, string>> = {
   canceled: "Canceled",
 }
 
-/** The call one move makes. `pickThread` asks the person which thread leads first. */
 export type BoardMove =
   | { kind: "setStatus"; action: "close" | "cancel" | "reopen" | "park" | "unpark" }
   | { kind: "handOff"; threadId: null }
   | { kind: "pickThread" }
 
-/** What the board knows of a card when it decides a move. */
 export interface MoveSubject {
   readonly status: IssueStatusId
-  /** The issue mirrors an outside tracker's issue (the project's issue source). */
   readonly mirror: boolean
-  /** GitHub closed the mirrored issue; only GitHub reopens it. */
   readonly closedAtSource?: boolean
 }
 
 const open: readonly IssueStatusId[] = ["backlog", "todo", "working", "review"]
 
-/**
- * The move the person makes by dropping a card from its column on another,
- * or the reason the column refuses it, in the column's own words. Review, and
- * moving work back to Working, belong to the lead thread.
- */
 export function boardMove(subject: MoveSubject, to: IssueStatusId): BoardMove | string {
   const from = subject.status
   if (from === to) return "It is already here."
@@ -75,26 +59,15 @@ export function boardMove(subject: MoveSubject, to: IssueStatusId): BoardMove | 
   return "That move does not exist."
 }
 
-/** Board cards have a fixed height so long columns can be windowed. */
 export const boardCardHeight = 84
 
-/**
- * The narrowest container the board fits in: five columns at their least
- * width and the gaps between them. Below it the layout shows the list.
- */
 export function boardFits(containerWidth: number, columnMin = 160, gap = 12): boolean {
   const columns = boardColumns.length
   return containerWidth >= columns * columnMin + (columns - 1) * gap
 }
 
-/** How long a closed issue stays on the Done column (the page's `closedSince`). */
 export const doneColumnDays = 14
 
-/**
- * How a GitHub source's syncs stand, in the board's words, apart from the
- * feed: the board can be Live while GitHub itself cannot be read. Nothing is
- * said while syncs go well.
- */
 export function syncText(sync: {
   readonly state: "off" | "idle" | "syncing"
   readonly lastOutcome?: string
@@ -123,7 +96,6 @@ export function syncText(sync: {
   }
 }
 
-/** The refusal codes the board says in its own words; anything else is said plainly. */
 export function refusalText(code: string | undefined): string {
   switch (code) {
     case "issue_stale":

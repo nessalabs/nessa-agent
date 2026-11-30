@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Issues: the third layout shows the chosen project's issues as the mock
- * draws them: a list grouped by where each stands, a New issue prompt, a
- * peek, an issue's page, and a board whose columns of thousands draw only
- * what is in view, falling back to the list where five columns do not fit.
- * No console or page error along the way.
- */
 import { attempt } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
@@ -82,12 +75,10 @@ await main(meta, async ({ options, rep, url }) => {
       await page.getByRole("button", { name: "New issue", exact: true }).click()
       const dialog = page.getByRole("dialog")
       await dialog.locator("textarea").fill(`${title}. More words.`)
-      // The prompt sits near the top of the window, not in its middle.
       const top = await page
         .locator(".issues-new")
         .evaluate((each) => each.getBoundingClientRect().top / innerHeight)
       if (top > 0.2) throw new Error(`the prompt opens ${Math.round(top * 100)}% down`)
-      // Drawn once its entrance has finished: the surface stands at full opacity.
       await page.waitForFunction(() => {
         const surface = document.querySelector(".issues-new [data-slot='dialog-surface']")
         return surface && getComputedStyle(surface).opacity === "1"
@@ -118,7 +109,6 @@ await main(meta, async ({ options, rep, url }) => {
     await attempt(rep, { ...base, name: "peek-escape" }, async () => {
       await page.keyboard.press("Escape")
       await page.locator(".issues-peek").waitFor({ state: "detached" })
-      // The dialog gives focus back once it has gone, which may be a frame later.
       const back = await page
         .waitForFunction(
           () => document.activeElement?.classList.contains("issues-list"),
@@ -213,7 +203,6 @@ await main(meta, async ({ options, rep, url }) => {
       return { labels }
     })
     await attempt(rep, { ...base, name: "source" }, async () => {
-      // The chosen project's settings: General › Issues, changed to a repository.
       const project = await page.locator(".issues-view").getAttribute("data-project")
       const open = page.locator(`[data-channel-settings-open="${project}"]`)
       await open.hover({ force: true })
@@ -240,7 +229,6 @@ await main(meta, async ({ options, rep, url }) => {
       if (shots) await dialog.screenshot({ path: `${shots}/issues-source-${engine}.png` })
       await dialog.getByRole("button", { name: "Close" }).click()
       await page.locator("[data-channel-settings]").waitFor({ state: "hidden" })
-      // A GitHub project opens its issues on GitHub: the bar offers no New issue.
       await page.waitForFunction(
         () =>
           ![...document.querySelectorAll(".issues-header button")].some(
