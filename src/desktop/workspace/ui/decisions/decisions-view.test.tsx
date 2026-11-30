@@ -151,9 +151,7 @@ it("sends nothing on a pick, and the picked label on Decide, then shows the next
       .querySelector("[data-decisions-decide]")
       ?.getAttribute("data-decisions-decide"),
   ).toBe("two")
-  expect(view().querySelector("[data-decisions-progress]")?.textContent).toContain(
-    "1 of 2 decided",
-  )
+  expect(view().querySelector("[data-decisions-count]")?.textContent).toContain("1 / 1")
 })
 
 it("sends the person's own words for Something else", async () => {
@@ -171,6 +169,37 @@ it("sends the person's own words for Something else", async () => {
   await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
   await act(async () => settle(10))
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Ask Dana first" })
+})
+
+it("sends the person's own words once on ⌘↵ in the field", async () => {
+  const source = await open({ sessionId: "a" })
+  await act(async () => find<HTMLElement>("[data-decisions-choice-own]", view()).click())
+  const input = find<HTMLInputElement>("[data-decisions-own]", view())
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "Ask Dana first",
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await press("Enter", { metaKey: true })
+  await act(async () => settle(10))
+  expect(sends(source)).toHaveLength(1)
+})
+
+it("keeps J, K and number keys to themselves while Accept all is open", async () => {
+  const source = await open({ sessionId: "a" })
+  await act(async () => find<HTMLElement>("[data-decisions-accept-all]", view()).click())
+  await press("j")
+  await press("1")
+  await press("Enter", { metaKey: true })
+  await act(async () => settle(10))
+  expect(sends(source)).toEqual([])
+  await act(async () => find<HTMLElement>("[data-decisions-accept-all]", view()).click())
+  expect(inFrontAsk()).toBe("one")
+  expect(
+    find<HTMLInputElement>('[data-decisions-choice="Yes one"] input', view()).checked,
+  ).toBe(false)
 })
 
 it("ticks only easy-to-undo suggestions in Accept all, and sends each ticked one", async () => {
@@ -256,4 +285,55 @@ it("shows auto-pick's countdown and Wait for me beside the choices", async () =>
   )
   await act(async () => settle(10))
   expect(pauses).toEqual([["a", "one", true]])
+})
+
+const press = (key: string, more: KeyboardEventInit = {}) =>
+  act(async () => {
+    ;(document.activeElement ?? view()).dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, ...more }),
+    )
+  })
+
+const inFrontAsk = () =>
+  view().querySelector("[data-decisions-decide]")?.getAttribute("data-decisions-decide")
+
+it("counts k / n and steps with J and K, without wrapping", async () => {
+  await open({ sessionId: "a" }, undefined, { title: "Needs you" })
+  expect(find("[data-decisions-count]", view()).textContent).toBe("Needs you1 / 2")
+  expect(
+    find<HTMLButtonElement>('[data-decisions-step="previous"]', view()).disabled,
+  ).toBe(true)
+  await press("j")
+  expect(inFrontAsk()).toBe("two")
+  expect(find("[data-decisions-count]", view()).textContent).toContain("2 / 2")
+  expect(find<HTMLButtonElement>('[data-decisions-step="next"]', view()).disabled).toBe(
+    true,
+  )
+  await press("j")
+  expect(inFrontAsk()).toBe("two")
+  await act(async () =>
+    find<HTMLButtonElement>('[data-decisions-step="previous"]', view()).click(),
+  )
+  expect(inFrontAsk()).toBe("one")
+})
+
+it("picks a choice with its number key and sends with ⌘↵", async () => {
+  const source = await open({ sessionId: "a" })
+  await press("2")
+  expect(
+    find<HTMLInputElement>('[data-decisions-choice="No one"] input', view()).checked,
+  ).toBe(true)
+  expect(sends(source)).toEqual([])
+  await press("Enter", { metaKey: true })
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "No one" })
+})
+
+it("puts a decision with facts beyond what happens in a table, with the choices along the footer", async () => {
+  await open({ sessionId: "b" })
+  expect(view().querySelector("[data-decisions-options]")).not.toBeNull()
+  expect(
+    view().querySelector('.decisions-view-foot [data-decisions-choice="Yes two"]'),
+  ).not.toBeNull()
+  expect(find("[data-decisions-reason]", view()).textContent).toBe("Why yes on two.")
 })
