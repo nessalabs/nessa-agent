@@ -289,9 +289,14 @@ impl Git {
         let mut pending = Vec::new();
         let mut buffer = [0_u8; 64 * 1024];
         'read: loop {
-            let read = stdout
-                .read(&mut buffer)
-                .map_err(|error| SourceError::GitFailed(error.to_string()))?;
+            let read = match stdout.read(&mut buffer) {
+                Ok(read) => read,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(SourceError::GitFailed(error.to_string()));
+                }
+            };
             if read == 0 {
                 break;
             }
@@ -546,7 +551,7 @@ fn is_not_a_file(error: &std::io::Error) -> bool {
 /// `checked` decides.
 fn spawn_failure(error: std::io::Error) -> SourceError {
     if error.kind() == ErrorKind::NotFound {
-        SourceError::GitFailed("the repository's folder is gone".into())
+        SourceError::GitFailed("git or the repository's folder is gone".into())
     } else {
         SourceError::GitFailed(error.to_string())
     }

@@ -13,6 +13,7 @@ type Sides = (Option<Vec<u8>>, Option<Vec<u8>>);
 struct Disk {
     files: Mutex<BTreeMap<String, Sides>>,
     fail: Mutex<Option<SourceError>>,
+    edit_on_read: Mutex<Option<(String, usize, String)>>,
 }
 
 fn root() -> RepositoryRoot {
@@ -131,6 +132,22 @@ impl RepositoryReader for Disk {
         path: &'a RepoPath,
         _: u64,
     ) -> ChangesFuture<'a, WorktreeRead> {
+        let mut edit = self.edit_on_read.lock().unwrap();
+        if let Some((at, reads, text)) = edit.as_mut() {
+            if at == path.as_str() {
+                if *reads == 0 {
+                    let text = text.clone();
+                    let mut files = self.files.lock().unwrap();
+                    if let Some(sides) = files.get_mut(path.as_str()) {
+                        sides.1 = Some(text.into_bytes());
+                    }
+                    *edit = None;
+                } else {
+                    *reads -= 1;
+                }
+            }
+        }
+        drop(edit);
         let found = self
             .files
             .lock()
@@ -304,6 +321,24 @@ async fn a_guide_written_before_the_last_edit_is_stale_and_names_the_current_ver
         ),
         "guide_stale"
     );
+}
+
+#[tokio::test]
+async fn a_file_edited_while_its_ranges_are_checked_answers_stale_with_the_new_version() {
+    let (disk, _, service) = fixture();
+    let before = version(&service).await;
+    *disk.edit_on_read.lock().unwrap() = Some(("a.txt".into(), 0, "edited\n".into()));
+    let result = service
+        .set_guide(Path::new("/repo"), "chat", &before, whole())
+        .await;
+    let now = version(&service).await;
+    assert_ne!(now, before);
+    match result {
+        Err(ChangesError::Guide(GuideRefusal::Stale { current })) => {
+            assert_eq!(current.as_str(), now)
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 #[tokio::test]

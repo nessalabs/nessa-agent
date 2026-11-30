@@ -163,9 +163,13 @@ impl ConversationService {
         let (changes, folder) = self.folder_for_changes(id).await?;
         let writer = id.to_string();
         let stored = changes.set_guide(&folder, &writer, version, guide).await?;
-        let live = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .is_some_and(|record| record.deletion().is_none());
+        let live = match load_conversation(self.inner.metadata.as_ref(), id).await {
+            Ok(record) => record.is_some_and(|record| record.deletion().is_none()),
+            Err(error) => {
+                let _ = changes.forget_guides_of(&writer).await;
+                return Err(error.into());
+            }
+        };
         if !live {
             changes.forget_guides_of(&writer).await?;
             return Err(ChangesFailure::NotFound);

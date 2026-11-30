@@ -368,8 +368,21 @@ impl ChangesService {
             .check_against(&written_for, &ready.listing)
             .map_err(ChangesError::Guide)?;
         shown.check_parts().map_err(ChangesError::Guide)?;
+        let mut counted: HashMap<(String, bool), Option<u64>> = HashMap::new();
         for range in &ranges {
-            let lines = self.lines(&repository, &ready.listing, range).await?;
+            let key = (range.path.clone(), range.side == Side::New);
+            let lines = match counted.get(&key) {
+                Some(lines) => *lines,
+                None => match self.lines(&repository, &ready.listing, range).await? {
+                    Some(lines) => *counted.entry(key).or_insert(lines),
+                    None => {
+                        let now = self.listed(repository.clone()).await?;
+                        return Err(ChangesError::Guide(GuideRefusal::Stale {
+                            current: now.listing.version().clone(),
+                        }));
+                    }
+                },
+            };
             check_range(range, lines).map_err(ChangesError::Guide)?;
         }
         shown.check_sequences().map_err(ChangesError::Guide)?;
@@ -414,15 +427,17 @@ impl ChangesService {
             .clone()
     }
 
+    /// The line count of one side of a listed file, `Some(None)` when it has
+    /// none to count, and `None` when the file changed since the listing.
     async fn lines(
         &self,
         repository: &RepositoryRoot,
         listing: &Listing,
         range: &RangeCheck,
-    ) -> Result<Option<u64>, ChangesError> {
+    ) -> Result<Option<Option<u64>>, ChangesError> {
         let text = |bytes: Vec<u8>| (!is_binary(&bytes)).then(|| line_count(&bytes));
         let file = listing.file(&range.path);
-        Ok(match (range.side, file) {
+        Ok(Some(match (range.side, file) {
             (
                 Side::Old,
                 Some(ChangedFile {
@@ -434,11 +449,12 @@ impl ChangesService {
             },
             (Side::New, Some(file)) => match self.new_side(repository, file).await {
                 Ok(Held::Bytes(bytes)) => text(bytes),
+                Ok(Held::Changed) => return Ok(None),
                 Ok(_) | Err(ChangesError::InvalidRequest(_)) => None,
                 Err(error) => return Err(error),
             },
             _ => None,
-        })
+        }))
     }
 }
 
