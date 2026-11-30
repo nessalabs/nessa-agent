@@ -590,6 +590,24 @@
             "type": "Ask"
           }
         }
+      },
+      "changes.read": {
+        "appliesTo": {
+          "principalTypes": ["Person", "AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "changes.guide_write": {
+        "appliesTo": {
+          "principalTypes": ["Person", "AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
       }
     }
   }

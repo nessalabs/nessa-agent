@@ -1142,6 +1142,34 @@
       "destructive": false
     },
     {
+      "name": "changes.read",
+      "params": "ChangesReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "changes.file",
+      "params": "ChangesFileParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "changes.guide.read",
+      "params": "ChangesGuideReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "changes.guide.set",
+      "params": "ChangesGuideSetParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "issue.readSource",
       "params": "IssueReadSourceParams",
       "grant": "conversation.write",

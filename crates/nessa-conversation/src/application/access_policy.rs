@@ -169,11 +169,18 @@ pub enum AccessAction {
     /// Open and drive a terminal on the owner's machine, on their catalogue.
     /// A person only: no agent turn opens or types into one.
     TerminalUse,
+    /// Read what changed in the repository that holds the conversation's
+    /// folder, a file's two sides, and its guide: the owner, or a turn of
+    /// the owner's agent (`read_changes`).
+    ChangesRead,
+    /// Write the guide for that change: the owner, or a turn of the owner's
+    /// agent (`set_change_guide`).
+    ChangesGuideWrite,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 32] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -204,6 +211,8 @@ impl AccessAction {
         Self::ChannelSettings,
         Self::SettingChange,
         Self::TerminalUse,
+        Self::ChangesRead,
+        Self::ChangesGuideWrite,
     ];
 
     /// The action's name, as the policy spells it.
@@ -239,6 +248,8 @@ impl AccessAction {
             Self::ChannelSettings => "channel.settings",
             Self::SettingChange => "setting.change",
             Self::TerminalUse => "terminal.use",
+            Self::ChangesRead => "changes.read",
+            Self::ChangesGuideWrite => "changes.guide_write",
         }
     }
 }
