@@ -133,6 +133,23 @@ fn website(text: &str) -> Result<Url, String> {
         .ok_or_else(|| "Enter an HTTP or HTTPS address".into())
 }
 
+// WKWebView has no URL until the first navigation commits. Wry 0.55's
+// url() unwraps that nullable value, which terminates the desktop on a slow page.
+#[cfg(target_os = "macos")]
+fn current_url(view: &WebView) -> Result<String, String> {
+    use wry::WebViewExtMacOS;
+    Ok(
+        unsafe { view.webview().URL().and_then(|url| url.absoluteString()) }
+            .map(|url| url.to_string())
+            .unwrap_or_default(),
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn current_url(view: &WebView) -> Result<String, String> {
+    view.url().map_err(|error| error.to_string())
+}
+
 #[cfg(target_os = "macos")]
 fn history(view: &WebView, action: &Action) -> (bool, bool) {
     use wry::WebViewExtMacOS;
@@ -311,13 +328,13 @@ impl NativeBrowser for WryBrowser {
             }
             Action::Reload => view.reload(),
             Action::OpenInBrowser => {
-                let url = website(&view.url().map_err(|e| e.to_string())?)?;
+                let url = website(&current_url(view)?)?;
                 self.0.open_externally(url.as_str())?;
                 return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {
                 let (can_go_back, can_go_forward) = history(view, &action);
-                let url = view.url().map_err(|e| e.to_string())?;
+                let url = current_url(view)?;
                 let icon = if matches!(action, Action::Read) {
                     favicon(view)
                 } else {

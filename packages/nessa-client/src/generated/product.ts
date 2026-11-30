@@ -5567,6 +5567,12 @@ export interface IssueGithubChanged {
 export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
+/** Open an HTTP preview for a service in the active conversation process group. */
+export interface PreviewOpenParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  port: number
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
@@ -5631,7 +5637,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 183,
+  maxReadyMethods: 184,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5990,6 +5996,7 @@ export const ProductMethod = {
   Agent37Disconnect: "agent37.disconnect",
   CloudRead: "cloud.read",
   CloudChoose: "cloud.choose",
+  PreviewOpen: "preview.open",
   CloudBoxesList: "cloud.boxes.list",
   CloudBoxesCreate: "cloud.boxes.create",
   CloudBoxesWake: "cloud.boxes.wake",
@@ -6196,6 +6203,7 @@ export const productReadyMethods = [
   "agent37.disconnect",
   "cloud.read",
   "cloud.choose",
+  "preview.open",
   "cloud.boxes.list",
   "cloud.boxes.create",
   "cloud.boxes.wake",
@@ -6383,6 +6391,7 @@ export const productMethodGrants = {
   "agent37.disconnect": "credential.manage",
   "cloud.read": "credential.manage",
   "cloud.choose": "credential.manage",
+  "preview.open": "credential.manage",
   "cloud.boxes.list": "credential.manage",
   "cloud.boxes.create": "credential.manage",
   "cloud.boxes.wake": "credential.manage",

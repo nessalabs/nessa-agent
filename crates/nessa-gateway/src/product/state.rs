@@ -107,6 +107,7 @@ pub struct ProductRouteState {
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
+    pub(crate) previews: super::preview::Previews,
 }
 
 /// The person's terminals (`terminal.*`). Without a hub every method answers
@@ -396,6 +397,7 @@ impl ProductRouteState {
             accounts: AccountRoutes::default(),
             terminals: TerminalRoutes::default(),
             issues: None,
+            previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(SharedAgentReadiness::new(dependencies.agent_probe)),

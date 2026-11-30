@@ -10,6 +10,7 @@ import {
 import { browserFavicons } from "../../../browser/favicon-cache"
 import { Globe } from "lucide-react"
 import { hasNativeHost } from "../../../../host"
+import { useCloudBrowserSource } from "./cloud-browser-source"
 import { BrowserView, type BrowserLocation } from "../../../browser/browser-view"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
@@ -163,6 +164,7 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
         return (
           <BrowserTab
             key={id}
+            sessionId={sessionId}
             id={id}
             active={open && !!panel && tabId(panel.front) === id}
             rename={rename}
@@ -174,6 +176,7 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
 })
 
 function BrowserTab({
+  sessionId,
   id,
   active,
   rename,
@@ -181,10 +184,13 @@ function BrowserTab({
   id: string
   active: boolean
   rename: (id: string, location: BrowserLocation | null) => void
+  sessionId: string | null
 }) {
+  const source = useCloudBrowserSource(sessionId)
   useEffect(() => () => rename(id, null), [id, rename])
   return (
     <BrowserView
+      forwardSource={source}
       active={active}
       role="tabpanel"
       id={`chat-tab-panel-${id}`}

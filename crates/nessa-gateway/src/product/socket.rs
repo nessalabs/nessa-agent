@@ -2253,6 +2253,7 @@ async fn dispatch_authorized(
     let (frame, initiation) = authorized.into_parts();
     let window = places.window;
     match method {
+        ProductMethod::PreviewOpen => super::preview::open(state, session, frame).await,
         ProductMethod::TerminalOpen
         | ProductMethod::TerminalList
         | ProductMethod::TerminalAttach

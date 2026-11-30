@@ -448,6 +448,13 @@ impl Agent {
     pub fn active_execution_id(&self) -> Option<ExecutionId> {
         self.inner.lifecycle.active()
     }
+    /// The currently attached local worker's process group for a web preview.
+    /// The receiver closes on worker teardown. Every new open must resolve
+    /// the current worker again. An unavailable attachment returns none.
+    pub fn preview_group(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
+        self.inner.lifecycle.preview_group()
+    }
+
     /// Finished GenAI spans for `conversation_id`, in the order they closed.
     ///
     /// Empty when this agent's provider does not record traces, or when that
