@@ -290,13 +290,13 @@ pub(super) async fn create_channel(
             let sources = sources
                 .as_ref()
                 .ok_or(CreateRefused::Source(Code::ChannelIssuesSourceUnreachable))?;
-            sources
+            let view = sources
                 .put_pending(owner.clone(), project.clone(), repository)
                 .await
                 .map_err(|refusal| CreateRefused::Source(channel_code(refusal)))?;
-            true
+            Some(view.kind)
         }
-        _ => false,
+        _ => None,
     };
     let channel = match conversations
         .create_channel(caller, request_id, request)
@@ -304,7 +304,7 @@ pub(super) async fn create_channel(
     {
         Ok(channel) => channel,
         Err(error) => {
-            if pending {
+            if pending.is_some() {
                 if let Some(sources) = &sources {
                     // The sweep removes it a day on if this fails too.
                     let _ = sources.drop_pending(owner, project).await;
@@ -313,10 +313,12 @@ pub(super) async fn create_channel(
             return Err(CreateRefused::Channel(error));
         }
     };
-    let view = match &sources {
-        Some(sources) if pending => sources.arm(owner, project).await.ok(),
-        Some(sources) => sources.view(owner, project).await.ok(),
-        None => None,
+    let view = match (&sources, pending) {
+        // Armed as the kind asked for even when another create under this
+        // request, refused, dropped the pending row meanwhile.
+        (Some(sources), Some(kind)) => sources.arm_made(owner, project, kind).await.ok(),
+        (Some(sources), None) => sources.view(owner, project).await.ok(),
+        (None, _) => None,
     };
     // Told only for a source other than Nessa's own, as the wire says.
     let view = view.filter(|view| !matches!(view.kind, SourceKind::Nessa));

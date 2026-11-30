@@ -136,12 +136,14 @@ CREATE TABLE project_sources (
     -- The scan under way: issues changed since `scan_since`, oldest created
     -- first, `scan_offset` listed entries in. `scan_began` is when it
     -- started, less a margin; `scan_floor` the earliest change it could
-    -- not take. Each is null while no scan runs.
+    -- not take; `scan_last` the number of the entry it listed last. Each is
+    -- null while no scan runs.
     scan_on INTEGER NOT NULL DEFAULT 0 CHECK (scan_on IN (0, 1)),
     scan_since INTEGER,
     scan_began INTEGER,
     scan_offset INTEGER NOT NULL DEFAULT 0 CHECK (scan_offset >= 0),
     scan_floor INTEGER,
+    scan_last INTEGER CHECK (scan_last > 0),
     synced_at INTEGER,
     outcome TEXT CHECK (outcome IN ('complete', 'paging', 'not_connected', 'unauthorized',
         'not_found', 'unreachable', 'rate_limited', 'too_many_changes')),

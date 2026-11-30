@@ -62,9 +62,19 @@ on where it stopped, so the first sync of a large repository takes several
 runs. A scan that would list more than 100,000 entries, as after a bulk import,
 ends as `too_many_changes` and starts over.
 
-An issue deleted on GitHub during a scan can shift the place by one. That is
-the deletion sweep's case, below, which also reads each mirror by its own
-number and follows what it finds.
+One thing does move it: an entry before the place going away (a deleted or
+transferred issue). Every later entry then moves one place back, so the next
+page would begin past one never read, and an unchanged issue there would get
+no mirror, since the sweep below reads only mirrors. So the scan keeps the
+number of the entry it listed last. Right after each page it asks for the
+entry just before that page's start. When that is not the one it listed
+last, the scan starts over from the beginning of the same listing. What it
+already took stands, and listing it again writes nothing for an unchanged
+issue. A new entry landing before the place only moves later entries on, and
+lists one twice, which changes nothing. Asked after the page, a deletion in
+between shows; what it cannot see is a deletion before the page exactly
+undone by a newly changed issue landing before the place between the page
+and the check.
 
 Each listed issue is one look at it, with its state at that moment:
 

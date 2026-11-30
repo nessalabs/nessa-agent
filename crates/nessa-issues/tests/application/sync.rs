@@ -51,6 +51,7 @@ struct Github {
     clock: AtomicI64,
     /// An issue changed on GitHub right after the next page is answered.
     touch_after_page: Mutex<Option<u64>>,
+    delete_after_page: Mutex<Option<u64>>,
 }
 
 impl Github {
@@ -66,6 +67,7 @@ impl Github {
             hold: Mutex::new(None),
             clock: AtomicI64::new(1_700_000_000),
             touch_after_page: Mutex::new(None),
+            delete_after_page: Mutex::new(None),
         })
     }
 
@@ -124,6 +126,18 @@ impl Github {
         Ok(())
     }
 
+    /// What a listing from `since` holds now, oldest created first: on
+    /// this GitHub, by number.
+    fn listing(&self, since: Option<i64>) -> Vec<(u64, GhIssue)> {
+        self.issues
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, issue)| since.is_none_or(|since| issue.updated_at >= since))
+            .map(|(number, issue)| (*number, issue.clone()))
+            .collect()
+    }
+
     fn identity(&self) -> RepoIdentity {
         RepoIdentity {
             id: self.id,
@@ -165,23 +179,15 @@ impl ExternalIssues for Github {
             }
             self.check()?;
             assert_eq!(id, self.id);
-            let mut listed: Vec<(u64, GhIssue)> = self
-                .issues
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|(_, issue)| since.is_none_or(|since| issue.updated_at >= since))
-                .map(|(number, issue)| (*number, issue.clone()))
-                .collect();
-            // Oldest created first: on this GitHub, by number.
-            listed.sort_by_key(|(number, _)| *number);
-            let listed: Vec<(u64, GhIssue)> = listed
+            let listed: Vec<(u64, GhIssue)> = self
+                .listing(since)
                 .into_iter()
                 .skip(offset as usize)
                 .take(self.per_page)
                 .collect();
             let full = listed.len() == self.per_page;
             let count = u32::try_from(listed.len()).unwrap();
+            let last = listed.last().map(|(number, _)| *number);
             let issues: Vec<OutsideIssue> = listed
                 .into_iter()
                 .filter(|(_, issue)| !issue.pull)
@@ -190,12 +196,30 @@ impl ExternalIssues for Github {
             if let Some(number) = self.touch_after_page.lock().unwrap().take() {
                 self.change(number, |issue| issue.title.push_str(" (edited)"));
             }
+            if let Some(number) = self.delete_after_page.lock().unwrap().take() {
+                self.delete(number);
+            }
             Ok(ChangedPage {
                 issues,
                 listed: count,
+                last,
                 full,
             })
         })
+    }
+
+    fn number_before(
+        &self,
+        id: u64,
+        since: Option<i64>,
+        offset: u32,
+    ) -> SourceFuture<'_, Option<u64>> {
+        let answer = self.check().map(|()| {
+            assert_eq!(id, self.id);
+            let index = (offset as usize).checked_sub(1)?;
+            self.listing(since).get(index).map(|(number, _)| *number)
+        });
+        Box::pin(async move { answer })
     }
 
     fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look> {
@@ -250,6 +274,14 @@ impl ExternalIssues for Hub {
     }
     fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage> {
         self.by_id(id).unwrap().changed(id, since, offset)
+    }
+    fn number_before(
+        &self,
+        id: u64,
+        since: Option<i64>,
+        offset: u32,
+    ) -> SourceFuture<'_, Option<u64>> {
+        self.by_id(id).unwrap().number_before(id, since, offset)
     }
     fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look> {
         match self.by_id(id) {
@@ -753,6 +785,39 @@ async fn a_pending_source_is_removed_when_its_project_is_never_made() {
 }
 
 #[tokio::test]
+async fn a_made_project_keeps_its_source_when_a_refused_create_dropped_it() {
+    let world = world();
+    // Two creates under one request both keep alpha pending; one is refused
+    // and drops the row before the other, which made the project, arms it.
+    let pending = world
+        .sources
+        .put_pending(owner(), project(), &repo("nessalabs/alpha"))
+        .await
+        .unwrap();
+    world
+        .sources
+        .drop_pending(owner(), project())
+        .await
+        .unwrap();
+    let armed = world
+        .sources
+        .arm_made(owner(), project(), pending.kind.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        (armed.kind, armed.state),
+        (pending.kind, SourceState::Armed)
+    );
+    // Once armed, a refused create's drop leaves it be.
+    world
+        .sources
+        .drop_pending(owner(), project())
+        .await
+        .unwrap();
+    assert_eq!(world.row().await.state, SourceState::Armed);
+}
+
+#[tokio::test]
 async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
     let world = world();
     // Two creates under one request: the second made the project with beta.
@@ -798,6 +863,51 @@ async fn an_issue_changed_between_two_pages_shifts_none_past_the_read() {
         );
     }
     assert_eq!(world.mirror(1).await.title.as_str(), "Issue 1 (edited)");
+}
+
+#[tokio::test]
+async fn an_issue_deleted_before_the_next_page_starts_the_scan_over() {
+    let world = world();
+    for number in 1..=120 {
+        world.a.open(number, &format!("Issue {number}"));
+    }
+    world.track("nessalabs/alpha").await;
+    // Issue 1 goes once page one is answered: every later entry moves one
+    // place back, so page two at offset 50 would begin at 52 and 51, never
+    // read, would be left behind once the watermark moved on.
+    *world.a.delete_after_page.lock().unwrap() = Some(1);
+    let report = world.run().await;
+    assert_eq!(report.rescans, 1, "{report:?}");
+    for number in [50, 51, 52, 120] {
+        assert_eq!(
+            world.mirror(number).await.title.as_str(),
+            format!("Issue {number}")
+        );
+    }
+    assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
+}
+
+#[tokio::test]
+async fn a_scan_left_mid_way_keeps_its_last_entry_for_the_next_run() {
+    let world = world();
+    for number in 1..=520 {
+        world.a.open(number, &format!("Issue {number}"));
+    }
+    world.track("nessalabs/alpha").await;
+    world.run().await;
+    let scan = world.row().await.scan.unwrap();
+    assert_eq!((scan.offset, scan.last), (500, Some(500)));
+    // Gone between two runs: the next run sees it and lists again.
+    world.a.delete(3);
+    let second = world.run().await;
+    assert_eq!(second.rescans, 1, "{second:?}");
+    for _ in 0..3 {
+        if !world.run().await.more {
+            break;
+        }
+    }
+    assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
+    assert_eq!(world.mirror(501).await.title.as_str(), "Issue 501");
 }
 
 #[tokio::test]
