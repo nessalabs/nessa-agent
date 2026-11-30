@@ -160,8 +160,7 @@ export function NewProjectIssueSource({
  */
 export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const issues = useIssues()
-  const { gatewayId, rawId } = parseQualifiedId(channelId)
-  const projectId = rawId === "" ? "default" : rawId
+  const { gatewayId } = parseQualifiedId(channelId)
   // Looked up by id each time it is used: the context hands out a new port per call.
   const offered = issues.available && issues.gatewayById(gatewayId) !== undefined
   useFollowProject(offered ? channelId : null)
@@ -191,7 +190,7 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
     setSaid(null)
     gateway
       .setSource({
-        projectId,
+        project: channelId,
         source: repository ? { kind: "github", repository } : { kind: "nessa" },
         sourceVersion: seen.version,
       })

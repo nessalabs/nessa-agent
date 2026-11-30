@@ -4,8 +4,14 @@
  * Each call asks for the connected client, so a reconnect is followed; a feed
  * opened on a connection ends `disconnected` with it, and the follower opens
  * it again.
+ *
+ * It is the one place a workspace project becomes the gateway's project id:
+ * the default Conversations channel is `default` there, every other channel
+ * its own id, on whichever gateway holds it.
  */
-import type { GithubApi, IssueApi, SubscriptionApi } from "@nessa/client"
+import { issueBounds, type GithubApi, type IssueApi, type SubscriptionApi } from "@nessa/client"
+import { gatewayChannelId } from "../../../workspace/adapters/gateway/gateway-views"
+import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
 
 /** What the port needs of a connected client. */
@@ -16,31 +22,30 @@ export interface IssueClient {
   readonly github?: Pick<GithubApi, "repositories">
 }
 
-/** The gateway keeps text with \n line endings and refuses a \r; text pasted from elsewhere may carry one. */
-const unixLines = (text: string) => text.replace(/\r\n?/g, "\n")
+/** The gateway's id for a workspace project. */
+export function gatewayProjectId(project: string): string {
+  return gatewayChannelId(parseQualifiedId(project).rawId) ?? "default"
+}
 
 export function issueGateway(connected: () => Promise<IssueClient>): IssuesGateway {
   const issues = async () => (await connected()).issues
   return {
-    follow: async (projectId, events, options) =>
-      (await connected()).subscriptions.issues(projectId, events, options),
+    bounds: issueBounds,
+    follow: async (project, events, options) =>
+      (await connected()).subscriptions.issues(gatewayProjectId(project), events, options),
     page: async (subscriptionId, options) =>
       (await issues()).page(subscriptionId, options),
     read: async (issueId, options) => (await issues()).read(issueId, options),
     readText: async (params) => (await issues()).readText(params),
-    create: async (params) =>
-      (await issues()).create(
-        params.description === undefined
-          ? params
-          : { ...params, description: unixLines(params.description) },
-      ),
+    create: async ({ project, ...params }) =>
+      (await issues()).create({ ...params, projectId: gatewayProjectId(project) }),
     setStatus: async (params) => (await issues()).setStatus(params),
     handOff: async (params) => (await issues()).handOff(params),
-    comment: async (params) =>
-      (await issues()).comment({ ...params, body: unixLines(params.body) }),
-    readSource: async (projectId) => (await issues()).readSource(projectId),
-    setSource: async (params) => (await issues()).setSource(params),
-    sync: async (projectId) => (await issues()).sync(projectId),
+    comment: async (params) => (await issues()).comment(params),
+    readSource: async (project) => (await issues()).readSource(gatewayProjectId(project)),
+    setSource: async ({ project, ...params }) =>
+      (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),
+    sync: async (project) => (await issues()).sync(gatewayProjectId(project)),
     repositories: async () => {
       const { github } = await connected()
       if (!github) throw new IssuesNotOffered()

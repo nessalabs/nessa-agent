@@ -1,6 +1,7 @@
 import type { RpcRequester } from "../application/session-port.js"
 import {
   ProductMethod,
+  bounds,
   type Issue,
   type IssueCommentParams,
   type IssueCreateParams,
@@ -30,6 +31,16 @@ import {
   issueReadText,
   issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
+
+/**
+ * An issue's text bounds, as the product schema publishes them
+ * (`x-utf8MaxBytes`): a title, and a description or comment body. The gateway
+ * counts UTF-8 bytes once the text is trimmed.
+ */
+export const issueBounds = {
+  titleBytes: bounds.maxIssueTitleBytes,
+  textBytes: bounds.maxIssueTextBytes,
+} as const
 
 /**
  * A project's issues (`issue.*`). Every write names the version it read and

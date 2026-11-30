@@ -79,7 +79,6 @@ export function createIssuesController(
           holders: 1,
           follower: followProject({
             project,
-            projectId: parseQualifiedId(project).rawId,
             gateway: projectGateway,
             timers,
             copy: copy(project),

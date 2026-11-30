@@ -24,8 +24,8 @@ import {
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
-import { titleFrom } from "../../workspace/model/transcript"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
+import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import {
   issuesActions,
   selectIssuesShown,
@@ -397,9 +397,6 @@ function ThreadPicker({
   )
 }
 
-/** An issue's title: the first sentence of what it asks, at most 110 characters. */
-const issueTitleLength = 110
-
 function NewIssue({ project, onClose }: { project: string; onClose: () => void }) {
   const issues = useIssues()
   const [prompt, setPrompt] = useState("")
@@ -407,13 +404,20 @@ function NewIssue({ project, onClose }: { project: string; onClose: () => void }
   const [sending, setSending] = useState(false)
   const create = async () => {
     const gateway = issues.gateway(project)
-    if (!gateway || prompt.trim().length === 0 || sending) return
+    if (!gateway || sending) return
+    const asked = issueText(prompt, gateway.bounds)
+    if (asked.kind === "empty") return
+    if (asked.kind === "too-long") {
+      setProblem(tooLongText(asked))
+      return
+    }
     setSending(true)
+    setProblem(null)
     try {
       await gateway.create({
-        projectId: parseQualifiedId(project).rawId,
-        title: titleFrom(prompt, issueTitleLength),
-        description: prompt.trim(),
+        project,
+        title: issueTitle(asked.text, gateway.bounds),
+        description: asked.text,
       })
       onClose()
     } catch {

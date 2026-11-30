@@ -11,7 +11,7 @@
  * It is a test double and the seeded window's gateway; the real one is
  * `adapters/gateway/issue-gateway.ts`.
  */
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError, issueBounds } from "@nessa/client"
 import type {
   Issue,
   IssueCard,
@@ -21,6 +21,7 @@ import type {
   IssueSourceResult,
 } from "@nessa/client"
 import type { IssueFeed, IssueFeedEvents, IssuesGateway } from "../../application/ports"
+import { gatewayText, utf8Bytes } from "../../model/issue-text"
 
 interface Stored {
   issue: Issue
@@ -224,7 +225,15 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     return full(stored)
   }
 
+  /** The gateway's text rule (`bounded`): trimmed, within its bytes, no control character but \n and \t. */
+  function text(value: string, max: number): string {
+    if (value.length === 0 || value !== gatewayText(value) || utf8Bytes(value) > max)
+      throw new NessaRpcError("invalid_request", "text the gateway does not take")
+    return value
+  }
+
   const gateway: InMemoryIssues = {
+    bounds: issueBounds,
     get calls() {
       return calls
     },
@@ -409,11 +418,14 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     create(params) {
       calls.push("create")
       return answer(() => {
-        check(params.projectId)
+        check(params.project)
         return gateway.seed({
-          projectId: params.projectId,
-          title: params.title,
-          description: params.description ?? "",
+          projectId: params.project,
+          title: text(params.title, issueBounds.titleBytes),
+          description:
+            params.description === undefined
+              ? ""
+              : text(params.description, issueBounds.textBytes),
           ...(params.parent ? { parentId: params.parent } : {}),
           ...(params.leadThreadId
             ? {
@@ -496,7 +508,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         stamp(stored, {
           author: { kind: "person", id: "owner" },
           kind: "comment",
-          body,
+          body: text(body, issueBounds.textBytes),
         } as Omit<IssueEntry, "entryId" | "at">)
         const entry = stored.entries.at(-1)
         if (!entry) throw new Error("the comment was not kept")
@@ -509,7 +521,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       return answer(() => sourceResult(projectId))
     },
 
-    setSource({ projectId, source, sourceVersion }) {
+    setSource({ project: projectId, source, sourceVersion }) {
       calls.push(`setSource:${source.kind}`)
       return answer(() => {
         const held = sourceOf(projectId)

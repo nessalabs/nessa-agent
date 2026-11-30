@@ -28,10 +28,8 @@ import {
 } from "../ports"
 
 export interface FollowContext {
-  /** The qualified project id the slice keys the copy by. */
+  /** The workspace project: the slice keys the copy by it, and the gateway port takes it. */
   readonly project: string
-  /** The project's id on its own gateway. */
-  readonly projectId: string
   readonly gateway: IssuesGateway
   readonly timers: IssuesTimers
   readonly copy: () => IssuesCopy
@@ -140,7 +138,7 @@ const sourceKey = "source"
 const detailKey = (issueId: string) => `detail:${issueId}`
 
 export function followProject(context: FollowContext): ProjectFollower {
-  const { project, projectId, gateway, timers, copy, events } = context
+  const { project, gateway, timers, copy, events } = context
   let stopped = false
   let feed: IssueFeed | undefined
   let controller: AbortController | undefined
@@ -209,7 +207,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   function readSource(stamp: number, mine: number) {
     if (!alive(stamp, mine)) return
     events.sourceAsked({ project, feed: stamp })
-    gateway.readSource(projectId).then(
+    gateway.readSource(project).then(
       (answer) => {
         if (!alive(stamp, mine)) return
         again.succeeded(sourceKey)
@@ -335,7 +333,7 @@ export function followProject(context: FollowContext): ProjectFollower {
     let opened: IssueFeed
     try {
       opened = await gateway.follow(
-        projectId,
+        project,
         {
           changes: (frame) => (ready ? apply(stamp, mine, frame) : early.push(frame)),
           ended: (end) => (ready ? ended(stamp, mine, end) : early.push(endMark(end))),

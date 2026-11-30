@@ -69,14 +69,12 @@ function manualTimers() {
 function harness(
   gateway: InMemoryIssues,
   project = "default",
-  projectId = "default",
   clock: typeof timers = timers,
 ) {
   const store = configureStore({ reducer: { issues: issuesReducer } })
   const copy = () => selectProjectCopy(store.getState(), project)
   const follower = followProject({
     project,
-    projectId,
     gateway,
     timers: clock,
     copy,
@@ -86,10 +84,10 @@ function harness(
   return { store, copy, follower }
 }
 
-function seeded(count = 3) {
+function seeded(count = 3, project = "default") {
   const gateway = inMemoryIssues()
   for (let i = 1; i <= count; i += 1)
-    gateway.seed({ projectId: "default", title: `Issue ${i}` })
+    gateway.seed({ projectId: project, title: `Issue ${i}` })
   return gateway
 }
 
@@ -224,9 +222,9 @@ describe("following a project's issues", () => {
 
   it("keeps two gateways' default projects apart", async () => {
     const first = seeded(2)
-    const second = seeded(5)
+    const second = seeded(5, "gw:box:default")
     const a = harness(first, "default")
-    const b = harness(second, "gw:box:default", "default")
+    const b = harness(second, "gw:box:default")
     await settle()
     const state = b.store.getState()
     expect(Object.keys(a.copy().held)).toHaveLength(2)
@@ -339,7 +337,7 @@ describe("following a project's issues", () => {
     const { store } = harness(slow)
     await settle()
     await gateway.setSource({
-      projectId: "default",
+      project: "default",
       source: { kind: "github", repository: "nessalabs/gateway" },
     })
     await settle()
@@ -367,7 +365,7 @@ describe("following a project's issues", () => {
       kind: "nessa",
     })
     await gateway.setSource({
-      projectId: "default",
+      project: "default",
       source: { kind: "github", repository: "nessalabs/gateway" },
     })
     gateway.drop()
@@ -382,7 +380,7 @@ describe("following a project's issues", () => {
   it("knows no source while a feed reopens: one seen on the last feed is not this one's", async () => {
     const gateway = seeded(1)
     const clock = manualTimers()
-    const { store } = harness(gateway, "default", "default", clock.timers)
+    const { store } = harness(gateway, "default", clock.timers)
     await settle()
     expect(selectProjectSource(store.getState(), "default")).toBeDefined()
     gateway.drop()
@@ -411,7 +409,7 @@ describe("following a project's issues", () => {
     const lost = Object.create(gateway) as InMemoryIssues
     lost.page = () => Promise.reject(new Error("lost"))
     const clock = manualTimers()
-    const { copy } = harness(lost, "default", "default", clock.timers)
+    const { copy } = harness(lost, "default", clock.timers)
     const asked: number[] = []
     for (let round = 0; round < 4; round += 1) {
       await settle()
@@ -429,7 +427,7 @@ describe("following a project's issues", () => {
     flaky.page = (...args: Parameters<InMemoryIssues["page"]>) =>
       ++pages <= 2 ? Promise.reject(new Error("lost")) : gateway.page(...args)
     const clock = manualTimers()
-    const { copy } = harness(flaky, "default", "default", clock.timers)
+    const { copy } = harness(flaky, "default", clock.timers)
     for (let round = 0; round < 5; round += 1) {
       await settle()
       if (copy().phase === "live") break
@@ -464,7 +462,7 @@ describe("following a project's issues", () => {
       return gateway.follow(projectId, events, options)
     }
     const clock = manualTimers()
-    const { copy, store } = harness(tapped, "default", "default", clock.timers)
+    const { copy, store } = harness(tapped, "default", clock.timers)
     await settle()
     store.dispatch(
       issuesActions.moveSent({

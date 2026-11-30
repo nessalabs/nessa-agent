@@ -21,6 +21,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
 import { refusalText, statusLabels, type IssueStatusId } from "../model/board"
+import { issueText, tooLongText } from "../model/issue-text"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-slice"
 import { useIssues } from "./issues-context"
 
@@ -387,13 +388,18 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const send = async () => {
-    const body = text.trim()
     const gateway = issues.gateway(project)
-    if (!body || !gateway || sending) return
+    if (!gateway || sending) return
+    const written = issueText(text, gateway.bounds)
+    if (written.kind === "empty") return
+    if (written.kind === "too-long") {
+      setProblem(tooLongText(written))
+      return
+    }
     setSending(true)
     setProblem(null)
     try {
-      await gateway.comment({ issue: issueId, body })
+      await gateway.comment({ issue: issueId, body: written.text })
       setText("")
     } catch (error) {
       // Not sent again: if it landed, the timeline shows it.

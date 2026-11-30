@@ -728,8 +728,12 @@ export function titleFrom(text: string, length = titleLength): string {
     .trim()
     .split(/\n|(?<=[.?!])\s/)[0]
     .replace(/[.?!:,;]+$/, "")
+  // Counted and cut in whole characters, so a pair of UTF-16 halves is never split.
+  const characters = Array.from(first)
   const short =
-    first.length <= length ? first : `${first.slice(0, length).replace(/\s+\S*$/, "")}…`
+    characters.length <= length
+      ? first
+      : `${characters.slice(0, length).join("").replace(/\s+\S*$/, "")}…`
   return short.charAt(0).toUpperCase() + short.slice(1)
 }
 

@@ -26,6 +26,7 @@ export {
   type SourceSync,
 } from "../model/issue-source"
 import type { SourceSeen } from "../model/issue-source"
+import type { IssueTextBounds } from "../model/issue-text"
 
 /** An open feed: where it started and how to stop it. */
 export interface IssueFeed {
@@ -41,10 +42,19 @@ export interface IssueFeedEvents {
   sourceChanged?(frame: IssueSourceFrame): void
 }
 
-/** One gateway's issues (`client.issues` and `client.subscriptions.issues`). */
+/**
+ * One gateway's issues (`client.issues` and `client.subscriptions.issues`).
+ *
+ * It speaks the window's words: a project is the workspace's channel id, as
+ * the window holds it, and the adapter turns it into the gateway's project id
+ * once. Text is sent as given; `bounds` are the gateway's own, for the caller
+ * to keep within (`model/issue-text.ts`).
+ */
 export interface IssuesGateway {
+  /** The gateway's bounds on an issue's text. */
+  readonly bounds: IssueTextBounds
   follow(
-    projectId: string,
+    project: string,
     events: IssueFeedEvents,
     options: { after?: IssueCursor; signal?: AbortSignal },
   ): Promise<IssueFeed>
@@ -59,7 +69,7 @@ export interface IssuesGateway {
     field?: "description" | "body" | "from" | "to"
   }): Promise<{ text: string; bytes: number }>
   create(params: {
-    projectId: string
+    project: string
     title: string
     description?: string
     parent?: string
@@ -76,14 +86,14 @@ export interface IssuesGateway {
     threadId: string | null
   }): Promise<Issue>
   comment(params: { issue: string; body: string }): Promise<IssueEntryAck>
-  readSource(projectId: string): Promise<IssueSourceResult>
+  readSource(project: string): Promise<IssueSourceResult>
   setSource(params: {
-    projectId: string
+    project: string
     source: { kind: "nessa" | "github"; repository?: string }
     /** Refused `issue_source_stale` when the source moved on since this version. */
     sourceVersion?: number
   }): Promise<IssueSourceResult>
-  sync(projectId: string): Promise<unknown>
+  sync(project: string): Promise<unknown>
   /** The GitHub repositories a project can take its issues from (`github.repositories`). */
   repositories(): Promise<GithubRepositoriesResult>
 }
