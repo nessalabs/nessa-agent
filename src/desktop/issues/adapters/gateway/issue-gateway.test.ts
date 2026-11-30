@@ -14,7 +14,7 @@ describe("the issue port on a gateway client", () => {
   })
 
   it("sends the gateway's project id on every project method", async () => {
-    const subscribe = vi.fn(async () => ({}))
+    const subscribe = vi.fn(async (_project: string) => ({}))
     const issues = {
       create: vi.fn(async () => ({})),
       readSource: vi.fn(async () => ({})),
