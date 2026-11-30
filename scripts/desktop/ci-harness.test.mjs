@@ -722,7 +722,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
   assert.equal(workflow.match(/run: pnpm scripts:cloud:test/g)?.length, 1)
   assert.match(
     frontend,
-    /if: \$\{\{ !cancelled\(\) \}\}\n\s+run: pnpm scripts:cloud:test/,
+    /if: \$\{\{ !cancelled\(\) \}\}\r?\n\s+run: pnpm scripts:cloud:test/,
   )
   // Every verification-script test under verification/desktop/scripts/lib,
   // #384's design table among them.
