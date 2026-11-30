@@ -1,13 +1,15 @@
 /**
- * One issue's face on the board and in the list: its number and title, the
- * lead thread's avatar and whether it is working or waiting on the person
- * (the conversation's fact, read from the window's sessions), helpers,
- * sub-issues and the GitHub reference as plain text. No pills, no badges.
+ * One issue's face on the board: its number and title, its labels, the lead
+ * thread's avatar and name, whether that thread waits on the person (the
+ * conversation's fact, read from the window's sessions), and how long ago it
+ * last changed. No pills, no badges.
  */
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import type { IssueCard as Card } from "@nessa/client"
+import { useNow } from "../../../clock"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { qualifyEntityId, parseQualifiedId } from "../../workspace/model/gateway-id"
+import { sessionTime } from "../../workspace/model/time-labels"
 
 /** What the lead thread is doing, from the window's own session index. */
 export type LeadState = "working" | "waiting" | "idle" | "unknown"
@@ -33,11 +35,38 @@ export function useLead(project: string, card: Card) {
   return { threadId: qualified, title: session?.title, state }
 }
 
-const leadWords: Record<LeadState, string> = {
-  working: "working",
-  waiting: "waiting on you",
-  idle: "",
-  unknown: "",
+/** Which of a project's issues wait on the person, by their lead threads. */
+export function useWaiting(project: string): (card: Card) => boolean {
+  const gatewayId = parseQualifiedId(project).gatewayId
+  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
+  return (card) => {
+    const threadId = card.lead?.threadId
+    if (!threadId) return false
+    const id = qualifyEntityId(gatewayId, threadId)
+    return Object.hasOwn(sessions, id) && sessions[id]?.status === "needs-you"
+  }
+}
+
+/** How long ago something changed, as the mock says it: "now", "4m", "3h", "Mon". */
+export function useAge(at: number): string {
+  return sessionTime(at, useNow(60_000))
+}
+
+/** The lead's avatar and thread name, or "No one". */
+export function LeadName({ project, card }: { project: string; card: Card }) {
+  const lead = useLead(project, card)
+  if (!lead.threadId) return <span className="issue-who issue-who-none">No one</span>
+  return (
+    <span className="issue-who" data-lead={lead.state}>
+      <RandomAvatar
+        className="issue-avatar"
+        seed={lead.threadId}
+        name={lead.title ?? "Lead thread"}
+        data-working={lead.state === "working" || undefined}
+      />
+      <span className="issue-who-name">{lead.title ?? "Lead thread"}</span>
+    </span>
+  )
 }
 
 export function IssueCardFace({
@@ -51,44 +80,17 @@ export function IssueCardFace({
   pending?: boolean
 }) {
   const lead = useLead(project, card)
-  const reference = card.external.find((link) => link.source === "github")?.reference
+  const age = useAge(card.updatedAt)
   return (
     <div className="issue-card-face" data-pending={pending || undefined}>
       <div className="issue-card-title">
-        <span className="issue-number">#{card.number}</span>
+        <span className="issue-number">{card.number}</span>
         <span className="issue-title">{card.title}</span>
       </div>
       <div className="issue-card-meta">
-        {lead.threadId ? (
-          <span className="issue-lead" data-lead={lead.state}>
-            <RandomAvatar
-              className="issue-avatar"
-              seed={lead.threadId}
-              name={lead.title ?? "Lead thread"}
-              data-working={lead.state === "working" || undefined}
-            />
-            <span className="issue-lead-name">{lead.title ?? "Lead thread"}</span>
-            {leadWords[lead.state] ? (
-              <span className="issue-lead-state">{leadWords[lead.state]}</span>
-            ) : null}
-          </span>
-        ) : (
-          <span className="issue-lead issue-lead-none">No one</span>
-        )}
-        <span className="issue-card-counts">
-          {card.helperCount > 0 ? <span>+{card.helperCount} helping</span> : null}
-          {card.childCount > 0 ? (
-            <span>
-              {card.childCount} {card.childCount === 1 ? "sub-issue" : "sub-issues"}
-            </span>
-          ) : null}
-          {card.entryCount > 1 ? (
-            <span>
-              {card.entryCount - 1} {card.entryCount === 2 ? "update" : "updates"}
-            </span>
-          ) : null}
-          {reference ? <span className="issue-reference">{reference}</span> : null}
-        </span>
+        <LeadName project={project} card={card} />
+        {lead.state === "waiting" ? <span className="issue-decide">Decide</span> : null}
+        <span className="issue-age">{age}</span>
       </div>
     </div>
   )

@@ -1,29 +1,35 @@
 /**
- * One issue beyond its card: the description, the threads on it, the
- * timeline, and a comment box. The peek and the issue page both draw it. What
- * it shows comes from the slice's detail for the issue, which the feed
- * follower keeps as new as the card (rule 9); older entries the person asks
- * for are read once and kept here, since entries are never changed.
+ * One issue, as the mock draws it: a meta line, the title, a row of its
+ * properties, the thread that leads it (and those helping), the description,
+ * and its Comments or Activity on a rail, with a box to comment. The peek and
+ * the issue page both draw it. What it shows comes from the slice's detail
+ * for the issue, which the feed follower keeps as new as the card (rule 9);
+ * older entries the person asks for are read once and kept here, since
+ * entries are never changed.
  */
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { Kbd } from "@nessa-ui/react/kbd"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
-  Message,
-  MessageAvatar,
-  MessageContent,
-  MessageHeader,
-} from "@nessa-ui/react/message"
+  SegmentedControl,
+  SegmentedControlOption,
+} from "@nessa-ui/react/segmented-control"
 import { issueRefusal, type IssueCard, type IssueEntry } from "@nessa/client"
 import { useDispatch } from "react-redux"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
+import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import { refusalText, statusLabels, type IssueStatusId } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-slice"
+import { useAge, useLead } from "./issue-card"
+import { GithubMark, PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { useIssues } from "./issues-context"
+import { ThreadPicker } from "./thread-picker"
 
 function useCopy(project: string) {
   return useWorkspaceSelector((state) =>
@@ -46,7 +52,30 @@ export function useIssueDetail(project: string, issueId: string | null) {
   }, [dispatch, issues, project, issueId])
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })
+type Sessions = Record<string, { title: string; model: Parameters<typeof agentOf>[0] }>
+
+/** Who wrote an entry, and the thread it was written in, as the mock names them. */
+function authorOf(project: string, entry: IssueEntry, sessions: Sessions) {
+  if (entry.author.kind === "person")
+    return { name: "You", thread: undefined, seed: "person" }
+  if (entry.author.kind === "tracker")
+    return { name: "GitHub", thread: undefined, seed: "tracker:github" }
+  const id = qualifyEntityId(parseQualifiedId(project).gatewayId, entry.author.id)
+  const session = Object.hasOwn(sessions, id) ? sessions[id] : undefined
+  return {
+    name: session ? agentName(agentOf(session.model)) : "A thread",
+    thread: session ? { id, title: session.title || "Untitled" } : undefined,
+    seed: id,
+  }
+}
+
+const intentWords: Record<string, string> = {
+  plan: "Plan",
+  update: "Update",
+  question: "Question",
+  review: "Review",
+  done: "Done",
+}
 
 export function IssueDetail({
   project,
@@ -64,6 +93,11 @@ export function IssueDetail({
   const card = Object.hasOwn(copy.held, issueId) ? copy.held[issueId] : undefined
   const detail = Object.hasOwn(copy.details, issueId) ? copy.details[issueId] : undefined
   const data = detail?.data
+  const channel = useWorkspaceSelector((state) =>
+    state.workspace.channels.find((candidate) => candidate.id === project),
+  )
+  const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions
+  const [view, setView] = useState<"comments" | "activity">("comments")
   const [earlier, setEarlier] = useState<{
     readonly entries: readonly IssueEntry[]
     readonly more: boolean
@@ -72,6 +106,7 @@ export function IssueDetail({
   }>({ entries: [], more: false, before: undefined })
   const [reading, setReading] = useState(false)
   const issues = useIssues()
+  const opened = useAge(card?.createdAt ?? 0)
   if (!card)
     return <p className="issue-detail-gone">This issue is not on the board any more.</p>
   const newest = data?.entries ?? []
@@ -83,7 +118,18 @@ export function IssueDetail({
   const seen = new Set(newest.map((entry) => entry.entryId))
   const entries = [...held.filter((entry) => !seen.has(entry.entryId)), ...newest]
   const more = joined && held.length > 0 ? earlier.more : (data?.moreEntries ?? false)
-  const shown = variant === "peek" ? entries.slice(-20) : entries
+  const comments = entries.filter((entry) => entry.kind === "comment")
+  const listed = view === "comments" ? comments : entries
+  const shown = variant === "peek" ? listed.slice(-6) : listed
+  const parent = card.parentId
+    ? Object.values(copy.held).find((each) => each.issueId === card.parentId)
+    : undefined
+  const openedBy =
+    card.createdBy.kind === "person"
+      ? "you"
+      : card.createdBy.kind === "tracker"
+        ? "GitHub"
+        : authorOf(project, { author: card.createdBy } as IssueEntry, sessions).name
   const showEarlier = async () => {
     const before = entries[0]?.entryId
     const gateway = issues.gateway(project)
@@ -109,84 +155,128 @@ export function IssueDetail({
       data-variant={variant}
       aria-label={`#${card.number} ${card.title}`}
     >
-      <header className="issue-detail-head">
-        <span className="issue-number">#{card.number}</span>
-        <h2 className="issue-detail-title">{card.title}</h2>
-      </header>
-      <dl className="issue-detail-props">
-        <div>
-          <dt>Status</dt>
-          <dd>
-            <span
-              className="issues-column-ring"
-              data-status={card.status}
-              aria-hidden="true"
-            />
-            {statusLabels[card.status as IssueStatusId]}
-          </dd>
-        </div>
-        {card.priority !== "none" ? (
-          <div>
-            <dt>Priority</dt>
-            <dd data-priority={card.priority}>{card.priority}</dd>
-          </div>
-        ) : null}
-        {card.labels.length > 0 ? (
-          <div>
-            <dt>Labels</dt>
-            <dd>{card.labels.join(", ")}</dd>
-          </div>
-        ) : null}
-        {card.external.length > 0 ? (
-          <div>
-            <dt>GitHub</dt>
-            <dd>{card.external.map((link) => link.reference).join(", ")}</dd>
-          </div>
-        ) : null}
-      </dl>
-      <Threads project={project} card={card} onOpenThread={onOpenThread} />
-      <section className="issue-detail-description" aria-label="Description">
-        {data === undefined ? (
-          <p className="issue-detail-quiet">Reading…</p>
-        ) : data.description.length > 0 ? (
+      <p className="issue-meta">
+        <span className="issue-meta-number">#{card.number}</span>
+        <span aria-hidden="true">·</span>
+        <span>{channel?.name ?? "Issues"}</span>
+        <span aria-hidden="true">·</span>
+        <span>
+          opened by {openedBy} {opened === "now" ? "just now" : `${opened} ago`}
+        </span>
+        {parent ? (
           <>
-            <ReplyMarkdown>{data.description}</ReplyMarkdown>
-            {data.descriptionCut ? (
-              <p className="issue-detail-quiet">
-                Cut here. GitHub has the whole description.
-              </p>
-            ) : null}
+            <span aria-hidden="true">·</span>
+            <span>
+              part of <span className="issue-meta-ref">#{parent.number}</span>
+            </span>
           </>
-        ) : (
-          <p className="issue-detail-quiet">No description.</p>
-        )}
-      </section>
-      <section className="issue-timeline" aria-label="Activity">
-        {more && variant === "page" ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={reading}
-            onClick={() => void showEarlier()}
-          >
-            Show earlier
-          </Button>
         ) : null}
-        {shown.map((entry) => (
-          <TimelineEntry
-            key={entry.entryId}
-            project={project}
-            issueId={issueId}
-            entry={entry}
-          />
-        ))}
+      </p>
+      <h2 className="issue-detail-title">{card.title}</h2>
+      <Properties card={card} />
+      <Owner project={project} card={card} onOpenThread={onOpenThread} />
+      <Description data={data} clamp={variant === "page"} />
+      {card.childCount > 0 ? (
+        <p className="issue-subs-line">
+          <strong>Sub-issues</strong>
+          <span>{card.childCount}</span>
+        </p>
+      ) : null}
+      <section
+        className="issue-activity"
+        aria-label={view === "comments" ? "Comments" : "Activity"}
+      >
+        <header className="issue-activity-head">
+          <h3>
+            {view === "comments" ? "Comments" : "Activity"}
+            <span className="issues-count">
+              {view === "comments" ? comments.length : entries.length}
+            </span>
+          </h3>
+          <SegmentedControl
+            aria-label="Show"
+            value={view}
+            onValueChange={(value) => setView(value as "comments" | "activity")}
+          >
+            <SegmentedControlOption value="comments">Comments</SegmentedControlOption>
+            <SegmentedControlOption value="activity">Activity</SegmentedControlOption>
+          </SegmentedControl>
+        </header>
+        <div className="issue-timeline">
+          {more && variant === "page" ? (
+            <div className="issue-timeline-more">
+              <span className="issue-rail-dots" aria-hidden="true" />
+              <Button
+                variant="plain"
+                size="24"
+                disabled={reading}
+                onClick={() => void showEarlier()}
+              >
+                Show earlier
+              </Button>
+            </div>
+          ) : null}
+          {data === undefined ? (
+            <p className="issue-detail-quiet">Reading…</p>
+          ) : shown.length === 0 ? (
+            <p className="issue-detail-quiet issue-timeline-empty">
+              {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
+            </p>
+          ) : (
+            shown.map((entry) => (
+              <TimelineEntry
+                key={entry.entryId}
+                project={project}
+                issueId={issueId}
+                entry={entry}
+                sessions={sessions}
+                onOpenThread={onOpenThread}
+              />
+            ))
+          )}
+          <LiveLine project={project} card={card} />
+        </div>
+        <CommentBox project={project} issueId={issueId} />
       </section>
-      <CommentBox project={project} issueId={issueId} />
     </article>
   )
 }
 
-function Threads({
+function Properties({ card }: { card: IssueCard }) {
+  const github = card.external.filter((link) => link.source === "github")
+  return (
+    <div className="issue-props">
+      <span className="issue-prop">
+        <StatusRing status={card.status} />
+        {statusLabels[card.status as IssueStatusId]}
+      </span>
+      {card.priority !== "none" ? (
+        <span className="issue-prop">
+          <PriorityMark priority={card.priority} />
+          {priorityLabels[card.priority]}
+        </span>
+      ) : null}
+      {card.labels.length > 0 ? (
+        <span className="issue-prop">
+          <DesktopIcon name="tag" className="issue-prop-icon" />
+          {card.labels.join(", ")}
+        </span>
+      ) : null}
+      {github.length > 0 ? (
+        <span className="issue-prop">
+          <GithubMark />
+          {github[0]?.reference.replace(/^.*#/, "#")}
+          {github.length > 1 ? (
+            <span className="issue-prop-more">+{github.length - 1}</span>
+          ) : null}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/** The thread that leads the issue, those helping, and Hand off. */
+function Owner({
   project,
   card,
   onOpenThread,
@@ -195,53 +285,192 @@ function Threads({
   card: IssueCard
   onOpenThread: (threadId: string) => void
 }) {
+  const lead = useLead(project, card)
+  const issues = useIssues()
   const gatewayId = parseQualifiedId(project).gatewayId
-  const threads = [
-    ...(card.lead ? [{ ...card.lead, role: "Lead" }] : []),
-    ...card.helpers.map((helper) => ({ ...helper, role: "Helping" })),
-  ]
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  if (threads.length === 0) return null
+  const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
+    Record<string, { now?: string; status: string }>
+  const [picking, setPicking] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const session =
+    lead.threadId && Object.hasOwn(sessions, lead.threadId)
+      ? sessions[lead.threadId]
+      : undefined
+  const handOff = async (threadId: string) => {
+    setPicking(false)
+    setProblem(null)
+    if (card.status === "todo" || card.status === "backlog") {
+      void issues.move(project, { issueId: card.issueId, to: "working", threadId })
+      return
+    }
+    const gateway = issues.gateway(project)
+    if (!gateway) return
+    try {
+      await gateway.handOff({ issue: card.issueId, version: card.version, threadId })
+    } catch (error) {
+      setProblem(refusalText(issueRefusal(error)))
+    }
+  }
+  const helpers = card.helpers.map((helper) => {
+    const id = qualifyEntityId(gatewayId, helper.threadId)
+    const helping = Object.hasOwn(sessions, id) ? sessions[id] : undefined
+    return { id, session: helping }
+  })
   return (
-    <section className="issue-threads" aria-label="Threads">
-      {threads.map((thread) => {
-        const id = qualifyEntityId(gatewayId, thread.threadId)
-        const session = Object.hasOwn(sessions, id) ? sessions[id] : undefined
-        return (
-          <button
-            key={thread.threadId}
-            type="button"
-            className="issue-thread"
-            onClick={() => onOpenThread(id)}
+    <section
+      className="issue-owner"
+      aria-label="Who is on it"
+      data-has-helpers={helpers.length > 0 || undefined}
+    >
+      {lead.threadId ? (
+        <div className="issue-owner-lead">
+          <RandomAvatar
+            className="issue-owner-avatar"
+            seed={lead.threadId}
+            name={lead.title ?? "Lead thread"}
+            data-working={lead.state === "working" || undefined}
+          />
+          <div className="issue-owner-text">
+            <span className="issue-owner-name">
+              {session ? agentName(agentOf(session.model)) : "Lead thread"}
+              <span className="issue-owner-role">Lead</span>
+              {lead.state === "working" ? (
+                <span className="issue-owner-state">working</span>
+              ) : lead.state === "waiting" ? (
+                <span className="issue-owner-state" data-ask>
+                  waiting on you
+                </span>
+              ) : null}
+            </span>
+            <span className="issue-owner-thread">{lead.title ?? "A thread"}</span>
+          </div>
+          <Button
+            variant="plain"
+            size="28"
+            onClick={() => onOpenThread(lead.threadId ?? "")}
           >
-            <RandomAvatar
-              className="issue-avatar"
-              seed={id}
-              name={session?.title ?? "Thread"}
-            />
-            <span className="issue-lead-name">{session?.title ?? "Thread"}</span>
-            <span className="issue-thread-role">{thread.role}</span>
-            {session?.status === "running" ? (
-              <span className="issue-lead-state">working</span>
-            ) : session?.status === "needs-you" ? (
-              <span className="issue-lead-state">waiting on you</span>
-            ) : null}
-          </button>
-        )
-      })}
+            Open thread
+          </Button>
+          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
+            Hand off
+          </Button>
+        </div>
+      ) : (
+        <div className="issue-owner-lead issue-owner-none">
+          <span>No one is on this yet.</span>
+          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
+            Hand off
+          </Button>
+        </div>
+      )}
+      {helpers.length > 0 ? (
+        <ul className="issue-helpers">
+          {helpers.map((helper) => (
+            <li key={helper.id} className="issue-helper">
+              <RandomAvatar
+                className="issue-avatar"
+                seed={helper.id}
+                name={helper.session?.title ?? "Helper"}
+              />
+              <span className="issue-helper-name">
+                {helper.session ? agentName(agentOf(helper.session.model)) : "Helper"}
+                <span aria-hidden="true"> · </span>
+                {helper.session?.title ?? "A thread"}
+              </span>
+              <span className="issue-helper-now">{helper.session?.now ?? ""}</span>
+              <Button variant="plain" size="24" onClick={() => onOpenThread(helper.id)}>
+                Open
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {problem ? <p className="issue-detail-quiet">{problem}</p> : null}
+      {picking ? (
+        <ThreadPicker
+          project={project}
+          onClose={() => setPicking(false)}
+          onPick={(threadId) => void handOff(threadId)}
+        />
+      ) : null}
     </section>
   )
 }
 
+/** The description, clamped on the page with a way to read it whole. */
+function Description({
+  data,
+  clamp,
+}: {
+  data: { description: string; descriptionCut?: boolean } | undefined
+  clamp: boolean
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [long, setLong] = useState(false)
+  const [open, setOpen] = useState(false)
+  const text = data?.description ?? ""
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element || !clamp) return
+    setLong(element.scrollHeight > 360)
+  }, [text, clamp])
+  if (data === undefined) return <p className="issue-detail-quiet">Reading…</p>
+  if (text.length === 0) return <p className="issue-detail-quiet">No description.</p>
+  return (
+    <section className="issue-description-wrap" aria-label="Description">
+      <div
+        ref={box}
+        className="issue-detail-description"
+        data-clamped={(clamp && long && !open) || undefined}
+      >
+        <ReplyMarkdown>{text}</ReplyMarkdown>
+      </div>
+      {data.descriptionCut ? (
+        <p className="issue-detail-quiet">Cut here. GitHub has the whole description.</p>
+      ) : null}
+      {clamp && long ? (
+        <Button
+          variant="plain"
+          size="28"
+          className="issue-more"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Show less" : "Show full description"}
+        </Button>
+      ) : null}
+    </section>
+  )
+}
+
+/** "Claude is working · what it is doing", while the lead thread runs. */
+function LiveLine({ project, card }: { project: string; card: IssueCard }) {
+  const lead = useLead(project, card)
+  const session = useWorkspaceSelector((state) =>
+    lead.threadId && Object.hasOwn(state.workspace.sessions, lead.threadId)
+      ? state.workspace.sessions[lead.threadId]
+      : undefined,
+  )
+  if (lead.state !== "working" || !session) return null
+  return (
+    <p className="issue-live">
+      <span className="issue-rail-dot" data-working aria-hidden="true" />
+      <strong>{agentName(agentOf(session.model))}</strong> is working
+      {session.now?.trim() ? (
+        <span className="issue-live-now"> · {session.now}</span>
+      ) : null}
+    </p>
+  )
+}
+
 const changeWords: Record<string, string> = {
-  opened: "opened this",
+  opened: "opened this issue",
   statusChanged: "moved this",
   priorityChanged: "set the priority",
   titleChanged: "renamed this",
   descriptionChanged: "edited the description",
   labelsChanged: "changed the labels",
   parentChanged: "moved this under another issue",
-  handedTo: "handed this to a thread",
+  handedTo: "handed it to a thread",
   leadRemoved: "took the lead back",
   helperAdded: "added a helper",
   helperRemoved: "removed a helper",
@@ -250,29 +479,21 @@ const changeWords: Record<string, string> = {
   subIssueOpened: "opened a sub-issue",
 }
 
-function actorName(
-  project: string,
-  entry: IssueEntry,
-  sessions: Record<string, { title: string }>,
-) {
-  if (entry.author.kind === "person") return "You"
-  if (entry.author.kind === "tracker") return "GitHub"
-  const id = qualifyEntityId(parseQualifiedId(project).gatewayId, entry.author.id)
-  return (Object.hasOwn(sessions, id) ? sessions[id]?.title : undefined) ?? "A thread"
-}
-
 function TimelineEntry({
   project,
   issueId,
   entry,
+  sessions,
+  onOpenThread,
 }: {
   project: string
   issueId: string
   entry: IssueEntry
+  sessions: Sessions
+  onOpenThread: (threadId: string) => void
 }) {
-  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  const who = actorName(project, entry, sessions)
-  const when = dayFormat.format(entry.at)
+  const who = authorOf(project, entry, sessions)
+  const when = useAge(entry.at)
   if (entry.kind === "event" && entry.event) {
     const event = entry.event as {
       change: string
@@ -280,53 +501,69 @@ function TimelineEntry({
       to?: string
       reference?: string
     }
-    const fromTo =
-      event.change === "statusChanged" && event.from && event.to
-        ? ` from ${statusLabels[event.from as IssueStatusId] ?? event.from} to ${statusLabels[event.to as IssueStatusId] ?? event.to}`
-        : event.reference
-          ? ` ${event.reference}`
-          : ""
+    const moved = event.change === "statusChanged" && event.from && event.to
     return (
-      <Message className="issue-event" data-change={event.change}>
-        <MessageContent>
-          <p className="issue-event-line">
-            <strong>{who}</strong> {changeWords[event.change] ?? event.change}
-            {fromTo}
-            <span className="issue-entry-time"> · {when}</span>
-          </p>
-        </MessageContent>
-      </Message>
+      <div className="issue-event" data-change={event.change}>
+        <span className="issue-rail-dot" aria-hidden="true" />
+        <p className="issue-event-line">
+          <strong>{who.name}</strong> {changeWords[event.change] ?? event.change}
+          {moved ? (
+            <>
+              {" "}
+              from{" "}
+              <strong>
+                {statusLabels[event.from as IssueStatusId] ?? event.from}
+              </strong>{" "}
+              to <strong>{statusLabels[event.to as IssueStatusId] ?? event.to}</strong>
+            </>
+          ) : event.reference ? (
+            ` ${event.reference}`
+          ) : null}
+        </p>
+        <span className="issue-entry-time">{when}</span>
+      </div>
     )
   }
+  const intent = entry.intent && entry.intent !== "note" ? entry.intent : undefined
   return (
-    <Message className="issue-comment">
-      <MessageAvatar>
-        <RandomAvatar
-          className="issue-avatar"
-          seed={`${entry.author.kind}:${entry.author.id}`}
-          name={who}
-        />
-      </MessageAvatar>
-      <MessageContent className="max-w-none">
-        <MessageHeader>
-          <strong>{who}</strong>
-          {entry.intent && entry.intent !== "note" ? (
-            <span className="issue-entry-intent">{entry.intent}</span>
+    <div className="issue-comment">
+      <RandomAvatar className="issue-comment-avatar" seed={who.seed} name={who.name} />
+      <div className="issue-comment-box-body" data-intent={intent}>
+        <header className="issue-comment-head">
+          <strong>{who.name}</strong>
+          {who.thread ? (
+            <span className="issue-comment-in">
+              in{" "}
+              <button
+                type="button"
+                className="issue-comment-thread"
+                onClick={() => onOpenThread(who.thread?.id ?? "")}
+              >
+                {who.thread.title}
+              </button>
+            </span>
+          ) : null}
+          {intent ? (
+            <span className="issue-entry-intent" data-intent={intent}>
+              {intentWords[intent] ?? intent}
+            </span>
           ) : null}
           <span className="issue-entry-time">{when}</span>
-        </MessageHeader>
-        {entry.bodyCut ? (
-          <WholeComment
-            project={project}
-            issueId={issueId}
-            entryId={entry.entryId}
-            preview={entry.body ?? ""}
-          />
-        ) : (
-          <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
-        )}
-      </MessageContent>
-    </Message>
+        </header>
+        <div className="issue-comment-text">
+          {entry.bodyCut ? (
+            <WholeComment
+              project={project}
+              issueId={issueId}
+              entryId={entry.entryId}
+              preview={entry.body ?? ""}
+            />
+          ) : (
+            <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -370,8 +607,8 @@ function WholeComment({
       <p className="issue-detail-quiet">
         {whole.state === "failed" ? "The rest could not be read. " : null}
         <Button
-          variant="link"
-          size="sm"
+          variant="plain"
+          size="24"
           disabled={whole.state === "reading"}
           onClick={() => void read()}
         >
@@ -434,7 +671,14 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
       />
       <div className="issue-comment-actions">
         {problem ? <span className="issue-comment-problem">{problem}</span> : null}
-        <Button type="submit" size="sm" disabled={sending || text.trim().length === 0}>
+        <Kbd className="issue-kbd">⌘↵</Kbd>
+        <Button
+          type="submit"
+          variant="inverse"
+          size="28"
+          press="scale"
+          disabled={sending || text.trim().length === 0}
+        >
           Comment
         </Button>
       </div>
