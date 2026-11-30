@@ -4,6 +4,7 @@ const history = "desktop-workspace-issues-store-history"
 const agents = "desktop-workspace-issues-agents"
 const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
+const answer = "desktop-workspace-issue-decision-answer"
 
 export const probes = [
   {
@@ -306,6 +307,66 @@ export const probes = [
     name: "Send again an ask whose answer may have landed",
     expectedRules: ["AnsweredOnce"],
     mutate: (spec) => spec.replace("  /\\ listed[front] \\notin unsure\n", ""),
+  },
+  {
+    document: answer,
+    name: "Hold nothing after a sent answer",
+    expectedRules: ["AtMostOneAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = (IF listed = x.a THEN held \\cup {x.a} ELSE held)",
+        "/\\ held' = held",
+      ),
+  },
+  {
+    document: answer,
+    name: "Hold a sent answer even when a later read says it waits again",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ held\' = {a \\in held: rec[a] # "waiting"}',
+        "  /\\ held' = held",
+      ),
+  },
+  {
+    document: answer,
+    name: "Hold an answer the list had already dropped",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = (IF listed = x.a THEN held \\cup {x.a} ELSE held)",
+        "/\\ held' = held \\cup {x.a}",
+      ),
+  },
+  {
+    document: answer,
+    name: "Send from the read record instead of the list",
+    expectedRules: ["NoStaleAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "Shown(a) == listed = a /\\ a \\notin held",
+        'Shown(a) == known[a] = "waiting" /\\ a \\notin held',
+      ),
+  },
+  {
+    document: answer,
+    name: "Show the read record over the list",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        '  ELSE IF listed = a THEN "open"\n  ELSE CASE known[a] = "decided" -> "decided"',
+        '  ELSE CASE known[a] = "decided" -> "decided"\n         [] listed = a -> "open"',
+      ),
+  },
+  {
+    document: answer,
+    name: "Send again an answer whose fate is unknown",
+    expectedRules: ["AtMostOneAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ ~Busy /\\ Shown(a) /\\ a \\notin unsure",
+        "/\\ ~Busy /\\ Shown(a)",
+      ),
   },
   {
     document: counts,

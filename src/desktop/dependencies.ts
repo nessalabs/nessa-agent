@@ -521,7 +521,7 @@ export function createDesktopDependencies(
     decisions: source
       ? decisionsGateway({ connected: () => source.connected() })
       : samples
-        ? sampleDecisions({ now })
+        ? sampleDecisions({ now, live: samples?.ownerDecisions })
         : undefined,
     changes: source
       ? changesGateway(async (gatewayId) => {

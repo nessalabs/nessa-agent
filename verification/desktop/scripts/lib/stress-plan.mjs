@@ -201,6 +201,10 @@ export const KNOBS = {
     default: 1,
     what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
   },
+  issueAnswers: {
+    default: 1,
+    what: "times a lead thread asks on its issue and the person answers on the issue's page: the question entry lists its choices, a pick shows in Needs you too, Send there and ⌘↵ in Needs you race and the lead gets the label once, and the entry then reads Decided with it",
+  },
   issueSidebars: {
     default: 1,
     what: "times the Issues layout's sidebar counts a new issue in Issues and in its project from the owner-wide feed, opens every project's list and the issue's page from it, and goes back to the project",
@@ -464,6 +468,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.issueAgents, () => ({ kind: "issueAgents" }))
   add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
+  add(knobs.issueAnswers, () => ({ kind: "issueAnswer" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
