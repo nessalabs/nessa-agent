@@ -19,6 +19,7 @@ test-support = [
 [dependencies]
 nessa-agent-install = { path = "../nessa-agent-install" }
 nessa-attachments = { path = "../nessa-attachments" }
+nessa-changes = { path = "../nessa-changes" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-types = { path = "../nessa-types" }

@@ -353,6 +353,10 @@ export const KNOBS = {
     default: 3,
     what: "person comments sent in the same tick as each issue step's hand-off (the first one 16 KiB)",
   },
+  changes: {
+    default: 1,
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
+  },
   long: {
     default: 30,
     what: "turns of long streamed answers one conversation takes before it is talked to in the window",
@@ -504,6 +508,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })

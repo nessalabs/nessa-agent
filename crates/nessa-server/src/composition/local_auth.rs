@@ -49,10 +49,11 @@ use crate::{
             Environments, McpAppPorts,
         },
         infrastructure::{
-            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableConversationCreationAudit,
-            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
-            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
+            DurableConversationCreationAudit, DurableConversationDeletionAudit,
+            DurableConversationFileLinkAudit, DurableConversationModeAudit,
+            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
+            DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -1700,6 +1701,10 @@ async fn conversations(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
+    service.bind_changes_audit(Arc::new(
+        DurableChangesAudit::new(root.join("audit").join("changes"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
     // Every change an agent or a CLI asks a desktop window to make is
     // recorded before the window is asked, and what came of it after.
     service.bind_window_control_audit(Arc::new(
@@ -1730,6 +1735,13 @@ async fn conversations(
                 )
             })?,
     ));
+    service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
+        Arc::new(nessa_changes::infrastructure::GitRepositoryReader::new(
+            "git",
+        )),
+        channel_file.clone(),
+        Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
+    )));
     service.bind_reply_styles(channel_file);
     // Channels and which conversation is in which; a channel with no chosen
     // folder works in `<data>/channels/<id>`.

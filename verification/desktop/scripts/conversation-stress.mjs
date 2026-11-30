@@ -376,6 +376,11 @@ import {
  *               are forbidden; a second app holding only list cannot create.
  *               Uninstalling the first revokes its credential: its open
  *               session ends and it cannot sign in again
+ *   changes     change review against a real git repository in a channel's
+ *               folder: the person's listing and ranged file reads, the
+ *               agent's read_changes and set_change_guide, the guide read
+ *               back for the root, a stale version refused after an edit,
+ *               and .git byte-identical after
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -511,6 +516,7 @@ import {
   ISSUE_UPDATE,
   ISSUE_UPDATE_BYTES,
   issueSaid,
+  CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
 import { appFrame } from "./lib/apps.mjs"
@@ -13173,6 +13179,10 @@ const steps = {
     }
   },
 
+  async changes(run, step, failures) {
+    await changeReview(run, step, failures)
+  },
+
   async dynamicApps(run, step, failures) {
     const appId = `stress-d${step.index}-s${run.knobs.seed}`
     const page = run.page
@@ -17025,6 +17035,158 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     failures.push(
       `an agent started${extra} says ${JSON.stringify(answer)}${shell ? " from its shell tool" : ""}, not ${said}`,
     )
+}
+
+/**
+ * Change review (#1568) against a real repository: a channel whose folder is
+ * a fresh git repository with one edit and one new file. The person reads
+ * the listing and both sides of a file in ranges; the agent reads the same
+ * change with `read_changes` and writes a guide with `set_change_guide` at
+ * the version it read; the person reads the guide back for that root. An
+ * edit afterwards makes the old version stale. Nothing writes into `.git`.
+ */
+async function changeReview(run, step, failures) {
+  const repository = mkdtempSync(join(run.stack.scratch, "changes-"))
+  const git = (...args) => {
+    const ran = spawnSync("git", ["-c", "init.defaultBranch=main", ...args], {
+      cwd: repository,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "stress",
+        GIT_AUTHOR_EMAIL: "stress@example.com",
+        GIT_COMMITTER_NAME: "stress",
+        GIT_COMMITTER_EMAIL: "stress@example.com",
+      },
+      encoding: "utf8",
+    })
+    if (ran.status !== 0) throw new Error(`git ${args.join(" ")}: ${ran.stderr}`)
+  }
+  git("init", "-q")
+  writeFileSync(join(repository, "a.txt"), "one\n")
+  git("add", ".")
+  git("-c", "commit.gpgsign=false", "commit", "-qm", "base")
+  writeFileSync(join(repository, "a.txt"), "one\ntwo\n")
+  writeFileSync(join(repository, "new.txt"), "new\n")
+  const gitBefore = treeBytes(join(repository, ".git"))
+  let made
+  try {
+    made = await run.client.wire.request("channel.create", {
+      requestId: `stress-changes-${run.knobs.seed}-${step.index}`,
+      name: `Changes r${step.index}`,
+      folder: repository,
+      agent: run.stack.agent,
+      model: run.stack.profile.model,
+      coordinator: false,
+    })
+  } catch (error) {
+    failures.push(`channel.create on a repository folder was refused: ${explain(error)}`)
+    return
+  }
+  const conversationId = randomUUID()
+  run.checked.push(conversationId)
+  run.failureConversationId = conversationId
+  await run.client.conversation.create({
+    conversationId,
+    agent: run.stack.agent,
+    channelId: made.channel.channelId,
+  })
+  const listed = await run.client.changes.read({ conversationId }).catch((error) => {
+    failures.push(`changes.read was refused: ${explain(error)}`)
+    return null
+  })
+  if (!listed) return
+  const rows = listed.files ?? []
+  const row = (path) => rows.find((each) => each.path === path)
+  if (
+    listed.state !== "ready" ||
+    row("a.txt")?.status !== "modified" ||
+    row("new.txt")?.status !== "added" ||
+    rows.length !== 2
+  )
+    failures.push(`changes.read listed ${JSON.stringify(listed)}`)
+  const side = async (path, which) => {
+    const found = row(path)
+    let bytes = Buffer.alloc(0)
+    for (;;) {
+      const range = await run.client.changes.file({
+        conversationId,
+        version: listed.version,
+        path,
+        side: which,
+        oldBlob: found?.oldBlob ?? null,
+        newBlob: found?.newBlob ?? null,
+        offset: bytes.length,
+        maxBytes: 3,
+      })
+      if (range.state !== "ready") return range.state
+      bytes = Buffer.concat([bytes, Buffer.from(range.data ?? "", "base64")])
+      if (bytes.length >= (range.size ?? 0)) return bytes.toString("utf8")
+    }
+  }
+  const sides = await Promise.all([side("a.txt", "old"), side("a.txt", "new")]).catch(
+    (error) => {
+      failures.push(`changes.file was refused: ${explain(error)}`)
+      return []
+    },
+  )
+  if (sides.length && (sides[0] !== "one\n" || sides[1] !== "one\ntwo\n"))
+    failures.push(`a.txt read back as ${JSON.stringify(sides)}`)
+  const text = prompt(run, STRESS.changes, step)
+  await run.client.conversation.submit(
+    run.client.conversation.prepare(conversationId, text),
+  )
+  const { turn } = await settled(
+    run,
+    conversationId,
+    new Set(),
+    text,
+    "completed",
+    failures,
+  )
+  const said = issueSaid(
+    (turn?.parts ?? []).map((part) => part.text ?? "").join(""),
+    SAYS.changes,
+  )
+  if (said?.listed?.version !== listed.version || said?.listed?.files?.length !== 2)
+    failures.push(`read_changes answered ${JSON.stringify(said?.listed)}`)
+  if (said?.guided?.stored !== true)
+    failures.push(`set_change_guide answered ${JSON.stringify(said?.guided)}`)
+  const kept = await run.client.changes.guideRead({ conversationId }).catch((error) => {
+    failures.push(`changes.guide.read was refused: ${explain(error)}`)
+    return null
+  })
+  if (
+    kept !== null &&
+    (kept?.root !== listed.root ||
+      kept?.version !== listed.version ||
+      kept?.guide?.overview?.title !== CHANGE_GUIDE.overview.title)
+  )
+    failures.push(`changes.guide.read answered ${JSON.stringify(kept)}`)
+  writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n")
+  const stale = await run.client.changes
+    .guideSet({ conversationId, version: listed.version, guide: CHANGE_GUIDE })
+    .then(
+      () => "stored",
+      (error) => error?.code ?? explain(error),
+    )
+  if (stale !== "guide_stale")
+    failures.push(`a guide for the version before an edit answered ${stale}`)
+  const gitAfter = treeBytes(join(repository, ".git"))
+  if (gitAfter !== gitBefore) failures.push("reading the change wrote into .git")
+}
+
+/** Every file under `folder` with its bytes, as one string to compare. */
+function treeBytes(folder) {
+  const out = []
+  const walk = (at) => {
+    for (const name of readdirSync(at).sort()) {
+      const path = join(at, name)
+      if (lstatSync(path).isDirectory()) walk(path)
+      else out.push(`${path}\0${readFileSync(path).toString("base64")}`)
+    }
+  }
+  walk(folder)
+  return out.join("\n")
 }
 
 /**
