@@ -265,24 +265,17 @@ function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
 }
 
 /**
- * Each published file with a key that stays its own while the list grows.
- * The list is newest first, so a file's place moves whenever another is
- * published, and a row keyed by place would be a new row, dropping a save
- * on its way. The same file published again is told apart by how many
- * copies came before it, which a newer publication never changes.
+ * Each published file once, newest first, keyed by its name. The view lists
+ * the newest record for each name (#1566), so a name is one file whose bytes
+ * a republish replaces: its tab stays, and no window of records shifts a key.
  */
 export function publishedKeys<T extends { name: string }>(
   published: readonly T[],
 ): { file: T; key: string }[] {
-  const seen = new Map<string, number>()
-  const keyed: { file: T; key: string }[] = []
-  for (let index = published.length - 1; index >= 0; index -= 1) {
-    const file = published[index]
-    const copy = seen.get(file.name) ?? 0
-    seen.set(file.name, copy + 1)
-    keyed.push({ file, key: `${file.name}:${copy}` })
-  }
-  return keyed.reverse()
+  const keyed = new Map<string, { file: T; key: string }>()
+  for (const file of published)
+    if (!keyed.has(file.name)) keyed.set(file.name, { file, key: file.name })
+  return [...keyed.values()]
 }
 
 /** The last part of a path, which is what people call a folder by. */

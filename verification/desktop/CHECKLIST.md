@@ -1163,7 +1163,7 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   1000×600 over `fixtures/chat-details/`, and the `chatDetails` step of
   `conversation-stress.mjs` for the card and Decisions over a real gateway.
   Screens beside the mock: `chat-details-shots.mjs --mock <mock folder>`.
-  Contract: #1566 (the chat details card and focus view).
+  Contract: [chat details card and focus view](../../docs/state/services/desktop/workspace/chat-details-card-and-focus-view.md).
 
 ## Decisions
 
