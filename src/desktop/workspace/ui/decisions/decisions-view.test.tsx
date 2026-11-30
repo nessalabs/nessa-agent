@@ -151,9 +151,7 @@ it("sends nothing on a pick, and the picked label on Decide, then shows the next
       .querySelector("[data-decisions-decide]")
       ?.getAttribute("data-decisions-decide"),
   ).toBe("two")
-  expect(view().querySelector("[data-decisions-progress]")?.textContent).toContain(
-    "1 of 2 decided",
-  )
+  expect(view().querySelector("[data-decisions-count]")?.textContent).toContain("1 / 1")
 })
 
 it("sends the person's own words for Something else", async () => {
@@ -256,4 +254,55 @@ it("shows auto-pick's countdown and Wait for me beside the choices", async () =>
   )
   await act(async () => settle(10))
   expect(pauses).toEqual([["a", "one", true]])
+})
+
+const press = (key: string, more: KeyboardEventInit = {}) =>
+  act(async () => {
+    find(".decisions-view-frame", view()).dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, ...more }),
+    )
+  })
+
+const inFrontAsk = () =>
+  view().querySelector("[data-decisions-decide]")?.getAttribute("data-decisions-decide")
+
+it("counts k / n and steps with J and K and the arrows, without wrapping", async () => {
+  await open({ sessionId: "a" }, undefined, { title: "Needs you" })
+  expect(find("[data-decisions-count]", view()).textContent).toBe("Needs you1 / 2")
+  expect(
+    find<HTMLButtonElement>('[data-decisions-step="previous"]', view()).disabled,
+  ).toBe(true)
+  await press("j")
+  expect(inFrontAsk()).toBe("two")
+  expect(find("[data-decisions-count]", view()).textContent).toContain("2 / 2")
+  expect(find<HTMLButtonElement>('[data-decisions-step="next"]', view()).disabled).toBe(
+    true,
+  )
+  await press("j")
+  expect(inFrontAsk()).toBe("two")
+  await act(async () =>
+    find<HTMLButtonElement>('[data-decisions-step="previous"]', view()).click(),
+  )
+  expect(inFrontAsk()).toBe("one")
+})
+
+it("picks a choice with its number key and sends with ⌘↵", async () => {
+  const source = await open({ sessionId: "a" })
+  await press("2")
+  expect(
+    find<HTMLInputElement>('[data-decisions-choice="No one"] input', view()).checked,
+  ).toBe(true)
+  expect(sends(source)).toEqual([])
+  await press("Enter", { metaKey: true })
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "No one" })
+})
+
+it("puts a decision with facts beyond what happens in a table, with the choices along the footer", async () => {
+  await open({ sessionId: "b" })
+  expect(view().querySelector("[data-decisions-options]")).not.toBeNull()
+  expect(
+    view().querySelector('.decisions-view-foot [data-decisions-choice="Yes two"]'),
+  ).not.toBeNull()
+  expect(find("[data-decisions-reason]", view()).textContent).toBe("Why yes on two.")
 })

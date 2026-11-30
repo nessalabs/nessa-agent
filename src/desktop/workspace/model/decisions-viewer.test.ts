@@ -1,0 +1,308 @@
+import { describe, expect, it } from "vitest"
+import {
+  canSend,
+  fitsInline,
+  inFront,
+  openViewer,
+  viewerReducer,
+  type ViewerEvent,
+  type ViewerState,
+} from "./decisions-viewer"
+import type { WaitingDecision } from "./waiting-decisions"
+import type { OwnerAsk } from "./workspace-index"
+
+function ask(askId: string, choices: OwnerAsk["choices"] = smallChoices): OwnerAsk {
+  return { askId, question: `Question ${askId}`, choices, recommended: 0, reason: "Why" }
+}
+
+const smallChoices: OwnerAsk["choices"] = [
+  { label: "Ship", consequence: "It ships Monday." },
+  { label: "Hold", consequence: "It waits for the fix." },
+]
+
+function waiting(sessionId: string, askId: string, at = 0): WaitingDecision {
+  return {
+    sessionId,
+    title: `Chat ${sessionId}`,
+    agent: "Codex",
+    ask: ask(askId),
+    askedAtMs: at,
+  }
+}
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const chats = ["c1", "c2", "c3"] as const
+
+interface World {
+  next: number
+  gateway: Map<string, string>
+  listed: WaitingDecision[]
+  viewer: ViewerState
+  answers: Map<string, number>
+  going: Map<string, number>
+}
+
+function listOf(gateway: Map<string, string>): WaitingDecision[] {
+  return chats.flatMap((chat) => {
+    const askId = gateway.get(chat)
+    return askId ? [waiting(chat, askId)] : []
+  })
+}
+
+function frontAsk(world: World): string | undefined {
+  const { shown, index } = inFront(world.viewer, world.listed)
+  return index >= 0 ? shown[index]?.ask.askId : undefined
+}
+
+function frontChat(world: World): string | undefined {
+  const { shown, index } = inFront(world.viewer, world.listed)
+  return index >= 0 ? shown[index]?.sessionId : undefined
+}
+
+function checkRules(world: World, seed: number, step: number) {
+  const where = `seed ${seed} step ${step}`
+  const { shown, index } = inFront(world.viewer, world.listed)
+  if (shown.length > 0 !== (index >= 0 && index < shown.length))
+    throw new Error(`FrontShown broke at ${where}`)
+  const inFlight = Object.values(world.viewer.flights)
+  if (new Set(inFlight).size !== inFlight.length)
+    throw new Error(`OneFlightPerChat broke at ${where}`)
+  for (const [askId, count] of world.answers)
+    if (count > 1) throw new Error(`AnsweredOnce broke for ${askId} at ${where}`)
+}
+
+function run(seed: number, steps: number) {
+  const random = mulberry32(seed)
+  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)] as T
+  const world: World = {
+    next: 1,
+    gateway: new Map(),
+    listed: [],
+    viewer: openViewer([], undefined),
+    answers: new Map(),
+    going: new Map(),
+  }
+  const apply = (event: ViewerEvent) => {
+    world.viewer = viewerReducer(world.viewer, event)
+  }
+  for (let step = 0; step < steps; step += 1) {
+    const roll = random()
+    if (roll < 0.15 && world.next < 12) {
+      world.gateway.set(pick(chats), `a${world.next}`)
+      world.next += 1
+    } else if (roll < 0.22) {
+      world.gateway.delete(pick(chats))
+    } else if (roll < 0.37) {
+      world.listed = listOf(world.gateway)
+    } else if (roll < 0.52) {
+      const { shown } = inFront(world.viewer, world.listed)
+      if (shown.length)
+        apply({ type: "show", sessionId: pick(shown).sessionId, listed: world.listed })
+    } else if (roll < 0.6) {
+      apply({ type: "step", by: random() < 0.5 ? 1 : -1, listed: world.listed })
+    } else if (roll < 0.78) {
+      const chat = frontChat(world)
+      const askId = frontAsk(world)
+      if (chat && askId) {
+        const before = world.viewer
+        apply({ type: "send", sessionId: chat, askId, listed: world.listed })
+        if (world.viewer !== before) {
+          world.going.set(chat, (world.going.get(chat) ?? 0) + 1)
+          if ((world.going.get(chat) ?? 0) > 1)
+            throw new Error(`OneFlightPerChat broke at seed ${seed} step ${step}`)
+        }
+      }
+    } else {
+      const flights = Object.entries(world.viewer.flights)
+      if (flights.length) {
+        const [chat, askId] = pick(flights)
+        world.going.set(chat, 0)
+        const failed = random() < 0.25
+        if (!failed) {
+          world.answers.set(askId, (world.answers.get(askId) ?? 0) + 1)
+          if (world.gateway.get(chat) === askId) world.gateway.delete(chat)
+        }
+        const before = frontChat(world)
+        const onIt = frontAsk(world) === askId
+        apply({
+          type: "settled",
+          sessionId: chat,
+          askId,
+          outcome: failed ? "failed" : "sent",
+          listed: world.listed,
+        })
+        const after = frontChat(world)
+        const stillShown = inFront(world.viewer, world.listed).shown.some(
+          (each) => each.sessionId === before,
+        )
+        if (!onIt && before !== undefined && stillShown && after !== before)
+          throw new Error(`NoStaleMove broke at seed ${seed} step ${step}`)
+      }
+    }
+    checkRules(world, seed, step)
+  }
+}
+
+describe("Needs you viewer (NeedsYouViewer.tla)", () => {
+  it("keeps the model's rules over random runs", () => {
+    for (let seed = 1; seed <= 400; seed += 1) run(seed, 120)
+  })
+
+  it("opens on the named ask, else the named chat", () => {
+    const listed = [waiting("c1", "a1"), waiting("c2", "a2")]
+    const byAsk = openViewer(listed, { sessionId: "c1", askId: "a2" })
+    expect(inFront(byAsk, listed).index).toBe(1)
+    const byChat = openViewer(listed, { sessionId: "c2" })
+    expect(inFront(byChat, listed).index).toBe(1)
+    expect(inFront(openViewer(listed, undefined), listed).index).toBe(0)
+  })
+
+  it("steps without wrapping", () => {
+    const listed = [waiting("c1", "a1"), waiting("c2", "a2")]
+    let state = openViewer(listed, undefined)
+    state = viewerReducer(state, { type: "step", by: -1, listed })
+    expect(inFront(state, listed).index).toBe(0)
+    state = viewerReducer(state, { type: "step", by: 1, listed })
+    state = viewerReducer(state, { type: "step", by: 1, listed })
+    expect(inFront(state, listed).index).toBe(1)
+  })
+
+  it("moves to the next decision when the one in front is sent", () => {
+    const listed = [waiting("c1", "a1"), waiting("c2", "a2"), waiting("c3", "a3")]
+    let state = openViewer(listed, { sessionId: "c2" })
+    state = viewerReducer(state, { type: "send", sessionId: "c2", askId: "a2", listed })
+    state = viewerReducer(state, {
+      type: "settled",
+      sessionId: "c2",
+      askId: "a2",
+      outcome: "sent",
+      listed,
+    })
+    const { shown, index } = inFront(state, listed)
+    expect(shown.map((each) => each.ask.askId)).toEqual(["a1", "a3"])
+    expect(shown[index]?.sessionId).toBe("c3")
+  })
+
+  it("stays where the person went when an earlier answer lands", () => {
+    const listed = [waiting("c1", "a1"), waiting("c2", "a2"), waiting("c3", "a3")]
+    let state = openViewer(listed, { sessionId: "c1" })
+    state = viewerReducer(state, { type: "send", sessionId: "c1", askId: "a1", listed })
+    state = viewerReducer(state, { type: "show", sessionId: "c3", listed })
+    state = viewerReducer(state, {
+      type: "settled",
+      sessionId: "c1",
+      askId: "a1",
+      outcome: "sent",
+      listed,
+    })
+    const { shown, index } = inFront(state, listed)
+    expect(shown[index]?.sessionId).toBe("c3")
+  })
+
+  it("stays on a chat that asked something new before its answer landed", () => {
+    const first = [waiting("c1", "a1"), waiting("c2", "a2")]
+    let state = openViewer(first, { sessionId: "c1" })
+    state = viewerReducer(state, {
+      type: "send",
+      sessionId: "c1",
+      askId: "a1",
+      listed: first,
+    })
+    const replaced = [waiting("c1", "a9"), waiting("c2", "a2")]
+    state = viewerReducer(state, {
+      type: "settled",
+      sessionId: "c1",
+      askId: "a1",
+      outcome: "sent",
+      listed: replaced,
+    })
+    const { shown, index } = inFront(state, replaced)
+    expect(shown[index]?.ask.askId).toBe("a9")
+  })
+
+  it("refuses a second answer to a chat while one is going, and an answered ask", () => {
+    const listed = [waiting("c1", "a1")]
+    let state = openViewer(listed, undefined)
+    state = viewerReducer(state, { type: "send", sessionId: "c1", askId: "a1", listed })
+    expect(canSend(state, listed, "c1", "a1")).toBe(false)
+    state = viewerReducer(state, {
+      type: "settled",
+      sessionId: "c1",
+      askId: "a1",
+      outcome: "sent",
+      listed,
+    })
+    expect(canSend(state, listed, "c1", "a1")).toBe(false)
+    expect(inFront(state, listed).index).toBe(-1)
+  })
+
+  it("keeps a failed answer offered, with why", () => {
+    const listed = [waiting("c1", "a1")]
+    let state = openViewer(listed, undefined)
+    state = viewerReducer(state, { type: "send", sessionId: "c1", askId: "a1", listed })
+    state = viewerReducer(state, {
+      type: "settled",
+      sessionId: "c1",
+      askId: "a1",
+      outcome: "failed",
+      listed,
+    })
+    expect(state.failures.a1).toBe("failed")
+    expect(canSend(state, listed, "c1", "a1")).toBe(true)
+  })
+
+  it("keeps picks by ask, so a replaced question starts unpicked", () => {
+    let state = openViewer([waiting("c1", "a1")], undefined)
+    state = viewerReducer(state, { type: "draft", askId: "a1", draft: { choice: 1 } })
+    expect(state.drafts.a1).toEqual({ choice: 1 })
+    expect(state.drafts.a2).toBeUndefined()
+  })
+
+  it("answers inline only when every choice is small", () => {
+    expect(fitsInline(ask("a"))).toBe(true)
+    expect(
+      fitsInline(
+        ask("a", [
+          ...smallChoices,
+          { label: "Later", consequence: "x", effort: "small" },
+        ]),
+      ),
+    ).toBe(false)
+    expect(
+      fitsInline(
+        ask("a", [
+          { label: "Ship", consequence: "x", undo: "easy" },
+          { label: "Hold", consequence: "y", undo: "no" },
+        ]),
+      ),
+    ).toBe(false)
+    expect(
+      fitsInline(
+        ask("a", [
+          { label: "Ship", consequence: "x", undo: "easy" },
+          { label: "Hold", consequence: "y", undo: "easy" },
+        ]),
+      ),
+    ).toBe(true)
+    expect(
+      fitsInline(
+        ask("a", [{ label: "Ship", consequence: "é".repeat(61) }, smallChoices[1]!]),
+      ),
+    ).toBe(false)
+    expect(
+      fitsInline(
+        ask("a", [{ label: "Ship", consequence: "e".repeat(120) }, smallChoices[1]!]),
+      ),
+    ).toBe(true)
+  })
+})

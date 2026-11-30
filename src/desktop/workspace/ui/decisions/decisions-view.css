@@ -1,239 +1,270 @@
-/*
- * Decisions fills the window (the kit's Dialog, size "full"): the decision in
- * front down a wide side column, its brief beside it in a column no wider
- * than reads well.
- *
- * Calm by construction:
- * - Three sizes only. The question is the one large line; everything you
- *   read is the body size; labels and meta are the small size, muted.
- * - One left edge. In the side column the title, the bar, the question and
- *   the choices' radios all start at the dialog header's inset; rows that
- *   tint on hover hang their tint outside that edge rather than push the
- *   text in.
- * - No accent colour. A suggestion is said in words; the only colour is the
- *   destructive ink, for an answer that can't be taken back.
- * Everything is set in the mono face, as the design is. Lines between things
- * are the kit's hairline.
- */
+.decisions-view-overlay,
 .decisions-view {
-  /* The side column gives way on a small window, so the brief keeps room. */
-  --nessa-dialog-aside-width: min(26rem, 42%);
-  /* The dialog header's inset, less the aside content's own padding. */
-  --decisions-inset: calc(var(--spacing) * 1);
-  /* How far a tinted row hangs outside the text edge. */
-  --decisions-hang: calc(var(--spacing) * 3);
-  --decisions-body: var(--nessa-font-size-3);
-  --decisions-body-leading: 1.6;
-  --decisions-small: var(--nessa-font-size-2);
+  --decisions-fill: #f7f6f3;
+  --decisions-raised: #ffffff;
+  --decisions-ink: #1c1b19;
+  --decisions-ink-2: #34322e;
+  --decisions-muted: #6f6c66;
+  --decisions-faint: #a19d95;
+  --decisions-line: #e4e2dc;
+  --decisions-line-2: #cfccc4;
+  --decisions-shadow:
+    0 12px 32px rgba(28, 27, 25, 0.14), 0 1px 2px rgba(28, 27, 25, 0.08);
+  --decisions-button: #1c1b19;
+  --decisions-on-button: #f7f6f3;
+  --decisions-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.decisions-view,
-.decisions-view :where(*) {
-  font-family: var(--nessa-font-mono);
+:root.dark .decisions-view-overlay,
+:root.dark .decisions-view {
+  --decisions-fill: #131416;
+  --decisions-raised: #202124;
+  --decisions-ink: #ebe8e3;
+  --decisions-ink-2: #d6d3cd;
+  --decisions-muted: #8b8d93;
+  --decisions-faint: #5c5e64;
+  --decisions-line: #26272b;
+  --decisions-line-2: #3a3b40;
+  --decisions-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --decisions-button: #ebe8e3;
+  --decisions-on-button: #131416;
 }
 
-/* "N of M decided" under the title, and its meter. */
-.decisions-view-progress {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--spacing) * 3);
-  font-size: var(--decisions-small);
-  font-variant-numeric: tabular-nums;
+.decisions-view-overlay {
+  padding: 24px;
+  background: rgba(8, 8, 10, 0.5);
+  backdrop-filter: none;
 }
 
-.decisions-view-progress b {
-  color: var(--foreground);
-  font-weight: 500;
+.decisions-view.decisions-view {
+  width: min(1040px, 100%);
+  outline: none;
+  border-radius: 16px;
+  box-shadow: var(--decisions-shadow);
 }
 
-.decisions-view-meter {
-  flex: 1 1 auto;
-  max-width: 8rem;
+.decisions-view [data-slot="dialog-surface"] {
+  border-color: var(--decisions-line);
+  background: var(--decisions-fill);
+  color: var(--decisions-ink);
 }
 
-/* "N waiting" and "Accept all": text buttons whose words sit on the edge. */
-.decisions-view-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(var(--spacing) * 2);
-  margin: calc(var(--spacing) * 1) calc(var(--decisions-inset) - var(--spacing) * 3) 0;
-}
-
-.decisions-view-bar > button {
-  font-size: var(--decisions-small);
-  font-weight: 400;
-  color: var(--muted-foreground);
-}
-
-.decisions-view-bar > button[aria-expanded="true"],
-.decisions-view-bar > button[aria-pressed="true"] {
-  color: var(--foreground);
-}
-
-.decisions-view-chevron {
-  transition: rotate var(--nessa-motion-duration-fast) var(--nessa-motion-easing-standard);
-}
-
-.decisions-view-chevron[data-open] {
-  rotate: 180deg;
-}
-
-/* The queue: the agents as quiet labels, a row per waiting decision. */
-.decisions-view-queue {
-  min-height: 0;
-  max-height: none;
-  flex: 1 1 auto;
-  margin-top: calc(var(--spacing) * 4);
-}
-
-.decisions-view-queue
-  [data-slot="sectioned-listbox-section"]
-  + [data-slot="sectioned-listbox-section"] {
-  margin-top: calc(var(--spacing) * 3);
-}
-
-.decisions-view-queue .decisions-view-queue-agent {
-  padding: calc(var(--spacing) * 1.5) var(--decisions-inset);
-  background: var(--sidebar);
-  color: var(--muted-foreground);
-  font-family: var(--nessa-font-mono);
-  font-size: var(--decisions-small);
-  font-weight: 400;
-}
-
-/* The listbox pads its rows; ours line their words up with the edge. */
-.decisions-view-queue [data-slot="sectioned-listbox-section"] > div:last-child {
+.decisions-view [data-slot="dialog-header"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   padding: 0;
 }
 
-.decisions-view-queue .decisions-view-queue-option {
-  margin-inline: calc(var(--decisions-inset) - var(--decisions-hang));
-  width: calc(100% - 2 * (var(--decisions-inset) - var(--decisions-hang)));
-  padding: calc(var(--spacing) * 2) var(--decisions-hang);
-  border-radius: var(--radius-md);
+.decisions-view [data-slot="dialog-body"] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.decisions-view-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.decisions-view-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--decisions-line);
+}
+
+.decisions-view-count {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.decisions-view-of {
+  color: var(--decisions-faint);
   font-family: var(--nessa-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  word-spacing: 2px;
 }
 
-.decisions-view-queue .decisions-view-queue-option[data-highlighted="true"] {
-  background: color-mix(
-    in oklab,
-    var(--foreground) var(--nessa-state-hover),
-    transparent
-  );
+.decisions-view-spacer {
+  flex: 1;
 }
 
-.decisions-view-queue .decisions-view-queue-option[aria-selected="true"] {
-  background: color-mix(
-    in oklab,
-    var(--foreground) var(--nessa-state-hover-strong),
-    transparent
-  );
+.decisions-view .decisions-view-text-button {
+  height: 28px;
+  padding: 0 8px;
+  color: var(--decisions-muted);
+  font-size: 13px;
+  font-weight: 400;
 }
 
-.decisions-view-queue-row {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
+.decisions-view-bar [data-slot="button"][aria-pressed="true"],
+.decisions-view-foot .decisions-view-text-button[aria-pressed="true"] {
+  color: var(--decisions-ink);
 }
 
-.decisions-view-queue-question {
-  overflow: hidden;
-  color: var(--foreground);
-  font-size: var(--decisions-body);
-  line-height: var(--nessa-line-height-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.decisions-view-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
-.decisions-view-queue-line {
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.decisions-view-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 32px;
 }
 
-/*
- * The decision in front. It starts at the same place for every decision, so
- * moving to the next one changes the words, not where to look; its buttons
- * rest at the foot of the column.
- */
-.decisions-view-decide {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  gap: 0;
-  padding: calc(var(--spacing) * 10) var(--decisions-inset) calc(var(--spacing) * 2);
-  animation: decisions-view-in var(--nessa-motion-duration-fast)
-    var(--nessa-motion-easing-standard);
+.decisions-view-brief {
+  animation: decisions-in 180ms var(--decisions-ease);
 }
 
-/*
- * The next decision arrives with a short fade and a 2px rise: it is seen on
- * every Later and Decide, so it only says "this is new" and gets out of the
- * way. The kit's standard curve is a strong ease-out, so it starts at once.
- */
-@keyframes decisions-view-in {
+@keyframes decisions-in {
   from {
     opacity: 0;
-    translate: 0 2px;
+    transform: translateY(4px);
   }
 }
 
+:root[data-motion="reduced"] .decisions-view-brief {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .decisions-view-decide {
+  .decisions-view-brief {
     animation: none;
   }
 }
 
-.decisions-view-who {
-  margin: 0 0 calc(var(--spacing) * 2);
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
-  line-height: var(--nessa-line-height-2);
+.decisions-view-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--decisions-muted);
+  font-size: 12.5px;
+}
+
+.decisions-view-avatar {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .decisions-view-question {
-  margin: 0 0 calc(var(--spacing) * 6);
-  color: var(--foreground);
-  font-size: var(--nessa-font-size-6);
-  font-weight: 500;
-  line-height: 1.45;
+  margin: 12px 0 22px;
+  color: var(--decisions-ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
   text-wrap: balance;
 }
 
-/* The radios sit on the edge; the row's tint hangs outside it. */
-.decisions-view-decide [data-slot="questionnaire-choice"] {
-  width: calc(100% + 2 * var(--decisions-hang));
-  margin-inline: calc(-1 * var(--decisions-hang));
-  padding-block: calc(var(--spacing) * 2.25);
-  padding-inline: var(--decisions-hang);
+.decisions-view-label {
+  margin: 24px 0 8px;
+  color: var(--decisions-muted);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
-.decisions-view-choice {
-  display: inline-flex;
-  flex-wrap: wrap;
+.decisions-view-prose,
+.decisions-view-summary {
+  margin: 0;
+  color: var(--decisions-ink-2);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.decisions-view-summary {
+  color: var(--decisions-muted);
+}
+
+.decisions-view-choices[data-placement="body"] {
+  margin-top: 18px;
+  gap: 0;
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice"] {
+  gap: 10px;
+  margin: 0 -10px;
+  padding: 12px 10px;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice"]:has(:checked) {
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .decisions-view-choices [data-slot="questionnaire-choice"]:hover {
+    background: color-mix(in oklab, var(--decisions-ink) 4.5%, transparent);
+  }
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice-indicator"] {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice-indicator"] input {
+  border: 1.5px solid var(--decisions-line-2);
+  background: transparent;
+  box-shadow: none;
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice-indicator"] input:checked {
+  border-color: var(--decisions-ink);
+  background: radial-gradient(circle, var(--decisions-ink) 0 3px, transparent 3.5px);
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice-check"] {
+  display: none;
+}
+
+.decisions-view-choices [data-slot="questionnaire-choice-label"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
   align-items: baseline;
-  column-gap: calc(var(--spacing) * 2);
-  font-size: var(--decisions-body);
-  line-height: var(--nessa-line-height-3);
+}
+
+.decisions-view-choice-label {
+  color: var(--decisions-ink);
+  font-size: 14.5px;
 }
 
 .decisions-view-suggested {
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
+  color: var(--decisions-muted);
+  font-size: 12px;
 }
 
-/* "Something else" is quieter than the agent's choices until it is picked. */
-.decisions-view-own:not(:has(:checked)) .decisions-view-choice {
-  color: var(--muted-foreground);
+.decisions-view-then {
+  grid-column: 1;
+  color: var(--decisions-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
-.decisions-view-decide [data-slot="questionnaire-input"],
-.decisions-view-decide input[data-decisions-own] {
-  margin-top: calc(var(--spacing) * 2);
-  font-size: var(--decisions-body);
+.decisions-view-own-field {
+  margin-top: 16px;
 }
 
 .decisions-view-auto-pick:empty {
@@ -241,176 +272,62 @@
 }
 
 .decisions-view-auto-pick {
-  margin-top: calc(var(--spacing) * 3);
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
+  margin-top: 16px;
+  color: var(--decisions-muted);
+  font-size: 12.5px;
 }
 
 .decisions-view-failure {
-  margin: calc(var(--spacing) * 3) 0 0;
+  margin: 16px 0 0;
   color: var(--destructive);
-  font-size: var(--decisions-small);
+  font-size: 12.5px;
 }
 
-.decisions-view-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: calc(var(--spacing) * 2);
-}
-
-.decisions-view-decide .decisions-view-actions {
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: calc(var(--spacing) * 8);
-}
-
-/* Later is a text button whose word sits on the edge, like the bar's. */
-.decisions-view-decide [data-decisions-later] {
-  margin-inline-start: calc(-1 * var(--spacing) * 4);
-  color: var(--muted-foreground);
-}
-
-/*
- * Hover only where a pointer hovers: a tap on a touch screen would leave
- * the ink or tint stuck on.
- */
-@media (hover: hover) and (pointer: fine) {
-  .decisions-view-bar > button:hover,
-  .decisions-view-decide [data-decisions-later]:hover {
-    color: var(--foreground);
-  }
-
-  .decisions-view-queue .decisions-view-queue-option:hover {
-    background: color-mix(
-      in oklab,
-      var(--foreground) var(--nessa-state-hover),
-      transparent
-    );
-  }
-}
-
-.decisions-view-decide .decisions-view-actions > [data-decisions-send] {
-  margin-inline-start: auto;
-  min-width: 7rem;
-}
-
-/* The brief: a reading column, its first line level with the title's. */
-.decisions-view-brief,
-.decisions-view-accept {
-  display: flex;
-  max-width: 46rem;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 9);
-  margin: 0 auto;
-  padding: calc(var(--spacing) * 0.5) 0 calc(var(--spacing) * 16);
-  /* A beat after the column, so the eye lands on the question first. */
-  animation: decisions-view-in var(--nessa-motion-duration-fast)
-    var(--nessa-motion-easing-standard) 40ms backwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .decisions-view-brief,
-  .decisions-view-accept {
-    animation: none;
-  }
-}
-
-.decisions-view-brief-head {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 1);
-}
-
-.decisions-view-headline {
-  margin: 0;
-  color: var(--foreground);
-  font-size: var(--decisions-body);
-  font-weight: 500;
-  line-height: var(--nessa-line-height-3);
-}
-
-.decisions-view-meta {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
-  line-height: var(--nessa-line-height-2);
-}
-
-.decisions-view-section {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 3);
-}
-
-.decisions-view-section h4 {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
-  font-weight: 400;
-  line-height: var(--nessa-line-height-2);
-}
-
-.decisions-view-prose {
-  margin: 0;
-  color: var(--foreground);
-  font-size: var(--decisions-body);
-  line-height: var(--decisions-body-leading);
-  text-wrap: pretty;
-}
-
-.decisions-view-prose b {
-  font-weight: 500;
-}
-
-/*
- * The options side by side: facts down the start, a column per choice, each
- * the same width and wrapping, so the person reads across a row to compare.
- */
 .decisions-view-options {
   width: 100%;
-  /*
-   * Never narrower than the fact column plus a readable column per choice:
-   * on a small window the table scrolls sideways (the kit's edge fade says
-   * so) rather than crushing each choice to a word a line.
-   */
-  min-width: calc(7.5rem + var(--decisions-choices, 2) * 9rem);
-  table-layout: fixed;
+  min-width: calc(120px + var(--decisions-choices) * 140px);
+  border-collapse: collapse;
+  font-size: 13px;
 }
 
 .decisions-view-options th,
 .decisions-view-options td {
   height: auto;
-  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4) calc(var(--spacing) * 3) 0;
-  font-size: var(--decisions-body);
-  font-weight: 400;
-  line-height: var(--decisions-body-leading);
-  text-wrap: wrap;
-  vertical-align: top;
+  padding: 10px 12px 10px 0;
+  font-size: 13px;
   white-space: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  vertical-align: top;
+  text-align: left;
+  line-height: 1.5;
 }
 
 .decisions-view-options thead th {
   padding-top: 0;
-  color: var(--foreground);
+  vertical-align: bottom;
+  color: var(--decisions-ink);
   font-weight: 500;
 }
 
-.decisions-view-options thead th[data-suggested]::after {
-  content: "Suggested";
+.decisions-view-options td,
+.decisions-view-options tbody th {
+  border-top: 1px solid var(--decisions-line);
+  color: var(--decisions-ink-2);
+}
+
+.decisions-view-head-note {
   display: block;
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
+  color: var(--decisions-muted);
+  font-size: 12px;
   font-weight: 400;
 }
 
-.decisions-view-fact,
-.decisions-view-options thead th:first-child {
-  width: 7.5rem;
-}
-
 .decisions-view-options .decisions-view-fact {
-  color: var(--muted-foreground);
-  font-size: var(--decisions-small);
+  width: 120px;
+  color: var(--decisions-muted);
+  font-size: 12.5px;
+  font-weight: 400;
 }
 
 .decisions-view-lines {
@@ -422,7 +339,6 @@
   list-style: none;
 }
 
-/* A sign hangs in the margin, so a wrapped line starts under the words. */
 .decisions-view-lines > li {
   position: relative;
   padding-inline-start: 2ch;
@@ -431,7 +347,7 @@
 .decisions-view-lines > li::before {
   position: absolute;
   inset-inline-start: 0;
-  color: var(--muted-foreground);
+  color: var(--decisions-muted);
 }
 
 .decisions-view-lines[data-sign="+"] > li::before {
@@ -442,37 +358,98 @@
   content: "−";
 }
 
-/* What can't be taken back is the one thing the person must not miss. */
 .decisions-view-options td[data-undo="no"],
 .decisions-view-undo[data-undo="no"] {
   color: var(--destructive);
 }
 
 .decisions-view-none {
-  color: var(--muted-foreground);
+  color: var(--decisions-faint);
 }
 
-/* Accept all. */
+.decisions-view-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--decisions-line);
+}
+
+.decisions-view-foot .decisions-view-choices {
+  flex: 1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.decisions-view-foot .decisions-view-choices [data-slot="questionnaire-choice"] {
+  width: auto;
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.decisions-view-foot
+  .decisions-view-choices
+  [data-slot="questionnaire-choice"]:has(:checked) {
+  background: color-mix(in oklab, var(--decisions-ink) 4.5%, transparent);
+}
+
+.decisions-view-foot .decisions-view-choices [data-slot="questionnaire-choice-label"] {
+  grid-template-columns: auto auto;
+}
+
+.decisions-view-foot [data-decisions-send] {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--decisions-button);
+  color: var(--decisions-on-button);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    transform 160ms var(--decisions-ease),
+    opacity 120ms ease;
+}
+
+.decisions-view-foot [data-decisions-send]:active {
+  transform: scale(0.97);
+}
+
+.decisions-view-foot [data-decisions-send]:disabled {
+  opacity: 0.4;
+}
+
 .decisions-view-accept-line {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+  gap: 4px 8px;
 }
 
 .decisions-view-accept-line > * + *::before {
   content: "·";
-  margin-inline-end: calc(var(--spacing) * 2);
-  color: var(--muted-foreground);
+  margin-inline-end: 8px;
+  color: var(--decisions-muted);
 }
 
-.decisions-view-accept-chat {
-  color: var(--muted-foreground);
+.decisions-view-accept-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
 }
 
 .decisions-view-empty {
   margin: auto;
+  padding: 40px 32px;
 }
 
-.decisions-view-auto-pick .auto-pick {
-  font-size: var(--decisions-small);
+@media (max-width: 760px) {
+  .decisions-view-overlay {
+    padding: 8px;
+  }
+
+  .decisions-view-inner {
+    padding: 24px 16px;
+  }
 }
