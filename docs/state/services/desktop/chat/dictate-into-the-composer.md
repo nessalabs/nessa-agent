@@ -6,7 +6,7 @@ status: proposed
 summary: Stop adds finalized speech to the current draft; Cancel discards it
   without sending.
 parent: desktop-chat
-sourceRevision: "aeab18e72b85ad9834c6695e5611df0ea38a6ad7"
+sourceRevision: "342f5f923525fcec69ddad2967e0e21b1bb0987b"
 sources:
   - src/desktop/ui/composer.tsx
   - src/desktop/ui/home.tsx
@@ -44,9 +44,9 @@ work:
     anchor: { diagram: 0, node: Finalizing }
     dependsOn: [ capture-and-release ]
 modelCheck:
-  sourceRevision: "aeab18e72b85ad9834c6695e5611df0ea38a6ad7"
+  sourceRevision: "342f5f923525fcec69ddad2967e0e21b1bb0987b"
   checker: tlc-1.7.4
-  date: 2026-11-30T00:34:55.260Z
+  date: 2026-11-30T00:44:00.139Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
   modelDigest: 375038c1c0541e0f8536c46804a7a6044957fa2ea262135bf3e973456ac5d239
   states: 1582
@@ -109,8 +109,10 @@ The workspace **Send** owner consumes only the draft snapshot selected by the se
 | Selection, then a final or typed edit, then explicit Send | The old revision is refused; the edited draft and any inserted speech stay visible. |
 | Exact explicit Send, then final | The accepted selection is consumed and dictation is retired before delivery; the old final cannot populate the replacement draft. |
 | Talk's spoken Send, before or after a final | Talk submits only its transcribed speech with no typed selection. The workspace preserves typed and dictated text, and does not retire pending dictation. |
+| New editor text arrives before local Send admission | The decision refuses the old selection. With no accepted outbox entry, nothing reaches the source. |
+| Talk's first send is refused, then discarded with its pane elsewhere | The failed spoken message goes away. If separate text or attachments remain, New Session can reopen their unsent Home. |
 
-The workspace now distinguishes a composer selection from who sent the message. Home, the dock and the Agents reply pill submit the revision and text from the render that handled Send. A window-wide sequence makes each nonempty text version distinct even when a session key is reused or the text changes back. The [workspace Send owner](../../../../../src/desktop/workspace/application/usecases/sessions.ts) checks the selection before consuming it and enqueuing the message in the same transition. Talk continues to record a person as the initiator, but selects no typed text, so its first send promotes Home without clearing what was typed. The future dictation binding must also survive that promotion and retire on genuine replacement. The live workspace decides that binding, not an editor that may still be painting remembered text during removal.
+The workspace now distinguishes a composer selection from who sent the message. Home, the dock and the Agents reply pill submit the revision and text from the render that handled Send. A window-wide sequence makes each nonempty text version distinct even when a session key is reused or the text changes back. The [workspace Send owner](../../../../../src/desktop/workspace/application/usecases/sessions.ts) checks the selection before consuming it and enqueuing the message in the same transition. Delivery starts only for an admitted outbox entry. Talk continues to record a person as the initiator, but selects no typed text, so its first send promotes Home without clearing what was typed. Discarding that send after a refusal leaves separate unsent editor input available from New Session. The future dictation binding must also survive promotion and retire on genuine replacement. The live workspace decides that binding, not an editor that may still be painting remembered text during removal.
 
 ## Release the microphone independently
 
