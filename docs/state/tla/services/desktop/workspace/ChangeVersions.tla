@@ -8,21 +8,21 @@
 \* in ChangeReviewMarks.tla.
 EXTENDS Naturals
 
-CONSTANTS MaxEdits, MaxReads
+CONSTANTS MaxEdits, MaxReads, MaxMoves
 None == 99
-NoFile == [st |-> "none", ver |-> None, content |-> None]
-NoRetry == [seq |-> 0, ver |-> None]
+NoFile == [st |-> "none", content |-> None]
 
 VARIABLES disk, edits, issued, lists, shown, listErr, file, fileAns,
           retry, wasted, before, moves
 vars == <<disk, edits, issued, lists, shown, listErr, file, fileAns,
           retry, wasted, before, moves>>
 
+\* The store has just opened, so its first changes.read is on its way.
 Init ==
-  /\ disk = 0 /\ edits = 0 /\ issued = 0 /\ lists = {}
+  /\ disk = 0 /\ edits = 0 /\ issued = 1 /\ lists = {[seq |-> 1, ver |-> 0]}
   /\ shown = [seq |-> 0, ver |-> None] /\ listErr = FALSE
   /\ file = NoFile /\ fileAns = {}
-  /\ retry = NoRetry /\ wasted = 0 /\ before = 0 /\ moves = 0
+  /\ retry = 0 /\ wasted = 0 /\ before = 0 /\ moves = 0
 
 \* Someone edits the file, perhaps back to what it was.
 Edit ==
@@ -53,7 +53,7 @@ ListArrives ==
             /\ listErr' = FALSE
             /\ file' = IF a.ver = shown.ver /\ file.st \notin {"stale", "error"}
                        THEN file ELSE NoFile
-            /\ wasted' = IF a.seq = retry.seq /\ a.ver = retry.ver
+            /\ wasted' = IF a.seq = retry /\ a.ver = shown.ver
                          THEN wasted + 1 ELSE wasted
        ELSE UNCHANGED <<shown, listErr, file, wasted, before, moves>>
     /\ UNCHANGED <<disk, edits, issued, fileAns, retry>>
@@ -72,28 +72,34 @@ ReadFails ==
     /\ UNCHANGED <<disk, edits, issued, shown, fileAns, retry, wasted, before, moves>>
 
 \* The latest read's page comes back moved: the gateway no longer keeps its
-\* listing. The store reads again, at most twice in a row, then shows an
-\* error with Retry as for a failed read.
+\* listing. The store reads again, at most MaxMoves times in a row (twice in
+\* the real store), then shows an error with Retry as for a failed read.
 Moved ==
   \E a \in lists:
-    /\ a.seq = issued /\ lists' = lists \ {a}
-    /\ IF moves < 2 /\ issued < MaxReads
-       THEN /\ Issue /\ moves' = moves + 1
+    /\ a.seq = issued
+    /\ IF moves < MaxMoves /\ issued < MaxReads
+       THEN /\ issued' = issued + 1 /\ listErr' = FALSE
+            /\ lists' = (lists \ {a}) \cup {[seq |-> issued + 1, ver |-> disk]}
+            /\ moves' = moves + 1
             /\ UNCHANGED file
-       ELSE /\ listErr' = TRUE /\ UNCHANGED <<issued, moves>>
+       ELSE /\ lists' = lists \ {a} /\ listErr' = TRUE /\ UNCHANGED <<issued, moves>>
             /\ file' = IF file.st = "stale" THEN [file EXCEPT !.st = "error"] ELSE file
     /\ UNCHANGED <<disk, edits, shown, fileAns, retry, wasted, before>>
 
 \* changes.file for a file of the shown listing not asked for yet. The
 \* gateway reads the disk once and hashes what it read: if that is not the
 \* listing's blob, the answer is changed. If the disk still matches but the
-\* old side's blob is not in the repository, the answer is missing.
+\* old side's blob is not in the repository, the answer is missing. If the
+\* gateway no longer keeps the listing, the answer is moved (modelled only
+\* while the disk matches, to stay inside the state bound).
 ReadFile ==
   /\ shown.seq > 0 /\ fileAns = {} /\ file.st = "none"
-  /\ file' = [st |-> "loading", ver |-> shown.ver, content |-> None]
-  /\ \E blobThere \in BOOLEAN:
+  /\ file' = [st |-> "loading", content |-> None]
+  /\ \E blobThere, kept \in BOOLEAN:
        fileAns' = {IF disk # shown.ver
                    THEN [kind |-> "changed", ver |-> shown.ver, content |-> None]
+                   ELSE IF ~kept
+                   THEN [kind |-> "moved", ver |-> shown.ver, content |-> None]
                    ELSE IF blobThere
                    THEN [kind |-> "ready", ver |-> shown.ver, content |-> disk]
                    ELSE [kind |-> "missing", ver |-> shown.ver, content |-> None]}
@@ -108,18 +114,27 @@ FileArrives ==
     /\ IF a.ver # shown.ver
        THEN UNCHANGED <<file, issued, lists, listErr, retry>>
        ELSE IF a.kind = "ready"
-            THEN /\ file' = [st |-> "ready", ver |-> a.ver, content |-> a.content]
+            THEN /\ file' = [st |-> "ready", content |-> a.content]
                  /\ UNCHANGED <<issued, lists, listErr, retry>>
        ELSE IF a.kind = "missing"
-            THEN /\ file' = [st |-> "missing", ver |-> a.ver, content |-> None]
+            THEN /\ file' = [st |-> "missing", content |-> None]
                  /\ UNCHANGED <<issued, lists, listErr, retry>>
+       ELSE IF a.kind = "moved"
+            THEN IF moves < MaxMoves /\ issued < MaxReads
+                 THEN /\ file' = [file EXCEPT !.st = "stale"]
+                      /\ Issue
+                      /\ UNCHANGED retry
+                 ELSE /\ file' = [file EXCEPT !.st = "error"]
+                      /\ UNCHANGED <<issued, lists, listErr, retry>>
             ELSE IF issued < MaxReads
                  THEN /\ file' = [file EXCEPT !.st = "stale"]
                       /\ Issue
-                      /\ retry' = [seq |-> issued + 1, ver |-> shown.ver]
+                      /\ retry' = issued + 1
                  ELSE /\ file' = [file EXCEPT !.st = "error"]
                       /\ UNCHANGED <<issued, lists, listErr, retry>>
-    /\ UNCHANGED <<disk, edits, shown, wasted, before, moves>>
+    /\ moves' = IF a.ver = shown.ver /\ a.kind = "moved" /\ moves < MaxMoves /\ issued < MaxReads
+                 THEN moves + 1 ELSE moves
+    /\ UNCHANGED <<disk, edits, shown, wasted, before>>
 
 \* A file answer is lost or refused: the file shows an error with Retry.
 FileFails ==
@@ -135,8 +150,7 @@ Next ==
 \* before is the sequence number shown just before the last listing applied.
 NeverOlder == shown.seq >= before
 \* A diff shown is the shown listing's version, with that version's text.
-DiffIsShownVersion ==
-  file.st = "ready" => file.ver = shown.ver /\ file.content = shown.ver
+DiffIsShownVersion == file.st = "ready" => file.content = shown.ver
 \* Nothing shows loading unless an answer is on its way.
 NoStuckLoading ==
   /\ file.st = "loading" => fileAns # {}
@@ -146,6 +160,8 @@ NoStuckLoading ==
 \* a real edit: reads that come back with the same version are no more than
 \* the edits made, so changed can never loop.
 NoRetryLoop == wasted <= edits
+\* moved never sends the store round more than MaxMoves reads in a row.
+MovesBounded == moves <= MaxMoves
 
 Spec == Init /\ [][Next]_vars
 ====

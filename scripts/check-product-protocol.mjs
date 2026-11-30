@@ -223,8 +223,9 @@ if (
   const ascii = (node) =>
     node.contentEncoding === "base64" ||
     (typeof node.pattern === "string" &&
-      /^\^.*\$$/.test(node.pattern) &&
-      !/\[\^|\\[sSwWu]|\.|["\\]\]|\\\\/.test(node.pattern))
+      /^\^(?:\[(?:0-9|a-f|a-z|A-Z|_|-)+\]|[0-9a-zA-Z:_-]|\{\d+(?:,\d*)?\}|[+*?|()])*\$$/.test(
+        node.pattern,
+      ))
   const worst = (node, without = new Set(), rows = Infinity) => {
     if (node.$ref) return worst(defs[node.$ref.split("/").pop()], without, rows)
     if (node.const !== undefined) return JSON.stringify(node.const).length
