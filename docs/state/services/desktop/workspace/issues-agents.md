@@ -20,10 +20,10 @@ model:
   config: tla/services/desktop/workspace/IssuesAgents.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T11:26:08.345Z
+  date: 2026-11-30T14:05:44.556Z
   config: tla/services/desktop/workspace/IssuesAgents.cfg
-  modelDigest: 5922155a107cca7c1a3a4153897f3061f84ea8e4386cc22c2b3a867d9f6cc2e2
-  states: 386
+  modelDigest: 65994480f7ac0a75bb4751f91290ed9346125abb5e196773f79ab8be70c6865b
+  states: 514
   held:
     - ChooseStays
     - OneCurrent
@@ -94,7 +94,9 @@ stateDiagram-v2
   that wait on the person.
 - **A narrow window** (under 760 px) shows the list, or the chat with a back
   button. It shows the chat only once a row was chosen and a chat still has
-  focus: if that chat closes, the list comes back.
+  focus: if that chat closes, the list comes back. A chat is a listed session
+  or a project's coordinator; closing the last pane leaves a fresh draft in
+  it, which is neither, so the list comes back then too.
 
 Nothing here waits on the gateway, so there is no answer that could come
 back late. Choosing a row is a synchronous change of the workspace, and the
@@ -117,8 +119,8 @@ choosing a row stays in the place (`ChooseStays`), that
 at most one row is current and it is the focused chat's (`OneCurrent`), that
 a coordinator is never started twice (`OneStart`), that rows are live
 projects only (`RowsAreCoordinators`), that the filter lists only what waits
-(`FilterHonest`), that a narrow window never shows an empty chat
-(`NarrowChatHasFocus`). Choosing a project leaves the place and forgets the
+(`FilterHonest`), that a narrow window never shows an empty chat or the
+fresh draft a closed last pane leaves (`NarrowChatHasFocus`). Choosing a project leaves the place and forgets the
 narrow choice; the places slice's tests check that transition.
 
 It leaves out how rows draw, their order (the overview's `readingOrder`

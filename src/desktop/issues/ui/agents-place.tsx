@@ -22,7 +22,7 @@ import {
   type AgentRow,
   type AgentsFilter,
 } from "../model/agents-place"
-import { selectAgentRows } from "../adapters/store/agents-rows"
+import { chatOf, selectAgentRows } from "../adapters/store/agents-rows"
 import { useAge } from "./issue-card"
 import { NeedsYouMark } from "./issue-glyphs"
 import { ThreadAvatar } from "./thread-avatar"
@@ -42,13 +42,16 @@ export function AgentsPlace({
   const filter = entry.filter
   const rows = useWorkspaceSelector((state) => selectAgentRows(state, filter))
   const focused = useWorkspaceSelector(selectFocusedSessionId)
+  const focusedChat = useWorkspaceSelector((state) =>
+    chatOf(state.workspace.channels, state.workspace.sessions, focused),
+  )
   const dispatch = useWorkspaceDispatch()
   const current = currentRow(rows, focused)
   const { ref, width } = useWidth()
   const narrow = width !== null && width < agentsNarrowWidth
   const [chosen, setChosen] = useState(false)
   useEffect(() => setChosen(false), [entry])
-  const chat = showsChat(narrow, chosen, focused)
+  const chat = showsChat(narrow, chosen, focusedChat)
   const choose = (row: AgentRow, beside: boolean) => {
     dispatch(openChannel({ channelId: row.project, beside }))
     setChosen(true)

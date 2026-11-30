@@ -243,6 +243,16 @@ export const probes = [
     name: "Keep the narrow chat step after its chat closed",
     expectedRules: ["NarrowChatHasFocus"],
     mutate: (spec) =>
-      spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == chosen"),
+      spec.replace("ShowsChat == chosen /\\ focus \\in Chats", "ShowsChat == chosen"),
+  },
+  {
+    document: agents,
+    name: "Keep the narrow chat while the fresh draft of a closed last pane has focus",
+    expectedRules: ["NarrowChatHasFocus"],
+    mutate: (spec) =>
+      spec.replace(
+        "ShowsChat == chosen /\\ focus \\in Chats",
+        "ShowsChat == chosen /\\ focus # None",
+      ),
   },
 ]

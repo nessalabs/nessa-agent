@@ -9,6 +9,18 @@ type WithWorkspace = {
   }
 }
 
+export function chatOf(
+  channels: readonly Channel[],
+  sessions: Readonly<Record<string, SessionSummary | undefined>>,
+  focused: string | null,
+): string | null {
+  if (focused === null) return null
+  if (Object.hasOwn(sessions, focused)) return focused
+  return channels.some((channel) => channel.coordinatorConversationId === focused)
+    ? focused
+    : null
+}
+
 const shape = (row: AgentRow) =>
   `${row.project}|${row.coordinatorId}|${row.group}|${row.updatedAt}|${row.unread}|${row.status}|${row.name}|${row.preview}`
 

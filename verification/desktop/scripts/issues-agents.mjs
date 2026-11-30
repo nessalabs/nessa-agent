@@ -22,7 +22,8 @@ Checks, per engine:
   start        the coordinator not yet begun opens its first message, twice
                without a second chat
   agents-virtual  10,000 sessions draw only a screenful of rows
-  agents-narrow   under 760px the list gives way to the chat and Back returns
+  agents-narrow   under 760px the list gives way to the chat; Back, or
+                  closing the chat, returns to the list
   console      no console.error / pageerror`,
 }
 
@@ -177,6 +178,12 @@ await main(meta, async ({ options, rep, url }) => {
       })
       if (shots)
         await page.screenshot({ path: `${shots}/agents-narrow-list-${engine}.png` })
+      await page.locator(css.issuesAgentRow).first().click()
+      await until("chat")
+      await page.keyboard.press(keys.closePane)
+      await until("list").catch(async () => {
+        throw new Error(`closing the chat left the place showing ${await shows()}`)
+      })
       await page.locator(css.issuesAgentRow).first().click()
       await until("chat")
       await page.setViewportSize({ width: 1440, height: 900 })

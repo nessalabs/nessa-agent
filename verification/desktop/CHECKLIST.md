@@ -1189,8 +1189,9 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
 - [ ] **A coordinator is never started twice.** Choosing a row not yet begun
   twice opens one first message, and after writing there the project has one
   chat. _Check:_ `issues-agents.mjs` `start`, stress step `issueAgents`.
-- [ ] **Under 760px the list gives way to the chat.** Back returns to the list;
-  a chosen chat that is still open is shown when the window narrows. _Check:_
+- [ ] **Under 760px the list gives way to the chat.** Back returns to the list,
+  and so does closing the chat (⌘W on the last pane, which leaves a fresh
+  draft); a chosen chat that is still open is shown when the window narrows. _Check:_
   `issues-agents.mjs` `agents-narrow`.
 - [ ] **10,000 sessions draw one row per project.** _Check:_
   `issues-agents.mjs` `agents-virtual`, `agents-rows.test.ts`.

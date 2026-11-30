@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Channel, SessionSummary } from "../../../workspace/model/workspace-index"
-import { selectAgentRows } from "./agents-rows"
+import { chatOf, selectAgentRows } from "./agents-rows"
 
 const channel = (id: string, more: Partial<Channel> = {}): Channel => ({
   id,
@@ -35,6 +35,16 @@ const byId = (...sessions: SessionSummary[]) =>
   Object.fromEntries(sessions.map((each) => [each.id, each]))
 
 describe("the Agents place's selector", () => {
+  it("counts as a chat a listed session or a coordinator, never a fresh draft", () => {
+    const channels = [channel("a"), channel("b")]
+    const sessions = byId(session("coord-a", "a"), session("thread-1", "a"))
+    expect(chatOf(channels, sessions, "coord-a")).toBe("coord-a")
+    expect(chatOf(channels, sessions, "coord-b")).toBe("coord-b")
+    expect(chatOf(channels, sessions, "thread-1")).toBe("thread-1")
+    expect(chatOf(channels, sessions, "draft-after-close")).toBeNull()
+    expect(chatOf(channels, sessions, null)).toBeNull()
+  })
+
   it("answers the same rows while nothing a row shows changed", () => {
     const channels = [channel("a"), channel("b")]
     const first = {

@@ -12,6 +12,8 @@ Coords == {Coord(p) : p \in Projects}
 Other == "t1"
 Sessions == Coords \cup {Other}
 None == "none"
+\* Closing the last pane leaves a fresh draft in it, which is no chat.
+Fresh == "fresh"
 Statuses == {"idle", "needsYou"}
 
 VARIABLES shown, filter, focus, begun, drafts, status, chosen, live
@@ -23,8 +25,10 @@ Rows == {p \in live : filter = "all" \/ (Coord(p) \in begun /\ status[Coord(p)] 
 Current == {p \in Rows : Coord(p) = focus}
 \* The window is narrow: the wide one shows list and chat together, so it has
 \* no chat step to get wrong.
+\* A chat is a listed session or a coordinator's own chat, begun or not.
+Chats == begun \cup Coords
 \* A narrow window shows the chat only once a row was chosen and a chat still has focus.
-ShowsChat == chosen /\ focus # None
+ShowsChat == chosen /\ focus \in Chats
 
 Init ==
   /\ shown = "issues" /\ filter = "all" /\ focus = None
@@ -68,9 +72,10 @@ Status(c, s) ==
  
   /\ UNCHANGED <<shown, filter, focus, begun, drafts, chosen, live>>
 
-\* The focused chat is closed or removed.
+\* The focused chat is closed: another pane takes focus, or the last pane
+\* shows a fresh draft.
 Close ==
-  /\ focus # None /\ focus' = None
+  /\ focus # None /\ focus' \in {None, Fresh}
   /\ UNCHANGED <<shown, filter, begun, drafts, status, chosen, live>>
 
 \* The back button of a narrow window goes to the list.
@@ -111,6 +116,6 @@ OneStart == drafts \cap begun = {}
 RowsAreCoordinators == \A p \in Rows: p \in live
 \* The needs-you filter lists only coordinators that wait on the person.
 FilterHonest == filter = "needsYou" => \A p \in Rows: status[Coord(p)] = "needsYou"
-\* A narrow window never shows an empty chat.
-NarrowChatHasFocus == ShowsChat => focus # None
+\* A narrow window never shows an empty chat, nor the fresh draft a close leaves.
+NarrowChatHasFocus == ShowsChat => focus \notin {None, Fresh}
 ====
