@@ -182,7 +182,7 @@ export function IssueDetail({
         ) : null}
       </p>
       <h2 className="issue-detail-title">{card.title}</h2>
-      <Properties card={card} />
+      <Properties project={project} card={card} />
       <Owner project={project} card={card} onOpenThread={onOpenThread} />
       <Description data={data} clamp={variant === "page"} />
       <SubIssues
@@ -257,7 +257,7 @@ export function IssueDetail({
   )
 }
 
-function Properties({ card }: { card: IssueCard }) {
+function Properties({ project, card }: { project: string; card: IssueCard }) {
   return (
     <div className="issue-props">
       <span className="issue-prop">
@@ -276,7 +276,7 @@ function Properties({ card }: { card: IssueCard }) {
           {card.labels.join(", ")}
         </span>
       ) : null}
-      <GithubChip card={card} />
+      <GithubChip project={project} card={card} />
     </div>
   )
 }
