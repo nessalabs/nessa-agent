@@ -6,15 +6,17 @@ status: proposed
 summary: Stop adds finalized speech to the current draft; Cancel discards it
   without sending.
 parent: desktop-chat
-sourceRevision: "07f987117749fdf56ca953f8ab11204bf1758c79"
+sourceRevision: "aeab18e72b85ad9834c6695e5611df0ea38a6ad7"
 sources:
   - src/desktop/ui/composer.tsx
   - src/desktop/ui/home.tsx
   - src/desktop/workspace/ui/panes/conversation.tsx
   - src/desktop/workspace/ui/overview/reply-pill.tsx
   - src/desktop/workspace/adapters/store/session-commands.ts
+  - src/desktop/workspace/adapters/store/session-commands.test.ts
   - src/desktop/workspace/adapters/store/remembered-session.ts
   - src/desktop/workspace/application/usecases/sessions.ts
+  - src/desktop/workspace/application/workspace-state.ts
   - src/desktop/voice/adapters/store-chats.ts
   - src/desktop/voice/ui/composer-voice.ts
   - src/desktop/voice/application/voice-controller.ts
@@ -42,9 +44,9 @@ work:
     anchor: { diagram: 0, node: Finalizing }
     dependsOn: [ capture-and-release ]
 modelCheck:
-  sourceRevision: "07f987117749fdf56ca953f8ab11204bf1758c79"
+  sourceRevision: "aeab18e72b85ad9834c6695e5611df0ea38a6ad7"
   checker: tlc-1.7.4
-  date: 2026-11-29T22:21:59.059Z
+  date: 2026-11-30T00:34:55.260Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
   modelDigest: 375038c1c0541e0f8536c46804a7a6044957fa2ea262135bf3e973456ac5d239
   states: 1582
@@ -108,7 +110,7 @@ The workspace **Send** owner consumes only the draft snapshot selected by the se
 | Exact explicit Send, then final | The accepted selection is consumed and dictation is retired before delivery; the old final cannot populate the replacement draft. |
 | Talk's spoken Send, before or after a final | Talk submits only its transcribed speech with no typed selection. The workspace preserves typed and dictated text, and does not retire pending dictation. |
 
-Today Talk uses the person initiator even though it submits none of the editor's text; the current reducer clears that editor by initiator. Correct that ownership in the Send path before dictation is exposed. Talk-driven promotion must preserve the unsent draft and eligible logical binding even if it unmounts the Home editor and mounts a conversation editor. A genuine replacement under the same session key still retires it. The live workspace state decides this, not either editor's mount lifetime or a pane still painting remembered text during removal.
+The workspace now distinguishes a composer selection from who sent the message. Home, the dock and the Agents reply pill submit the revision and text from the render that handled Send. A window-wide sequence makes each nonempty text version distinct even when a session key is reused or the text changes back. The [workspace Send owner](../../../../../src/desktop/workspace/application/usecases/sessions.ts) checks the selection before consuming it and enqueuing the message in the same transition. Talk continues to record a person as the initiator, but selects no typed text, so its first send promotes Home without clearing what was typed. The future dictation binding must also survive that promotion and retire on genuine replacement. The live workspace decides that binding, not an editor that may still be painting remembered text during removal.
 
 ## Release the microphone independently
 
@@ -139,7 +141,7 @@ A permission request may outlive cancellation. The adapter must stop the exact h
 
 ## Current boundaries and first-slice limits
 
-The inspected desktop [home and conversation panes](../../../../../src/desktop/workspace/ui/panes/conversation.tsx) use workspace-held unsent text keyed by session. The controlled [composer](../../../../../src/desktop/ui/composer.tsx) captures text from its render when it handles Send. An append must be a draft-owner operation, not a delayed whole-text change using that render. The existing [workspace send command](../../../../../src/desktop/workspace/adapters/store/session-commands.ts) dispatches local acceptance and draft clearing before delivery. [Talk](../workspace/voice-call.md) starts a gateway-backed call and has no shared dictation lease today. The prerequisite page records the reproduced abort-ordering gap in its WebRTC transport. The [floating panel's send flow](compose-and-send-the-first-message.md) is a separate owner.
+This checkpoint covers workspace Send selection, outbox admission and draft consumption. It does not add dictation, a capture lease or speech recognition. An append must still be a draft-owner operation, not a delayed whole-text change from an editor render. [Talk](../workspace/voice-call.md) starts a gateway-backed call and has no shared dictation lease today. The [floating panel's send flow](compose-and-send-the-first-message.md) is a separate owner.
 
 This slice is for desktop workspace home and conversation composers only where a local adapter is qualified. Preserve the [macOS 13.5 application minimum](../../../../../src-tauri/tauri.conf.json), existing installations and Talk support. Capability is checked before a reservation or prompt, without probing the microphone. Unsupported operating systems, hardware or locales keep the normal composer and receive no dictation request. Browser fakes do not imply browser or native support. No first-launch permission prompt or model download, audio upload or retained audio, cloud fallback, spoken replies, global shortcut, or new shipped Python runtime. Local capture and recognition may hold only transient data for the attempt and must discard it after finalization or retirement. This design neither chooses an engine nor promises feature coverage on every supported installation.
 
@@ -183,4 +185,4 @@ All 30 dictation controls broke the expected rules without leaving any rule unch
 | Free the lease and erase its release bookkeeping on Cancel, or let Released issue finalization afterward | `ReleaseRemainsOwed`, `NoRevokedFinalization` respectively | Independently recorded grants and acknowledgments preserve the outstanding obligation; canceled results cannot be revived |
 | Accept an old denial, capture failure or empty final, or retire after a refused Send | `OnlyLiveRetires` | A stale callback retires a different request or a refused Send kills a live attempt |
 
-Independent review of the first design blocked it: the current Talk send path clears text it did not select, cancellation and release needed independent witnesses, and the Talk abort handoff was not safe under the reproduced ordering. A separate review of the rework challenged clearing both lease fields, attempting stale peer setup, replacement with identical text and revision, and accepting the wrong payload. The models now include those windows, and the reviewer rechecked the changes. Responsibility for the Talk track handoff stays with its own prerequisite.
+Independent review of the first design blocked it: the earlier Talk send path cleared text it did not select, cancellation and release needed independent witnesses, and the Talk abort handoff was not safe under the reproduced ordering. A separate review of the rework challenged clearing both lease fields, attempting stale peer setup, replacement with identical text and revision, and accepting the wrong payload. The models now include those windows, and the reviewer rechecked the changes. Responsibility for the Talk track handoff stays with its own prerequisite.
