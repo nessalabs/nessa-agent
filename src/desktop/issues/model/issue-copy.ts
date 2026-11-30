@@ -153,7 +153,7 @@ export function subscribing<C extends CardShape, D>(
   const children = Object.fromEntries(
     Object.entries(copy.children).map(([parent, rows]) => [
       parent,
-      rows.phase === "reading" ? { ...rows, phase: "want" as const } : rows,
+      rows.phase === "complete" ? rows : { epoch: rows.epoch, phase: "want" as const },
     ]),
   )
   return {

@@ -166,7 +166,7 @@ export function followProject(context: FollowContext): ProjectFollower {
       const stamp = now.feed
       const { epoch } = want
       const bound = opening
-      const mine = () => alive(stamp, bound)
+      const mine = () => alive(stamp, bound) && copy().children[parent]?.epoch === epoch
       childrenAsked.add(parent)
       events.childRowsSent({ project, parent, epoch })
       gateway
@@ -232,6 +232,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   function closeFeed() {
     opening += 1
     again.forget(sourceKey)
+    for (const parent of childrenAsked) again.forget(childrenKey(parent))
     cancelSettled?.()
     cancelSettled = undefined
     controller?.abort()

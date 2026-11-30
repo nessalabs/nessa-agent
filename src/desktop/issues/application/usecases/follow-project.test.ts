@@ -570,11 +570,13 @@ describe("an issue's sub-issue rows", () => {
     )
     const second = copy().children[parent.issueId]?.epoch
     expect(second).toBeGreaterThan(first ?? 0)
+    follower.look()
+    await settle()
     const pages = gateway.calls.filter((call) => call === "page").length
     gateway.release()
     await settle()
     expect(copy().children[parent.issueId]).toEqual({ epoch: second, phase: "complete" })
-    expect(gateway.calls.filter((call) => call === "page").length).toBe(pages + 1)
+    expect(gateway.calls.filter((call) => call === "page").length).toBe(pages)
   })
 
   it("pages the children again after a reload, since the swap drops cards held off the board", async () => {

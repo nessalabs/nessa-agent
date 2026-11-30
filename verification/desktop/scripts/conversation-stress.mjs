@@ -4982,6 +4982,9 @@ async function subIssueRows(run, title, failures) {
     version: first.version,
     action: "close",
   })
+  const card = page
+    .locator(".issue-card")
+    .filter({ has: page.getByText(title, { exact: true }) })
   await card.focus()
   await page.keyboard.press("Enter")
   const section = page.locator(".issues-peek .issue-subs")

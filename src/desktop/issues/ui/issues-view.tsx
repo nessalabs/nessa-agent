@@ -421,13 +421,14 @@ export function IssuesView({
         ) : null}
       </div>
       <div className="issues-body">
-        {Object.keys(copy.held).length === 0 && unavailable ? (
+        {boardCards(copy).length === 0 && unavailable ? (
           <EmptyState
             title="Issues are unavailable"
             description="This gateway could not open its issue store. Nessa keeps trying."
           />
-        ) : Object.keys(copy.held).length === 0 &&
-          copy.phase !== "live" ? null : Object.keys(copy.held).length === 0 ? (
+        ) : boardCards(copy).length === 0 && copy.phase !== "live" ? null : boardCards(
+            copy,
+          ).length === 0 ? (
           <EmptyState
             title="No issues yet"
             description={

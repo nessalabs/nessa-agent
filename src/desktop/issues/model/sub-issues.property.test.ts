@@ -123,6 +123,20 @@ class World {
     })
   }
 
+  resume() {
+    this.copy = subscribing(this.copy)
+    const rows = this.copy.children[parent]
+    expect(rows === undefined || rows.phase === "want" || rows.phase === "complete").toBe(
+      true,
+    )
+    this.copy = subscribed(this.copy, {
+      feed: this.copy.feed,
+      head: this.copy.cursor!,
+      resumed: true,
+    })
+    expect(this.copy.phase).toBe("live")
+  }
+
   deliver() {
     const at = this.copy.cursor!.changeSeq
     const next = [...this.store.values()]
@@ -159,7 +173,12 @@ class World {
       this.copy = childRowsSent(this.copy, { parent, epoch: want.epoch })
       const feed = this.copy.feed
       if (this.random() < 0.1) {
-        this.flights.push({ kind: "failed", feed, epoch: want.epoch, final: false })
+        this.flights.push({
+          kind: "failed",
+          feed,
+          epoch: want.epoch,
+          final: this.random() < 0.3,
+        })
         return
       }
       const above = this.children()
@@ -183,9 +202,11 @@ class World {
       if (flight!.kind === "failed")
         this.copy = childRowsFailed(this.copy, { parent, ...flight! })
       else this.copy = childRowsPage(this.copy, { parent, ...flight! })
-    } else if (roll < 0.97) {
+    } else if (roll < 0.95) {
       this.inc += 1
       this.load()
+    } else {
+      this.resume()
     }
   }
 
