@@ -728,7 +728,10 @@ async fn a_file_that_cannot_be_read_fails_the_listing() {
         return;
     }
     let answer = service().read(dir.path()).await;
-    assert!(matches!(answer, Err(ChangesError::GitFailed(_))), "{answer:?}");
+    assert!(
+        matches!(answer, Err(ChangesError::GitFailed(_))),
+        "{answer:?}"
+    );
 }
 
 #[tokio::test]

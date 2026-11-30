@@ -553,8 +553,10 @@ async fn list(
         });
     }
     files.retain(|file| {
-        matches!(file.status, ChangedStatus::Deleted | ChangedStatus::Submodule)
-            || !matches!(file.new_side, NewSide::Absent | NewSide::Commit(_))
+        matches!(
+            file.status,
+            ChangedStatus::Deleted | ChangedStatus::Submodule
+        ) || !matches!(file.new_side, NewSide::Absent | NewSide::Commit(_))
     });
     Ok(ReadyChange {
         root: repository.root.clone(),
