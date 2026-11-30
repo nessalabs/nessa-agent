@@ -1055,15 +1055,15 @@
       "minLength": 64,
       "maxLength": 64,
       "pattern": "^[0-9a-f]{64}$",
-      "description": "Identity of one listing of a change: lowercase hex SHA-256 of the base commit and the sorted (path, oldPath, status, oldMode, newMode, oldBlob, newBlob) rows, plus (size, mtime) for files too large to hash. Two listings with the same version list the same files with the same contents and modes. Versions are hashes, so they say nothing about which listing is newer."
+      "description": "Identity of one listing of a change: lowercase hex SHA-256 of root, the repository fields, truncated, and the sorted (path, oldPath, status, oldMode, newMode, oldBlob, newBlob) rows, plus (size, mtime) for files too large to hash. Two listings with the same version are the same answer apart from paging. Versions are hashes, so they say nothing about which listing is newer."
     },
     "ChangesPath": {
       "type": "string",
       "minLength": 1,
       "maxLength": 1024,
       "x-utf8MaxBytes": 1024,
-      "pattern": "^[^/]([\\s\\S]*[^/])?$",
-      "description": "Path of the file relative to the repository root, with / between folders, as git names it, never starting or ending with /. A file whose path is over 1,024 bytes is not listed and makes the listing truncated."
+      "pattern": "^(?!\\.{1,2}(?:/|$))[^/\\u0000]+(?:/(?!\\.{1,2}(?:/|$))[^/\\u0000]+)*$",
+      "description": "Path of the file relative to the repository root, with / between folders, as git names it: no leading or trailing /, no empty, . or .. segment. A file whose path is over 1,024 bytes is not listed and makes the listing truncated."
     },
     "ChangedStatus": {
       "type": "string",
@@ -1086,12 +1086,12 @@
         "guide_bad_sequence",
         "guide_too_large"
       ],
-      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame."
+      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame."
     },
     "ChangesReadParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh and the first page of that listing is answered. With page, the next rows of the listing that version names are answered from the gateway's latest listing for the repository, or moved when that listing has since been replaced. Owner only.",
+      "description": "Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version, or moved when the gateway no longer keeps it. Owner only.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -1175,7 +1175,7 @@
           "minLength": 1,
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "pattern": "^[^/]([\\s\\S]*[^/])?$",
+          "pattern": "^(?!\\.{1,2}(?:/|$))[^/\\u0000]+(?:/(?!\\.{1,2}(?:/|$))[^/\\u0000]+)*$",
           "description": "Where a renamed file, or a moved submodule, was; null for every other file."
         },
         "status": {
@@ -1201,7 +1201,7 @@
           "minLength": 40,
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
-          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file or submodule, and for an untracked file over 1 MiB, which carries largeStamp instead."
+          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file, a deleted submodule, a nested repository with no commit yet, and an untracked working-tree side over 1 MiB, which carries largeStamp instead."
         },
         "oldBlob": {
           "type": ["string", "null"],
@@ -1216,7 +1216,7 @@
           "maxLength": 64,
           "x-utf8MaxBytes": 64,
           "pattern": "^[0-9]+:[0-9]+$",
-          "description": "For an untracked file over 1 MiB, which is not hashed: its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks)."
+          "description": "For a file over 1 MiB whose working-tree side is untracked, which is not hashed (an added file, or a modified row a path deleted from the index but still on disk became): its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks)."
         }
       },
       "required": [
@@ -1275,15 +1275,7 @@
               "properties": { "status": { "const": "submodule" } },
               "required": ["status"]
             },
-            "then": {
-              "properties": { "largeStamp": { "type": "null" } },
-              "not": {
-                "properties": {
-                  "oldBlob": { "type": "null" },
-                  "newBlob": { "type": "null" }
-                }
-              }
-            }
+            "then": { "properties": { "largeStamp": { "type": "null" } } }
           }
         },
         {
@@ -1293,7 +1285,7 @@
               "properties": {
                 "largeStamp": { "type": "string" },
                 "newBlob": { "type": "null" },
-                "status": { "const": "added" }
+                "status": { "enum": ["added", "modified"] }
               }
             }
           ]
@@ -1314,7 +1306,7 @@
     "ChangesReadResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the page asked for belongs to a listing that has been replaced; read again without page. notRepository: the folder is not in one. elsewhere: the conversation's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty.",
+      "description": "One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the gateway no longer keeps a listing with the version asked for; read again without page. notRepository: the folder is not in one. elsewhere: the conversation's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty.",
       "properties": {
         "state": {
           "type": "string",
@@ -1402,7 +1394,7 @@
     "ChangesFileParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Read one range of one side of a file of a listing, to show its diff. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the blob the listing named, so the joined bytes are that blob.",
+      "description": "Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -1465,12 +1457,12 @@
     "ChangesFileResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One range of one side of a file. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or is a submodule's commit or a folder. tooLarge: the side is over limit bytes. changed: the file on disk no longer hashes to newBlob; read the listing again. missing: the old side's blob is not in this repository (a partial clone, or garbage collection after the base moved); the view says so and does not ask again for this version.",
+      "description": "One range of one side of a file. The new side's identity is checked first: if the file on disk no longer hashes to the row's newBlob (or no longer has its size:mtime stamp), the answer is changed and nothing else is said about it. Only a side that matches is answered ready, binary or tooLarge. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or the row is a submodule. tooLarge: the side is over limit bytes. changed: read the listing again. missing: the old side's blob is no longer in the repository; the view says so and does not ask again for this version. moved: the gateway no longer keeps the listing; read it again.",
       "x-maxEncodedBytes": 61440,
       "properties": {
         "state": {
           "type": "string",
-          "enum": ["ready", "binary", "tooLarge", "changed", "missing"],
+          "enum": ["ready", "binary", "tooLarge", "changed", "missing", "moved"],
           "description": "Whether the range is here."
         },
         "size": {
@@ -1789,15 +1781,21 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ChangeSmallerGroup" },
           "maxItems": 16,
-          "description": "Groups, in order.",
-          "minItems": 1
+          "description": "Groups, in order. At least one unless rest is present.",
+          "minItems": 0
         },
         "rest": {
           "$ref": "#/$defs/ChangeSmallerRest",
           "description": "Optional catch-all: when present, every listed file that no part or group names belongs here, and the guide is complete without naming them. The app lists those files under its label in path order, after the named groups."
         }
       },
-      "required": ["summary", "groups"]
+      "required": ["summary", "groups"],
+      "allOf": [
+        {
+          "if": { "not": { "required": ["rest"] } },
+          "then": { "properties": { "groups": { "minItems": 1 } } }
+        }
+      ]
     },
     "ChangeGuide": {
       "type": "object",

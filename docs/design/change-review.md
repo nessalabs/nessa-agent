@@ -41,7 +41,12 @@ branch's commits, staged and unstaged edits, and untracked files that
 There is no snapshot, no temporary index, no object store and no copy of
 files. Every git call runs with:
 
-- git 2.40 or newer;
+- git 2.44 or newer;
+- `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`, so a partial clone
+  never fetches an absent object (which would write it into the repository,
+  reach the network and perhaps wait on a credential prompt). A blobless
+  clone whose base blobs are absent fails the listing's `git diff --numstat`,
+  which answers `changes_git_failed` with git's message;
 - `GIT_OPTIONAL_LOCKS=0`, so git never refreshes the index or races the
   agent's own git use for `index.lock`;
 - `--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904` (the empty tree),
@@ -60,7 +65,8 @@ files only: an unstaged move is a delete and an untracked add.
 Untracked files come from `git ls-files -o --exclude-standard -z`, at most 500.
 A path appears at most once. When the tracked diff deletes a path that is
 also untracked (after `git rm --cached`), the two are one `modified` row: the
-old side from the base, the new side hashed from disk. An untracked nested
+old side from the base, the new side hashed from disk (or, over 1 MiB, given a
+`largeStamp` like any large untracked file). An untracked nested
 repository is listed by its folder's path without the trailing `/` git
 prints. A path over 1,024 bytes is not listed and makes the listing
 `truncated`, as more than 2,000 files or 500 untracked ones do.
@@ -78,9 +84,11 @@ A gitlink on either side (added, deleted, changed or moved; `git mv` of a
 submodule is a rename with mode 160000) and an untracked folder that is a
 repository are `submodule`. A moved submodule keeps its `oldPath`. Its
 `oldBlob` is the base commit (null when new) and its `newBlob` the nested
-`HEAD` (null when deleted). `changes.file` answers `binary` for a side that is
-a commit (`git cat-file -t` says `commit`) or a folder on disk, so a submodule
-never loops through `changed`.
+`HEAD` (null when deleted, and null for a nested repository with no commit
+yet, after `git init` there). A submodule has no text: the store never asks
+`changes.file` for a `submodule` row, and the gateway answers `binary` from
+the kept row if one does. It never looks the gitlink commit up, because a
+submodule's commits live in `.git/modules`, not in the superproject.
 
 The gateway computes the new side's blob id itself, as git would
 (`"blob <len>\0" + bytes`, in the repository's object format): the file's
@@ -90,11 +98,13 @@ fails on a dangling one. Type changes and mode-only changes are `modified`.
 
 ## The version
 
-The version is the SHA-256 of `baseCommit` and the sorted
-`(path, oldPath, status, oldMode, newMode, oldBlob, newBlob)` rows, plus
-`(size, mtime)` for files too large to hash. Two listings with the same
-version list the same files with the same contents and modes, so a `chmod`
-and a file turned into a symlink with the same text are different versions.
+The version is the SHA-256 of `root`, the `repository` fields, `truncated`,
+and the sorted `(path, oldPath, status, oldMode, newMode, oldBlob, newBlob)`
+rows, plus `(size, mtime)` for files too large to hash. Two listings with the
+same version are the same answer apart from paging: the same repository and
+files with the same contents and modes, so a `chmod` and a file turned into
+a symlink with the same text are different versions, and so is the same
+change in another worktree.
 A version is a hash, so it never says which listing is newer: a reader orders
 its own requests (see the desktop page).
 
@@ -103,6 +113,28 @@ request joins a running listing only if that listing started after the request
 arrived; otherwise it waits for the next one, which every later arrival shares.
 So a guide check never uses a listing from before the agent's last edit.
 
+## The gateway keeps listings, and every read names one
+
+The structural rule: a page or a file read is answered from a listing the
+gateway keeps, never from what the request says. The gateway keeps, in memory and by version, the four listings per root used
+most recently; a listing is used when it is made and each time it serves a
+page or a file. A listing made for anyone (another device, the agent's
+`read_changes`, a guide check) is kept the same way, so a reader in the
+middle of its pages keeps its listing among the four unless four newer
+listings are made first.
+
+- A request that names a version no kept listing has is answered `moved`
+  (the listing has gone, or the gateway restarted): read again.
+- `changes.file`'s `(path, oldBlob, newBlob)` must be a row of that listing,
+  else `invalid_request`. The gateway takes the row's status and sides from
+  what it kept, so a path outside the repository, a `..` segment or a side
+  the row does not have is refused before anything is opened. Paths cannot
+  hold an empty, `.` or `..` segment, and the new side is opened without
+  following a symlink in a folder on the way.
+- A page offset at or past the listing's last row, or a file offset at or
+  past the side's size (other than 0 for an empty side), is
+  `invalid_request`.
+
 ## Every answer fits one frame
 
 A request frame is at most 65,536 bytes, and the desktop closes the socket on
@@ -110,11 +142,12 @@ an ordinary answer larger than that. So no `changes.*` answer grows with the
 change:
 
 - **`changes.read` is paged.** Without `page`, git lists the change afresh
-  (joining a listing as above) and the first page is answered. The gateway
-  keeps the latest listing per root in memory; a request with
-  `page: { version, offset }` is answered from it when its version is the
-  one named, and `moved` otherwise (another listing replaced it, or the
-  gateway restarted). A reader that gets `moved` reads again without `page`.
+  (joining a listing as above), the gateway keeps it, and the first page is
+  answered. A request with `page: { version, offset }` is answered from the
+  kept listing with that version, or `moved`. A reader that gets `moved`
+  reads again without `page`; the desktop does that at most twice in a row
+  and then shows an error with Retry, so steady edits cannot keep it
+  loading.
   A page ends before its JSON would pass 61,440 bytes, and holds at most 256
   rows and at least one unless the listing is empty. `next` names the
   following page's offset; `totals` and `truncated` are the whole listing's.
@@ -123,7 +156,13 @@ change:
   from `offset` as base64, with the side's `size`. Every call reads the whole
   side and checks it (the old side by `oldBlob`, the new side by hashing to
   `newBlob`), so ranges joined by a reader are one blob's bytes. A deleted
-  file has only an old side and an added file only a new one.
+  file has only an old side and an added file only a new one. The new side's
+  identity comes first: the gateway hashes what is on disk (streaming, for a
+  file of any size) or, for a file listed with `largeStamp`, compares its
+  `size:mtime`. If that is not the row's, the answer is `changed` and
+  nothing else. Only a side that matches is answered `ready`, `binary` or
+  `tooLarge`, so a file edited into binary bytes or past the limit reads as
+  changed, not as a verdict about the listing's version.
 - **A guide is refused when it would not read back.** `guide_too_large`
   when the `changes.guide.read` answer that would carry it is over 61,440
   bytes of JSON. That bound also keeps a `changes.guide.set` request inside
@@ -148,10 +187,12 @@ sequenceDiagram
     G->>Git: rev-parse --show-toplevel, find base
     G->>Git: diff --raw --numstat -M base, ls-files -o
     G->>G: hash new sides, version = sha256(rows)
+    G->>G: keep the listing by version
     G-->>D: ready(version, root, files 0..k, next)
     D->>G: changes.read(conversationId, page(version, next))
     G-->>D: ready(files k+1.., no next)
     D->>G: changes.file(version, path, side new, offset 0)
+    G->>G: row of the kept listing? else invalid_request or moved
     G->>G: read path once, hash it
     alt hash is newBlob
         G-->>D: ready(size, offset, data)
@@ -172,23 +213,24 @@ sequenceDiagram
 
 | Method | Params | Result | Refusals |
 |---|---|---|---|
-| `changes.read` | `ChangesReadParams` | `ChangesReadResult` | `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.file` | `ChangesFileParams` | `ChangesFileResult` | `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.guide.read` | `ChangesGuideReadParams` | `ChangesGuideReadResult` | `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.guide.set` | `ChangesGuideSetParams` | `ChangesGuideSetResult` | `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed`, every `guide_*` code |
+| `changes.read` | `ChangesReadParams` | `ChangesReadResult` | `invalid_request`, `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.file` | `ChangesFileParams` | `ChangesFileResult` | `invalid_request`, `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.guide.read` | `ChangesGuideReadParams` | `ChangesGuideReadResult` | `invalid_request`, `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.guide.set` | `ChangesGuideSetParams` | `ChangesGuideSetResult` | `invalid_request`, `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed`, every `guide_*` code |
 
 The codes are `ChangesErrorCode`. `changes.read` answers `moved`, `notRepository`,
 `elsewhere` or `folderMissing` as states, not refusals. `changes.guide.read`
 answers without `root` (and without a guide) in those cases. `changes.file`
 and `changes.guide.set` refuse them as `changes_unavailable`: they name a
 listing, and there is none. `changes.file` answers
-`changed` only when the file on disk no longer hashes to `newBlob`: one call
-costs one read and one hash, never a listing. When `oldBlob` is not in the
-repository (a partial clone, or gc after the base moved) it answers
+`changed` only when the file on disk is no longer the row's new side: one call
+costs one read and one hash, never a listing. When `oldBlob` is no longer in
+the repository (gc after the base moved; lazy fetch is off) it answers
 `missing`, which a reader shows and does not ask again for that version, so
 a blob that will never come back cannot send it round `changed` and
-`changes.read` for ever. A side that is not UTF-8, a commit or a folder is
-`binary`; a side over 524,288 bytes is `tooLarge`.
+`changes.read` for ever. A side that is not UTF-8, and a submodule row, are
+`binary`; a side over 524,288 bytes is `tooLarge`. `moved` means the listing
+is no longer kept. `invalid_request` covers the cases in the section above.
 
 ### Who may call
 
@@ -212,7 +254,12 @@ The agent in a chat does not see the owner's `nessa mcp` surface. Two
 conversation tools are bound to the chat the turn runs in and admitted as the
 `AgentTurn` principal by a new Cedar action, as `conversation.ask_owner` is:
 
-- `read_changes`: the `changes.read` answer for its own folder;
+- `read_changes`: the whole listing for its own folder in one result:
+  `version`, `root`, `truncated`, `totals` and every row's `path`, `oldPath`,
+  `status`, `additions`, `deletions` and `binary`, without blobs or paging
+  (a tool result does not cross the socket, and 2,000 rows stay under
+  about 200 KiB). It is a listing like any other: it is kept, and it can be
+  the one a guide is written for;
 - `set_change_guide { version, guide }`: the same checks as
   `changes.guide.set`.
 
@@ -266,7 +313,8 @@ on which fields are present:
   `submodule`, and is null otherwise; `oldBlob` is null for `added` and set
   for `modified`, `deleted` and `renamed`; `newBlob` is null for `deleted`;
   a `submodule` has at least one of the two; and `largeStamp` is set only for
-  an `added` file with no `newBlob`.
+  an `added` or `modified` row whose untracked working-tree side has no
+  `newBlob`.
 
 `scripts/check-product-protocol.mjs` checks that the schema refuses each
 contradictory combination.

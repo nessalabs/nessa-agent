@@ -148,6 +148,9 @@ if (
         { ...modified, status: "submodule", oldBlob: null },
         { ...modified, status: "submodule", newBlob: null },
         { ...modified, status: "submodule", oldPath: "old/sm" },
+        { ...modified, status: "submodule", oldBlob: null, newBlob: null },
+        { ...modified, path: "a/.b/c.." },
+        { ...modified, newBlob: null, largeStamp: "2000000:1" },
       ],
       [
         { ...modified, status: "renamed" },
@@ -155,11 +158,15 @@ if (
         { ...modified, status: "added" },
         { ...modified, oldBlob: null },
         { ...modified, status: "deleted" },
-        { ...modified, newBlob: null, largeStamp: "2000000:1" },
+        { ...modified, largeStamp: "2000000:1" },
+        { ...modified, status: "deleted", newBlob: null, largeStamp: "2000000:1" },
         { ...modified, status: "added", oldBlob: null, largeStamp: "2000000:1" },
-        { ...modified, status: "submodule", oldBlob: null, newBlob: null },
         { ...modified, path: "nested/" },
         { ...modified, path: "/abs" },
+        { ...modified, path: "a/../../etc/x" },
+        { ...modified, path: "./a" },
+        { ...modified, path: "a//b" },
+        { ...modified, path: "a/." },
         { ...modified, path: "a".repeat(1025) },
       ],
     ],
@@ -187,6 +194,10 @@ if (
       [
         guide,
         { ...guide, smaller: { ...guide.smaller, rest: { label: "Other files" } } },
+        {
+          ...guide,
+          smaller: { ...guide.smaller, groups: [], rest: { label: "Other files" } },
+        },
       ],
       [
         { ...guide, overview: { ...guide.overview, points: ["a", "b"] } },
@@ -194,6 +205,7 @@ if (
         { ...guide, smaller: null },
         { ...guide, smaller: { ...guide.smaller, rest: {} } },
         { ...guide, smaller: { ...guide.smaller, rest: { label: "" } } },
+        { ...guide, smaller: { ...guide.smaller, groups: [] } },
       ],
     ],
   ]) {
@@ -210,7 +222,9 @@ if (
   const frame = schema["x-frameBytes"].maxPayloadBytes
   const ascii = (node) =>
     node.contentEncoding === "base64" ||
-    (typeof node.pattern === "string" && !/\[\^|\\[sSwW]|\./.test(node.pattern))
+    (typeof node.pattern === "string" &&
+      /^\^.*\$$/.test(node.pattern) &&
+      !/\[\^|\\[sSwWu]|\.|["\\]\]|\\\\/.test(node.pattern))
   const worst = (node, without = new Set(), rows = Infinity) => {
     if (node.$ref) return worst(defs[node.$ref.split("/").pop()], without, rows)
     if (node.const !== undefined) return JSON.stringify(node.const).length
@@ -222,8 +236,8 @@ if (
       if (type === "boolean") return 5
       if (type === "integer")
         return Math.max(
-          String(node.maximum ?? Number.MAX_SAFE_INTEGER).length,
-          String(node.minimum ?? -Number.MAX_SAFE_INTEGER).length,
+          String(node.maximum ?? 2n ** 64n - 1n).length,
+          String(node.minimum ?? -(2n ** 63n)).length,
         )
       if (type === "string") {
         const length = Math.min(
