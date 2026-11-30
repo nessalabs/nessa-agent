@@ -9,6 +9,7 @@ const cases = [
   [
     "late-grant-after-reconnect",
     {
+      outcomeBeforeGrant: "refused",
       retired: [1, 1],
       liveBeforeClose: [0, 0],
       liveAfterClose: [1, 1],
@@ -143,6 +144,8 @@ async function exercise(name) {
     }
   }
   first.abort.abort()
+  await nextTask()
+  const outcomeBeforeGrant = first.outcome()
   const second = start()
   const live = stream()
   requests[1].resolve(live)
@@ -154,6 +157,7 @@ async function exercise(name) {
   second.abort.abort()
   connected.close()
   return {
+    outcomeBeforeGrant,
     retired: retired.stopped,
     liveBeforeClose,
     liveAfterClose: live.stopped,
