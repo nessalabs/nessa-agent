@@ -205,7 +205,7 @@
   margin: 0 -10px;
   padding: 12px 10px;
   border-radius: 8px;
-  transition: background-color 120ms ease;
+  transition: background-color var(--desktop-fast) ease;
 }
 
 .decisions-view-choices [data-slot="questionnaire-choice"]:has(:checked) {
@@ -409,8 +409,8 @@
   font-size: 13px;
   font-weight: 500;
   transition:
-    transform 160ms var(--decisions-ease),
-    opacity 120ms ease;
+    transform var(--desktop-medium) var(--decisions-ease),
+    opacity var(--desktop-fast) ease;
 }
 
 .decisions-view-foot [data-decisions-send]:active {
