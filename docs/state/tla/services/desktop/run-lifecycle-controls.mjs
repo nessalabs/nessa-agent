@@ -4,9 +4,8 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const traceStates = (report) =>
-  [...report.matchAll(/^\d+: <[^>]+>\n([\s\S]*?)\n@!@!@ENDMSG/gm)].map((match) =>
-    match[1].replace(/\s+/g, " ").trim(),
-  )
+  [...report.matchAll(/^\d+: <[^>]+>\n([\s\S]*?)\n@!@!@ENDMSG/gm)]
+    .map((match) => match[1].replace(/\s+/g, " ").trim())
 
 export async function verifyControls(model, controls) {
   const [renderer, java, jar] = process.argv.slice(2)
@@ -20,11 +19,7 @@ export async function verifyControls(model, controls) {
 
   for (const [name, claim, from, to, required] of controls) {
     const expected = Array.isArray(claim) ? claim : [claim]
-    assert.equal(
-      spec.split(from).length,
-      2,
-      "Expected exactly one mutation site for " + name,
-    )
+    assert.equal(spec.split(from).length, 2, "Expected exactly one mutation site for " + name)
     const runs = []
     const result = await checkSpec({
       spec: spec.replace(from, to),
@@ -43,16 +38,10 @@ export async function verifyControls(model, controls) {
       },
     })
     assert.equal(result.state, "broke", JSON.stringify({ name, result }))
-    assert.deepEqual(
-      result.findings.broke.map(({ rule }) => rule).sort(),
-      [...expected].sort(),
-      name,
-    )
+    assert.deepEqual(result.findings.broke.map(({ rule }) => rule).sort(), [...expected].sort(), name)
     assert.deepEqual(result.findings.unchecked, [], name)
     assert.equal(result.findings.stop, undefined, name)
-    const trace = runs.find((output) =>
-      output.includes("Invariant " + expected[0] + " is violated"),
-    )
+    const trace = runs.find((output) => output.includes("Invariant " + expected[0] + " is violated"))
     assert(trace, name)
     const states = traceStates(trace)
     let cursor = 0
