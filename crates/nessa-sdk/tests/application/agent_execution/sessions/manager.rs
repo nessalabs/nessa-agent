@@ -1932,7 +1932,10 @@ mod artifact_records {
         let mut elsewhere = artifact("lease-1", None);
         elsewhere.name = ArtifactName::new("copy.pdf").unwrap();
         for record in [older.clone(), newer.clone(), elsewhere.clone()] {
-            manager.record_artifact(record, async { true }).await.unwrap();
+            manager
+                .record_artifact(record, async { true })
+                .await
+                .unwrap();
         }
         let released = std::sync::Mutex::new(Vec::new());
         let outcome = manager

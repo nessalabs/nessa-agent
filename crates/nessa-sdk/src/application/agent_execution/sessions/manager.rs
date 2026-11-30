@@ -1819,7 +1819,9 @@ impl SessionManager {
         }
         let mut released = false;
         for candidate in releasable {
-            released |= release(candidate).await.map_err(ArtifactRemoveError::Release)?;
+            released |= release(candidate)
+                .await
+                .map_err(ArtifactRemoveError::Release)?;
         }
         drop(evidence);
         Ok(match (recorded, released) {
