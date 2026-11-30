@@ -135,6 +135,8 @@ pub struct SyncReport {
     /// Changes that lost a race with another write, and reads that failed
     /// in the sweep; the next run tries them again.
     pub skipped: usize,
+    /// Times the scan started over because an entry before it went.
+    pub rescans: usize,
     /// Pages are left: the run goes again.
     pub more: bool,
     /// The run ended early: the source moved on, or the tracker refused.
@@ -244,14 +246,37 @@ impl IssueSources {
     /// Arm a pending source whose project exists now, and start its first
     /// sync. Anything else is left as it is.
     pub async fn arm(&self, owner: Owner, project: ProjectId) -> Result<SourceView, SourceRefused> {
-        let row = self.store.source(owner.clone(), project.clone()).await?;
-        if row.as_ref().map(|row| row.state) == Some(SourceState::Pending) {
-            if let Some(armed) = self.store.arm(owner.clone(), project.clone()).await? {
-                if armed.syncing().is_some() {
-                    self.trigger(owner.clone(), project.clone());
-                }
-                self.notifier.source_changed(&owner, &project);
+        self.arm_as(owner, project, None).await
+    }
+
+    /// Arm the source of a project just made asking for `kind`: its pending
+    /// one, or `kind` itself when a failed create under the same request
+    /// removed that. The project made is what says it has a source.
+    pub async fn arm_made(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        kind: SourceKind,
+    ) -> Result<SourceView, SourceRefused> {
+        self.arm_as(owner, project, Some(kind)).await
+    }
+
+    async fn arm_as(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        made: Option<SourceKind>,
+    ) -> Result<SourceView, SourceRefused> {
+        let at = self.clock.now_millis();
+        if let Some(armed) = self
+            .store
+            .arm(owner.clone(), project.clone(), made, at)
+            .await?
+        {
+            if armed.syncing().is_some() {
+                self.trigger(owner.clone(), project.clone());
             }
+            self.notifier.source_changed(&owner, &project);
         }
         self.view(owner, project).await
     }
@@ -295,16 +320,12 @@ impl IssueSources {
             None => SourceKind::Nessa,
             Some(repository) => SourceKind::Github(self.resolve(repository).await?),
         };
-        let stored = self.store.source(owner.clone(), project.clone()).await?;
-        // A pending source stays pending: its project is not made yet.
-        let state = stored.as_ref().map_or(SourceState::Armed, |row| row.state);
         let row = self
             .store
             .put_source(
                 owner.clone(),
                 project.clone(),
                 kind,
-                state,
                 expected,
                 self.clock.now_millis(),
             )
@@ -567,9 +588,11 @@ impl Run<'_> {
     /// Go on with the scan, or start one from the watermark, for up to
     /// [`PAGES_PER_RUN`] pages, applying each issue. The scan lists issues
     /// changed since its start time oldest created first, an order nothing
-    /// moves, so its offset is a true position. Once it has listed
-    /// everything the watermark moves to when it began, or to the earliest
-    /// change it could not take. False when the run ended.
+    /// moves, so its offset is a true position while nothing before it
+    /// goes. Each page is checked for that: the entry just before it must
+    /// still be the one listed last, or the scan starts over. Once it has
+    /// listed everything the watermark moves to when it began, or to the
+    /// earliest change it could not take. False when the run ended.
     async fn read(
         &self,
         tracker: &dyn ExternalIssues,
@@ -580,6 +603,7 @@ impl Run<'_> {
             since: row.watermark,
             began: self.now() / 1000 - SCAN_MARGIN_SECONDS,
             offset: 0,
+            last: None,
             floor: None,
         });
         let mut read = row.read;
@@ -607,6 +631,21 @@ impl Run<'_> {
                     return false;
                 }
             };
+            // Asked right after the page, so a gone entry that moved the
+            // page back shows here.
+            let moved = match scan.last {
+                None => false,
+                Some(last) => match tracker
+                    .number_before(self.github.repo_id, scan.since, scan.offset)
+                    .await
+                {
+                    Ok(before) => before != Some(last),
+                    Err(error) => {
+                        self.end(report, error).await;
+                        return false;
+                    }
+                },
+            };
             for issue in &changed.issues {
                 read += 1;
                 match self.apply(issue, report).await {
@@ -629,8 +668,17 @@ impl Run<'_> {
                     }
                 }
             }
-            scan.offset = scan.offset.saturating_add(changed.listed);
-            let (watermark, going_on) = if changed.full {
+            if moved {
+                // An entry before the page went, so the page may begin past
+                // one never read. What was taken stands; list it all again.
+                report.rescans += 1;
+                scan.offset = 0;
+                scan.last = None;
+            } else {
+                scan.offset = scan.offset.saturating_add(changed.listed);
+                scan.last = changed.last.or(scan.last);
+            }
+            let (watermark, going_on) = if changed.full || moved {
                 (row.watermark, Some(scan))
             } else {
                 (Some(scan.watermark()), None)

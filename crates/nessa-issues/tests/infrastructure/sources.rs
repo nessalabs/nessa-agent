@@ -84,9 +84,7 @@ fn mirror(number: u64) -> (NewIssue, Seeing) {
 #[tokio::test]
 async fn every_source_change_moves_the_version_and_starts_unread() {
     let (_directory, store) = store();
-    let put = |kind, expected| {
-        store.put_source(owner(), project(), kind, SourceState::Armed, expected, 5)
-    };
+    let put = |kind, expected| store.put_source(owner(), project(), kind, expected, 5);
     let first = put(github(7), None).await.unwrap().unwrap();
     assert_eq!(first.version, 1);
     store
@@ -122,7 +120,7 @@ async fn every_source_change_moves_the_version_and_starts_unread() {
 async fn a_write_at_an_old_source_version_keeps_nothing() {
     let (_directory, store) = store();
     store
-        .put_source(owner(), project(), github(7), SourceState::Armed, None, 5)
+        .put_source(owner(), project(), github(7), None, 5)
         .await
         .unwrap()
         .unwrap();
@@ -159,16 +157,57 @@ async fn a_write_at_an_old_source_version_keeps_nothing() {
         Some(Fenced::Taken)
     );
     // A pending source fences too: nothing syncs a project not yet made.
-    store
-        .put_source(owner(), project(), github(8), SourceState::Pending, None, 5)
+    let unmade = ProjectId::new("ch_b").unwrap();
+    let pending = store
+        .put_pending(owner(), unmade.clone(), github(8), 5)
         .await
-        .unwrap()
         .unwrap();
     assert_eq!(
         store
-            .finish(owner(), project(), 2, SyncOutcome::Complete, 9, true)
+            .finish(
+                owner(),
+                unmade,
+                pending.version,
+                SyncOutcome::Complete,
+                9,
+                true
+            )
             .await
             .unwrap(),
         Err(Fenced::SourceMoved)
     );
+}
+
+#[tokio::test]
+async fn setting_a_source_keeps_the_state_stored_when_it_writes() {
+    let (_directory, store) = store();
+    // A setting that saw the source pending lands after the create armed it:
+    // the store's own state stands, so the project keeps syncing.
+    store
+        .put_pending(owner(), project(), github(7), 5)
+        .await
+        .unwrap();
+    store
+        .arm(owner(), project(), None, 6)
+        .await
+        .unwrap()
+        .unwrap();
+    let row = store
+        .put_source(owner(), project(), github(8), None, 7)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((row.kind, row.state), (github(8), SourceState::Armed));
+    // And one still pending stays pending.
+    let unmade = ProjectId::new("ch_b").unwrap();
+    store
+        .put_pending(owner(), unmade.clone(), github(7), 5)
+        .await
+        .unwrap();
+    let row = store
+        .put_source(owner(), unmade, github(8), None, 7)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.state, SourceState::Pending);
 }

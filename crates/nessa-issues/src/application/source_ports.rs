@@ -118,7 +118,11 @@ pub struct SourceRow {
 /// first. That order never moves under the scan: an issue's creation time
 /// is fixed, one changed meanwhile stays in the listing, and a new one
 /// lands at its end. So `offset`, the entries listed so far (pull requests
-/// counted), stays a true position however many share one second.
+/// counted), stays a true position however many share one second, until
+/// an entry before it goes (a deleted or transferred issue): then each
+/// later one moves one place back. `last` is the entry it listed last, so
+/// that move can be seen, and the scan started over rather than step past
+/// an entry it never read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scan {
     pub since: Option<i64>,
@@ -126,6 +130,8 @@ pub struct Scan {
     /// changes from here on is listed by the next scan.
     pub began: i64,
     pub offset: u32,
+    /// The number of the entry at `offset - 1`, when it listed one.
+    pub last: Option<u64>,
     /// The earliest change it listed but could not take: the next scan
     /// starts no later.
     pub floor: Option<i64>,
@@ -189,16 +195,17 @@ pub struct SourceStale;
 pub trait SourceStore: Send + Sync {
     fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>>;
 
-    /// Take `project`'s issues from `kind`, as `state`, moving the version
-    /// on, and start the new setting unread. Setting what is in force
-    /// already changes nothing. With `expected`, only while the stored
-    /// version is that one (0 when none is stored).
+    /// Take `project`'s issues from `kind`, moving the version on, and start
+    /// the new setting unread. Its state is the stored one, read in the same
+    /// transaction: a pending source stays pending, an armed one armed, and
+    /// a new one is armed. Setting what is in force already changes nothing.
+    /// With `expected`, only while the stored version is that one (0 when
+    /// none is stored).
     fn put_source(
         &self,
         owner: Owner,
         project: ProjectId,
         kind: SourceKind,
-        state: SourceState,
         expected: Option<u64>,
         at: i64,
     ) -> IssueFuture<'_, Result<SourceRow, SourceStale>>;
@@ -216,7 +223,17 @@ pub trait SourceStore: Send + Sync {
     ) -> IssueFuture<'_, SourceRow>;
 
     /// A pending source, armed: its project exists now. The version stays.
-    fn arm(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>>;
+    /// With `made`, the project was made asking for that source, so it is
+    /// stored armed when no source is there at all or another one is
+    /// pending (a refused create under the same request removed or replaced
+    /// it). An armed one stays as it is. In one transaction; answers the row when it armed one.
+    fn arm(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        made: Option<SourceKind>,
+        at: i64,
+    ) -> IssueFuture<'_, Option<SourceRow>>;
 
     /// Remove a pending source whose project was never made.
     fn drop_pending(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, ()>;
@@ -346,11 +363,12 @@ pub struct OutsideIssue {
 /// One page of a repository's issues changed since a time, the oldest
 /// created first. `listed` counts every entry GitHub listed, pull requests
 /// too, which are left out of `issues`; `full` says the page held all it
-/// could, so more may follow.
+/// could, so more may follow; `last` is the number of its last entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedPage {
     pub issues: Vec<OutsideIssue>,
     pub listed: u32,
+    pub last: Option<u64>,
     pub full: bool,
 }
 
@@ -397,6 +415,15 @@ pub trait ExternalIssues: Send + Sync {
     /// Its issues changed at or after `since`, oldest created first, from
     /// the `offset`th entry on: one page, as large as the tracker answers.
     fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage>;
+    /// The number of the entry just before the `offset`th in that same
+    /// listing, pull requests counted, or none when there is none. Read
+    /// now, so it says where that entry is now.
+    fn number_before(
+        &self,
+        id: u64,
+        since: Option<i64>,
+        offset: u32,
+    ) -> SourceFuture<'_, Option<u64>>;
     /// Its issue `number`.
     fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look>;
 }

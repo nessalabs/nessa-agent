@@ -17,7 +17,7 @@ use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row,
 const SOURCE_COLUMNS: &str =
     "kind, state, repo_id, repo_name, source_version, watermark, read_count, \
      synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since, \
-     scan_on, scan_since, scan_began, scan_offset, scan_floor";
+     scan_on, scan_since, scan_began, scan_offset, scan_floor, scan_last";
 
 fn int(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Unavailable)
@@ -47,6 +47,7 @@ fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourcePar
         scan_began: row.get(15)?,
         scan_offset: row.get(16)?,
         scan_floor: row.get(17)?,
+        scan_last: row.get(18)?,
     })
 }
 
@@ -69,6 +70,7 @@ struct SourceParts {
     scan_began: Option<i64>,
     scan_offset: i64,
     scan_floor: Option<i64>,
+    scan_last: Option<i64>,
 }
 
 fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
@@ -106,6 +108,10 @@ fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
                 since: parts.scan_since,
                 began,
                 offset: u32::try_from(parts.scan_offset).map_err(|_| unreadable("scan offset"))?,
+                last: parts
+                    .scan_last
+                    .map(|last| u64::try_from(last).map_err(|_| unreadable("scan last")))
+                    .transpose()?,
                 floor: parts.scan_floor,
             }),
             _ => return Err(unreadable("scan")),
@@ -307,7 +313,7 @@ fn write_source(
              repo_name = excluded.repo_name, source_version = excluded.source_version, \
              pending_since = excluded.pending_since, watermark = NULL, read_count = 0, \
              scan_on = 0, scan_since = NULL, scan_began = NULL, scan_offset = 0, \
-             scan_floor = NULL, synced_at = NULL, outcome = NULL, attempted_at = NULL, \
+             scan_floor = NULL, scan_last = NULL, synced_at = NULL, outcome = NULL, attempted_at = NULL, \
              swept_at = NULL, sweep_after = 0",
             params![
                 organization,
@@ -343,7 +349,6 @@ impl SourceStore for LocalIssueStore {
         owner: Owner,
         project: ProjectId,
         kind: SourceKind,
-        state: SourceState,
         expected: Option<u64>,
         at: i64,
     ) -> IssueFuture<'_, Result<SourceRow, SourceStale>> {
@@ -351,6 +356,9 @@ impl SourceStore for LocalIssueStore {
             let transaction = begin(connection)?;
             let stored = read_source(&transaction, &owner, &project)?;
             let current = stored.as_ref().map_or(0, |row| row.version);
+            // Whether the project is made yet is the store's own fact,
+            // read here, never an earlier look passed in.
+            let state = stored.as_ref().map_or(SourceState::Armed, |row| row.state);
             if expected.is_some_and(|expected| expected != current) {
                 return Ok(Err(SourceStale));
             }
@@ -394,21 +402,55 @@ impl SourceStore for LocalIssueStore {
         })
     }
 
-    fn arm(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>> {
+    fn arm(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        made: Option<SourceKind>,
+        at: i64,
+    ) -> IssueFuture<'_, Option<SourceRow>> {
         self.run(move |connection| {
-            let [organization, principal, project_id] = key(&owner, &project);
-            let armed = connection
-                .execute(
-                    "UPDATE project_sources SET state = 'armed', pending_since = NULL \
-                     WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
-                     AND state = 'pending'",
-                    params![organization, principal, project_id],
-                )
-                .map_err(failed)?;
-            if armed == 0 {
-                return Ok(None);
-            }
-            read_source(connection, &owner, &project)
+            let transaction = begin(connection)?;
+            let row = match (read_source(&transaction, &owner, &project)?, made) {
+                // Another create under the request, refused, put its own
+                // source in place: the one that made the project decides.
+                (Some(row), Some(kind))
+                    if row.state == SourceState::Pending && row.kind != kind =>
+                {
+                    Some(write_source(
+                        &transaction,
+                        &owner,
+                        &project,
+                        &kind,
+                        SourceState::Armed,
+                        row.version,
+                        at,
+                    )?)
+                }
+                (Some(row), _) if row.state == SourceState::Pending => {
+                    let [organization, principal, project_id] = key(&owner, &project);
+                    transaction
+                        .execute(
+                            "UPDATE project_sources SET state = 'armed', pending_since = NULL \
+                             WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
+                            params![organization, principal, project_id],
+                        )
+                        .map_err(failed)?;
+                    read_source(&transaction, &owner, &project)?
+                }
+                (None, Some(kind)) => Some(write_source(
+                    &transaction,
+                    &owner,
+                    &project,
+                    &kind,
+                    SourceState::Armed,
+                    0,
+                    at,
+                )?),
+                _ => None,
+            };
+            transaction.commit().map_err(failed)?;
+            Ok(row)
         })
     }
 
@@ -570,7 +612,7 @@ impl SourceStore for LocalIssueStore {
                     .execute(
                         "UPDATE project_sources SET watermark = ?4, read_count = ?5, \
                          scan_on = ?6, scan_since = ?7, scan_began = ?8, scan_offset = ?9, \
-                         scan_floor = ?10 \
+                         scan_floor = ?10, scan_last = ?11 \
                          WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
                         params![
                             organization,
@@ -582,7 +624,8 @@ impl SourceStore for LocalIssueStore {
                             scan.and_then(|scan| scan.since),
                             scan.map(|scan| scan.began),
                             scan.map_or(0, |scan| i64::from(scan.offset)),
-                            scan.and_then(|scan| scan.floor)
+                            scan.and_then(|scan| scan.floor),
+                            scan.and_then(|scan| scan.last).map(int).transpose()?
                         ],
                     )
                     .map_err(failed)?;

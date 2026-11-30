@@ -212,15 +212,19 @@ mod github_source {
     }
 
     /// One issue as GitHub describes it.
-    pub(super) fn outside(entry: &Value) -> Result<OutsideIssue, SourceError> {
-        let text = |key: &str| entry.get(key).and_then(Value::as_str);
-        let number = entry
+    /// The number GitHub gives a listed entry, issue or pull request.
+    fn number(entry: &Value) -> Result<u64, SourceError> {
+        entry
             .get("number")
             .and_then(Value::as_u64)
             .filter(|number| *number > 0)
-            .ok_or(SourceError::Unreachable)?;
+            .ok_or(SourceError::Unreachable)
+    }
+
+    pub(super) fn outside(entry: &Value) -> Result<OutsideIssue, SourceError> {
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
         Ok(OutsideIssue {
-            number,
+            number: number(entry)?,
             title: text("title").ok_or(SourceError::Unreachable)?.to_owned(),
             body: text("body").unwrap_or("").to_owned(),
             state: state(entry)?,
@@ -245,6 +249,7 @@ mod github_source {
         Ok(ChangedPage {
             issues,
             listed: u32::try_from(entries.len()).map_err(|_| SourceError::Unreachable)?,
+            last: entries.last().map(number).transpose()?,
             full: entries.len() >= per_page,
         })
     }
@@ -287,6 +292,36 @@ mod github_source {
                 let repository = GithubRepository::by_id(id).map_err(|_| SourceError::NotFound)?;
                 let (entries, per_page) = self.page_at(&repository, since, offset).await?;
                 changed_page(&entries, per_page as usize)
+            })
+        }
+
+        fn number_before(
+            &self,
+            id: u64,
+            since: Option<i64>,
+            offset: u32,
+        ) -> SourceFuture<'_, Option<u64>> {
+            Box::pin(async move {
+                let Some(per_page) = sizes_at(offset).last().filter(|_| offset > 0) else {
+                    return Ok(None);
+                };
+                let repository = GithubRepository::by_id(id).map_err(|_| SourceError::NotFound)?;
+                // The smallest page that ends just before `offset`.
+                let kind = GithubReadKind::IssuesSince {
+                    since,
+                    page: offset / per_page,
+                    per_page,
+                };
+                match self.read(&repository, kind).await {
+                    Ok(Value::Array(entries)) if entries.len() == per_page as usize => {
+                        entries.last().map(number).transpose()
+                    }
+                    // Fewer than a page: entries went, and the one before
+                    // `offset` is not there.
+                    Ok(Value::Array(_)) => Ok(None),
+                    Ok(_) => Err(SourceError::Unreachable),
+                    Err(error) => Err(source_error(error)),
+                }
             })
         }
 
@@ -342,12 +377,14 @@ mod tests {
         assert_eq!(page.issues[1].state, OutsideState::NotPlanned);
         assert_eq!(page.issues[0].updated_at, 1_795_990_289);
         assert_eq!(page.listed, 3, "the pull request counts toward the offset");
+        assert_eq!(page.last, Some(5));
         let only_pulls = json!([
             {"number": 4, "pull_request": {}, "updated_at": "2026-11-29T22:11:30Z"},
         ]);
         let page = changed_page(only_pulls.as_array().unwrap(), 1).unwrap();
         assert!(page.issues.is_empty());
         assert_eq!((page.listed, page.full), (1, true));
+        assert_eq!(page.last, Some(4), "a pull request can be the last entry");
         assert!(!changed_page(answer.as_array().unwrap(), 50).unwrap().full);
         for bad in [
             json!([{"number": 0, "title": "x", "state": "open", "updated_at": "2026-11-29T22:11:29Z"}]),
