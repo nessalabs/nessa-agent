@@ -2749,6 +2749,9 @@ async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
 }
 
 #[cfg(unix)]
+#[path = "publish_file.rs"]
+mod publish_file_tests;
+#[cfg(unix)]
 #[path = "thread_report_settlement.rs"]
 mod thread_report_settlement_tests;
 
