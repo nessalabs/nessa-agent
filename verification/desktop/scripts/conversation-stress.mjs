@@ -456,7 +456,7 @@ import {
  *   NESSA_STRESS_ROUNDS=60 pnpm test:e2e:stress # the same, from the environment
  */
 import catalog from "../../../crates/nessa-sdk/data/models.json" with { type: "json" }
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import {
   chmodSync,
   existsSync,
@@ -503,6 +503,7 @@ import {
   RAISE_REVIEWS,
   PROVIDER_REVIEW,
   PROVIDER_TOOL,
+  PUBLISHED_PATH,
   streamWord,
   stressScenario,
   ISSUE_PLAN,
@@ -543,6 +544,7 @@ import {
   offeredLabel,
   overviewFilterKeys,
   harmlessConsole,
+  publishedFiles,
   selectorFor,
   storage,
 } from "./lib/selectors.mjs"
@@ -11777,6 +11779,39 @@ const steps = {
         },
       )
     })
+  },
+
+  async publish(run, step, failures) {
+    const text = prompt(run, STRESS.publish, step)
+    const seen = await send(run, run.main.id, text, failures)
+    const { turn, view } = await settled(
+      run,
+      run.main.id,
+      seen,
+      text,
+      "completed",
+      failures,
+    )
+    if (!turn) return
+    const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
+    const digest = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`
+    const first = digest(`first ${text}\n`)
+    const second = digest(`second ${text}\n`)
+    const expected = `${SAYS.published}${first} | ${second} | held | outside_folder`
+    if (!said.includes(expected)) {
+      failures.push(`the publish turn said ${said.slice(0, 300)}, not ${expected}`)
+      return
+    }
+    const name = basename(PUBLISHED_PATH)
+    const kept = (view?.artifacts ?? []).filter((each) => each.name === name)
+    if (kept.length !== 1 || kept[0].digest !== second)
+      failures.push(
+        `the gateway's view keeps ${JSON.stringify(kept)} under ${name}, not the second publish alone`,
+      )
+    const card = run.page.locator(publishedFiles.card(name))
+    if (!(await waitFor(async () => (await card.count()) === 1, 10_000)))
+      failures.push(`the window shows ${await card.count()} card(s) for ${name}, not one`)
+    else log(`publish ${name} ${second}`)
   },
 
   async provenance(run, step, failures) {

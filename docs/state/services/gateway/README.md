@@ -75,6 +75,7 @@ models link back to the source that owns those decisions.
 - [Export a consistent backup cut](backup-export.md)
 - [Verify, quarantine and accept a backup](backup-restore.md)
 - [Delegate to another agent thread](agent-thread-tools.md)
+- [Check a change guide against a fresh listing](change-guide-check.md)
 - [Enroll, read and forget peer gateways](peer-gateways.md)
 - [Announce a paired gateway on the local network](peer-discovery.md)
 - [Reach a gateway through a tunnel](tunnel-connectivity.md)

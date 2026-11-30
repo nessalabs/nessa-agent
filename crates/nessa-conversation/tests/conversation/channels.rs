@@ -973,6 +973,7 @@ async fn owned_threads_use_channel_start_without_accepting_caller_overrides() {
             source: parent.clone(),
             execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new("active")
                 .unwrap(),
+            lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
         };
         let child = new_id();
         let original = fixture

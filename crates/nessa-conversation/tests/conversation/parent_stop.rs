@@ -88,6 +88,7 @@ fn source(parent: &ConversationId, execution: &str, request: &str) -> AgentToolS
         caller: caller(request),
         source: parent.clone(),
         execution: ExecutionId::new(execution).unwrap(),
+        lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
     }
 }
 async fn child(
@@ -1987,6 +1988,8 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
                     caller: recovery_caller_in_org(org, &format!("create-child-{org}")),
                     source: parent.clone(),
                     execution: ExecutionId::new(parent_execution.clone()).unwrap(),
+                    lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1")
+                        .unwrap(),
                 },
                 child.clone(),
                 RequestedConversation::default(),

@@ -29,6 +29,10 @@ It does not execute the program described by a chart. Bare Node works too:
 `node scripts/state-docs/check.mjs --models`.
 
 Repeat `--page=<document-id>` on the model or probe command for a scoped run.
+`--registered` on the probe command runs every page that has registered
+controls, without requiring every model to have them. That leaves a gap: a
+page with no registered controls is not probed at all, so a new model can
+land with none. Add its controls in the same change.
 The full catalog is still validated; an unknown page or a page without a linked
 model is refused. Add `--write` only to the model command to save receipts for
 those pages without changing unrelated receipts.
