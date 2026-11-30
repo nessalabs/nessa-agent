@@ -12,13 +12,12 @@ function address(text: string): string {
   const input = text.trim()
   if (!input) throw Error("Enter a web address")
   const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(input)
-  const url = new URL(
-    local
-      ? "http://" + input
-      : /^[a-z][a-z\d+.-]*:/i.test(input)
-        ? input
-        : "https://" + input,
-  )
+  // A dotted host followed by a numeric port can also match URL's scheme
+  // grammar. Recognize that authority before parsing explicit protocols.
+  const hostPort = /^[^/:?#@\s]+\.[^/:?#@\s]+:\d+(?=[/?#]|$)/u.test(input)
+  const explicit = !hostPort && /^[a-z][a-z\d+.-]*:/i.test(input)
+  const target = local ? "http://" + input : explicit ? input : "https://" + input
+  const url = new URL(target)
   if (
     !["http:", "https:"].includes(url.protocol) ||
     !url.hostname ||

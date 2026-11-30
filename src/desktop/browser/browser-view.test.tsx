@@ -143,3 +143,27 @@ it("does not apply a previous visit's native read after submitting another addre
   )
   expect(changed).toHaveBeenLastCalledWith({ url: next, favicon: null })
 })
+
+it.each([
+  ["app.local:3000", "https://app.local:3000/"],
+  ["example.com:8080/a?q=1#b", "https://example.com:8080/a?q=1#b"],
+  ["localhost:3000", "http://localhost:3000/"],
+  ["http://app.local:3000", "http://app.local:3000/"],
+])("opens the address %s", async (input, expected) => {
+  invoke.mockResolvedValue(null)
+  await act(async () => root.render(<BrowserView initialUrl={input} />))
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ kind: "show", url: expected }),
+  )
+})
+
+it.each(["file:///etc/hosts", "javascript:123", "example.com:65536"])(
+  "refuses the invalid web address %s",
+  async (input) => {
+    invoke.mockResolvedValue(null)
+    await act(async () => root.render(<BrowserView initialUrl={input} />))
+    expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy()
+    expect(invoke.mock.calls.some(([, action]) => action.kind === "show")).toBe(false)
+  },
+)
