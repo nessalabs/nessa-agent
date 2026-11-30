@@ -1768,9 +1768,13 @@ impl SessionManager {
             .await
             .map_err(ArtifactRecordError::Storage)
     }
-    /// Remove every record of `file` and, under the same lock, let go of its
-    /// hold through `release` unless a prompt of the conversation names the
-    /// same bytes. `release` answers whether it let go of a hold. A publish
+    /// Remove every record of `file`, and every record under a name one of
+    /// them was published under (the entry the person sees, and the older
+    /// versions it replaced), then, under the same lock, let go through
+    /// `release` of each removed file's hold that no prompt of the
+    /// conversation and no remaining record names. `file` itself is let go of
+    /// when nothing records it, so asking again finishes a release that
+    /// failed. `release` answers whether it let go of a hold. A publish
     /// records under this lock only while the hold is there
     /// ([`Self::record_artifact`]), so no record outlives the bytes.
     ///
@@ -1782,15 +1786,29 @@ impl SessionManager {
     pub async fn remove_artifact<E, F>(
         &self,
         file: &PublishedFile,
-        release: impl FnOnce() -> F,
+        release: impl Fn(PublishedFile) -> F,
     ) -> Result<ArtifactRemoval, ArtifactRemoveError<E>>
     where
         F: Future<Output = Result<bool, E>>,
     {
         let mut evidence = self.evidence.lock().await;
         let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
-        let recorded = snapshot.artifacts.iter().any(|record| &record.file == file);
-        let named = snapshot.prompt_names(file);
+        let mut remaining = snapshot.artifacts.clone();
+        let removed = super::artifacts::remove(&mut remaining, file);
+        let mut files = vec![file.clone()];
+        for (_, record) in &removed {
+            if !files.contains(&record.file) {
+                files.push(record.file.clone());
+            }
+        }
+        let releasable: Vec<PublishedFile> = files
+            .into_iter()
+            .filter(|candidate| {
+                !snapshot.prompt_names(candidate)
+                    && !remaining.iter().any(|record| &record.file == candidate)
+            })
+            .collect();
+        let recorded = !removed.is_empty();
         if recorded {
             evidence
                 .record(vec![SessionChange::ArtifactRemoved(file.clone())])
@@ -1799,11 +1817,10 @@ impl SessionManager {
                 .await
                 .map_err(ArtifactRemoveError::Storage)?;
         }
-        let released = if named {
-            false
-        } else {
-            release().await.map_err(ArtifactRemoveError::Release)?
-        };
+        let mut released = false;
+        for candidate in releasable {
+            released |= release(candidate).await.map_err(ArtifactRemoveError::Release)?;
+        }
         drop(evidence);
         Ok(match (recorded, released) {
             (true, _) => ArtifactRemoval::Removed,

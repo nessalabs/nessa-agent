@@ -376,16 +376,19 @@ pub(super) fn remove(
     artifacts: &mut Vec<ArtifactRecord>,
     file: &PublishedFile,
 ) -> Vec<(usize, ArtifactRecord)> {
+    let names: Vec<ArtifactName> = artifacts
+        .iter()
+        .filter(|record| &record.file == file)
+        .map(|record| record.name.clone())
+        .collect();
     let mut removed = Vec::new();
-    let mut index = 0;
     let mut kept = Vec::with_capacity(artifacts.len());
-    for record in artifacts.drain(..) {
-        if &record.file == file {
+    for (index, record) in artifacts.drain(..).enumerate() {
+        if &record.file == file || names.contains(&record.name) {
             removed.push((index, record));
         } else {
             kept.push(record);
         }
-        index += 1;
     }
     *artifacts = kept;
     removed

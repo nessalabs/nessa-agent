@@ -9,8 +9,9 @@ use nessa_sdk::application::agent_execution::sessions::{
 
 impl ConversationService {
     /// Delete `file` from conversation `id` for its owner: every record of
-    /// it and, unless a message the person sent shows the same bytes, the
-    /// hold on its bytes (`docs/state/services/gateway/output-unpublish.md`).
+    /// it and of the names it was published under and, unless a message the
+    /// person sent or a remaining record shows the same bytes, the hold on
+    /// each removed file's bytes (`docs/state/services/gateway/output-unpublish.md`).
     ///
     /// # Errors
     /// `NotFound` or `Deleted` for a conversation that is not the caller's
@@ -51,7 +52,11 @@ impl ConversationService {
         let outcome = live
             .agent
             .session_manager()
-            .remove_artifact(&file, || attachments.release_file(release, &file))
+            .remove_artifact(&file, |held| {
+                let attachments = attachments.clone();
+                let release = release.clone();
+                async move { attachments.release_file(release, &held).await }
+            })
             .await;
         self.inner.live_changes.publish(&id);
         match outcome {

@@ -773,13 +773,14 @@ export const probes = [
   {
     document: "gateway-output-unpublish",
     name: "Let go of the hold after the session lock is released",
-    expectedRules: ["RecordedIsHeld"],
+    expectedRules: ["NamedIsHeld", "RecordedIsHeld", "UnpublishLeavesNothing"],
     mutate: (spec) =>
       spec
-        .replace("    /\\ lock' = \"un\"\n", "    /\\ UNCHANGED lock\n")
+        .replace("Tries == 2", "Tries == 1")
+        .replace('    /\\ lock\' = "un"\n', "    /\\ UNCHANGED lock\n")
         .replace(
-          "    /\\ un = \"removed\" /\\ lock = \"un\"\n    /\\ held' = (held /\\ named)\n    /\\ lock' = \"none\"",
-          "    /\\ un = \"removed\"\n    /\\ held' = (held /\\ named)\n    /\\ UNCHANGED lock",
+          '    /\\ un = "removed" /\\ lock = "un"\n    /\\ held\' = held \\ gone\n    /\\ lock\' = "none"',
+          '    /\\ un = "removed"\n    /\\ held\' = held \\ gone\n    /\\ UNCHANGED lock',
         ),
   },
   {
@@ -788,19 +789,46 @@ export const probes = [
     expectedRules: ["RecordedIsHeld"],
     mutate: (spec) =>
       spec
-        .replace("/\\ records' = IF held THEN records + 1 ELSE records", "/\\ records' = records + 1")
-        .replace("/\\ since' = IF held THEN since + 1 ELSE since", "/\\ since' = since + 1"),
+        .replace(
+          "/\\ records' = IF FileOf[p] \\in held THEN records \\cup {p} ELSE records",
+          "/\\ records' = records \\cup {p}",
+        )
+        .replace("/\\ since' = (since \\/ FileOf[p] \\in held)", "/\\ since' = TRUE"),
   },
   {
     document: "gateway-output-unpublish",
     name: "Let go of bytes a prompt still names",
     expectedRules: ["NamedIsHeld"],
-    mutate: (spec) => spec.replace("/\\ held' = (held /\\ named)", "/\\ held' = FALSE"),
+    mutate: (spec) =>
+      spec.replace(
+        "                  g \\notin named /\\ \\A p",
+        "                  \\A p",
+      ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Let go of bytes another name still shows",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        "g \\notin named /\\ \\A p \\in records \\ Removed(f) : FileOf[p] # g}",
+        "g \\notin named}",
+      ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Remove only the file, leaving its name's older version",
+    expectedRules: ["UnpublishLeavesNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "Removed(f) == {p \\in records : FileOf[p] = f \\/ NameOf[p] \\in NamesOf(f)}",
+        "Removed(f) == {p \\in records : FileOf[p] = f}",
+      ),
   },
   {
     document: "gateway-output-unpublish",
     name: "Remove the records but keep the hold",
     expectedRules: ["UnpublishLeavesNothing"],
-    mutate: (spec) => spec.replace("/\\ held' = (held /\\ named)", "/\\ UNCHANGED held"),
+    mutate: (spec) => spec.replace("/\\ held' = held \\ gone", "/\\ UNCHANGED held"),
   },
 ]

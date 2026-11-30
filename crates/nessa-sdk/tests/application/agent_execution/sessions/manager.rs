@@ -1891,7 +1891,7 @@ mod artifact_records {
             .unwrap();
         let released = AtomicUsize::new(0);
         let outcome = manager
-            .remove_artifact::<(), _>(&first.file, || async {
+            .remove_artifact::<(), _>(&first.file, |_| async {
                 assert!(lease.changes.lock().unwrap().last().is_some_and(
                     |last| last == &vec![SessionChange::ArtifactRemoved(first.file.clone())]
                 ));
@@ -1906,16 +1906,44 @@ mod artifact_records {
         assert!(load.snapshot().unwrap().artifacts.is_empty());
         assert_eq!(
             manager
-                .remove_artifact::<(), _>(&first.file, || async { Ok(false) })
+                .remove_artifact::<(), _>(&first.file, |_| async { Ok(false) })
                 .await,
             Ok(ArtifactRemoval::NotFound)
         );
         assert_eq!(
             manager
-                .remove_artifact::<(), _>(&first.file, || async { Ok(true) })
+                .remove_artifact::<(), _>(&first.file, |_| async { Ok(true) })
                 .await,
             Ok(ArtifactRemoval::Released)
         );
+    }
+
+    #[tokio::test]
+    async fn removing_a_file_takes_its_name_and_keeps_bytes_another_name_shows() {
+        let (manager, _lease) = leased().await;
+        let older = artifact("lease-1", Some("active"));
+        let mut newer = artifact("lease-1", Some("active"));
+        newer.file = PublishedFile::new(
+            Sha256Digest::from_bytes([8; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            13,
+        )
+        .unwrap();
+        let mut elsewhere = artifact("lease-1", None);
+        elsewhere.name = ArtifactName::new("copy.pdf").unwrap();
+        for record in [older.clone(), newer.clone(), elsewhere.clone()] {
+            manager.record_artifact(record, async { true }).await.unwrap();
+        }
+        let released = std::sync::Mutex::new(Vec::new());
+        let outcome = manager
+            .remove_artifact::<(), _>(&newer.file, |file| {
+                released.lock().unwrap().push(file);
+                async { Ok(true) }
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
+        assert_eq!(released.into_inner().unwrap(), vec![newer.file.clone()]);
+        assert_eq!(observed_artifacts(&manager).await, vec![elsewhere]);
     }
 
     #[tokio::test]
@@ -1927,7 +1955,7 @@ mod artifact_records {
             .await
             .unwrap();
         assert!(manager
-            .remove_artifact(&record.file, || async { Err("store") })
+            .remove_artifact(&record.file, |_| async { Err("store") })
             .await
             .is_err());
         assert!(observed_artifacts(&manager).await.is_empty());
