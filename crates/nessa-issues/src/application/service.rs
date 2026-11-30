@@ -9,10 +9,10 @@
 //! ```
 //! Arrows are calls.
 use super::ports::{
-    Appender, CommitRefusal, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter, IssuePage,
-    IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, OutsideIssue, PolicyAnswer,
-    PolicyUnavailable, ProjectSource, SourceError, StoreError, ThreadAction, ThreadFacts,
-    WallClock,
+    Appender, CommitRefusal, Decided, DecisionRecord, ExternalIssues, IssueCursor, IssueFilter,
+    IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, OutsideIssue,
+    PolicyAnswer, PolicyUnavailable, ProjectSource, SourceError, StoreError, ThreadAction,
+    ThreadFacts, WallClock,
 };
 use crate::domain::{
     Actor, AgentMove, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -626,11 +626,7 @@ impl IssuesService {
         let decided: Vec<_> = on
             .into_iter()
             .map(|(owner, issue)| {
-                let facts = ThreadFacts {
-                    action: ThreadAction::Read,
-                    role: issue.role_of(&thread),
-                    closed: issue.status.is_closed(),
-                };
+                let facts = ThreadFacts::of(ThreadAction::Read, &issue, &thread);
                 let answer = self.policy.evaluate(facts);
                 let record = DecisionRecord {
                     owner,
@@ -659,14 +655,15 @@ impl IssuesService {
     }
 
     /// The issue `issue` names among those `thread` is on, once Cedar has
-    /// decided the thread may take `action` on it. The decision is stored
-    /// before this answers, permit or not.
+    /// decided the thread may take `action` on it, with the facts it was
+    /// permitted on for the write to carry. The decision is stored before
+    /// this answers, permit or not.
     async fn thread_issue(
         &self,
         thread: &ThreadId,
         issue: &IssueRef,
         action: ThreadAction,
-    ) -> Result<(Owner, Issue), IssueError> {
+    ) -> Result<(Owner, Issue, Decided), IssueError> {
         let (owner, issue) = self
             .store
             .assigned_to(thread.clone())
@@ -677,11 +674,7 @@ impl IssuesService {
                 IssueRef::Number(number) => &candidate.number == number,
             })
             .ok_or(IssueError::NotFound)?;
-        let facts = ThreadFacts {
-            action,
-            role: issue.role_of(thread),
-            closed: issue.status.is_closed(),
-        };
+        let facts = ThreadFacts::of(action, &issue, thread);
         let answer = self.policy.evaluate(facts);
         let record = DecisionRecord {
             owner: owner.clone(),
@@ -694,7 +687,14 @@ impl IssuesService {
         };
         self.store.record_decisions(vec![record]).await?;
         match answer {
-            Ok(PolicyAnswer::Permit { .. }) => Ok((owner, issue)),
+            Ok(PolicyAnswer::Permit { .. }) => Ok((
+                owner,
+                issue,
+                Decided {
+                    thread: thread.clone(),
+                    facts,
+                },
+            )),
             Ok(PolicyAnswer::Deny { policy_ids }) => Err(IssueError::NotPermitted { policy_ids }),
             Err(PolicyUnavailable) => Err(IssueError::PolicyUnavailable),
         }
@@ -709,7 +709,7 @@ impl IssuesService {
         intent: Intent,
         decision: Option<String>,
     ) -> Result<Entry, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, decided) = self
             .thread_issue(&thread, &issue, ThreadAction::Post)
             .await?;
         let entry = self.entry(
@@ -727,7 +727,7 @@ impl IssuesService {
         );
         let appended = self
             .store
-            .append(owner.clone(), entry.clone(), Appender::Thread(thread))
+            .append(owner.clone(), entry.clone(), Appender::Thread(decided))
             .await;
         self.woke(&owner, &issue.project, appended)??;
         Ok(entry)
@@ -740,7 +740,7 @@ impl IssuesService {
         issue: IssueRef,
         limit: usize,
     ) -> Result<IssueRead, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, _) = self
             .thread_issue(&thread, &issue, ThreadAction::Read)
             .await?;
         let mut entries = self
@@ -766,7 +766,7 @@ impl IssuesService {
         issue: IssueRef,
         entry: Option<EntryId>,
     ) -> Result<String, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, _) = self
             .thread_issue(&thread, &issue, ThreadAction::Read)
             .await?;
         let Some(entry) = entry else {
@@ -784,8 +784,9 @@ impl IssuesService {
     /// The lead opens a sub-issue under an issue it leads, decided on the
     /// parent at version `base`. It opens in Todo with nobody on it, in the
     /// parent's project, for the owner to hand out. The store opens it only
-    /// while the parent is still at `base`, open, and led by this thread, so
-    /// a hand-off or close between the check and the insert refuses it. In a
+    /// while the parent is still at `base` and the facts Cedar permitted the
+    /// split on still hold, so a hand-off or close between the decision and
+    /// the insert refuses it. In a
     /// project that takes its issues from an outside tracker the sub-issue
     /// is Nessa's own, under the parent mirror.
     pub async fn thread_split(
@@ -797,7 +798,7 @@ impl IssuesService {
         description: Description,
         priority: Priority,
     ) -> Result<Issue, IssueError> {
-        let (owner, parent) = self
+        let (owner, parent, decided) = self
             .thread_issue(&thread, &parent, ThreadAction::Split)
             .await?;
         if parent.version != base {
@@ -806,7 +807,7 @@ impl IssuesService {
         let guard = Opening::Split {
             parent: parent.id.clone(),
             version: base,
-            lead: thread.clone(),
+            decided,
         };
         self.open(
             owner,
@@ -835,19 +836,16 @@ impl IssuesService {
         base: u64,
         to: AgentMove,
     ) -> Result<Issue, IssueError> {
-        let (owner, issue) = self
+        let (owner, issue, decided) = self
             .thread_issue(&thread, &issue, ThreadAction::Move)
             .await?;
         let now = self.clock.now_millis().max(issue.updated_at);
         let change = issue.agent_move(base, to, now)?;
         let entries = self.event_entries(&Actor::Thread(thread), &change);
-        // Every assignment change moves the version on, so a commit at `base`
-        // can only land while the thread still holds the place it was
-        // decided on.
         let project = issue.project.clone();
         let committed = self
             .store
-            .commit(owner.clone(), base, change, entries)
+            .commit_decided(owner.clone(), base, change, entries, decided)
             .await;
         Ok(self.woke(&owner, &project, committed)??)
     }

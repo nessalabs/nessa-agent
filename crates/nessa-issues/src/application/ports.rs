@@ -73,8 +73,9 @@ pub enum Appender {
     /// The owner, from `surface`. When the issue has an open lead, the
     /// comment is owed to that lead's assignment (`issue_note_outbox`).
     Person { surface: String },
-    /// A thread: written only while it still holds an open assignment.
-    Thread(ThreadId),
+    /// A thread: written only while the facts Cedar permitted it on still
+    /// hold.
+    Thread(Decided),
 }
 
 /// Which issues to list. Closed issues are left out unless asked for.
@@ -109,11 +110,12 @@ pub enum Opening {
     /// from the reference links a person adds.
     Mirror { of: ExternalIssue },
     /// A thread splits a sub-issue off `parent`: only while the parent is
-    /// still at `version`, still open, and `lead` still leads it.
+    /// still at `version` and the facts Cedar permitted the split on still
+    /// hold.
     Split {
         parent: IssueId,
         version: u64,
-        lead: ThreadId,
+        decided: Decided,
     },
 }
 
@@ -203,9 +205,20 @@ pub trait IssueStore: Send + Sync {
         entries: Vec<Entry>,
     ) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
 
+    /// [`Self::commit`] for a thread's write: only while the facts Cedar
+    /// permitted it on still hold, in the same transaction.
+    fn commit_decided(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+        decided: Decided,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>>;
+
     /// Append an entry that changes no field; the issue's change number
-    /// moves. A thread's entry is written only while it still holds an open
-    /// assignment, and a person's comment is owed to the open lead's
+    /// moves. A thread's entry is written only while the facts Cedar
+    /// permitted it on still hold, and a person's comment is owed to the open lead's
     /// assignment, both decided in the same transaction.
     fn append(
         &self,
@@ -345,6 +358,29 @@ pub struct ThreadFacts {
     /// The place the thread holds on the issue now, if any.
     pub role: Option<Role>,
     pub closed: bool,
+}
+
+impl ThreadFacts {
+    /// The facts of `thread` taking `action` on `issue` as it stands. The
+    /// one way they are read: by the service before it asks Cedar, and by
+    /// the store again in the transaction that writes, so the two compare.
+    pub fn of(action: ThreadAction, issue: &Issue, thread: &ThreadId) -> Self {
+        Self {
+            action,
+            role: issue.role_of(thread),
+            closed: issue.status.is_closed(),
+        }
+    }
+}
+
+/// A thread's write and the facts Cedar permitted it on. The store reads
+/// the facts again in the write's transaction and refuses the write as
+/// stale when they differ, so the decision and the write are about one
+/// state, whatever a policy reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decided {
+    pub thread: ThreadId,
+    pub facts: ThreadFacts,
 }
 
 /// Cedar's answer, with the policy ids that decided it.

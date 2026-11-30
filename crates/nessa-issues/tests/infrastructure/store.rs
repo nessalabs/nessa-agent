@@ -186,7 +186,7 @@ async fn closing_ends_assignments_and_the_thread_no_longer_finds_the_issue() {
 }
 
 #[tokio::test]
-async fn a_thread_appends_only_while_it_holds_an_assignment() {
+async fn a_thread_appends_only_while_it_holds_the_place_it_was_permitted_on() {
     let (_directory, store) = store();
     let issue = store
         .create(owner("a"), draft("One"))
@@ -212,7 +212,7 @@ async fn a_thread_appends_only_while_it_holds_an_assignment() {
             .append(
                 owner("a"),
                 post("t1"),
-                crate::application::Appender::Thread(thread("t1"))
+                crate::application::Appender::Thread(lead_post("t1"))
             )
             .await
             .unwrap(),
@@ -232,7 +232,7 @@ async fn a_thread_appends_only_while_it_holds_an_assignment() {
         .append(
             owner("a"),
             post("t1"),
-            crate::application::Appender::Thread(thread("t1")),
+            crate::application::Appender::Thread(lead_post("t1")),
         )
         .await
         .unwrap()
@@ -769,4 +769,132 @@ async fn a_closed_parent_whose_child_moves_in_or_out_after_the_cutoff_is_in_the_
         .await
         .unwrap();
     assert!(!closed_in(&later));
+}
+
+/// What Cedar permits a lead's post on.
+fn lead_post(name: &str) -> crate::application::Decided {
+    crate::application::Decided {
+        thread: thread(name),
+        facts: crate::application::ThreadFacts {
+            action: crate::application::ThreadAction::Post,
+            role: Some(crate::domain::Role::Lead),
+            closed: false,
+        },
+    }
+}
+
+#[tokio::test]
+async fn a_thread_write_whose_facts_moved_after_the_decision_is_refused() {
+    use crate::application::{Decided, Opening, ThreadAction, ThreadFacts};
+    let (_directory, store) = store();
+    let issue = store
+        .create(owner("a"), draft("Facts"))
+        .await
+        .unwrap()
+        .unwrap();
+    let helping = store
+        .commit(
+            owner("a"),
+            issue.version,
+            issue.add_helper(issue.version, thread("t1"), 10).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    // Cedar decides each write on t1 as a helper.
+    let decided = |action: ThreadAction, on: &crate::domain::Issue| Decided {
+        thread: thread("t1"),
+        facts: ThreadFacts::of(action, on, &thread("t1")),
+    };
+    let post = decided(ThreadAction::Post, &helping);
+    let moving = decided(ThreadAction::Move, &helping);
+    let split = decided(ThreadAction::Split, &helping);
+    assert_eq!(post.facts.role, Some(crate::domain::Role::Helper));
+    // Then, before any write lands, t1 is handed the lead. It still holds
+    // an assignment and a write could be at the new version, but it is
+    // not the place any decision was made on.
+    let led = store
+        .commit(
+            owner("a"),
+            helping.version,
+            helping.hand_to(helping.version, thread("t1"), 20).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let comment = || Entry {
+        id: EntryId::mint(),
+        issue: issue.id.clone(),
+        at: 30,
+        author: Actor::Thread(thread("t1")),
+        kind: EntryKind::Comment {
+            body: crate::domain::CommentBody::new("Half done").unwrap(),
+            intent: crate::domain::Intent::Update,
+            decision: None,
+        },
+    };
+    assert_eq!(
+        store
+            .append(
+                owner("a"),
+                comment(),
+                crate::application::Appender::Thread(post)
+            )
+            .await
+            .unwrap(),
+        Err(CommitRefusal::Stale)
+    );
+    let start = led
+        .agent_move(led.version, crate::domain::AgentMove::Submit, 40)
+        .unwrap();
+    assert_eq!(
+        store
+            .commit_decided(owner("a"), led.version, start.clone(), Vec::new(), moving)
+            .await
+            .unwrap()
+            .map(|_| ()),
+        Err(CommitRefusal::Stale)
+    );
+    let mut sub = draft("Sub");
+    sub.issue.parent = Some(issue.id.clone());
+    sub.only_if = Opening::Split {
+        parent: issue.id.clone(),
+        version: led.version,
+        decided: split,
+    };
+    assert_eq!(
+        store.create(owner("a"), sub).await.unwrap().map(|_| ()),
+        Err(CommitRefusal::Stale)
+    );
+    // Decided again on the facts as they stand, each lands.
+    store
+        .append(
+            owner("a"),
+            comment(),
+            crate::application::Appender::Thread(decided(ThreadAction::Post, &led)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let now = store
+        .read(owner("a"), issue.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    let start = now
+        .agent_move(now.version, crate::domain::AgentMove::Submit, 50)
+        .unwrap();
+    store
+        .commit_decided(
+            owner("a"),
+            now.version,
+            start,
+            Vec::new(),
+            decided(ThreadAction::Move, &now),
+        )
+        .await
+        .unwrap()
+        .unwrap();
 }
