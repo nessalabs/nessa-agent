@@ -85,6 +85,7 @@ export interface ChangeGuide {
   readonly smaller?: {
     readonly summary: string
     readonly groups: { readonly label: string; readonly files: FileRef[] }[]
+    readonly rest?: { readonly label: string }
   }
 }
 
@@ -105,12 +106,11 @@ export type FileText =
   | { readonly state: "binary" }
   | { readonly state: "tooLarge"; readonly limit: number }
   | { readonly state: "error"; readonly message: string }
+  | { readonly state: "missing" }
 
 export type FileAnswer =
   | Exclude<FileText, { state: "loading" } | { state: "stale" }>
-  | {
-      readonly state: "changed"
-    }
+  | { readonly state: "changed" }
 
 export interface ChangesState {
   readonly issued: number
@@ -178,20 +178,29 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
     }
     case "listFailed":
       if (event.seq !== state.issued) return state
-      return { ...state, applied: event.seq, failure: event.message }
+      return {
+        ...state,
+        applied: event.seq,
+        failure: event.message,
+        texts: failedStale(state.texts, event.message),
+      }
     case "guideRead":
       if (event.seq !== state.guideIssued) return state
       return { ...state, guideApplied: event.seq, guide: event.answer }
     case "fileAsked": {
       const listing = state.listing
       if (listing?.state !== "ready" || listing.version !== event.version) return state
-      const known = new Set(listing.files.map((file) => file.path))
-      const asked = event.paths.filter(
-        (path) => known.has(path) && !state.texts.has(path),
-      )
+      const rows = new Map(listing.files.map((file) => [file.path, file]))
+      const asked = event.paths.filter((path) => rows.has(path) && !state.texts.has(path))
       if (asked.length === 0) return state
       const texts = new Map(state.texts)
-      for (const path of asked) texts.set(path, { state: "loading" })
+      for (const path of asked)
+        texts.set(
+          path,
+          rows.get(path)?.status === "submodule"
+            ? { state: "binary" }
+            : { state: "loading" },
+        )
       return { ...state, texts }
     }
     case "fileRead": {
@@ -206,6 +215,19 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       return { ...state, texts }
     }
   }
+}
+
+function failedStale(
+  texts: ReadonlyMap<string, FileText>,
+  message: string,
+): ReadonlyMap<string, FileText> {
+  let failed: Map<string, FileText> | null = null
+  for (const [path, text] of texts) {
+    if (text.state !== "stale") continue
+    failed ??= new Map(texts)
+    failed.set(path, { state: "error", message })
+  }
+  return failed ?? texts
 }
 
 function settled(texts: ReadonlyMap<string, FileText>): ReadonlyMap<string, FileText> {
@@ -275,10 +297,18 @@ export function earlierGuide(
   return { overview: guide.overview, parts, ...(smaller ? { smaller } : {}) }
 }
 
-export function shownText(
-  text: FileText | undefined,
-): Exclude<FileText, { state: "stale" }> | undefined {
-  return text?.state === "stale" ? { state: "loading" } : text
+export type ShownText =
+  | Exclude<FileText, { state: "stale" } | { state: "missing" } | { state: "error" }>
+  | { readonly state: "error"; readonly message: string; readonly retry: boolean }
+
+export const missingBase = "The base side of this file is no longer in the repository."
+
+export function shownText(text: FileText | undefined): ShownText | undefined {
+  if (text?.state === "stale") return { state: "loading" }
+  if (text?.state === "missing")
+    return { state: "error", message: missingBase, retry: false }
+  if (text?.state === "error") return { ...text, retry: true }
+  return text
 }
 
 export function hasChanges(state: ChangesState): boolean {

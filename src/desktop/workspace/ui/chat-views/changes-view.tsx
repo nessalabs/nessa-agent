@@ -46,6 +46,7 @@ export function ChangesView({
         listing={listing}
         state={changes.state}
         need={changes.need}
+        retry={changes.refresh}
       />
     )
   return (
@@ -71,12 +72,14 @@ function Review({
   listing,
   state,
   need,
+  retry,
 }: {
   view: ChangesChatView
   frame: ViewFrame
   listing: Extract<ChangeListing, { state: "ready" }>
   state: NonNullable<ReturnType<typeof useChanges>>["state"]
   need: (paths: readonly string[]) => void
+  retry: () => void
 }) {
   const dispatch = useWorkspaceDispatch()
   const [layout, setLayout] = useState<"unified" | "split">("unified")
@@ -87,10 +90,19 @@ function Review({
     const shown = new Map<string, DiffFileText>()
     for (const [path, text] of state.texts) {
       const each = shownText(text)
-      if (each) shown.set(path, each)
+      if (!each) continue
+      if (each.state !== "error") shown.set(path, each)
+      else {
+        const failed: DiffFileText = {
+          state: "error",
+          message: each.message,
+          ...(each.retry ? { retry } : {}),
+        }
+        shown.set(path, failed)
+      }
     }
     return shown
-  }, [state.texts])
+  }, [state.texts, retry])
   const reviewed = useMemo(
     () => reviewedPaths(marks, gateway, listing),
     [marks, gateway, listing],

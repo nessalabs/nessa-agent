@@ -245,11 +245,11 @@ it("reads the change again when a turn settles while the view is open", async ()
   expect(reads).toEqual(["a"])
   const held = fake.transcripts.get("a")
   if (!held) throw new Error("no transcript")
-  const working = {
+  const working: typeof held = {
     ...held,
-    activity: { label: "Editing a.ts", startedAtMs: 0 },
+    activity: { label: "Editing a.ts", since: 0 },
     revision: held.revision + 1,
-  } as typeof held
+  }
   await act(async () => fake.emit({ kind: "transcript", transcript: working }))
   await settle()
   expect(reads).toEqual(["a"])

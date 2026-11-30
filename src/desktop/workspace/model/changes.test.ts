@@ -165,6 +165,16 @@ function run(step: Step, seed: number, actions: number): string | null {
           w.listShown = answer.seq
         }
       })
+    if (w.lists.length > 0)
+      moves.push(() => {
+        const answer = pick(w.lists)
+        w.lists = w.lists.filter((each) => each !== answer)
+        state = step(state, {
+          kind: "listFailed",
+          seq: answer.seq,
+          message: "git failed",
+        })
+      })
     if (w.guides.length > 0)
       moves.push(() => {
         const answer = pick(w.guides)
@@ -320,6 +330,69 @@ describe("the store's answers", () => {
     state = stepChanges(state, { kind: "listFailed", seq: 2, message: "git failed" })
     expect(state.listing).toBe(ready)
     expect(state.failure).toBe("git failed")
+  })
+})
+
+describe("a submodule row", () => {
+  it("shows as binary and is never read", () => {
+    const sub: ChangedFile = { ...fileOf("c1"), path: "vendor/lib", status: "submodule" }
+    const ready: ChangeListing = {
+      ...(listingOf("A", "A0") as Extract<ChangeListing, { state: "ready" }>),
+      files: [sub],
+    }
+    let state = stepChanges(noChanges, { kind: "read", seq: 1 })
+    state = stepChanges(state, { kind: "listed", seq: 1, listing: ready })
+    state = stepChanges(state, {
+      kind: "fileAsked",
+      version: "A0",
+      paths: ["vendor/lib"],
+    })
+    expect(state.texts.get("vendor/lib")).toEqual({ state: "binary" })
+  })
+})
+
+describe("a read that fails", () => {
+  it("turns a stale file into an error that a later listing clears", () => {
+    const ready = listingOf("A", "A0")
+    let state = stepChanges(noChanges, { kind: "read", seq: 1 })
+    state = stepChanges(state, { kind: "listed", seq: 1, listing: ready })
+    state = stepChanges(state, { kind: "fileAsked", version: "A0", paths: [path] })
+    state = stepChanges(state, {
+      kind: "fileRead",
+      version: "A0",
+      path,
+      answer: { state: "changed" },
+    })
+    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = stepChanges(state, { kind: "listFailed", seq: 2, message: "git failed" })
+    expect(shownText(state.texts.get(path))).toEqual({
+      state: "error",
+      message: "git failed",
+      retry: true,
+    })
+    state = stepChanges(state, { kind: "read", seq: 3 })
+    state = stepChanges(state, { kind: "listed", seq: 3, listing: ready })
+    expect(filesToAsk(state, [path])).toEqual([path])
+  })
+
+  it("shows a missing base without asking again for the same version", () => {
+    const ready = listingOf("A", "A0")
+    let state = stepChanges(noChanges, { kind: "read", seq: 1 })
+    state = stepChanges(state, { kind: "listed", seq: 1, listing: ready })
+    state = stepChanges(state, { kind: "fileAsked", version: "A0", paths: [path] })
+    state = stepChanges(state, {
+      kind: "fileRead",
+      version: "A0",
+      path,
+      answer: { state: "missing" },
+    })
+    expect(shownText(state.texts.get(path))).toMatchObject({
+      state: "error",
+      retry: false,
+    })
+    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = stepChanges(state, { kind: "listed", seq: 2, listing: ready })
+    expect(filesToAsk(state, [path])).toEqual([])
   })
 })
 

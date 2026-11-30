@@ -56,9 +56,10 @@ export class ChangeReads {
     if (asked.length === 0) return
     const version = listing.version
     this.apply(sessionId, { kind: "fileAsked", version, paths: asked })
+    const loading = this.get(sessionId).texts
     for (const path of asked) {
       const file = listing.files.find((each) => each.path === path)
-      if (!file) continue
+      if (!file || loading.get(path)?.state !== "loading") continue
       this.source.file(sessionId, version, file).then(
         (answer) => {
           this.apply(sessionId, { kind: "fileRead", version, path, answer })
