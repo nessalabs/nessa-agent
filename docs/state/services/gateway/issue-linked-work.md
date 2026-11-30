@@ -86,7 +86,8 @@ stateDiagram-v2
   marked not fresh with `retryAt`, or `issue_source_rate_limited` when
   nothing is held.
 - **A read belongs to its generation.** The sign-in generation is taken
-  when a fetch starts. When the sign-in ends or the vault locks, every held
+  when a fetch starts. Every sign-in gets a new one, even the same account
+  signing in again without the vault locking in between. When the sign-in ends or the vault locks, every held
   read is dropped, and a fetch from the old generation is thrown away when
   it lands. With no sign-in the answer is `issue_source_not_connected`,
   with no data.

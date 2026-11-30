@@ -129,19 +129,22 @@ describe("the GitHub sheet", () => {
     expect(sheet).toMatchObject({ phase: "loading", read: null, seq: 2 })
   })
 
-  it("polls every 30 seconds while a check runs, else every 5 minutes, and waits out the limit", () => {
+  it("polls every 30 seconds while any check runs, even past a failure, else every 5 minutes, and waits out the limit", () => {
     const running = read(0, {
       pullRequests: [
         {
           reference: "o/r#1",
           title: "t",
           state: "open",
-          roll: "running",
+          roll: "failed",
           commits: 1,
           base: "main",
           reviewers: [],
           review: "none",
-          checks: [],
+          checks: [
+            { name: "a", state: "failed" },
+            { name: "b", state: "queued" },
+          ],
           checksTruncated: false,
         },
       ],

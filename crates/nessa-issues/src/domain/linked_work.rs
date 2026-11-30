@@ -80,6 +80,14 @@ impl PullRequest {
         }
         Roll::Running
     }
+
+    pub fn checking(&self) -> bool {
+        self.state != PullState::Merged
+            && self
+                .checks
+                .iter()
+                .any(|c| matches!(c.state, CheckState::Running | CheckState::Queued))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +106,7 @@ pub struct LinkedWork {
 
 impl LinkedWork {
     pub fn running(&self) -> bool {
-        self.pulls.iter().any(|pull| pull.roll() == Roll::Running)
+        self.pulls.iter().any(PullRequest::checking)
     }
 }
 
@@ -194,6 +202,17 @@ mod tests {
             ..LinkedWork::default()
         };
         assert!(work.running());
+        let failed_but_running = LinkedWork {
+            pulls: vec![pull(PullState::Open, &[Failed, Queued])],
+            ..LinkedWork::default()
+        };
+        assert_eq!(failed_but_running.pulls[0].roll(), Roll::Failed);
+        assert!(failed_but_running.running());
+        let merged = LinkedWork {
+            pulls: vec![pull(PullState::Merged, &[Running])],
+            ..LinkedWork::default()
+        };
+        assert!(!merged.running());
     }
 
     #[test]

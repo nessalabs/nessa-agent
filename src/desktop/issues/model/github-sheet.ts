@@ -167,7 +167,11 @@ export const pollMs = 300_000
 
 export function githubPollDelay(read: GithubRead | null, now: number): number {
   if (read?.retryAt !== undefined && read.retryAt > now) return read.retryAt - now
-  return read?.pullRequests.some((pull) => pull.roll === "running")
+  return read?.pullRequests.some(
+    (pull) =>
+      pull.state !== "merged" &&
+      pull.checks.some((check) => check.state === "running" || check.state === "queued"),
+  )
     ? pollWhileRunningMs
     : pollMs
 }

@@ -81,14 +81,129 @@ fn linked_issue(issue: &LinkedIssue) -> wire::IssueGithubIssue {
     }
 }
 
+fn json_len<T: serde::Serialize>(value: &T) -> usize {
+    serde_json::to_vec(value).map_or(usize::MAX, |text| text.len())
+}
+
 pub(super) fn result(issue: &IssueId, read: &LinkedRead) -> wire::IssueReadGithubResult {
-    wire::IssueReadGithubResult {
-        issue_id: issue.as_str().to_owned(),
-        read_at: millis(read.read_at),
-        fresh: read.fresh,
-        retry_at: read.retry_at.map(millis),
-        pull_requests: read.work.pulls.iter().map(pull).collect(),
-        issues: read.work.issues.iter().map(linked_issue).collect(),
-        truncated: read.work.truncated,
+    fitted(
+        wire::IssueReadGithubResult {
+            issue_id: issue.as_str().to_owned(),
+            read_at: millis(read.read_at),
+            fresh: read.fresh,
+            retry_at: read.retry_at.map(millis),
+            pull_requests: Vec::new(),
+            issues: read.work.issues.iter().map(linked_issue).collect(),
+            truncated: read.work.truncated,
+        },
+        read.work.pulls.iter().map(pull).collect(),
+        super::issues::BUDGET,
+    )
+}
+
+fn fitted(
+    mut out: wire::IssueReadGithubResult,
+    pulls: Vec<wire::IssueGithubPull>,
+    budget: usize,
+) -> wire::IssueReadGithubResult {
+    let mut size = json_len(&out);
+    for mut pull in pulls {
+        let whole = json_len(&pull).saturating_add(1);
+        if size.saturating_add(whole) <= budget {
+            size = size.saturating_add(whole);
+            out.pull_requests.push(pull);
+            continue;
+        }
+        let checks = std::mem::take(&mut pull.checks);
+        pull.checks_truncated = true;
+        let bare = json_len(&pull).saturating_add(1);
+        if size.saturating_add(bare) > budget {
+            out.truncated = true;
+            break;
+        }
+        size = size.saturating_add(bare);
+        for check in checks {
+            let extra = json_len(&check).saturating_add(1);
+            if size.saturating_add(extra) > budget {
+                break;
+            }
+            size = size.saturating_add(extra);
+            pull.checks.push(check);
+        }
+        out.pull_requests.push(pull);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wide_pull(n: usize) -> wire::IssueGithubPull {
+        wire::IssueGithubPull {
+            reference: format!("o/r#{n}"),
+            title: "t".repeat(1024),
+            state: "open".to_owned(),
+            roll: "running".to_owned(),
+            commits: 1,
+            base: "main".to_owned(),
+            merged_by: None,
+            conflicts: None,
+            reviewers: Vec::new(),
+            review: "none".to_owned(),
+            checks: (0..50)
+                .map(|at| wire::IssueGithubCheck {
+                    name: format!("{at}{}", "c".repeat(255)),
+                    state: "running".to_owned(),
+                    seconds: Some(600),
+                })
+                .collect(),
+            checks_truncated: false,
+        }
+    }
+
+    fn empty() -> wire::IssueReadGithubResult {
+        wire::IssueReadGithubResult {
+            issue_id: "iss_1".to_owned(),
+            read_at: 1,
+            fresh: true,
+            retry_at: None,
+            pull_requests: Vec::new(),
+            issues: Vec::new(),
+            truncated: false,
+        }
+    }
+
+    #[test]
+    fn ten_wide_pull_requests_fit_one_frame_and_say_what_was_left_out() {
+        let out = fitted(
+            empty(),
+            (0..10).map(wide_pull).collect(),
+            super::super::issues::BUDGET,
+        );
+        assert!(json_len(&out) <= super::super::issues::BUDGET);
+        let checks: usize = out.pull_requests.iter().map(|pull| pull.checks.len()).sum();
+        assert!(checks < 500);
+        assert!(out.pull_requests.iter().any(|pull| pull.checks_truncated));
+        assert!(out.pull_requests.len() == 10 || out.truncated);
+    }
+
+    #[test]
+    fn a_small_read_is_sent_whole() {
+        let out = fitted(empty(), vec![wide_pull(1)], super::super::issues::BUDGET);
+        assert_eq!(out.pull_requests[0].checks.len(), 50);
+        assert!(!out.pull_requests[0].checks_truncated);
+        assert!(!out.truncated);
+    }
+
+    #[test]
+    fn a_pull_request_that_cannot_fit_ends_the_list() {
+        let out = fitted(
+            empty(),
+            vec![wide_pull(1), wide_pull(2)],
+            json_len(&empty()) + 200,
+        );
+        assert!(out.pull_requests.is_empty());
+        assert!(out.truncated);
     }
 }

@@ -5,6 +5,7 @@
 //! their immutable vault generation. One compare-and-publish boundary admits
 //! cache changes, and terminal operations take ownership before awaiting audit.
 //! The ordering tables are in `docs/design/github-connect.md` and ADR 1152.
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -62,6 +63,7 @@ struct Inner {
     audit: Arc<dyn GithubAudit>,
     timer: Arc<dyn Timer>,
     changes: Mutex<Option<(u64, Arc<tokio::sync::Mutex<()>>)>>,
+    sign_ins: AtomicU64,
     state: Mutex<State>,
 }
 
@@ -82,6 +84,7 @@ enum State {
     },
     Connected {
         generation: u64,
+        serial: u64,
         sign_in: GithubSignIn,
         /// A failed sign-out of it is not in the audit.
         unrecorded: bool,
@@ -146,6 +149,7 @@ impl GithubConnections {
             Ok(Some(sign_in)) if generation.is_some() && access.generation() == generation => {
                 State::Connected {
                     generation: generation.expect("checked above"),
+                    serial: 1,
                     sign_in,
                     unrecorded: false,
                 }
@@ -164,22 +168,24 @@ impl GithubConnections {
                 audit,
                 timer,
                 changes: Mutex::new(None),
+                sign_ins: AtomicU64::new(1),
                 state: Mutex::new(state),
             }),
         }
     }
 
-    /// The vault generation and GitHub account of the sign-in in use, or
-    /// `None` when there is none. A read made under one is not shown under
-    /// another.
+    /// Which sign-in is in use, new for every sign-in this run, and its
+    /// GitHub account; `None` when there is none. A read made under one is
+    /// not shown under another.
     pub fn signed_in(&self) -> Option<(u64, u64)> {
         match &*self.inner.state.lock().unwrap() {
             State::Connected {
                 generation,
+                serial,
                 sign_in,
                 ..
             } if self.inner.access.generation() == Some(*generation) => {
-                Some((*generation, sign_in.account.id))
+                Some((*serial, sign_in.account.id))
             }
             _ => None,
         }
@@ -316,6 +322,7 @@ impl GithubConnections {
                 return Err(GithubError::StoreUnavailable);
             }
         };
+        let serial = self.inner.next_sign_in();
         self.inner
             .in_generation(generation, |state| {
                 if state.generation() == Some(generation) {
@@ -324,6 +331,7 @@ impl GithubConnections {
                 *state = match saved {
                     Some(sign_in) => State::Connected {
                         generation,
+                        serial,
                         sign_in,
                         unrecorded: false,
                     },
@@ -544,6 +552,10 @@ enum Held {
 }
 
 impl Inner {
+    fn next_sign_in(&self) -> u64 {
+        self.sign_ins.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
     /// Same-session IO and publication have one ordering owner. Replacing the
     /// gate for a new vault generation never makes its unlock wait on old IO.
     async fn change_in(
@@ -841,10 +853,12 @@ impl Inner {
             );
             return;
         }
+        let serial = self.next_sign_in();
         self.publish(
             generation,
             State::Connected {
                 generation,
+                serial,
                 sign_in,
                 unrecorded: false,
             },
