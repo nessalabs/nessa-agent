@@ -568,7 +568,8 @@ impl Run<'_> {
 
     /// Read up to [`PAGES_PER_RUN`] pages changed since the cursor and
     /// apply each issue. The cursor moves to the last `updated_at` before
-    /// the first issue that lost a race, never to now. False when the run
+    /// the first issue that lost a race (past the pull requests a page
+    /// listed too, while none has), never to now. False when the run
     /// ended.
     async fn read(
         &self,
@@ -580,7 +581,8 @@ impl Run<'_> {
         let mut cursor = row.cursor;
         let mut read = row.read;
         let mut held = false;
-        for page in 1..=PAGES_PER_RUN {
+        let first = row.next_page;
+        for page in first..first.saturating_add(PAGES_PER_RUN) {
             let changed = match tracker.changed(self.github.repo_id, since, page).await {
                 Ok(changed) => changed,
                 Err(error) => {
@@ -609,7 +611,21 @@ impl Run<'_> {
                     }
                 }
             }
+            // Every issue on the page was taken: the cursor may pass what
+            // the page listed after them, pull requests included.
+            if let (false, Some(through)) = (held, changed.listed_through) {
+                cursor = Some(cursor.map_or(through, |at| at.max(through)));
+            }
             read += u64::try_from(changed.issues.len()).unwrap_or(u64::MAX);
+            // A full page that left the cursor where this read began sat
+            // wholly in that second: the next read goes on after it, or
+            // every run would read the same pages again. Anything else
+            // starts the next read from the cursor.
+            let next_page = if changed.full && !held && cursor == since {
+                page + 1
+            } else {
+                1
+            };
             let advanced = self
                 .sources
                 .store
@@ -619,6 +635,7 @@ impl Run<'_> {
                     self.version,
                     cursor,
                     read,
+                    next_page,
                 )
                 .await;
             if !self.fenced(report, advanced) {
@@ -629,7 +646,7 @@ impl Run<'_> {
             self.sources
                 .notifier
                 .source_changed(&self.owner, &self.project);
-            report.more = changed.full && page == PAGES_PER_RUN;
+            report.more = changed.full && page + 1 == first.saturating_add(PAGES_PER_RUN);
             if !changed.full {
                 break;
             }
@@ -781,7 +798,11 @@ impl Run<'_> {
         if renamed || body {
             let from = change.as_ref().map_or(&mirror, |change| &change.issue);
             let base = from.version;
-            if let Ok(edited) = from.edit(base, edit, now) {
+            if let Ok(mut edited) = from.edit(base, edit, now) {
+                if body {
+                    // How long GitHub's text was before the cut goes with it.
+                    edited.issue.description_source_bytes = text.cut_from;
+                }
                 change = Some(match change {
                     None => edited,
                     Some(first) => merge(first, edited),

@@ -17,6 +17,7 @@ fn row(kind: SourceKind, state: SourceState) -> SourceRow {
         swept_at: None,
         sweep_after: 0,
         pending_since: None,
+        next_page: 1,
     }
 }
 

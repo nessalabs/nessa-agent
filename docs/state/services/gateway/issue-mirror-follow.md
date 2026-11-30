@@ -44,7 +44,11 @@ applied.
 ## One read
 
 `GET issues?state=all&sort=updated&direction=asc&since=<cursor>`, pull
-requests skipped. A typical run is one page. The first sync starts from
+requests skipped, though the cursor moves past them as it does past issues.
+A typical run is one page. When every full page of a run sat in the cursor's
+own second, the cursor cannot move, so the source keeps the page the next
+run starts at and that run reads on past them. A page too large to take is
+read again as smaller pages that hold exactly the same entries. The first sync starts from
 the beginning and pages on over several runs, saving the cursor as it
 goes, with no cap on how many issues a repository has. Each listed issue is
 one look at it, with its state at that moment:

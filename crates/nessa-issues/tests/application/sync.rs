@@ -32,6 +32,8 @@ struct GhIssue {
     body: String,
     state: OutsideState,
     updated_at: i64,
+    /// GitHub lists pull requests among the issues.
+    pull: bool,
 }
 
 /// One repository on a scripted GitHub. `per_page` issues make a full page.
@@ -78,8 +80,14 @@ impl Github {
                 body: format!("body {number}"),
                 state: OutsideState::Open,
                 updated_at,
+                pull: false,
             },
         );
+    }
+
+    fn pull_request(&self, number: u64) {
+        self.open(number, &format!("Pull {number}"));
+        self.issues.lock().unwrap().get_mut(&number).unwrap().pull = true;
     }
 
     fn change(&self, number: u64, change: impl FnOnce(&mut GhIssue)) {
@@ -164,10 +172,13 @@ impl ExternalIssues for Github {
                 .collect();
             listed.sort_by_key(|(number, issue)| (issue.updated_at, *number));
             let skip = (page as usize - 1) * self.per_page;
+            let listed: Vec<(u64, GhIssue)> =
+                listed.into_iter().skip(skip).take(self.per_page).collect();
+            let full = listed.len() == self.per_page;
+            let listed_through = listed.iter().map(|(_, issue)| issue.updated_at).max();
             let issues: Vec<OutsideIssue> = listed
                 .into_iter()
-                .skip(skip)
-                .take(self.per_page)
+                .filter(|(_, issue)| !issue.pull)
                 .map(|(number, issue)| OutsideIssue {
                     number,
                     title: issue.title,
@@ -178,8 +189,9 @@ impl ExternalIssues for Github {
                 })
                 .collect();
             Ok(ChangedPage {
-                full: issues.len() == self.per_page,
+                full,
                 issues,
+                listed_through,
             })
         })
     }
@@ -531,6 +543,7 @@ async fn a_change_during_a_read_is_taken_next_run_and_a_second_is_never_applied_
             body: String::new(),
             state: OutsideState::Open,
             updated_at: cursor,
+            pull: false,
         },
     );
     let next = world.run().await;
@@ -752,6 +765,66 @@ async fn a_big_repository_pages_over_several_runs_and_saves_its_place() {
 }
 
 #[tokio::test]
+async fn pages_of_only_pull_requests_still_move_the_read_on() {
+    let world = world();
+    for number in 1..=520 {
+        world.a.pull_request(number);
+    }
+    world.a.open(521, "Behind the pull requests");
+    world.track("nessalabs/alpha").await;
+    let first = world.run().await;
+    assert_eq!((first.created, first.more), (0, true), "{first:?}");
+    assert!(
+        world.row().await.cursor.is_some(),
+        "the cursor moved past them"
+    );
+    let second = world.run().await;
+    assert_eq!((second.created, second.more), (1, false), "{second:?}");
+    assert_eq!(
+        world.mirror(521).await.title.as_str(),
+        "Behind the pull requests"
+    );
+}
+
+#[tokio::test]
+async fn full_pages_all_in_one_second_are_read_past_on_the_next_run() {
+    let world = world();
+    // 520 changes in the very same second, then one later.
+    let second = world.a.tick();
+    for number in 1..=520 {
+        world.a.open(number, &format!("Issue {number}"));
+        world
+            .a
+            .issues
+            .lock()
+            .unwrap()
+            .get_mut(&number)
+            .unwrap()
+            .updated_at = second;
+    }
+    world.a.open(521, "After them");
+    world.track("nessalabs/alpha").await;
+    let first = world.run().await;
+    assert_eq!((first.created, first.more), (500, true), "{first:?}");
+    // The cursor moved to that second, so the next read starts over from it.
+    assert_eq!(world.row().await.next_page, 1);
+    // That read lists only the same second, every page full: the cursor
+    // cannot move, so the read after goes on past those pages.
+    let again = world.run().await;
+    assert_eq!((again.created, again.more), (0, true), "{again:?}");
+    let row = world.row().await;
+    assert_eq!((row.cursor, row.next_page), (Some(second), 11));
+    let next = world.run().await;
+    assert_eq!((next.created, next.more), (21, false), "{next:?}");
+    let row = world.row().await;
+    assert_eq!(
+        row.next_page, 1,
+        "the cursor moved on, so the read starts over from it"
+    );
+    assert_eq!(world.mirror(521).await.title.as_str(), "After them");
+}
+
+#[tokio::test]
 async fn a_rate_limit_keeps_the_issues_and_the_last_good_time() {
     let world = world();
     world.a.open(1, "Fix export");
@@ -796,6 +869,19 @@ async fn a_long_github_body_is_cleaned_and_cut_and_an_unchanged_one_moves_nothin
     let report = world.run().await;
     assert_eq!((report.renamed, report.bodies_taken), (1, 0));
     assert_eq!(world.mirror(1).await.version, mirror.version + 1);
+    assert_eq!(mirror.description_source_bytes, Some(6 + 40 * 1024));
+    // A body edited on GitHub carries its own size before the cut, both ways.
+    world.a.change(1, |issue| issue.body = "short now".into());
+    assert_eq!(world.run().await.bodies_taken, 1);
+    assert_eq!(world.mirror(1).await.description_source_bytes, None);
+    world
+        .a
+        .change(1, |issue| issue.body = "z".repeat(20 * 1024));
+    assert_eq!(world.run().await.bodies_taken, 1);
+    assert_eq!(
+        world.mirror(1).await.description_source_bytes,
+        Some(20 * 1024)
+    );
 }
 
 #[tokio::test]

@@ -14,7 +14,7 @@ use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row,
 
 const SOURCE_COLUMNS: &str =
     "kind, state, repo_id, repo_name, source_version, cursor, read_count, \
-     synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since";
+     synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since, next_page";
 
 fn int(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Unavailable)
@@ -39,6 +39,7 @@ fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourcePar
         swept_at: row.get(10)?,
         sweep_after: row.get(11)?,
         pending_since: row.get(12)?,
+        next_page: row.get(13)?,
     })
 }
 
@@ -56,6 +57,7 @@ struct SourceParts {
     swept_at: Option<i64>,
     sweep_after: i64,
     pending_since: Option<i64>,
+    next_page: i64,
 }
 
 fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
@@ -87,6 +89,10 @@ fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
         swept_at: parts.swept_at,
         sweep_after: count(parts.sweep_after)?,
         pending_since: parts.pending_since,
+        next_page: u32::try_from(parts.next_page)
+            .ok()
+            .filter(|page| *page >= 1)
+            .ok_or_else(|| unreadable("next page"))?,
     })
 }
 
@@ -274,7 +280,7 @@ impl SourceStore for LocalIssueStore {
                      ON CONFLICT (organization_id, owner_id, project) DO UPDATE SET \
                      kind = excluded.kind, state = excluded.state, repo_id = excluded.repo_id, \
                      repo_name = excluded.repo_name, source_version = excluded.source_version, \
-                     pending_since = excluded.pending_since, cursor = NULL, read_count = 0, \
+                     pending_since = excluded.pending_since, cursor = NULL, read_count = 0, next_page = 1, \
                      synced_at = NULL, outcome = NULL, attempted_at = NULL, swept_at = NULL, \
                      sweep_after = 0",
                     params![
@@ -450,15 +456,23 @@ impl SourceStore for LocalIssueStore {
         version: u64,
         cursor: Option<i64>,
         read: u64,
+        next_page: u32,
     ) -> IssueFuture<'_, Result<(), Fenced>> {
         self.run(move |connection| {
             fenced(connection, &owner, &project, version, |transaction| {
                 let [organization, principal, project_id] = key(&owner, &project);
                 transaction
                     .execute(
-                        "UPDATE project_sources SET cursor = ?4, read_count = ?5 \
+                        "UPDATE project_sources SET cursor = ?4, read_count = ?5, next_page = ?6 \
                          WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3",
-                        params![organization, principal, project_id, cursor, int(read)?],
+                        params![
+                            organization,
+                            principal,
+                            project_id,
+                            cursor,
+                            int(read)?,
+                            next_page
+                        ],
                     )
                     .map_err(failed)?;
                 Ok(Ok(()))
