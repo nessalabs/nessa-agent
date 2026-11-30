@@ -11,6 +11,7 @@ import {
   sideKey,
   sidesToAsk,
   noChanges,
+  reading,
   stepChanges,
   type ChangesEvent,
   type ChangesState,
@@ -67,8 +68,12 @@ export class ChangeReads {
       const path = file.path
       this.source.file(sessionId, version, file, side).then(
         (answer) => {
+          const pending = reading(this.get(sessionId))
           this.apply(sessionId, { kind: "fileRead", version, path, side, answer })
-          if (this.get(sessionId).texts.get(sideKey(path, side))?.state === "stale")
+          if (
+            !pending &&
+            this.get(sessionId).texts.get(sideKey(path, side))?.state === "stale"
+          )
             this.refresh(sessionId)
         },
         (error: unknown) =>

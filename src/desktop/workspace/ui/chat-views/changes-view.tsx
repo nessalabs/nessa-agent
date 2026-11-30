@@ -4,6 +4,7 @@ import { ChangesView as ChangeReview } from "@nessa-ui/react/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FocusView } from "@nessa-ui/react/focus-view"
+import { StatusLabel } from "@nessa-ui/react/status-label"
 import { useReviewMarks } from "../../../adapters/review-marks-storage"
 import { setChangesMode } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -148,7 +149,22 @@ function Review({
           sideChat={frame.sideChat}
           toolbar={toolbar}
         >
-          {main}
+          {state.failure ? (
+            <div className="flex h-full min-h-0 flex-col">
+              <div
+                data-changes-failure=""
+                className="flex shrink-0 items-center gap-3 px-5 py-2"
+              >
+                <StatusLabel tone="bad">{state.failure}</StatusLabel>
+                <Button variant="outline" size="sm" onClick={retry}>
+                  Try again
+                </Button>
+              </div>
+              <div className="min-h-0 flex-1">{main}</div>
+            </div>
+          ) : (
+            main
+          )}
         </FocusView>
       )}
     </ChangeReview>

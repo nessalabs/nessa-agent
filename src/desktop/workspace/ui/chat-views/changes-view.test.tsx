@@ -108,13 +108,19 @@ function listing(version: string, files: readonly ChangedFile[]): ChangeListing 
 
 function changesSource() {
   const reads: string[] = []
-  const state: { listing: ChangeListing; guide: GuideAnswer | null } = {
+  const state: {
+    listing: ChangeListing
+    guide: GuideAnswer | null
+    refused: string | null
+  } = {
     listing: listing("v1", [file("src/a.ts", "a1"), file("src/b.ts", "b1")]),
     guide: null,
+    refused: null,
   }
   const source: ChangesSource = {
     async read(sessionId) {
       reads.push(sessionId)
+      if (state.refused) throw new Error(state.refused)
       return state.listing
     },
     async file(_, __, ___, side): Promise<SideAnswer> {
@@ -284,4 +290,37 @@ it("says a guide was written for an earlier version of the change", async () => 
   expect(document.body.textContent).toContain(
     "Written for an earlier version of this change",
   )
+})
+
+it("says a later read failed over the listing it still shows, with Try again", async () => {
+  const { source, state, reads } = changesSource()
+  const { store, fake } = await render(source)
+  await act(
+    async () => void store.dispatch(openView({ kind: "changes", sessionId: "a" })),
+  )
+  await settle()
+  await frames()
+  state.refused = "git failed"
+  const held = fake.transcripts.get("a")
+  if (!held) throw new Error("no transcript")
+  const working = {
+    ...held,
+    activity: { label: "Editing a.ts", since: 0 },
+    revision: held.revision + 1,
+  }
+  await act(async () => fake.emit({ kind: "transcript", transcript: working }))
+  await settle()
+  const done = { ...working, activity: null, revision: working.revision + 1 }
+  await act(async () => fake.emit({ kind: "transcript", transcript: done }))
+  await settle()
+  await frames()
+  const failure = document.querySelector("[data-changes-failure]")
+  expect(failure?.textContent).toContain("git failed")
+  expect(document.querySelector("[data-changes-view]")).not.toBeNull()
+  state.refused = null
+  await act(async () => failure?.querySelector<HTMLButtonElement>("button")?.click())
+  await settle()
+  await frames()
+  expect(reads).toEqual(["a", "a", "a"])
+  expect(document.querySelector("[data-changes-failure]")).toBeNull()
 })

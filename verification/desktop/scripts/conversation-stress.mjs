@@ -17206,15 +17206,6 @@ async function changeReview(run, step, failures) {
   if (gitAfter !== gitBefore) failures.push("reading the change wrote into .git")
 }
 
-/**
- * The same change in the window (#1570): the chat's details card has one
- * Changes row with the branch and its counts, which opens Changes in the
- * focus view on Overview, saying the guide was written for an earlier
- * version. Diff opens with the sidebar hidden, draws a side read in ranges
- * from the gateway, and counts Reviewed marks. A mark holds while the file
- * is the same and is gone once the file changes on disk and the view reads
- * the change again. Escape closes the view.
- */
 async function changesInWindow(run, conversationId, repository, failures) {
   const page = run.page
   const until = (locator, state = "visible") =>
@@ -17266,8 +17257,14 @@ async function changesInWindow(run, conversationId, repository, failures) {
     failures.push("Diff did not open")
     return
   }
-  if (await page.locator('[data-changes-view] [aria-label="Changed files"]').count())
-    failures.push("Diff opened with its sidebar shown the first time")
+  const sidebar = await page
+    .locator('[data-changes-view] [data-slot="focus-view-surface"]')
+    .getAttribute("data-sidebar", { timeout: 15_000 })
+    .catch(() => null)
+  if (sidebar !== "hidden")
+    failures.push(
+      `Diff opened with its sidebar ${sidebar ?? "unmeasured"}, not hidden, the first time`,
+    )
   const file = view.locator('[data-slot="diff-file"][data-path="a.txt"]')
   if (!(await until(file.getByText("three", { exact: true }).first())))
     failures.push("Diff did not draw a.txt's new side read from the gateway")

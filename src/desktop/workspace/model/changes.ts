@@ -231,6 +231,7 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       const texts = new Map(state.texts)
       if (event.answer.state === "moved") {
         texts.set(key, { state: "stale" })
+        if (reading(state)) return { ...state, texts }
         if (state.moved < movedReadsInARow)
           return { ...state, moved: state.moved + 1, texts }
         return failed({ ...state, moved: 0, texts }, state.applied, movedTooOften)
@@ -239,6 +240,10 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       return { ...state, texts }
     }
   }
+}
+
+export function reading(state: ChangesState): boolean {
+  return state.issued > state.applied
 }
 
 function failed(state: ChangesState, seq: number, message: string): ChangesState {

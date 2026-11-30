@@ -519,11 +519,12 @@ export function createDesktopDependencies(
         ? sampleDecisions({ now })
         : undefined,
     changes: source
-      ? changesGateway(async (gatewayId) =>
-          gatewayId === LOCAL_GATEWAY_ID || !gatewayRegistry
-            ? asChangesClient(await source.connected())
-            : asChangesClient(await gatewayRegistry.remoteClient(gatewayId)),
-        )
+      ? changesGateway(async (gatewayId) => {
+          if (gatewayId === LOCAL_GATEWAY_ID)
+            return asChangesClient(await source.connected())
+          if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
+          return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
+        })
       : samples
         ? sampleChanges()
         : undefined,

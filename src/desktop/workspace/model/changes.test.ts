@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   earlierGuide,
   movedTooOften,
+  reading,
   noChanges,
   notInTheGuide,
   reviewMark,
@@ -421,24 +422,46 @@ describe("a file read whose listing is no longer kept", () => {
     expect(state.moved).toBe(1)
   })
 
+  it("counts moved answers that land while a read is on its way as one", () => {
+    const paths = ["a.ts", "b.ts", "c.ts"]
+    const ready: Ready = {
+      ...listingOf("A", "A0"),
+      files: paths.map((each) => ({ ...fileOf("A0"), path: each })),
+    }
+    let state = listed(noChanges, 1, ready)
+    state = stepChanges(state, { kind: "fileAsked", version: "A0", paths })
+    const moved = (at: ChangesState, each: string) =>
+      stepChanges(at, {
+        kind: "fileRead",
+        version: "A0",
+        path: each,
+        side: "new",
+        answer: { state: "moved" },
+      })
+    state = moved(state, "a.ts")
+    expect(reading(state)).toBe(false)
+    expect(state.moved).toBe(1)
+    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = moved(moved(state, "b.ts"), "c.ts")
+    expect(state.moved).toBe(1)
+    expect(state.failure).toBeNull()
+    for (const each of paths)
+      expect(state.texts.get(sideKey(each, "new"))).toEqual({ state: "stale" })
+    state = stepChanges(state, { kind: "listed", seq: 2, listing: ready })
+    expect(state.moved).toBe(0)
+    for (const each of paths) expect(state.texts.has(sideKey(each, "new"))).toBe(false)
+  })
+
   it("shows an error once moved answers pass the limit", () => {
     const ready = listingOf("A", "A0")
-    let state = listed(noChanges, 1, { state: "moved" })
+    let state = listed(noChanges, 1, ready)
+    state = read(state, "A0", "new", { state: "moved" })
     state = listed(state, 2, { state: "moved" })
-    state = {
-      ...state,
-      listing: ready,
-      texts: new Map([[sideKey(path, "new"), { state: "loading" }]]),
-    }
-    state = stepChanges(state, {
-      kind: "fileRead",
-      version: "A0",
-      path,
-      side: "new",
-      answer: { state: "moved" },
-    })
+    expect(state.failure).toBeNull()
+    state = listed(state, 3, { state: "moved" })
     expect(state.failure).toBe(movedTooOften)
     expect(state.texts.get(sideKey(path, "new"))).toMatchObject({ state: "error" })
+    expect(reading(state)).toBe(false)
   })
 })
 

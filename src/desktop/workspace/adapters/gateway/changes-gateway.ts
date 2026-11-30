@@ -1,9 +1,3 @@
-/**
- * The `ChangesSource` over a gateway's `client.changes`: a listing read page by
- * page into one answer, a side read range by range into one text, and the
- * guide kept for the folder's repository. A session's id names its gateway and
- * its conversation (`gateway-id.ts`).
- */
 import {
   NessaRpcError,
   type ChangesApi,
