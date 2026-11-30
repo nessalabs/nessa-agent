@@ -486,6 +486,15 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     // service checked them: the thread no longer leads, or the parent is
     // closed, or its version moved.
     let store = service.store.clone();
+    // What Cedar permits a split on: the lead of an open parent.
+    let as_lead = |name: &str| crate::application::Decided {
+        thread: thread(name),
+        facts: ThreadFacts {
+            action: crate::application::ThreadAction::Split,
+            role: Some(Role::Lead),
+            closed: false,
+        },
+    };
     let draft = |guard: Opening| NewIssue {
         issue: Issue {
             parent: Some(parent.id.clone()),
@@ -518,12 +527,12 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
         Opening::Split {
             parent: parent.id.clone(),
             version: parent.version + 1,
-            lead: thread("lead"),
+            decided: as_lead("lead"),
         },
         Opening::Split {
             parent: parent.id.clone(),
             version: parent.version,
-            lead: thread("someone-else"),
+            decided: as_lead("someone-else"),
         },
     ] {
         assert_eq!(
@@ -553,7 +562,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 fresh(draft(Opening::Split {
                     parent: parent.id.clone(),
                     version: parent.version,
-                    lead: thread("lead"),
+                    decided: as_lead("lead"),
                 }))
             )
             .await
@@ -578,7 +587,7 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
                 fresh(draft(Opening::Split {
                     parent: parent.id.clone(),
                     version: closed.version,
-                    lead: thread("next"),
+                    decided: as_lead("next"),
                 }))
             )
             .await
@@ -1276,6 +1285,16 @@ impl IssueStore for NoAudit {
         entries: Vec<Entry>,
     ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
         self.0.commit(owner, base, change, entries)
+    }
+    fn commit_decided(
+        &self,
+        owner: Owner,
+        base: u64,
+        change: Change,
+        entries: Vec<Entry>,
+        decided: crate::application::Decided,
+    ) -> IssueFuture<'_, Result<Issue, CommitRefusal>> {
+        self.0.commit_decided(owner, base, change, entries, decided)
     }
     fn append(
         &self,
