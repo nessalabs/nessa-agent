@@ -78,8 +78,8 @@ export function currentRow(
   return rows.find((row) => row.coordinatorId === focused)?.project ?? null
 }
 
-export function showsChat(narrow: boolean, chosen: boolean, focused: string | null) {
-  return !narrow || (chosen && focused !== null)
+export function showsChat(narrow: boolean, opened: boolean, paneFocused: boolean) {
+  return !narrow || (opened && paneFocused)
 }
 
 export const agentsNarrowWidth = 760

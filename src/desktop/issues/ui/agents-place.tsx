@@ -14,7 +14,10 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { openChannel, openChannelCreation } from "../../workspace/adapters/store/commands"
-import { selectFocusedSessionId } from "../../workspace/adapters/store/selectors"
+import {
+  selectFocusedPaneKey,
+  selectFocusedSessionId,
+} from "../../workspace/adapters/store/selectors"
 import {
   agentsNarrowWidth,
   currentRow,
@@ -49,7 +52,8 @@ export function AgentsPlace({
   const current = currentRow(rows, focused)
   const { ref, width } = useWidth()
   const narrow = width !== null && width < agentsNarrowWidth
-  const chat = showsChat(narrow, opened, focused)
+  const paneFocused = useWorkspaceSelector(selectFocusedPaneKey) !== null
+  const chat = showsChat(narrow, opened, paneFocused)
   const choose = (row: AgentRow, beside: boolean) => {
     dispatch(openChannel({ channelId: row.project, beside }))
   }

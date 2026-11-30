@@ -108,11 +108,11 @@ describe("the Agents place's rows", () => {
     expect(currentRow(rows, null)).toBeNull()
   })
 
-  it("shows the chat in a narrow window only once a row was chosen and a chat has focus", () => {
-    expect(showsChat(false, false, null)).toBe(true)
-    expect(showsChat(true, false, "coord-sdk")).toBe(false)
-    expect(showsChat(true, true, null)).toBe(false)
-    expect(showsChat(true, true, "coord-sdk")).toBe(true)
+  it("shows the panes in a narrow window only once something opened there and a pane has focus", () => {
+    expect(showsChat(false, false, false)).toBe(true)
+    expect(showsChat(true, false, true)).toBe(false)
+    expect(showsChat(true, true, false)).toBe(false)
+    expect(showsChat(true, true, true)).toBe(true)
   })
 
   it("keeps every rule for any projects, sessions and filter", () => {

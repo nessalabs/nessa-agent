@@ -9227,6 +9227,35 @@ const steps = {
         await page.screenshot({
           path: join(run.evidence, `issues-agents-${run.engine}.png`),
         })
+      const wide = page.viewportSize()
+      const shows = (want) =>
+        waitFor(async () => (await place.getAttribute("data-shows")) === want, 5_000)
+      try {
+        await page.setViewportSize({ width: 900, height: wide?.height ?? 800 })
+        if (!(await shows("chat")))
+          failures.push(
+            `a narrow Agents place with a chosen chat shows ${await place.getAttribute("data-shows")}`,
+          )
+        await page.keyboard.press(keys.newTerminal)
+        const terminal = await place
+          .locator(`.workspace-terminal-pane${css.focusedPane}`)
+          .waitFor({ timeout: 15_000 })
+          .then(
+            () => true,
+            () => false,
+          )
+        if (!terminal || !(await shows("chat")))
+          failures.push(
+            `a terminal opened in a narrow Agents place is not shown: ${await place.getAttribute("data-shows")}`,
+          )
+        await page.keyboard.press(keys.closePane)
+        if (!(await shows("list")))
+          failures.push(
+            `closing the terminal left the narrow Agents place showing ${await place.getAttribute("data-shows")}`,
+          )
+      } finally {
+        if (wide) await page.setViewportSize(wide)
+      }
     } finally {
       await chooseLayout(page, "Three columns")
       await page

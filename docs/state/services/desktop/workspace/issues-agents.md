@@ -98,8 +98,9 @@ stateDiagram-v2
   that wait on the person.
 - **A narrow window** (under 760 px) shows the list, or the chat with a back
   button. The places slice decides which from the events, not from what has
-  focus: any chat opening while the place shows (a row, a link in the chat,
-  a new chat with Command-N) shows the chat; a pane closing, Back, and
+  focus: anything opening in the panes while the place shows (a row, a link
+  in the chat, a new chat with Command-N, a terminal with Command-J) shows
+  the panes, as long as a pane has focus, whatever it holds; a pane closing, Back, and
   showing the place again bring the list back. Focus alone cannot tell
   these apart, because closing the last pane and Command-N both leave a
   fresh draft focused.
