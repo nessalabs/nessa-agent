@@ -109,6 +109,7 @@ export type SideText =
 export type SideAnswer =
   | Exclude<SideText, { state: "loading" } | { state: "stale" }>
   | { readonly state: "changed" }
+  | { readonly state: "moved" }
 
 export type ReadAnswer = ChangeListing | { readonly state: "moved" }
 
@@ -228,6 +229,12 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       const key = sideKey(event.path, event.side)
       if (state.texts.get(key)?.state !== "loading") return state
       const texts = new Map(state.texts)
+      if (event.answer.state === "moved") {
+        texts.set(key, { state: "stale" })
+        if (state.moved < movedReadsInARow)
+          return { ...state, moved: state.moved + 1, texts }
+        return failed({ ...state, moved: 0, texts }, state.applied, movedTooOften)
+      }
       texts.set(key, event.answer.state === "changed" ? { state: "stale" } : event.answer)
       return { ...state, texts }
     }

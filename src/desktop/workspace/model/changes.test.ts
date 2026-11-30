@@ -223,9 +223,11 @@ function run(step: Step, seed: number, actions: number): string | null {
                 ? w.baseGone
                   ? { state: "missing" }
                   : { state: "ready", text: "base" }
-                : disk === listing.version
-                  ? { state: "ready", text: disk }
-                  : { state: "changed" },
+                : random() < 0.1
+                  ? { state: "moved" }
+                  : disk === listing.version
+                    ? { state: "ready", text: disk }
+                    : { state: "changed" },
           })
       })
     if (w.files.length > 0) {
@@ -401,6 +403,42 @@ describe("the store's answers", () => {
     state = listed(state, 4, ready)
     expect(state.failure).toBeNull()
     expect(state.moved).toBe(0)
+  })
+})
+
+describe("a file read whose listing is no longer kept", () => {
+  it("reads the listing again, at most twice in a row, then shows an error with Retry", () => {
+    const ready = listingOf("A", "A0")
+    let state = listed(noChanges, 1, ready)
+    state = read(state, "A0", "new", { state: "moved" })
+    expect(state.texts.get(sideKey(path, "new"))).toEqual({ state: "stale" })
+    expect(state.moved).toBe(1)
+    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = listed(state, 3, { state: "moved" })
+    expect(state.moved).toBe(2)
+    state = listed(state, 4, ready)
+    state = read(state, "A0", "new", { state: "moved" })
+    expect(state.moved).toBe(1)
+  })
+
+  it("shows an error once moved answers pass the limit", () => {
+    const ready = listingOf("A", "A0")
+    let state = listed(noChanges, 1, { state: "moved" })
+    state = listed(state, 2, { state: "moved" })
+    state = {
+      ...state,
+      listing: ready,
+      texts: new Map([[sideKey(path, "new"), { state: "loading" }]]),
+    }
+    state = stepChanges(state, {
+      kind: "fileRead",
+      version: "A0",
+      path,
+      side: "new",
+      answer: { state: "moved" },
+    })
+    expect(state.failure).toBe(movedTooOften)
+    expect(state.texts.get(sideKey(path, "new"))).toMatchObject({ state: "error" })
   })
 })
 
