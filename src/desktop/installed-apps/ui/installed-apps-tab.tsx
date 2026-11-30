@@ -54,27 +54,36 @@ import {
  */
 interface InstalledAppsContextValue {
   readonly gateway: InstalledAppsGateway | undefined
+  /** Whether this host can place an installed app: the desktop app, unless composition says. */
+  readonly installable: boolean
   /** A fresh request id per change, so a retried change is the same one. */
   readonly requestId: () => string
 }
 
 const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   gateway: undefined,
+  installable: false,
   requestId: () => crypto.randomUUID(),
 })
 
 export function InstalledAppsProvider({
   gateway,
   requestId,
+  installable,
   children,
 }: {
   gateway: InstalledAppsGateway | undefined
   requestId?: () => string
+  installable?: boolean
   children: ReactNode
 }) {
   return (
     <InstalledAppsContext.Provider
-      value={{ gateway, requestId: requestId ?? (() => crypto.randomUUID()) }}
+      value={{
+        gateway,
+        installable: installable ?? canInstallApps(),
+        requestId: requestId ?? (() => crypto.randomUUID()),
+      }}
     >
       {children}
     </InstalledAppsContext.Provider>
@@ -90,8 +99,8 @@ export function InstalledAppsProvider({
  */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
-  const { gateway, requestId } = useContext(InstalledAppsContext)
-  if (!gateway || !canInstallApps()) return undefined
+  const { gateway, installable, requestId } = useContext(InstalledAppsContext)
+  if (!gateway || !installable) return undefined
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
     if (!(await confirmAppInstall(review, pkg))) return false
