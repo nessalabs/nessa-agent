@@ -1,29 +1,3 @@
-//! One project's issue feed (`issue.subscribe`, nessa-agent#1540):
-//! `issue.changed` frames of the issues whose change number moved past the
-//! last frame's cursor, and `issue.page` snapshot pages of the project by
-//! number, both answered by this task through the subscription's one place
-//! on the way to the writer.
-//!
-//! ```text
-//! issue.subscribe ─▶ admit, project check ─▶ watch ─▶ head ─▶ reply {head, resumed}
-//!   loop: wake ─▶ admit, project check ─▶ changed_since(position) ─▶ issue.changed
-//!         issue.page ─▶ admit, project check ─▶ by_number(cursor) ─▶ reply
-//! ```
-//!
-//! Change numbers come from one counter per owner, taken inside the write
-//! transaction, so a frame never skips a change that lands while it is read
-//! (`IssueTimeline.tla`). The wake is registered before every read, so a
-//! write during the read or the send leaves it woken, and the next wait
-//! returns at once. Access is asked again before every page and every frame;
-//! once refused the subscription ends `refused` with that code. A cursor from
-//! another incarnation, or past the head, is answered `resumed: false`.
-//! The statechart is `docs/state/services/gateway/issue-timeline.md`.
-//!
-//! A wake also sends `issue.sourceChanged` when the project's issue source
-//! or its sync reads differently from the last one this feed sent
-//! (`issue-source-sync.md`): a run starting or ending, a page read, a source
-//! set or armed.
-
 use super::delivery::{Deadline, Outgoing, Owed, SubscriptionDeliveries};
 use super::target::{Run, Target, DELIVERY_TIMEOUT};
 use crate::product::{
@@ -44,25 +18,18 @@ use nessa_protocol::product::generated::{
 use std::sync::Arc;
 use tokio::sync::{mpsc, OwnedSemaphorePermit};
 
-/// At most this many issues in one `issue.changed` frame.
 pub(super) const FRAME_ISSUES: usize = 64;
 
-/// One `issue.page` for the open subscription, answered by its task.
 pub(super) struct PageAsk {
     pub request: String,
     pub above: u32,
     pub closed_since: Option<i64>,
-    /// Answered once, whatever ends the subscription first.
     pub owed: Owed,
 }
 
-/// Why the feed stops: the code its end frame carries.
 enum Stop {
-    /// Access or the project was refused, with this code.
     Refused(String),
-    /// The store could not be read, or its numbers started again.
     SourceClosed,
-    /// The writer took too long, or the socket went.
     Gone,
 }
 
@@ -75,13 +42,10 @@ struct Feed {
     deliveries: Arc<SubscriptionDeliveries>,
     id: String,
     incarnation: String,
-    /// The change number every frame so far covers.
     position: u64,
-    /// The source and sync the last `issue.sourceChanged` told.
     told_source: Option<serde_json::Value>,
 }
 
-/// Serve `issue.subscribe` until the connection drops it.
 pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     let Run {
         state,
@@ -131,7 +95,6 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     if let Err(stop) = feed.admitted(&request).await {
         return refuse(&stop_code(&stop), slot);
     }
-    // Registered before the head is read: a write after the read wakes it.
     let wake = feed.service.watch(&feed.owner, &feed.project);
     let mut notified = Box::pin(wake.notified());
     notified.as_mut().enable();
@@ -166,10 +129,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     {
         return;
     }
-    // Frames first, at once: changes after a resumed cursor are already due.
     let mut due = true;
-    // The source as it stands now, once the frames are out: what changed while
-    // no feed was open is told too.
     let mut source_due = true;
     loop {
         if due {
@@ -178,9 +138,6 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
                 Err(stop) => return feed.end(stop).await,
             }
             if due {
-                // A page asked for while frames are still due is answered
-                // between frames, so a long backlog never holds its reply
-                // past its deadline.
                 match pages.try_recv() {
                     Ok(ask) => {
                         if let Err(stop) = feed.page(ask).await {
@@ -224,7 +181,6 @@ fn stop_code(stop: &Stop) -> String {
 }
 
 impl Feed {
-    /// The session as it stands now may follow issues, in this project.
     async fn admitted(&self, request: &str) -> Result<(), Stop> {
         let current = admit_now(&self.state, &self.session, product_method::ISSUE_SUBSCRIBE)
             .await
@@ -245,8 +201,6 @@ impl Feed {
         }
     }
 
-    /// Send the project's issues changed after the position, one frame of
-    /// at most [`FRAME_ISSUES`] that fits. True when more may be waiting.
     async fn frames(&mut self, request: &str) -> Result<bool, Stop> {
         self.admitted(request).await?;
         let head = self
@@ -254,7 +208,6 @@ impl Feed {
             .head(self.owner.clone())
             .await
             .map_err(|_| Stop::SourceClosed)?;
-        // A store whose numbers started again is not this feed's history.
         if head.incarnation != self.incarnation {
             return Err(Stop::SourceClosed);
         }
@@ -293,9 +246,6 @@ impl Feed {
         Ok(more)
     }
 
-    /// Send `issue.sourceChanged` when the project's source and sync read
-    /// differently from the last one sent. A view that cannot be read now
-    /// is left for the next wake.
     async fn source(&mut self, request: &str) -> Result<(), Stop> {
         let Some(sources) = self.service.sources().cloned() else {
             return Ok(());
@@ -325,8 +275,6 @@ impl Feed {
         Ok(())
     }
 
-    /// Answer one `issue.page`: the project's issues by number above the
-    /// cursor, as they stand now, that fit one answer.
     async fn page(&mut self, ask: PageAsk) -> Result<(), Stop> {
         let PageAsk {
             request,
@@ -335,7 +283,6 @@ impl Feed {
             owed,
         } = ask;
         if let Err(stop) = self.admitted(&request).await {
-            // One offer at a time: the refusal is written before the end.
             self.reply(failure(&request, &stop_code(&stop)), owed)
                 .await?;
             return Err(stop);
@@ -395,8 +342,6 @@ impl Feed {
             .map_err(|_| Stop::Gone)
     }
 
-    /// Offer a frame and wait until it is written; one late past the
-    /// delivery deadline ends the subscription as lagging (row S10).
     async fn offer(&self, outgoing: Outgoing) -> Result<(), Stop> {
         let written = self
             .deliveries
@@ -410,7 +355,6 @@ impl Feed {
                     self.ended(ConversationSubscriptionEndReason::Lagging, None);
                     return Err(Stop::Gone);
                 }
-                // Taken just now: the socket's write timeout bounds it.
                 (&mut written).await.map_err(|_| Stop::Gone)
             }
         }
@@ -428,8 +372,6 @@ impl Feed {
         }
     }
 
-    /// The subscription's one terminal frame. Written by its deadline or the
-    /// socket closes.
     fn ended(&self, reason: ConversationSubscriptionEndReason, code: Option<String>) {
         let Ok(payload) = serde_json::to_value(ConversationSubscriptionEnded {
             subscription_id: self.id.clone(),
@@ -452,7 +394,6 @@ impl Feed {
     }
 }
 
-/// The resume point an `issue.subscribe` names, as the store's cursor.
 pub(super) fn after(
     wire: Option<&nessa_protocol::product::generated::IssueCursor>,
 ) -> Option<IssueCursor> {

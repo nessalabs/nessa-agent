@@ -43,8 +43,6 @@ export function createChannelApi(session: RpcRequester): ChannelApi {
   return {
     create: async (params) => {
       const answer = await session.request(ProductMethod.ChannelCreate, params)
-      // `issues` is the issue source the channel was made with, when it
-      // names one other than Nessa's own; it is read with issue.readSource.
       if (
         !isRecord(answer) ||
         !onlyKeys(

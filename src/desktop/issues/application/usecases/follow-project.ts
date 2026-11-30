@@ -1,13 +1,3 @@
-/**
- * Follows one project's issues: subscribes, pages the snapshot after the
- * head, applies frames in order, reopens a feed that went down from the
- * copy's own cursor, and keeps every open peek current. It turns gateway
- * answers into the Issues slice's events and decides nothing the copy's rules
- * decide (`model/issue-copy.ts`).
- *
- * Reopening a feed is not a retried write: it asks the gateway where the copy
- * stands. A write whose answer was lost is never sent again.
- */
 import {
   NessaRpcError,
   type IssueChangesFrame,
@@ -28,7 +18,6 @@ import {
 } from "../ports"
 
 export interface FollowContext {
-  /** The workspace project: the slice keys the copy by it, and the gateway port takes it. */
   readonly project: string
   readonly gateway: IssuesGateway
   readonly timers: IssuesTimers
@@ -37,44 +26,30 @@ export interface FollowContext {
 }
 
 export interface ProjectFollower {
-  /** Read every open detail that is behind its card. */
   look(): void
   stop(): void
 }
 
-/** How long to wait before asking again, by how many tries in a row failed. */
 export const reopenDelays = [0, 250, 1000, 2000, 5000, 10000] as const
 
 const day = 24 * 60 * 60 * 1000
 
-/** How long a feed must stay Live before its failed tries are forgotten. */
 export const settledAfter = 10_000
 
-/** Refusals that may pass when asked again later. */
 const retried = new Set([
   "subscription_capacity",
   "issues_unavailable",
   "issue_source_unreachable",
 ])
 
-/** Refusals that say this gateway has no such method: its projects keep their own issues. */
 const notOffered = new Set(["unknown_method", "issues_not_offered"])
 
-/**
- * A source read refused because the gateway has no such method: its projects
- * keep their issues in Nessa, and nothing there can change that.
- */
 export function sourceNotOffered(failure: Failure): SourceSeen | undefined {
   return failure.kind === "final" && notOffered.has(failure.code)
     ? nessaSource
     : undefined
 }
 
-/**
- * What one failed request means, for every request the follower makes: with
- * no answer (the connection went) or a refusal that may pass, it is asked
- * again later; any other refusal is final, and is not asked again.
- */
 export type Failure =
   | { readonly kind: "lost" }
   | { readonly kind: "retry"; readonly code: string }
@@ -89,22 +64,15 @@ export function failureOf(error: unknown): Failure {
     : { kind: "final", code: error.code }
 }
 
-/** The wait before the next try, after this many failed tries in a row. */
 export function backoff(failures: number): number {
   return reopenDelays[Math.min(failures, reopenDelays.length - 1)] ?? 10_000
 }
 
-/**
- * Each thing the follower asks again (the feed, the source, one issue's
- * detail) waits by its own count of failures in a row, so one failing read
- * never pushes back another, and every wait is cancelled together.
- */
 function retrier(timers: IssuesTimers) {
   const failures = new Map<string, number>()
   const waiting = new Map<string, () => void>()
   return {
     waiting: (key: string) => waiting.has(key),
-    /** Run `again` after this key's next wait; one wait per key at a time. */
     later(key: string, again: () => void) {
       if (waiting.has(key)) return
       const count = failures.get(key) ?? 0
@@ -122,7 +90,6 @@ function retrier(timers: IssuesTimers) {
       waiting.get(key)?.()
       waiting.delete(key)
     },
-    /** The key's failures are forgotten, its pending wait left as it is. */
     succeeded(key: string) {
       failures.delete(key)
     },
@@ -142,13 +109,10 @@ export function followProject(context: FollowContext): ProjectFollower {
   let stopped = false
   let feed: IssueFeed | undefined
   let controller: AbortController | undefined
-  // Every open, and every close, moves this on: a closed feed's callbacks are dropped.
   let opening = 0
   let cancelSettled: (() => void) | undefined
   const again = retrier(timers)
-  // Details refused for good while open; reopening the detail asks again.
   const refused = new Set<string>()
-  // Details this follower has read, so a closed one's wait and count are dropped.
   const asked = new Set<string>()
 
   const alive = (stamp: number, mine: number) =>
@@ -157,7 +121,6 @@ export function followProject(context: FollowContext): ProjectFollower {
   function look() {
     if (stopped) return
     const now = copy()
-    // A closed detail starts over when it is opened again: no refusal, no wait.
     for (const issueId of asked) {
       if (Object.hasOwn(now.details, issueId)) continue
       asked.delete(issueId)
@@ -170,7 +133,6 @@ export function followProject(context: FollowContext): ProjectFollower {
       const at = detailNeedsRead(now, issueId)
       if (at === undefined) continue
       const stamp = now.feed
-      // An answer read for a feed that has since been replaced is not this copy's.
       const mine = () => !stopped && copy().feed === stamp
       asked.add(issueId)
       events.detailReadSent({ project, issueId, at })
@@ -185,25 +147,15 @@ export function followProject(context: FollowContext): ProjectFollower {
           if (!mine()) return
           events.detailReadFailed({ project, feed: stamp, issueId })
           if (failureOf(error).kind === "final") {
-            // Gone or not this person's to read: the open detail shows what it has.
             refused.add(issueId)
             return
           }
-          // A quiet project sends no frame to ask again: ask once more later.
           again.later(detailKey(issueId), look)
         },
       )
     }
   }
 
-  /**
-   * Reads where the project's issues come from, once on every feed that
-   * opens: a source learnt on an earlier connection is not this one's. The
-   * answer is stamped with the feed, and the copy keeps it only if no frame
-   * came after the read went out (`model/issue-source.ts`). A gateway
-   * without the method keeps its issues in Nessa; any other final refusal
-   * is said, and the board stays read-only until the next feed.
-   */
   function readSource(stamp: number, mine: number) {
     if (!alive(stamp, mine)) return
     events.sourceAsked({ project, feed: stamp })
@@ -227,7 +179,6 @@ export function followProject(context: FollowContext): ProjectFollower {
     )
   }
 
-  /** Once the copy is Live, forget the feed's failures only after it stays up a while. */
   function settling() {
     if (stopped || copy().phase !== "live") return
     if (cancelSettled) return
@@ -239,7 +190,6 @@ export function followProject(context: FollowContext): ProjectFollower {
 
   function closeFeed() {
     opening += 1
-    // A source read waiting to be asked again belongs to the feed going away.
     again.forget(sourceKey)
     cancelSettled?.()
     cancelSettled = undefined
@@ -250,12 +200,6 @@ export function followProject(context: FollowContext): ProjectFollower {
     void closing?.close().catch(() => undefined)
   }
 
-  /**
-   * The one place a feed's failure is decided, whatever failed (the open, a
-   * page, a missing frame, the gateway's end): a final refusal ends the
-   * board; anything else takes the feed down and opens it again later. Only
-   * a lost connection takes the moves sent on it with it (rule 7).
-   */
   function feedFailed(stamp: number, failure: Failure) {
     if (failure.kind === "final") {
       events.feedRefused({ project, feed: stamp, code: failure.code })
@@ -276,7 +220,6 @@ export function followProject(context: FollowContext): ProjectFollower {
     if (!alive(stamp, mine)) return
     const fit = frameFit(copy(), { feed: stamp, after: frame.after })
     events.feedFrame({ project, feed: stamp, ...frame })
-    // A frame is missing: reopen from the copy's own cursor.
     if (fit === "gap") feedFailed(stamp, { kind: "retry", code: "gap" })
     else look()
   }
@@ -303,11 +246,9 @@ export function followProject(context: FollowContext): ProjectFollower {
       try {
         answer = await gateway.page(subscriptionId, {
           ...(at === undefined ? {} : { cursor: { number: at } }),
-          // The gateway takes whole milliseconds, and a skew-corrected clock has fractions.
           closedSince: Math.floor(timers.now()) - doneColumnDays * day,
         })
       } catch (error) {
-        // The feed's pages stay valid: a reopen carries on where it stopped.
         if (alive(stamp, mine)) feedFailed(stamp, failureOf(error))
         return
       }
@@ -330,9 +271,7 @@ export function followProject(context: FollowContext): ProjectFollower {
     const before = copy()
     const stamp = before.feed
     const mine = ++opening
-    // A staged copy follows a head of its own; resume only the copy on screen.
     const after = before.staging ? undefined : before.cursor
-    // Frames the client hands over before the open's answer is applied wait for it.
     let ready = false
     const early: IssueChangesFrame[] = []
     controller = new AbortController()
@@ -343,8 +282,6 @@ export function followProject(context: FollowContext): ProjectFollower {
         {
           changes: (frame) => (ready ? apply(stamp, mine, frame) : early.push(frame)),
           ended: (end) => (ready ? ended(stamp, mine, end) : early.push(endMark(end))),
-          // The latest source only: the slice keeps the higher version.
-          // This feed's own word on the source; the copy drops another feed's.
           sourceChanged: (frame) => {
             if (!stopped && opening === mine)
               events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
@@ -384,7 +321,6 @@ export function followProject(context: FollowContext): ProjectFollower {
     stopped = true
     again.cancelAll()
     closeFeed()
-    // Nothing follows the copy now: it stays on screen, but is not Live (rule 8).
     events.feedReleased({ project, feed: copy().feed })
   }
 
@@ -392,7 +328,6 @@ export function followProject(context: FollowContext): ProjectFollower {
   return { look, stop }
 }
 
-/** An end that came with the frames before the open's answer, kept in their order. */
 type EndMark = IssueChangesFrame & { readonly end: SubscriptionEnd; readonly mark: true }
 
 function endMark(end: SubscriptionEnd): EndMark {

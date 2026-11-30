@@ -2,7 +2,7 @@
 id: gateway-issue-agent-writes
 title: Take a thread's write to an issue
 kind: operation
-status: proposed
+status: implemented
 parent: gateway
 summary: The issues store decides each thread write in the transaction that
   writes it, from the thread's open assignment and, for a move, the version

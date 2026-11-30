@@ -84,44 +84,27 @@ export const STRESS = {
    * label, sent once the access is raised.
    */
   approved: "Approve",
-  /**
-   * The issue tools in one turn (`nessa-issues`), on the issue the agent
-   * leads: found with `my_issues`, read, planned, updated with
-   * {@link ISSUE_UPDATE_BYTES}, moved to Review and split, each write at the
-   * version it read.
-   */
   issueWork: "stress issue work",
-  /** The issues the agent is on (`my_issues`), said back. */
   issueMine: "stress issue mine",
-  /**
-   * A post and a move on the issue the prompt names (`${prompt.arguments}`),
-   * at the version it names, with `keepErrors`: a thread taken off the issue
-   * says back its refusals.
-   */
   issueLate: "stress issue late",
+  issueNotes: "stress issue notes",
+  issueAsk: "stress issue ask",
 }
 
-/** The plan an `issueWork` turn posts. */
+export const ISSUE_NOTES_HOLD_MS = 1_500
+
 export const ISSUE_PLAN =
   "Plan: read the issue, post an update, move it to Review, split a part."
 
-/** The bytes of the update an `issueWork` turn posts: the most one post holds. */
 export const ISSUE_UPDATE_BYTES = 16_384
 
 const ISSUE_UPDATE_HEAD = "Update: "
 
-/** The update an `issueWork` turn posts, {@link ISSUE_UPDATE_BYTES} long. */
 export const ISSUE_UPDATE =
   ISSUE_UPDATE_HEAD + "u".repeat(ISSUE_UPDATE_BYTES - ISSUE_UPDATE_HEAD.length)
 
-/** The title of the part an `issueWork` turn splits off. */
 export const ISSUE_SPLIT_TITLE = "Split part"
 
-/**
- * What an issue turn said after its `SAYS` phrase: one `name=value` line per
- * thing it saved, each value JSON where it parses and the raw text where it
- * does not (a reference the turn could not fill stays as written).
- */
 export function issueSaid(text, says) {
   const at = text.indexOf(says)
   if (at < 0) return null
@@ -233,10 +216,11 @@ export const SAYS = {
   ranAt: ", ran at ",
   channelPrompt: "System prompt: ",
   huddle: "Talk board: ",
-  /** Then {@link issueSaid}'s lines. */
   issueWorked: "Issue tools: ",
   issueMine: "Issues mine: ",
   issueLate: "Issue late: ",
+  issueNoted: "Issue notes read.",
+  issueAsked: "Issue asked: ",
 }
 
 /**
@@ -1088,6 +1072,44 @@ export function stressScenario({
             save: "mine",
           },
           { do: "text", chunks: [SAYS.issueMine, "\nmine=${mine}"] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueNotes,
+        steps: [
+          { do: "pause", ms: ISSUE_NOTES_HOLD_MS },
+          { do: "text", chunks: [SAYS.issueNoted] },
+          { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.issueAsk,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "ask_on_issue",
+            arguments: {
+              issueId: "${prompt.arguments.issueId}",
+              question: "Ship the Safari fix first?",
+              choices: [
+                {
+                  label: "Safari first",
+                  consequence: "The Safari export is fixed first.",
+                },
+                {
+                  label: "Firefox first",
+                  consequence: "The Firefox upload is fixed first.",
+                },
+              ],
+              recommended: 0,
+              reason: "Most reports come from Safari.",
+            },
+            save: "ask",
+            keepErrors: true,
+          },
+          { do: "text", chunks: [SAYS.issueAsked, "\nask=${ask}"] },
           { do: "end" },
         ],
       },

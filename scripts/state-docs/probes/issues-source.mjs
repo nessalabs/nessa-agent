@@ -1,6 +1,3 @@
-// Finite safety weakenings for a project that takes its issues from GitHub
-// (docs/state/services/gateway/issue-source-sync.md and issue-mirror-follow.md).
-// The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
     document: "gateway-issue-source-sync",

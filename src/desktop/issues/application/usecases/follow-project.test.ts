@@ -1,8 +1,3 @@
-/**
- * The feed follower against the in-memory store, through the real slice: the
- * orderings the browser fixture `issues-feed.mjs` drives, asserted on the end
- * state, with nothing left running.
- */
 import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, describe, expect, it } from "vitest"
 import { NessaRpcError } from "@nessa/client"
@@ -43,13 +38,10 @@ afterEach(() => {
   for (const follower of followers.splice(0)) follower.stop()
 })
 
-/** Timers that wait until the test runs them, recording each wait asked for. */
 function manualTimers() {
   const due: { ms: number; run: () => void; cancelled: boolean }[] = []
   return {
-    /** The waits asked for and still pending. */
     waits: () => due.filter((wait) => !wait.cancelled).map((wait) => wait.ms),
-    /** Runs every wait asked for so far that is still pending, in order. */
     runDue() {
       for (const wait of due.splice(0)) if (!wait.cancelled) wait.run()
     },
@@ -117,7 +109,6 @@ describe("following a project's issues", () => {
   it("resumes paging after lagging without starting over", async () => {
     const gateway = seeded(300)
     const { copy } = harness(gateway)
-    // The first page lands, then the feed lags before the second.
     await settle(3)
     gateway.lag("default")
     await settle()
@@ -186,7 +177,6 @@ describe("following a project's issues", () => {
     gateway.hold()
     const sent = moveCard(context, { issueId: "iss_1", to: "backlog" })
     expect(copy().pending.iss_1?.to).toBe("backlog")
-    // The same card cannot be moved again while its move waits.
     expect(await moveCard(context, { issueId: "iss_1", to: "done" })).toEqual({
       made: "not-movable",
     })
@@ -196,7 +186,6 @@ describe("following a project's issues", () => {
     expect(copy().pending).toEqual({})
     expect(copy().held.iss_1?.status).toBe("backlog")
 
-    // Someone else changes the card; a move from the old version is refused and goes back.
     gateway.hold()
     const stale = moveCard(context, { issueId: "iss_2", to: "backlog" })
     gateway.touch("iss_2", { priority: "high" })
@@ -348,7 +337,6 @@ describe("following a project's issues", () => {
     let reads = 0
     slow.readSource = (...args: Parameters<InMemoryIssues["readSource"]>) => {
       reads += 1
-      // The first read answers only after the source has moved on twice.
       if (reads > 1) return gateway.readSource(...args)
       const stale = gateway.readSource(...args)
       return new Promise((done) => {
@@ -370,13 +358,11 @@ describe("following a project's issues", () => {
     })
     release?.()
     await settle()
-    // The read went out before the frame: the frame's word stays.
     expect(selectProjectSource(store.getState(), "default")).toMatchObject({ version: 1 })
   })
 
   it("reads the source again on a reopened feed, so a change made while down is seen", async () => {
     const gateway = seeded(1)
-    // A gateway that never sends source frames: only reads can say the source.
     const quiet = Object.create(gateway) as InMemoryIssues
     quiet.follow = (projectId, events, options) =>
       gateway.follow(projectId, { changes: events.changes, ended: events.ended }, options)
@@ -456,7 +442,6 @@ describe("following a project's issues", () => {
     }
     expect(copy().phase).toBe("live")
     expect(clock.waits()).toEqual([settledAfter])
-    // Live, but not for long: a drop now waits as a third failure in a row does.
     gateway.drop()
     await settle()
     expect(clock.waits()).toEqual([1000])
@@ -467,7 +452,6 @@ describe("following a project's issues", () => {
     }
     await settle()
     expect(copy().phase).toBe("live")
-    // Run only the settle wait, then drop: the feed starts over at 0 ms.
     clock.runDue()
     gateway.drop()
     await settle()
@@ -493,12 +477,10 @@ describe("following a project's issues", () => {
         to: "backlog",
       }),
     )
-    // The feed ends lagging: it is closed, and the move waits for its answer.
     gateway.lag("default")
     await settle()
     expect(copy().phase).toBe("down")
     expect(copy().pending.iss_2).toBeDefined()
-    // The closed feed then says it was disconnected: nothing changes.
     ends[0]?.({ reason: "disconnected" })
     expect(copy().pending.iss_2).toBeDefined()
   })

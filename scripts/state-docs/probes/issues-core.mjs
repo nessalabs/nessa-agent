@@ -1,7 +1,3 @@
-// Finite safety weakenings for the issues store's own rules: the guarded split
-// (docs/state/services/gateway/issue-lifecycle.md) and the change sequence that
-// timeline and list paging rest on (docs/state/services/gateway/issue-timeline.md).
-// The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
     document: "gateway-issue-lifecycle",

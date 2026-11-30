@@ -1,8 +1,5 @@
-//! The plain values an issue is made of. Each one can only hold what is
-//! valid, so the store and the methods never check them again.
 use std::fmt;
 
-/// Why a value was not taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueError {
     Empty,
@@ -10,7 +7,6 @@ pub enum ValueError {
     Malformed,
 }
 
-/// Up to `max` bytes of trimmed text, never empty.
 fn bounded(value: &str, max: usize) -> Result<String, ValueError> {
     let value = value.trim();
     if value.is_empty() {
@@ -58,16 +54,12 @@ text_value!(Title, 256, "What the issue is called: one line, trimmed.");
 text_value!(Label, 64, "One label on an issue.");
 text_value!(CommentBody, 16 * 1024, "What a comment says, in Markdown.");
 
-/// What should be true when the issue is done, in Markdown. May be empty.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Description(String);
 
 impl Description {
     pub const MAX_BYTES: usize = 16 * 1024;
 
-    /// Trimmed, at most [`Self::MAX_BYTES`], and with no control
-    /// character but a newline or a tab: JSON writes any other as six
-    /// bytes, which would break the frame budget a page is cut to.
     pub fn new(value: &str) -> Result<Self, ValueError> {
         let value = value.trim();
         if value.len() > Self::MAX_BYTES {
@@ -87,7 +79,6 @@ impl Description {
     }
 }
 
-/// Where an issue stands. The moves between them are [`crate::domain::Issue`]'s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Status {
     Backlog,
@@ -127,7 +118,6 @@ impl Status {
     }
 }
 
-/// How soon an issue matters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Priority {
     #[default]
@@ -161,7 +151,6 @@ impl Priority {
     }
 }
 
-/// What a comment is for, so the timeline can show a plan apart from a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Intent {
     #[default]
@@ -198,7 +187,6 @@ impl Intent {
     }
 }
 
-/// An issue's labels: at most [`Labels::MAX`], each once, in the order given.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Labels(Vec<Label>);
 
@@ -234,8 +222,6 @@ mod tests {
         assert_eq!(Title::new(&"a".repeat(257)), Err(ValueError::TooLong));
         assert_eq!(Title::new("a\u{7}b"), Err(ValueError::Malformed));
         assert_eq!(Description::new("").unwrap().as_str(), "");
-        // JSON writes a control character as six bytes: refused, as in a
-        // title, except the newline and tab Markdown needs.
         assert_eq!(Description::new("a\u{1}b"), Err(ValueError::Malformed));
         assert!(Description::new("a\n\tb").is_ok());
     }

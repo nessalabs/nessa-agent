@@ -32,39 +32,22 @@ import {
   issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
 
-/**
- * An issue's text bounds, as the product schema publishes them
- * (`x-utf8MaxBytes`): a title, and a description or comment body. The gateway
- * counts UTF-8 bytes once the text is trimmed.
- */
 export const issueBounds = {
   titleBytes: bounds.maxIssueTitleBytes,
   textBytes: bounds.maxIssueTextBytes,
 } as const
 
-/**
- * A project's issues (`issue.*`). Every write names the version it read and
- * answers the issue as it now stands; an answer that does not come is never
- * sent again for you, because a second hand-off is a second hand-off. Follow
- * a project with `subscriptions.issues` to see what landed.
- *
- * {@link issueRefusal} reads the code a refused call carries.
- */
 export interface IssueApi {
   create(params: IssueCreateParams): Promise<Issue>
   list(params?: IssueListParams): Promise<IssueListResult>
-  /** One issue, its description, and the newest entries before `before`. */
   read(issue: string, options?: { before?: string }): Promise<IssueReadResult>
-  /** One whole text a page cut. */
   readText(params: IssueReadTextParams): Promise<IssueReadTextResult>
-  /** A snapshot page of the project an `issues` subscription follows. */
   page(
     subscriptionId: string,
     options?: { cursor?: IssuePageCursor; closedSince?: number },
   ): Promise<IssuePageResult>
   update(params: IssueUpdateParams): Promise<Issue>
   setStatus(params: IssueSetStatusParams): Promise<Issue>
-  /** `threadId: null` takes the lead back. */
   handOff(params: IssueHandOffParams): Promise<Issue>
   setHelper(params: IssueSetHelperParams): Promise<Issue>
   comment(params: IssueCommentParams): Promise<IssueEntryAck>
@@ -74,7 +57,6 @@ export interface IssueApi {
   sync(projectId: string): Promise<IssueSyncResult>
 }
 
-/** The same shape the feed's `issue.sourceChanged` carries, checked the same way. */
 function sourceResult(value: unknown): IssueSourceResult {
   issueSourceChangedFrame(value)
   return value as IssueSourceResult

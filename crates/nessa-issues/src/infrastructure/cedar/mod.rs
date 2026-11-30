@@ -1,6 +1,3 @@
-//! Cedar's answer to what a thread may do to an issue. The schema and
-//! policies are checked in beside this file and validated strictly when the
-//! evaluator is built; any error or diagnostic refuses the write.
 use crate::application::{
     IssuePolicyEvaluator, PolicyAnswer, PolicyUnavailable, ThreadAction, ThreadFacts,
 };
@@ -10,7 +7,6 @@ use cedar_policy::{
 };
 use serde_json::json;
 
-/// Why the bundle could not be built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidPolicies;
 

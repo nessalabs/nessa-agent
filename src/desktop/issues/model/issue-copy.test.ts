@@ -1,4 +1,3 @@
-/** One case per rule of the desktop contract's section 3, in its order. */
 import { describe, expect, it } from "vitest"
 import {
   canMove,
@@ -45,7 +44,6 @@ const at = (changeSeq: number, incarnation = "a"): FeedCursor => ({
   changeSeq,
 })
 
-/** A live copy of two issues after the head 10 of incarnation `a`. */
 function live(): ProjectCopy<Card, string> {
   let copy = subscribing(emptyCopy<Card, string>())
   copy = subscribed(copy, { feed: 1, head: at(10), resumed: false })
@@ -64,7 +62,6 @@ describe("issue copy rules", () => {
       cursor: at(12),
       issues: [card("1", 12, "working")],
     })
-    // A late read of an older state does not take the card back.
     copy = detailOpened(copy, "1")
     copy = detailRead(copy, { feed: 1, card: card("1", 6, "backlog"), data: "old" })
     expect(copy.held["1"]?.status).toBe("working")
@@ -148,7 +145,6 @@ describe("issue copy rules", () => {
       cursor: at(4, "b"),
       issues: [card("1", 4, "done")],
     })
-    // Never merged: the old copy is untouched until the swap.
     expect(copy.held["1"]?.status).toBe("todo")
     copy = pageArrived(copy, { feed: 2, issues: [card("1", 2)], complete: true })
     expect(copy.phase).toBe("live")
@@ -179,14 +175,11 @@ describe("issue copy rules", () => {
     let copy = moveSent(live(), { issueId: "1", requestId: "r1", to: "backlog" })
     expect(shownStatus(copy, copy.held["1"]!)).toBe("backlog")
     expect(canMove(copy, "1")).toBe(false)
-    // A second drag of the same card is not taken.
     expect(moveSent(copy, { issueId: "1", requestId: "r2", to: "done" })).toBe(copy)
     copy = moveSent(copy, { issueId: "2", requestId: "r3", to: "done" })
-    // Refused: only its own card goes back.
     copy = moveSettled(copy, { issueId: "2", requestId: "r3" })
     expect(shownStatus(copy, copy.held["2"]!)).toBe("todo")
     expect(copy.pending["1"]?.requestId).toBe("r1")
-    // Taken after a newer frame: the newer frame stays.
     copy = frameArrived(copy, {
       feed: 1,
       after: at(10),
@@ -200,11 +193,9 @@ describe("issue copy rules", () => {
     })
     expect(copy.held["1"]?.changeSeq).toBe(15)
     expect(copy.pending).toEqual({})
-    // Lost with the connection: back, and not sent again.
     copy = moveSent(copy, { issueId: "1", requestId: "r4", to: "done" })
     copy = feedDown(copy, { feed: 1, connectionLost: true })
     expect(copy.pending).toEqual({})
-    // Its late answer, if any, is dropped whole.
     expect(
       moveSettled(copy, { issueId: "1", requestId: "r4", issue: card("1", 40) }),
     ).toBe(copy)
@@ -223,7 +214,6 @@ describe("issue copy rules", () => {
     const down = feedDown(live(), { feed: 1, connectionLost: false })
     expect(canMove(down, "1")).toBe(false)
     expect(canMove(live(), "1")).toBe(true)
-    // Lagging keeps moves whose answers still come.
     const lagging = feedDown(
       moveSent(live(), { issueId: "1", requestId: "r", to: "done" }),
       {

@@ -2885,17 +2885,8 @@ const sendShown = (page, ms = 15_000) =>
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
-/**
- * One `issue.*` call on the check's connection. `@nessa/client` has no issue
- * API yet, so it goes on the connection's own requester: the person's side of
- * an `issue` step, which no window surface calls yet.
- */
 const issueCall = (run, method, params) => run.client.wire.request(method, params)
 
-/**
- * An entry's whole body: a page that could not hold it whole shows its
- * preview, marked `bodyCut`, and `issue.readText` gives the rest.
- */
 async function wholeBody(run, issueId, entry) {
   if (!entry?.bodyCut) return entry?.body
   const { text } = await issueCall(run, "issue.readText", {
@@ -2906,10 +2897,6 @@ async function wholeBody(run, issueId, entry) {
   return text
 }
 
-/**
- * Follow one project's issues (`issue.subscribe`): every `issue.changed`
- * frame of the subscription, in order, from the moment it replies.
- */
 async function followIssues(run, projectId) {
   const frames = []
   let subscriptionId
@@ -2940,24 +2927,18 @@ async function followIssues(run, projectId) {
   }
 }
 
-/** The `issue` step's description: past what `read_issue` shows of it. */
 const ISSUE_DESCRIPTION_BYTES = 4096
-/** How much of a description, and of an entry's body, `read_issue` shows. */
 const CUT_DESCRIPTION_BYTES = 2048
 const CUT_BODY_BYTES = 1024
-/** The mark a cut text may end with. */
 const ELLIPSIS_BYTES = Buffer.byteLength("…")
-/** How the issue tools refuse a thread no longer on the issue. */
 const LATE_REFUSALS = ["issue_stale", "issue_not_found", "issue_not_permitted"]
 
-/** A turn's text parts, joined. */
 const turnText = (turn) =>
   (turn?.parts ?? [])
     .filter((part) => part.kind === "text")
     .map((part) => part.text)
     .join("")
 
-/** Whether `value`, or anything inside it, is `wanted`. */
 const holds = (value, wanted) =>
   value === wanted ||
   (value !== null &&
@@ -3763,7 +3744,6 @@ async function makeChannel(
   await photograph(`${name}-3-coordinator`)
   await flow.locator(".new-channel-placement").focus()
   await page.keyboard.press(keys.enter)
-  // Issues stay in Nessa unless a GitHub repository is chosen.
   if (!(await asking("issues"))) return null
   const issuesChoice = flow.locator("[data-new-channel-issues]")
   if ((await issuesChoice.inputValue()) !== "nessa")
@@ -5894,11 +5874,6 @@ const steps = {
       )
     if (!(await sendShown(run.page)))
       failures.push("a report returned the parent to Stop")
-    // Stop withdrew the child's queued seed report and holds it until the
-    // person writes again (thread_reports.rs). Leave nothing behind: write
-    // once, and wait for that report to be answered and the queue to empty,
-    // so the next step does not take the report's answer for its own.
-    // Its retry backs off to a minute, so the wait allows for one more.
     const next = prompt(run, STRESS.reply, step, " after Stop")
     const resumed = await send(run, run.main.id, next, failures)
     await settled(run, run.main.id, resumed, next, "completed", failures)
@@ -9095,8 +9070,6 @@ const steps = {
     }
     await choose("Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-    // Live: every page read, so a card can be moved. If it never is, say
-    // what the board shows instead, so the run says why.
     const board = () =>
       page.evaluate(() => {
         const view = document.querySelector(".issues-view")
@@ -9139,7 +9112,6 @@ const steps = {
       )
     if ((await column()) !== "todo")
       failures.push(`a new card stood in ${await column()}`)
-    // Keyboard move, as a person without a pointer does: Space lifts, Left moves, Space drops.
     await card.focus()
     await page.keyboard.press("Space")
     await page.keyboard.press("ArrowLeft")
@@ -10427,13 +10399,6 @@ const steps = {
     await openStressConversation(run.page, run.main.id, run.main.title)
   },
 
-  /**
-   * An issue a lead thread works through the built-in `nessa-issues` tools,
-   * in turns the person sends from the window: the tool path a live turn
-   * takes (relay, admission, issues service), not the tools called directly.
-   * The person's side (open, hand off, comment, read) is `issue.*` on the
-   * gateway, which no window surface calls yet.
-   */
   async issue(run, step, failures) {
     const lead = randomUUID()
     const next = randomUUID()
@@ -10480,7 +10445,6 @@ const steps = {
         `the issue opened ${created.issue.status} led by ${created.issue.lead?.threadId}, not working led by the thread`,
       )
 
-    // The lead works it in one turn, sent from the window.
     run.failureConversationId = lead
     await openStressConversation(run.page, lead, await titleOf(run, lead))
     const working = prompt(run, STRESS.issueWork, step)
@@ -10541,7 +10505,6 @@ const steps = {
     if (!holds(said.text, description))
       failures.push("read_text did not answer the whole description")
 
-    // The gateway's own view of what the lead wrote.
     const afterWork = await issueCall(run, "issue.read", { issue: issueId })
     const byLead = (each) => each.author?.kind === "thread" && each.author.id === lead
     const planned = afterWork.entries.find((each) => each.entryId === said.plan?.entryId)
@@ -10572,7 +10535,6 @@ const steps = {
       failures.push(
         `split_issue left ${children.length} parts under the issue: ${JSON.stringify(children.map((each) => [each.title, each.status]))}`,
       )
-    // A list shows cards: no description, but its size and the counts.
     const card = listed.find((each) => each.issueId === issueId)
     if (
       !card ||
@@ -10595,12 +10557,8 @@ const steps = {
     )
       failures.push("the parent's timeline has no subIssueOpened for the split")
 
-    // The project's feed, followed from before the hand-off: it sends the
-    // issue again once the hand-off and the comments land.
     const feed = await followIssues(run, "default")
 
-    // Handed to the other thread in the same tick as the person's comments:
-    // a comment does not move the version, so the hand-off is not stale.
     const markers = Array.from(
       { length: step.comments },
       (_, n) => `ic-r${step.index}-s${run.knobs.seed}-${n}`,
@@ -10625,7 +10583,6 @@ const steps = {
     commented.forEach((each, n) => {
       if (each.status === "rejected")
         failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
-      // A comment is answered by an ack, never its body sent back.
       else if (!each.value?.entryId || "body" in each.value)
         failures.push(`comment ${markers[n]} was answered ${JSON.stringify(each.value)}`)
     })
@@ -10662,7 +10619,6 @@ const steps = {
       failures.push(
         `issue.subscribe sent no frame with the hand-off and comments: ${JSON.stringify(feed.frames.map((frame) => frame.issues?.map((each) => [each.number, each.lead?.threadId, each.entryCount])))}`,
       )
-    // Frames follow on: each starts where the one before it ended.
     for (const [n, frame] of feed.frames.entries()) {
       const after = n === 0 ? feed.reply.head : feed.frames[n - 1].cursor
       if (
@@ -10676,7 +10632,6 @@ const steps = {
     await feed.stop()
     if (failures.length) return
 
-    // The new lead finds it with its own tools.
     run.failureConversationId = next
     await openStressConversation(run.page, next, await titleOf(run, next))
     const finding = prompt(run, STRESS.issueMine, step)
@@ -10701,7 +10656,6 @@ const steps = {
         `the new lead's my_issues does not list the issue: ${JSON.stringify(mine)}`,
       )
 
-    // The old lead, at the version it last read, is refused both writes.
     run.failureConversationId = lead
     await openStressConversation(run.page, lead, await titleOf(run, lead))
     const version = again?.issue?.version ?? afterWork.issue.version
@@ -10762,6 +10716,272 @@ const steps = {
       })}`,
     )
     await openStressConversation(run.page, run.main.id, run.main.title)
+  },
+
+  async issueDelivery(run, step, failures) {
+    const old = randomUUID()
+    const next = randomUUID()
+    run.checked.push(old, next)
+    const seen = {}
+    for (const [conversationId, who] of [
+      [old, "old lead"],
+      [next, "new lead"],
+    ]) {
+      run.failureConversationId = conversationId
+      const naming = prompt(run, STRESS.reply, step, ` delivery ${who}`)
+      await run.client.conversation.create({ conversationId, agent: run.stack.agent })
+      await run.client.conversation.submit(
+        run.client.conversation.prepare(conversationId, naming),
+      )
+      const { view } = await settled(
+        run,
+        conversationId,
+        new Set(),
+        naming,
+        "completed",
+        failures,
+      )
+      if (failures.length) return
+      seen[conversationId] = new Set(view.messages.map((each) => each.executionId))
+    }
+    const tag = `r${step.index}-s${run.knobs.seed}`
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Comment delivery ${tag}`,
+        leadThreadId: old,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const issueId = created.issue.issueId
+    const markers = Array.from({ length: step.comments }, (_, n) => `ic-${tag}-${n}`)
+    const bodies = markers.map((marker, n) =>
+      n === 0
+        ? `${marker} ${"c".repeat(ISSUE_UPDATE_BYTES - marker.length - 1)}`
+        : `${marker} from the person`,
+    )
+    const notesOf = async (conversationId) =>
+      (await run.client.conversation.read(conversationId)).notes ?? []
+    const markerOf = (note) => markers.find((marker) => note.text.includes(`${marker} `))
+
+    const delay = (run.knobs.seed * 31 + step.index * 17) % 400
+    const holding = prompt(run, STRESS.issueNotes, step, " old")
+    const [handed, , ...commented] = await Promise.allSettled([
+      sleep(delay).then(() =>
+        issueCall(run, "issue.handOff", {
+          issue: issueId,
+          version: created.issue.version,
+          threadId: next,
+        }),
+      ),
+      run.client.conversation.submit(run.client.conversation.prepare(old, holding)),
+      ...bodies.map((body) => issueCall(run, "issue.comment", { issue: issueId, body })),
+    ])
+    if (handed.status === "rejected")
+      failures.push(`the hand-off in the race was refused: ${explain(handed.reason)}`)
+    commented.forEach((each, n) => {
+      if (each.status === "rejected")
+        failures.push(`comment ${markers[n]} was refused: ${explain(each.reason)}`)
+    })
+    if (failures.length) return
+    run.failureConversationId = old
+    const { view: oldView } = await settled(
+      run,
+      old,
+      seen[old],
+      holding,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    seen[old] = new Set(oldView.messages.map((each) => each.executionId))
+
+    const placed = async () => {
+      const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
+      return markers.every(
+        (marker) =>
+          inOld.some(
+            (note) => markerOf(note) === marker && note.deliveryState === "assigned",
+          ) ||
+          inNext.some(
+            (note) =>
+              markerOf(note) === marker &&
+              ["assigned", "pending"].includes(note.deliveryState),
+          ),
+      )
+    }
+    if (!(await waitFor(placed, 30_000))) {
+      const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
+      failures.push(
+        `the comments did not settle in one lead: ${JSON.stringify({
+          old: inOld.map((note) => [
+            markerOf(note),
+            note.deliveryState,
+            note.retiredReason,
+          ]),
+          next: inNext.map((note) => [markerOf(note), note.deliveryState]),
+        })}`,
+      )
+      return
+    }
+    run.failureConversationId = next
+    for (let turn = 0; turn <= Math.ceil(markers.length / 8); turn += 1) {
+      const waiting = (await notesOf(next)).some(
+        (note) => markerOf(note) && note.deliveryState === "pending",
+      )
+      if (!waiting) break
+      const taking = prompt(run, STRESS.issueNotes, step, ` next ${turn}`)
+      await run.client.conversation.submit(run.client.conversation.prepare(next, taking))
+      const { view } = await settled(run, next, seen[next], taking, "completed", failures)
+      if (failures.length) return
+      seen[next] = new Set(view.messages.map((each) => each.executionId))
+    }
+
+    const [inOld, inNext] = await Promise.all([notesOf(old), notesOf(next)])
+    for (const marker of markers) {
+      const mine = [...inOld, ...inNext].filter((note) => markerOf(note) === marker)
+      const taken = mine.filter((note) => note.deliveryState === "assigned")
+      if (taken.length !== 1)
+        failures.push(
+          `comment ${marker} was taken ${taken.length} times: ${JSON.stringify(mine.map((note) => [note.deliveryState, note.retiredReason]))}`,
+        )
+      if (mine.some((note) => note.deliveryState === "pending"))
+        failures.push(`comment ${marker} is still waiting after the new lead's turns`)
+    }
+    for (const note of inOld.filter(markerOf))
+      if (
+        note.deliveryState !== "assigned" &&
+        !(note.deliveryState === "retired" && note.retiredReason === "withdrawn")
+      )
+        failures.push(
+          `the old lead's note for ${markerOf(note)} is ${note.deliveryState}/${note.retiredReason}, not taken or withdrawn`,
+        )
+    const long = [...inOld, ...inNext].find((note) => markerOf(note) === markers[0])
+    if (!long?.text.includes("read_text"))
+      failures.push("the 16 KiB comment's note does not point at read_text")
+    if (failures.length) return
+
+    const crashed = `ic-${tag}-crash`
+    markers.push(crashed)
+    try {
+      await issueCall(run, "issue.comment", {
+        issue: issueId,
+        body: `${crashed} before the crash`,
+      })
+    } catch (error) {
+      failures.push(`the comment before the crash was refused: ${explain(error)}`)
+      return
+    }
+    const restarted = await run.restartConsole.during(run.opened, async () => {
+      const before = failures.length
+      const client = run.client
+      run.restarts += 1
+      await run.stack.gateway.restart("SIGKILL")
+      client.close()
+      run.client = await connectClient(run.stack.gateway, INSTANCE, "panel")
+      if (!(await run.restartConsole.readable(60_000)))
+        failures.push("the window did not read again after the crash")
+      return failures.length === before
+    })
+    if (restarted === false || failures.length) return
+    const waitingNote = await waitFor(
+      async () =>
+        (await notesOf(next)).some(
+          (note) => markerOf(note) === crashed && note.deliveryState === "pending",
+        ),
+      60_000,
+    )
+    if (!waitingNote) {
+      failures.push(
+        "the comment before the crash never reached the lead after the restart",
+      )
+      return
+    }
+    const afterCrash = prompt(run, STRESS.issueNotes, step, " crash")
+    await run.client.conversation.submit(
+      run.client.conversation.prepare(next, afterCrash),
+    )
+    const { view: crashView } = await settled(
+      run,
+      next,
+      seen[next],
+      afterCrash,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    seen[next] = new Set(crashView.messages.map((each) => each.executionId))
+    const crashNotes = (await notesOf(next)).filter((note) => markerOf(note) === crashed)
+    if (
+      crashNotes.length !== 1 ||
+      crashNotes[0].deliveryState !== "assigned" ||
+      (await notesOf(old)).some((note) => markerOf(note) === crashed)
+    )
+      failures.push(
+        `the comment before the crash has ${crashNotes.length} notes: ${JSON.stringify(crashNotes.map((note) => note.deliveryState))}`,
+      )
+
+    const asking = prompt(
+      run,
+      STRESS.issueAsk,
+      step,
+      ` args:${JSON.stringify({ issueId })} :args`,
+    )
+    await run.client.conversation.submit(run.client.conversation.prepare(next, asking))
+    const { view: askView, turn: askTurn } = await settled(
+      run,
+      next,
+      seen[next],
+      asking,
+      "completed",
+      failures,
+    )
+    if (!askTurn) return
+    seen[next] = new Set(askView.messages.map((each) => each.executionId))
+    const asked = issueSaid(turnText(askTurn), SAYS.issueAsked)?.ask
+    if (!asked?.askId || !/^ent_[0-9a-f]{32}$/.test(asked?.entryId ?? ""))
+      failures.push(`ask_on_issue answered ${JSON.stringify(asked)}`)
+    else {
+      const read = await issueCall(run, "issue.read", { issue: issueId })
+      const entry = read.entries.find((each) => each.entryId === asked.entryId)
+      if (
+        entry?.intent !== "question" ||
+        entry?.decision?.decisionId !== asked.askId ||
+        entry?.decision?.threadId !== next
+      )
+        failures.push(`the question reads back as ${JSON.stringify(entry)}`)
+      const { decisions } = await run.client.conversation.decisions(next)
+      if (!decisions?.some?.((each) => each.ask?.askId === asked.askId))
+        failures.push("the question is not a Decision in the lead's conversation")
+    }
+    if (failures.length) return
+
+    run.deleted.add(next)
+    run.checked.splice(run.checked.indexOf(next), 1)
+    await run.client.conversation.delete(next)
+    const freed = `ic-${tag}-freed`
+    await issueCall(run, "issue.comment", {
+      issue: issueId,
+      body: `${freed} after delete`,
+    })
+    const ended = await waitFor(async () => {
+      const read = await issueCall(run, "issue.read", { issue: issueId })
+      return !read.issue.lead && read.issue.status === "todo"
+    }, 60_000)
+    if (!ended) {
+      const read = await issueCall(run, "issue.read", { issue: issueId })
+      failures.push(
+        `the deleted lead still leads the issue: ${read.issue.status} led by ${read.issue.lead?.threadId}`,
+      )
+    }
+    if ((await notesOf(old)).some((note) => note.text.includes(freed)))
+      failures.push("a comment after the delete reached a thread that no longer leads")
+    log(
+      `issueDelivery step ${JSON.stringify({ issueId, old, next, delay, markers, asked })}`,
+    )
   },
 
   async accessRequest(run, step, failures) {
@@ -16627,16 +16847,6 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     )
 }
 
-/**
- * A project that takes its issues from GitHub (nessa-agent#1540): made by
- * `channel.create` naming the fake repository, armed once the channel is
- * made, and synced with no window open on it. Its issues are the
- * repository's, read-only: only open ones are mirrored (a pull request and
- * an issue already closed are not), a person's own top-level issue is
- * refused, and a title changed and a close on GitHub are followed after
- * `issue.sync`. The picker's `github.repositories`
- * lists what the installation reaches.
- */
 async function githubIssueSource(run, step, failures) {
   const github = run.stack.github
   const call = (method, params) => issueCall(run, method, params)
@@ -16698,11 +16908,9 @@ async function githubIssueSource(run, step, failures) {
     )
   if (open?.description?.includes("\r"))
     failures.push("the mirror kept GitHub's carriage returns")
-  // GitHub owns the project's top-level issues.
   const own = await refusal("issue.create", { projectId: project, title: "Mine" })
   if (own !== "issue_project_external")
     failures.push(`a person's own issue in a GitHub project answered ${own}`)
-  // What GitHub changed is followed, and only on the next read.
   github.editIssue(1, {
     title: "Export works on Safari again",
     state: "closed",
@@ -16723,7 +16931,6 @@ async function githubIssueSource(run, step, failures) {
       `the mirror is ${JSON.stringify(followed && [followed.title, followed.status])} after GitHub renamed and closed it`,
     )
   if ((await mirrors()).length !== 1) failures.push("a second sync opened another mirror")
-  // The picker reads the installation's repositories, GET only.
   const listed = await run.client.wire
     .request("github.repositories", {})
     .catch((error) => {

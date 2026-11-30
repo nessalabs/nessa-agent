@@ -224,7 +224,6 @@ function MotionTab() {
 /** A small drawing of each layout, so the choice is seen rather than read. */
 function LayoutSketch({ id }: { id: WorkspaceLayoutId }) {
   // Three columns: sidebar, session list, chat. Sessions in sidebar: a wider
-  // sidebar holding the sessions, then chat. Issues: the sidebar, then a board.
   const columns =
     id === "columns"
       ? ["side", "list", "main"]

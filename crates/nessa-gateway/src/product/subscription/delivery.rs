@@ -65,16 +65,9 @@ struct Offered {
     written: oneshot::Sender<()>,
     // The subscribe request's socket slot, held until its reply is written.
     slot: Option<Arc<OwnedSemaphorePermit>>,
-    // A request's answer, owed until the writer takes it.
     owed: Option<Owed>,
 }
 
-/// One admitted request that a subscription's task answers, owed exactly one
-/// answer. Whatever ends it unanswered (its subscription retired or ended,
-/// its task gone, its answer withdrawn before the writer took it) drops it,
-/// and a dropped `Owed` answers with its refusal through a place of its own.
-/// The writer taking the answer pays it. So no admitted request is left
-/// without an answer while the socket stays open.
 pub(in crate::product) struct Owed {
     deliveries: Weak<SubscriptionDeliveries>,
     unanswered: Option<OutgoingMessage>,
@@ -83,7 +76,6 @@ pub(in crate::product) struct Owed {
 }
 
 impl Owed {
-    /// `unanswered` is sent, by `reply_by`, if nothing else answers.
     pub fn new(
         deliveries: &Arc<SubscriptionDeliveries>,
         unanswered: OutgoingMessage,
@@ -102,7 +94,6 @@ impl Owed {
         self.reply_by
     }
 
-    /// The writer took its answer: nothing more is owed.
     fn paid(mut self) -> Option<Arc<OwnedSemaphorePermit>> {
         self.unanswered = None;
         self.slot.take()
@@ -208,8 +199,6 @@ impl SubscriptionDeliveries {
         self.offered(id, outgoing, deadline, slot, None)
     }
 
-    /// Offer `id`'s answer to the request `owed` stands for. Never written,
-    /// `owed` answers it instead.
     pub fn offer_owed(
         &self,
         id: &str,
@@ -240,8 +229,6 @@ impl SubscriptionDeliveries {
         let mut state = self.lock();
         let order = state.order.wrapping_add(1);
         state.order = order;
-        // An `Owed` answers through this lock when dropped, so whatever
-        // this replaces, or an offer with no place, is dropped after it.
         let unplaced = match state.slots.iter_mut().find(|place| place.id == id) {
             Some(place) => place.offered.replace(Offered { order, ..offered }),
             None => Some(offered),
@@ -252,8 +239,6 @@ impl SubscriptionDeliveries {
         receiver
     }
 
-    /// An owed request's own answer, in a place of its own that ends once it
-    /// is written. Nothing once the connection closed.
     fn answer(
         &self,
         message: OutgoingMessage,
@@ -268,7 +253,6 @@ impl SubscriptionDeliveries {
         let order = state.order.wrapping_add(1);
         state.order = order;
         state.slots.push(Slot {
-            // Subscription ids are decimal, so this place's id is never one.
             id: format!("owed-{order}"),
             offered: Some(Offered {
                 outgoing: Outgoing::Reply(message),
@@ -555,10 +539,8 @@ mod tests {
         deliveries.sent(&frame.id, frame.deadline.last());
         assert!(deliveries.take().is_none());
         assert_eq!(deliveries.places(), 0);
-        // One held by a task that went, or never offered, answers too.
         drop(owed(&deliveries, "held").await);
         assert_eq!(answered(&deliveries.take().unwrap()), "held");
-        // An offer with no place answers through its own.
         let gone = owed(&deliveries, "late").await;
         let _late = deliveries.offer_owed(
             "9",

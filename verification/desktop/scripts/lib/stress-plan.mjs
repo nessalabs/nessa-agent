@@ -337,6 +337,10 @@ export const KNOBS = {
     default: 1,
     what: "issues a lead thread works through the nessa-issues tools in a live turn (my_issues, read_issue, a plan, a 16 KiB update, a move to Review and a split, each at the version it read), then handed to another thread while person comments land, the new lead finding it and the old lead's late post and move refused",
   },
+  issueDeliveries: {
+    default: 1,
+    what: "comments racing a hand-off and a running turn reach exactly one lead turn each, read from the conversations' records: the old lead's untaken notes withdrawn, the new lead's taken; a comment just before a gateway kill still reaches the lead once; a deleted lead frees the issue; and a question asked on the issue (ask_on_issue) is a Decision the issue points at",
+  },
   issueComments: {
     default: 3,
     what: "person comments sent in the same tick as each issue step's hand-off (the first one 16 KiB)",
@@ -495,8 +499,11 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
     steps.push({ kind: "sharedChat", slot })
   add(knobs.providerConversations, () => ({ kind: "providerConversation", agent }))
-  // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.issues, () => ({ kind: "issue", comments: knobs.issueComments }))
+  add(knobs.issueDeliveries, () => ({
+    kind: "issueDelivery",
+    comments: Math.max(1, knobs.issueComments),
+  }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

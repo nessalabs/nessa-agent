@@ -1,8 +1,3 @@
-/**
- * What the Issues layout needs of the world: one gateway's issue methods and
- * feed, found by the gateway that owns a project. Every call on a project goes
- * through that gateway; nothing here holds issue state.
- */
 import type { FeedCursor, ProjectCopy } from "../model/issue-copy"
 import type {
   Issue,
@@ -28,7 +23,6 @@ export {
 import type { SourceSeen } from "../model/issue-source"
 import type { IssueTextBounds } from "../model/issue-text"
 
-/** An open feed: where it started and how to stop it. */
 export interface IssueFeed {
   readonly id: string
   readonly head: IssueCursor
@@ -42,16 +36,7 @@ export interface IssueFeedEvents {
   sourceChanged?(frame: IssueSourceFrame): void
 }
 
-/**
- * One gateway's issues (`client.issues` and `client.subscriptions.issues`).
- *
- * It speaks the window's words: a project is the workspace's channel id, as
- * the window holds it, and the adapter turns it into the gateway's project id
- * once. Text is sent as given; `bounds` are the gateway's own, for the caller
- * to keep within (`model/issue-text.ts`).
- */
 export interface IssuesGateway {
-  /** The gateway's bounds on an issue's text. */
   readonly bounds: IssueTextBounds
   follow(
     project: string,
@@ -90,20 +75,16 @@ export interface IssuesGateway {
   setSource(params: {
     project: string
     source: { kind: "nessa" | "github"; repository?: string }
-    /** Refused `issue_source_stale` when the source moved on since this version. */
     sourceVersion?: number
   }): Promise<IssueSourceResult>
   sync(project: string): Promise<unknown>
-  /** The GitHub repositories a project can take its issues from (`github.repositories`). */
   repositories(): Promise<GithubRepositoriesResult>
 }
 
-/** Finds the gateway that owns a project; undefined when the window has none for it. */
 export interface IssuesSource {
   gateway(gatewayId: string): IssuesGateway | undefined
 }
 
-/** What the follower waits with: injected so tests and the seeded window control time. */
 export interface IssuesTimers {
   after(ms: number, run: () => void): () => void
   now(): number
@@ -117,7 +98,6 @@ export interface IssuesDependencies {
 
 export type { IssueCard, IssueCursor }
 
-/** What an open peek or issue page shows beyond the card. */
 export interface IssueDetailData {
   readonly description: string
   readonly descriptionCut: boolean
@@ -125,13 +105,8 @@ export interface IssueDetailData {
   readonly moreEntries: boolean
 }
 
-/** One project's copy of its issues, as the window holds it. */
 export type IssuesCopy = ProjectCopy<IssueCard, IssueDetailData>
 
-/**
- * What the use cases tell the window's copy (the Issues slice implements it).
- * Every event names its project by the qualified id.
- */
 export interface IssuesEvents {
   feedSubscribing(at: { project: string }): void
   feedSubscribed(at: {
@@ -161,15 +136,10 @@ export interface IssuesEvents {
     code?: string
   }): void
   feedRefused(at: { project: string; feed: number; code: string }): void
-  /** The follower stopped following: the copy stays, no longer Live. */
   feedReleased(at: { project: string; feed: number }): void
-  /** A source read went out on this feed; a frame after it outranks its answer. */
   sourceAsked(at: { project: string; feed: number }): void
-  /** The source as a read answered it on this feed. */
   sourceAnswered(at: { project: string; feed: number; source: SourceSeen }): void
-  /** The source as this feed's `issue.sourceChanged` said it. */
   sourceFrame(at: { project: string; feed: number; source: SourceSeen }): void
-  /** Where the project's issues come from could not be read on this feed, for good. */
   sourceRefused(at: { project: string; feed: number; code: string }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void
   moveSettled(at: {
@@ -190,7 +160,6 @@ export interface IssuesEvents {
   detailReadFailed(at: { project: string; feed: number; issueId: string }): void
 }
 
-/** A gateway whose client offers no issues: nothing to follow, and no use asking again. */
 export class IssuesNotOffered extends Error {
   constructor() {
     super("This gateway offers no issues")

@@ -1,15 +1,8 @@
-//! One issue and every way it can change. Each change is a pure function from
-//! the issue as read to the issue as it will be stored, with the events the
-//! timeline records for it. The rules are the ones the statechart page
-//! `docs/state/services/gateway/issue-lifecycle.md` states and its model
-//! (`IssueLifecycle.tla`) checks; `transitions_follow_the_model` below replays
-//! the model's rules against this code.
 use super::{
     Actor, Description, ExternalIssue, IssueId, IssueNumber, Labels, Priority, ProjectId, Status,
     ThreadId, Title,
 };
 
-/// Whether a thread leads the issue or helps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     Lead,
@@ -33,14 +26,9 @@ impl Role {
     }
 }
 
-/// An assignment's stable identity, given by the store when it opens. A
-/// comment owed to the lead is owed to this assignment, not to whichever
-/// thread leads later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AssignmentId(pub i64);
 
-/// An open assignment: a thread on the issue, since when. `id` is `None`
-/// until the store keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assignment {
     pub id: Option<AssignmentId>,
@@ -49,18 +37,13 @@ pub struct Assignment {
     pub started_at: i64,
 }
 
-/// Why an assignment ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndReason {
-    /// The lead was handed to another thread.
     HandedOff,
-    /// The person took the lead back or removed the helper.
     Removed,
-    /// The issue was closed.
     Closed,
 }
 
-/// An assignment as the issue's history keeps it: open, or ended when and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssignmentRecord {
     pub assignment: Assignment,
@@ -86,8 +69,6 @@ impl EndReason {
     }
 }
 
-/// The values an issue opened with, kept in its `opened` entry so the
-/// timeline replays from the start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenedValues {
     pub title: Title,
@@ -100,7 +81,6 @@ pub struct OpenedValues {
     pub lead: Option<ThreadId>,
 }
 
-/// What happened to an issue, as its timeline records it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IssueEvent {
     Opened(Box<OpenedValues>),
@@ -147,51 +127,33 @@ pub enum IssueEvent {
     Unlinked {
         external: ExternalIssue,
     },
-    /// On the parent: an issue opened under it, by a split or a create.
     SubIssueOpened {
         child: IssueId,
         number: IssueNumber,
     },
 }
 
-/// Why a change was refused. The issue is unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueRefusal {
-    /// The change was based on a version that is no longer current.
     Stale,
-    /// The issue is closed, and only reopening applies.
     Closed,
-    /// That status move is not one the issue allows from where it stands.
     StatusMove,
-    /// The thread already holds that place on the issue.
     AlreadyThere,
-    /// The thread holds no such place on the issue.
     NotThere,
-    /// Nothing would change.
     Unchanged,
-    /// The issue cannot be its own parent.
     OwnParent,
-    /// An issue links at most [`Issue::MAX_EXTERNAL`] outside issues.
     TooManyLinks,
-    /// An issue has at most [`Issue::MAX_HELPERS`] helpers.
     TooManyHelpers,
-    /// A mirror's title and description are its tracker's.
     MirrorField,
 }
 
-/// What the store counts about an issue as it reads it. A change never
-/// sets these; the store keeps them in the transaction that writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Tally {
-    /// Issues directly under this one.
     pub children: u64,
-    /// Its timeline entries.
     pub entries: u64,
-    /// When its newest entry was written.
     pub last_entry_at: i64,
 }
 
-/// An issue, as the store keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub id: IssueId,
@@ -204,28 +166,18 @@ pub struct Issue {
     pub labels: Labels,
     pub parent: Option<IssueId>,
     pub external: Vec<ExternalIssue>,
-    /// The outside issue this one mirrors, from its mirror link, the one
-    /// authority on it: its tracker owns its title and description, and
-    /// this link in `external` is the one a person may not remove.
     pub mirror_of: Option<ExternalIssue>,
     pub created_by: Actor,
     pub created_at: i64,
     pub updated_at: i64,
-    /// Moves on by one with every accepted change; a write names the version it read.
     pub version: u64,
-    /// The number of its last reader-visible change, from its owner's one
-    /// counter, given by the store in the transaction that writes; entries
-    /// move it too. A change never sets it.
     pub change_seq: u64,
-    /// On a mirror whose tracker text was longer than a description holds:
-    /// that text's size. The description is its start.
     pub description_source_bytes: Option<u64>,
     pub lead: Option<Assignment>,
     pub helpers: Vec<Assignment>,
     pub tally: Tally,
 }
 
-/// An accepted change: the issue to store, its events, and the assignments it ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub issue: Issue,
@@ -233,8 +185,6 @@ pub struct Change {
     pub ended: Vec<(Assignment, EndReason)>,
 }
 
-/// The status moves a lead thread may ask for. A person closes, reopens and
-/// parks; the lead submits, reworks and finishes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMove {
     Submit,
@@ -242,7 +192,6 @@ pub enum AgentMove {
     Finish,
 }
 
-/// The status moves a person may make directly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersonMove {
     Close,
@@ -252,7 +201,6 @@ pub enum PersonMove {
     Unpark,
 }
 
-/// The fields a person may edit in one write. `None` leaves a field as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IssueEdit {
     pub title: Option<Title>,
@@ -265,10 +213,8 @@ pub struct IssueEdit {
 impl Issue {
     pub const MAX_EXTERNAL: usize = 16;
     pub const MAX_HELPERS: usize = 16;
-    /// How many levels deep an issue may sit, counted from the top.
     pub const MAX_DEPTH: u32 = 8;
 
-    /// The values it opened with, for its `opened` entry.
     pub fn opened(&self) -> OpenedValues {
         OpenedValues {
             title: self.title.clone(),
@@ -282,17 +228,14 @@ impl Issue {
         }
     }
 
-    /// Whether its outside tracker owns its title and description.
     pub fn is_mirror(&self) -> bool {
         self.mirror_of.is_some()
     }
 
-    /// Every thread on the issue, lead first.
     pub fn assigned(&self) -> impl Iterator<Item = &Assignment> {
         self.lead.iter().chain(self.helpers.iter())
     }
 
-    /// The place `thread` holds on the issue, if any.
     pub fn role_of(&self, thread: &ThreadId) -> Option<Role> {
         self.assigned()
             .find(|assignment| &assignment.thread == thread)
@@ -321,7 +264,6 @@ impl Issue {
         issue
     }
 
-    /// The person edits fields. Closed issues may still be edited.
     pub fn edit(&self, base: u64, edit: IssueEdit, now: i64) -> Result<Change, IssueRefusal> {
         self.checked(base)?;
         let mut issue = self.next(now);
@@ -374,9 +316,6 @@ impl Issue {
         })
     }
 
-    /// The person hands the lead to a thread. The old lead's assignment ends;
-    /// a helper handed the lead stops being a helper. From Todo or Backlog
-    /// this starts the work.
     pub fn hand_to(&self, base: u64, thread: ThreadId, now: i64) -> Result<Change, IssueRefusal> {
         self.open(base)?;
         if self.lead.as_ref().is_some_and(|lead| lead.thread == thread) {
@@ -414,7 +353,6 @@ impl Issue {
         })
     }
 
-    /// The person adds a helper. A helper is never the lead.
     pub fn add_helper(
         &self,
         base: u64,
@@ -442,7 +380,6 @@ impl Issue {
         })
     }
 
-    /// The person removes a helper.
     pub fn remove_helper(
         &self,
         base: u64,
@@ -466,7 +403,6 @@ impl Issue {
         })
     }
 
-    /// The person takes the lead back: work in progress waits in Todo.
     pub fn remove_lead(&self, base: u64, now: i64) -> Result<Change, IssueRefusal> {
         self.open(base)?;
         let mut issue = self.next(now);
@@ -488,7 +424,6 @@ impl Issue {
         })
     }
 
-    /// The person moves status directly. Closing ends every open assignment.
     pub fn person_move(&self, base: u64, to: PersonMove, now: i64) -> Result<Change, IssueRefusal> {
         self.checked(base)?;
         let target = match (to, self.status) {
@@ -502,9 +437,6 @@ impl Issue {
         Ok(self.moved(target, now))
     }
 
-    /// The lead moves status. Who may ask is a policy question
-    /// ([`crate::application::IssuePolicyEvaluator`]); this decides only
-    /// whether the move exists from where the issue stands.
     pub fn agent_move(&self, base: u64, to: AgentMove, now: i64) -> Result<Change, IssueRefusal> {
         self.open(base)?;
         let target = match (to, self.status) {
@@ -541,7 +473,6 @@ impl Issue {
         }
     }
 
-    /// Link an outside issue.
     pub fn link(
         &self,
         base: u64,
@@ -564,7 +495,6 @@ impl Issue {
         })
     }
 
-    /// Unlink an outside issue.
     pub fn unlink(
         &self,
         base: u64,

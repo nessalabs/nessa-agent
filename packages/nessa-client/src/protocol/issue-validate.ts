@@ -1,11 +1,3 @@
-/**
- * Answers and frames of the `issue.*` methods, held to the shapes the client
- * relies on before anyone believes them. The issue store decides what an
- * issue is; this checks only that an answer is one the schema describes, and
- * that a feed frame is ordered the way the window's copy needs (its change
- * numbers rise, its cursor is the highest of them, and it stays within one
- * incarnation).
- */
 import {
   IssuePriority,
   IssueStatus,
@@ -51,7 +43,6 @@ function whole(value: unknown, what: string): number {
 const statuses = new Set<string>(Object.values(IssueStatus))
 const priorities = new Set<string>(Object.values(IssuePriority))
 
-/** Checks a cursor over change numbers. */
 export function issueCursor(value: unknown, what = "cursor"): IssueCursor {
   const item = record(value, what)
   const incarnation = text(item.incarnation, `${what} incarnation`)
@@ -59,7 +50,6 @@ export function issueCursor(value: unknown, what = "cursor"): IssueCursor {
   return { incarnation, changeSeq: whole(item.changeSeq, `${what} changeSeq`) }
 }
 
-/** The fields a card and a whole issue share. */
 function common(item: Record<string, unknown>, what: string): void {
   text(item.issueId, `${what} issueId`)
   whole(item.number, `${what} number`)
@@ -100,7 +90,6 @@ function entry(value: unknown): IssueEntry {
   return item as unknown as IssueEntry
 }
 
-/** An answer that is `{ issue }`, as every write answers. */
 export function issueAnswer(value: unknown): Issue {
   return issue(record(value, "answer").issue)
 }
@@ -168,10 +157,6 @@ export function issuePage(value: unknown): IssuePageResult {
   return { issues, complete: item.complete, cursor }
 }
 
-/**
- * An `issue.changed` frame: 1 to 64 cards whose change numbers rise past
- * `after`, a `cursor` that is the highest of them, all in one incarnation.
- */
 export function issueChangedFrame(value: unknown): Omit<IssueChanged, "subscriptionId"> {
   const item = record(value, "frame")
   const after = issueCursor(item.after, "frame after")
@@ -190,10 +175,6 @@ export function issueChangedFrame(value: unknown): Omit<IssueChanged, "subscript
 
 const syncStates = new Set(["off", "idle", "syncing"])
 
-/**
- * An `issue.sourceChanged` frame: where the followed project takes its
- * issues from now, and how its syncs stand. Each one replaces the last.
- */
 export function issueSourceChangedFrame(
   value: unknown,
 ): Omit<IssueSourceChanged, "subscriptionId"> {

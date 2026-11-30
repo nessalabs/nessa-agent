@@ -1,11 +1,6 @@
-//! Issues that live in another tracker. Nessa keeps only a link to them: a
-//! source and the tracker's own reference. GitHub is the only source today;
-//! another tracker is another variant here and another adapter behind
-//! [`crate::application::ExternalIssues`].
 use super::ValueError;
 use std::fmt;
 
-/// Which tracker an outside issue is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExternalSource {
     Github,
@@ -26,7 +21,6 @@ impl ExternalSource {
     }
 }
 
-/// A GitHub repository: `owner/repository`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GithubRepo {
     owner: String,
@@ -53,7 +47,6 @@ impl GithubRepo {
         })
     }
 
-    /// Reads `owner/repository`.
     pub fn parse(value: &str) -> Result<Self, ValueError> {
         let (owner, repository) = value.split_once('/').ok_or(ValueError::Malformed)?;
         Self::new(owner, repository)
@@ -67,7 +60,6 @@ impl GithubRepo {
         &self.repository
     }
 
-    /// Issue `number` in this repository.
     pub fn issue(&self, number: u64) -> Result<GithubIssueRef, ValueError> {
         if number == 0 {
             return Err(ValueError::Malformed);
@@ -85,7 +77,6 @@ impl fmt::Display for GithubRepo {
     }
 }
 
-/// A GitHub issue or pull request: `owner/repository#number`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GithubIssueRef {
     repo: GithubRepo,
@@ -97,7 +88,6 @@ impl GithubIssueRef {
         GithubRepo::new(owner, repository)?.issue(number)
     }
 
-    /// Reads `owner/repository#number`.
     pub fn parse(value: &str) -> Result<Self, ValueError> {
         let (path, number) = value.split_once('#').ok_or(ValueError::Malformed)?;
         let number = number.parse::<u64>().map_err(|_| ValueError::Malformed)?;
@@ -127,14 +117,12 @@ impl fmt::Display for GithubIssueRef {
     }
 }
 
-/// One outside issue linked to a Nessa issue.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExternalIssue {
     Github(GithubIssueRef),
 }
 
 impl ExternalIssue {
-    /// Reads a source and its reference, as the methods and the store carry them.
     pub fn parse(source: &str, reference: &str) -> Result<Self, ValueError> {
         match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
             ExternalSource::Github => GithubIssueRef::parse(reference).map(Self::Github),
@@ -154,14 +142,12 @@ impl ExternalIssue {
     }
 }
 
-/// A project in another tracker that a Nessa project takes its issues from.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExternalProject {
     Github(GithubRepo),
 }
 
 impl ExternalProject {
-    /// Reads a source and its project reference (`owner/repository` for GitHub).
     pub fn parse(source: &str, reference: &str) -> Result<Self, ValueError> {
         match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
             ExternalSource::Github => GithubRepo::parse(reference).map(Self::Github),
@@ -180,7 +166,6 @@ impl ExternalProject {
         }
     }
 
-    /// Whether `issue` is one of this project's.
     pub fn holds(&self, issue: &ExternalIssue) -> bool {
         match (self, issue) {
             (Self::Github(repo), ExternalIssue::Github(reference)) => reference.repo() == repo,

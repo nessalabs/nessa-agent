@@ -1,10 +1,10 @@
-//! How issues are read and changed: the service and the ports it needs,
-//! and a project's outside issue source with its sync runner.
+mod outbox;
 mod ports;
 mod service;
 mod source_ports;
 mod sync;
 
+pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
     IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,

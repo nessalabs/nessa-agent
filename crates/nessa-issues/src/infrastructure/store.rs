@@ -1,13 +1,3 @@
-//! Where issues are kept: one private SQLite file (`issues.sqlite3`,
-//! `issues.sql`). Every write is one `BEGIN IMMEDIATE` transaction, so one
-//! write lands at a time: a commit lands only while the issue's stored
-//! version is the one the change was made from, the tree rules are checked
-//! on the links as they stand, and each issue the write changes takes the
-//! next number of its owner's change counter (`IssueTimeline.tla`,
-//! `IssueTree.tla`, `IssueLifecycle.tla`).
-//!
-//! [`insert_issue`] and [`commit_in`] are the two writes every path takes,
-//! the tracker's too, inside a transaction its caller opened.
 use crate::application::{
     Appender, CommitRefusal, Decided, DecisionRecord, IssueCursor, IssueFilter, IssueFuture,
     IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable,
@@ -26,7 +16,7 @@ use nessa_local_database::{
 };
 use serde_json::{json, Value};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -52,11 +42,8 @@ const COLUMNS: [&str; 19] = [
     "entry_count",
     "last_entry_at",
 ];
-/// Walks up or down the tree stop here, so links a bug left looping
-/// cannot run a query for ever. Well above [`Issue::MAX_DEPTH`].
 const WALK_LIMIT: u32 = 64;
 
-/// The issue columns, each behind `alias.` when one is given.
 fn columns(alias: &str) -> String {
     COLUMNS
         .iter()
@@ -76,13 +63,23 @@ pub struct LocalIssueStore {
 }
 
 impl LocalIssueStore {
-    /// Open the database at `path`, in a private directory owned by this OS
-    /// user, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection = nessa_local_database::open(path, &Schema::new(DEFINITION)?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
+    }
+
+    pub fn open_or_set_aside(path: &Path) -> Result<(Self, Option<PathBuf>), OpenError> {
+        match Self::open(path) {
+            Err(OpenError::Version { found, expected })
+                if found > 0 && found < i64::from(expected) =>
+            {
+                let kept = set_aside(path, found).map_err(OpenError::File)?;
+                Ok((Self::open(path)?, Some(kept)))
+            }
+            opened => opened.map(|store| (store, None)),
+        }
     }
 
     pub(crate) fn run<T: Send + 'static>(
@@ -100,8 +97,6 @@ impl LocalIssueStore {
         })
     }
 
-    /// Run `work` in one write transaction, committed only when it answers
-    /// `Ok(Ok(_))`; a refusal or a failure writes nothing.
     fn write<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Transaction<'_>) -> Result<Result<T, CommitRefusal>, StoreError>
@@ -119,8 +114,6 @@ impl LocalIssueStore {
     }
 }
 
-/// A write transaction that holds the write lock from its first statement,
-/// so what it reads is what it writes over (`BEGIN IMMEDIATE`).
 pub(crate) fn begin(connection: &mut Connection) -> Result<Transaction<'_>, StoreError> {
     connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -187,7 +180,6 @@ fn labels_json(labels: &Labels) -> String {
     label_values(labels).to_string()
 }
 
-/// A row as it is stored, before it is read back into an issue.
 struct Stored {
     id: String,
     number: i64,
@@ -210,7 +202,6 @@ struct Stored {
     last_entry_at: i64,
 }
 
-/// The issue columns of `row`, starting at column `at`.
 fn stored_at(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result<Stored> {
     Ok(Stored {
         id: row.get(at)?,
@@ -290,7 +281,6 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         .prepare("SELECT count(*) FROM issues WHERE parent = ?1")
         .and_then(|mut statement| statement.query_row(params![row.id], |r| r.get(0)))
         .map_err(failed)?;
-    // The one authority on whether it is a mirror: its mirror link.
     let mirror_of: Option<String> = connection
         .query_row(
             "SELECT reference FROM issue_links WHERE issue = ?1 AND role = 'mirror'",
@@ -393,7 +383,6 @@ fn rows(
         .collect()
 }
 
-/// The store's incarnation, minted with the file.
 fn incarnation(connection: &Connection) -> Result<String, StoreError> {
     connection
         .query_row(
@@ -419,9 +408,6 @@ fn head_in(connection: &Connection, owner: &Owner) -> Result<IssueCursor, StoreE
     })
 }
 
-/// The next number of `owner`'s change counter, taken inside the write
-/// transaction: higher than every number already committed, and never
-/// handed out twice.
 fn next_seq(transaction: &Transaction<'_>, owner: &Owner) -> Result<i64, StoreError> {
     transaction
         .query_row(
@@ -434,10 +420,6 @@ fn next_seq(transaction: &Transaction<'_>, owner: &Owner) -> Result<i64, StoreEr
         .map_err(failed)
 }
 
-/// Give `issue` its next change number: a reader-visible part of it moved.
-/// Give `issue` the next change number, and note `at` as when a reader
-/// last saw it change: every change a reader sees goes through here, so
-/// a closed issue's cutoff (`by_number`) reads it, whatever changed.
 fn stamp(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -454,7 +436,6 @@ fn stamp(
     Ok(())
 }
 
-/// Write `entries` on `issue` and count them on it.
 fn add_entries(
     transaction: &Transaction<'_>,
     issue: &IssueId,
@@ -480,7 +461,6 @@ fn add_entries(
     Ok(())
 }
 
-/// Whether `project` takes its issues from an outside tracker.
 fn sourced(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -501,11 +481,6 @@ fn sourced(
         .map_err(failed)
 }
 
-/// Why `moving` (or a new issue, when `None`) may not go under `parent` in
-/// `project`, read on the links as they stand in this transaction
-/// (`issue-tree.md`): the parent must be the owner's, in the same project,
-/// not under `moving`, and the deepest issue that moves must stay within
-/// [`Issue::MAX_DEPTH`] levels.
 fn parent_refused(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -531,7 +506,6 @@ fn parent_refused(
     if parent_project != project.as_str() {
         return Ok(Some(CommitRefusal::ParentOtherProject));
     }
-    // The parent and every issue above it, the parent at depth 1.
     let (depth, loops): (i64, bool) = transaction
         .query_row(
             "WITH RECURSIVE up (id, parent, depth) AS ( \
@@ -551,7 +525,6 @@ fn parent_refused(
     if loops {
         return Ok(Some(CommitRefusal::ParentCycle));
     }
-    // How many levels hang under the issue that moves.
     let height: i64 = match moving {
         None => 0,
         Some(moving) => transaction
@@ -650,8 +623,6 @@ fn labels_from(value: &Value) -> Option<Labels> {
     .ok()
 }
 
-/// A parent as an event keeps it: absent (`null`) or an issue id. A key
-/// left out entirely is unreadable, not "no parent".
 fn parent_from(value: &Value) -> Option<Option<IssueId>> {
     match value {
         Value::Null => Some(None),
@@ -848,8 +819,6 @@ fn write_issue(transaction: &Transaction<'_>, issue: &Issue) -> Result<usize, St
         .map_err(failed)
 }
 
-/// Why a new issue may no longer open, read in the transaction that would
-/// insert it.
 fn opening_refused(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -857,8 +826,6 @@ fn opening_refused(
 ) -> Result<Option<CommitRefusal>, StoreError> {
     match &new.only_if {
         Opening::Mirror => Ok(None),
-        // Every top-level issue in a tracked project is a mirror; under a
-        // parent, an issue is Nessa's own anywhere (decision 8).
         Opening::InNessaProject => Ok((new.issue.parent.is_none()
             && sourced(transaction, owner, &new.issue.project)?)
         .then_some(CommitRefusal::SourcedElsewhere)),
@@ -878,15 +845,10 @@ fn opening_refused(
     }
 }
 
-/// Whether the facts `decided` was permitted on are still `issue`'s, read
-/// the one way the service read them (`ThreadFacts::of`). Every thread write
-/// asks this in its own transaction, so no write path keeps its own copy of
-/// what a policy reads.
 fn decided_holds(issue: &Issue, decided: &Decided) -> bool {
     ThreadFacts::of(decided.facts.action, issue, &decided.thread) == decided.facts
 }
 
-/// Open `issue`'s assignments that are not open yet.
 fn open_assignments(transaction: &Transaction<'_>, issue: &Issue) -> Result<(), StoreError> {
     for assignment in issue.assigned() {
         transaction
@@ -906,11 +868,6 @@ fn open_assignments(transaction: &Transaction<'_>, issue: &Issue) -> Result<(), 
     Ok(())
 }
 
-/// Insert a new issue in the caller's write transaction, while
-/// `new.only_if` and the tree rules still hold: its number, its first
-/// change number, its lead's assignment, its `opened` entry, and on its
-/// parent a `subIssueOpened` entry and a new change number. Every path
-/// that opens an issue takes this, the tracker's too.
 pub(crate) fn insert_issue(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -993,8 +950,6 @@ pub(crate) fn insert_issue(
         .ok_or(StoreError::Unavailable)
 }
 
-/// End `ended`'s assignments on `issue`, and recall the comments owed to
-/// any of them: the relay withdraws or re-owes those notes.
 fn end_assignments(
     transaction: &Transaction<'_>,
     issue: &IssueId,
@@ -1029,14 +984,6 @@ fn end_assignments(
     Ok(())
 }
 
-/// Store a change made from version `base` in the caller's write
-/// transaction: refused while the stored version is no longer `base`, or
-/// a new parent breaks the tree rules, or the issue would become a
-/// top-level issue of Nessa's own in a tracked project. It ends and opens
-/// assignments, recalls comments owed to an ended lead, writes `entries`,
-/// and gives the issue a new change number; a parent change gives the old
-/// and the new parent one each, since their child counts moved. Every
-/// path that changes an issue takes this, the tracker's too.
 pub(crate) fn commit_in(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -1088,9 +1035,6 @@ pub(crate) fn commit_in(
         .ok_or(StoreError::Unavailable)
 }
 
-/// Append an entry that changes no field, in the caller's write
-/// transaction. A thread's is written only while the facts it was permitted
-/// on still hold; a person's comment is owed to the open lead's assignment.
 fn append_in(
     transaction: &Transaction<'_>,
     owner: &Owner,
@@ -1153,7 +1097,6 @@ fn owner_values(owner: &Owner) -> (String, String) {
     )
 }
 
-/// The newest `limit` entries of `id` older than `before`, oldest first.
 fn entries_in(
     connection: &Connection,
     owner: &Owner,
@@ -1330,7 +1273,6 @@ impl IssueStore for LocalIssueStore {
         limit: usize,
     ) -> IssueFuture<'_, IssuePage> {
         self.run(move |connection| {
-            // The head and the page in one read: nothing commits between.
             let transaction = connection.transaction().map_err(failed)?;
             let head = head_in(&transaction, &owner)?;
             let resumes = before.as_ref().filter(|before| {
@@ -1658,6 +1600,38 @@ impl IssueStore for LocalIssueStore {
     }
 }
 
+fn set_aside(path: &Path, version: i64) -> std::io::Result<PathBuf> {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("issues");
+    let kept = (0..)
+        .map(|copy| {
+            let suffix = if copy == 0 {
+                String::new()
+            } else {
+                format!("-{copy}")
+            };
+            path.with_file_name(format!("{stem}.v{version}{suffix}.sqlite3"))
+        })
+        .find(|candidate| !candidate.exists())
+        .unwrap_or_else(|| path.with_file_name(format!("{stem}.v{version}.sqlite3")));
+    let mut journal = path.as_os_str().to_owned();
+    journal.push("-journal");
+    let journal = PathBuf::from(journal);
+    if journal.exists() {
+        let mut moved = kept.as_os_str().to_owned();
+        moved.push("-journal");
+        std::fs::rename(&journal, PathBuf::from(moved))?;
+    }
+    std::fs::rename(path, &kept)?;
+    Ok(kept)
+}
+
 #[cfg(test)]
 #[path = "../../tests/infrastructure/store.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/infrastructure/store_version.rs"]
+mod version_tests;

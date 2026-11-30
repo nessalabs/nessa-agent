@@ -41,9 +41,7 @@ export const FAKE_AVATAR = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAIAAAAn5KxJAAAAP0lEQVR42u3OMQ0AAAwDoEqv9B5TsQQUkD4RUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVHRM4zeYQ8NTLd/AAAAAElFTkSuQmCC",
   "base64",
 )
-/** The repository the fake serves, by name and by GitHub's id. */
 export const FAKE_REPOSITORY = { id: 9001, fullName: "nessalabs/nessa-agent" }
-/** Its issues when the fake starts: open, closed, and a pull request. */
 const SEED_ISSUES = [
   {
     number: 1,
@@ -78,11 +76,6 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
   let repositoryCount = 1
   let repositoryFailure = false
   const calls = { device: 0, poll: 0, user: 0, repository: 0, issues: 0 }
-  // The seeded issues are seconds apart and an hour in the past. An edit is
-  // stamped now, as GitHub stamps it, and never before the last stamp, so
-  // each one is a later change. A sync reads from a watermark that trails
-  // the clock by minutes, so an edit stamped in the past would never be
-  // listed again.
   let clock = Math.floor(Date.now() / 1000) - 3600
   const iso = (seconds) => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
   const stamp = () => iso((clock += 1))
@@ -167,7 +160,6 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
           const page = Number(url.searchParams.get("page") ?? 1)
           const changed = [...issues.values()]
             .filter((issue) => !since || issue.updated_at >= since)
-            // sort=created: on this fake, numbers go in order of creation.
             .sort((a, b) => a.number - b.number)
           return json(response, 200, changed.slice((page - 1) * perPage, page * perPage))
         }
@@ -207,7 +199,6 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
       repositoryCount = count
       repositoryFailure = failed
     },
-    /** A person on GitHub changes issue `number`: its `updated_at` is now. */
     editIssue(number, changes) {
       const issue = issues.get(number)
       if (!issue) throw new Error(`no issue ${number}`)

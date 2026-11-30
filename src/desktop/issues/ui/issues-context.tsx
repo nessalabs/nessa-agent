@@ -1,9 +1,3 @@
-/**
- * The Issues layout's controller, one per window: it keeps one feed follower
- * per project that something on screen follows, and makes the person's
- * writes through the project's own gateway. Everything it learns goes into
- * the Issues slice; views read the slice.
- */
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { useStore } from "react-redux"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
@@ -28,14 +22,10 @@ type IssuesStore = {
 }
 
 export interface IssuesController {
-  /** Whether this window has issues at all (a gateway, or the sample's). */
   readonly available: boolean
   gateway(project: string): IssuesGateway | undefined
-  /** A gateway by its own id, for what is asked before a project exists. */
   gatewayById(gatewayId: string): IssuesGateway | undefined
-  /** Follow a project while the returned release is not called. */
   follow(project: string): () => void
-  /** Read every open detail of a project that is behind its card. */
   look(project: string): void
   move(
     project: string,
@@ -103,7 +93,6 @@ export function createIssuesController(
     },
     async move(project, move) {
       const projectGateway = gateway(project)
-      // Until its source is read, a project's mirrors are not told from its own issues.
       const source = selectSourceKind(store.getState(), project)
       const made =
         !projectGateway || !source || source === "unreadable"
@@ -119,7 +108,6 @@ export function createIssuesController(
               },
               move,
             )
-      // Every move not sent is said once, in the board's words, whoever asked it.
       if (made.made !== "sent")
         store.dispatch(
           issuesActions.moveNotMade({
@@ -156,7 +144,6 @@ export function IssuesProvider({
 
 export const useIssues = () => useContext(Context)
 
-/** Follows a project for as long as the calling view is on screen. */
 export function useFollowProject(project: string | null) {
   const issues = useIssues()
   useEffect(() => (project ? issues.follow(project) : undefined), [issues, project])

@@ -291,7 +291,6 @@ export interface WorkspaceState {
   readonly channelMaking: {
     readonly creatable: boolean
     readonly pickable: boolean
-    /** The channel source takes where a new channel's issues come from. */
     readonly sources: boolean
     readonly home: string | null
   }

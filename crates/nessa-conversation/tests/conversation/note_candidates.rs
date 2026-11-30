@@ -76,6 +76,7 @@ fn note(id: &str, author: Initiator) -> NoteRecord {
         accepted_at_ms: 0,
         after_execution: None,
         retired: None,
+        mark: None,
     }
 }
 fn by(receiver: &str, revision: u64) -> Initiator {

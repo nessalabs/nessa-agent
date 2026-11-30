@@ -1,11 +1,3 @@
-/**
- * Replays the rules of the three Issues models (`IssuesView.tla`,
- * `IssuesMoves.tla`, `IssuesHistory.tla`) against the real copy functions, in
- * a random order, and checks the models' invariants after every step. The
- * world beside the copy is a small store with one owner counter, a gateway
- * that pages, sends frames and takes moves only from the version they were
- * based on, and a connection that loses whatever is in flight.
- */
 import { describe, expect, it } from "vitest"
 import {
   canMove,
@@ -61,7 +53,6 @@ class World {
   store = new Map<string, Card>()
   copy: ProjectCopy<Card, Card> = emptyCopy()
   flights: Flight[] = []
-  /** Moves on their way to the gateway: the history they were drawn from. */
   moves: { issueId: string; requestId: string; base: number; inc: number; to: string }[] =
     []
   gw?: { feed: number; cursor: FeedCursor; paged: number; alive: boolean }
@@ -110,7 +101,6 @@ class World {
     this.check()
   }
 
-  /** What the feed follower does after every change: keep the open peek current. */
   follow() {
     const at = detailNeedsRead(this.copy, "i1")
     if (at === undefined || this.copy.phase === "replacing" || !this.connected) return
@@ -138,7 +128,6 @@ class World {
     this.flights.push({ kind: "subscribed", feed: this.copy.feed, head, resumed })
   }
 
-  /** The gateway reads the next page as the store stands now. */
   readPage() {
     const gw = this.gw
     if (!gw?.alive) return
@@ -158,7 +147,6 @@ class World {
     })
   }
 
-  /** The gateway sends the project's issues past its cursor, lowest first, as they stand. */
   deliver() {
     const gw = this.gw
     if (!gw?.alive) return
@@ -198,13 +186,11 @@ class World {
     this.check()
   }
 
-  /** The gateway takes a move only from the version it was based on. */
   takeMove() {
     const move = this.moves.shift()
     if (!move) return
     const card = this.store.get(move.issueId)
     if (card && card.version === move.base) {
-      // NoCrossHistory: the base must come from the history the store has now.
       expect(move.inc, "a move based on another history was taken").toBe(this.inc)
       this.write(move.issueId, { status: move.to })
       this.flights.push({
@@ -224,7 +210,6 @@ class World {
 
   land() {
     if (this.flights.length === 0) return
-    // Frames stay in order among themselves; other answers race them.
     const index = Math.floor(this.random() * this.flights.length)
     const firstFrame = this.flights.findIndex((f) => f.kind === "frame")
     const at =
@@ -257,9 +242,7 @@ class World {
     this.apply(feedDown(this.copy, { feed: this.copy.feed, connectionLost: true }))
   }
 
-  /** The store is recreated or restored; its incarnation always rotates. */
   restore() {
-    // A restore restarts the gateway, so it happens only with the connection gone.
     if (this.connected) return
     this.inc += 1
     this.seq = Math.floor(this.random() * 2)
@@ -279,18 +262,15 @@ class World {
     const copy = this.copy
     const current = copy.incarnation === `inc${this.inc}`
     for (const [id, card] of Object.entries(copy.held)) {
-      // NeverBackwards.
       const seen = this.high.get(id) ?? 0
       expect(card.changeSeq, `held ${id} went back`).toBeGreaterThanOrEqual(seen)
       this.high.set(id, card.changeSeq)
-      // HeldIsReal.
       if (current && copy.phase !== "replacing") {
         const real = this.store.get(id)
         expect(real, `held ${id} the store does not have`).toBeDefined()
         expect(card.changeSeq).toBeLessThanOrEqual(real!.changeSeq)
       }
     }
-    // LiveIsComplete (and LiveIsCurrentHistory while the gateway is reachable).
     if (copy.phase === "live" && current && copy.cursor) {
       for (const card of this.store.values()) {
         if (card.changeSeq <= copy.cursor.changeSeq) {
@@ -300,24 +280,20 @@ class World {
         }
       }
     }
-    // EndedHoldsNothing.
     if (copy.phase === "ended") {
       expect(Object.keys(copy.held)).toEqual([])
       expect(Object.keys(copy.details)).toEqual([])
     }
-    // NoEmptyPaint.
     if (copy.phase === "live") this.everShown = true
     if (this.everShown && copy.phase !== "ended") {
       expect(Object.keys(copy.held).length, "painted empty").toBeGreaterThan(0)
     }
-    // OverlayHasRequest and PendingIsShown.
     for (const [id, pending] of Object.entries(copy.pending)) {
       const out =
         this.moves.some((m) => m.requestId === pending.requestId) ||
         this.flights.some((f) => f.kind === "move" && f.requestId === pending.requestId)
       expect(out, `pending move on ${id} with no request`).toBe(true)
     }
-    // PeekNeverBackwards and PeekFollows.
     const detail = copy.details.i1
     if (detail) {
       expect(detail.changeSeq).toBeGreaterThanOrEqual(this.detailHigh)
@@ -337,8 +313,7 @@ class World {
       this.write(this.pick(ids.filter((id) => this.store.has(id))), {
         status: this.pick(statuses),
       })
-    else if (roll < 0.14)
-      this.seq += 1 // another project of the same owner
+    else if (roll < 0.14) this.seq += 1
     else if (
       roll < 0.18 &&
       (this.copy.phase === "idle" ||
@@ -374,7 +349,6 @@ describe("the issues copy against its models' rules", () => {
       if (world.everShown) reachedLive += 1
       if (replaced) reachedReplace += 1
     }
-    // The runs must actually reach the states the rules are about.
     expect(reachedLive).toBeGreaterThan(300)
     expect(reachedReplace).toBeGreaterThan(20)
   })

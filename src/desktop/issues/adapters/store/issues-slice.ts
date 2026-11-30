@@ -1,10 +1,3 @@
-/**
- * The Issues slice: the one owner of every issue fact the window shows. Each
- * project's copy is keyed by its gateway-qualified id, so `default` on two
- * gateways is two copies whose numbers are never compared. The reducers only
- * apply the copy's rules (`model/issue-copy.ts`); the feed follower decides
- * when to call them.
- */
 import { createSlice, isAnyOf, type PayloadAction } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { Issue, IssueCard, IssueEntry } from "@nessa/client"
@@ -42,32 +35,25 @@ import type {
 
 export type { IssueDetailData, IssuesCopy }
 
-/** A refusal said once, in the board's words. */
 export interface IssuesNotice {
   readonly id: number
   readonly project: string
   readonly issueId?: string
   readonly code?: string
-  /** The board's own words, when it said why itself. */
   readonly text?: string
 }
 
-/** Where a project's issues come from, once its source has been read. */
 export type IssueSourceKind = "nessa" | "github"
 
-/** A project's source as the current feed knows it: said, or refused for good. */
 export type KnownSource = SourceSeen | "unreadable"
 
-/** What the Issues layout's content region shows. */
 export type IssuesShown =
   | { readonly kind: "issues" }
-  /** An issue's page; it belongs to its project, and shows nothing for another. */
   | { readonly kind: "page"; readonly project: string; readonly issueId: string }
   | { readonly kind: "panes" }
 
 export interface IssuesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
-  /** At most one refusal waiting to be said, per project. */
   readonly notices: Readonly<Record<string, IssuesNotice>>
   readonly shown: IssuesShown
 }
@@ -78,12 +64,6 @@ const initialState: IssuesState = {
   shown: { kind: "issues" },
 }
 
-/**
- * Going to a chat, a terminal, a draft or a widget — from the sidebar, the
- * switcher, a notice, the overview or an agent — hands the content region to
- * the panes, even when what it opens is already in front. Choosing a project
- * shows its issues.
- */
 const goesToPanes = isAnyOf(
   workspaceActions.focusPane,
   workspaceActions.openSession,
@@ -104,7 +84,6 @@ function withNotice(state: IssuesState, notice: Omit<IssuesNotice, "id">): Issue
   }
 }
 
-/** The card an answered issue stands for. Counts the issue does not carry keep the card's. */
 export function cardFromIssue(issue: Issue): IssueCard {
   const {
     description,
@@ -191,14 +170,12 @@ const issuesSlice = createSlice({
       if (before.phase === "ended") return next
       return withNotice(next, { project: payload.project, code: payload.code })
     },
-    /** The follower let the feed go: the copy stays on screen, but is not Live. */
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
       update(
         state,
         payload.project,
         feedDown(copyOf(state, payload.project), { ...payload, connectionLost: false }),
       ),
-    // The project's source lives in its copy, ordered by the feed (`issue-source.ts`).
     sourceAsked: (state, { payload }: At<{ feed: number }>) =>
       update(
         state,
@@ -232,7 +209,6 @@ const issuesSlice = createSlice({
         code: payload.code,
       })
     },
-    /** A move the board could not make, said in the board's words. */
     moveNotMade: (
       state,
       { payload }: At<{ issueId: string; code: string; text?: string }>,
@@ -271,7 +247,6 @@ const issuesSlice = createSlice({
           issue,
         }),
       )
-      // A refused or lost move is said once; one whose move no longer waits says nothing.
       if (payload.issue || waiting?.requestId !== payload.requestId) return next
       return withNotice(next, {
         project: payload.project,
@@ -352,7 +327,6 @@ const issuesSlice = createSlice({
 export const issuesActions = issuesSlice.actions
 export const issuesReducer = issuesSlice.reducer
 
-/** The use cases' events, as this slice's actions. */
 export function issuesEvents(
   dispatch: (action: { type: string; payload?: unknown }) => unknown,
 ): IssuesEvents {
@@ -377,7 +351,6 @@ export function issuesEvents(
   }
 }
 
-/** The copy of one project, by its qualified id; an empty idle copy when none is held. */
 export function selectProjectCopy(
   state: { issues: IssuesState },
   project: string,
@@ -385,7 +358,6 @@ export function selectProjectCopy(
   return copyOf(state.issues, project)
 }
 
-/** A project's source as its current feed holds it; undefined until that feed says. */
 export function selectProjectSource(
   state: { issues: IssuesState },
   project: string,
@@ -393,7 +365,6 @@ export function selectProjectSource(
   return currentSource(copyOf(state.issues, project))
 }
 
-/** The kind of a project's source; undefined until read, `unreadable` when refused. */
 export function selectSourceKind(
   state: { issues: IssuesState },
   project: string,
@@ -402,7 +373,6 @@ export function selectSourceKind(
   return source === undefined || source === "unreadable" ? source : source.kind
 }
 
-/** How the project's GitHub syncs stand, when its source has been read. */
 export function selectSourceSync(
   state: { issues: IssuesState },
   project: string,

@@ -1,17 +1,3 @@
-//! The `issue.*` methods (nessa-agent#1540): a person's own issues, read and
-//! changed through `nessa_issues`' service. This file only turns wire values
-//! into the crate's values and back; what a change may do is the crate's.
-//! Threads change issues through the `IssueTools` built-in server, not here.
-//!
-//! Every method checks that the caller may use the project the issue is in,
-//! as the channel itself is checked (decision 3). Every answer fits one
-//! frame: a list or a timeline page is cut to [`BUDGET`] at an item, and an
-//! entry that does not fit whole comes with its texts cut to previews, so a
-//! page always holds one item and a write that landed is never answered as
-//! a failure (`issue-timeline.md`, "What a page carries").
-//!
-//! The statecharts are `docs/state/services/gateway/issue-lifecycle.md`,
-//! `issue-timeline.md` and `issue-tree.md`.
 use super::{
     socket::{failure, success},
     state::ProductRouteState,
@@ -30,20 +16,14 @@ use nessa_issues::domain::{
 };
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use serde::de::DeserializeOwned;
 
-/// What one answer may hold: a frame, less room for its envelope.
 pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
-/// How much of a long text a page shows when the whole would not fit.
 pub const PREVIEW_BYTES: usize = 512;
 
-/// Why a request was not carried out, before it is told as a code.
 enum Refused {
     Invalid,
     ThreadNotFound,
-    /// The caller may not use this project (decision 3).
     Project,
     Issue(IssueError),
     Unavailable,
@@ -121,8 +101,6 @@ impl Call<'_> {
         serde_json::from_value(self.frame.params.clone()).map_err(|_| Refused::Invalid)
     }
 
-    /// Whether an optional field was sent as null, which only `parent` on
-    /// `issue.update` and `threadId` on `issue.handOff` mean anything by.
     fn sent_null(&self, field: &str) -> bool {
         self.frame
             .params
@@ -130,7 +108,6 @@ impl Call<'_> {
             .is_some_and(serde_json::Value::is_null)
     }
 
-    /// A conversation the caller can see, named as a thread on an issue.
     async fn thread(&self, id: &str) -> Result<ThreadId, Refused> {
         let conversations = self
             .state
@@ -148,15 +125,10 @@ impl Call<'_> {
         }
     }
 
-    /// Whether the caller may use `project`, asked as the channel's own
-    /// methods ask it. Without conversations only the default project is
-    /// there.
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
         allowed(self.state, self.session, &self.frame.id, project).await
     }
 
-    /// The issue `issue` names, in a project the caller may use. An issue
-    /// never moves project, so the check holds for the write that follows.
     async fn allowed_issue(&self, issue: &str) -> Result<Issue, Refused> {
         let found = self
             .service
@@ -259,8 +231,6 @@ impl Call<'_> {
                 params.before.as_ref().map(cursor_from),
             )
             .await?;
-        // Across projects, a card of a project the caller may not use is
-        // left out; the cursors still count past it.
         let mut asked: Vec<(ProjectId, bool)> = Vec::new();
         let mut cards = Vec::with_capacity(page.issues.len());
         for issue in &page.issues {
@@ -370,8 +340,6 @@ impl Call<'_> {
             .await
     }
 
-    /// A parent named by number is read to its identity, which is what an
-    /// issue keeps.
     async fn parent_id(&self, parent: &str) -> Result<IssueId, Refused> {
         match issue_ref(parent)? {
             IssueRef::Id(id) => Ok(id),
@@ -407,7 +375,6 @@ impl Call<'_> {
         let change = if params.helping {
             PersonChange::AddHelper(self.thread(&params.thread_id).await?)
         } else {
-            // Taking a thread off needs no access to it: it may be gone.
             PersonChange::RemoveHelper(
                 ThreadId::new(&params.thread_id).map_err(|_| Refused::Invalid)?,
             )
@@ -428,56 +395,17 @@ impl Call<'_> {
             .comment(
                 self.owner.clone(),
                 self.author.clone(),
-                issue.clone(),
-                body.clone(),
+                issue,
+                body,
                 params.intent.map(intent).unwrap_or_default(),
                 surface,
             )
             .await?;
-        self.tell_lead(issue, &body).await;
         json(&wire::IssueCommentResult {
             entry_id: entry.id.as_str().to_owned(),
             issue_id: entry.issue.as_str().to_owned(),
             at: millis(entry.at),
         })
-    }
-
-    /// Hand the person's comment to the issue's lead thread with its next
-    /// turn, as a note: it starts no turn of its own. The timeline already
-    /// holds the comment, so a note that cannot be left is only logged.
-    async fn tell_lead(&self, issue: IssueRef, body: &CommentBody) {
-        let Some(conversations) = self.state.conversation.service.as_ref() else {
-            return;
-        };
-        let Ok(issue) = self.service.issue(self.owner.clone(), issue).await else {
-            return;
-        };
-        let Some(lead) = issue.lead.as_ref() else {
-            return;
-        };
-        let Ok(conversation) = super::conversation::conversation_id(lead.thread.as_str()) else {
-            return;
-        };
-        let text = format!(
-            "Your person commented on issue #{} \"{}\" ({}):\n\n{}",
-            issue.number.get(),
-            issue.title.as_str(),
-            issue.id.as_str(),
-            body.as_str()
-        );
-        let caller = super::conversation::caller(self.session, self.frame.id.clone());
-        if let Err(error) = conversations
-            .leave_note(
-                conversation,
-                caller,
-                Initiator::Owner,
-                text,
-                NoteDelivery::NextTurn,
-            )
-            .await
-        {
-            tracing::warn!(?error, "an issue comment did not reach its lead thread");
-        }
     }
 
     async fn link_external(&self) -> Answer {
@@ -492,7 +420,6 @@ impl Call<'_> {
     }
 }
 
-/// `iss_…` names an issue by identity; digits name it by number.
 fn issue_ref(value: &str) -> Result<IssueRef, Refused> {
     if value.starts_with("iss_") {
         return IssueId::new(value)
@@ -529,8 +456,6 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
     }
 }
 
-/// How each of the issues service's refusals is told, to a person's method
-/// and to a thread's tool alike.
 pub fn error_code(error: &IssueError) -> wire::IssueErrorCode {
     use wire::IssueErrorCode as Code;
     match error {
@@ -621,7 +546,6 @@ fn wire_intent(value: Intent) -> wire::IssueIntent {
     }
 }
 
-/// Milliseconds before 1970 never occur; a clock that said so reads as 0.
 fn millis(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
@@ -696,7 +620,6 @@ pub fn wire_issue(issue: &Issue) -> wire::Issue {
     }
 }
 
-/// An issue as a list or the feed shows it: everything but its description.
 pub fn wire_card(issue: &Issue) -> wire::IssueCard {
     wire::IssueCard {
         issue_id: issue.id.as_str().to_owned(),
@@ -747,9 +670,6 @@ fn text_field(value: &str) -> Result<TextField, Refused> {
     })
 }
 
-/// Whether the caller of `request` may use `project`, asked as the channel's
-/// own methods ask it. Without conversations only the default project is
-/// there.
 async fn allowed(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -772,8 +692,6 @@ async fn allowed(
     }
 }
 
-/// Whether the caller may use `project`: `Ok(false)` when not, `Err` with
-/// the code to tell when that could not be decided.
 pub(super) async fn project_allowed(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -787,7 +705,6 @@ pub(super) async fn project_allowed(
     }
 }
 
-/// The start of `text`, at most [`PREVIEW_BYTES`], cut on a character.
 fn preview(text: &str) -> &str {
     if text.len() <= PREVIEW_BYTES {
         return text;
@@ -799,8 +716,6 @@ fn preview(text: &str) -> &str {
     &text[..end]
 }
 
-/// A text as a page shows it: whole, or with `cut` its preview, the
-/// whole's size and a cut mark when it is longer.
 fn shown(text: &str, cut: bool) -> (String, Option<u64>, Option<bool>) {
     if cut && text.len() > PREVIEW_BYTES {
         (preview(text).to_owned(), Some(bytes(text)), Some(true))
@@ -825,7 +740,6 @@ fn wire_opened(values: &OpenedValues, cut: bool) -> wire::IssueOpenedValues {
     }
 }
 
-/// An event as the wire tells it; with `cut`, its long texts as previews.
 fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
     let mut out = wire::IssueEvent {
         change: String::new(),
@@ -922,18 +836,14 @@ fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
     out
 }
 
-/// One entry as the wire tells it, whole.
 pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
     shaped_entry(entry, false)
 }
 
-/// One entry with its long texts as previews, each with its whole size: the
-/// one cut shape, for every reader with less room than a whole entry.
 pub fn entry_preview(entry: &Entry) -> wire::IssueEntry {
     shaped_entry(entry, true)
 }
 
-/// One entry, with `cut` its long texts as previews.
 fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
     let mut out = wire::IssueEntry {
         entry_id: entry.id.as_str().to_owned(),
@@ -976,10 +886,6 @@ fn json_len<T: serde::Serialize>(value: &T) -> usize {
     serde_json::to_vec(value).map_or(usize::MAX, |text| text.len())
 }
 
-/// How many of `items` fit [`BUDGET`] beside `around` (the answer with an
-/// empty list), counting each item's text and a comma. At least one is
-/// always kept. An item `shown` leaves out still counts as kept, at no
-/// cost, so a cursor past it stays right.
 pub(super) fn fit<A: serde::Serialize, I, T: serde::Serialize>(
     around: &A,
     items: &[I],
@@ -998,11 +904,6 @@ pub(super) fn fit<A: serde::Serialize, I, T: serde::Serialize>(
     kept
 }
 
-/// `issue.read`'s answer: the issue and the newest of `entries` (oldest
-/// first) that fit [`BUDGET`]. An entry that does not fit whole is tried
-/// with its texts cut to previews; the run of newest entries ends at the
-/// first that does not fit either way, except that one is always kept.
-/// `more` is the store's, and true when the budget left some out.
 pub fn read_page(issue: &Issue, entries: &[Entry], more: bool) -> wire::IssueReadResult {
     let mut page = wire::IssueReadResult {
         issue: wire_issue(issue),

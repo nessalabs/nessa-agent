@@ -1633,6 +1633,7 @@ pub enum ConversationNoteState {
 pub enum ConversationNoteRetiredReason {
     Expired,
     PermissionLost,
+    Withdrawn,
 }
 /// A point after which the conversation's agent ran in a native session that
 /// had not seen the turns before it: a switch to another agent or model, or

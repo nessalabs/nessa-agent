@@ -1306,7 +1306,7 @@ function noteState(item: Record<string, unknown>) {
   if ((state === "retired") !== (item.retiredReason !== undefined))
     throw new Error("Invalid conversation note retiredReason")
   if (item.retiredReason !== undefined)
-    oneOf(text(item, "retiredReason"), ["expired", "permission_lost"])
+    oneOf(text(item, "retiredReason"), ["expired", "permission_lost", "withdrawn"])
 }
 /** A note's text and its acceptance time, as its receipt and the view state them. */
 function noteAccepted(item: Record<string, unknown>) {

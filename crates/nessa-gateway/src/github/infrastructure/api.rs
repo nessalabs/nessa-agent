@@ -113,8 +113,6 @@ impl GithubHttps {
 /// One HTTP answer, before it means anything.
 pub(super) struct Answer {
     pub(super) status: u16,
-    /// GitHub said its rate limit was reached: no requests left, or wait
-    /// before the next.
     pub(super) rate_limited: bool,
     pub(super) body: Vec<u8>,
 }
@@ -208,9 +206,6 @@ impl GithubApi for GithubHttps {
     }
 }
 
-/// What a repository read's answer means. A 403 is a rate limit when
-/// GitHub says so in its headers or names a rate limit in its message
-/// (the secondary limit), and a refused sign-in otherwise.
 fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
     match answer.status {
         200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
@@ -496,8 +491,6 @@ mod tests {
         ] {
             assert_eq!(repository_answer(&answer(status, json!({}))), Err(failure));
         }
-        // A rate limit is never a refused sign-in: by its headers, or the
-        // secondary limit by its message.
         assert_eq!(
             repository_answer(&Answer {
                 rate_limited: true,

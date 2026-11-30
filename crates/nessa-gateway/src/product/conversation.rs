@@ -1688,6 +1688,7 @@ pub(super) fn retired_reason(state: &NoteState) -> Option<ConversationMessageRet
             NoteRetirementReason::PermissionLost => {
                 ConversationMessageRetiredReason::PermissionLost
             }
+            NoteRetirementReason::Withdrawn => ConversationMessageRetiredReason::Withdrawn,
         }),
         _ => None,
     }

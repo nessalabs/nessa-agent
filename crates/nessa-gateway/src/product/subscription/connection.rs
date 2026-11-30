@@ -161,8 +161,6 @@ impl ConnectionSubscriptions {
             ));
         }
         if frame.method == product_method::ISSUE_PAGE {
-            // Answered by the subscription's task, through its own place,
-            // after it asks access again.
             let Ok(params) = serde_json::from_value::<IssuePageParams>(frame.params.clone()) else {
                 return Some(invalid());
             };
@@ -202,8 +200,6 @@ impl ConnectionSubscriptions {
                     slot,
                 ),
             };
-            // An ask the task never answers, here or after the subscription
-            // ends, answers itself as an unknown subscription.
             drop(pages.try_send(ask));
             return None;
         }

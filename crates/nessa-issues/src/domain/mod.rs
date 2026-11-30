@@ -1,11 +1,3 @@
-//! What an issue is and how it may change, with no storage or transport.
-//!
-//! ```text
-//! values ◀── ids ◀── external
-//!   ▲          ▲         ▲
-//!   └── issue ─┴─────────┘ ◀── entry
-//! ```
-//! Arrows point at what a module uses.
 mod entry;
 mod external;
 mod ids;

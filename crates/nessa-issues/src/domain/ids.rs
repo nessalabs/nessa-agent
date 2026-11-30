@@ -1,11 +1,8 @@
-//! Who and what an issue names: its own identity, the project it is in, the
-//! threads that work on it, and the person who owns it.
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::fmt;
 
 use super::ValueError;
 
-/// Up to 256 bytes of printable text with no spaces at the ends.
 fn opaque(value: &str) -> Result<String, ValueError> {
     if value.is_empty() {
         return Err(ValueError::Empty);
@@ -58,20 +55,17 @@ opaque_id!(
 );
 
 impl IssueId {
-    /// A new identity for an issue being opened.
     pub fn mint() -> Self {
         Self(format!("iss_{}", uuid::Uuid::new_v4().simple()))
     }
 }
 
 impl EntryId {
-    /// A new identity for an entry being written.
     pub fn mint() -> Self {
         Self(format!("ent_{}", uuid::Uuid::new_v4().simple()))
     }
 }
 
-/// An issue's number, counted per owner from 1 and shown as `#n`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct IssueNumber(u32);
 
@@ -88,7 +82,6 @@ impl IssueNumber {
     }
 }
 
-/// Whose issues these are. Every read and write is scoped to one owner.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Owner {
     organization: OrganizationId,
@@ -112,8 +105,6 @@ impl Owner {
     }
 }
 
-/// Who did something to an issue: its owner, a thread working on it, or the
-/// outside tracker the project takes its issues from.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Actor {
     Person(PrincipalId),

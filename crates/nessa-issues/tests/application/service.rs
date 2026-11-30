@@ -86,8 +86,6 @@ async fn opening_with_a_lead_starts_the_work_and_records_each_step() {
         .iter()
         .map(|entry| entry.kind.clone())
         .collect();
-    // One transaction: the opened entry holds the lead and the status it
-    // opened in, and nothing landed between the insert and the hand-off.
     assert_eq!(issue.version, 0);
     assert_eq!(
         kinds,
@@ -177,7 +175,6 @@ async fn a_late_write_from_a_replaced_lead_is_refused() {
         )
         .await
         .unwrap();
-    // The old lead no longer finds the issue at all.
     assert_eq!(
         service
             .thread_move(
@@ -201,7 +198,6 @@ async fn a_late_write_from_a_replaced_lead_is_refused() {
             .await,
         Err(IssueError::NotFound)
     );
-    // The new lead, writing from the version before the hand-off, is stale.
     assert_eq!(
         service
             .thread_move(
@@ -368,7 +364,6 @@ async fn a_comment_by_the_person_is_appended() {
             ..
         }
     ));
-    // A comment does not move the version: threads writing from it stay current.
     assert_eq!(read.issue.version, 0);
 }
 
@@ -416,7 +411,6 @@ async fn the_lead_splits_off_a_sub_issue_that_nobody_is_on_yet() {
     assert_eq!(child.status, Status::Todo);
     assert!(child.lead.is_none());
     assert_eq!(child.created_by, Actor::Thread(thread("lead")));
-    // The owner sees it among their own issues.
     let read = service
         .read(owner(), IssueRef::Id(child.id), None)
         .await
@@ -444,7 +438,7 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
             .unwrap();
     }
     let read = service
-        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), 2)
+        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), None, 2)
         .await
         .unwrap();
     assert_eq!(read.entries.len(), 2);
@@ -452,9 +446,24 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
         &read.entries[1].kind,
         EntryKind::Comment { body, .. } if body.as_str() == "update 2"
     ));
+    assert!(read.more);
+    let older = service
+        .thread_read(
+            thread("lead"),
+            IssueRef::Id(issue.id.clone()),
+            Some(read.entries[0].id.clone()),
+            2,
+        )
+        .await
+        .unwrap();
+    assert!(!older.entries.is_empty());
+    assert!(older
+        .entries
+        .iter()
+        .all(|entry| !read.entries.iter().any(|newer| newer.id == entry.id)));
     assert!(matches!(
         service
-            .thread_read(thread("stranger"), IssueRef::Id(issue.id), 2)
+            .thread_read(thread("stranger"), IssueRef::Id(issue.id), None, 2)
             .await,
         Err(IssueError::NotFound)
     ));
@@ -477,16 +486,11 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
             Priority::Low,
         )
     };
-    // A split from an older read than the current version is refused.
     assert!(matches!(
         split(parent.version + 1).await,
         Err(IssueError::Stale)
     ));
-    // The store itself refuses a split whose facts moved on after the
-    // service checked them: the thread no longer leads, or the parent is
-    // closed, or its version moved.
     let store = service.store.clone();
-    // What Cedar permits a split on: the lead of an open parent.
     let as_lead = |name: &str| crate::application::Decided {
         thread: thread(name),
         facts: ThreadFacts {
@@ -554,7 +558,6 @@ async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
         )
         .await
         .unwrap();
-    // The old lead's split, checked at the old version, lands nowhere.
     assert_eq!(
         store
             .create(
@@ -660,7 +663,6 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
         .create(owner(), person(), create(Some("lead")))
         .await
         .unwrap();
-    // More comments than one page holds, some of them as large as allowed.
     let large = "x".repeat(CommentBody::MAX_BYTES);
     for n in 0..(MAX_ENTRIES + 30) {
         let text = if n % 40 == 0 {
@@ -691,7 +693,6 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
         .unwrap();
     assert_eq!(said(first.entries.last().unwrap()).as_deref(), Some(newest));
     assert!(first.more);
-    // Paging back by the oldest entry returned reaches every entry once.
     let mut seen: Vec<EntryId> = first.entries.iter().map(|e| e.id.clone()).collect();
     let mut page = first;
     while page.more {
@@ -708,7 +709,6 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
         ids.extend(seen);
         seen = ids;
     }
-    // Opening with a lead records one opened entry that carries the lead and Working.
     let all = MAX_ENTRIES + 30 + 1;
     assert_eq!(seen.len(), all);
     let mut unique = seen.clone();
@@ -716,9 +716,8 @@ async fn reads_show_the_newest_entries_and_page_back_to_the_first() {
     unique.dedup();
     assert_eq!(unique.len(), all);
 
-    // A thread's read is the newest window too, however long the timeline.
     let read = service
-        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), 20)
+        .thread_read(thread("lead"), IssueRef::Id(issue.id.clone()), None, 20)
         .await
         .unwrap();
     assert_eq!(read.entries.len(), 20);
@@ -781,7 +780,6 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
         .await
         .unwrap();
     let levels = chain(&service, top, 8).await;
-    // Eight levels hold; a ninth does not.
     assert_eq!(
         service
             .create(owner(), person(), under(&levels[7], "ninth"))
@@ -789,7 +787,6 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
             .unwrap_err(),
         IssueError::ParentTooDeep
     );
-    // An issue never moves under itself or anything below it.
     assert_eq!(
         reparent(&service, &levels[0], Some(&levels[0]))
             .await
@@ -802,7 +799,6 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
             .unwrap_err(),
         IssueError::ParentCycle
     );
-    // A parent sits in the same project.
     let elsewhere = service
         .create(
             owner(),
@@ -839,7 +835,6 @@ async fn the_tree_refuses_loops_depth_past_eight_and_other_projects() {
 #[tokio::test]
 async fn a_move_counts_everything_under_the_issue_that_moves() {
     let (_directory, service) = service();
-    // A subtree six levels tall, and a separate branch four levels deep.
     let tall_top = service
         .create(owner(), person(), create(None))
         .await
@@ -850,14 +845,12 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
         .await
         .unwrap();
     let branch = chain(&service, branch_top, 4).await;
-    // Under level 4 the tall subtree would reach level 10.
     assert_eq!(
         reparent(&service, &tall[0], Some(&branch[3]))
             .await
             .unwrap_err(),
         IssueError::ParentTooDeep
     );
-    // Under level 2 it reaches exactly 8.
     let moved = reparent(&service, &tall[0], Some(&branch[1]))
         .await
         .unwrap();
@@ -869,7 +862,6 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
         .tally
         .children;
     assert_eq!(old_parent_count, 2);
-    // Now every level is full: nothing opens under the deepest one.
     assert_eq!(
         service
             .create(owner(), person(), under(&tall[5], "too deep"))
@@ -877,7 +869,6 @@ async fn a_move_counts_everything_under_the_issue_that_moves() {
             .unwrap_err(),
         IssueError::ParentTooDeep
     );
-    // A thread's split under the deepest issue is refused the same way.
     let lead = service
         .person_change(
             owner(),
@@ -921,7 +912,6 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
         .create(owner(), person(), under(&a, "child"))
         .await
         .unwrap();
-    // The child's opening is a change to its parent too.
     let a_now = service
         .issue(owner(), IssueRef::Id(a.id.clone()))
         .await
@@ -945,7 +935,6 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
         .changed_since(owner(), project.clone(), start.change_seq, 64)
         .await
         .unwrap();
-    // Each issue once, as it stands, lowest change first.
     let ids: Vec<_> = changed.iter().map(|issue| issue.id.clone()).collect();
     assert_eq!(ids, vec![a.id.clone(), b.id.clone()]);
     assert_eq!(changed[1].change_seq, head.change_seq);
@@ -957,7 +946,6 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
         .is_empty());
 }
 
-/// The fields a timeline rebuilds, folded from its `opened` entry on.
 fn replay(entries: &[Entry]) -> crate::domain::OpenedValues {
     let mut values: Option<crate::domain::OpenedValues> = None;
     for entry in entries {
@@ -1107,7 +1095,6 @@ async fn every_thread_read_and_write_keeps_cedars_decision_before_it_answers() {
         )
         .await
         .unwrap();
-    // The helper may not move the status: the refusal is kept too.
     assert!(matches!(
         service
             .thread_move(
@@ -1182,7 +1169,7 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
         .is_empty());
     assert!(matches!(
         service
-            .thread_read(thread("t1"), IssueRef::Id(issue.id.clone()), 10)
+            .thread_read(thread("t1"), IssueRef::Id(issue.id.clone()), None, 10)
             .await,
         Err(IssueError::NotPermitted { .. })
     ));
@@ -1192,7 +1179,6 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
             .await,
         Err(IssueError::NotPermitted { .. })
     ));
-    // A policy that cannot answer shows nothing either.
     let (_directory, service) = service_with(Arc::new(Broken));
     service
         .create(owner(), person(), create(Some("t1")))
@@ -1204,7 +1190,6 @@ async fn a_thread_cedar_does_not_let_read_sees_nothing_of_the_issue() {
     );
 }
 
-/// The real store, except that it cannot keep a decision.
 struct NoAudit(Arc<LocalIssueStore>);
 
 impl IssueStore for NoAudit {
@@ -1389,8 +1374,6 @@ async fn two_issues_never_become_each_others_parent() {
         .create(owner(), person(), create(None))
         .await
         .unwrap();
-    // A under B, then B under A: the second edit is refused in the commit's
-    // own transaction, and B stays where it was.
     reparent(&service, &a, Some(&b)).await.unwrap();
     assert_eq!(
         reparent(&service, &b, Some(&a)).await.unwrap_err(),

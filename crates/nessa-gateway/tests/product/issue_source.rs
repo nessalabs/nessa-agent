@@ -1,5 +1,3 @@
-//! How a project's issue source and its syncs read on the wire, and how
-//! each refusal is told.
 use super::*;
 use nessa_issues::application::{GithubSource, SourceRow, SyncOutcome};
 use serde_json::json;

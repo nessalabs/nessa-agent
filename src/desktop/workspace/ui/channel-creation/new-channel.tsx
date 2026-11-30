@@ -651,10 +651,6 @@ function ResourcesAnswer({ flow }: { flow: ChannelCreation }) {
   )
 }
 
-/**
- * Where the new channel's issues come from: Nessa, or a GitHub repository
- * its gateway's sign-in reaches. It can be changed later in its settings.
- */
 function IssuesAnswer({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
   const onKeyDown = useReturnAnswers()

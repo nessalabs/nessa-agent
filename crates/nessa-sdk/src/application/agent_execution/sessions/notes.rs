@@ -24,7 +24,6 @@
 //! pending ──turn admitted, author still allowed──▶ assigned(turn)
 //!    │
 //!    ├──lifetime over, at a turn's admission──▶ retired(expired)
-//!    └──host says the grant is gone──────────▶ retired(permission_lost)
 //! ```
 //!
 //! Each fact has one record: the note itself ([`SessionChange::Note`]), the
@@ -54,6 +53,7 @@ pub enum NoteValueError {
     Id,
     /// The text is blank or longer than [`NoteText::MAX_BYTES`].
     Text,
+    Mark,
 }
 impl fmt::Display for NoteValueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -63,6 +63,12 @@ impl fmt::Display for NoteValueError {
                 f,
                 "a note must hold 1 to {} bytes of text that is not all blank",
                 NoteText::MAX_BYTES
+            ),
+            Self::Mark => write!(
+                f,
+                "a host mark needs a kind of 1 to {} bytes and a key of 1 to {} bytes",
+                HostMark::MAX_KIND_BYTES,
+                HostMark::MAX_KEY_BYTES
             ),
         }
     }
@@ -118,6 +124,43 @@ impl NoteText {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoteIdentity<'a> {
+    Mark(&'a HostMark),
+    Request(&'a str, &'a str),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HostMark {
+    kind: Box<str>,
+    key: Box<str>,
+}
+impl HostMark {
+    pub const MAX_KIND_BYTES: usize = 32;
+    pub const MAX_KEY_BYTES: usize = 128;
+
+    pub fn new(kind: impl Into<String>, key: impl Into<String>) -> Result<Self, NoteValueError> {
+        let (kind, key) = (kind.into(), key.into());
+        if kind.trim().is_empty()
+            || kind.len() > Self::MAX_KIND_BYTES
+            || key.trim().is_empty()
+            || key.len() > Self::MAX_KEY_BYTES
+        {
+            return Err(NoteValueError::Mark);
+        }
+        Ok(Self {
+            kind: kind.into_boxed_str(),
+            key: key.into_boxed_str(),
+        })
+    }
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
 /// What becomes of a note once it is saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoteDelivery {
@@ -150,6 +193,7 @@ pub enum NoteRetirementReason {
     /// Its author's grant was revoked, or lowered below Comment, before a
     /// turn took it.
     PermissionLost,
+    Withdrawn,
 }
 
 /// A pending note's retirement: why, and when, on the conversation's wall
@@ -176,12 +220,10 @@ pub struct NoteRetiredRecord {
 /// these a turn takes, and the host decides nothing more.
 ///
 /// A note in neither list could not be checked now: it stays pending, and no
-/// turn takes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NoteCandidates {
     /// Notes whose author may still leave them.
     pub authorized: Vec<NoteId>,
-    /// Notes whose author's grant is gone, or below Comment: retired.
     pub revoked: Vec<NoteId>,
 }
 
@@ -200,6 +242,7 @@ pub struct NoteRequest {
     /// share grant at the revision the host checked. A later slice checks a
     /// queued note's grant again by this before delivering it.
     pub author: Initiator,
+    pub mark: Option<HostMark>,
 }
 
 /// One note the conversation accepted.
@@ -225,6 +268,7 @@ pub struct NoteRecord {
     /// [`SessionChange::NoteRetired`](super::SessionChange::NoteRetired);
     /// `None` when none was saved. A note is accepted without one.
     pub retired: Option<NoteRetirement>,
+    pub mark: Option<HostMark>,
 }
 impl NoteRecord {
     /// Most notes one conversation keeps. Another is refused rather than an
@@ -263,7 +307,7 @@ impl NoteRecord {
     }
 
     /// Whether its lifetime is over at `now_ms`.
-    fn overdue(&self, now_ms: u64) -> bool {
+    pub(super) fn overdue(&self, now_ms: u64) -> bool {
         self.accepted_at_ms
             .saturating_add(Self::PENDING_LIFETIME_MS)
             <= now_ms
@@ -275,13 +319,19 @@ impl NoteRecord {
         match retirement.reason {
             NoteRetirementReason::Expired => self.overdue(retirement.at_ms),
             NoteRetirementReason::PermissionLost => matches!(self.author, Initiator::Grant(_)),
+            NoteRetirementReason::Withdrawn => self.mark.is_some(),
         }
     }
 
-    /// Whether this note answers `principal`'s request `request`: one note
-    /// per principal and request in a conversation.
+    pub fn identity(&self) -> NoteIdentity<'_> {
+        match &self.mark {
+            Some(mark) => NoteIdentity::Mark(mark),
+            None => NoteIdentity::Request(self.actor.principal_id(), self.actor.request_id()),
+        }
+    }
+
     pub fn answers(&self, principal: &str, request: &str) -> bool {
-        self.actor.principal_id() == principal && self.actor.request_id() == request
+        self.identity() == NoteIdentity::Request(principal, request)
     }
 
     /// Whether `request` is this note sent again: the same text and
@@ -290,7 +340,8 @@ impl NoteRecord {
     /// still this note, and keeps the revision it was first accepted under,
     /// as a turn's retry does.
     fn is_same_request(&self, request: &NoteRequest) -> bool {
-        self.text == request.text
+        self.mark == request.mark
+            && self.text == request.text
             && self.delivery == request.delivery
             && self.actor == request.actor
             && same_authority(&self.author, &request.author)
@@ -346,7 +397,11 @@ pub(super) fn admit(
     request: NoteRequest,
     now_ms: u64,
 ) -> Result<NoteAdmission, NoteRefusal> {
-    if let Some(recorded) = snapshot
+    if let Some(mark) = request.mark.as_ref() {
+        if let Some(recorded) = snapshot.note_marked(mark) {
+            return Ok(NoteAdmission::Recorded(recorded.clone()));
+        }
+    } else if let Some(recorded) = snapshot
         .notes
         .iter()
         .find(|note| note.answers(request.actor.principal_id(), request.actor.request_id()))
@@ -402,6 +457,7 @@ pub(super) fn admit(
             .last()
             .map(|record| record.request.execution_id.clone()),
         retired: None,
+        mark: request.mark,
     }))
 }
 
@@ -423,9 +479,11 @@ pub(super) fn select(
         }
         let reason = if note.overdue(now_ms) {
             Some(NoteRetirementReason::Expired)
-        } else if candidates.revoked.contains(&note.id)
-            && matches!(note.author, Initiator::Grant(_))
-        {
+        } else if !candidates.revoked.contains(&note.id) {
+            None
+        } else if note.mark.is_some() {
+            Some(NoteRetirementReason::Withdrawn)
+        } else if matches!(note.author, Initiator::Grant(_)) {
             Some(NoteRetirementReason::PermissionLost)
         } else {
             None
@@ -526,9 +584,10 @@ pub(super) fn admit_saved(
             "a note follows a turn the conversation does not hold",
         ));
     }
-    let repeated = snapshot.notes.iter().any(|note| {
-        note.id == record.id || note.answers(record.actor.principal_id(), record.actor.request_id())
-    });
+    let repeated = snapshot
+        .notes
+        .iter()
+        .any(|note| note.id == record.id || note.identity() == record.identity());
     if repeated {
         return Err(corrupt("two notes share an id or a request"));
     }
@@ -542,7 +601,7 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
         return Err(corrupt("the conversation keeps more notes than it may"));
     }
     let mut ids = HashSet::new();
-    let mut requests = HashSet::new();
+    let mut identities = HashSet::new();
     for note in &snapshot.notes {
         if note.accepted_at_ms > NoteRecord::MAX_ACCEPTED_AT_MS {
             return Err(corrupt(
@@ -564,9 +623,7 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
         {
             return Err(corrupt("a retirement gives a reason the note cannot have"));
         }
-        if !ids.insert(note.id.as_str())
-            || !requests.insert((note.actor.principal_id(), note.actor.request_id()))
-        {
+        if !ids.insert(note.id.as_str()) || !identities.insert(note.identity()) {
             return Err(corrupt("two notes share an id or a request"));
         }
     }

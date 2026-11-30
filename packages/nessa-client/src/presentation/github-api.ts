@@ -30,8 +30,6 @@ export type GithubApi = {
   /** Opt in to the stage relay for the App's selected repositories. Disabling
    * removes this gateway's local inbox. No agent actions are started. */
   liveEvents(enabled: boolean, acceptGaps?: boolean): Promise<GithubConnection>
-  /** The repositories a project can take its issues from. Only reads GitHub;
-   * refused `github_not_connected` with no sign-in to read with. */
   repositories(): Promise<GithubRepositoriesResult>
 }
 

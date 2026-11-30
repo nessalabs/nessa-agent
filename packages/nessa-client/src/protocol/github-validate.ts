@@ -115,7 +115,6 @@ function liveEvents(value: unknown) {
   return { enabled, repositories, gaps }
 }
 
-/** The answer to `github.repositories`: the repositories a project can take its issues from. */
 export function githubRepositories(value: unknown): GithubRepositoriesResult {
   const item = record(value, "repositories")
   const list = own(item, "repositories")

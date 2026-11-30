@@ -2,19 +2,24 @@
 id: gateway-issue-agent-delivery
 title: Hand a person's issue comment to the lead thread
 kind: operation
-status: proposed
+status: implemented
 parent: gateway
-summary: A comment is owed to the lead assignment open when it was written.
-  The issues store owns that debt and moves it when the lead changes; the
-  lead's conversation owns whether a turn took the note; a relay in the
-  server's composition carries one to the other. A comment is taken at most
-  once, by a thread that led the issue when its turn was checked, and every
-  comment ends taken, expired, refused or with no lead to tell.
+summary: A comment is owed to the lead assignment open when it was written. The
+  issues store owns that debt and moves it when the lead changes; the lead's
+  conversation owns whether a turn took the note; a relay in the server's
+  composition carries one to the other. A comment is taken at most once, by a
+  thread that led the issue when its turn was checked, and every comment ends
+  taken, expired, refused or with no lead to tell.
 sources:
   - docs/state/tla/services/gateway/IssueAgentDelivery.tla
   - crates/nessa-gateway/src/product/issues.rs
   - crates/nessa-conversation/src/application/service/notes.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs
+  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
+  - crates/nessa-conversation/src/application/service/host_notes.rs
+  - crates/nessa-issues/src/application/outbox.rs
+  - crates/nessa-issues/src/infrastructure/outbox.rs
+  - crates/nessa-server/src/composition/issue_notes.rs
 model:
   spec: tla/services/gateway/IssueAgentDelivery.tla
   config: tla/services/gateway/IssueAgentDelivery.cfg
@@ -22,16 +27,38 @@ model:
     HandTo: The person hands the lead to a thread; the old lead's row is recalled.
     EndLead: The person takes the lead back or closes the issue; the row is recalled.
     Comment: The comment entry and its outbox row are written in one transaction.
-    Pick: The relay reads an owed row.
-    Leave: The relay leaves the note and marks the row, or records a deleted or full conversation.
+    Pick: The relay reads an owed row and records that the note may be left from now
+      on.
+    Leave: The relay leaves the note and marks the row, or records a deleted or full
+      conversation.
     EndDeadLead: The relay ends a lead whose conversation refused it as deleted.
-    Withdraw: The relay settles a recalled row with the old conversation, then moves it on.
-    Check: A turn's admission asks the store, through the host's note gate, which relay notes are still the lead's.
+    Withdraw: The relay settles a recalled row with the old conversation, then moves
+      it on.
+    Check: A turn's admission asks the store, through the host's note gate, which
+      relay notes are still the lead's.
     Take: The turn is accepted and takes the allowed notes still pending.
-    Settle: The relay's sweep ends a left row whose note was taken, expired or deleted.
+    Settle: The relay's sweep ends a left row whose note was taken or expired, or marks
+      it dead when its conversation is deleted.
     Expire: A pending note waits a day with no turn a person starts.
-    Delete: The thread's conversation is deleted with its notes.
+    Delete: The thread's conversation is deleted with its notes and the records of
+      their takes.
 diagramLinks: {}
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-11-30T01:04:30.926Z
+  config: tla/services/gateway/IssueAgentDelivery.cfg
+  modelDigest: b79e7153cb77c993f94afd88074f39d25f8596eeb516c3fe2987621d01f10160
+  states: 684
+  held:
+    - TypeOK
+    - NoDoubleDelivery
+    - TakenOnlyByCheckedLead
+    - DropOnlyWithoutLead
+    - ExpiredNeverReowed
+    - DoneMeansTaken
+    - NoLostDelivery
+  broke: []
+  unchecked: []
 ---
 # Hand a person's issue comment to the lead thread
 
@@ -100,7 +127,9 @@ sequenceDiagram
         R->>S: row done
     else expired in A
         R->>S: row ended
-    else withdrawn, absent or deleted
+    else A deleted after a note may have been left
+        R->>S: row ended
+    else withdrawn, absent, or A deleted before any leave
         R->>S: row owed to a2
         R->>B: leave marked note for entry at a2
     end
@@ -108,6 +137,12 @@ sequenceDiagram
     S-->>B: a2 is the open lead
     B->>B: turn takes the note
 ```
+
+The relay looks for due rows once a second, at most eight at a time
+(leaving a note opens the thread's agent, so a burst of comments is
+bounded), and once a minute asks about rows left an hour ago. Rows wait in
+the store, so a restart loses none: the relay picks them up where they
+stand, and at startup it ends every open lead whose conversation is gone.
 
 A turn's admission asks the note gate about each pending marked note: is its
 assignment still the open lead? The conversation retires the ones refused,
@@ -130,7 +165,8 @@ to the issue afterwards is refused by the store
 | Lead stopped or archived | Still the lead. The note waits for the next turn a person starts. |
 | Lead never gets a person's turn | A note rides only on a turn a person starts while the agent is idle. A lead driven by other threads or by auto-pick never takes it, and after a day it expires. This is a limit of next-turn notes, by the owner's choice. |
 | Note expires | The relay's sweep ends the row. A later hand-off never sends it again. The comment stays in the timeline. |
-| Lead conversation deleted | Nothing tells the store. The relay finds out: a leave, a withdraw or the sweep is refused as deleted, and the relay ends that lead in the store, guarded by its assignment id, which recalls the row. A startup sweep also ends leads whose conversation is gone. |
+| Lead conversation deleted | Nothing tells the store. The relay finds out: a leave, a withdraw or the sweep is refused as deleted, and the relay ends that lead in the store, guarded by its assignment id, which recalls the row. A startup sweep also ends leads whose conversation is gone. Deletion erases the records that said whether a turn took the note, so the row says whether a note may have been left there: it is set before each leave, so a crash after the leave still counts. A row like that ends, and the comment stays in the timeline. Owing it again could hand it to a second turn. A row that never had a leave is owed to the open lead. |
+| Gate withdrew a left note | The old lead's turn found its assignment no longer open, so the hand-off already recalled the row. The sweep leaves it alone, and the recall owes it on. Every end the relay writes holds only while the row is still in the state and assignment it read. |
 | Conversation has 1024 notes | A new note is refused for good. The row ends; the comment is in the timeline. |
 | Author past 20 notes a minute | The row stays owed with its next attempt time on the row, so a restart keeps the backoff and one row never holds up the rest. |
 | Hand-off after the relay picked the row | The relay still leaves the note, but its mark lands only while the row is owed to that assignment, so the recall stands. The stray note is refused at its thread's next check. |
