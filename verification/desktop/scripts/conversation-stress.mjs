@@ -10902,6 +10902,8 @@ const steps = {
     // A deleted lead frees the issue: the next comment's attempt finds the
     // conversation gone and the relay ends the lead.
     run.deleted.add(next)
+    // A deleted conversation is not read at rest.
+    run.checked.splice(run.checked.indexOf(next), 1)
     await run.client.conversation.delete(next)
     const freed = `ic-${tag}-freed`
     await issueCall(run, "issue.comment", {
