@@ -9311,9 +9311,8 @@ const steps = {
       .catch(() => true)
     if (offered) failures.push("Needs you still offers the question the person answered")
     const answered = async () =>
-      ((await run.client.conversation.read(lead)).messages ?? []).filter(
-        (each) =>
-          each.role === "user" && (each.parts ?? []).some((part) => part.text === first),
+      ((await readWithReviews(run.client, lead)).messages ?? []).filter(
+        (each) => each.userText === first,
       ).length
     await page.waitForTimeout(2_000)
     const answers = await answered()

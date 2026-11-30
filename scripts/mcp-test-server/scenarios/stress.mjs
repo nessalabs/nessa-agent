@@ -1128,11 +1128,11 @@ export function stressScenario({
               question: "Ship the Safari fix first?",
               choices: [
                 {
-                  label: "Safari first",
+                  label: `${STRESS.answer} Safari first`,
                   consequence: "The Safari export is fixed first.",
                 },
                 {
-                  label: "Firefox first",
+                  label: `${STRESS.answer} Firefox first`,
                   consequence: "The Firefox upload is fixed first.",
                 },
               ],
