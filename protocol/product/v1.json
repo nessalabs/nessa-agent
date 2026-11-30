@@ -220,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 176,
+          "maxItems": 177,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -7662,9 +7662,63 @@
         "github_audit_unavailable",
         "github_live_unavailable",
         "github_live_capacity",
-        "vault_locked"
+        "vault_locked",
+        "github_not_connected"
       ],
-      "description": "Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status)."
+      "description": "Why the gateway refused a github method. github_not_configured: this gateway signs in to nothing (no agents run here). github_unreachable: github.connect could not reach GitHub for a code; nothing started. github_rejected: GitHub refused the Nessa app; nothing started. github_storage_unavailable: the encrypted local vault could not complete the requested sign-in operation; a sign-in that was held is still held. github_audit_unavailable: a record could not be kept; before a change nothing changed, and after github.disconnect deleted the token or github.cancel stopped the code, that stands (read github.status). github_not_connected: no GitHub sign-in to read with (github.repositories)."
+    },
+    "GithubRepository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "fullName", "private", "archived"],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub's numeric repository id."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "owner/repository."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Whether only people GitHub lets in can see it."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether GitHub has it archived, read-only there."
+        }
+      },
+      "description": "A repository the Nessa GitHub app can read for this sign-in."
+    },
+    "GithubRepositoriesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repositories", "complete", "installUrl"],
+      "properties": {
+        "repositories": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/GithubRepository" },
+          "description": "The repositories the app is installed on for this sign-in, by name."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there were more than this list holds."
+        },
+        "installUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Where the person adds repositories to the app."
+        }
+      },
+      "description": "The repositories a project can take its issues from (github.repositories). Only reads GitHub."
     },
     "PeerEnrollParams": {
       "type": "object",
@@ -9292,9 +9346,13 @@
         "channel_limit_reached",
         "channel_request_conflict",
         "channel_storage_unavailable",
-        "temporarily_unavailable"
+        "temporarily_unavailable",
+        "channel_issues_source_not_found",
+        "channel_issues_source_not_connected",
+        "channel_issues_source_unauthorized",
+        "channel_issues_source_unreachable"
       ],
-      "description": "Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again."
+      "description": "Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made."
     },
     "Channel": {
       "type": "object",
@@ -9436,6 +9494,10 @@
         "coordinator": {
           "type": "boolean",
           "description": "Whether the channel starts with a coordinator; omitted is true. It can be switched later (channel.setCoordinator), so a retry is not told apart by it."
+        },
+        "issues": {
+          "$ref": "#/$defs/IssueSource",
+          "description": "Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored."
         }
       },
       "required": ["requestId", "name", "agent", "model"]
@@ -9444,7 +9506,13 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The channel channel.create made, or made earlier under the same requestId.",
-      "properties": { "channel": { "$ref": "#/$defs/Channel" } },
+      "properties": {
+        "channel": { "$ref": "#/$defs/Channel" },
+        "issues": {
+          "$ref": "#/$defs/IssueSourceView",
+          "description": "The channel's issue source as stored, when it has one other than nessa."
+        }
+      },
       "required": ["channel"]
     },
     "ChannelSetCoordinatorParams": {
@@ -11612,9 +11680,10 @@
         "issue_source_stale",
         "issue_source_changed",
         "issue_link_taken",
-        "issue_link_from_source"
+        "issue_link_from_source",
+        "issue_source_pending"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the project's source changed while the tracker was read; nothing was written. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -12078,6 +12147,88 @@
       },
       "description": "Where a project takes its issues from."
     },
+    "IssueSourceView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["nessa", "github"],
+          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "For github: owner/repository as GitHub last named it. A rename shows here; the source follows the repository's id."
+        },
+        "repositoryId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "For github: GitHub's numeric repository id."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "armed"],
+          "description": "pending: stored with a project that is still being made; nothing syncs it yet. armed: in force."
+        }
+      },
+      "description": "Where a project takes its issues from, as stored."
+    },
+    "IssueSyncStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "sourceVersion"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["off", "idle", "syncing"],
+          "description": "off: the project keeps its own issues, or its source is pending. idle: no sync is running. syncing: one is."
+        },
+        "sourceVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Moves on with every change of source, back to an earlier one too; 0 when the project never had one. Name it in issue.setSource to refuse a change decided on an older one."
+        },
+        "lastSyncedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When a sync of this source version last finished reading everything, in Unix milliseconds. A failed sync leaves it as it was."
+        },
+        "lastOutcome": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "paging",
+            "not_connected",
+            "unauthorized",
+            "not_found",
+            "unreachable",
+            "rate_limited",
+            "too_many_changes"
+          ],
+          "description": "How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository (see readSoFar). too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again."
+        },
+        "lastAttemptAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the last sync of this source version ended, in Unix milliseconds."
+        },
+        "readSoFar": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Issues the first sync has read so far, while it is paging."
+        }
+      },
+      "description": "How a project's syncs with its source stand."
+    },
     "IssueReadSourceParams": {
       "type": "object",
       "additionalProperties": false,
@@ -12107,7 +12258,13 @@
         },
         "source": {
           "$ref": "#/$defs/IssueSource",
-          "description": "The new source. A different repository starts unread; issues already in the project stay."
+          "description": "The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed."
+        },
+        "sourceVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The source version this change was decided on (from issue.readSource; 0 when the project has none yet). When given and no longer current, the change is refused issue_source_stale. Omitted, the change applies whatever came before."
         }
       },
       "description": "Choose where a project takes its issues from (issue.setSource)."
@@ -12115,7 +12272,7 @@
     "IssueSourceResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["projectId", "source"],
+      "required": ["projectId", "source", "sync"],
       "properties": {
         "projectId": {
           "type": "string",
@@ -12125,17 +12282,15 @@
           "description": "The project (channel): default for the default channel."
         },
         "source": {
-          "$ref": "#/$defs/IssueSource",
+          "$ref": "#/$defs/IssueSourceView",
           "description": "Where the project takes its issues from."
         },
-        "syncedAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "When the source was last read, in Unix milliseconds; absent until it has been."
+        "sync": {
+          "$ref": "#/$defs/IssueSyncStatus",
+          "description": "How the project's syncs stand: the runner, the source version and how the last read ended."
         }
       },
-      "description": "A project's issue source."
+      "description": "A project's issue source and its syncs."
     },
     "IssueSyncParams": {
       "type": "object",
@@ -12150,63 +12305,19 @@
           "description": "The project (channel): default for the default channel."
         }
       },
-      "description": "Read a project's outside tracker and bring its issues in step (issue.sync). Only reads the tracker."
+      "description": "Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub."
     },
     "IssueSyncResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "created",
-        "updated",
-        "closed",
-        "reopened",
-        "skipped",
-        "complete",
-        "syncedAt"
-      ],
+      "required": ["status"],
       "properties": {
-        "created": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 500,
-          "description": "Outside issues that now have a Nessa issue."
-        },
-        "updated": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 500,
-          "description": "Issues that took the tracker's new title."
-        },
-        "closed": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 500,
-          "description": "Issues closed because they are closed in the tracker."
-        },
-        "reopened": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 500,
-          "description": "Issues reopened because they are open in the tracker again."
-        },
-        "skipped": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000,
-          "description": "Changes another write got to first; the next read tries them again."
-        },
-        "complete": {
-          "type": "boolean",
-          "description": "Whether every open issue was read. When not, none was closed."
-        },
-        "syncedAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "When the tracker was read, in Unix milliseconds."
+        "status": {
+          "$ref": "#/$defs/IssueSyncStatus",
+          "description": "How the project's syncs stand as the sync is asked for."
         }
       },
-      "description": "What one read of the tracker changed."
+      "description": "A sync was asked for."
     },
     "IssueCursor": {
       "type": "object",
@@ -12647,6 +12758,33 @@
         }
       },
       "description": "Issues in the followed project changed. Apply each card whose changeSeq is above the one held."
+    },
+    "IssueSourceChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId", "projectId", "source", "sync"],
+      "properties": {
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId",
+          "description": "The issue.subscribe feed this frame belongs to."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project (channel): default for the default channel."
+        },
+        "source": {
+          "$ref": "#/$defs/IssueSourceView",
+          "description": "The project's issue source as it stands now."
+        },
+        "sync": {
+          "$ref": "#/$defs/IssueSyncStatus",
+          "description": "How the project's syncs stand now."
+        }
+      },
+      "description": "The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends."
     },
     "IssueUnsubscribeParams": {
       "type": "object",

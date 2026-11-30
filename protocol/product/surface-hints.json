@@ -327,6 +327,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "github.repositories": {
+    "readOnly": true,
+    "destructive": false
+  },
   "peer.enroll": {
     "readOnly": false,
     "destructive": false

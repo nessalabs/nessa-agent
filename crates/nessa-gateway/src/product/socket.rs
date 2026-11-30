@@ -2407,7 +2407,8 @@ async fn dispatch_authorized(
         | ProductMethod::GithubStatus
         | ProductMethod::GithubConnect
         | ProductMethod::GithubCancel
-        | ProductMethod::GithubDisconnect => super::github::dispatch(state, session, frame).await,
+        | ProductMethod::GithubDisconnect
+        | ProductMethod::GithubRepositories => super::github::dispatch(state, session, frame).await,
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey

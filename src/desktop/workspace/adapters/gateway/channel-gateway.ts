@@ -32,6 +32,12 @@ const failures: Record<ChannelErrorCode, ChannelFailure> = {
   [ChannelErrorCode.ChannelRequestConflict]: "conflict",
   [ChannelErrorCode.ChannelStorageUnavailable]: "unavailable",
   [ChannelErrorCode.TemporarilyUnavailable]: "unavailable",
+  // The window does not send an issue source yet (#1540, the desktop
+  // phase names these when its picker does).
+  [ChannelErrorCode.ChannelIssuesSourceNotFound]: "unavailable",
+  [ChannelErrorCode.ChannelIssuesSourceNotConnected]: "unavailable",
+  [ChannelErrorCode.ChannelIssuesSourceUnauthorized]: "unavailable",
+  [ChannelErrorCode.ChannelIssuesSourceUnreachable]: "unavailable",
 }
 
 export function channelGateway(options: {

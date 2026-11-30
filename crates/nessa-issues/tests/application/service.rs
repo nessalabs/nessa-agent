@@ -460,7 +460,6 @@ async fn a_thread_reads_only_an_issue_it_is_on_and_only_the_newest_entries() {
     ));
 }
 
-/// A tracker whose open issues the test sets.
 #[tokio::test]
 async fn a_split_decided_before_a_hand_off_or_close_opens_nothing() {
     let (_directory, service) = service();
@@ -1305,21 +1304,6 @@ impl IssueStore for NoAudit {
     ) -> IssueFuture<'_, Result<(), CommitRefusal>> {
         self.0.append(owner, entry, by)
     }
-    fn mirror_of(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        of: ExternalIssue,
-    ) -> IssueFuture<'_, Option<Issue>> {
-        self.0.mirror_of(owner, project, of)
-    }
-    fn open_mirrors(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-    ) -> IssueFuture<'_, Vec<(ExternalIssue, Issue)>> {
-        self.0.open_mirrors(owner, project)
-    }
     fn record_decisions(&self, _: Vec<DecisionRecord>) -> IssueFuture<'_, ()> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
@@ -1331,26 +1315,6 @@ impl IssueStore for NoAudit {
     }
     fn assignments(&self, owner: Owner, id: IssueId) -> IssueFuture<'_, Vec<AssignmentRecord>> {
         self.0.assignments(owner, id)
-    }
-    fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<ProjectSource>> {
-        self.0.source(owner, project)
-    }
-    fn set_source(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: Option<ExternalProject>,
-    ) -> IssueFuture<'_, ()> {
-        self.0.set_source(owner, project, source)
-    }
-    fn mark_synced(
-        &self,
-        owner: Owner,
-        project: ProjectId,
-        source: ExternalProject,
-        at: i64,
-    ) -> IssueFuture<'_, ()> {
-        self.0.mark_synced(owner, project, source, at)
     }
 }
 
@@ -1438,53 +1402,4 @@ async fn two_issues_never_become_each_others_parent() {
         .unwrap();
     assert_eq!(b_now.parent, None);
     assert_eq!(b_now.version, b.version);
-}
-
-struct OneOutside(OutsideIssue);
-
-impl ExternalIssues for OneOutside {
-    fn open_issues(&self, _: &ExternalProject) -> crate::application::SourceFuture<'_> {
-        let open = crate::application::OpenIssues {
-            issues: vec![self.0.clone()],
-            complete: true,
-        };
-        Box::pin(async move { Ok(open) })
-    }
-}
-
-#[tokio::test]
-async fn a_mirror_whose_tracker_text_was_cut_says_how_long_the_whole_text_is() {
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("private");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
-    let project = ProjectId::new("ch_gateway").unwrap();
-    let source = ExternalProject::parse("github", "a/b").unwrap();
-    let long = "x".repeat(Description::MAX_BYTES + 100);
-    let outside = |n: u32, body: &str| OutsideIssue {
-        issue: ExternalIssue::parse("github", &format!("a/b#{n}")).unwrap(),
-        title: format!("Outside {n}"),
-        body: body.to_owned(),
-    };
-    for (n, body, expected) in [
-        (1, long.as_str(), Some(long.len() as u64)),
-        (2, "short", None),
-    ] {
-        let service = IssuesService::new(
-            store.clone(),
-            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
-            Arc::new(Ticking(AtomicI64::new(1000))),
-        )
-        .with_external(Arc::new(OneOutside(outside(n, body))));
-        service
-            .set_source(owner(), project.clone(), Some(source.clone()))
-            .await
-            .unwrap();
-        service.sync(owner(), project.clone()).await.unwrap();
-        let mirror = service
-            .issue(owner(), IssueRef::Number(IssueNumber::new(n).unwrap()))
-            .await
-            .unwrap();
-        assert_eq!(mirror.description_source_bytes, expected, "issue {n}");
-    }
 }

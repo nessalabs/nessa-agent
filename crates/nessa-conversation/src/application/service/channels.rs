@@ -248,6 +248,36 @@ fn channel_id_for(caller: &ConversationCaller, request_id: &str) -> ChannelId {
 }
 
 impl ConversationService {
+    /// The id `channel.create` gives the channel `caller` asks for under
+    /// `request_id`, before it is made: a project's issue source is kept
+    /// under it first (nessa-agent#1540).
+    pub fn channel_id(caller: &ConversationCaller, request_id: &str) -> ChannelId {
+        channel_id_for(caller, request_id)
+    }
+
+    /// The channel `caller` already made under `request_id`, if any.
+    ///
+    /// # Errors
+    /// `NotConfigured` without a channel store; `Storage` when it cannot answer.
+    pub async fn channel_by_request(
+        &self,
+        caller: &ConversationCaller,
+        request_id: &str,
+    ) -> Result<Option<Channel>, ChannelError> {
+        let store = self
+            .inner
+            .channels
+            .store
+            .get()
+            .cloned()
+            .ok_or(ChannelError::NotConfigured)?;
+        Ok(store
+            .by_request(&caller.organization_id, &caller.principal_id, request_id)
+            .await?)
+    }
+}
+
+impl ConversationService {
     /// Keep channels in `store`, and check and make their folders with
     /// `folders`. Unbound, only the default channel exists.
     pub fn bind_channels(&self, store: Arc<dyn ChannelStore>, folders: Arc<dyn ChannelFolders>) {
