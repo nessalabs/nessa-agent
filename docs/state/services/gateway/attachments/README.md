@@ -22,6 +22,7 @@ diagramLinks:
   F6: "gateway-attachments-send-uploaded-images-to-the-agent"
   F7: "gateway-attachments-send-a-non-image-file-by-path-and-approve-its-read"
   F8: "gateway-attachments-send-an-uploaded-file-from-the-phone"
+  F9: "gateway-attachments-publish-a-file-to-outputs"
 ---
 
 # Attachments and content
@@ -55,6 +56,8 @@ flowchart TB
     Feature --> F7
     F8["Send an uploaded file from the phone"]
     Feature --> F8
+    F9["Publish a file to Outputs"]
+    Feature --> F9
 ```
 
 ## Browse flows
@@ -64,6 +67,7 @@ flowchart TB
 - [Have a large or unfamiliar image normalized and kept once](have-a-large-or-unfamiliar-image-normalized-and-kept-once.md)
 - [Open a link without replacing the app](open-a-link-without-replacing-the-app.md)
 - [Paste text or code and inspect the full pasted payload](paste-text-or-code-and-inspect-the-full-pasted-payload.md)
+- [Publish a file to Outputs](publish-a-file-to-outputs.md)
 - [Preview or remove a draft attachment](preview-or-remove-a-draft-attachment.md)
 - [Read rich text, code, math, and diagrams in a message](read-rich-text-code-math-and-diagrams-in-a-message.md)
 - [Reopen a message and understand its reference-only attachments](reopen-a-message-and-understand-its-reference-only-attachments.md)
