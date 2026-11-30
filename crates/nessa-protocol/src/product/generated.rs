@@ -652,6 +652,14 @@ impl ChangesErrorCode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesReadParams {
     pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<ChangesReadPage>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesReadPage {
+    pub version: ChangesVersion,
+    pub offset: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -701,6 +709,10 @@ pub struct ChangesReadResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<ChangedFile>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub totals: Option<ChangesTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
@@ -711,19 +723,24 @@ pub struct ChangesFileParams {
     pub conversation_id: String,
     pub version: ChangesVersion,
     pub path: ChangesPath,
+    pub side: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub old_blob: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub new_blob: Option<String>,
+    pub offset: u64,
+    pub max_bytes: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesFileResult {
     pub state: String,
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub old_text: Option<String>,
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub new_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
 }
@@ -796,9 +813,16 @@ pub struct ChangeSmallerGroup {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmallerRest {
+    pub label: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangeSmaller {
     pub summary: String,
     pub groups: Vec<ChangeSmallerGroup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<ChangeSmallerRest>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

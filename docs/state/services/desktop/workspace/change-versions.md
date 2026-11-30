@@ -5,8 +5,8 @@ kind: statechart
 status: proposed
 parent: desktop-workspace
 summary: One changes store per conversation shows the listing from the latest
-  changes.read it issued, drops file answers for any other version, and never
-  leaves a file loading with nothing on its way.
+  changes.read it issued, drops file answers for any other version, never leaves
+  anything loading with nothing on its way, and cannot loop through changed.
 sources:
   - docs/state/tla/services/desktop/workspace/ChangeVersions.tla
   - protocol/product/v1.json
@@ -17,14 +17,15 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T09:34:01.111Z
+  date: 2026-11-30T10:08:35.773Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: d9bdc51ad94bd4fb133338798416ed6b2f0562a7e44efc061cb7da21ced5e303
-  states: 508
+  modelDigest: df936fb83cb2c7a338b5fe9da3adbfa6c177858b35e9b2e629d0c9b55501a8a1
+  states: 1694
   held:
-    - NeverOlder
     - DiffIsShownVersion
     - NoStuckLoading
+    - NoRetryLoop
+    - NeverOlder
   broke: []
   unchecked: []
 ---
@@ -32,8 +33,8 @@ modelCheck:
 
 The Changes row of the chat details card and the Changes view show the
 change in the repository that holds a conversation's folder: the listing
-from `changes.read` and each file's two sides from `changes.file`. The
-methods are described in [change review](../../../../design/change-review.md).
+from `changes.read` and each file's sides from `changes.file`. The methods
+are described in [change review](../../../../design/change-review.md).
 Tracking issue [#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
 [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds the
 store. Status is proposed: no code implements it yet.
@@ -58,28 +59,53 @@ own calls instead: each `changes.read` takes the next sequence number, and
 only the answer to the latest call issued is applied. An older answer that
 lands later is dropped, whatever it says.
 
+One read is all its pages. The store asks the next page with
+`page: { version, offset }` until there is no `next`, and applies the listing
+only when the last page is in. A `moved` page means the gateway's listing was
+replaced, so the store issues a new read, with the next sequence number.
+
 When an applied listing has a new version, the store drops every file side it
 holds: they belong to the old version. A `changes.file` answer is applied only
-when its version is the shown listing's.
+when its version is the shown listing's. A side is read in ranges from offset
+0 and shown when its last range is in.
 
-## A file is never left loading
+## Nothing is left loading
 
-The view asks for a file's sides only when it has nothing for that file. A
-`changed` answer marks the file stale, which shows as loading, and calls
-`changes.read`. The next applied listing clears every stale file, **even when
-its version is the one shown before**: an edit that was undone, or a save read
-halfway, gives the same version back, and keeping the stale entry would leave
-the file loading with nothing asking for it.
+The view asks for a file's sides only when it has nothing for that file.
+
+- A `changed` answer marks the file stale, which shows as loading, and calls
+  `changes.read`. The next applied listing clears every stale file, **even
+  when its version is the one shown before**: an edit that was undone, or a
+  save read halfway, gives the same version back, and keeping the stale entry
+  would leave the file loading with nothing asking for it.
+- A read can be refused (`changes_git_failed`) or lost (the socket closed,
+  the gateway restarted). When that was the latest read, the listing shows
+  an error with Retry, and a stale file shows an error too, not loading.
+  Retry is a new read. A lost or refused `changes.file` answer shows that
+  file in error with Retry the same way.
+- A `missing` answer (the base side's blob is not in the repository) shows
+  that the base side is not there. It asks nothing and is kept while the
+  version stays, so the file is never asked again for that version. Only a
+  listing with a new version clears it.
+
+So `changed` only comes from a real edit, and a read it sends back to the
+gateway that returns the same version needs an edit undone. That is what
+stops a loop: a blob that is gone for good answers `missing`, not `changed`.
 
 ```mermaid
 stateDiagram-v2
     [*] --> NotAsked
     NotAsked --> Loading: in view / changes.file
     Loading --> Ready: ready for the shown version
+    Loading --> Missing: missing for the shown version
     Loading --> NotAsked: listing with a new version applied
     Loading --> Stale: changed / changes.read
     Stale --> NotAsked: next listing applied, any version
+    Stale --> Error: the latest read failed
+    Loading --> Error: the file answer failed
+    Error --> NotAsked: next listing applied, any version
     Ready --> NotAsked: listing with a new version applied
+    Missing --> NotAsked: listing with a new version applied
 ```
 
 ```mermaid
@@ -90,11 +116,13 @@ sequenceDiagram
     V->>S: open
     S->>G: changes.read #1
     S->>G: changes.read #2 (turn settled)
-    G-->>S: answer #2, version B
+    G-->>S: answer #2, version B, first page
+    S->>G: changes.read #2, page(B, next)
+    G-->>S: last page of B
     S-->>V: listing B
     G-->>S: answer #1, version A
     S-->>S: older than #2: dropped
-    S->>G: changes.file(B, path)
+    S->>G: changes.file(B, path, new, offset 0)
     G-->>S: changed
     S-->>V: file loading
     S->>G: changes.read #3
@@ -107,32 +135,40 @@ sequenceDiagram
 [`ChangeVersions.tla`](../../../tla/services/desktop/workspace/ChangeVersions.tla)
 models one conversation with one changed file whose contents stand for the
 version, edits that can put back earlier contents, `changes.read` answers
-landing in any order, `changes.file` asked only for a file with nothing, the
-gateway's hash check, and a `changed` answer that reads the listing again.
+landing in any order or never, file answers that can be lost, `changes.file` asked only for a file with
+nothing, the gateway's hash check, a base blob that may be missing, and a
+`changed` answer that reads the listing again. One read stands for all its
+pages: a `moved` page is a lost read followed by a new one.
 
 | Rule | Meaning |
 |---|---|
-| `NeverOlder` | An answer to an older request never replaces a newer one. |
+| `NeverOlder` | The listing shown never goes back to an older request's answer: a ghost keeps what was shown before each listing applied. |
 | `DiffIsShownVersion` | A diff shown belongs to the shown listing's version and has that version's text. |
-| `NoStuckLoading` | A file shown loading always has an answer or a listing on its way. |
+| `NoStuckLoading` | A file or a listing shown loading always has an answer on its way. |
+| `NoRetryLoop` | Reads sent by `changed` that come back with the same version are no more than the edits made. |
 
 Negative controls in
 [`scripts/state-docs/probes/chat-details.mjs`](../../../../../scripts/state-docs/probes/chat-details.mjs):
 
 | Control | Breaks |
 |---|---|
-| Apply listing answers in arrival order | `NeverOlder` |
+| Apply listing answers in arrival order (with no edits, to stay inside the state bound) | `NeverOlder` |
 | Keep a file's sides across a listing change | `DiffIsShownVersion` |
 | Keep a stale file when the listing comes back with the same version | `NoStuckLoading` |
+| Keep a file stale when the latest read fails | `NoStuckLoading` |
+| Keep a file loading when its answer is lost | `NoStuckLoading` |
 | Apply a file answer for another version | `DiffIsShownVersion` |
 | Answer `changes.file` without hashing what was read | `DiffIsShownVersion` |
+| Answer changed when the old side's blob is missing | `NoRetryLoop` |
 
 ## What the model leaves out
 
-Many files behave as one here, because every rule is per file. The bounds
-are two edits and three `changes.read` calls; `NoStuckLoading` allows a stale
-file once the bound on reads is spent, which the real store does not have.
-The gateway's guide check is [its own page](../../gateway/change-guide-check.md).
+Many files behave as one here, because every rule is per file, and one read
+stands for its pages and one file answer for its ranges. The bounds are two
+edits and three `changes.read` calls; when the bound on reads is spent, a
+`changed` answer shows the file in error instead of reading again, which the
+real store does not need. The gateway's guide check is
+[its own page](../../gateway/change-guide-check.md).
 
 ## Model coverage
 
