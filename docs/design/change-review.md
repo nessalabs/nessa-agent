@@ -255,7 +255,9 @@ conversation tools are bound to the chat the turn runs in and admitted as the
 `AgentTurn` principal by a new Cedar action, as `conversation.ask_owner` is:
 
 - `read_changes`: the whole listing for its own folder in one result:
-  `version`, `root`, `truncated`, `totals` and every row's `path`, `oldPath`,
+  `version`, `root`, `repository` (name, branch, baseRef, baseCommit, so the
+  agent never works out the base itself), `truncated`, `totals` and every
+  row's `path`, `oldPath`,
   `status`, `additions`, `deletions` and `binary`, without blobs or paging
   (a tool result does not cross the socket, and 2,000 rows stay under
   about 200 KiB). It is a listing like any other: it is kept, and it can be
