@@ -429,7 +429,22 @@ async fn a_feed_of_every_project_counts_and_shows_only_projects_the_person_may_r
 
     fixture.open_in("ch_aaaaaaaaaa", "Hidden again").await;
     fixture.close(&kept).await;
-    let frames = counts_until(&mut client, &id, &json!([{"projectId": "default", "open": 1}]))
+    let want = json!([{"projectId": "default", "open": 1}]);
+    let (mut counted, mut closed) = (false, false);
+    let frames = client
+        .until(&id, |frame| {
+            if frame["event"] == "issue.counts" {
+                counted = frame["payload"]["projects"] == want;
+            }
+            if frame["event"] == "issue.changed" {
+                closed |= frame["payload"]["issues"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|issue| issue["issueId"] == kept.id.as_str() && issue["status"] == "done");
+            }
+            counted && closed
+        })
         .await;
     for frame in &frames {
         if frame["event"] != "issue.changed" {
