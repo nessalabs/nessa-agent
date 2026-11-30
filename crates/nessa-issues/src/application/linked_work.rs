@@ -101,6 +101,7 @@ enum Look {
     Answer(LinkedRead),
     Limited(i64),
     Fetch,
+    SignedOut,
 }
 
 impl LinkedWorkReads {
@@ -182,7 +183,11 @@ impl LinkedWorkReads {
     ) -> Look {
         let now = self.clock.now_millis();
         let mut state = self.lock();
-        Self::fence(&mut state, Some(generation));
+        let current = self.source.generation();
+        Self::fence(&mut state, current);
+        if current != Some(generation) {
+            return Look::SignedOut;
+        }
         let held = state.held.get(key).filter(|held| held.links == links);
         if let Some(held) = held {
             let age = now.saturating_sub(held.read_at);
@@ -252,6 +257,7 @@ impl LinkedWorkReads {
         match self.look(&key, links, refresh, generation) {
             Look::Answer(read) => return Ok(read),
             Look::Limited(retry_at) => return Err(LinkedError::RateLimited { retry_at }),
+            Look::SignedOut => return Err(LinkedError::NotConnected),
             Look::Fetch => {}
         }
         let flight = self.flight(&key);
@@ -259,6 +265,7 @@ impl LinkedWorkReads {
         match self.look(&key, links, refresh, generation) {
             Look::Answer(read) if read.fresh || read.retry_at.is_some() => return Ok(read),
             Look::Limited(retry_at) => return Err(LinkedError::RateLimited { retry_at }),
+            Look::SignedOut => return Err(LinkedError::NotConnected),
             Look::Answer(_) | Look::Fetch => {}
         }
         let read = {
@@ -270,6 +277,7 @@ impl LinkedWorkReads {
             match self.look(&key, links, refresh, generation) {
                 Look::Answer(read) if read.fresh || read.retry_at.is_some() => return Ok(read),
                 Look::Limited(retry_at) => return Err(LinkedError::RateLimited { retry_at }),
+                Look::SignedOut => return Err(LinkedError::NotConnected),
                 Look::Answer(_) | Look::Fetch => {}
             }
             self.source.read(links).await
@@ -613,6 +621,18 @@ mod tests {
         *w.source.mark.lock().unwrap() = Some((2, 9));
         gate.notify_one();
         assert_eq!(ask.await.unwrap(), Err(LinkedError::NotConnected));
+    }
+
+    #[tokio::test]
+    async fn a_read_that_waited_while_the_sign_in_changed_answers_nothing_held() {
+        let w = world(vec![Ok(work("a"))]);
+        w.read(Refresh::Cached).await.unwrap();
+        *w.source.mark.lock().unwrap() = Some((2, 9));
+        let waited = w
+            .reads
+            .look(&key(&w.owner, &w.issue), &w.links, Refresh::Cached, (1, 9));
+        assert!(matches!(waited, Look::SignedOut));
+        assert!(w.reads.lock().held.is_empty());
     }
 
     #[tokio::test]
