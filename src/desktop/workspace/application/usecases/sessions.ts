@@ -28,6 +28,7 @@ import {
   without,
   withPanes,
   withSession,
+  type ComposerDraft,
   type WorkspaceState,
 } from "../workspace-state"
 import { draftHome } from "./panes"
@@ -56,10 +57,25 @@ export function messageSent(
     sessionId,
     message,
     initiator,
-  }: { sessionId: string; message: TurnMessage; initiator: Initiator },
+    selection,
+  }: {
+    sessionId: string
+    message: TurnMessage
+    initiator: Initiator
+    selection?: ComposerDraft
+  },
 ): WorkspaceState {
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
+  if (
+    selection &&
+    !canConsumeComposerSelection(state, sessionId, selection, {
+      initiator,
+      spoken: message.spoken,
+      content: messageText(message),
+    })
+  )
+    return state
   // The model chosen in the home is the person's, and stays theirs: no summary
   // the source sends of the new session speaks for it.
   const started = draft
@@ -79,12 +95,9 @@ export function messageSent(
     : startingRun(state, sessionId)
   return {
     ...started,
-    // What the person typed goes when the person sent it — it is what was
-    // sent. An agent's message is its own: what the person is typing stays.
-    composerText:
-      initiator === "person"
-        ? without(started.composerText, sessionId)
-        : started.composerText,
+    composerText: selection
+      ? without(started.composerText, sessionId)
+      : started.composerText,
     // The composer's images go only with a message that took them.
     composerImages: message.localImages?.length
       ? without(started.composerImages, sessionId)
@@ -213,15 +226,13 @@ function imagesReturned(
   const images = message?.localImages
   if (!message || !images?.length || entry(state.composerImages, sessionId)?.length)
     return state
-  const typed = entry(state.composerText, sessionId) ?? ""
+  const typed = entry(state.composerText, sessionId)?.text ?? ""
   const words = messageText(message)
   return {
-    ...state,
+    ...(typed.trim() === "" && words !== ""
+      ? composerTextChanged(state, { sessionId, text: words })
+      : state),
     composerImages: { ...state.composerImages, [sessionId]: images },
-    composerText:
-      typed.trim() === "" && words !== ""
-        ? { ...state.composerText, [sessionId]: words }
-        : state.composerText,
   }
 }
 
@@ -260,7 +271,7 @@ export function unsentDiscarded(
     : draftHome(discarded, {})
   // The access chosen for it goes back with the home, as its model does.
   const access = entry(discarded.accessChoices, sessionId)
-  const text = entry(discarded.composerText, sessionId)
+  const text = entry(discarded.composerText, sessionId)?.text
   const images = entry(discarded.composerImages, sessionId)
   const unlisted = forgetSession(discarded, sessionId)
   if (!home) {
@@ -273,25 +284,24 @@ export function unsentDiscarded(
     )
   }
   return discarded.panes && paneShowingSession(discarded.panes, sessionId)
-    ? {
-        ...unlisted,
-        drafts: {
-          ...unlisted.drafts,
-          [sessionId]: { id: sessionId, ...home },
+    ? composerTextChanged(
+        {
+          ...unlisted,
+          drafts: {
+            ...unlisted.drafts,
+            [sessionId]: { id: sessionId, ...home },
+          },
+          composerImages:
+            images === undefined
+              ? unlisted.composerImages
+              : { ...unlisted.composerImages, [sessionId]: images },
+          accessChoices:
+            access?.state === "chosen"
+              ? { ...unlisted.accessChoices, [sessionId]: access }
+              : unlisted.accessChoices,
         },
-        composerText:
-          text === undefined
-            ? unlisted.composerText
-            : { ...unlisted.composerText, [sessionId]: text },
-        composerImages:
-          images === undefined
-            ? unlisted.composerImages
-            : { ...unlisted.composerImages, [sessionId]: images },
-        accessChoices:
-          access?.state === "chosen"
-            ? { ...unlisted.accessChoices, [sessionId]: access }
-            : unlisted.accessChoices,
-      }
+        { sessionId, text: text ?? "" },
+      )
     : unlisted
 }
 
@@ -404,6 +414,27 @@ export function sessionRead(
   return session?.unread ? withSession(state, { ...session, unread: false }) : state
 }
 
+export function canConsumeComposerSelection(
+  state: WorkspaceState,
+  sessionId: string,
+  selection: ComposerDraft,
+  {
+    initiator,
+    spoken,
+    content,
+  }: { initiator: Initiator; spoken?: boolean; content: string },
+): boolean {
+  const live = entry(state.composerText, sessionId)
+  return (
+    initiator === "person" &&
+    !spoken &&
+    content !== "" &&
+    live?.revision === selection.revision &&
+    live.text === selection.text &&
+    live.text.trim() === content
+  )
+}
+
 /**
  * What is typed in a session's composer and not sent — by the person, or an
  * agent writing it for them. The window's own, kept beside the session so it
@@ -419,8 +450,13 @@ export function composerTextChanged(
     const composerText = without(state.composerText, sessionId)
     return composerText === state.composerText ? state : { ...state, composerText }
   }
-  if (entry(state.composerText, sessionId) === text) return state
-  return { ...state, composerText: { ...state.composerText, [sessionId]: text } }
+  if (entry(state.composerText, sessionId)?.text === text) return state
+  const revision = state.composerRevision + 1
+  return {
+    ...state,
+    composerRevision: revision,
+    composerText: { ...state.composerText, [sessionId]: { text, revision } },
+  }
 }
 
 /**

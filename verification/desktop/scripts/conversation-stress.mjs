@@ -8172,6 +8172,8 @@ const steps = {
           .getAttribute("data-phase", { timeout: 1_000 })
           .catch(() => null)
       const callsBeforeNew = realtime.calls()
+      const unsent = prompt(run, "Unsent composer text", step, " voice draft")
+      await newHome.locator(css.field).fill(unsent)
       await homeTalk.click()
       if (
         !(await waitFor(
@@ -8201,6 +8203,14 @@ const steps = {
         )
           failures.push(
             "what was said on a new chat's home did not start the chat with the call in it",
+          )
+        const promotedDraft = run.page.locator(`${css.focusedPane} ${css.field}`)
+        if (
+          (await promotedDraft.inputValue({ timeout: 5_000 }).catch(() => null)) !==
+          unsent
+        )
+          failures.push(
+            "the first spoken send consumed the new chat's unsent composer text",
           )
         if (
           !(await waitFor(

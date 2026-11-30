@@ -574,9 +574,9 @@ describe("what is typed and not sent", () => {
       text: "half a thought",
     })
     const elsewhere = openSession(typed, { sessionId: "c" })
-    expect(elsewhere.composerText.a).toBe("half a thought")
+    expect(elsewhere.composerText.a?.text).toBe("half a thought")
     const back = openSession(elsewhere, { sessionId: "a" })
-    expect(back.composerText.a).toBe("half a thought")
+    expect(back.composerText.a).toBe(typed.composerText.a)
   })
 
   it("keeps nothing for an empty field, or for a session the window does not hold", () => {
@@ -591,7 +591,7 @@ describe("what is typed and not sent", () => {
     )
   })
 
-  it("goes when the person sends it, and stays when an agent sends a message of its own", () => {
+  it("consumes only the selected composer text", () => {
     const typed = composerTextChanged(loadedState(), {
       sessionId: "a",
       text: "half a thought",
@@ -601,13 +601,38 @@ describe("what is typed and not sent", () => {
       sessionId: "a",
       message: message("m1", "the agent's words"),
     })
-    expect(byAgent.composerText.a).toBe("half a thought")
+    expect(byAgent.composerText.a).toBe(typed.composerText.a)
     const byPerson = messageSent(typed, {
       initiator: "person",
       sessionId: "a",
       message: message("m2", "half a thought"),
+      selection: typed.composerText.a,
     })
     expect(byPerson.composerText.a).toBeUndefined()
+  })
+
+  it("refuses the old selection of a replaced draft with the same text", () => {
+    const draft = createDraft(loadedState(), { draftId: "new" })
+    const typed = composerTextChanged(draft, { sessionId: "new", text: "the same words" })
+    const selection = typed.composerText.new
+    const started = messageSent(typed, {
+      initiator: "person",
+      sessionId: "new",
+      message: message("first", selection.text),
+      selection,
+    })
+    const replaced = composerTextChanged(started, {
+      sessionId: "new",
+      text: selection.text,
+    })
+    expect(
+      messageSent(replaced, {
+        initiator: "person",
+        sessionId: "new",
+        message: message("stale", selection.text),
+        selection,
+      }),
+    ).toBe(replaced)
   })
 
   it("goes with its session removed, and stays with a new session another chat took the pane of", () => {
@@ -622,8 +647,8 @@ describe("what is typed and not sent", () => {
       sessionId: "new",
       text: "y",
     })
-    expect(drafted.composerText.new).toBe("y")
+    expect(drafted.composerText.new?.text).toBe("y")
     const replaced = openSession(drafted, { sessionId: "c" })
-    expect(replaced.composerText.new).toBe("y")
+    expect(replaced.composerText.new).toBe(drafted.composerText.new)
   })
 })

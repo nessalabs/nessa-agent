@@ -180,7 +180,7 @@ describe("sending", () => {
     store.dispatch(discardUnsent({ sessionId: draftId, messageId: refused.id }))
     const workspace = store.getState().workspace
     expect(workspace.composerImages[draftId]).toEqual([image])
-    expect(workspace.composerText[draftId]).toBe("Look")
+    expect(workspace.composerText[draftId]?.text).toBe("Look")
   })
 
   it("lets a pasted image's bytes go only once nothing names it: not on a refusal, but once the conversation holds the message", async () => {
@@ -1029,13 +1029,18 @@ describe("pinning and archiving", () => {
   })
 })
 
-describe("what is typed goes when the person sends it", () => {
+describe("composer selection", () => {
   it("empties the composer on the person's send, and keeps it when there is nothing to send it with", async () => {
     const { store } = await ready()
     store.dispatch(setComposerText({ sessionId: "a", text: "Run it." }))
     expect(
       await store.dispatch(
-        sendMessage({ sessionId: "a", text: "Run it.", initiator: "person" }),
+        sendMessage({
+          sessionId: "a",
+          text: "Run it.",
+          initiator: "person",
+          selection: store.getState().workspace.composerText.a,
+        }),
       ),
     ).toBe("sent")
     expect(store.getState().workspace.composerText.a).toBeUndefined()
@@ -1045,7 +1050,7 @@ describe("what is typed goes when the person sends it", () => {
         sendMessage({ sessionId: "a", text: "  ", initiator: "person" }),
       ),
     ).toBe("not-asked")
-    expect(store.getState().workspace.composerText.a).toBe("  ")
+    expect(store.getState().workspace.composerText.a?.text).toBe("  ")
   })
 
   it("keeps what the person is typing when an agent sends a message of its own", async () => {
@@ -1056,7 +1061,52 @@ describe("what is typed goes when the person sends it", () => {
         sendMessage({ sessionId: "a", text: "agent says", initiator: "agent" }),
       ),
     ).toBe("sent")
-    expect(store.getState().workspace.composerText.a).toBe("person half-typed")
+    expect(store.getState().workspace.composerText.a?.text).toBe("person half-typed")
+  })
+
+  it("refuses a stale selected revision even after editing back to the same text", async () => {
+    const { store } = await ready()
+    store.dispatch(setComposerText({ sessionId: "a", text: "Run it." }))
+    const selection = store.getState().workspace.composerText.a
+    store.dispatch(setComposerText({ sessionId: "a", text: "Run it later." }))
+    store.dispatch(setComposerText({ sessionId: "a", text: "Run it." }))
+    const live = store.getState().workspace.composerText.a
+    expect(
+      await store.dispatch(
+        sendMessage({
+          sessionId: "a",
+          text: selection.text,
+          initiator: "person",
+          selection,
+        }),
+      ),
+    ).toBe("not-asked")
+    expect(outboxOf(store, "a")).toEqual([])
+    expect(store.getState().workspace.composerText.a).toBe(live)
+  })
+
+  it("preserves the draft when Talk starts a conversation from Home", async () => {
+    const { store } = await ready()
+    store.dispatch(newSession())
+    const [sessionId] = shown(store)
+    store.dispatch(setComposerText({ sessionId, text: "Unsent typed draft" }))
+    const draft = store.getState().workspace.composerText[sessionId]
+    expect(
+      await store.dispatch(
+        sendMessage({
+          sessionId,
+          text: "Spoken message",
+          initiator: "person",
+          spoken: true,
+        }),
+      ),
+    ).toBe("sent")
+    expect(store.getState().workspace.drafts).not.toHaveProperty(sessionId)
+    expect(store.getState().workspace.composerText[sessionId]).toBe(draft)
+    expect(outboxOf(store, sessionId)[0]).toMatchObject({
+      parts: [{ kind: "text", text: "Spoken message" }],
+      spoken: true,
+    })
   })
 })
 

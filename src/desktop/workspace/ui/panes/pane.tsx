@@ -14,6 +14,7 @@ import {
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
 import { selectPaneSession } from "../../adapters/store/selectors"
+import type { ComposerDraft } from "../../application/workspace-state"
 import {
   useRememberedSession,
   useShownDraft,
@@ -106,8 +107,8 @@ export const Pane = memo(function Pane({
   const shownRef = useRef(id)
   shownRef.current = id
   const sendFromHome = useCallback(
-    (text: string) => {
-      const shown = shownRef.current
+    (shown: string, selection: ComposerDraft | undefined) => {
+      if (selectPaneSession(store.getState(), key) !== shown) return
       const home = homeRef.current
       const from = captureArrival(home)
       const restoreFocus = retireHomeFocus(
@@ -119,7 +120,13 @@ export const Pane = memo(function Pane({
       )
       setArriving(from ? { sessionId: shown, from } : null)
       void dispatch(
-        sendMessage({ sessionId: shown, text, initiator: "person", withImages: true }),
+        sendMessage({
+          sessionId: shown,
+          text: selection?.text ?? "",
+          initiator: "person",
+          withImages: true,
+          selection,
+        }),
       ).then((outcome) => {
         if (outcome === "not-asked") {
           restoreFocus()

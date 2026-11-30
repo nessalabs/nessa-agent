@@ -38,6 +38,7 @@ import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
   initialWorkspace,
+  type ComposerDraft,
   type ContentView,
   type WorkspaceState,
 } from "../../application/workspace-state"
@@ -286,7 +287,12 @@ const workspaceSlice = createSlice({
       state,
       {
         payload,
-      }: Payload<{ sessionId: string; message: TurnMessage; initiator: Initiator }>,
+      }: Payload<{
+        sessionId: string
+        message: TurnMessage
+        initiator: Initiator
+        selection?: ComposerDraft
+      }>,
     ) => sessions.messageSent(state, payload),
     messageDelivered: (
       state,

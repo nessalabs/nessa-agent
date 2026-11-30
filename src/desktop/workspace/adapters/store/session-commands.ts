@@ -47,9 +47,11 @@ import {
   modelForNextTurn,
   onScreen,
   sessionOf,
+  type ComposerDraft,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
+import { canConsumeComposerSelection } from "../../application/usecases/sessions"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
@@ -184,9 +186,11 @@ export function sendMessage({
   withImages = false,
   messageId,
   spoken = false,
+  selection,
 }: {
   sessionId: string
   text: string
+  selection?: ComposerDraft
   /** The person said it aloud (Talk) rather than typed it. */
   spoken?: boolean
   /**
@@ -206,6 +210,15 @@ export function sendMessage({
   return async (dispatch, getState, { now, newId }) => {
     const content = text.trim()
     const state = getState().workspace
+    if (
+      selection &&
+      !canConsumeComposerSelection(state, sessionId, selection, {
+        initiator,
+        spoken,
+        content,
+      })
+    )
+      return "not-asked"
     const model = modelForNextTurn(state, sessionId)
     // The person's send from the composer takes what they pasted with it;
     // any other message leaves the composer's images where they are.
@@ -229,7 +242,7 @@ export function sendMessage({
       ...(spoken ? { spoken: true as const } : {}),
       delivery: { state: "sending" },
     }
-    dispatch(messageSent({ sessionId, message, initiator }))
+    dispatch(messageSent({ sessionId, message, initiator, selection }))
     return dispatch(deliverOnStagedModel(sessionId, message, model, initiator))
   }
 }

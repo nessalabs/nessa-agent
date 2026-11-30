@@ -1,6 +1,6 @@
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
 import { useRememberedValue } from "../../adapters/store/remembered-session"
-import { entry } from "../../application/workspace-state"
+import { entry, type ComposerDraft } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
@@ -16,7 +16,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import {
   selectAtWork,
   selectCanChooseModel,
-  selectComposerText,
+  selectComposerDraft,
   selectNextModel,
 } from "../../adapters/store/selectors"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
@@ -44,13 +44,13 @@ function useNextModel(sessionId: string): ModelRef | undefined {
 /** A session's unsent text, held in the workspace so it outlives a change of layout. */
 function useComposerText(sessionId: string) {
   const dispatch = useWorkspaceDispatch()
-  const live = useWorkspaceSelector((state) => selectComposerText(state, sessionId))
-  const text = useRememberedValue(sessionId, live)
+  const live = useWorkspaceSelector((state) => selectComposerDraft(state, sessionId))
+  const draft = useRememberedValue(sessionId, live)
   const onTextChange = useCallback(
     (next: string) => dispatch(setComposerText({ sessionId, text: next })),
     [dispatch, sessionId],
   )
-  return { text, onTextChange }
+  return { draft, onTextChange }
 }
 
 function useComposerActions(sessionId: string) {
@@ -60,9 +60,15 @@ function useComposerActions(sessionId: string) {
   )
   const canChangeModel = useRememberedValue(sessionId, canChangeLive)
   const send = useCallback(
-    (text: string) =>
+    (selection: ComposerDraft | undefined) =>
       void dispatch(
-        sendMessage({ sessionId, text, initiator: "person", withImages: true }),
+        sendMessage({
+          sessionId,
+          text: selection?.text ?? "",
+          initiator: "person",
+          withImages: true,
+          selection,
+        }),
       ),
     [dispatch, sessionId],
   )
@@ -108,11 +114,11 @@ export const PaneHome = memo(function PaneHome({
   onSend,
 }: {
   sessionId: string
-  onSend: (text: string) => void
+  onSend: (sessionId: string, selection: ComposerDraft | undefined) => void
 }) {
   const model = useNextModel(sessionId)
   const { changeModel } = useComposerActions(sessionId)
-  const { text, onTextChange } = useComposerText(sessionId)
+  const { draft, onTextChange } = useComposerText(sessionId)
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
@@ -120,11 +126,11 @@ export const PaneHome = memo(function PaneHome({
   return (
     <Home
       model={model}
-      onSend={onSend}
+      onSend={() => onSend(sessionId, draft?.text.trim() ? draft : undefined)}
       onModelChange={changeModel}
       access={access}
       images={images}
-      text={text}
+      text={draft?.text ?? ""}
       onTextChange={onTextChange}
       // Talk starts the chat by voice: the call's first send starts it, and
       // the call goes on in the conversation that then takes this home's place.
@@ -193,7 +199,7 @@ function ConversationVoice({ sessionId }: { sessionId: string }) {
 const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: string }) {
   const model = useNextModel(sessionId)
   const { send, changeModel } = useComposerActions(sessionId)
-  const { text, onTextChange } = useComposerText(sessionId)
+  const { draft, onTextChange } = useComposerText(sessionId)
   const stop = useStop(sessionId)
   const voice = useComposerVoice(sessionId)
   const access = useComposerAccess(sessionId)
@@ -219,7 +225,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
     <>
       <WorkspaceSendRecovery sessionId={sessionId} />
       <Composer
-        text={text}
+        text={draft?.text ?? ""}
         onTextChange={onTextChange}
         page={false}
         onPageChange={stayCard}
@@ -227,7 +233,9 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
-        onSend={modelBusy ? undefined : send}
+        onSend={
+          modelBusy ? undefined : () => send(draft?.text.trim() ? draft : undefined)
+        }
         onStop={stop}
         voice={voice}
         access={access}

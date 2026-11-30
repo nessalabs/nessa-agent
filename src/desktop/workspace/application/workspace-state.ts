@@ -113,6 +113,8 @@ export interface IndexRead {
   readonly outrun: boolean
 }
 
+export type ComposerDraft = Readonly<{ text: string; revision: number }>
+
 export interface WorkspaceState {
   readonly status: LoadStatus
   /** Why the index could not be read, when it could not. */
@@ -209,10 +211,12 @@ export interface WorkspaceState {
    * What the person has typed in a session's composer and not sent, by
    * session or new session: the window's own, kept here so it survives a
    * change of layout or a pane showing another session, and so an agent can
-   * write it (`setComposerText`). Sent by the person (`messageSent`), or its
-   * session let go, it goes; an agent's message leaves it as it is.
+   * write it (`setComposerText`). Only Send with the selected revision
+   * consumes it; messages composed elsewhere leave it alone. The window
+   * allocates revisions across sessions, including when a session id comes back.
    */
-  readonly composerText: Readonly<Record<string, string>>
+  readonly composerText: Readonly<Record<string, ComposerDraft>>
+  readonly composerRevision: number
   /**
    * The images put on a session's next message and not sent, by session or
    * new session, in the order they were added (`model/draft-images.ts`). Kept
@@ -487,6 +491,7 @@ export const initialWorkspace: WorkspaceState = {
   accessChoices: {},
   startingAccess: defaultAccess,
   composerText: {},
+  composerRevision: 0,
   composerImages: {},
   panes: null,
   panels: {},
