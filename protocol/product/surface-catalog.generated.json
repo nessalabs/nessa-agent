@@ -1182,6 +1182,13 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "issue.readGithub",
+      "params": "IssueReadGithubParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
     }
   ]
 }

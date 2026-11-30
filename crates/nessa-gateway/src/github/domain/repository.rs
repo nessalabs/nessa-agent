@@ -63,6 +63,34 @@ pub enum GithubReadKind {
         page: u32,
         per_page: u32,
     },
+    /// One page of a hundred events on one issue's timeline, oldest first,
+    /// for the pull requests that cross-reference it. `page` runs from 1 to
+    /// [`GithubReadKind::MAX_LIST_PAGES`].
+    IssueTimeline { number: u64, page: u32 },
+    /// One page of a hundred check runs on one commit. `page` runs from 1
+    /// to [`GithubReadKind::MAX_LIST_PAGES`].
+    CheckRuns { sha: CommitSha, page: u32 },
+    /// One page of a hundred reviews of one pull request, oldest first.
+    /// `page` runs from 1 to [`GithubReadKind::MAX_LIST_PAGES`].
+    PullReviews { number: u64, page: u32 },
+}
+
+/// A full commit id: forty lowercase hexadecimal characters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommitSha([u8; 40]);
+
+impl CommitSha {
+    pub fn parse(value: &str) -> Option<Self> {
+        let bytes: [u8; 40] = value.as_bytes().try_into().ok()?;
+        bytes
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte))
+            .then_some(Self(bytes))
+    }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0).unwrap_or_default()
+    }
 }
 
 impl GithubReadKind {
@@ -73,13 +101,19 @@ impl GithubReadKind {
     /// How far into one listing a page may start, in entries, whatever the
     /// page size: a smaller page never reaches less far.
     pub const MAX_ISSUE_ENTRIES: u32 = 100_000;
+    /// Entries one page of a timeline or of reviews holds.
+    pub const LIST_PER_PAGE: usize = 100;
+    /// How many pages of one timeline or one pull's reviews are read.
+    pub const MAX_LIST_PAGES: u32 = 10;
 
     /// The most an answer to this read may hold, in bytes. A GitHub issue
     /// body runs to about 256 KB, so one issue may be large.
     pub fn answer_limit(self) -> usize {
         match self {
-            Self::IssuesSince { .. } => 4 * 1024 * 1024,
-            Self::Issue(_) => 1024 * 1024,
+            Self::IssuesSince { .. } | Self::IssueTimeline { .. } | Self::CheckRuns { .. } => {
+                4 * 1024 * 1024
+            }
+            Self::Issue(_) | Self::PullRequest(_) | Self::PullReviews { .. } => 1024 * 1024,
             _ => 64 * 1024,
         }
     }
@@ -181,6 +215,24 @@ impl GithubRepository {
                     "{root}/issues?state=all&sort=created&direction=asc&per_page={per_page}&page={page}{since}"
                 )
             }
+            GithubReadKind::IssueTimeline { number, page }
+                if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!("{root}/issues/{number}/timeline?per_page=100&page={page}")
+            }
+            GithubReadKind::CheckRuns { sha, page }
+                if (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!(
+                    "{root}/commits/{}/check-runs?per_page=100&page={page}",
+                    sha.as_str()
+                )
+            }
+            GithubReadKind::PullReviews { number, page }
+                if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!("{root}/pulls/{number}/reviews?per_page=100&page={page}")
+            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -276,6 +328,48 @@ mod tests {
             repo.path(GithubReadKind::Issue(0)),
             Err(GithubReadInputError::Number)
         );
+        assert_eq!(
+            repo.path(GithubReadKind::IssueTimeline { number: 7, page: 1 })
+                .unwrap(),
+            "repos/nessalabs/nessa-agent/issues/7/timeline?per_page=100&page=1"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::PullReviews {
+                number: 9,
+                page: 10
+            })
+            .unwrap(),
+            "repos/nessalabs/nessa-agent/pulls/9/reviews?per_page=100&page=10"
+        );
+        let sha = CommitSha::parse("0123456789abcdef0123456789abcdef01234567").unwrap();
+        assert_eq!(
+            repo.path(GithubReadKind::CheckRuns { sha, page: 2 }).unwrap(),
+            "repos/nessalabs/nessa-agent/commits/0123456789abcdef0123456789abcdef01234567/check-runs?per_page=100&page=2"
+        );
+        assert_eq!(
+            repo.path(GithubReadKind::CheckRuns { sha, page: 0 }),
+            Err(GithubReadInputError::Number)
+        );
+        for refused in [
+            "",
+            "0123456789ABCDEF0123456789abcdef01234567",
+            "0123456789abcdef0123456789abcdef0123456",
+            "0123456789abcdef0123456789abcdef01234567/",
+            "../456789abcdef0123456789abcdef0123456789",
+        ] {
+            assert_eq!(CommitSha::parse(refused), None, "{refused}");
+        }
+        for kind in [
+            GithubReadKind::IssueTimeline { number: 0, page: 1 },
+            GithubReadKind::IssueTimeline { number: 7, page: 0 },
+            GithubReadKind::PullReviews { number: 0, page: 1 },
+            GithubReadKind::PullReviews {
+                number: 9,
+                page: 11,
+            },
+        ] {
+            assert_eq!(repo.path(kind), Err(GithubReadInputError::Number));
+        }
         let since = |since, page, per_page| GithubReadKind::IssuesSince {
             since,
             page,
