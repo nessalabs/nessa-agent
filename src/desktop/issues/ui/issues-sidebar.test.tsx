@@ -213,6 +213,29 @@ describe("the Issues sidebar", () => {
     await act(async () => root.unmount())
   })
 
+  it("offers a new issue in every project's list only for a project that keeps its own", async () => {
+    const { root } = await render({
+      seed: (gateway) =>
+        void gateway.setSource({
+          project: "desktop",
+          source: { kind: "github", repository: "nessalabs/desktop-app" },
+        }),
+    })
+    const newIssue = () =>
+      [
+        ...host.querySelectorAll<HTMLElement>(".issues-view[data-scope='all'] button"),
+      ].find((each) => each.textContent?.includes("New issue"))
+    await act(async () => row("Issues")?.click())
+    await act(async () => settle(20))
+    expect(host.querySelector(".issues-view[data-scope='all']")).not.toBeNull()
+    expect(newIssue()).toBeUndefined()
+    await act(async () => row("gateway")?.click())
+    await act(async () => row("Issues")?.click())
+    await act(async () => settle(20))
+    expect(newIssue()).toBeDefined()
+    await act(async () => root.unmount())
+  })
+
   it("walks its rows with the arrow keys", async () => {
     const { root } = await render()
     row("Issues")?.focus()

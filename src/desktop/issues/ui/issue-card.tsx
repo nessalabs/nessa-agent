@@ -28,15 +28,21 @@ export function useLead(project: string, card: Card) {
   return { threadId: qualified, title: session?.title, state }
 }
 
+export function leadWaits(
+  sessions: Readonly<Record<string, { readonly status: string } | undefined>>,
+  gatewayId: string,
+  card: Card,
+): boolean {
+  const threadId = card.lead?.threadId
+  if (!threadId) return false
+  const id = qualifyEntityId(gatewayId, threadId)
+  return Object.hasOwn(sessions, id) && sessions[id]?.status === "needs-you"
+}
+
 export function useWaiting(project: string): (card: Card) => boolean {
   const gatewayId = parseQualifiedId(project).gatewayId
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
-  return (card) => {
-    const threadId = card.lead?.threadId
-    if (!threadId) return false
-    const id = qualifyEntityId(gatewayId, threadId)
-    return Object.hasOwn(sessions, id) && sessions[id]?.status === "needs-you"
-  }
+  return (card) => leadWaits(sessions, gatewayId, card)
 }
 
 export function useAge(at: number): string {

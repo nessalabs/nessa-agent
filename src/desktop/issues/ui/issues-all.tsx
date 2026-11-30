@@ -8,18 +8,18 @@ import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { IssueCard } from "@nessa/client"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels, selectView } from "../../workspace/adapters/store/selectors"
-import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { IssueStatusId } from "../model/board"
 import { everyCards, everyPhase } from "../model/every-project"
 import { shownStatus } from "../model/issue-copy"
 import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { leadWaits } from "./issue-card"
 import { StatusRing } from "./issue-glyphs"
 import { IssueDetail } from "./issue-detail"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
 import { useFollowProject } from "./issues-context"
-import { NewIssue } from "./issues-view"
+import { NewIssue, useCanCreate } from "./issues-view"
 
 const phaseWords: Partial<Record<string, string>> = {
   loading: "Loading…",
@@ -68,11 +68,8 @@ export function AllIssuesView({
   )
   const waiting = useMemo(
     () => (card: IssueCard) => {
-      const threadId = card.lead?.threadId
       const at = byId.get(card.issueId)
-      if (!threadId || !at) return false
-      const id = qualifyEntityId(at.gatewayId, threadId)
-      return Object.hasOwn(sessions, id) && sessions[id]?.status === "needs-you"
+      return at ? leadWaits(sessions, at.gatewayId, card) : false
     },
     [byId, sessions],
   )
@@ -83,10 +80,12 @@ export function AllIssuesView({
   )
   const counts = useMemo(() => tabCounts(cards.map(status)), [cards, status])
   const phase = everyPhase(copies)
-  const target =
+  const chosenTarget =
     chosen && channels.some((channel) => channel.id === chosen)
       ? chosen
       : (channels[0]?.id ?? null)
+  useFollowProject(chosenTarget)
+  const target = useCanCreate(chosenTarget) ? chosenTarget : null
   const projectFor = (card: IssueCard) => byId.get(card.issueId)?.project ?? ""
   const open = (issueId: string) => {
     const at = byId.get(issueId)

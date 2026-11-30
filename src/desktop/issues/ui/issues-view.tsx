@@ -62,6 +62,12 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
   return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
 }
 
+export function useCanCreate(project: string | null): boolean {
+  return useIssuesSelector(
+    (state) => project !== null && selectSourceKind(state, project) === "nessa",
+  )
+}
+
 function useCopy(project: string): IssuesCopy {
   return useIssuesSelector((state) => selectProjectCopy(state, project))
 }
@@ -229,7 +235,7 @@ export function IssuesView({
   const waitingWords = unavailable
     ? "Issues are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
-  const canCreate = source === "nessa"
+  const canCreate = useCanCreate(project)
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
