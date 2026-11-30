@@ -52,9 +52,10 @@ pub(super) enum Gate {
     /// Per conversation, so creating one never waits behind another's
     /// metadata and audit writes.
     Creation,
+    Publishes,
 }
 
-const GATES: usize = 5;
+const GATES: usize = 6;
 
 impl Gate {
     fn index(self) -> usize {
@@ -64,6 +65,7 @@ impl Gate {
             Self::ModeChanges => 2,
             Self::Creations => 3,
             Self::Creation => 4,
+            Self::Publishes => 5,
         }
     }
 }
@@ -202,6 +204,10 @@ impl ConversationRecords {
 
     pub(super) fn creation(&self) -> Gates<'_> {
         self.gate(Gate::Creation)
+    }
+
+    pub(super) fn publishes(&self) -> Gates<'_> {
+        self.gate(Gate::Publishes)
     }
 
     /// Read or change `id`'s record. `change` must not reach back into the

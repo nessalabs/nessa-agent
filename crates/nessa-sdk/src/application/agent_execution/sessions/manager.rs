@@ -1656,25 +1656,23 @@ impl SessionManager {
     }
     /// Whether the conversation has room to record `record`: room for one
     /// more, or the same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]), which [`Self::record_artifact`]
+    /// ([`ArtifactRecord::is_recorded_in`]), which [`Self::record_artifact`]
     /// answers without a new one. `None` as for [`Self::artifact_room`], and
     /// like it, only what was seen.
     pub async fn has_artifact_room(&self, record: &ArtifactRecord) -> Option<bool> {
         let evidence = self.evidence.lock().await;
         evidence.observed().map(|snapshot| {
             snapshot.artifacts.len() < ArtifactRecord::MAX_PER_CONVERSATION
-                || snapshot
-                    .artifacts
-                    .iter()
-                    .any(|recorded| recorded.is_same_record(record))
+                || record.is_recorded_in(&snapshot.artifacts)
         })
     }
     /// Record that the conversation holds an artifact, under the same lock as
     /// [`Self::record_lease`], so a lease cannot end between the check and the
-    /// record (row L5). The same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]: one person, one turn, whatever
-    /// request) is answered `Ok` and recorded once; the same file asked for
-    /// by another person, or in another turn, is recorded again, within
+    /// record (row L5). The same record already recorded as its name's
+    /// newest ([`ArtifactRecord::is_recorded_in`]: one person, one turn,
+    /// whatever request) is answered `Ok` and recorded once; the same file
+    /// asked for by another person, in another turn, or after other bytes
+    /// of its name, is recorded again, within
     /// [`ArtifactRecord::MAX_PER_CONVERSATION`].
     ///
     /// The record is checked against the conversation's current lease as
@@ -1705,13 +1703,11 @@ impl SessionManager {
                 .map(|invocation| invocation.actor.clone())
         };
         // The same record again, by the same person in the same turn under
-        // any request, is already recorded: nothing is added, so one turn
-        // publishing one file over and over never fills the conversation,
-        // and a full one still answers it.
-        let already = snapshot
-            .artifacts
-            .iter()
-            .any(|recorded| recorded.is_same_record(&record));
+        // any request, while it is still its name's newest, is already
+        // recorded: nothing is added, so one turn publishing one file over
+        // and over never fills the conversation, and a full one still
+        // answers it.
+        let already = record.is_recorded_in(&snapshot.artifacts);
         match record.admit(snapshot, accepted) {
             Ok(()) if already => return Ok(()),
             Err(ArtifactRefusal::Full) if already => return Ok(()),
