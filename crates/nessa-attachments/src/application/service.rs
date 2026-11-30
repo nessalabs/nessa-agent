@@ -1361,9 +1361,13 @@ impl AttachmentService {
                 report.agrees_with(&request.organization_id, &request.conversation_id)
             });
         let storage_failures = report.as_ref().map_or(1, |report| report.failures);
-        let released = report
-            .as_ref()
-            .is_some_and(|report| !report.retired.is_empty());
+        let ours = RetirementEvidence::Release(release.clone());
+        let released = report.as_ref().is_some_and(|report| {
+            report.retired.iter().any(|retired| {
+                retired.evidence() == &ours
+                    && only.is_none_or(|file| retired.hold().stored() == file)
+            })
+        });
         let mut records: Vec<_> = withdrawn
             .into_iter()
             .map(|ticket| AttachmentAuditRecord::TicketWithdrawn {
