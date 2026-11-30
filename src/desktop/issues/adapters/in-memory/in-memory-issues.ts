@@ -5,10 +5,12 @@ import type {
   IssueChangesFrame,
   IssueCursor,
   IssueEntry,
+  IssueReadGithubResult,
   IssueSourceResult,
 } from "@nessa/client"
 import type { IssueFeed, IssueFeedEvents, IssuesGateway } from "../../application/ports"
 import { gatewayText, utf8Bytes } from "../../model/issue-text"
+import { sampleGithubRead } from "./sample-github"
 
 interface Stored {
   issue: Issue
@@ -38,6 +40,8 @@ export interface InMemoryIssues extends IssuesGateway {
   lag(projectId: string): void
   restore(keep?: (issue: Issue) => boolean): void
   revoke(projectId: string): void
+  githubRead(issueId: string): void
+  githubRefuse(code: string | null): void
   hold(): void
   release(): void
   readonly calls: readonly string[]
@@ -70,6 +74,8 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   const live = new Map<string, Live>()
   const revoked = new Set<string>()
   const calls: string[] = []
+  const githubHeld = new Map<string, IssueReadGithubResult>()
+  let githubRefusal: string | null = null
   const sources = new Map<
     string,
     { kind: "nessa" | "github"; repository?: string; version: number }
@@ -575,6 +581,35 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
     sync() {
       return answer(() => ({}))
+    },
+
+    readGithub(issue, refresh) {
+      calls.push(`readGithub:${refresh}`)
+      return answer(() => {
+        if (githubRefusal) throw new NessaRpcError(githubRefusal, "refused")
+        const stored = find(issue)
+        check(stored.issue.projectId)
+        const id = stored.issue.issueId
+        const links = stored.issue.external.map((link) => link.reference)
+        const held = githubHeld.get(id)
+        if (held && refresh === "cached") return held
+        const read = sampleGithubRead(id, links, now())
+        githubHeld.set(id, read)
+        return read
+      })
+    },
+
+    githubRead(issueId) {
+      const stored = find(issueId)
+      githubHeld.delete(stored.issue.issueId)
+      for (const sub of live.values()) {
+        if (sub.projectId !== stored.issue.projectId || sub.closed) continue
+        deliver(() => sub.events.githubChanged?.({ issueId: stored.issue.issueId }))
+      }
+    },
+
+    githubRefuse(code) {
+      githubRefusal = code
     },
   }
   return gateway

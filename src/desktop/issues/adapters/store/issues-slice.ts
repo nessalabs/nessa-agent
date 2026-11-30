@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Issue, IssueCard, IssueEntry } from "@nessa/client"
+import { githubSheetActions } from "./github-sheet-slice"
 import {
   detailClosed,
   detailOpened,
@@ -354,6 +355,10 @@ export function issuesEvents(
     childRowsSent: (at) => void dispatch(a.childRowsSent(at)),
     childRowsPage: (at) => void dispatch(a.childRowsPage(at)),
     childRowsFailed: (at) => void dispatch(a.childRowsFailed(at)),
+    githubChanged: (at) =>
+      void dispatch(
+        githubSheetActions.githubSheetStepped({ kind: "changed", target: at }),
+      ),
   }
 }
 

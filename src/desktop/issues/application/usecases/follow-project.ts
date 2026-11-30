@@ -328,6 +328,10 @@ export function followProject(context: FollowContext): ProjectFollower {
             if (!stopped && opening === mine)
               events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
           },
+          githubChanged: (frame) => {
+            if (!stopped && opening === mine)
+              events.githubChanged({ project, issueId: frame.issueId })
+          },
         },
         { ...(after ? { after } : {}), signal: controller.signal },
       )
