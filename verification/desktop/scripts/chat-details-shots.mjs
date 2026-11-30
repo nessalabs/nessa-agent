@@ -22,7 +22,7 @@ Shoots each of the mock's states (fixtures/chat-details/) at 1440×900 and
 1000×600. With --mock naming the mock's folder (wide.html, narrow.html), the
 mock's own shot of each state is taken too, and the two are put side by side.
 
-  closed waiting empty long open decisions outputs outputs-chat`,
+  closed waiting empty long open decisions outputs outputs-menu outputs-chat`,
 }
 
 const page = "verification/desktop/fixtures/chat-details/index.html"
@@ -39,6 +39,13 @@ const states = {
     mock: ["closed", "full", "decisions", false],
   },
   outputs: { chat: "long", view: "outputs", mock: ["closed", "long", "outputs", false] },
+  "outputs-menu": {
+    chat: "long",
+    view: "outputs",
+    file: "benchmarks.html",
+    menu: true,
+    mock: ["closed", "long", "outputs", false],
+  },
   "outputs-chat": {
     chat: "long",
     view: "outputs",
@@ -80,6 +87,19 @@ async function appShot(browser, url, state, size, theme, path) {
       await p.locator('[data-chat-context-open="outputs"]').click()
       await p.locator("[data-outputs-view]").waitFor()
     }
+    if (state.file) {
+      const view = p.locator("[data-outputs-view]")
+      const row = view.getByRole("treeitem", { name: state.file })
+      if (!(await row.isVisible()))
+        await view.getByRole("treeitem", { name: "data" }).click()
+      await row.click()
+      await p.locator('[data-outputs-view][data-file-kind="html"]').waitFor()
+    }
+    if (state.menu) {
+      await p.locator('[data-slot="focus-view-menu-trigger"]').click()
+      await p.locator("[data-output-action]").first().waitFor()
+      await p.waitForTimeout(300)
+    }
     if (state.sideChat) {
       await p.getByRole("button", { name: "Show chat" }).click()
       await p.locator("[data-chat-views-side]").waitFor()
@@ -107,6 +127,16 @@ async function mockShot(browser, mock, state, which, size, path) {
       instant: true,
     })
     await p.waitForTimeout(1200)
+    if (state.file) {
+      const row = p.locator(".cd-node", { hasText: state.file })
+      if (!(await row.isVisible())) await p.locator('.cd-dir[data-dir="data"]').click()
+      await row.click()
+      await p.waitForTimeout(300)
+    }
+    if (state.menu) {
+      await p.locator(".cd-more").click()
+      await p.waitForTimeout(300)
+    }
     await p.screenshot({ path })
   } finally {
     await context.close()

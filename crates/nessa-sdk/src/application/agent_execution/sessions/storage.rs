@@ -4,7 +4,7 @@
 use super::{
     ArtifactRecord, CommittedEventReader, CommittedStatus, CommittedViewState, CurrentLease,
     EventFuture, EventReadError, EventStart, HandoffId, HandoffRecord, LeaseRecord, NoteDelivery,
-    NoteId, NoteRecord, NoteRetiredRecord, NoteState,
+    NoteId, NoteRecord, NoteRetiredRecord, NoteState, PublishedFile,
 };
 use crate::application::agent_execution::agents::{AgentError, DiagnosticTreeLimits};
 use crate::application::agent_execution::executions::{
@@ -445,8 +445,9 @@ pub struct SessionSnapshot {
     /// lease was recorded. Earlier leases stay in the stream; only the latest
     /// is folded here.
     pub lease: Option<CurrentLease>,
-    /// Artifacts the conversation holds, oldest first: append-only, at most
-    /// [`ArtifactRecord::MAX_PER_CONVERSATION`].
+    /// Artifacts the conversation holds, oldest first, at most
+    /// [`ArtifactRecord::MAX_PER_CONVERSATION`]. Records only grow, except
+    /// that [`SessionChange::ArtifactRemoved`] takes every record of one file.
     pub artifacts: Vec<ArtifactRecord>,
     /// Notes left in the conversation, oldest first: append-only, at most
     /// [`NoteRecord::MAX_PER_CONVERSATION`].
@@ -454,6 +455,12 @@ pub struct SessionSnapshot {
     /// Forks and agent switches, oldest first: append-only, at most
     /// [`HandoffRecord::MAX_PER_CONVERSATION`].
     pub handoffs: Vec<HandoffRecord>,
+    /// Files whose records were removed and whose hold is still to be let go
+    /// of, oldest first, at most [`ArtifactRecord::MAX_PER_CONVERSATION`].
+    /// [`SessionChange::ArtifactRemoved`] adds each file it leaves with no
+    /// record and no prompt naming it; [`SessionChange::ArtifactReleased`]
+    /// takes one away.
+    pub unreleased: Vec<PublishedFile>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -574,6 +581,21 @@ pub enum SessionChange {
     /// conversation. Checked against the latest lease before it is committed
     /// and again when it is read back.
     Artifact(ArtifactRecord),
+    /// Every record of one published file, and of the names it was published
+    /// under, removed at the owner's request (`artifact.unpublish`), with who
+    /// asked. Checked against the records before it is committed and again
+    /// when it is read back: at least one names the file.
+    ArtifactRemoved {
+        /// The file asked for.
+        file: PublishedFile,
+        /// Who asked: the owner, from the surface and action they asked in.
+        actor: ActionContext,
+    },
+    /// The hold on one removed file was let go of, or is owned again by a
+    /// record or a prompt: it leaves [`SessionSnapshot::unreleased`]. Checked
+    /// against that list before it is committed and again when it is read
+    /// back.
+    ArtifactReleased(PublishedFile),
     /// A note left in the conversation, which starts and steers no turn.
     /// Checked against the notes before it is committed and again when it is
     /// read back.
@@ -592,6 +614,23 @@ pub enum SessionChange {
 impl SessionSnapshot {
     pub(crate) fn retained_bytes(&self) -> usize {
         super::retained::snapshot(self)
+    }
+
+    /// Whether a message the person sent names `file`'s very bytes: an image
+    /// or an upload of the same digest, type and size.
+    pub fn prompt_names(&self, file: &PublishedFile) -> bool {
+        self.invocations.iter().any(|invocation| {
+            let message = &invocation.request.user_message;
+            message.images().iter().any(|image| {
+                &image.digest() == file.digest()
+                    && image.media_type().as_str() == file.media_type().as_str()
+                    && image.size() == file.size()
+            }) || message.uploads().iter().any(|upload| {
+                &upload.digest() == file.digest()
+                    && upload.media_type() == file.media_type()
+                    && upload.size() == file.size()
+            })
+        })
     }
 
     /// Pending input identities in committed dispatch order, reconstructed by
@@ -1311,6 +1350,7 @@ mod committed_tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);

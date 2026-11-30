@@ -1380,6 +1380,7 @@ mod tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         };
         let mut changes = vec![SessionChange::Opened {

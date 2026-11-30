@@ -11,9 +11,14 @@ import {
   type InstalledApp,
 } from "@nessa/client"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
-import { InstalledAppsProvider, InstalledAppsTab } from "./installed-apps-tab"
+import {
+  InstalledAppsProvider,
+  InstalledAppsTab,
+  useInstallPage,
+} from "./installed-apps-tab"
 
 const host = vi.hoisted(() => ({
+  canInstallApps: vi.fn(() => true),
   confirmAppInstall: vi.fn(async (..._args: unknown[]) => false),
   openInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
   placeInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
@@ -85,6 +90,7 @@ function keeping() {
       if (server) servers.set(appId, server)
       return checked(appId, version, server)
     }),
+    pageStarter: vi.fn(async (appId: string, version: string) => checked(appId, version)),
     review: vi.fn(async () => checked("x", "1").review),
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       void pkg
@@ -410,4 +416,42 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
   await press('[data-installed-app-stop="notes"]')
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
   expect(gateway.stop).toHaveBeenCalledWith("notes", "req")
+})
+
+it("installs a published page through the same steps as New app, and nothing on Cancel", async () => {
+  const gateway = keeping()
+  let install: ReturnType<typeof useInstallPage>
+  const installing = (appId: string, page: string) => {
+    if (!install) throw new Error("no install")
+    return install(appId, page)
+  }
+  function Probe() {
+    install = useInstallPage()
+    return null
+  }
+  await act(async () =>
+    root.render(
+      <InstalledAppsProvider gateway={gateway} requestId={() => "r1"} installable>
+        <Probe />
+      </InstalledAppsProvider>,
+    ),
+  )
+  host.confirmAppInstall.mockResolvedValueOnce(false)
+  await expect(installing("benchmarks", "PGgxPg==")).resolves.toBe(false)
+  expect(gateway.pageStarter).toHaveBeenLastCalledWith("benchmarks", "1.0.0", "PGgxPg==")
+  expect(gateway.install).not.toHaveBeenCalled()
+  host.confirmAppInstall.mockResolvedValueOnce(true)
+  await expect(installing("benchmarks", "PGgxPg==")).resolves.toBe(true)
+  expect(gateway.install).toHaveBeenCalledTimes(1)
+  expect(host.stopInstalledApp).toHaveBeenLastCalledWith("benchmarks")
+  expect(host.placeInstalledApp).toHaveBeenCalled()
+  expect(host.openInstalledApp).toHaveBeenCalled()
+  await act(async () =>
+    root.render(
+      <InstalledAppsProvider gateway={gateway} installable={false}>
+        <Probe />
+      </InstalledAppsProvider>,
+    ),
+  )
+  expect(install).toBeUndefined()
 })

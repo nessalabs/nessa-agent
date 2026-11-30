@@ -33,6 +33,7 @@ fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -128,4 +129,23 @@ fn only_a_turn_that_names_images_and_has_not_settled_holds_its_uploads_back() {
     ]))));
     // No snapshot is not knowing there is nothing.
     assert!(awaits_uploaded_input(None));
+}
+
+#[test]
+fn a_prompt_names_a_published_file_only_by_its_very_bytes() {
+    use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+    use nessa_sdk::domain::common::value_objects::MediaType;
+    let held = snapshot(vec![invocation(true, InvocationStage::Settled, None)]);
+    let file = |media: &str, size| {
+        PublishedFile::new(
+            Sha256Digest::from_bytes([7; 32]),
+            MediaType::parse(media).unwrap(),
+            size,
+        )
+        .unwrap()
+    };
+    assert!(held.prompt_names(&file("image/png", 1024)));
+    assert!(!held.prompt_names(&file("image/png", 1023)));
+    assert!(!held.prompt_names(&file("image/jpeg", 1024)));
+    assert!(!snapshot(Vec::new()).prompt_names(&file("image/png", 1024)));
 }

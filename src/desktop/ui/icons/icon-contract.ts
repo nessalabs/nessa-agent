@@ -43,6 +43,10 @@ const desktopRoles = [
   "sidebar",
   "panelRight",
   "chatContext",
+  // A published file's own window, app and listing
+  "openWindow",
+  "installApp",
+  "refresh",
   // Where a chat's agent runs
   "device",
   "sessionList",

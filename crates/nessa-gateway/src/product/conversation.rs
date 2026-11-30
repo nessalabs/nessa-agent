@@ -50,9 +50,9 @@ use nessa_protocol::product::generated::{
     PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ConversationMessageDelivery, ConversationMessageParams, ConversationMessageReceipt,
-    ConversationMessageRetiredReason, ConversationMessageState, ConversationMessageStatusParams,
-    ConversationMessageStatusResult,
+    ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
+    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
+    ConversationMessageStatusParams, ConversationMessageStatusResult,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -63,6 +63,7 @@ use nessa_protocol::{
         ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
     },
 };
+use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     commands::{
@@ -74,6 +75,7 @@ use nessa_sdk::application::agent_execution::{
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -971,6 +973,31 @@ async fn answer(
                     &ConversationMutationResult {
                         request_id: params.request_id,
                         applied,
+                    },
+                ))
+            }
+            "artifact.unpublish" => {
+                let params = target_params!(ArtifactUnpublishParams);
+                let file = PublishedFile::new(
+                    Sha256Digest::parse(&params.digest)
+                        .map_err(|_| ConversationError::InvalidInput)?,
+                    MediaType::parse(&params.mime_type)
+                        .map_err(|_| ConversationError::InvalidInput)?,
+                    params.size,
+                )
+                .map_err(|_| ConversationError::InvalidInput)?;
+                service
+                    .unpublish(
+                        conversation_id(&params.conversation_id)?,
+                        session_caller(params.request_id.clone()),
+                        file,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationMutationResult {
+                        request_id: params.request_id,
+                        applied: true,
                     },
                 ))
             }

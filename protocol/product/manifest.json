@@ -187,6 +187,11 @@
       "grant": "conversation.read",
       "lane": "artifactReads"
     },
+    "artifact.unpublish": {
+      "params": "ArtifactUnpublishParams",
+      "grant": "conversation.write",
+      "lane": "controls"
+    },
     "attachment.begin": {
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",

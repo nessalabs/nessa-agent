@@ -467,6 +467,19 @@ export interface ArtifactReadParams {
   /** Most bytes to answer with. The answer carries fewer only at the end of the file. */
   maxBytes: number
 }
+/** Delete one file a conversation's agent published, for the conversation's owner: every record of it leaves the conversation's view, and its held bytes are erased unless a message the person sent shows the same bytes. Name the file exactly as the view does. A file nothing records or holds is refused attachment_not_found; when the records are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+export interface ArtifactUnpublishParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** SHA-256 of the held file, as the view names it. */
+  digest: string
+  /** Media type the file is held as, as the view names it. The same bytes held as another type are another file. */
+  mimeType: string
+  /** Exact length of the held file in bytes. */
+  size: number
+}
 /** One range of the held file. Nothing in it is verified: assemble the ranges, then check the whole against the file's size and digest before showing or keeping it. */
 export interface ArtifactReadResult {
   /** First byte of this range, as asked. */
@@ -2044,7 +2057,7 @@ export interface AppPackageAsset {
   /** The file's bytes, standard base64 with padding. */
   bytes: string
 }
-/** A small static app package held inline: its manifest and every file it declares. Up to 16 KiB of decoded bytes and 8 files. Holding a package grants nothing. */
+/** A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing. */
 export interface AppPackage {
   /** The manifest's exact JSON bytes, standard base64 with padding. */
   manifest: string
@@ -2096,6 +2109,8 @@ export interface AppsStarterParams {
   packageVersion: string
   /** Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app. */
   server?: AppServerRuntime
+  /** The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server. */
+  page?: string
 }
 /** A verified package and its review (apps.starter, apps.read). */
 export interface AppsPackageResult {
@@ -5616,7 +5631,7 @@ export const channelRules = {
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 182,
+  maxReadyMethods: 183,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5874,6 +5889,7 @@ export const ProductMethod = {
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
+  ArtifactUnpublish: "artifact.unpublish",
   AttachmentBegin: "attachment.begin",
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
@@ -6079,6 +6095,7 @@ export const productReadyMethods = [
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
+  "artifact.unpublish",
   "attachment.begin",
   "attachment.write",
   "agents.list",
@@ -6265,6 +6282,7 @@ export const productMethodGrants = {
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",
+  "artifact.unpublish": "conversation.write",
   "attachment.begin": "conversation.write",
   "attachment.write": "conversation.write",
   "agents.list": "server.read",

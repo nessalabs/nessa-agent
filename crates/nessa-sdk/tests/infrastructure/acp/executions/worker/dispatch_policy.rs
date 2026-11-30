@@ -80,6 +80,7 @@ async fn worker_projection_after_reload(
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     };
     let storage = InMemoryStorage::new();

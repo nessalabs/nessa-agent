@@ -140,6 +140,8 @@ import {
   paintedRoom,
   type InMemorySource,
   rememberedFilter,
+  rememberedPins,
+  outputsGateway,
   inMemorySharing,
   sharingGateway,
   decisionsGateway,
@@ -266,6 +268,8 @@ export function createDesktopDependencies(
      */
     paintedRoom?: WorkspaceDependencies["paintedRoom"]
     overviewFilter?: WorkspaceDependencies["overviewFilter"]
+    outputPins?: WorkspaceDependencies["outputPins"]
+    outputs?: WorkspaceDependencies["outputs"]
     /**
      * Where a session is shared with linked devices, beside a given
      * `workspace`; the gateway's own and the sample's are composed here.
@@ -493,6 +497,7 @@ export function createDesktopDependencies(
     paintedRoom: options.paintedRoom ?? (options.measure ? undefined : paintedRoom),
     // The webview's storage, where the overview's filter is kept between launches.
     overviewFilter: options.overviewFilter ?? rememberedFilter(),
+    outputPins: options.outputPins ?? rememberedPins(),
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,
@@ -523,6 +528,16 @@ export function createDesktopDependencies(
       : samples
         ? sampleDecisions({ now, live: samples?.ownerDecisions })
         : undefined,
+    outputs:
+      options.outputs ??
+      (source
+        ? outputsGateway({
+            local: () => source.connected(),
+            remote: gatewayRegistry
+              ? (gatewayId) => gatewayRegistry.remoteClient(gatewayId)
+              : undefined,
+          })
+        : undefined),
     changes: source
       ? changesGateway(async (gatewayId) => {
           if (gatewayId === LOCAL_GATEWAY_ID)

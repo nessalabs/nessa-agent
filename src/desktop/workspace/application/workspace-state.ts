@@ -29,6 +29,7 @@ import { paneItemKey, paneItemOf, sessionItem, type PaneItem } from "../model/pa
 import type { TerminalEntry } from "../model/terminal"
 import { sameWidget, type WidgetRef } from "../../widgets/model/widget-ref"
 import { keptConversations, retention, type Removal } from "../model/retention"
+import type { OutputPin } from "../model/output-pins"
 import { defaultFilter, listsWaiting, type AgentsFilter } from "../model/overview/filter"
 import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
 import { drawn, type SideColumn } from "../../model/side-column"
@@ -169,6 +170,10 @@ export interface WorkspaceState {
    * removal, say — cannot bring one back. Bounded (`model/retention.ts`).
    */
   readonly removed: readonly Removal[]
+  /** Published files pinned to the sidebar, oldest first (`model/output-pins.ts`). */
+  readonly outputPins: readonly OutputPin[]
+  /** Whether published files can be deleted from this window: composition gave it a way. */
+  readonly outputsDeletable: boolean
   /**
    * The person's answers to a session's approvals, by session, one for each
    * approval answered: on its way, or refused with a reason. Each concerns
@@ -483,6 +488,8 @@ export const initialWorkspace: WorkspaceState = {
   outbox: {},
   transcriptFailures: {},
   removed: [],
+  outputPins: [],
+  outputsDeletable: false,
   answers: {},
   chosenModels: {},
   stagedModels: {},
