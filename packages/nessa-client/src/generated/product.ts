@@ -487,6 +487,273 @@ export interface ArtifactReadResult {
   /** The range's bytes, standard base64 with padding: at most maxBytes, and fewer only when the file ends first. */
   data: string
 }
+/** Identity of one listing of a change: lowercase hex SHA-256 of root, the repository fields, truncated, and the sorted (path, oldPath, status, oldMode, newMode, oldBlob, newBlob) rows, plus (size, mtime) for files too large to hash. Two listings with the same version are the same answer apart from paging. Versions are hashes, so they say nothing about which listing is newer. */
+export type ChangesVersion = string
+/** Path of the file relative to the repository root, with / between folders, as git names it: no leading or trailing /, no empty, . or .. segment. A file whose path is over 1,024 bytes, is not UTF-8, or holds a backslash is not listed and makes the listing truncated. */
+export type ChangesPath = string
+/** How one file differs from the base. added: not in the base (an untracked file included). modified: contents, type or mode changed, or a path git deletes from the index that is still on disk. deleted: in the base and gone. renamed: a tracked file git paired with a base file at 50% similarity or more; an unstaged move of a file is a delete and an add. submodule: a gitlink on either side (added, deleted, changed or moved), or an untracked nested repository; it has no text. */
+export const ChangedStatus = {
+  Added: "added",
+  Modified: "modified",
+  Deleted: "deleted",
+  Renamed: "renamed",
+  Submodule: "submodule",
+} as const
+export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
+/** Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.file row that is not in that listing, a side the row does not have, or an offset at or past the side's size. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts, is outside its file (the old side for a deleted file), or points into a side over 524,288 bytes, the changes.file limit, which the app cannot read as text. The checks run in this order: guide_stale, guide_unknown_path, guide_incomplete, guide_parts_out_of_range, guide_bad_range, guide_bad_sequence, guide_too_large. guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.guide.read answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame. */
+export const ChangesErrorCode = {
+  InvalidRequest: "invalid_request",
+  ConversationNotFound: "conversation_not_found",
+  ChangesUnavailable: "changes_unavailable",
+  ChangesGitUnavailable: "changes_git_unavailable",
+  ChangesGitFailed: "changes_git_failed",
+  GuideStale: "guide_stale",
+  GuideUnknownPath: "guide_unknown_path",
+  GuideIncomplete: "guide_incomplete",
+  GuidePartsOutOfRange: "guide_parts_out_of_range",
+  GuideBadRange: "guide_bad_range",
+  GuideBadSequence: "guide_bad_sequence",
+  GuideTooLarge: "guide_too_large",
+} as const
+export type ChangesErrorCode = (typeof ChangesErrorCode)[keyof typeof ChangesErrorCode]
+/** Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree, one page at a time. Without page, git lists the change afresh, the gateway keeps that listing, and its first page is answered. With page, the next rows are answered from the kept listing with that version and the conversation's current root, or moved when the gateway keeps no such listing. Owner only. */
+export interface ChangesReadParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Absent for a fresh listing. Later pages name the version and the next offset the previous page answered. */
+  page?: ChangesReadPage
+}
+/** Where a later page of one listing starts. */
+export interface ChangesReadPage {
+  /** The listing's version, as its first page answered it. */
+  version: ChangesVersion
+  /** Index of the first row to answer: the next the previous page answered. */
+  offset: number
+}
+/** The repository the change is in, and what it is compared with. */
+export interface ChangesRepository {
+  /** The repository folder's name. */
+  name: string
+  /** The checked-out branch, or null when HEAD is detached. */
+  branch: string | null
+  /** The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn. */
+  baseRef: string | null
+  /** The merge base of HEAD and baseRef, or null when the change is compared with the empty tree. */
+  baseCommit: string | null
+}
+/** One file of the change. A path appears at most once in a listing: when git deletes a path from the index and the same path is untracked on disk, the two are one modified row, its old side from the base and its new side from disk. */
+export interface ChangedFile {
+  /** Where the file is now, or was for a deleted file. */
+  path: ChangesPath
+  /** Where a renamed file, or a moved submodule, was; null for every other file. */
+  oldPath: string | null
+  /** How the file differs from the base. */
+  status: ChangedStatus
+  /** Lines added. 0 for binary, submodule and too-large files. */
+  additions: number
+  /** Lines removed. 0 for binary, submodule and too-large files. */
+  deletions: number
+  /** git's binary guess for the file (a NUL byte in either side, as git diff --numstat reports it; for an untracked file, the same guess over its bytes). A file not marked binary can still be answered binary by changes.file when a side is not UTF-8. */
+  binary: boolean
+  /** Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file, a deleted submodule, a nested repository with no commit yet, and an untracked working-tree side over 1 MiB, which carries largeStamp instead. */
+  newBlob: string | null
+  /** Git blob id in the base (the gitlink's commit for a submodule). Null for an added file, and for a submodule that is not in the base. */
+  oldBlob: string | null
+  /** For a file over 1 MiB whose working-tree side is untracked, which is not hashed (an added file, or a modified row a path deleted from the index but still on disk became): its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks). */
+  largeStamp: string | null
+}
+/** Sums over every listed file of the listing, not only this page. */
+export interface ChangesTotals {
+  /** Files listed. */
+  files: number
+  /** Lines added. */
+  additions: number
+  /** Lines removed. */
+  deletions: number
+}
+/** One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the gateway no longer keeps a listing with the version asked for; read again without page. notRepository: the folder is not in one. elsewhere: the conversation's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty. */
+export interface ChangesReadResult {
+  /** Whether there is a change to show. */
+  state: "ready" | "moved" | "notRepository" | "elsewhere" | "folderMissing"
+  /** This listing's version. Present exactly when ready. */
+  version?: ChangesVersion
+  /** Absolute path of the repository's top folder (git rev-parse --show-toplevel). Every path is relative to it, and guides and reviewed marks are kept by it. Present exactly when ready. */
+  root?: string
+  /** The repository and its base. Present exactly when ready. */
+  repository?: ChangesRepository
+  /** This page's rows, in path order: at most 256, and a whole listing holds at most 2,000 files, of them at most 500 untracked. Present exactly when ready. */
+  files?: ChangedFile[]
+  /** Index in the listing of this page's first row. Present exactly when ready. */
+  offset?: number
+  /** Index of the first row of the next page; absent when this page ends the listing, or when the state is not ready. */
+  next?: number
+  /** Sums over files. Present exactly when ready. */
+  totals?: ChangesTotals
+  /** Not every changed file is listed: more than 2,000 changed, more than 500 untracked, or a path is over 1,024 bytes, not UTF-8, or holds a backslash. Present exactly when ready. */
+  truncated?: boolean
+}
+/** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, which must be for the conversation's current root, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
+export interface ChangesFileParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The listing the file is shown in. */
+  version: ChangesVersion
+  /** The file, as the listing names it. */
+  path: ChangesPath
+  /** old: the base side, read by oldBlob. new: the working tree, read from path and checked against newBlob. */
+  side: "old" | "new"
+  /** The listing's oldBlob for the file. */
+  oldBlob: string | null
+  /** The listing's newBlob for the file. */
+  newBlob: string | null
+  /** First byte of the range; 0 for the first range, and less than the side's size after it. */
+  offset: number
+  /** Most bytes to answer with. The answer carries fewer only at the end of the side. */
+  maxBytes: number
+}
+/** One range of one side of a file. The new side's identity is checked first: if the file on disk no longer hashes to the row's newBlob (or no longer has its size:mtime stamp), the answer is changed and nothing else is said about it. Only a side that matches is answered ready, binary or tooLarge. ready: the side is UTF-8 text and the range is here. binary: the side is not UTF-8 text, or the row is a submodule, which is answered from the kept row with no identity check. tooLarge: the side is over limit bytes. changed: read the listing again. missing: the old side's blob is no longer in the repository; the view says so and does not ask again for this version. moved: the gateway no longer keeps the listing; read it again. */
+export interface ChangesFileResult {
+  /** Whether the range is here. */
+  state: "ready" | "binary" | "tooLarge" | "changed" | "missing" | "moved"
+  /** Bytes in the whole side. Present exactly when ready. */
+  size?: number
+  /** First byte of this range, as asked. Present exactly when ready. */
+  offset?: number
+  /** The range's bytes, standard base64 with padding: at most maxBytes, fewer only when the side ends first, and empty for an empty side. Present exactly when ready. */
+  data?: string
+  /** The most bytes one side may have. Present exactly when tooLarge. */
+  limit?: 524288
+}
+/** A range of lines, 1-based and inclusive. */
+export interface FileLines {
+  /** First line. */
+  start: number
+  /** Last line, not before start; a range that ends before it starts is refused as guide_bad_range. */
+  end: number
+}
+/** A file of the change, and optionally the lines a reader should look at. */
+export interface FileRef {
+  /** A file of the guide's version. */
+  path: ChangesPath
+  /** Lines in the new side (the old side for a deleted file). Absent: the whole file. */
+  lines?: FileLines
+}
+/** One participant of a sequence diagram. */
+export interface SequenceActor {
+  /** Name steps use for it. */
+  id: string
+  /** What the diagram shows. */
+  label: string
+  /** The change adds or removes this participant. Absent: it is in both. */
+  mark?: "new" | "removed"
+}
+/** One message of a sequence diagram. */
+export interface SequenceStep {
+  /** The sender's id. */
+  from: string
+  /** The receiver's id. */
+  to: string
+  /** What is sent. */
+  label: string
+  /** Drawn as a reply. Absent: false. */
+  reply?: boolean
+}
+/** A sequence diagram: participants in order, then steps in order. */
+export interface Sequence {
+  /** Participants, left to right. */
+  actors: SequenceActor[]
+  /** Messages, top to bottom. Each names declared actors. */
+  steps: SequenceStep[]
+}
+/** How the change moves the flow: before and after diagrams, or a sentence saying the flow did not change. Either before and after are both present, or unchanged is. */
+export interface ChangeFlow {
+  /** The flow before the change. */
+  before?: Sequence
+  /** The flow after the change. */
+  after?: Sequence
+  /** Why there is no flow to compare. */
+  unchanged?: string
+}
+/** What the change is, for the Overview. */
+export interface ChangeOverview {
+  /** The change in one line. */
+  title: string
+  /** Plain-text summary. */
+  summary: string
+  /** The points a reviewer should know. */
+  points: string[]
+  /** The flow before and after. */
+  flow: ChangeFlow
+}
+/** One step of the story: what it does, and the files that do it. */
+export interface GuidePart {
+  /** The part in one line. */
+  title: string
+  /** Plain-text explanation. */
+  body: string
+  /** The files of this part, in reading order. */
+  files: FileRef[]
+}
+/** Smaller changes under one label. */
+export interface ChangeSmallerGroup {
+  /** What these files have in common. */
+  label: string
+  /** The files. */
+  files: FileRef[]
+}
+/** Every listed file no part or group names, so a guide for a change of hundreds of files still reads back in one frame. */
+export interface ChangeSmallerRest {
+  /** What to call the rest, for example Other files. */
+  label: string
+}
+/** Files outside the core parts, shown last as Smaller changes. */
+export interface ChangeSmaller {
+  /** Plain-text summary. */
+  summary: string
+  /** Groups, in order. At least one unless rest is present. */
+  groups: ChangeSmallerGroup[]
+  /** Optional catch-all: when present, every listed file that no part or group names belongs here, and the guide is complete without naming them. The app lists those files under its label in path order, after the named groups. */
+  rest?: ChangeSmallerRest
+}
+/** The agent's explanation of a change, written for one version. Every listed file is in at least one part or group, or covered by smaller.rest. The gateway refuses a guide whose changes.guide.read answer would pass 61,440 bytes of JSON (guide_too_large), so it is always read back in one frame. */
+export interface ChangeGuide {
+  /** What the change is. */
+  overview: ChangeOverview
+  /** The core parts, in reading order. The gateway's check (guide_parts_out_of_range) owns the 1 to 6 rule; 64 only bounds the payload. */
+  parts: GuidePart[]
+  /** Smaller changes. Absent: none. */
+  smaller?: ChangeSmaller
+}
+/** Read the guide stored for the repository that holds a conversation's folder. */
+export interface ChangesGuideReadParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+}
+/** The repository that holds the conversation's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */
+export interface ChangesGuideReadResult {
+  /** Absolute path of the repository's top folder, as changes.read names it. A reader applies the guide only to the listing of this root. */
+  root?: string
+  /** The guide. */
+  guide?: ChangeGuide
+  /** The listing it was written for. */
+  version?: ChangesVersion
+}
+/** Store a guide for the repository that holds a conversation's folder. It replaces the one stored before. */
+export interface ChangesGuideSetParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** The listing it was written for; must be the current one. */
+  version: ChangesVersion
+  /** The guide. */
+  guide: ChangeGuide
+}
+/** The guide is stored. */
+export interface ChangesGuideSetResult {
+  /** The repository the guide is stored for. */
+  root: string
+  /** The version it was stored for. */
+  version: ChangesVersion
+}
 /** Either the conversation already holds this upload, with the reference a message uses for it, or a single-use ticket to upload it. A successful `PUT /attachments` answers with the same reference shape. */
 export interface AttachmentBeginResult {
   /** The action this answers. */
@@ -4683,6 +4950,8 @@ export interface Issue {
   helpers: IssueAssignment[]
   /** How many issues are directly under this one. */
   childCount: number
+  /** How many of the issues directly under this one are done. Canceled ones are not counted. */
+  doneChildren: number
   /** How many timeline entries the issue has. */
   entryCount: number
   /** When its newest timeline entry was written, in Unix milliseconds. */
@@ -5081,6 +5350,8 @@ export interface IssueCard {
   helpers: IssueAssignment[]
   /** How many issues are directly under this one. */
   childCount: number
+  /** How many of the issues directly under this one are done. Canceled ones are not counted. */
+  doneChildren: number
   /** How many threads help: helpers holds all of them. */
   helperCount: number
   /** How many timeline entries the issue has. */
@@ -5155,13 +5426,15 @@ export interface IssuePageCursor {
   /** The highest issue number the page before held. */
   number: number
 }
-/** Read one page of the subscription's project as it stands now (issue.page): its issues by number. Changes while paging arrive as issue.changed. */
+/** Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
 export interface IssuePageParams {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the page before; without it, the first page. */
   cursor?: IssuePageCursor
   /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
   closedSince?: number
+  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open. */
+  parent?: string
 }
 /** One page of a project's issues. */
 export interface IssuePageResult {

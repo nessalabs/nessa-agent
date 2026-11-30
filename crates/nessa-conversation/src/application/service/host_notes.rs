@@ -18,6 +18,7 @@ pub struct HostNoteVerdicts {
 #[derive(Debug)]
 pub enum HostNoteError {
     Full,
+    Busy,
     RateLimited,
     Conversation(ConversationError),
 }
@@ -92,11 +93,7 @@ impl ConversationService {
                 mark: Some(mark),
             })
             .await
-            .map_err(|error| match error {
-                NoteRecordError::Full => HostNoteError::Full,
-                NoteRecordError::RateLimited => HostNoteError::RateLimited,
-                error => HostNoteError::Conversation(note_error(error)),
-            })?;
+            .map_err(host_note_error)?;
         let state = manager
             .snapshot()
             .await
@@ -195,13 +192,26 @@ impl ConversationService {
     }
 }
 
+fn host_note_error(error: NoteRecordError) -> HostNoteError {
+    match error {
+        NoteRecordError::Full => HostNoteError::Full,
+        NoteRecordError::Busy => HostNoteError::Busy,
+        NoteRecordError::RateLimited => HostNoteError::RateLimited,
+        error => HostNoteError::Conversation(note_error(error)),
+    }
+}
+
 fn note_error(error: NoteRecordError) -> ConversationError {
     match error {
         NoteRecordError::Conflict => ConversationError::IdempotencyConflict,
-        NoteRecordError::Full | NoteRecordError::RateLimited => {
+        NoteRecordError::Full | NoteRecordError::Busy | NoteRecordError::RateLimited => {
             ConversationError::MessageQuotaExceeded
         }
         NoteRecordError::NotLoaded => ConversationError::Unavailable,
         NoteRecordError::Storage(error) => ConversationError::Storage(error),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/conversation/host_notes.rs"]
+mod tests;

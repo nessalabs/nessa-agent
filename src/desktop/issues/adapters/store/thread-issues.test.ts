@@ -1,0 +1,59 @@
+import type { IssueCard } from "@nessa/client"
+import { describe, expect, it } from "vitest"
+import { qualifyEntityId } from "../../../workspace/model/gateway-id"
+import { emptyCopy } from "../../model/issue-copy"
+import type { IssueDetailData } from "../../application/ports"
+import type { IssuesCopy } from "./issues-slice"
+import { selectIssuesOfThread } from "./thread-issues"
+
+const card = (number: number, more: Partial<IssueCard>): IssueCard =>
+  ({
+    issueId: `iss_${number}`,
+    number,
+    title: `Issue ${number}`,
+    status: "working",
+    helpers: [],
+    ...more,
+  }) as IssueCard
+
+const copy = (...cards: IssueCard[]): IssuesCopy => ({
+  ...emptyCopy<IssueCard, IssueDetailData>(),
+  held: Object.fromEntries(cards.map((each) => [each.issueId, each])),
+})
+
+const remote = qualifyEntityId("box", "ch_aaaaaaaaaa")
+
+const state = (projects: Record<string, IssuesCopy>) => ({
+  issues: { copies: { projects } },
+})
+
+describe("the issues a thread is on", () => {
+  const projects = {
+    default: copy(
+      card(3, { lead: { threadId: "c1", startedAt: 1 } }),
+      card(1, { helpers: [{ threadId: "c1", startedAt: 1 }] }),
+      card(2, { lead: { threadId: "c2", startedAt: 1 } }),
+    ),
+    [remote]: copy(card(9, { lead: { threadId: "c1", startedAt: 1 } })),
+  }
+
+  it("lists each issue it leads or helps on, by number, with its role", () => {
+    expect(
+      selectIssuesOfThread(state(projects), "c1").map((each) => [each.number, each.role]),
+    ).toEqual([
+      [1, "helper"],
+      [3, "lead"],
+    ])
+  })
+
+  it("keeps a thread on another gateway apart from a local one with the same raw id", () => {
+    const listed = selectIssuesOfThread(state(projects), qualifyEntityId("box", "c1"))
+    expect(listed.map((each) => [each.project, each.number])).toEqual([[remote, 9]])
+  })
+
+  it("answers the same list while the copies are unchanged, and an empty one for no issues", () => {
+    const held = state(projects)
+    expect(selectIssuesOfThread(held, "c1")).toBe(selectIssuesOfThread(held, "c1"))
+    expect(selectIssuesOfThread(held, "nobody")).toBe(selectIssuesOfThread(held, "c3"))
+  })
+})

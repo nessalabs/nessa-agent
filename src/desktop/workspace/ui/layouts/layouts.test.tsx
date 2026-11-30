@@ -55,6 +55,9 @@ import { PaneMenuItems } from "../panes/pane-menu"
 import { SessionsInSidebar } from "./sessions-in-sidebar"
 import { workspaceShortcuts } from "./shortcuts"
 import { ThreeColumns } from "./three-columns"
+import { WorkspaceShell, type SidebarRegion } from "./workspace-shell"
+import { SidebarFrame } from "../source-list/sidebar-frame"
+import { sidebarLimits } from "../../model/window-fit"
 
 let host: HTMLDivElement
 
@@ -613,6 +616,52 @@ describe("⇧⌘A and the sidebar's Agents entry always open the overview, with 
       expect(store.getState().workspace.content).toBe("agents")
       await act(async () => root.unmount())
     })
+})
+
+describe("a layout can draw its own sidebar and take ⇧⌘A to its own place", () => {
+  const asked: string[] = []
+  const OwnSidebar = ({ open }: { open: boolean }) => (
+    <SidebarFrame variant="own" open={open}>
+      <nav className="own-sidebar">Own</nav>
+    </SidebarFrame>
+  )
+  const region: SidebarRegion = {
+    sidebar: {
+      variant: "channels",
+      defaultWidth: 240,
+      limits: sidebarLimits,
+      view: OwnSidebar,
+    },
+    sessionList: false,
+    arrangement: "columns",
+    showAgents: () => {
+      asked.push("agents")
+      return { type: "test/ownAgents" }
+    },
+  }
+  const OwnLayout = (props: Parameters<typeof ThreeColumns>[0]) => (
+    <WorkspaceShell region={region} {...props} />
+  )
+
+  it("draws its sidebar in the shared frame, with the footer and the resize edge kept", async () => {
+    const { root } = await render(OwnLayout)
+    const sidebar = host.querySelector<HTMLElement>("#workspace-sidebar")
+    expect(sidebar?.dataset.variant).toBe("own")
+    expect(sidebar?.querySelector(".own-sidebar")?.textContent).toBe("Own")
+    expect(sidebar?.querySelector(".agents-overview-entry")).toBeNull()
+    expect(sidebar?.querySelector(".workspace-identity")).not.toBeNull()
+    expect(host.querySelector('[aria-label="Resize Sidebar"]')).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it("sends ⇧⌘A to the layout's place and leaves the overview closed", async () => {
+    const { store, root } = await render(OwnLayout)
+    asked.length = 0
+    await act(async () => press("showOverview"))
+    expect(asked).toEqual(["agents"])
+    expect(store.getState().workspace.content).toBe("panes")
+    await act(async () => root.unmount())
+  })
 })
 
 describe("a widget over the panes keeps the sidebar's choice, and ⌘W closes it alone", () => {

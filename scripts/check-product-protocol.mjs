@@ -82,6 +82,202 @@ if (
   })
 )
   throw new Error("Product lifecycle evidence rejects an exact UTF-8 bound")
+{
+  const changesFixtures = read("fixtures.json")
+  const listed = changesFixtures.ChangesReadResult
+  const guide = changesFixtures.ChangesGuideReadResult.guide
+  const flow = guide.overview.flow
+  const modified = listed.files[0]
+  const listedWithoutVersion = Object.fromEntries(
+    Object.entries(listed).filter(([field]) => field !== "version"),
+  )
+  for (const [name, valid, invalid] of [
+    [
+      "ChangesReadResult",
+      [
+        listed,
+        { ...listed, next: 1 },
+        { state: "moved" },
+        { state: "notRepository" },
+        { state: "folderMissing" },
+      ],
+      [
+        { state: "ready" },
+        listedWithoutVersion,
+        { ...listed, offset: undefined },
+        { state: "elsewhere", version: listed.version },
+        { state: "moved", next: 1 },
+        { ...listed, state: "notRepository" },
+      ],
+    ],
+    [
+      "ChangesFileResult",
+      [
+        changesFixtures.ChangesFileResult,
+        { state: "ready", size: 0, offset: 0, data: "" },
+        { state: "binary" },
+        { state: "changed" },
+        { state: "missing" },
+        { state: "tooLarge", limit: 524288 },
+      ],
+      [
+        { state: "ready" },
+        { state: "ready", size: 1, offset: 0 },
+        { state: "binary", data: "" },
+        { state: "changed", size: 1 },
+        { state: "tooLarge" },
+        { ...changesFixtures.ChangesFileResult, limit: 524288 },
+        { state: "tooLarge", limit: 1 },
+        { state: "ready", size: 524289, offset: 0, data: "" },
+      ],
+    ],
+    [
+      "ChangedFile",
+      [
+        modified,
+        { ...modified, status: "renamed", oldPath: "old.rs" },
+        { ...modified, status: "added", oldBlob: null },
+        {
+          ...modified,
+          status: "added",
+          oldBlob: null,
+          newBlob: null,
+          largeStamp: "2000000:1",
+        },
+        { ...modified, status: "deleted", newBlob: null },
+        { ...modified, status: "submodule", oldBlob: null },
+        { ...modified, status: "submodule", newBlob: null },
+        { ...modified, status: "submodule", oldPath: "old/sm" },
+        { ...modified, status: "submodule", oldBlob: null, newBlob: null },
+        { ...modified, path: "a/.b/c.." },
+        { ...modified, newBlob: null, largeStamp: "2000000:1" },
+      ],
+      [
+        { ...modified, status: "renamed" },
+        { ...modified, oldPath: "old.rs" },
+        { ...modified, status: "added" },
+        { ...modified, oldBlob: null },
+        { ...modified, status: "deleted" },
+        { ...modified, largeStamp: "2000000:1" },
+        { ...modified, status: "deleted", newBlob: null, largeStamp: "2000000:1" },
+        { ...modified, status: "added", oldBlob: null, largeStamp: "2000000:1" },
+        { ...modified, path: "nested/" },
+        { ...modified, path: "/abs" },
+        { ...modified, newBlob: null },
+        { ...modified, status: "added", oldBlob: null, newBlob: null },
+        { ...modified, status: "renamed", oldPath: "old.rs", newBlob: null },
+        { ...modified, path: "a/../../etc/x" },
+        { ...modified, path: "./a" },
+        { ...modified, path: "a//b" },
+        { ...modified, path: "a/." },
+        { ...modified, path: "a".repeat(1025) },
+      ],
+    ],
+    [
+      "ChangeFlow",
+      [flow, { unchanged: "No new calls." }],
+      [
+        {},
+        { before: flow.before },
+        { ...flow, unchanged: "x" },
+        { after: flow.after, unchanged: "x" },
+      ],
+    ],
+    [
+      "ChangesGuideReadResult",
+      [changesFixtures.ChangesGuideReadResult, {}, { root: "/r" }],
+      [
+        { root: "/r", guide: changesFixtures.ChangesGuideReadResult.guide },
+        { guide, version: listed.version },
+        { version: listed.version },
+      ],
+    ],
+    [
+      "ChangeGuide",
+      [
+        guide,
+        { ...guide, smaller: { ...guide.smaller, rest: { label: "Other files" } } },
+        {
+          ...guide,
+          smaller: { ...guide.smaller, groups: [], rest: { label: "Other files" } },
+        },
+      ],
+      [
+        { ...guide, overview: { ...guide.overview, points: ["a", "b"] } },
+        { ...guide, overview: { ...guide.overview, title: "😀".repeat(81) } },
+        { ...guide, smaller: null },
+        { ...guide, smaller: { ...guide.smaller, rest: {} } },
+        { ...guide, smaller: { ...guide.smaller, rest: { label: "" } } },
+        { ...guide, smaller: { ...guide.smaller, groups: [] } },
+      ],
+    ],
+  ]) {
+    const validate = ajv.getSchema(`${schema.$id}#/$defs/${name}`)
+    for (const value of valid)
+      if (!validate(value))
+        throw new Error(
+          `${name} rejects ${JSON.stringify(value)}: ${JSON.stringify(validate.errors)}`,
+        )
+    for (const value of invalid)
+      if (validate(value)) throw new Error(`${name} accepts ${JSON.stringify(value)}`)
+  }
+  const defs = schema.$defs
+  const frame = schema["x-frameBytes"].maxPayloadBytes
+  const ascii = (node) =>
+    node.contentEncoding === "base64" ||
+    (typeof node.pattern === "string" &&
+      /^\^(?:\[(?:0-9|a-f|a-z|A-Z|_|-)+\]|[0-9a-zA-Z:_-]|\{\d+(?:,\d*)?\}|[+*?|()])*\$$/.test(
+        node.pattern,
+      ))
+  const worst = (node, without = new Set(), rows = Infinity) => {
+    if (node.$ref) return worst(defs[node.$ref.split("/").pop()], without, rows)
+    if (node.const !== undefined) return JSON.stringify(node.const).length
+    if (node.enum)
+      return Math.max(...node.enum.map((value) => JSON.stringify(value).length))
+    const types = [node.type].flat()
+    const each = types.map((type) => {
+      if (type === "null") return 4
+      if (type === "boolean") return 5
+      if (type === "integer")
+        return Math.max(
+          String(node.maximum ?? 2n ** 64n - 1n).length,
+          String(node.minimum ?? -(2n ** 63n)).length,
+        )
+      if (type === "string") {
+        const length = Math.min(
+          node.maxLength ?? Infinity,
+          node["x-utf8MaxBytes"] ?? Infinity,
+        )
+        return 2 + (ascii(node) ? node.maxLength : 6 * length)
+      }
+      if (type === "array")
+        return 2 + Math.min(node.maxItems ?? Infinity, rows) * (worst(node.items) + 1)
+      if (type === "object")
+        return Object.entries(node.properties ?? {})
+          .filter(([key]) => !without.has(key))
+          .reduce(
+            (sum, [key, value]) => sum + key.length + 4 + worst(value, new Set(), rows),
+            2,
+          )
+      throw new Error(`No worst-case size for ${JSON.stringify(node)}`)
+    })
+    return Math.max(...each)
+  }
+  const page = defs.ChangesReadResult["x-maxEncodedBytes"]
+  for (const name of ["ChangesReadResult", "ChangesFileResult", "ChangesGuideReadResult"])
+    if (defs[name]["x-maxEncodedBytes"] !== page || page > frame - 4096)
+      throw new Error(`${name} must be cut at the same page size, well inside the frame`)
+  if (worst(defs.ChangesFileResult) > page)
+    throw new Error("A changes.file range can be larger than a page")
+  if (worst(defs.ChangesReadResult, new Set(), 1) > page)
+    throw new Error(
+      `A changes.read page cannot always hold one row: ${worst(defs.ChangesReadResult, new Set(), 1)}`,
+    )
+  if (worst(defs.ChangesGuideSetParams, new Set(["guide"])) + page > frame)
+    throw new Error(
+      "A guide that fits a changes.guide.read answer may not fit a changes.guide.set request",
+    )
+}
 const validateAuth = ajv.getSchema(`${schema.$id}#/$defs/SessionAuthenticateParams`)
 const auth = read("fixtures.json").SessionAuthenticateParams
 const head = read("fixtures.json").ConversationRecordsHeadParams

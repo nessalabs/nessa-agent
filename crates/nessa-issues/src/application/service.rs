@@ -388,6 +388,19 @@ impl IssuesService {
             .await?)
     }
 
+    pub async fn children(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        parent: IssueId,
+        above: u32,
+    ) -> Result<Option<NumberPage>, IssueError> {
+        Ok(self
+            .store
+            .children(owner, project, parent, above, MAX_LIST)
+            .await?)
+    }
+
     pub async fn read_text(
         &self,
         owner: Owner,

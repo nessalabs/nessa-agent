@@ -2589,6 +2589,33 @@ mod note_records {
         assert!(manager.record_note(request("late", "x")).await.is_ok());
     }
 
+    /// Row J22: a conversation whose pending notes are full answers `Busy`,
+    /// which a caller can retry, not `Full`, which it cannot.
+    #[tokio::test]
+    async fn a_conversation_with_its_most_pending_notes_answers_busy() {
+        let (manager, _, clock) = at(0).await;
+        let waiting = |name: &str| NoteRequest {
+            delivery: NoteDelivery::NextTurn,
+            ..request(name, "x")
+        };
+        for index in 0..NoteRecord::MAX_PENDING {
+            let minute = (index / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64;
+            *clock.0.lock().unwrap() =
+                std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
+            manager
+                .record_note(waiting(&format!("note-{index}")))
+                .await
+                .unwrap();
+        }
+        let minute = (NoteRecord::MAX_PENDING / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64 + 1;
+        *clock.0.lock().unwrap() =
+            std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
+        assert_eq!(
+            manager.record_note(waiting("one-more")).await,
+            Err(NoteRecordError::Busy)
+        );
+    }
+
     /// Row J19: a full conversation refuses a new note.
     #[tokio::test]
     async fn a_full_conversation_refuses_a_new_note() {
@@ -2959,6 +2986,7 @@ mod note_records {
             NoteRecordError::NotLoaded,
             NoteRecordError::Conflict,
             NoteRecordError::Full,
+            NoteRecordError::Busy,
             NoteRecordError::RateLimited,
             NoteRecordError::Storage(StorageError::Io("y".into())),
         ];
