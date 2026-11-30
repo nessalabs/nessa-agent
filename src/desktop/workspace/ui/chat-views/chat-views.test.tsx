@@ -117,7 +117,7 @@ it("shows the chat beside a view with one draft, one read and focus kept in the 
     field.dispatchEvent(new Event("input", { bubbles: true }))
   })
   await frames()
-  expect(store.getState().workspace.composerText.a).toBe("from the side")
+  expect(store.getState().workspace.composerText.a?.text).toBe("from the side")
   expect(paneField()?.value).toBe("from the side")
   expect(reads().length).toBe(readsBefore)
   expect(view()?.contains(document.activeElement)).toBe(true)
