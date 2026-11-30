@@ -351,6 +351,26 @@ for (const id of Object.values(chats)) {
               ),
             ],
         artifacts: shared[id] ?? [],
+        ...(empty
+          ? {}
+          : {
+              lease: {
+                state: "live" as const,
+                revision: 1,
+                environment: "here" as const,
+                sandbox: "harness_default" as const,
+                droppedEvents: 0,
+              },
+              runtime: {
+                model: "claude-opus-5",
+                provider: "anthropic",
+                workspace: "/Users/sam/code/nessa-agent",
+                agent: "claude",
+                modelName: "Claude Opus 5",
+                contextWindowTokens: 1_000_000,
+                reasoning: true,
+              },
+            }),
       }),
       id,
     ),
