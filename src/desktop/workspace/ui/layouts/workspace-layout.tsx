@@ -4,6 +4,7 @@
  * the content mark, the switcher — keeps that subscription itself.
  */
 import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react"
+import type { UnknownAction } from "@reduxjs/toolkit"
 import { EdgePeekStrip } from "../../../ui/edge-peek-strip"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { FlipScope, type SplitPanesSource } from "../../../split-panes"
@@ -62,6 +63,11 @@ export interface SidebarRegion {
    */
   readonly content?: ComponentType<{ panes: ReactNode }>
   readonly rightPanel?: boolean
+  /**
+   * Where ⇧⌘A goes instead of the Agents overview: a layout's own place for
+   * its agents (the Issues layout).
+   */
+  readonly showAgents?: () => UnknownAction
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {

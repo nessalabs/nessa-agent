@@ -11,7 +11,7 @@ import {
   issuesReducer,
   selectProjectCopy,
   selectProjectSource,
-} from "../../adapters/store/issues-slice"
+} from "../../adapters/store/issues-store"
 import { followProject, settledAfter, type ProjectFollower } from "./follow-project"
 import { moveCard } from "./move-card"
 
@@ -136,7 +136,7 @@ describe("following a project's issues", () => {
     await settle()
     expect(copy().phase).toBe("ended")
     expect(copy().held).toEqual({})
-    expect(store.getState().issues.notices.default?.code).toBe("issue_not_permitted")
+    expect(store.getState().issues.copies.notices.default?.code).toBe("issue_not_permitted")
     expect(gateway.calls.filter((c) => c === "subscribe")).toHaveLength(1)
   })
 
@@ -187,7 +187,7 @@ describe("following a project's issues", () => {
     await stale
     await settle()
     expect(copy().held.iss_2?.status).toBe("todo")
-    expect(store.getState().issues.notices.default?.code).toBe("issue_stale")
+    expect(store.getState().issues.copies.notices.default?.code).toBe("issue_stale")
     expect(gateway.calls.filter((c) => c.startsWith("setStatus"))).toHaveLength(2)
   })
 
@@ -285,7 +285,7 @@ describe("following a project's issues", () => {
     await settle()
     expect(pages).toBe(1)
     expect(copy().phase).toBe("ended")
-    expect(store.getState().issues.notices.default?.code).toBe("invalid_request")
+    expect(store.getState().issues.copies.notices.default?.code).toBe("invalid_request")
   })
 
   it("does not read again a detail refused for good", async () => {
@@ -371,7 +371,7 @@ describe("following a project's issues", () => {
     })
     gateway.drop()
     await settle()
-    expect(store.getState().issues.projects.default?.phase).toBe("live")
+    expect(store.getState().issues.copies.projects.default?.phase).toBe("live")
     expect(selectProjectSource(store.getState(), "default")).toMatchObject({
       kind: "github",
       version: 1,

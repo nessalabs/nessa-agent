@@ -16,7 +16,7 @@ import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
-import { issuesActions, selectProjectCopy } from "../adapters/store/issues-slice"
+import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
 import { useAge, useLead } from "./issue-card"
 import { GithubMark, PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { useIssues } from "./issues-context"

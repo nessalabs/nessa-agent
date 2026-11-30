@@ -45,7 +45,7 @@ import {
   selectSourceKind,
   type IssuesCopy,
   type IssuesState,
-} from "../adapters/store/issues-slice"
+} from "../adapters/store/issues-store"
 import { useWaiting } from "./issue-card"
 import { StatusRing } from "./issue-glyphs"
 import { IssueDetail, useOpenThread } from "./issue-detail"
@@ -75,10 +75,10 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     [dispatch],
   )
   useEffect(() => {
-    setShown({ kind: "issues" })
+    setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
-  if (shown.kind === "panes" || !project) {
+  if (shown.kind === "panes" || shown.kind === "agents" || !project) {
     return (
       <div className="issues-panes">
         {project ? (
@@ -86,7 +86,7 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
             <Button
               variant="plain"
               size="28"
-              onClick={() => setShown({ kind: "issues" })}
+              onClick={() => setShown({ kind: "issues", scope: "project" })}
             >
               <DesktopIcon name="chevronLeft" />
               Issues
@@ -103,7 +103,7 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       project={project}
       page={shown.kind === "page" && shown.project === project ? shown.issueId : null}
       onOpenPage={(issueId) => setShown({ kind: "page", project, issueId })}
-      onClosePage={() => setShown({ kind: "issues" })}
+      onClosePage={() => setShown({ kind: "issues", scope: "project" })}
       onOpenThread={openThread}
     />
   )
