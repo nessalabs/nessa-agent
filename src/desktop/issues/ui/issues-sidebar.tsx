@@ -1,13 +1,12 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { useDispatch } from "react-redux"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
-import { SidebarFrame } from "../../workspace"
+import { SidebarFrame, openDecisions } from "../../workspace"
 import {
   selectChannel as chooseChannel,
   showContent,
   showOverviewGroup,
 } from "../../workspace/adapters/store/commands"
-import type { AgentsGroup } from "../../workspace/model/overview/agents-glance"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import {
   selectChannels,
@@ -27,10 +26,10 @@ import { PlaceGlyph, type PlaceGlyphName } from "./issue-glyphs"
 import { EveryProjectFeeds, useEveryCopies, useProjectOf } from "./every-project"
 import "./issues-sidebar.css"
 
-type Place = "issues" | "agents" | "needsYou" | { project: string }
+type Place = "issues" | "agents" | { project: string }
 
 function placeOf(shown: IssuesShown, channelId: string | null): Place | null {
-  if (shown.kind === "agents") return shown.filter === "needsYou" ? "needsYou" : "agents"
+  if (shown.kind === "agents") return "agents"
   const scope =
     shown.kind === "issues"
       ? shown.scope
@@ -63,9 +62,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const go = (next: IssuesShown) => dispatch(issuesActions.shown(next))
-  const overview = (group: AgentsGroup | null) => {
-    go({ kind: "agents", filter: group === "needsYou" ? "needsYou" : "all" })
-    dispatch(showOverviewGroup({ group }))
+  const overview = () => {
+    go({ kind: "agents", filter: "all" })
+    dispatch(showOverviewGroup({ group: null }))
     dispatch(showContent({ content: "agents" }))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -111,17 +110,17 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             current={isPlace(current, "agents")}
             count={`${running} running`}
             countLabel={`${running} running`}
-            onClick={() => overview(null)}
+            onClick={overview}
           />
           {needs > 0 ? (
             <PlaceRow
               glyph="needsYou"
               label="Needs you"
-              current={isPlace(current, "needsYou")}
+              current={false}
               count={String(needs)}
               countLabel={`${needs} ${needs === 1 ? "waits" : "wait"} on you`}
               tone="ask"
-              onClick={() => overview("needsYou")}
+              onClick={() => openDecisions()}
             />
           ) : null}
         </ul>
@@ -173,7 +172,7 @@ function PlaceRow({
     <SidebarMenuItem
       size="xs"
       className={
-        glyph === "agents" || glyph === "needsYou"
+        glyph === "agents"
           ? "issues-side-row agents-overview-entry"
           : "issues-side-row"
       }

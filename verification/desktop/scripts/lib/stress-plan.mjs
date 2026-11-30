@@ -193,6 +193,10 @@ export const KNOBS = {
     default: 1,
     what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
   },
+  needsYous: {
+    default: 1,
+    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+  },
   issueSidebars: {
     default: 1,
     what: "times the Issues layout's sidebar counts a new issue in Issues and in its project from the owner-wide feed, opens every project's list and the issue's page from it, and goes back to the project",
@@ -353,6 +357,10 @@ export const KNOBS = {
     default: 3,
     what: "person comments sent in the same tick as each issue step's hand-off (the first one 16 KiB)",
   },
+  changes: {
+    default: 1,
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
+  },
   long: {
     default: 30,
     what: "turns of long streamed answers one conversation takes before it is talked to in the window",
@@ -446,6 +454,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
   add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
+  add(knobs.needsYous, () => ({ kind: "needsYou" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
@@ -504,6 +513,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })

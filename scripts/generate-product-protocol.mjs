@@ -56,6 +56,7 @@ const productLanes = [
   "deletions",
   "uploadBegins",
   "artifactReads",
+  "changeReads",
 ]
 const manifest = JSON.parse(
   readFileSync(resolve(root, "protocol/product/manifest.json"), "utf8"),

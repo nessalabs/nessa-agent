@@ -582,6 +582,22 @@ export {
 
 export type { DevicesApi } from "./presentation/devices-api.js"
 export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
+export type { ChangesApi } from "./presentation/changes-api.js"
+export {
+  ChangedStatus,
+  ChangesErrorCode,
+  type ChangedFile,
+  type ChangeGuide,
+  type ChangesFileParams,
+  type ChangesFileResult,
+  type ChangesGuideReadResult,
+  type ChangesGuideSetParams,
+  type ChangesGuideSetResult,
+  type ChangesReadParams,
+  type ChangesReadResult,
+  type ChangesRepository,
+  type ChangesTotals,
+} from "./generated/product.js"
 export type { DeviceDisk, DeviceMachine, DevicesListResult } from "./generated/product.js"
 export type {
   ReplyStyleChoice,

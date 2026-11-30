@@ -862,6 +862,26 @@
       "grant": "conversation.write",
       "lane": "requests"
     },
+    "changes.read": {
+      "params": "ChangesReadParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "changes.file": {
+      "params": "ChangesFileParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "changes.guide.read": {
+      "params": "ChangesGuideReadParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
+    "changes.guide.set": {
+      "params": "ChangesGuideSetParams",
+      "grant": "conversation.write",
+      "lane": "changeReads"
+    },
     "issue.readSource": {
       "params": "IssueReadSourceParams",
       "grant": "conversation.write",
