@@ -30,6 +30,7 @@ pub enum PublishFileError {
     Kept(PublishRefusal),
     LeaseEnded,
     Full,
+    NotSaved,
     Unavailable,
 }
 
@@ -50,6 +51,7 @@ impl PublishFileError {
             Self::Kept(PublishRefusal::Unavailable) => "publish_unavailable",
             Self::LeaseEnded => "lease_ended",
             Self::Full => "outputs_full",
+            Self::NotSaved => "not_saved",
         }
     }
 }
@@ -131,7 +133,13 @@ impl ConversationService {
         let recorded: PublishRecorded = Box::new(move || {
             Box::pin(async move {
                 match live.agent.session_manager().record_artifact(record).await {
-                    Ok(()) | Err(ArtifactRecordError::Storage(_)) => true,
+                    Ok(()) => true,
+                    Err(error @ ArtifactRecordError::Storage(_)) => {
+                        if let Ok(mut slot) = refusal.lock() {
+                            *slot = Some(error);
+                        }
+                        true
+                    }
                     Err(error) => {
                         if let Ok(mut slot) = refusal.lock() {
                             *slot = Some(error);
@@ -156,6 +164,10 @@ impl ConversationService {
             .await;
         let record_refusal = refused.lock().ok().and_then(|mut slot| slot.take());
         match (kept, record_refusal) {
+            (Ok(_), Some(ArtifactRecordError::Storage(_))) => {
+                self.inner.live_changes.publish(&source.source);
+                Err(PublishFileError::NotSaved)
+            }
             (Ok(kept), _) => {
                 self.inner.live_changes.publish(&source.source);
                 Ok(PublishedFileAnswer {

@@ -135,3 +135,26 @@ async fn bytes_that_change_after_hashing_are_read_as_they_are_now() {
         hashed
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_swapped_for_a_link_after_the_check_is_never_walked_through() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("chat");
+    let outside = root.path().join("outside");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("report.txt"), b"secret").unwrap();
+    std::os::unix::fs::symlink(&outside, folder.join("out")).unwrap();
+    let folder = folder.canonicalize().unwrap();
+    assert_eq!(
+        open_beneath(&folder, Path::new("out/report.txt")).err(),
+        Some(FolderFileRefusal::OutsideFolder)
+    );
+    fs::create_dir(folder.join("real")).unwrap();
+    fs::write(folder.join("real/report.txt"), b"inside").unwrap();
+    let mut file = open_beneath(&folder, Path::new("real/report.txt")).unwrap();
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"inside");
+}

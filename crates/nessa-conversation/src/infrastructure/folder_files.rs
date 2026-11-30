@@ -2,7 +2,7 @@ use crate::application::{FileChunks, FolderFile, FolderFileRefusal, FolderFiles,
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -58,10 +58,10 @@ fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusa
     {
         return Err(FolderFileRefusal::NotAFile);
     }
-    let mut file = open_no_follow(&real).map_err(|error| match error.kind() {
-        ErrorKind::NotFound => FolderFileRefusal::NotFound,
-        _ => FolderFileRefusal::Unreadable,
-    })?;
+    let inside = real
+        .strip_prefix(&folder)
+        .map_err(|_| FolderFileRefusal::OutsideFolder)?;
+    let mut file = open_beneath(&folder, inside)?;
     let metadata = file.metadata().map_err(|_| FolderFileRefusal::Unreadable)?;
     if !metadata.is_file() {
         return Err(FolderFileRefusal::NotAFile);
@@ -84,17 +84,52 @@ fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusa
 }
 
 #[cfg(unix)]
-fn open_no_follow(path: &Path) -> std::io::Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
+fn open_beneath(folder: &Path, inside: &Path) -> Result<File, FolderFileRefusal> {
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+    let refusal = |error: std::io::Error| match error.raw_os_error() {
+        Some(libc::ENOENT) => FolderFileRefusal::NotFound,
+        Some(libc::ELOOP) | Some(libc::ENOTDIR) => FolderFileRefusal::OutsideFolder,
+        _ => FolderFileRefusal::Unreadable,
+    };
+    let mut directory: OwnedFd = File::open(folder).map_err(refusal)?.into();
+    let parts: Vec<_> = inside.components().collect();
+    for (index, part) in parts.iter().enumerate() {
+        let std::path::Component::Normal(name) = part else {
+            return Err(FolderFileRefusal::OutsideFolder);
+        };
+        let name = CString::new(name.as_bytes()).map_err(|_| FolderFileRefusal::NotFound)?;
+        let last = index + 1 == parts.len();
+        let flags = libc::O_RDONLY
+            | libc::O_NOFOLLOW
+            | libc::O_CLOEXEC
+            | if last {
+                libc::O_NONBLOCK
+            } else {
+                libc::O_DIRECTORY
+            };
+        let opened = unsafe { libc::openat(directory.as_raw_fd(), name.as_ptr(), flags) };
+        if opened < 0 {
+            return Err(refusal(std::io::Error::last_os_error()));
+        }
+        directory = unsafe { OwnedFd::from_raw_fd(opened) };
+    }
+    if parts.is_empty() {
+        return Err(FolderFileRefusal::NotAFile);
+    }
+    Ok(File::from(directory))
 }
 
 #[cfg(not(unix))]
-fn open_no_follow(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new().read(true).open(path)
+fn open_beneath(folder: &Path, inside: &Path) -> Result<File, FolderFileRefusal> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .open(folder.join(inside))
+        .map_err(|error| match error.kind() {
+            ErrorKind::NotFound => FolderFileRefusal::NotFound,
+            _ => FolderFileRefusal::Unreadable,
+        })
 }
 
 fn hash(file: &mut File) -> Result<(u64, Sha256Digest), FolderFileRefusal> {

@@ -51,6 +51,7 @@ stateDiagram-v2
     Kept --> Recorded: same lease still latest and live, room left
     Kept --> TakenBack: lease ended or replaced / outputs_full
     Recorded --> [*]: answer held or alreadyHeld
+    Recorded --> [*]: record kept but its save failed / answer not_saved
     TakenBack --> [*]: answer lease_ended / outputs_full
     Refused --> [*]
 ```
@@ -61,6 +62,14 @@ ended, or another lease replaced it, the record is refused and the bytes are
 taken back. The lease id is the version that drops a stale answer. A call
 whose turn ended while the same lease stays live is still recorded, for the
 person of the turn it was admitted in.
+
+A record the session keeps but could not save answers `not_saved`: the
+bytes stay held for it and Outputs shows it, but the agent is told it may
+not outlast a restart.
+
+The file is opened through the chat's folder one name at a time, never
+following a link, so a folder swapped for a link after the check refuses the
+call rather than reading outside the folder.
 
 A conversation publishes one file at a time, from reading the file to
 answering. Two calls for the same name therefore record in the order they
