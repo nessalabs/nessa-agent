@@ -52,6 +52,12 @@ fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusa
     if !real.starts_with(&folder) {
         return Err(FolderFileRefusal::OutsideFolder);
     }
+    if !std::fs::metadata(&real)
+        .map_err(|_| FolderFileRefusal::Unreadable)?
+        .is_file()
+    {
+        return Err(FolderFileRefusal::NotAFile);
+    }
     let mut file = open_no_follow(&real).map_err(|error| match error.kind() {
         ErrorKind::NotFound => FolderFileRefusal::NotFound,
         _ => FolderFileRefusal::Unreadable,
