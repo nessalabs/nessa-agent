@@ -193,9 +193,17 @@ export const KNOBS = {
     default: 1,
     what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
   },
+  issueAgents: {
+    default: 1,
+    what: "times a project is made, the Issues layout is chosen, ⇧⌘A goes to its Agents place (not the overview), the project's coordinator row is chosen twice and written to there, the chat opens beside the list, the row follows it, the project still has one coordinator chat, and the window goes back to three columns",
+  },
   needsYous: {
     default: 1,
     what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+  },
+  issueAnswers: {
+    default: 1,
+    what: "times a lead thread asks on its issue and the person answers on the issue's page: the question entry lists its choices, a pick shows in Needs you too, Send there and ⌘↵ in Needs you race and the lead gets the label once, and the entry then reads Decided with it",
   },
   issueSidebars: {
     default: 1,
@@ -457,8 +465,10 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
+  add(knobs.issueAgents, () => ({ kind: "issueAgents" }))
   add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
+  add(knobs.issueAnswers, () => ({ kind: "issueAnswer" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))

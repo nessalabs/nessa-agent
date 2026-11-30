@@ -1189,6 +1189,49 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   [Browser verification for UI](../../CODING_STANDARDS.md#browser-verification-for-ui).
 - [ ] **Auto-pick stays in reach while deciding.** Its countdown and Wait for
   me show under the choices in Decisions. _Check:_ `decisions-view.test.tsx`.
+- [ ] **An issue's question is answered in the issue.** A short question
+  shows its choices with what each does and the suggested one marked, and
+  Send waits for a pick; a larger one shows "N choices · X suggests Y" and
+  Open decision opens Needs you on it. _Check:_ `issue-decisions.mjs`
+  `inline`, `full`.
+- [ ] **One answer from either place.** A pick on the issue shows in Needs
+  you, and Send on the issue racing Send in Needs you sends one message; the
+  entry then reads "Decided <label>". _Check:_ `issue-decisions.mjs`
+  `shared`, `sent`; `conversation-stress.mjs` step `issueAnswer`.
+- [ ] **Something else binds the comment box to the ask.** It says "Answering
+  X in your own words", takes focus, and Cancel or Escape gives it back to
+  comments with the person's unsent comment still in it. _Check:_
+  `issue-decisions.mjs` `own-words`.
+- [ ] **The entry and Activity say what the chat's record says.** Decided,
+  Picked for you, Asked again in the chat, or no longer kept; Activity shows
+  "You decided X" at the answer's time. _Check:_ `issue-decisions.mjs`
+  `activity`, `decided`. Rule:
+  [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
+
+## Issues: the Agents place
+
+- [ ] **Shift-Command-A in the Issues layout goes to its Agents place.** The
+  workspace overview stays closed. _Check:_ `issues-agents.mjs` `agents`,
+  `conversation-stress.mjs` step `issueAgents`.
+- [ ] **One row per project coordinator, in reading order.** Waiting on you,
+  working, finished and not opened, then the rest; a coordinator not yet begun
+  says "Starts with your first message." The list is 300px wide. _Check:_
+  `issues-agents.mjs` `agents`, `agents-place.test.ts`.
+- [ ] **Choosing a row opens its coordinator's chat beside the list and stays
+  in the place.** Exactly one row is current, the one whose chat has focus;
+  j/k and Enter do the same from the keyboard. _Check:_ `issues-agents.mjs`
+  `choose`, `keys`.
+- [ ] **A coordinator is never started twice.** Choosing a row not yet begun
+  twice opens one first message, and after writing there the project has one
+  chat. _Check:_ `issues-agents.mjs` `start`, stress step `issueAgents`.
+- [ ] **Under 760px the list gives way to the chat.** Any chat opening,
+  a new one with ⌘N or a terminal with ⌘J included, shows the panes; Back returns to the list, and
+  so does closing the chat (⌘W on the last pane, which leaves a fresh draft);
+  a chosen chat that is still open is shown when the window narrows. _Check:_
+  `issues-agents.mjs` `agents-narrow`; the terminal, stress step
+  `issueAgents`.
+- [ ] **10,000 sessions draw one row per project.** _Check:_
+  `issues-agents.mjs` `agents-virtual`, `agents-rows.test.ts`.
 
 ## Settings
 

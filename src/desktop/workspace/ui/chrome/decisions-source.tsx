@@ -37,6 +37,19 @@ class DecisionReads {
   private readonly latest = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private reads = 0
+  private changes = 0
+  private cached:
+    | {
+        readonly key: string
+        readonly changes: number
+        readonly found: ReadonlyMap<string, DecisionsRead>
+      }
+    | undefined
+  private readonly waiting = new Set<{
+    readonly sessionId: string
+    readonly from: number
+    readonly resolve: (decisions: readonly Decision[] | undefined) => void
+  }>()
 
   constructor(readonly source: DecisionSource) {}
 
@@ -49,6 +62,29 @@ class DecisionReads {
 
   get(sessionId: string): Held | undefined {
     return this.held.get(sessionId)
+  }
+
+  many(key: string): ReadonlyMap<string, DecisionsRead> {
+    const cached = this.cached
+    if (cached && cached.key === key && cached.changes === this.changes)
+      return cached.found
+    const found = new Map<string, DecisionsRead>()
+    for (const sessionId of key ? key.split("\n") : []) {
+      const held = this.held.get(sessionId)
+      const retry = () => this.retry(sessionId)
+      found.set(
+        sessionId,
+        held
+          ? {
+              state: held.state,
+              ...(held.decisions ? { decisions: held.decisions } : {}),
+              retry,
+            }
+          : { state: "reading", retry },
+      )
+    }
+    this.cached = { key, changes: this.changes, found }
+    return found
   }
 
   /** Something shows `sessionId`'s decisions while its ask is `askId`; the returned function says it stopped. */
@@ -67,6 +103,13 @@ class DecisionReads {
     this.read(sessionId, this.asked.get(sessionId))
   }
 
+  readNow = (sessionId: string): Promise<readonly Decision[] | undefined> =>
+    new Promise((resolve) => {
+      const from = this.reads + 1
+      this.waiting.add({ sessionId, from, resolve })
+      this.read(sessionId, this.asked.get(sessionId))
+    })
+
   /** Read every chat something shows again: what the person's settings decide changed. */
   refresh = () => {
     for (const sessionId of this.watching.keys()) this.retry(sessionId)
@@ -83,20 +126,35 @@ class DecisionReads {
     })
     this.source.decisions(sessionId).then(
       (decisions) => {
-        if (this.latest.get(sessionId) === current)
-          this.set(sessionId, { state: "read", decisions })
+        if (this.latest.get(sessionId) !== current) return
+        this.set(sessionId, { state: "read", decisions })
+        this.answer(sessionId, current, decisions)
       },
       (error: unknown) => {
         console.error("Reading a chat's decisions failed", error)
         if (this.latest.get(sessionId) !== current) return
         const kept = this.held.get(sessionId)?.decisions
         this.set(sessionId, { state: "failed", ...(kept ? { decisions: kept } : {}) })
+        this.answer(sessionId, current, undefined)
       },
     )
   }
 
+  private answer(
+    sessionId: string,
+    read: number,
+    decisions: readonly Decision[] | undefined,
+  ) {
+    for (const waiter of this.waiting) {
+      if (waiter.sessionId !== sessionId || waiter.from > read) continue
+      this.waiting.delete(waiter)
+      waiter.resolve(decisions)
+    }
+  }
+
   private set(sessionId: string, held: Held) {
     this.held.set(sessionId, held)
+    this.changes += 1
     this.listeners.forEach((listener) => listener())
   }
 }
@@ -122,6 +180,14 @@ const nothingToRefresh = () => {}
  */
 export function useRefreshDecisions(): () => void {
   return useContext(DecisionsContext)?.refresh ?? nothingToRefresh
+}
+
+const noRead = () => Promise.resolve(undefined)
+
+export function useReadDecisionsNow(): (
+  sessionId: string,
+) => Promise<readonly Decision[] | undefined> {
+  return useContext(DecisionsContext)?.readNow ?? noRead
 }
 
 /** The window's decisions source, for what a decision's controls change. */
@@ -167,3 +233,32 @@ export function useDecisions(sessionId: string): DecisionsRead {
     retry,
   }
 }
+
+export function useDecisionRecords(
+  sessionIds: readonly string[],
+): ReadonlyMap<string, DecisionsRead> {
+  const reads = useContext(DecisionsContext)
+  const key = [...new Set(sessionIds)].sort().join("\n")
+  const asks = useWorkspaceSelector((state) =>
+    key
+      .split("\n")
+      .map((sessionId) =>
+        sessionId ? (selectSession(state, sessionId)?.ask?.askId ?? "") : "",
+      )
+      .join("\n"),
+  )
+  const found = useSyncExternalStore(reads?.subscribe ?? unsubscribed, () =>
+    reads ? reads.many(key) : noRecords,
+  )
+  useEffect(() => {
+    if (!reads || !key) return
+    const asked = asks.split("\n")
+    const stops = key
+      .split("\n")
+      .map((sessionId, at) => reads.watch(sessionId, asked[at] || undefined))
+    return () => stops.forEach((stop) => stop())
+  }, [reads, key, asks])
+  return found
+}
+
+const noRecords: ReadonlyMap<string, DecisionsRead> = new Map()

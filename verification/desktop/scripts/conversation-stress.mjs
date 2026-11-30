@@ -9168,6 +9168,116 @@ const steps = {
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
+  async issueAgents(run, step, failures) {
+    const page = run.page
+    const made = await makeChannel(run, failures, {
+      name: `stress-agents-r${step.index ?? 0}-s${run.knobs.seed}`,
+    })
+    if (!made) return
+    await chooseLayout(page, "Issues")
+    try {
+      await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+      await page.keyboard.press(keys.overview)
+      const place = page.locator(css.issuesAgents)
+      await place.waitFor({ timeout: 10_000 })
+      if (await page.locator(css.overview).count())
+        failures.push("⇧⌘A in the Issues layout opened the workspace overview")
+      const row = place.locator(css.issuesAgentRow, { hasText: made.name })
+      await row.waitFor({ timeout: 10_000 })
+      if (!(await row.innerText()).includes("Starts with your first message."))
+        failures.push(`a coordinator not yet begun reads ${fold(await row.innerText())}`)
+      const conversationsIn = async () =>
+        (await run.client.conversation.list({})).conversations.filter(
+          (each) => each.channelId === made.channelId,
+        )
+      for (let time = 0; time < 2; time += 1) {
+        await row.click({ timeout: 10_000 })
+        const current = await waitFor(
+          async () => (await row.getAttribute("aria-current")) === "true",
+          5_000,
+        )
+        if (!current) failures.push("the chosen coordinator's row is not current")
+        if (!(await place.count()))
+          failures.push("choosing a coordinator left the Agents place")
+      }
+      const text = prompt(run, STRESS.channel, step, ` ${made.name}`)
+      const home = page.locator(`${css.issuesAgents} ${css.focusedPane} ${css.paneHome}`)
+      await home.locator(css.field).waitFor({ timeout: 15_000 })
+      await home.locator(css.field).fill(text)
+      await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
+      run.checked.push(made.coordinatorConversationId)
+      await settled(
+        run,
+        made.coordinatorConversationId,
+        new Set(),
+        text,
+        "completed",
+        failures,
+      )
+      const begun = await waitFor(
+        async () =>
+          (await row.getAttribute("aria-current")) === "true" &&
+          !(await row.innerText()).includes("Starts with your first message."),
+        15_000,
+      )
+      if (!begun)
+        failures.push(
+          `the coordinator's row did not follow its chat: ${fold(await row.innerText())}`,
+        )
+      if (!(await place.count()))
+        failures.push("writing to a coordinator left the Agents place")
+      const listed = await conversationsIn()
+      if (
+        listed.length !== 1 ||
+        listed[0]?.conversationId !== made.coordinatorConversationId
+      )
+        failures.push(
+          `the project has ${listed.length} chats after its row was chosen twice: ${listed.map((each) => each.conversationId).join(", ")}`,
+        )
+      if (run.evidence)
+        await page.screenshot({
+          path: join(run.evidence, `issues-agents-${run.engine}.png`),
+        })
+      const wide = page.viewportSize()
+      const shows = (want) =>
+        waitFor(async () => (await place.getAttribute("data-shows")) === want, 5_000)
+      try {
+        await page.setViewportSize({ width: 900, height: wide?.height ?? 800 })
+        if (!(await shows("chat")))
+          failures.push(
+            `a narrow Agents place with a chosen chat shows ${await place.getAttribute("data-shows")}`,
+          )
+        await page.keyboard.press(keys.newTerminal)
+        const terminal = await place
+          .locator(`.workspace-terminal-pane${css.focusedPane}`)
+          .waitFor({ timeout: 15_000 })
+          .then(
+            () => true,
+            () => false,
+          )
+        if (!terminal || !(await shows("chat")))
+          failures.push(
+            `a terminal opened in a narrow Agents place is not shown: ${await place.getAttribute("data-shows")}`,
+          )
+        await page.keyboard.press(keys.closePane)
+        if (!(await shows("list")))
+          failures.push(
+            `closing the terminal left the narrow Agents place showing ${await place.getAttribute("data-shows")}`,
+          )
+      } finally {
+        if (wide) await page.setViewportSize(wide)
+      }
+    } finally {
+      await chooseLayout(page, "Three columns")
+      await page
+        .locator(`${css.sidebar} nav`)
+        .getByText("Conversations", { exact: true })
+        .first()
+        .click({ timeout: 10_000 })
+        .catch(() => {})
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+  },
   /**
    * Needs you in the Issues layout: a lead thread asks on its issue, the
    * viewer opens on that ask titled Needs you with "k / n", J and K step,
@@ -9339,6 +9449,154 @@ const steps = {
     if (await view.count()) await page.keyboard.press("Escape")
     await chooseLayout(page, "Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
+  },
+  async issueAnswer(run, step, failures) {
+    const page = run.page
+    const back = async () => {
+      if (await page.locator("[data-decisions-view]").count())
+        await page.keyboard.press("Escape")
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+    const lead = randomUUID()
+    run.checked.push(lead)
+    run.failureConversationId = lead
+    await run.client.conversation.create({ conversationId: lead, agent: run.stack.agent })
+    const naming = prompt(run, STRESS.reply, step, " issue answer")
+    await run.client.conversation.submit(run.client.conversation.prepare(lead, naming))
+    const { view: named } = await settled(
+      run,
+      lead,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Issue answer ${step.index ?? 0} ${run.knobs.seed}`,
+        leadThreadId: lead,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const { issueId, number } = created.issue
+    await chooseLayout(page, "Issues")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    const asking = prompt(
+      run,
+      STRESS.issueAsk,
+      step,
+      ` args:${JSON.stringify({ issueId })} :args`,
+    )
+    await run.client.conversation.submit(run.client.conversation.prepare(lead, asking))
+    const { view: askView, turn } = await settled(
+      run,
+      lead,
+      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      asking,
+      "completed",
+      failures,
+    )
+    const asked = turn ? issueSaid(turnText(turn), SAYS.issueAsked)?.ask : undefined
+    if (!asked?.askId) {
+      failures.push(`ask_on_issue answered ${JSON.stringify(asked)}`)
+      await back()
+      return
+    }
+    const openOn = (askId) =>
+      page.evaluate(
+        (detail) =>
+          window.dispatchEvent(new CustomEvent("nessa:open-decisions", { detail })),
+        { askId },
+      )
+    const view = page.locator("[data-decisions-view]")
+    const onAsk = view.locator(`[data-decisions-decide="${asked.askId}"]`)
+    const reached = await waitFor(async () => {
+      await openOn(asked.askId)
+      const shown = await onAsk
+        .waitFor({ timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!shown && (await view.count())) await page.keyboard.press("Escape")
+      return shown
+    }, 20_000)
+    const link = onAsk.locator("[data-decisions-issue]")
+    if (!reached || !(await link.count())) {
+      failures.push("Needs you did not open on the issue's question with its issue link")
+      await back()
+      return
+    }
+    await link.click()
+    await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    const detail = page.locator(`.issue-detail[aria-label^="#${number} "]`)
+    const entry = detail.locator('[data-question-state="open"]')
+    if (
+      !(await entry
+        .waitFor({ timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false))
+    ) {
+      failures.push(`issue #${number}'s page shows no open question entry`)
+      await back()
+      return
+    }
+    const labels = await entry
+      .locator("[data-question-choice]")
+      .evaluateAll((each) => each.map((one) => one.getAttribute("data-question-choice")))
+    const choices = [`${STRESS.answer} Safari first`, `${STRESS.answer} Firefox first`]
+    if (JSON.stringify(labels) !== JSON.stringify(choices))
+      failures.push(
+        `the entry lists ${JSON.stringify(labels)}, not the ask's ${JSON.stringify(choices)}`,
+      )
+    const label = labels[0]
+    await entry.locator(`[data-question-choice="${label}"] input`).click()
+    await openOn(asked.askId)
+    await onAsk.waitFor({ timeout: 10_000 }).catch(() => {})
+    const shared = await onAsk
+      .locator(`[data-decisions-choice="${label}"] input`)
+      .isChecked()
+      .catch(() => false)
+    if (!shared) failures.push("the pick on the issue did not show in Needs you")
+    await page.keyboard.press("Escape")
+    await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {})
+    await page.evaluate(
+      ({ askId }) => {
+        const send = document.querySelector("[data-question-send]")
+        send?.click()
+        window.dispatchEvent(
+          new CustomEvent("nessa:open-decisions", { detail: { askId } }),
+        )
+      },
+      { askId: asked.askId },
+    )
+    await page.keyboard.press("ControlOrMeta+Enter")
+    await settled(
+      run,
+      lead,
+      new Set(askView?.messages.map((each) => each.executionId) ?? []),
+      label,
+      "completed",
+      failures,
+    )
+    if (await view.count()) await page.keyboard.press("Escape")
+    const decided = detail.locator('[data-question-state="decided"]')
+    const reads = await decided
+      .waitFor({ timeout: 15_000 })
+      .then(() => decided.textContent())
+      .catch(() => null)
+    if (!reads?.includes(label))
+      failures.push(`the entry reads ${JSON.stringify(reads)}, not Decided ${label}`)
+    await page.waitForTimeout(2_000)
+    const answers = ((await readWithReviews(run.client, lead)).messages ?? []).filter(
+      (each) => each.userText === label,
+    ).length
+    if (answers !== 1) failures.push(`the lead got the answer ${answers} times, not once`)
+    await back()
   },
   async issueSidebar(run, step, failures) {
     const page = run.page

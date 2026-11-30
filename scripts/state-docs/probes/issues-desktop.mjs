@@ -1,8 +1,10 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const agents = "desktop-workspace-issues-agents"
 const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
+const answer = "desktop-workspace-issue-decision-answer"
 
 export const probes = [
   {
@@ -200,6 +202,73 @@ export const probes = [
       ),
   },
   {
+    document: agents,
+    name: "Leave for the panes when a row opens its chat",
+    expectedRules: ["ChooseStays"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ chosen' = TRUE /\\ last' = \"open\"\n  /\\ UNCHANGED <<shown, filter,",
+        '  /\\ chosen\' = TRUE /\\ last\' = "open" /\\ shown\' = "panes"\n  /\\ UNCHANGED <<filter,',
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the coordinator's draft after its first message starts it",
+    expectedRules: ["OneStart"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ drafts' = drafts \\ {c} /\\ last'",
+        "/\\ drafts' = drafts /\\ last'",
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the current row as its own copy instead of reading focus",
+    expectedRules: ["OneCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        "Current == {p \\in Rows : Coord(p) = focus}",
+        "Current == {p \\in Rows : chosen}",
+      ),
+  },
+  {
+    document: agents,
+    name: "List every project whatever the filter says",
+    expectedRules: ["FilterHonest"],
+    mutate: (spec) =>
+      spec.replace(
+        'Rows == {p \\in live : filter = "all" \\/ (Coord(p) \\in begun /\\ status[Coord(p)] = "needsYou")}',
+        "Rows == live",
+      ),
+  },
+  {
+    document: agents,
+    name: "Keep the narrow chat step when its pane closes",
+    expectedRules: ["CloseShowsList"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ chosen' = FALSE /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live>>",
+        '  /\\ last\' = "close"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live, chosen>>',
+      ),
+  },
+  {
+    document: agents,
+    name: "Read the chat step from whether focus is a listed chat",
+    expectedRules: ["OpenShowsChat"],
+    mutate: (spec) =>
+      spec.replace(
+        "ShowsChat == chosen /\\ focus # None",
+        "ShowsChat == chosen /\\ focus \\in begun \\cup Coords",
+      ),
+  },
+  {
+    document: agents,
+    name: "Read the chat step from focus alone",
+    expectedRules: ["CloseShowsList"],
+    mutate: (spec) =>
+      spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
+  },
+  {
     document: viewer,
     name: "Send while an answer to the same chat is still going",
     expectedRules: ["OneFlightPerChat"],
@@ -238,6 +307,66 @@ export const probes = [
     name: "Send again an ask whose answer may have landed",
     expectedRules: ["AnsweredOnce"],
     mutate: (spec) => spec.replace("  /\\ listed[front] \\notin unsure\n", ""),
+  },
+  {
+    document: answer,
+    name: "Hold nothing after a sent answer",
+    expectedRules: ["AtMostOneAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = (IF listed = x.a THEN held \\cup {x.a} ELSE held)",
+        "/\\ held' = held",
+      ),
+  },
+  {
+    document: answer,
+    name: "Hold a sent answer even when a later read says it waits again",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ held\' = {a \\in held: rec[a] # "waiting"}',
+        "  /\\ held' = held",
+      ),
+  },
+  {
+    document: answer,
+    name: "Hold an answer the list had already dropped",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = (IF listed = x.a THEN held \\cup {x.a} ELSE held)",
+        "/\\ held' = held \\cup {x.a}",
+      ),
+  },
+  {
+    document: answer,
+    name: "Send from the read record instead of the list",
+    expectedRules: ["NoStaleAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "Shown(a) == listed = a /\\ a \\notin held",
+        'Shown(a) == known[a] = "waiting" /\\ a \\notin held',
+      ),
+  },
+  {
+    document: answer,
+    name: "Show the read record over the list",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        '  ELSE IF listed = a THEN "open"\n  ELSE CASE known[a] = "decided" -> "decided"',
+        '  ELSE CASE known[a] = "decided" -> "decided"\n         [] listed = a -> "open"',
+      ),
+  },
+  {
+    document: answer,
+    name: "Send again an answer whose fate is unknown",
+    expectedRules: ["AtMostOneAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ ~Busy /\\ Shown(a) /\\ a \\notin unsure",
+        "/\\ ~Busy /\\ Shown(a)",
+      ),
   },
   {
     document: counts,

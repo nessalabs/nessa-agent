@@ -9,6 +9,7 @@ import type { OwnerAsk } from "../../model/workspace-index"
 import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
 import type { DecisionSource } from "../../application/ports"
 import { DecisionsProvider } from "../chrome/decisions-source"
+import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionsHost, type DecisionTarget, type IssueLink } from "./decisions-view"
 
 let root: Root
@@ -63,13 +64,15 @@ async function open(
       <Provider store={store}>
         <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
           <DecisionsProvider source={decisions}>
-            <DecisionsHost
-              open
-              on={on}
-              onClose={extra.onClose ?? (() => {})}
-              title={extra.title}
-              issueLink={extra.issueLink}
-            />
+            <DecisionAnswersProvider>
+              <DecisionsHost
+                open
+                on={on}
+                onClose={extra.onClose ?? (() => {})}
+                title={extra.title}
+                issueLink={extra.issueLink}
+              />
+            </DecisionAnswersProvider>
           </DecisionsProvider>
         </ClockProvider>
       </Provider>,

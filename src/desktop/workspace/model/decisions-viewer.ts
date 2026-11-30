@@ -14,6 +14,7 @@ export interface ViewerState {
   readonly failures: Readonly<Record<string, SendOutcomeWord>>
   readonly decided: readonly string[]
   readonly unsure: readonly string[]
+  readonly answered: number
 }
 
 export interface SentMessage {
@@ -39,6 +40,8 @@ export type ViewerEvent =
     }
   | { readonly type: "listed"; readonly listed: readonly WaitingDecision[] }
   | { readonly type: "draft"; readonly askId: string; readonly draft: ViewerDraft }
+  | { readonly type: "undraft"; readonly askId: string }
+  | { readonly type: "released"; readonly askId: string }
   | {
       readonly type: "refused"
       readonly askId: string
@@ -69,6 +72,7 @@ const unopened: ViewerState = {
   failures: {},
   decided: [],
   unsure: [],
+  answered: 0,
 }
 
 export function openViewer(
@@ -128,7 +132,7 @@ export function canSend(
   askId: string,
 ): boolean {
   return (
-    state.flights[sessionId] === undefined &&
+    entryOf(state.flights, sessionId) === undefined &&
     !state.decided.includes(askId) &&
     !state.unsure.includes(askId) &&
     listed.some((each) => each.sessionId === sessionId && each.ask.askId === askId)
@@ -144,6 +148,23 @@ function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerS
     : { ...state, front, place: Math.max(0, index) }
 }
 
+function heldWhileListed(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+): ViewerState {
+  if (state.decided.length === 0) return state
+  const asked = new Set(listed.map((each) => each.ask.askId))
+  const decided = state.decided.filter((askId) => asked.has(askId))
+  return decided.length === state.decided.length ? state : { ...state, decided }
+}
+
+export function entryOf<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
 function without<T>(record: Readonly<Record<string, T>>, key: string) {
   if (!Object.hasOwn(record, key)) return record
   const { [key]: _, ...rest } = record
@@ -155,9 +176,17 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
     case "open":
       return opened(state, event.listed, event.on)
     case "listed":
-      return pinned(state, event.listed)
+      return pinned(heldWhileListed(state, event.listed), event.listed)
+    case "released":
+      return state.decided.includes(event.askId)
+        ? { ...state, decided: state.decided.filter((each) => each !== event.askId) }
+        : state
+    case "undraft":
+      return Object.values(state.flights).includes(event.askId)
+        ? state
+        : { ...state, drafts: without(state.drafts, event.askId) }
     case "refused":
-      return state.failures[event.askId] === event.outcome
+      return entryOf(state.failures, event.askId) === event.outcome
         ? state
         : { ...state, failures: { ...state.failures, [event.askId]: event.outcome } }
     case "step": {
@@ -181,7 +210,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         failures: without(state.failures, event.askId),
       }
     case "settled": {
-      if (state.flights[event.sessionId] !== event.askId) return state
+      if (entryOf(state.flights, event.sessionId) !== event.askId) return state
       const at = pinned(state, event.listed)
       const shown = shownOf(at, event.listed)
       const index = frontIndex(at, shown)
@@ -194,8 +223,9 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           failures: { ...at.failures, [event.askId]: event.outcome },
           unsure: event.outcome === "unknown" ? [...at.unsure, event.askId] : at.unsure,
         }
-      const decided = [...at.decided, event.askId]
-      const after = { ...at, flights, decided }
+      const stillListed = event.listed.some((each) => each.ask.askId === event.askId)
+      const decided = stillListed ? [...at.decided, event.askId] : at.decided
+      const after = { ...at, flights, decided, answered: at.answered + 1 }
       if (!onIt) return pinned(after, event.listed)
       const left = shownOf(after, event.listed)
       const next = Math.min(index, left.length - 1)

@@ -17,6 +17,7 @@ import {
   type InMemoryIssues,
 } from "../adapters/in-memory/in-memory-issues"
 import { selectIssuesShown } from "../adapters/store/issues-store"
+import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
 
@@ -84,13 +85,15 @@ async function render(
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1000} elapsed={() => 1000}>
-          <IssuesProvider
-            source={{ gateway: (id) => (id === "local" ? gateway : undefined) }}
-            timers={timers}
-            newId={() => "id"}
-          >
-            <IssuesLayout hostKind="browser" browserSurface />
-          </IssuesProvider>
+          <DecisionAnswersProvider>
+            <IssuesProvider
+              source={{ gateway: (id) => (id === "local" ? gateway : undefined) }}
+              timers={timers}
+              newId={() => "id"}
+            >
+              <IssuesLayout hostKind="browser" browserSurface />
+            </IssuesProvider>
+          </DecisionAnswersProvider>
         </ClockProvider>
       </Provider>,
     ),
