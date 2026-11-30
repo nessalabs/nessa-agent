@@ -1,6 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit"
 import type { IssueCard } from "@nessa/client"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
+import { boardCards } from "../../model/issue-copy"
 import { isEveryProject } from "../../model/feed-key"
 import type { IssuesCopy } from "./issues-slice"
 
@@ -31,7 +32,7 @@ const byThread = createSelector(
     for (const [project, copy] of Object.entries(projects)) {
       if (isEveryProject(project)) continue
       const gatewayId = parseQualifiedId(project).gatewayId
-      for (const card of Object.values(copy.held)) {
+      for (const card of boardCards(copy)) {
         const at = (role: ThreadIssue["role"]): ThreadIssue => ({
           project,
           issueId: card.issueId,

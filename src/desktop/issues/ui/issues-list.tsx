@@ -170,7 +170,7 @@ function ListRowView({
         <span className="issues-list-labels">
           {card.childCount > 0 ? (
             <span className="issues-list-subs">
-              {card.childCount} {card.childCount === 1 ? "sub-issue" : "sub-issues"}
+              {card.doneChildren}/{card.childCount} sub-issues
             </span>
           ) : null}
           {card.labels.map((label) => (

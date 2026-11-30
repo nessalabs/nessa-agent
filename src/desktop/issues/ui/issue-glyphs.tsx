@@ -1,7 +1,95 @@
 import type { IssuePriority } from "@nessa/client"
 
+function Ring({ color, dashed }: { color: string; dashed?: boolean }) {
+  return (
+    <circle
+      cx="8"
+      cy="8"
+      r="5.6"
+      fill="none"
+      stroke={color}
+      strokeWidth="1.3"
+      strokeDasharray={dashed ? "2.2 2.2" : undefined}
+    />
+  )
+}
+
+function StatusMark({ status }: { status: string }) {
+  switch (status) {
+    case "backlog":
+      return <Ring color="var(--desktop-faint)" dashed />
+    case "working":
+      return (
+        <>
+          <Ring color="color-mix(in oklab, var(--issues-working) 35%, transparent)" />
+          <path
+            d="M8 2.4a5.6 5.6 0 0 1 5.6 5.6"
+            fill="none"
+            stroke="var(--issues-working)"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <circle cx="8" cy="8" r="1.7" fill="var(--issues-working)" />
+        </>
+      )
+    case "review":
+      return (
+        <>
+          <Ring color="var(--issues-review)" />
+          <circle
+            cx="8"
+            cy="8"
+            r="2.6"
+            fill="none"
+            stroke="var(--issues-review)"
+            strokeWidth="1.3"
+          />
+        </>
+      )
+    case "done":
+      return (
+        <>
+          <circle cx="8" cy="8" r="6.2" fill="var(--issues-done)" />
+          <path
+            d="m5.3 8.2 1.8 1.8 3.6-3.9"
+            fill="none"
+            stroke="var(--background)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      )
+    case "canceled":
+      return (
+        <>
+          <Ring color="var(--desktop-faint)" />
+          <path
+            d="m5.8 10.2 4.4-4.4"
+            stroke="var(--desktop-faint)"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+        </>
+      )
+    default:
+      return <Ring color="var(--issues-todo)" />
+  }
+}
+
 export function StatusRing({ status }: { status: string }) {
-  return <span className="issues-column-ring" data-status={status} aria-hidden="true" />
+  return (
+    <svg
+      className="issues-column-ring"
+      data-status={status}
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+    >
+      <StatusMark status={status} />
+    </svg>
+  )
 }
 
 const priorityBars: Record<string, number> = { low: 1, medium: 2, high: 3, urgent: 3 }

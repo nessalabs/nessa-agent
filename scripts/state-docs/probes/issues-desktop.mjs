@@ -1,6 +1,7 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const children = "desktop-workspace-issues-sub-issues"
 const agents = "desktop-workspace-issues-agents"
 const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
@@ -199,6 +200,53 @@ export const probes = [
       spec.replace(
         '     ELSE phase\' = "Staging"\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, held, heldInc, heldEpoch, staged, req, cross>>',
         '     ELSE phase\' = "Staging"\n  /\\ held\' = IF phase\' = "Staging" THEN 0 ELSE held\n  /\\ UNCHANGED <<ver, epoch, inc, rewound, restores, heldInc, heldEpoch, staged, req, cross>>',
+      ),
+  },
+  {
+    document: children,
+    name: "Apply a child page answer from an earlier epoch",
+    expectedRules: ["CompleteIsComplete"],
+    mutate: (spec) =>
+      spec.replace('IF answer.e # epoch \\/ list # "Reading"', 'IF list # "Reading"'),
+  },
+  {
+    document: children,
+    name: "Put a card read only by a child page on the board",
+    expectedRules: ["NoBoardLeak"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ off' = IF held[i] = 0 THEN [off EXCEPT ![i] = TRUE] ELSE off",
+        "/\\ off' = off",
+      ),
+  },
+  {
+    document: children,
+    name: "Write a child page answer without the version check",
+    expectedRules: ["ListNeverBackwards"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Kept([held EXCEPT ![i] = Max(held[i], answer.s)])",
+        "/\\ Kept([held EXCEPT ![i] = answer.s])",
+      ),
+  },
+  {
+    document: children,
+    name: "Keep complete rows when the copy reloads",
+    expectedRules: ["CompleteIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF list = "Closed" THEN UNCHANGED <<list, epoch, lc>>',
+        'IF list # "Reading" THEN UNCHANGED <<list, epoch, lc>>',
+      ),
+  },
+  {
+    document: children,
+    name: "Keep the old parent when a frame moves a child",
+    expectedRules: ["MembershipTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ heldPar' = IF stamp[i] > held[i] THEN [heldPar EXCEPT ![i] = par[i]]\n                     ELSE heldPar",
+        "/\\ heldPar' = heldPar",
       ),
   },
   {

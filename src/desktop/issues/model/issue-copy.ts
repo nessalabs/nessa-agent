@@ -12,6 +12,17 @@ export interface CardShape {
   readonly changeSeq: number
   readonly version: number
   readonly status: string
+  readonly number?: number
+  readonly parentId?: string
+  readonly childCount?: number
+}
+
+export type ChildRowsPhase = "want" | "reading" | "complete" | "refused"
+
+export interface ChildRows {
+  readonly epoch: number
+  readonly phase: ChildRowsPhase
+  readonly cursor?: number
 }
 
 export interface PendingMove {
@@ -44,6 +55,9 @@ export interface ProjectCopy<C extends CardShape, D = unknown> {
   readonly staging?: StagedCopy<C>
   readonly pending: Readonly<Record<string, PendingMove>>
   readonly details: Readonly<Record<string, IssueDetail<D>>>
+  readonly offBoard: Readonly<Record<string, true>>
+  readonly children: Readonly<Record<string, ChildRows>>
+  readonly childEpoch: number
   readonly ended?: string
   readonly downBecause?: string
   readonly source?: FeedSource
@@ -51,7 +65,60 @@ export interface ProjectCopy<C extends CardShape, D = unknown> {
 }
 
 export function emptyCopy<C extends CardShape, D = unknown>(): ProjectCopy<C, D> {
-  return { phase: "idle", feed: 0, complete: false, held: {}, pending: {}, details: {} }
+  return {
+    phase: "idle",
+    feed: 0,
+    complete: false,
+    held: {},
+    pending: {},
+    details: {},
+    offBoard: {},
+    children: {},
+    childEpoch: 0,
+  }
+}
+
+export function boardCards<C extends CardShape, D>(copy: ProjectCopy<C, D>): C[] {
+  return Object.values(copy.held).filter(
+    (card) => !Object.hasOwn(copy.offBoard, card.issueId),
+  )
+}
+
+function onBoard(
+  offBoard: Readonly<Record<string, true>>,
+  issues: readonly CardShape[],
+): Readonly<Record<string, true>> {
+  if (!issues.some((issue) => Object.hasOwn(offBoard, issue.issueId))) return offBoard
+  const next = { ...offBoard }
+  for (const issue of issues) delete next[issue.issueId]
+  return next
+}
+
+export function admitAside<C extends CardShape, D>(
+  copy: ProjectCopy<C, D>,
+  issues: readonly C[],
+): ProjectCopy<C, D> {
+  const fresh = issues.filter((issue) => !Object.hasOwn(copy.held, issue.issueId))
+  const held = keepNewer(copy.held, issues)
+  if (held === copy.held) return copy
+  if (fresh.length === 0) return { ...copy, held }
+  const offBoard = { ...copy.offBoard }
+  for (const issue of fresh) offBoard[issue.issueId] = true
+  return { ...copy, held, offBoard }
+}
+
+function rowsAgain(
+  children: Readonly<Record<string, ChildRows>>,
+  epoch: number,
+): { children: Readonly<Record<string, ChildRows>>; childEpoch: number } {
+  let next = epoch
+  const rows = Object.fromEntries(
+    Object.keys(children).map((parent) => [
+      parent,
+      { epoch: ++next, phase: "want" } as ChildRows,
+    ]),
+  )
+  return { children: rows, childEpoch: next }
 }
 
 export function newer<C extends CardShape>(held: C | undefined, next: C): boolean {
@@ -84,12 +151,19 @@ export function subscribing<C extends CardShape, D>(
       { ...detail, requested: detail.changeSeq },
     ]),
   )
+  const children = Object.fromEntries(
+    Object.entries(copy.children).map(([parent, rows]) => [
+      parent,
+      rows.phase === "complete" ? rows : { epoch: rows.epoch, phase: "want" as const },
+    ]),
+  )
   return {
     ...copy,
     feed: copy.feed + 1,
     phase:
       copy.phase === "idle" ? "loading" : copy.phase === "live" ? "down" : copy.phase,
     details,
+    children,
   }
 }
 
@@ -113,6 +187,8 @@ export function subscribed<C extends CardShape, D>(
       held: {},
       staging: undefined,
       pending: {},
+      offBoard: {},
+      ...rowsAgain(copy.children, copy.childEpoch),
     }
   }
   return {
@@ -151,7 +227,12 @@ export function frameArrived<C extends CardShape, D>(
       },
     }
   }
-  return { ...copy, cursor: frame.cursor, held: keepNewer(copy.held, frame.issues) }
+  return {
+    ...copy,
+    cursor: frame.cursor,
+    held: keepNewer(copy.held, frame.issues),
+    offBoard: onBoard(copy.offBoard, frame.issues),
+  }
 }
 
 export function pageArrived<C extends CardShape, D>(
@@ -178,13 +259,17 @@ export function pageArrived<C extends CardShape, D>(
       details: Object.fromEntries(
         Object.keys(copy.details).map((id) => [id, { changeSeq: 0, requested: 0 }]),
       ),
+      offBoard: {},
+      ...rowsAgain(copy.children, copy.childEpoch),
     }
   }
   const held = keepNewer(copy.held, page.issues)
-  if (!page.complete) return { ...copy, held, pageCursor: page.cursor }
+  const offBoard = onBoard(copy.offBoard, page.issues)
+  if (!page.complete) return { ...copy, held, offBoard, pageCursor: page.cursor }
   return {
     ...copy,
     held,
+    offBoard,
     complete: true,
     pageCursor: undefined,
     phase: "live",
@@ -219,6 +304,9 @@ export function feedRefused<C extends CardShape, D>(
     held: {},
     pending: {},
     details: {},
+    offBoard: {},
+    children: {},
+    childEpoch: copy.childEpoch,
     ended: refusal.code,
   }
 }
@@ -277,8 +365,8 @@ export function moveSettled<C extends CardShape, D>(
     : undefined
   if (waiting?.requestId !== answer.requestId) return copy
   const { [answer.issueId]: _settled, ...pending } = copy.pending
-  const held = answer.issue ? keepNewer(copy.held, [answer.issue]) : copy.held
-  return { ...copy, pending, held }
+  const admitted = answer.issue ? admitAside(copy, [answer.issue]) : copy
+  return { ...admitted, pending }
 }
 
 export function shownStatus<C extends CardShape, D>(
@@ -296,9 +384,12 @@ export function detailOpened<C extends CardShape, D>(
   issueId: string,
 ): ProjectCopy<C, D> {
   if (Object.hasOwn(copy.details, issueId) || copy.phase === "ended") return copy
+  const childEpoch = copy.childEpoch + 1
   return {
     ...copy,
     details: { ...copy.details, [issueId]: { changeSeq: 0, requested: 0 } },
+    children: { ...copy.children, [issueId]: { epoch: childEpoch, phase: "want" } },
+    childEpoch,
   }
 }
 
@@ -308,7 +399,8 @@ export function detailClosed<C extends CardShape, D>(
 ): ProjectCopy<C, D> {
   if (!Object.hasOwn(copy.details, issueId)) return copy
   const { [issueId]: _closed, ...details } = copy.details
-  return { ...copy, details }
+  const { [issueId]: _rows, ...children } = copy.children
+  return { ...copy, details, children }
 }
 
 export function detailNeedsRead<C extends CardShape, D>(
@@ -344,11 +436,10 @@ export function detailRead<C extends CardShape, D>(
   const detail = Object.hasOwn(copy.details, id) ? copy.details[id] : undefined
   if (answer.feed !== copy.feed || !detail) return copy
   if (copy.phase === "replacing" || copy.phase === "ended") return copy
-  const held = keepNewer(copy.held, [answer.card])
-  if (answer.card.changeSeq <= detail.changeSeq) return { ...copy, held }
+  const admitted = admitAside(copy, [answer.card])
+  if (answer.card.changeSeq <= detail.changeSeq) return admitted
   return {
-    ...copy,
-    held,
+    ...admitted,
     details: {
       ...copy.details,
       [id]: { ...detail, changeSeq: answer.card.changeSeq, data: answer.data },
