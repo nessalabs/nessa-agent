@@ -1,13 +1,3 @@
-/**
- * Where a project takes its issues from: Nessa, which keeps them, or one
- * GitHub repository, which owns them while Nessa keeps the work on them. It
- * is chosen when a project is made (New project's Issues question) and
- * changed in the project's settings. The repositories offered are the ones
- * the gateway's GitHub sign-in reaches (`github.repositories`).
- *
- * The source itself is the project's copy's fact (`model/issue-source.ts`):
- * the feed says it, and this row only shows it and asks for a change.
- */
 import { useEffect, useState, type KeyboardEvent } from "react"
 import type { GithubRepositoriesResult } from "@nessa/client"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
@@ -20,14 +10,12 @@ import { useFollowProject, useIssues } from "./issues-context"
 
 type GithubRepository = GithubRepositoriesResult["repositories"][number]
 
-/** The repositories a gateway's sign-in reaches, as far as they were read. */
 type Repositories =
   | { readonly state: "reading" }
   | { readonly state: "read"; readonly repositories: readonly GithubRepository[] }
   | { readonly state: "not-connected" }
   | { readonly state: "failed" }
 
-/** Reads the repositories once per gateway; an answer for an earlier gateway is dropped. */
 function useRepositories(gatewayId: string): Repositories {
   const issues = useIssues()
   const [read, setRead] = useState<{ gatewayId: string; repositories: Repositories }>({
@@ -74,7 +62,6 @@ function useRepositories(gatewayId: string): Repositories {
 const nessaChoice = "nessa"
 const github = (repository: string) => `github:${repository}`
 
-/** The choices a menu offers: Nessa, the repositories read, and the one chosen even when not listed. */
 function sourceOptions(
   repositories: Repositories,
   chosen: string | undefined,
@@ -105,10 +92,6 @@ function sourceDetail(repositories: Repositories, chosen: string | undefined): s
   }
 }
 
-/**
- * New project's answer: Nessa, or a repository the sign-in reaches. Return
- * goes on to the next question, as every picked answer does.
- */
 export function NewProjectIssueSource({
   gatewayId,
   repository,
@@ -152,16 +135,9 @@ export function NewProjectIssueSource({
   )
 }
 
-/**
- * The project settings row: where its issues come from now, changed in
- * place. It holds the project's feed while open and shows the source that
- * feed holds, so it reads nothing of its own: a change, or a refusal for a
- * change decided on an older version, is shown when the feed says it.
- */
 export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const issues = useIssues()
   const { gatewayId } = parseQualifiedId(channelId)
-  // Looked up by id each time it is used: the context hands out a new port per call.
   const offered = issues.available && issues.gatewayById(gatewayId) !== undefined
   useFollowProject(offered ? channelId : null)
   const source = useWorkspaceSelector((state) =>
@@ -170,10 +146,8 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const repositories = useRepositories(gatewayId)
   const [saving, setSaving] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
-  // The version a change was answered at, until the feed says it.
   const [awaiting, setAwaiting] = useState<number | null>(null)
   const unread = source === "unreadable"
-  // A gateway with no source method keeps its issues in Nessa, as the board says too.
   const fixed = source !== undefined && source !== "unreadable" && source.fixed === true
 
   const gateway = offered ? issues.gatewayById(gatewayId) : undefined
@@ -194,7 +168,6 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
         source: repository ? { kind: "github", repository } : { kind: "nessa" },
         sourceVersion: seen.version,
       })
-      // The feed says the new source; the answer only says which version to wait for.
       .then((answer) => setAwaiting(answer.sync.sourceVersion))
       .catch((error: unknown) => {
         const failure = failureOf(error)

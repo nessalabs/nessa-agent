@@ -1,8 +1,3 @@
-/*
- * The Issues layout. Calm and flat: status is a thin ring, words carry the
- * rest. No pills, no badges, no yellow. Status colours are the layout's own
- * four (slate, indigo, magenta, green); everything else is the window's ink.
- */
 .issues-view,
 .issues-panes {
   --issues-todo: oklch(0.62 0.02 250);
@@ -68,8 +63,6 @@
   flex-direction: column;
 }
 
-/* ——— Status rings ——— */
-
 .issues-column-ring {
   flex: none;
   width: 12px;
@@ -108,8 +101,6 @@
   border-color: var(--issues-done);
   background: var(--issues-done);
 }
-
-/* ——— Board ——— */
 
 .issues-board {
   flex: 1;
@@ -152,7 +143,6 @@
   padding: 0 6px 6px;
 }
 
-/* A column that will not take the card being dragged says so, quietly. */
 .issues-column-list[data-refusing] {
   opacity: 0.55;
 }
@@ -271,8 +261,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ——— List ——— */
-
 .issues-list {
   flex: 1;
   min-height: 0;
@@ -310,7 +298,6 @@
   cursor: default;
 }
 
-/* No hover fill on rows: the list is read many times a day. */
 .issues-list-row[data-active] {
   background: var(--desktop-selected);
 }
@@ -341,8 +328,6 @@
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }
-
-/* ——— Page and peek ——— */
 
 .issues-page-bar,
 .issues-back {
@@ -573,7 +558,6 @@
   box-sizing: border-box;
 }
 
-/* Less motion: nothing scales. */
 :root[data-motion="reduced"] .issue-card,
 :root[data-motion="reduced"] .issue-thread {
   transition: none;

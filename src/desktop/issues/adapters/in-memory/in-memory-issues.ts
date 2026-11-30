@@ -1,16 +1,3 @@
-/**
- * An issue store and its feed, in memory, behaving as the gateway's does
- * (`contract-core` and `issues-view.md`): one change counter per owner that
- * every write takes a new number from, an incarnation that a restore
- * rotates, snapshot pages bound to a subscription and read as the store
- * stands, and `issue.changed` frames past each subscription's cursor. A test
- * or the seeded window drives it: `drop` loses the connection, `lag` ends a
- * feed `lagging`, `restore` recreates the store, `revoke` refuses every feed,
- * and `hold` keeps answers until `release`.
- *
- * It is a test double and the seeded window's gateway; the real one is
- * `adapters/gateway/issue-gateway.ts`.
- */
 import { NessaRpcError, issueBounds } from "@nessa/client"
 import type {
   Issue,
@@ -38,28 +25,19 @@ interface Live {
 }
 
 export interface InMemoryIssuesOptions {
-  /** Every answer and frame waits this many milliseconds, so races can be seen. */
   readonly latencyMs?: number
   readonly after?: (ms: number, run: () => void) => void
   readonly now?: () => number
 }
 
 export interface InMemoryIssues extends IssuesGateway {
-  /** Open an issue as someone else would; answers it as stored. */
   seed(issue: Partial<Issue> & { projectId: string; title: string }): Issue
-  /** Change an issue as someone else would (an agent, another window). */
   touch(issueId: string, change: Partial<Issue> & { comment?: string }): Issue
-  /** Another project of the same owner changes: the counter moves on. */
   elsewhere(): void
-  /** The connection goes: every feed ends `disconnected`. */
   drop(): void
-  /** One project's feed ends `lagging`. */
   lag(projectId: string): void
-  /** The store is recreated: a new incarnation, numbers start again. */
   restore(keep?: (issue: Issue) => boolean): void
-  /** The caller loses the project: its feeds end refused. */
   revoke(projectId: string): void
-  /** Keep every answer until `release`. */
   hold(): void
   release(): void
   readonly calls: readonly string[]
@@ -68,7 +46,6 @@ export interface InMemoryIssues extends IssuesGateway {
 
 const textBytes = (text: string) => new TextEncoder().encode(text).length
 
-/** The repositories the in-memory GitHub app reaches. */
 const repositories = [
   { id: 101, fullName: "nessalabs/desktop-app", private: false, archived: false },
   { id: 102, fullName: "nessalabs/gateway", private: true, archived: false },
@@ -93,7 +70,6 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   const live = new Map<string, Live>()
   const revoked = new Set<string>()
   const calls: string[] = []
-  // Each project's source and its version, which moves on with every change.
   const sources = new Map<
     string,
     { kind: "nessa" | "github"; repository?: string; version: number }
@@ -170,7 +146,6 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       throw new NessaRpcError("issue_not_permitted", "not yours")
   }
 
-  /** Every write takes the next number, then the project's feeds are woken. */
   function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "at">) {
     seq += 1
     stored.issue = { ...stored.issue, changeSeq: seq, updatedAt: now() }
@@ -225,7 +200,6 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     return full(stored)
   }
 
-  /** The gateway's text rule (`bounded`): trimmed, within its bytes, no control character but \n and \t. */
   function text(value: string, max: number): string {
     if (value.length === 0 || value !== gatewayText(value) || utf8Bytes(value) > max)
       throw new NessaRpcError("invalid_request", "text the gateway does not take")
@@ -370,7 +344,6 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         const sub = live.get(subscriptionId)
         if (!sub) throw new NessaRpcError("unknown_subscription", "ended")
         check(sub.projectId)
-        // The schema's integer, as the gateway checks it.
         if (closedSince !== undefined && !Number.isSafeInteger(closedSince))
           throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
         const from = cursor?.number ?? 0

@@ -1,8 +1,3 @@
-/**
- * The list: the project's issues grouped by where they stand, newest first in
- * each group, windowed so thousands draw only what is in view. J and K move,
- * Enter opens the issue, Space peeks.
- */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
 import type { IssueCard } from "@nessa/client"
@@ -39,7 +34,6 @@ export function listRows(copy: IssuesCopy): Row[] {
   return rows
 }
 
-/** Rows kept mounted beyond those in view, each way. */
 const overscan = 8
 
 export function IssuesList({
@@ -84,14 +78,9 @@ export function IssuesList({
         element.scrollTop = at + listRowHeight - element.clientHeight
     }
   }
-  // The active row is named only while the list has it mounted: a row the
-  // person scrolled far from is not in the page, and an id naming nothing
-  // leaves a screen reader on no option.
   const activeIndex = active
     ? rows.findIndex((row) => row.kind === "issue" && row.card.issueId === active)
     : -1
-  // The same window VirtualList draws: its height is ours, its offset clamped
-  // to the last screenful.
   const shownTop = Math.min(top, Math.max(0, rows.length * listRowHeight - height))
   const mounted =
     activeIndex >= 0 &&

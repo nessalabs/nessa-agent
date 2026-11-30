@@ -1,15 +1,8 @@
-/**
- * One issue's face on the board and in the list: its number and title, the
- * lead thread's avatar and whether it is working or waiting on the person
- * (the conversation's fact, read from the window's sessions), helpers,
- * sub-issues and the GitHub reference as plain text. No pills, no badges.
- */
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import type { IssueCard as Card } from "@nessa/client"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { qualifyEntityId, parseQualifiedId } from "../../workspace/model/gateway-id"
 
-/** What the lead thread is doing, from the window's own session index. */
 export type LeadState = "working" | "waiting" | "idle" | "unknown"
 
 export function useLead(project: string, card: Card) {
@@ -47,7 +40,6 @@ export function IssueCardFace({
 }: {
   project: string
   card: Card
-  /** The move waiting on the gateway, drawn before its answer. */
   pending?: boolean
 }) {
   const lead = useLead(project, card)

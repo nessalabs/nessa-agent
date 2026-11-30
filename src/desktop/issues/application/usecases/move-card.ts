@@ -1,8 +1,3 @@
-/**
- * The person's writes on the board: a move, a hand-off, a comment, a new
- * issue. A move is drawn as pending until its own answer (rule 7); an answer
- * that does not come is never sent again, and the feed says whether it landed.
- */
 import { issueRefusal, type Issue } from "@nessa/client"
 import { boardMove, type IssueStatusId } from "../../model/board"
 import { canMove } from "../../model/issue-copy"
@@ -14,14 +9,9 @@ export interface MoveContext {
   readonly copy: () => IssuesCopy
   readonly events: IssuesEvents
   readonly newId: () => string
-  /** The project takes its issues from GitHub, so its top-level issues are mirrors. */
   readonly tracked: boolean
 }
 
-/**
- * Whether the move was sent; the copy says how it settled. One not sent says
- * why: `not-movable` while the card cannot move now, or the board's reason.
- */
 export type MoveMade =
   | { readonly made: "sent" }
   | { readonly made: "not-movable" }

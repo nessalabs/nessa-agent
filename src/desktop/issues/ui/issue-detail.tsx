@@ -1,10 +1,3 @@
-/**
- * One issue beyond its card: the description, the threads on it, the
- * timeline, and a comment box. The peek and the issue page both draw it. What
- * it shows comes from the slice's detail for the issue, which the feed
- * follower keeps as new as the card (rule 9); older entries the person asks
- * for are read once and kept here, since entries are never changed.
- */
 import { useEffect, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
@@ -34,7 +27,6 @@ function useCopy(project: string) {
   )
 }
 
-/** Holds a detail open for as long as the calling view is on screen. */
 export function useIssueDetail(project: string, issueId: string | null) {
   const dispatch = useDispatch()
   const issues = useIssues()
@@ -67,7 +59,6 @@ export function IssueDetail({
   const [earlier, setEarlier] = useState<{
     readonly entries: readonly IssueEntry[]
     readonly more: boolean
-    /** The newest page these were read before: they join only that page. */
     readonly before: readonly IssueEntry[] | undefined
   }>({ entries: [], more: false, before: undefined })
   const [reading, setReading] = useState(false)
@@ -75,9 +66,6 @@ export function IssueDetail({
   if (!card)
     return <p className="issue-detail-gone">This issue is not on the board any more.</p>
   const newest = data?.entries ?? []
-  // Earlier entries are kept while they still join the newest page; a re-read
-  // that moved the page on would leave a hole between them, so they go and
-  // the person asks for them again.
   const joined = earlier.before === data?.entries
   const held = joined ? earlier.entries : []
   const seen = new Set(newest.map((entry) => entry.entryId))
@@ -98,7 +86,7 @@ export function IssueDetail({
         before: page,
       })
     } catch {
-      // Nothing changed; the button stays for another try.
+      return
     } finally {
       setReading(false)
     }
@@ -330,10 +318,6 @@ function TimelineEntry({
   )
 }
 
-/**
- * A comment the timeline holds only the start of: the rest is read when the
- * person asks for it, once, and the preview stays if the read fails.
- */
 function WholeComment({
   project,
   issueId,
@@ -402,7 +386,6 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
       await gateway.comment({ issue: issueId, body: written.text })
       setText("")
     } catch (error) {
-      // Not sent again: if it landed, the timeline shows it.
       setProblem(
         issueRefusal(error)
           ? refusalText(issueRefusal(error))
@@ -442,7 +425,6 @@ function CommentBox({ project, issueId }: { project: string; issueId: string }) 
   )
 }
 
-/** Opens a thread's session in the window's panes. */
 export function useOpenThread(onShown: () => void) {
   const dispatch = useDispatch()
   return (threadId: string) => {

@@ -1,0 +1,64 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import { commentRanges, strip } from "./source-comments.mjs"
+
+const stripped = (text, path) => strip(text, commentRanges(text, path))
+
+test("Rust comments go and strings, chars, raw strings and lifetimes stay", () => {
+  const source = [
+    "//! module",
+    "use std::fmt; // trailing",
+    "/// item",
+    "fn f<'a>(x: &'a str) -> char {",
+    '    let s = "not // a comment";',
+    '    let r = r#"also /* not */ "x" "#;',
+    "    let c = '\"';",
+    "    let d = '\\'';",
+    "    /* block /* nested */ */",
+    "    // SAFETY: kept",
+    "    'x'",
+    "}",
+    "",
+  ].join("\n")
+  assert.equal(
+    stripped(source, "a.rs"),
+    [
+      "use std::fmt;",
+      "fn f<'a>(x: &'a str) -> char {",
+      '    let s = "not // a comment";',
+      '    let r = r#"also /* not */ "x" "#;',
+      "    let c = '\"';",
+      "    let d = '\\'';",
+      "    // SAFETY: kept",
+      "    'x'",
+      "}",
+      "",
+    ].join("\n"),
+  )
+})
+
+test("CSS comments go and strings stay", () => {
+  assert.equal(
+    stripped('/* a */\n.x { content: "/* b */"; } /* c */\n', "a.css"),
+    '.x { content: "/* b */"; }\n',
+  )
+})
+
+test("script comments go through the ESLint rule's own reading", () => {
+  assert.equal(
+    stripped(
+      '// a\nconst u = "https://x" // b\n/** c */\nconst t = `/* d */`\n',
+      "src/a.ts",
+    ),
+    'const u = "https://x"\nconst t = `/* d */`\n',
+  )
+})
+
+test("only the lines asked for are stripped", () => {
+  const source = "// old\nconst a = 1\n// new\n"
+  assert.equal(
+    strip(source, commentRanges(source, "src/a.ts"), (line) => line === 3),
+    "// old\nconst a = 1\n",
+  )
+})

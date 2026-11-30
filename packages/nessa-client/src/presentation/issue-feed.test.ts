@@ -250,7 +250,6 @@ describe("issue API", () => {
     })
     const wire: ReturnType<typeof port> = port((method) => {
       if (method === ProductMethod.IssueSubscribe) {
-        // Two source frames arrive before the answer: the later one is kept.
         wire.emit(ProductEvent.IssueSourceChanged, source("nessa", 1))
         wire.emit(ProductEvent.IssueSourceChanged, source("github", 2))
       }

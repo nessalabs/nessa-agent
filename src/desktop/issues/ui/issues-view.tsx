@@ -1,9 +1,3 @@
-/**
- * The Issues layout's content: the chosen project's issues as a board or a
- * list, an issue's page, its peek, and — once a thread is opened — the panes,
- * with a way back. The board falls back to the list where five columns do
- * not fit; nothing scrolls sideways.
- */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { shallowEqual, useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
@@ -52,11 +46,8 @@ function useCopy(project: string): IssuesCopy {
   return useIssuesSelector((state) => selectProjectCopy(state, project))
 }
 
-/** The content region of the Issues layout, handed the panes by the shell. */
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const project = useWorkspaceSelector(selectView).channelId
-  // The slice owns what is shown: choosing a project shows its issues, and
-  // going to any chat, terminal or widget shows the panes (`issues-slice.ts`).
   const shown = useIssuesSelector(selectIssuesShown)
   const dispatch = useDispatch()
   const setShown = useCallback(
@@ -64,7 +55,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       dispatch(issuesActions.shown(next)),
     [dispatch],
   )
-  // Choosing the layout starts on the issues.
   useEffect(() => {
     setShown({ kind: "issues" })
   }, [setShown])
@@ -99,7 +89,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
   )
 }
 
-/** The width of whichever view element is mounted now, followed as it changes. */
 function useWidth() {
   const [width, setWidth] = useState<number | null>(null)
   const observer = useRef<ResizeObserver | null>(null)
@@ -155,9 +144,7 @@ export function IssuesView({
   const showing = mode === "board" && fits ? "board" : "list"
   const ownNotice = useIssuesSelector((state) => selectProjectNotice(state, project))
   const sync = useIssuesSelector((state) => selectSourceSync(state, project))
-  // Said only while a feed holds the board: a dead feed's sync status is not current.
   const syncing = tracked && sync && copy.phase === "live" ? syncText(sync) : undefined
-  // A notice is said once: it stays until the person's next move.
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -350,7 +337,6 @@ export function IssuesView({
   )
 }
 
-/** Which of the project's threads leads the work, asked when a card is dropped on Working. */
 function ThreadPicker({
   project,
   onClose,

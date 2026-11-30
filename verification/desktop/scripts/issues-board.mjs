@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Issues: the third layout shows the chosen project's issues as a board,
- * draws a column of thousands without drawing every card, falls back to the
- * list where five columns do not fit, and opens an issue's peek and page.
- * No console or page error along the way.
- */
 import { attempt } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
@@ -82,7 +76,6 @@ await main(meta, async ({ options, rep, url }) => {
             .querySelector(".issues-peek .issue-detail-description")
             ?.textContent?.includes("Reading"),
       )
-      // In place: its right edge on the window's, its width the 420px it opens at.
       await page.waitForFunction(() => {
         const box = document.querySelector(".issues-peek")?.getBoundingClientRect()
         return (
@@ -96,7 +89,6 @@ await main(meta, async ({ options, rep, url }) => {
     await attempt(rep, { ...base, name: "peek-escape" }, async () => {
       await page.keyboard.press("Escape")
       await page.locator(".issues-peek").waitFor({ state: "detached" })
-      // Focus goes back to the card the peek was opened from.
       const back = await page.evaluate(() =>
         document.activeElement?.classList.contains("issue-card"),
       )
@@ -167,7 +159,6 @@ await main(meta, async ({ options, rep, url }) => {
       return { labels }
     })
     await attempt(rep, { ...base, name: "source" }, async () => {
-      // The chosen project's settings: General › Issues, changed to a repository.
       const project = await page.locator(".issues-view").getAttribute("data-project")
       const open = page.locator(`[data-channel-settings-open="${project}"]`)
       await open.hover({ force: true })
@@ -194,7 +185,6 @@ await main(meta, async ({ options, rep, url }) => {
       if (shots) await dialog.screenshot({ path: `${shots}/issues-source-${engine}.png` })
       await dialog.getByRole("button", { name: "Close" }).click()
       await page.locator("[data-channel-settings]").waitFor({ state: "hidden" })
-      // A GitHub project opens its issues on GitHub: the board offers no New issue.
       await page.waitForFunction(
         () =>
           ![...document.querySelectorAll(".issues-header button")].some(

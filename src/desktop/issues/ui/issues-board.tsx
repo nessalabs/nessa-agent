@@ -1,11 +1,3 @@
-/**
- * The board: one column per open status and Done, each windowed so a column
- * of thousands draws only what is in view. A drop is a request
- * (`application/usecases/move-card.ts`): the card is drawn at its new place
- * from its pending move and cannot be picked up again until the answer. A
- * column refuses, during the drag and in its own words, a move the person
- * may not make (`model/board.ts`).
- */
 import { useMemo } from "react"
 import {
   KanbanBoard,
@@ -48,7 +40,6 @@ export function IssuesBoard({
   project: string
   copy: IssuesCopy
   tracked: boolean
-  /** Whether the project's source is known: until it is, nothing moves. */
   known: boolean
   onMove: (move: { issueId: string; to: IssueStatusId }) => void
   onOpen: (issueId: string) => void
@@ -115,7 +106,6 @@ export function IssuesBoard({
                     data-issue={card.number}
                     onDoubleClick={() => onOpen(cardId)}
                     onKeyDown={(event) => {
-                      // Enter opens the card; Space lifts it. A lifted card's Enter drops it.
                       if (
                         event.key === "Enter" &&
                         event.target === event.currentTarget &&

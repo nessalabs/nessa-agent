@@ -1,10 +1,3 @@
-/**
- * The sample window's issues: a handful in each of its projects named
- * (Gateway and desktop-app by default), each at a
- * different place on the board, some led by the sample's threads. With
- * `count`, that many more for the seeded window's scale checks
- * (`?seeded&issues=10000`), spread over the columns.
- */
 import type { IssueStatus } from "@nessa/client"
 import type { IssuesSource } from "../../application/ports"
 import { inMemoryIssues, type InMemoryIssues } from "./in-memory-issues"
