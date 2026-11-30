@@ -19,7 +19,8 @@ const meta = {
 Usage: node verification/desktop/scripts/issues-board.mjs [options] [--shots <dir>]
 
 Checks, per engine:
-  list         the Issues layout opens on the list, grouped, with tab counts;
+  list         the Issues layout opens on the list, grouped, with tab counts,
+               and no right-panel toggle in the titlebar;
                j/k move the active row
   create       New issue is one prompt; Create issue adds a row under Todo
   peek         Space peeks the active row, with its description read
@@ -59,6 +60,8 @@ await main(meta, async ({ options, rep, url }) => {
       )
       const groups = await page.locator(".issues-list-group").count()
       if (groups === 0) throw new Error("the list has no groups")
+      const panelToggles = await page.locator(".workspace-titlebar-trailing").count()
+      if (panelToggles !== 0) throw new Error("the titlebar offers the right panel")
       const tabs = await page.locator(".issues-tab").allInnerTexts()
       if (!/^Active\s*\d+/.test(tabs[0]?.trim() ?? ""))
         throw new Error(`tabs read ${tabs.join(" | ")}`)

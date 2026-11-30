@@ -56,6 +56,7 @@ export interface SidebarRegion {
    * view, handed the panes to show when it shows a chat (the Issues layout).
    */
   readonly content?: ComponentType<{ panes: ReactNode }>
+  readonly rightPanel?: boolean
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {
@@ -185,15 +186,17 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                           className="workspace-titlebar-space"
                           data-tauri-drag-region
                         />
-                        <div className="workspace-titlebar-trailing">
-                          {panelOpen ? (
-                            <PanelMaximize
-                              maximized={panelMaximized}
-                              onToggle={onTogglePanelMaximized}
-                            />
-                          ) : null}
-                          <PanelToggle shown={panelOpen} onToggle={onTogglePanel} />
-                        </div>
+                        {region.rightPanel === false ? null : (
+                          <div className="workspace-titlebar-trailing">
+                            {panelOpen ? (
+                              <PanelMaximize
+                                maximized={panelMaximized}
+                                onToggle={onTogglePanelMaximized}
+                              />
+                            ) : null}
+                            <PanelToggle shown={panelOpen} onToggle={onTogglePanel} />
+                          </div>
+                        )}
                       </>
                     )}
                   </WorkspaceTitlebar>

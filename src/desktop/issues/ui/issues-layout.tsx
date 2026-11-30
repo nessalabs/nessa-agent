@@ -16,6 +16,7 @@ const region: SidebarRegion = {
   // no Issues value, and the panes it shows are the columns' panes.
   arrangement: "columns",
   content: IssuesContent,
+  rightPanel: false,
 }
 
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {
