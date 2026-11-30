@@ -7,8 +7,8 @@ export const probes = [
     expectedRules: ["NeverOlderThanArrival"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ req' = [req EXCEPT ![r].state = \"waiting\"]\n",
-        "  /\\ req' = [req EXCEPT ![r].state = IF run.active THEN \"joined\" ELSE \"waiting\", ![r].seq = run.seq]\n",
+        '  /\\ req\' = [req EXCEPT ![r].state = "waiting"]\n',
+        '  /\\ req\' = [req EXCEPT ![r].state = IF run.active THEN "joined" ELSE "waiting", ![r].seq = run.seq]\n',
       ),
   },
   {
@@ -17,7 +17,7 @@ export const probes = [
     expectedRules: ["NoOrphanJoined"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ reader' = IF reader = \"joined\" THEN \"idle\" ELSE reader\n",
+        '  /\\ reader\' = IF reader = "joined" THEN "idle" ELSE reader\n',
         "  /\\ reader' = reader\n",
       ),
   },
@@ -27,8 +27,14 @@ export const probes = [
     expectedRules: ["StoredNeverRegresses"],
     mutate: (spec) =>
       spec
-        .replace('/\\ req[r].state = "locking" /\\ lock = None\n  /\\ lock\' = r', '/\\ req[r].state = "locking"\n  /\\ lock\' = None')
-        .replace('/\\ req[r].state = "checked" /\\ lock = r', '/\\ req[r].state = "checked"')
+        .replace(
+          '/\\ req[r].state = "locking" /\\ lock = None\n  /\\ lock\' = r',
+          '/\\ req[r].state = "locking"\n  /\\ lock\' = None',
+        )
+        .replace(
+          '/\\ req[r].state = "checked" /\\ lock = r',
+          '/\\ req[r].state = "checked"',
+        )
         .replace("\\/ Edit \\/ Read \\/ Start", "\\/ Edit \\/ Start"),
   },
 ]
