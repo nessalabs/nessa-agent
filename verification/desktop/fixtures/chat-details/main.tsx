@@ -14,6 +14,7 @@ import {
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
+import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import { createAttachmentApi } from "../../../../packages/nessa-client/src/presentation/attachment-api"
 import { conversationView } from "../../../../packages/nessa-client/src/protocol/conversation-validate"
 import { HeldFilesProvider } from "../../../../src/conversation"
@@ -398,7 +399,13 @@ createRoot(rootElement).render(
             <WidgetRegistryProvider registry={dependencies.widgets}>
               <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
                 <DesktopIconFamilyProvider>
-                  <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
+                  <CodeBlockProvider mode="dark">
+                    <DesktopWindow
+                      hostKind="browser"
+                      browserSurface
+                      inspectable={false}
+                    />
+                  </CodeBlockProvider>
                 </DesktopIconFamilyProvider>
               </ClockProvider>
             </WidgetRegistryProvider>

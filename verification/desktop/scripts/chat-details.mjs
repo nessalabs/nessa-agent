@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
 import { attempt } from "./lib/cli.mjs"
 import { openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
@@ -9,7 +11,7 @@ const meta = {
   summary:
     "chat details card and the Outputs view: placed, focused, tabs and previews by number",
   defaults: { engine: "chromium,webkit" },
-  options: { only: { type: "string" } },
+  options: { only: { type: "string" }, shots: { type: "string" } },
   help: `
 Usage: node verification/desktop/scripts/chat-details.mjs [options]
 
@@ -197,7 +199,7 @@ const checks = {
     return { first, second, picture, view: viewBox }
   },
 
-  async menu(p, failures) {
+  async menu(p, failures, shot) {
     const name = "benchmarks.html"
     const pane = p.locator("[data-pane-key][data-pane-focused]")
     const view = p.locator("[data-outputs-view]")
@@ -263,6 +265,7 @@ const checks = {
       await view.waitFor({ state: "detached", timeout: 1_000 }).catch(() => {})
     }
     await view.waitFor({ state: "detached" })
+    await shot(p, "pinned")
     await pinned.click()
     await view.waitFor()
     const front = (await view.getByRole("tab", { selected: true }).textContent())?.trim()
@@ -291,6 +294,10 @@ const checks = {
           () => false,
         )
       if (!shown) failures.push("the new window did not draw the file")
+      else {
+        await opened.waitForTimeout(1500)
+        await shot(opened, "window")
+      }
       await opened.close()
     }
 
@@ -304,6 +311,7 @@ const checks = {
     await choose("delete")
     const ask = p.locator("[data-delete-output]")
     await ask.waitFor()
+    await shot(p, "delete-ask")
     await p.locator('[data-delete-output-action="confirm"]').click()
     if (
       !(await ask.waitFor({ state: "detached", timeout: 5_000 }).then(
@@ -383,7 +391,17 @@ await main(meta, async ({ options, rep, url }) => {
             const handle = await opened(browser, url, size, chatFor[name])
             try {
               const failures = []
-              const detail = await check(handle.page, failures)
+              const shot = async (page, what) => {
+                if (!options.shots) return
+                mkdirSync(options.shots, { recursive: true })
+                await page.screenshot({
+                  path: join(
+                    options.shots,
+                    `${name}-${what}-${engine}-${size.width}x${size.height}.png`,
+                  ),
+                })
+              }
+              const detail = await check(handle.page, failures, shot)
               return { ...detail, failures }
             } finally {
               await handle.close()
