@@ -106,8 +106,6 @@ pub trait IssueStore: Send + Sync {
         limit: usize,
     ) -> IssueFuture<'_, NumberPage>;
 
-    /// The issues directly under `parent`, closed ones included, by number
-    /// above `above`. `None` when `parent` is not this owner's in `project`.
     fn children(
         &self,
         owner: Owner,
