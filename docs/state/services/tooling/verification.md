@@ -5,7 +5,7 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "4b7abbd792c96fe67b136b1fe7069bff89cbdfbc"
+sourceRevision: "948c6fa5c760e199e1f20aea97bb3f98b8bee110"
 sources:
   - package.json
   - scripts/check-changed.mjs
@@ -113,11 +113,24 @@ thread-report fixture test, are also selected by their inputs. Browser harness
 changes run their helper tests. Git-discovered paths keep their original
 spelling; only manually supplied paths get separator normalization.
 
-Unknown paths retain the broad `pnpm check` fallback. A manifest edit limited
-to push-specific script wrappers runs those wrappers directly. If a wrapper
-edit is part of a broader change, the local plan still runs that wrapper in
-addition to the fallback. This is local feedback, not a replacement for the
-full hosted frontend build and test gate.
+The hook chooses its baseline separately from the checks that own specific
+inputs. The manifest defines what each check runs. The planner selects the
+owners even when another file widens the baseline.
+
+| Changed inputs | Local plan |
+| --- | --- |
+| Only known inputs | Run the owning checks and the narrow baseline. |
+| Any unknown input | Run the owning checks before the full `pnpm check` baseline. |
+| An input with multiple owners | Run all owners, once each, in the declared order. |
+| Only registered hook wrappers change in the manifest | Run the changed wrappers and the hook harness with the narrow baseline. |
+| A registered wrapper changes as part of a broader manifest edit | Run the changed wrapper before the full baseline; a missing or failing wrapper stops the push. |
+| Git cannot discover the change list | Run the full baseline instead of treating the push as documentation-only. |
+
+The hook harness owns the workflow assertions. UI preparation inputs run the
+real UI tooling tests; the cloud fixture's stub does not stand in for them.
+Changes to the seeded workspace parser and conversation schema also run the
+desktop helper suite because those tests load the actual inputs outside the
+Vitest import graph. The local plan does not replace the required hosted gate.
 
 Cloud startup fixtures use Bash, Python and tar against an isolated tool
 fixture. The local hook runs them for cloud startup and its preparation inputs,
