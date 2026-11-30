@@ -1806,11 +1806,18 @@ impl SessionManager {
         let mut evidence = self.evidence.lock().await;
         let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
         let recorded = snapshot.artifacts.iter().any(|record| &record.file == file);
-        let settled_unsaved = evidence.pending.iter().any(|unit| {
-            unit.changes().iter().any(
-                |change| matches!(change, SessionChange::ArtifactReleased(owed) if owed == file),
-            )
-        });
+        let unsaved = |kept: fn(&SessionChange, &PublishedFile) -> bool| {
+            evidence
+                .pending
+                .iter()
+                .any(|unit| unit.changes().iter().any(|change| kept(change, file)))
+        };
+        let removed_unsaved = unsaved(
+            |change, file| matches!(change, SessionChange::ArtifactRemoved { file: removed, .. } if removed == file),
+        );
+        let settled_unsaved = unsaved(
+            |change, file| matches!(change, SessionChange::ArtifactReleased(owed) if owed == file),
+        );
         self.save_observed(&mut evidence)
             .await
             .map_err(ArtifactRemoveError::Storage)?;
@@ -1831,7 +1838,7 @@ impl SessionManager {
             .release_owed(&mut evidence, Some(file), &release)
             .await?;
         drop(evidence);
-        Ok(match (recorded, released) {
+        Ok(match (recorded || removed_unsaved, released) {
             (true, _) => ArtifactRemoval::Removed,
             (false, true) => ArtifactRemoval::Released,
             (false, false) => ArtifactRemoval::NotFound,

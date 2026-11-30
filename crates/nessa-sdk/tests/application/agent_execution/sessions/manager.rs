@@ -9,7 +9,7 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{
     executions::{Initiation, InvocationKind, InvocationStage, MessageChunk},
-    prompts::{PromptText, UserMessage},
+    prompts::{ImageReference, PromptText, UserMessage},
     sessions::ExecutionSessionId,
 };
 use crate::infrastructure::session_storage::{InMemoryStorage, RecordStorage};
@@ -818,6 +818,13 @@ fn invocation(id: &str, complete: bool) -> InvocationRecord {
     }
 }
 async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
+    manager_asked(previous_turns, None).await
+}
+
+async fn manager_asked(
+    previous_turns: usize,
+    message: Option<UserMessage>,
+) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
     let id = SessionId::new("validation-count").unwrap();
     let storage = InMemoryStorage::new();
     let lease = Arc::new(FaultLease {
@@ -826,7 +833,10 @@ async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, Exe
         panic_save: AtomicBool::new(false),
         changes: std::sync::Mutex::new(Vec::new()),
     });
-    let active = invocation("active", false);
+    let mut active = invocation("active", false);
+    if let Some(message) = message {
+        active.request.user_message = message;
+    }
     let active_id = active.request.execution_id.clone();
     let mut invocations: Vec<_> = (0..previous_turns)
         .map(|index| invocation(&format!("prior-{index}"), true))
@@ -2009,7 +2019,7 @@ mod artifact_records {
                 Ok(true)
             })
             .await;
-        assert_eq!(outcome, Ok(ArtifactRemoval::Released));
+        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
         assert_eq!(released.load(Ordering::SeqCst), 1);
     }
 
@@ -2190,6 +2200,54 @@ mod artifact_records {
             .unwrap()
             .unreleased
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_removal_whose_save_failed_is_found_once_saved_even_when_a_prompt_keeps_its_bytes() {
+        let digest = Sha256Digest::from_bytes([9; 32]);
+        let image = ImageReference::new(
+            digest,
+            crate::domain::common::value_objects::ImageMediaType::Png,
+            12,
+        )
+        .unwrap();
+        let asked = UserMessage::new(None, vec![image], Vec::new(), Vec::new()).unwrap();
+        let (manager, lease, _) = manager_asked(0, Some(asked)).await;
+        let commit = manager
+            .record_lease(|_| (vec![issued()], ()))
+            .await
+            .unwrap();
+        assert_eq!(commit.saved, Ok(()));
+        let mut record = artifact("lease-1", Some("active"));
+        record.file =
+            PublishedFile::new(digest, MediaType::parse("image/png").unwrap(), 12).unwrap();
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(true) })
+                .await,
+            Err(ArtifactRemoveError::Storage(_))
+        ));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let released = AtomicUsize::new(0);
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                    released.fetch_add(1, Ordering::SeqCst);
+                    Ok(true)
+                })
+                .await,
+            Ok(ArtifactRemoval::Removed)
+        );
+        assert_eq!(released.load(Ordering::SeqCst), 0);
+        let saved = lease.load().await.unwrap();
+        let saved = saved.snapshot().unwrap();
+        assert!(saved.artifacts.is_empty());
+        assert!(saved.unreleased.is_empty());
     }
 
     #[tokio::test]
