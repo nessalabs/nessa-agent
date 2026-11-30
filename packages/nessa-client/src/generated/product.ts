@@ -487,10 +487,11 @@ export const ChangedStatus = {
   Submodule: "submodule",
 } as const
 export type ChangedStatus = (typeof ChangedStatus)[keyof typeof ChangedStatus]
-/** Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the guide is over 256 KiB as JSON. */
+/** Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the guide is over 256 KiB as JSON. */
 export const ChangesErrorCode = {
   InvalidRequest: "invalid_request",
   ConversationNotFound: "conversation_not_found",
+  ChangesUnavailable: "changes_unavailable",
   ChangesGitUnavailable: "changes_git_unavailable",
   ChangesGitFailed: "changes_git_failed",
   GuideStale: "guide_stale",
@@ -530,12 +531,14 @@ export interface ChangedFile {
   additions: number
   /** Lines removed. 0 for binary, submodule and too-large files. */
   deletions: number
-  /** Either side is not UTF-8 text. */
+  /** git's binary guess for the file (a NUL byte in either side, as git diff --numstat reports it; for an untracked file, the same guess over its bytes). A file not marked binary can still be answered binary by changes.file when a side is not UTF-8. */
   binary: boolean
-  /** Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file and for an untracked file over 1 MiB. */
+  /** Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file and for an untracked file over 1 MiB, which carries largeStamp instead. */
   newBlob: string | null
-  /** Git blob id in the base. Null for an added file. */
+  /** Git blob id in the base. Null for an added file, and for a submodule that is an untracked nested repository. */
   oldBlob: string | null
+  /** For an untracked file over 1 MiB, which is not hashed: its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks). */
+  largeStamp: string | null
 }
 /** Sums over the listed files. */
 export interface ChangesTotals {
@@ -576,7 +579,7 @@ export interface ChangesFileParams {
   /** The listing's newBlob for the file. */
   newBlob: string | null
 }
-/** One file's two sides. ready: both texts. binary: a side is not UTF-8 text. tooLarge: a side is over limit bytes. changed: the file on disk no longer hashes to newBlob, or oldBlob is gone from the repository; read the listing again. */
+/** One file's two sides. ready: both texts. binary: a side is not UTF-8 text, or the file is a submodule. tooLarge: a side is over limit bytes. changed: the file on disk no longer hashes to newBlob, or oldBlob is gone from the repository; read the listing again. */
 export interface ChangesFileResult {
   /** Whether the texts are here. */
   state: "ready" | "binary" | "tooLarge" | "changed"
@@ -584,14 +587,14 @@ export interface ChangesFileResult {
   oldText: string | null
   /** The working-tree side, the same bytes that hash to newBlob; null when the file is deleted or the state is not ready. */
   newText: string | null
-  /** The most bytes one side may have, 524288. Present exactly when tooLarge. */
-  limit?: number
+  /** The most bytes one side may have. Present exactly when tooLarge. */
+  limit?: 524288
 }
 /** A range of lines, 1-based and inclusive. */
 export interface FileLines {
   /** First line. */
   start: number
-  /** Last line, not before start. */
+  /** Last line, not before start; a range that ends before it starts is refused as guide_bad_range. */
   end: number
 }
 /** A file of the change, and optionally the lines a reader should look at. */
@@ -675,7 +678,7 @@ export interface ChangeSmaller {
 export interface ChangeGuide {
   /** What the change is. */
   overview: ChangeOverview
-  /** The core parts, in reading order. */
+  /** The core parts, in reading order. The gateway's check (guide_parts_out_of_range) owns the 1 to 6 rule; 64 only bounds the payload. */
   parts: GuidePart[]
   /** Smaller changes. Absent: none. */
   smaller?: ChangeSmaller
@@ -685,8 +688,10 @@ export interface ChangesGuideReadParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
 }
-/** The latest guide written for the repository, and the version it was written for. Both absent when none was written. Whether it is current is the reader's comparison with the listing it shows. */
+/** The repository that holds the conversation's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */
 export interface ChangesGuideReadResult {
+  /** Absolute path of the repository's top folder, as changes.read names it. A reader applies the guide only to the listing of this root. */
+  root?: string
   /** The guide. */
   guide?: ChangeGuide
   /** The listing it was written for. */
@@ -703,6 +708,8 @@ export interface ChangesGuideSetParams {
 }
 /** The guide is stored. */
 export interface ChangesGuideSetResult {
+  /** The repository the guide is stored for. */
+  root: string
   /** The version it was stored for. */
   version: ChangesVersion
 }

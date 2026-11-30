@@ -609,6 +609,8 @@ pub enum ChangesErrorCode {
     InvalidRequest,
     #[serde(rename = "conversation_not_found")]
     ConversationNotFound,
+    #[serde(rename = "changes_unavailable")]
+    ChangesUnavailable,
     #[serde(rename = "changes_git_unavailable")]
     ChangesGitUnavailable,
     #[serde(rename = "changes_git_failed")]
@@ -633,6 +635,7 @@ impl ChangesErrorCode {
         match self {
             Self::InvalidRequest => "invalid_request",
             Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesUnavailable => "changes_unavailable",
             Self::ChangesGitUnavailable => "changes_git_unavailable",
             Self::ChangesGitFailed => "changes_git_failed",
             Self::GuideStale => "guide_stale",
@@ -675,6 +678,8 @@ pub struct ChangedFile {
     pub new_blob: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub old_blob: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub large_stamp: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -812,6 +817,8 @@ pub struct ChangesGuideReadParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesGuideReadResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide: Option<ChangeGuide>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<ChangesVersion>,
@@ -826,6 +833,7 @@ pub struct ChangesGuideSetParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesGuideSetResult {
+    pub root: String,
     pub version: ChangesVersion,
 }
 #[derive(Deserialize, Serialize)]

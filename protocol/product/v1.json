@@ -1074,6 +1074,7 @@
       "enum": [
         "invalid_request",
         "conversation_not_found",
+        "changes_unavailable",
         "changes_git_unavailable",
         "changes_git_failed",
         "guide_stale",
@@ -1084,7 +1085,7 @@
         "guide_bad_sequence",
         "guide_too_large"
       ],
-      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the guide is over 256 KiB as JSON."
+      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_unavailable: the conversation's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.read says which as its state. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts or is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the guide is over 256 KiB as JSON."
     },
     "ChangesReadParams": {
       "type": "object",
@@ -1167,20 +1168,31 @@
           "minimum": 0,
           "description": "Lines removed. 0 for binary, submodule and too-large files."
         },
-        "binary": { "type": "boolean", "description": "Either side is not UTF-8 text." },
+        "binary": {
+          "type": "boolean",
+          "description": "git's binary guess for the file (a NUL byte in either side, as git diff --numstat reports it; for an untracked file, the same guess over its bytes). A file not marked binary can still be answered binary by changes.file when a side is not UTF-8."
+        },
         "newBlob": {
           "type": ["string", "null"],
           "minLength": 40,
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
-          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file and for an untracked file over 1 MiB."
+          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file and for an untracked file over 1 MiB, which carries largeStamp instead."
         },
         "oldBlob": {
           "type": ["string", "null"],
           "minLength": 40,
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
-          "description": "Git blob id in the base. Null for an added file."
+          "description": "Git blob id in the base. Null for an added file, and for a submodule that is an untracked nested repository."
+        },
+        "largeStamp": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[0-9]+:[0-9]+$",
+          "description": "For an untracked file over 1 MiB, which is not hashed: its size in bytes and modification time in nanoseconds since the epoch, as size:mtime. Null for every other file. It stands in for newBlob wherever the file's contents must be identified (the version, reviewed marks)."
         }
       },
       "required": [
@@ -1191,7 +1203,56 @@
         "deletions",
         "binary",
         "newBlob",
-        "oldBlob"
+        "oldBlob",
+        "largeStamp"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "const": "renamed" } },
+            "required": ["status"]
+          },
+          "then": { "properties": { "oldPath": { "type": "string" } } },
+          "else": { "properties": { "oldPath": { "type": "null" } } }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "added" } },
+            "required": ["status"]
+          },
+          "then": { "properties": { "oldBlob": { "type": "null" } } },
+          "else": {
+            "if": {
+              "properties": { "status": { "enum": ["modified", "deleted", "renamed"] } },
+              "required": ["status"]
+            },
+            "then": { "properties": { "oldBlob": { "type": "string" } } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "deleted" } },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "newBlob": { "type": "null" },
+              "largeStamp": { "type": "null" }
+            }
+          }
+        },
+        {
+          "oneOf": [
+            { "properties": { "largeStamp": { "type": "null" } } },
+            {
+              "properties": {
+                "largeStamp": { "type": "string" },
+                "newBlob": { "type": "null" },
+                "status": { "const": "added" }
+              }
+            }
+          ]
+        }
       ]
     },
     "ChangesTotals": {
@@ -1307,7 +1368,7 @@
     "ChangesFileResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One file's two sides. ready: both texts. binary: a side is not UTF-8 text. tooLarge: a side is over limit bytes. changed: the file on disk no longer hashes to newBlob, or oldBlob is gone from the repository; read the listing again.",
+      "description": "One file's two sides. ready: both texts. binary: a side is not UTF-8 text, or the file is a submodule. tooLarge: a side is over limit bytes. changed: the file on disk no longer hashes to newBlob, or oldBlob is gone from the repository; read the listing again.",
       "properties": {
         "state": {
           "type": "string",
@@ -1330,8 +1391,8 @@
         },
         "limit": {
           "type": "integer",
-          "minimum": 1,
-          "description": "The most bytes one side may have, 524288. Present exactly when tooLarge."
+          "const": 524288,
+          "description": "The most bytes one side may have. Present exactly when tooLarge."
         }
       },
       "required": ["state", "oldText", "newText"],
@@ -1346,6 +1407,11 @@
         },
         {
           "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "then": {
+            "not": {
+              "properties": { "oldText": { "type": "null" }, "newText": { "type": "null" } }
+            }
+          },
           "else": {
             "properties": { "oldText": { "type": "null" }, "newText": { "type": "null" } }
           }
@@ -1361,7 +1427,7 @@
         "end": {
           "type": "integer",
           "minimum": 1,
-          "description": "Last line, not before start."
+          "description": "Last line, not before start; a range that ends before it starts is refused as guide_bad_range."
         }
       },
       "required": ["start", "end"]
@@ -1619,9 +1685,8 @@
         "parts": {
           "type": "array",
           "items": { "$ref": "#/$defs/GuidePart" },
-          "maxItems": 6,
-          "description": "The core parts, in reading order.",
-          "minItems": 1
+          "maxItems": 64,
+          "description": "The core parts, in reading order. The gateway's check (guide_parts_out_of_range) owns the 1 to 6 rule; 64 only bounds the payload."
         },
         "smaller": {
           "$ref": "#/$defs/ChangeSmaller",
@@ -1648,8 +1713,15 @@
     "ChangesGuideReadResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The latest guide written for the repository, and the version it was written for. Both absent when none was written. Whether it is current is the reader's comparison with the listing it shows.",
+      "description": "The repository that holds the conversation's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root.",
       "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Absolute path of the repository's top folder, as changes.read names it. A reader applies the guide only to the listing of this root."
+        },
         "guide": { "$ref": "#/$defs/ChangeGuide", "description": "The guide." },
         "version": {
           "$ref": "#/$defs/ChangesVersion",
@@ -1660,7 +1732,7 @@
       "allOf": [
         {
           "oneOf": [
-            { "required": ["guide", "version"] },
+            { "required": ["root", "guide", "version"] },
             { "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] } }
           ]
         }
@@ -1691,12 +1763,19 @@
       "additionalProperties": false,
       "description": "The guide is stored.",
       "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The repository the guide is stored for."
+        },
         "version": {
           "$ref": "#/$defs/ChangesVersion",
           "description": "The version it was stored for."
         }
       },
-      "required": ["version"]
+      "required": ["root", "version"]
     },
     "AttachmentBeginResult": {
       "type": "object",

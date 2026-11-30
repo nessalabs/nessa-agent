@@ -1073,6 +1073,7 @@
         "deletions": 1,
         "binary": false,
         "newBlob": "2222222222222222222222222222222222222222",
+        "largeStamp": null,
         "oldBlob": "3333333333333333333333333333333333333333"
       },
       {
@@ -1083,6 +1084,7 @@
         "deletions": 0,
         "binary": false,
         "newBlob": "4444444444444444444444444444444444444444",
+        "largeStamp": null,
         "oldBlob": "4444444444444444444444444444444444444444"
       }
     ],
@@ -1103,6 +1105,7 @@
   },
   "ChangesGuideReadParams": { "conversationId": "0b1f3c2a-7d4e-4f5a-9b6c-1d2e3f4a5b6c" },
   "ChangesGuideReadResult": {
+    "root": "/Users/ada/src/nessa",
     "guide": {
       "overview": {
         "title": "Show the change beside the chat",
@@ -1112,7 +1115,7 @@
           "before": {
             "actors": [
               { "id": "desktop", "label": "Desktop" },
-              { "id": "gateway", "label": "Gateway", "mark": "new" }
+              { "id": "gateway", "label": "Gateway" }
             ],
             "steps": [
               { "from": "desktop", "to": "gateway", "label": "changes.read" },
@@ -1157,7 +1160,7 @@
           "before": {
             "actors": [
               { "id": "desktop", "label": "Desktop" },
-              { "id": "gateway", "label": "Gateway", "mark": "new" }
+              { "id": "gateway", "label": "Gateway" }
             ],
             "steps": [
               { "from": "desktop", "to": "gateway", "label": "changes.read" },
@@ -1190,6 +1193,7 @@
     }
   },
   "ChangesGuideSetResult": {
+    "root": "/Users/ada/src/nessa",
     "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   }
 }

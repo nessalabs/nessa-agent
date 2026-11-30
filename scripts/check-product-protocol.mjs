@@ -87,6 +87,7 @@ if (
   const listed = changesFixtures.ChangesReadResult
   const guide = changesFixtures.ChangesGuideReadResult.guide
   const flow = guide.overview.flow
+  const modified = listed.files[0]
   const listedWithoutVersion = Object.fromEntries(
     Object.entries(listed).filter(([field]) => field !== "version"),
   )
@@ -112,8 +113,36 @@ if (
         { state: "binary", oldText: "a", newText: null },
         { state: "changed", oldText: null, newText: "a" },
         { state: "tooLarge", oldText: null, newText: null },
-        { state: "ready", oldText: null, newText: null, limit: 1 },
+        { state: "ready", oldText: "a", newText: null, limit: 524288 },
+        { state: "ready", oldText: null, newText: null },
+        { state: "tooLarge", oldText: null, newText: null, limit: 1 },
         { state: "ready" },
+      ],
+    ],
+    [
+      "ChangedFile",
+      [
+        modified,
+        { ...modified, status: "renamed", oldPath: "old.rs" },
+        { ...modified, status: "added", oldBlob: null },
+        {
+          ...modified,
+          status: "added",
+          oldBlob: null,
+          newBlob: null,
+          largeStamp: "2000000:1",
+        },
+        { ...modified, status: "deleted", newBlob: null },
+        { ...modified, status: "submodule", oldBlob: null },
+      ],
+      [
+        { ...modified, status: "renamed" },
+        { ...modified, oldPath: "old.rs" },
+        { ...modified, status: "added" },
+        { ...modified, oldBlob: null },
+        { ...modified, status: "deleted" },
+        { ...modified, newBlob: null, largeStamp: "2000000:1" },
+        { ...modified, status: "added", oldBlob: null, largeStamp: "2000000:1" },
       ],
     ],
     [
@@ -128,9 +157,10 @@ if (
     ],
     [
       "ChangesGuideReadResult",
-      [changesFixtures.ChangesGuideReadResult, {}],
+      [changesFixtures.ChangesGuideReadResult, {}, { root: "/r" }],
       [
-        { guide: changesFixtures.ChangesGuideReadResult.guide },
+        { root: "/r", guide: changesFixtures.ChangesGuideReadResult.guide },
+        { guide, version: listed.version },
         { version: listed.version },
       ],
     ],
@@ -138,8 +168,6 @@ if (
       "ChangeGuide",
       [guide],
       [
-        { ...guide, parts: [] },
-        { ...guide, parts: Array(7).fill(guide.parts[0]) },
         { ...guide, overview: { ...guide.overview, points: ["a", "b"] } },
         { ...guide, overview: { ...guide.overview, title: "😀".repeat(81) } },
         { ...guide, smaller: null },

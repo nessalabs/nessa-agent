@@ -8,7 +8,9 @@ through `ChangesGuideSetResult`). No gateway serves these methods yet:
 [#1568](https://github.com/nessalabs/nessa-agent/issues/1568) adds the
 manifest entries together with their dispatch, because the socket tests refuse
 a method nobody serves. The desktop's side of the same facts is in
-[follow a change and its guide](../state/services/desktop/workspace/change-versions.md);
+[follow a change and its files](../state/services/desktop/workspace/change-versions.md),
+[follow the guide](../state/services/desktop/workspace/change-guide-view.md) and
+[reviewed marks](../state/services/desktop/workspace/change-review-marks.md);
 the card and the focus view are in
 [open the chat details card and a focus view](../state/services/desktop/workspace/chat-details-card-and-focus-view.md).
 
@@ -22,9 +24,9 @@ call use it.
 
 The change is the whole git repository that holds the folder. `root` is
 `git rev-parse --show-toplevel` run there, and every path is relative to it.
-Everything kept about a change (its guide, the desktop's reviewed marks) is
-keyed by `(gateway, root)`. The `ready` answer carries `root`, so no reader
-derives it.
+Everything kept about a change is keyed by its repository: the guide by
+`(gateway, root)`, and the desktop's reviewed marks as their page says. The `ready` answer carries `root`, so no reader
+derives it, and `changes.guide.read` answers with `root` too.
 
 The working tree is compared with the merge base of `HEAD` and the first of
 `refs/remotes/origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`
@@ -57,9 +59,14 @@ files only: an unstaged move is a delete and an untracked add.
 
 Untracked files come from `git ls-files -o --exclude-standard -z`, at most 500.
 The gateway counts their lines from the bytes it reads. A file over 1 MiB is
-listed with `additions: 0` and `newBlob: null`, `changes.file` answers
-`tooLarge` for it, and its `(size, mtime)` goes into the version instead of a
-hash. An untracked folder that is a repository is a `submodule`.
+listed with `additions: 0`, `newBlob: null` and `largeStamp` set to
+`size:mtime`, `changes.file` answers `tooLarge` for it, and that stamp goes
+into the version instead of a hash.
+
+`binary` in the listing is git's guess (a NUL byte, as `--numstat` reports it;
+for an untracked file the gateway makes the same guess over the bytes it
+read). Whether both sides are UTF-8 is known only when `changes.file` reads
+them, so a file the listing calls text can still be answered `binary`. An untracked folder that is a repository is a `submodule`.
 
 The gateway computes the new side's blob id itself, as git would
 (`"blob <len>\0" + bytes`, in the repository's object format): the file's
@@ -110,16 +117,20 @@ sequenceDiagram
 | Method | Params | Result | Refusals |
 |---|---|---|---|
 | `changes.read` | `ChangesReadParams` | `ChangesReadResult` | `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.file` | `ChangesFileParams` | `ChangesFileResult` | `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
-| `changes.guide.read` | `ChangesGuideReadParams` | `ChangesGuideReadResult` | `conversation_not_found` |
-| `changes.guide.set` | `ChangesGuideSetParams` | `ChangesGuideSetResult` | `conversation_not_found` and every `guide_*` code |
+| `changes.file` | `ChangesFileParams` | `ChangesFileResult` | `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.guide.read` | `ChangesGuideReadParams` | `ChangesGuideReadResult` | `conversation_not_found`, `changes_git_unavailable`, `changes_git_failed` |
+| `changes.guide.set` | `ChangesGuideSetParams` | `ChangesGuideSetResult` | `conversation_not_found`, `changes_unavailable`, `changes_git_unavailable`, `changes_git_failed`, every `guide_*` code |
 
 The codes are `ChangesErrorCode`. `changes.read` answers `notRepository`,
-`elsewhere` or `folderMissing` as states, not refusals. `changes.file` answers
+`elsewhere` or `folderMissing` as states, not refusals. `changes.guide.read`
+answers without `root` (and without a guide) in those cases. `changes.file`
+and `changes.guide.set` refuse them as `changes_unavailable`: they name a
+listing, and there is none. `changes.file` answers
 `changed` when the file on disk no longer hashes to `newBlob`, or `oldBlob` is
 gone from the repository (gc after a rebase): one file costs one read and one
-hash, never a listing. Text that is not UTF-8 is `binary`; a side over
-524,288 bytes is `tooLarge`.
+hash, never a listing. Text that is not UTF-8, and a submodule, are
+`binary`; a side over 524,288 bytes is `tooLarge`. A `ready` answer has at
+least one side.
 
 ### Who may call
 
@@ -157,9 +168,10 @@ One function checks a guide for both writers:
 3. every listed file is in at least one part or group, else
    `guide_incomplete` (at most 20 missing paths named); when the listing is
    `truncated`, only listed files count;
-4. 1 to 6 core parts, else `guide_parts_out_of_range`;
-5. every `lines` range is inside its file (the old side for a deleted file),
-   else `guide_bad_range`;
+4. 1 to 6 core parts, else `guide_parts_out_of_range` (this check owns the
+   rule; the schema bounds `parts` only at 64 to cap the payload);
+5. every `lines` range starts at or before its end and is inside its file
+   (the old side for a deleted file), else `guide_bad_range`;
 6. every sequence step names declared actors, else `guide_bad_sequence`;
 7. at most 256 KiB as JSON, else `guide_too_large`.
 
@@ -173,7 +185,7 @@ and backups carry it.
 
 ## Shapes that are not unions
 
-The product schema has no union types, so three shapes are flat with a rule
+The product schema has no union types, so these shapes are flat with a rule
 on which fields are present:
 
 - `ChangesReadResult`: `version`, `root`, `repository`, `files`, `totals` and
@@ -181,8 +193,14 @@ on which fields are present:
 - `ChangesFileResult`: `oldText` and `newText` are always present and are
   null unless `state` is `ready`; `limit` is present exactly when `tooLarge`;
 - `ChangeFlow`: either `before` and `after`, or `unchanged`;
-- `ChangesGuideReadResult`: `guide` and `version` are both present or both
-  absent; `ChangeGuide.smaller` is absent when there are no smaller changes.
+- `ChangesGuideReadResult`: `root` is present when the folder is in a
+  repository; `guide` and `version` are both present or both absent, and only
+  with `root`. `ChangeGuide.smaller` is absent when there are no smaller
+  changes;
+- `ChangedFile`: `oldPath` is set exactly for `renamed`, `oldBlob` is null for
+  `added` (and an untracked nested repository) and set for `modified`,
+  `deleted` and `renamed`, `newBlob` is null for `deleted`, and `largeStamp`
+  is set only for an `added` file with no `newBlob`.
 
 `scripts/check-product-protocol.mjs` checks that the schema refuses each
 contradictory combination.
