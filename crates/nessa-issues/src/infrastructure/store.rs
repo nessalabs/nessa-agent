@@ -1508,7 +1508,8 @@ impl IssueStore for LocalIssueStore {
                     "SELECT {} FROM issues \
                      WHERE organization_id = ?1 AND owner_id = ?2 AND project = ?3 \
                      AND number > ?4 \
-                     AND (status NOT IN ('done', 'canceled') OR (?5 IS NOT NULL AND updated_at >= ?5)) \
+                     AND (status NOT IN ('done', 'canceled') \
+                          OR (?5 IS NOT NULL AND max(updated_at, last_entry_at) >= ?5)) \
                      ORDER BY number LIMIT ?6",
                     columns("")
                 ),

@@ -645,3 +645,61 @@ async fn a_top_level_create_that_lands_after_the_project_took_a_source_is_refuse
     child.issue.parent = Some(mirror.id.clone());
     store.create(owner("a"), child).await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn a_closed_issue_commented_on_after_the_cutoff_is_in_the_closed_page() {
+    let (_directory, store) = store();
+    let project = ProjectId::new("default").unwrap();
+    let issue = store
+        .create(owner("a"), draft("Closed"))
+        .await
+        .unwrap()
+        .unwrap();
+    let closed = store
+        .commit(
+            owner("a"),
+            0,
+            issue.person_move(0, PersonMove::Close, 20).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(closed.status.is_closed());
+    // A comment after the cutoff moves its timeline, not its fields.
+    store
+        .append(
+            owner("a"),
+            Entry {
+                id: EntryId::mint(),
+                issue: issue.id.clone(),
+                at: 100,
+                author: Actor::Person(PrincipalId::new("a").unwrap()),
+                kind: EntryKind::Comment {
+                    body: crate::domain::CommentBody::new("still here").unwrap(),
+                    intent: crate::domain::Intent::Note,
+                    decision: None,
+                },
+            },
+            crate::application::Appender::Person {
+                surface: "credential".to_owned(),
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let page = store
+        .by_number(owner("a"), project.clone(), 0, Some(50), 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        page.issues.len(),
+        1,
+        "closed before the cutoff, written after it"
+    );
+    let later = store
+        .by_number(owner("a"), project, 0, Some(101), 10)
+        .await
+        .unwrap();
+    assert!(later.issues.is_empty());
+}
