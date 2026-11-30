@@ -1,5 +1,6 @@
 use crate::application::{
-    IssuePolicyEvaluator, PolicyAnswer, PolicyUnavailable, ThreadAction, ThreadFacts,
+    GithubReadFacts, GithubReader, IssuePolicyEvaluator, PolicyAnswer, PolicyUnavailable,
+    ThreadAction, ThreadFacts,
 };
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityUid, PolicySet, Request, Schema, ValidationMode,
@@ -42,21 +43,15 @@ fn uid(value: &str) -> Result<EntityUid, PolicyUnavailable> {
     value.parse().map_err(|_| PolicyUnavailable)
 }
 
-impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
-    fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
-        let action = match facts.action {
-            ThreadAction::Read => "Action::\"read\"",
-            ThreadAction::Post => "Action::\"post\"",
-            ThreadAction::Move => "Action::\"move\"",
-            ThreadAction::Split => "Action::\"split\"",
-        };
-        let context = json!({
-            "onIssue": facts.role.is_some(),
-            "role": facts.role.map_or("none", |role| role.as_str()),
-            "closed": facts.closed,
-        });
+impl CedarIssuePolicyEvaluator {
+    fn decide(
+        &self,
+        principal: &str,
+        action: &str,
+        context: serde_json::Value,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
         let request = Request::new(
-            uid("Thread::\"caller\"")?,
+            uid(principal)?,
             uid(action)?,
             uid("Issue::\"target\"")?,
             Context::from_json_value(context, None).map_err(|_| PolicyUnavailable)?,
@@ -83,6 +78,35 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
             Decision::Allow => PolicyAnswer::Permit { policy_ids },
             Decision::Deny => PolicyAnswer::Deny { policy_ids },
         })
+    }
+}
+
+impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
+    fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        let action = match facts.action {
+            ThreadAction::Read => "Action::\"read\"",
+            ThreadAction::Post => "Action::\"post\"",
+            ThreadAction::Move => "Action::\"move\"",
+            ThreadAction::Split => "Action::\"split\"",
+        };
+        let context = json!({
+            "onIssue": facts.role.is_some(),
+            "role": facts.role.map_or("none", |role| role.as_str()),
+            "closed": facts.closed,
+        });
+        self.decide("Thread::\"caller\"", action, context)
+    }
+
+    fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable> {
+        let principal = match facts.reader {
+            GithubReader::Person => "Person::\"caller\"",
+            GithubReader::Thread => "Thread::\"caller\"",
+        };
+        self.decide(
+            principal,
+            "Action::\"readGithub\"",
+            json!({ "holdsSignIn": facts.holds_sign_in }),
+        )
     }
 }
 
@@ -185,5 +209,32 @@ mod tests {
                 policy_ids: vec!["issue.thread.move".into()].into_boxed_slice()
             }
         );
+    }
+
+    #[test]
+    fn only_a_person_who_holds_the_sign_in_reads_github() {
+        let cedar = CedarIssuePolicyEvaluator::new().unwrap();
+        let read = |reader, holds_sign_in| {
+            cedar
+                .read_github(GithubReadFacts {
+                    reader,
+                    holds_sign_in,
+                })
+                .unwrap()
+        };
+        assert_eq!(
+            read(GithubReader::Person, true),
+            PolicyAnswer::Permit {
+                policy_ids: Box::new(["issue.person.readGithub".into()])
+            }
+        );
+        assert!(!permitted(&read(GithubReader::Person, false)));
+        assert_eq!(
+            read(GithubReader::Thread, true),
+            PolicyAnswer::Deny {
+                policy_ids: Box::new(["issue.thread.readGithub".into()])
+            }
+        );
+        assert!(!permitted(&read(GithubReader::Thread, false)));
     }
 }

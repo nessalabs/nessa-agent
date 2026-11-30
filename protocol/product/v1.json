@@ -12612,9 +12612,10 @@
         "issue_source_changed",
         "issue_link_taken",
         "issue_link_from_source",
-        "issue_source_pending"
+        "issue_source_pending",
+        "issue_source_rate_limited"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -13730,6 +13731,240 @@
         }
       },
       "description": "The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends."
+    },
+    "IssueGithubRefresh": {
+      "type": "string",
+      "enum": ["cached", "now"],
+      "description": "cached: the gateway's read while it is fresh (30 seconds while a check runs, else 5 minutes), read again past that. now: read again unless the held read is under 10 seconds old."
+    },
+    "IssueReadGithubParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "refresh"],
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "refresh": {
+          "$ref": "#/$defs/IssueGithubRefresh",
+          "description": "How old a held read may be."
+        }
+      },
+      "description": "Read an issue's linked GitHub work: its pull requests, their checks and reviews, and its linked GitHub issues (issue.readGithub). Only the person who holds the gateway's GitHub sign-in may; agents may not. The gateway keeps what it read in memory only."
+    },
+    "IssueGithubCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "state"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "minLength": 1,
+          "description": "The check's name."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["passed", "failed", "running", "queued", "skipped"],
+          "description": "Where the check stands."
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How long a finished check took."
+        }
+      },
+      "description": "One check run on a pull request's head commit."
+    },
+    "IssueGithubPull": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "title",
+        "state",
+        "roll",
+        "commits",
+        "base",
+        "reviewers",
+        "review",
+        "checks",
+        "checksTruncated",
+        "checking"
+      ],
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "owner/repository#number on GitHub."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The pull request's title."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "draft", "merged", "closed"],
+          "description": "Where the pull request stands."
+        },
+        "roll": {
+          "type": "string",
+          "enum": ["merged", "failed", "passed", "running", "noChecks"],
+          "description": "Merged; else failed when any check failed; else passed when every check passed or was skipped; else running. noChecks when it has none."
+        },
+        "commits": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Its commits."
+        },
+        "base": {
+          "type": "string",
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The branch it merges into."
+        },
+        "mergedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 39,
+          "x-utf8MaxBytes": 39,
+          "description": "Who merged it."
+        },
+        "conflicts": {
+          "type": "boolean",
+          "description": "Whether it conflicts with its base. Missing while GitHub has not worked it out."
+        },
+        "reviewers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 39,
+            "x-utf8MaxBytes": 39
+          },
+          "description": "Who reviewed it, first review first."
+        },
+        "review": {
+          "type": "string",
+          "enum": ["none", "commented", "approved", "changesRequested", "unknown"],
+          "description": "Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none. Unknown when the pull has more reviews than are read, so no decision is claimed."
+        },
+        "checks": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/IssueGithubCheck" },
+          "description": "Its head commit's check runs, at most 50."
+        },
+        "checksTruncated": {
+          "type": "boolean",
+          "description": "It has more checks than shown."
+        },
+        "checking": {
+          "type": "boolean",
+          "description": "Not merged, and a check on its head commit is still running or queued, or it has more check runs than are read. Worked out from every run read, not only the ones shown."
+        }
+      },
+      "description": "A pull request linked to the issue, or one that cross-references a linked GitHub issue."
+    },
+    "IssueGithubIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference", "title", "closed"],
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "owner/repository#number on GitHub."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The GitHub issue's title."
+        },
+        "closed": { "type": "boolean", "description": "It is closed on GitHub." }
+      },
+      "description": "A GitHub issue linked to the issue."
+    },
+    "IssueReadGithubResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issueId", "readAt", "fresh", "pullRequests", "issues", "truncated"],
+      "properties": {
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue read."
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the gateway read GitHub for this, in Unix milliseconds."
+        },
+        "fresh": {
+          "type": "boolean",
+          "description": "The read is inside its freshness window. False when GitHub could not be read again and this is the read held from before."
+        },
+        "retryAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "GitHub's rate limit holds reads back until then, in Unix milliseconds."
+        },
+        "pullRequests": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/IssueGithubPull" },
+          "description": "At most 10, open ones first."
+        },
+        "issues": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/IssueGithubIssue" },
+          "description": "The linked GitHub issues."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "More pull requests are linked than shown."
+        }
+      },
+      "description": "What GitHub says about an issue's links, as the gateway last read it."
+    },
+    "IssueGithubChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptionId", "issueId"],
+      "properties": {
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId",
+          "description": "The issue.subscribe feed this frame belongs to."
+        },
+        "issueId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "The issue whose GitHub read changed."
+        }
+      },
+      "description": "The gateway read an issue's linked GitHub work again and it changed. A sheet showing it asks issue.readGithub again with cached; nothing reads GitHub because of this frame."
     },
     "IssueUnsubscribeParams": {
       "type": "object",

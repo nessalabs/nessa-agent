@@ -902,6 +902,11 @@
       "grant": "conversation.write",
       "lane": "requests"
     },
+    "issue.readGithub": {
+      "params": "IssueReadGithubParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
     "issue.subscribe": {
       "params": "IssueSubscribeParams",
       "grant": "conversation.write",
@@ -929,6 +934,7 @@
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
     "issue.changed": "IssueChanged",
     "issue.sourceChanged": "IssueSourceChanged",
+    "issue.githubChanged": "IssueGithubChanged",
     "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",
     "workspace.command": "WorkspaceCommand",
