@@ -5,7 +5,6 @@ use serde_json::Value;
 /// The guide `value` as its checks see it; `None` when it is not a
 /// `ChangeGuide` at all.
 pub fn outline(value: &Value) -> Option<GuideOutline> {
-    let bytes = serde_json::to_vec(value).ok()?.len();
     let guide: ChangeGuide = serde_json::from_value(value.clone()).ok()?;
     let reference = |file: &FileRef| GuideRef {
         path: file.path.clone(),
@@ -47,7 +46,6 @@ pub fn outline(value: &Value) -> Option<GuideOutline> {
         parts: guide.parts.len(),
         refs,
         sequences,
-        bytes,
         rest: guide
             .smaller
             .as_ref()

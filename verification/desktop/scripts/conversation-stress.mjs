@@ -16998,13 +16998,15 @@ async function changeReview(run, step, failures) {
     failures.push(`read_changes answered ${JSON.stringify(said?.listed)}`)
   if (said?.guided?.stored !== true)
     failures.push(`set_change_guide answered ${JSON.stringify(said?.guided)}`)
-  const kept = await run.client.changes
-    .guideRead({ conversationId })
-    .catch((error) => failures.push(`changes.guide.read was refused: ${explain(error)}`))
+  const kept = await run.client.changes.guideRead({ conversationId }).catch((error) => {
+    failures.push(`changes.guide.read was refused: ${explain(error)}`)
+    return null
+  })
   if (
-    kept?.root !== listed.root ||
-    kept?.version !== listed.version ||
-    kept?.guide?.overview?.title !== CHANGE_GUIDE.overview.title
+    kept !== null &&
+    (kept?.root !== listed.root ||
+      kept?.version !== listed.version ||
+      kept?.guide?.overview?.title !== CHANGE_GUIDE.overview.title)
   )
     failures.push(`changes.guide.read answered ${JSON.stringify(kept)}`)
   writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n")

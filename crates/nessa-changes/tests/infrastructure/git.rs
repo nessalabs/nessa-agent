@@ -21,6 +21,13 @@ impl GuideStore for Guides {
         self.0.lock().unwrap().insert(root.to_path_buf(), guide);
         Box::pin(async { Ok(()) })
     }
+    fn forget_written_by<'a>(&'a self, conversation: &'a str) -> StoreFuture<'a, ()> {
+        self.0
+            .lock()
+            .unwrap()
+            .retain(|_, guide| guide.conversation != conversation);
+        Box::pin(async { Ok(()) })
+    }
 }
 
 fn service() -> ChangesService {
@@ -521,13 +528,33 @@ fn diff_output_with_a_rename_and_a_binary_parses() {
     let output = format!(
         ":100644 100644 {a} {zeros} M\0x.txt\0:100644 100644 {b} {b} R100\0old.txt\0new.txt\0:160000 160000 {a} {zeros} M\0sub\0-\t-\tx.txt\0\x30\t\x30\t\0old.txt\0new.txt\0\x31\t\x31\tsub\0"
     );
-    let rows = parse_diff(output.as_bytes()).unwrap();
+    let parsed = parse_diff(output.as_bytes()).unwrap();
+    assert!(!parsed.left_out);
+    let rows = parsed.rows;
     assert_eq!(rows.len(), 3);
     assert!(rows[0].binary);
     assert_eq!(rows[1].status, ChangedStatus::Renamed);
     assert_eq!(rows[1].old_path.as_ref().unwrap().as_str(), "old.txt");
     assert_eq!(rows[2].kind, WorktreeKind::Gitlink);
     assert_eq!(parse_diff(b":garbage\0"), None);
+}
+
+#[test]
+fn diff_paths_this_cannot_name_are_left_out_and_said_so() {
+    let zeros = "0".repeat(40);
+    let a = "a".repeat(40);
+    let mut output = format!(":100644 100644 {a} {zeros} M\0a\\b.md\0").into_bytes();
+    output.extend_from_slice(format!(":100644 100644 {a} {zeros} M\0").as_bytes());
+    output.extend_from_slice(b"caf\xe9.txt\0");
+    output.extend_from_slice(format!(":100644 100644 {a} {zeros} M\0ok.txt\0").as_bytes());
+    output.extend_from_slice(b"1\t1\ta\\b.md\0");
+    output.extend_from_slice(b"1\t1\tcaf\xe9.txt\0");
+    output.extend_from_slice(b"2\t3\tok.txt\0");
+    let parsed = parse_diff(&output).unwrap();
+    assert!(parsed.left_out);
+    assert_eq!(parsed.rows.len(), 1);
+    assert_eq!(parsed.rows[0].path.as_str(), "ok.txt");
+    assert_eq!((parsed.rows[0].additions, parsed.rows[0].deletions), (2, 3));
 }
 
 #[tokio::test]
@@ -635,6 +662,30 @@ async fn a_path_over_1024_bytes_is_left_out_and_truncates() {
     assert!(ready.listing.truncated());
     assert!(ready.listing.file(&long).is_none());
     assert!(ready.listing.file("short.txt").is_some());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn paths_this_cannot_name_are_left_out_and_truncate() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = repository();
+    write(dir.path(), "tracked\\name.txt", b"one\n");
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-q", "-m", "named"]);
+    write(dir.path(), "tracked\\name.txt", b"two\n");
+    write(dir.path(), "untracked\\name.txt", b"x\n");
+    std::fs::write(
+        dir.path().join(std::ffi::OsStr::from_bytes(b"caf\xe9.txt")),
+        b"x\n",
+    )
+    .unwrap();
+    write(dir.path(), "plain.txt", b"x\n");
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    assert!(ready.listing.truncated());
+    assert!(ready.listing.file("plain.txt").is_some());
+    assert!(ready.listing.file("tracked\\name.txt").is_none());
+    assert!(ready.listing.file("untracked\\name.txt").is_none());
 }
 
 #[tokio::test]

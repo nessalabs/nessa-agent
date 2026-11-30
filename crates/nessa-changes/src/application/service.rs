@@ -352,7 +352,6 @@ impl ChangesService {
             .shape
             .outline(&guide)
             .ok_or_else(|| ChangesError::InvalidRequest("guide is not a ChangeGuide".into()))?;
-        shown.check_shape().map_err(ChangesError::Guide)?;
         if !self.shape.accepts(&guide) {
             return Err(ChangesError::InvalidRequest(
                 "guide is outside the ChangeGuide schema's bounds".into(),
@@ -362,6 +361,18 @@ impl ChangesService {
             Opened::Repository(repository) => repository,
             Opened::NotRepository | Opened::FolderMissing => return Err(ChangesError::Unavailable),
         };
+        let lock = self.guide_lock(&repository.root);
+        let _held = lock.lock().await;
+        let ready = self.listed(repository.clone()).await?;
+        let ranges = shown
+            .check_against(&written_for, &ready.listing)
+            .map_err(ChangesError::Guide)?;
+        shown.check_parts().map_err(ChangesError::Guide)?;
+        for range in &ranges {
+            let lines = self.lines(&repository, &ready.listing, range).await?;
+            check_range(range, lines).map_err(ChangesError::Guide)?;
+        }
+        shown.check_sequences().map_err(ChangesError::Guide)?;
         let read_back = serde_json::json!({
             "root": repository.root.to_string_lossy(),
             "guide": &guide,
@@ -370,16 +381,6 @@ impl ChangesService {
         let read_back = serde_json::to_vec(&read_back).map_or(usize::MAX, |bytes| bytes.len());
         if read_back > MAX_GUIDE_BYTES {
             return Err(ChangesError::Guide(GuideRefusal::TooLarge(read_back)));
-        }
-        let lock = self.guide_lock(&repository.root);
-        let _held = lock.lock().await;
-        let ready = self.listed(repository.clone()).await?;
-        let ranges = shown
-            .check_against(&written_for, &ready.listing)
-            .map_err(ChangesError::Guide)?;
-        for range in &ranges {
-            let lines = self.lines(&repository, &ready.listing, range).await?;
-            check_range(range, lines).map_err(ChangesError::Guide)?;
         }
         self.guides
             .put(
@@ -393,6 +394,15 @@ impl ChangesService {
             .await
             .map_err(|_| ChangesError::StoreUnavailable)?;
         Ok((repository.root, written_for))
+    }
+
+    /// Drop every guide `conversation` wrote: its erasure, for a writer that
+    /// stored one after the erasure had already let go of its guides.
+    pub async fn forget_guides_of(&self, conversation: &str) -> Result<(), ChangesError> {
+        self.guides
+            .forget_written_by(conversation)
+            .await
+            .map_err(|_| ChangesError::StoreUnavailable)
     }
 
     fn guide_lock(&self, root: &Path) -> Arc<tokio::sync::Mutex<()>> {
@@ -422,13 +432,10 @@ impl ChangesService {
                 BlobRead::Bytes(bytes) => text(bytes),
                 _ => None,
             },
-            (Side::New, Some(file)) => match self
-                .reader
-                .worktree(repository, &file.path, MAX_HASHED_BYTES)
-                .await?
-            {
-                WorktreeRead::Bytes(bytes) => text(bytes),
-                _ => None,
+            (Side::New, Some(file)) => match self.new_side(repository, file).await {
+                Ok(Held::Bytes(bytes)) => text(bytes),
+                Ok(_) | Err(ChangesError::InvalidRequest(_)) => None,
+                Err(error) => return Err(error),
             },
             _ => None,
         })
@@ -482,14 +489,14 @@ async fn list(
         .tracked(repository, facts.base_commit.as_ref())
         .await?;
     let untracked = reader.untracked(repository, MAX_UNTRACKED_FILES).await?;
-    let more = untracked.more;
+    let more = untracked.more || untracked.left_out || tracked.left_out;
     let mut untracked_by_path: HashMap<RepoPath, super::ports::UntrackedPath> = untracked
         .paths
         .into_iter()
         .map(|path| (path.path.clone(), path))
         .collect();
     let mut candidates = Vec::new();
-    for row in tracked {
+    for row in tracked.rows {
         let found = (row.status == ChangedStatus::Deleted)
             .then(|| untracked_by_path.remove(&row.path))
             .flatten();

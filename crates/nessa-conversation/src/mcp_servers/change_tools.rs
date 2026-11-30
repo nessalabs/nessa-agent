@@ -78,11 +78,8 @@ pub(super) struct SetGuide {
     guide: Box<nessa_protocol::product::generated::ChangeGuide>,
 }
 
-fn answer(value: Value, failed: fn(&str) -> Value) -> Value {
+fn answer(value: Value) -> Value {
     let text = value.to_string();
-    if text.len() > MAX_TOOL_PAGE_BYTES {
-        return failed("tool_result_too_large");
-    }
     json!({"content":[{"type":"text","text":text}],"structuredContent":value,"isError":false})
 }
 
@@ -128,7 +125,7 @@ pub(super) async fn run(
             .await
         {
             Ok(changes) => match listing(&changes, page.map_or(0, |page| page.offset)) {
-                Some(value) => answer(value, failed),
+                Some(value) => answer(value),
                 None => failed("invalid_request"),
             },
             Err(failure) => refused(&failure, failed),
@@ -139,14 +136,11 @@ pub(super) async fn run(
                 .agent_set_change_guide(&admitted, &set.version, guide)
                 .await
             {
-                Ok((root, version)) => answer(
-                    json!({
-                        "stored": true,
-                        "version": version.to_string(),
-                        "root": root.to_string_lossy(),
-                    }),
-                    failed,
-                ),
+                Ok((root, version)) => answer(json!({
+                    "stored": true,
+                    "version": version.to_string(),
+                    "root": root.to_string_lossy(),
+                })),
                 Err(failure) => refused(&failure, failed),
             }
         }

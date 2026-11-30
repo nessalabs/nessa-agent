@@ -63,19 +63,19 @@ pub enum ConversationFolder {
 }
 
 impl ConversationService {
-    /// Where `id`'s agent works: where its opening found it, else nowhere
-    /// here when an earlier build placed it elsewhere, else its channel's
+    /// Where `id`'s agent works: nowhere here when an earlier build placed
+    /// it elsewhere, else where its opening found it, else its channel's
     /// folder (the gateway's workspace for the default channel). Admits
     /// nothing.
     pub async fn conversation_folder(
         &self,
         id: &ConversationId,
     ) -> Result<ConversationFolder, ConversationError> {
-        if let Some(TerminalPlace::Here { folder }) = self.inner.workplaces.get(id) {
-            return Ok(ConversationFolder::Folder(folder));
-        }
         if self.inner.environment.elsewhere(id).await? {
             return Ok(ConversationFolder::Elsewhere);
+        }
+        if let Some(TerminalPlace::Here { folder }) = self.inner.workplaces.get(id) {
+            return Ok(ConversationFolder::Folder(folder));
         }
         let channel = self.channel_id_of(id).await?;
         let folder = match channel.filter(|channel| !channel.is_default()) {
@@ -135,13 +135,15 @@ impl ConversationService {
                 // An earlier build placed it on another machine, whose files
                 // its commands were meant for: it runs nothing here, the
                 // same as a send to it (ADR 1417).
-                match self.conversation_folder(id).await? {
-                    ConversationFolder::Folder(folder) => Ok(TerminalPlace::Here { folder }),
-                    ConversationFolder::Elsewhere => {
-                        Err(ConversationError::EnvironmentNotConfigured)
-                    }
-                    ConversationFolder::Missing => Err(ConversationError::Unavailable),
+                if self.inner.environment.elsewhere(id).await? {
+                    return Err(ConversationError::EnvironmentNotConfigured);
                 }
+                if let Some(place) = self.inner.workplaces.get(id) {
+                    return Ok(place);
+                }
+                // Not open now: where its agent would work, by its channel.
+                let channel = self.channel_id_of(id).await?;
+                self.channel_terminal_place(caller, channel.as_ref()).await
             }
         }
     }

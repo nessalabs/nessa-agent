@@ -2,7 +2,7 @@
 
 use crate::application::{
     BaseFacts, BlobRead, ChangesFuture, Opened, RepositoryReader, RepositoryRoot, SourceError,
-    TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
+    Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use crate::domain::{BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE};
 use std::ffi::OsStr;
@@ -234,7 +234,7 @@ impl Git {
         &self,
         repository: &RepositoryRoot,
         base: Option<&ObjectId>,
-    ) -> Result<Vec<TrackedRow>, SourceError> {
+    ) -> Result<Tracked, SourceError> {
         let against = base.map_or(empty_tree(repository.format), ObjectId::as_str);
         let output = self.must(
             &repository.root,
@@ -276,8 +276,16 @@ impl Git {
             .stdout
             .take()
             .ok_or_else(|| SourceError::GitFailed("no output".into()))?;
+        let stderr = child.stderr.take().map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = pipe.read_to_end(&mut bytes);
+                bytes
+            })
+        });
         let mut paths = Vec::new();
         let mut more = false;
+        let mut left_out = false;
         let mut pending = Vec::new();
         let mut buffer = [0_u8; 64 * 1024];
         'read: loop {
@@ -294,36 +302,41 @@ impl Git {
                     more = true;
                     break 'read;
                 }
-                let text = String::from_utf8_lossy(&entry[..entry.len() - 1]).into_owned();
-                let nested = text.ends_with('/');
-                if let Some(path) = RepoPath::parse(text.trim_end_matches('/')) {
-                    let mode = if nested {
-                        GITLINK_MODE
-                    } else {
-                        untracked_mode(&repository.root.join(path.as_str()))
-                    };
-                    paths.push(UntrackedPath {
-                        path,
-                        nested_repository: nested,
-                        mode,
-                    });
-                }
+                let name = &entry[..entry.len() - 1];
+                let nested = name.ends_with(b"/");
+                let Some(path) = named(name.strip_suffix(b"/").unwrap_or(name)) else {
+                    left_out = true;
+                    continue;
+                };
+                let mode = if nested {
+                    GITLINK_MODE
+                } else {
+                    untracked_mode(&repository.root.join(path.as_str()))
+                };
+                paths.push(UntrackedPath {
+                    path,
+                    nested_repository: nested,
+                    mode,
+                });
             }
         }
         if more {
             let _ = child.kill();
         }
-        let mut stderr = Vec::new();
-        if let Some(mut pipe) = child.stderr.take() {
-            let _ = pipe.read_to_end(&mut stderr);
-        }
         let status = child
             .wait()
             .map_err(|error| SourceError::GitFailed(error.to_string()))?;
+        let stderr = stderr
+            .and_then(|drain| drain.join().ok())
+            .unwrap_or_default();
         if !more && !status.success() {
             return Err(failed(&stderr));
         }
-        Ok(Untracked { paths, more })
+        Ok(Untracked {
+            paths,
+            more,
+            left_out,
+        })
     }
 
     fn worktree_now(
@@ -528,9 +541,12 @@ fn is_not_a_file(error: &std::io::Error) -> bool {
     }
 }
 
+/// A git that `checked` found and that then cannot start: the folder it runs
+/// in went away, or something else failed. Never `GitUnavailable`, which only
+/// `checked` decides.
 fn spawn_failure(error: std::io::Error) -> SourceError {
     if error.kind() == ErrorKind::NotFound {
-        SourceError::GitUnavailable
+        SourceError::GitFailed("the repository's folder is gone".into())
     } else {
         SourceError::GitFailed(error.to_string())
     }
@@ -585,8 +601,6 @@ fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
         })
 }
 
-/// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
-/// first, then every numstat record in the same order.
 /// The mode git would give an untracked file at `path`.
 fn untracked_mode(path: &Path) -> u32 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
@@ -605,31 +619,33 @@ fn untracked_mode(path: &Path) -> u32 {
     0o100_644
 }
 
-fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
-    let mut tokens = output
-        .split(|byte| *byte == 0)
-        .map(|token| String::from_utf8_lossy(token).into_owned())
-        .peekable();
+/// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
+/// first, then every numstat record in the same order. A path `RepoPath`
+/// cannot name is left out and said so.
+fn parse_diff(output: &[u8]) -> Option<Tracked> {
+    let mut tokens = output.split(|byte| *byte == 0).peekable();
     struct Raw {
         old_mode: u32,
         new_mode: u32,
         old_blob: Option<ObjectId>,
         status: char,
         old_path: Option<RepoPath>,
-        path: RepoPath,
+        path: Option<RepoPath>,
     }
     let mut raws = Vec::new();
-    while tokens.peek().is_some_and(|token| token.starts_with(':')) {
-        let header = tokens.next()?;
+    while tokens.peek().is_some_and(|token| token.starts_with(b":")) {
+        let header = std::str::from_utf8(tokens.next()?).ok()?;
         let fields: Vec<&str> = header[1..].split(' ').collect();
         let [old_mode, new_mode, old_sha, _, status] = fields[..] else {
             return None;
         };
         let mode = |text: &str| u32::from_str_radix(text, 8).ok();
         let status = status.chars().next()?;
-        let first = RepoPath::parse(&tokens.next()?)?;
+        let first = named(tokens.next()?);
         let (old_path, path) = if matches!(status, 'R' | 'C') {
-            (Some(first), RepoPath::parse(&tokens.next()?)?)
+            let second = named(tokens.next()?);
+            let both = first.is_some();
+            (first, second.filter(|_| both))
         } else {
             (None, first)
         };
@@ -643,14 +659,20 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
         });
     }
     let mut rows = Vec::with_capacity(raws.len());
+    let mut left_out = false;
     for raw in raws {
-        let numstat = tokens.next()?;
-        let mut fields = numstat.splitn(3, '\t');
-        let (added, deleted, rest) = (fields.next()?, fields.next()?, fields.next()?);
+        let mut fields = tokens.next()?.splitn(3, |byte| *byte == b'\t');
+        let added = std::str::from_utf8(fields.next()?).ok()?;
+        let deleted = std::str::from_utf8(fields.next()?).ok()?;
+        let rest = fields.next()?;
         if rest.is_empty() {
             tokens.next()?;
             tokens.next()?;
         }
+        let Some(path) = raw.path else {
+            left_out = true;
+            continue;
+        };
         let binary = added == "-" && deleted == "-";
         let count = |text: &str| {
             if text == "-" {
@@ -674,7 +696,7 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
             _ => ChangedStatus::Modified,
         };
         rows.push(TrackedRow {
-            path: raw.path,
+            path,
             old_path: if status == ChangedStatus::Renamed {
                 raw.old_path
             } else {
@@ -690,7 +712,11 @@ fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
             kind,
         });
     }
-    Some(rows)
+    Some(Tracked { rows, left_out })
+}
+
+fn named(bytes: &[u8]) -> Option<RepoPath> {
+    RepoPath::parse(std::str::from_utf8(bytes).ok()?)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -716,7 +742,7 @@ impl RepositoryReader for GitRepositoryReader {
         &'a self,
         repository: &'a RepositoryRoot,
         base: Option<&'a ObjectId>,
-    ) -> ChangesFuture<'a, Vec<TrackedRow>> {
+    ) -> ChangesFuture<'a, Tracked> {
         let (reader, repository, base) = (self.0.clone(), repository.clone(), base.cloned());
         Box::pin(blocking(move || {
             reader.tracked_now(&repository, base.as_ref())

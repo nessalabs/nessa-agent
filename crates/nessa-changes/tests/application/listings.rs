@@ -39,7 +39,6 @@ async fn replay(seed: u32) {
                 world.disk.fetch_add(1, Ordering::SeqCst);
             }
             1 => {
-                let arrival = world.disk.load(Ordering::SeqCst);
                 let (listings, world) = (listings.clone(), world.clone());
                 joined.push(tokio::spawn(async move {
                     let run = {
@@ -57,6 +56,7 @@ async fn replay(seed: u32) {
                             }
                         }
                     };
+                    let arrival = world.disk.load(Ordering::SeqCst);
                     (arrival, listings.join("root", run).await)
                 }));
             }

@@ -932,4 +932,26 @@ impl nessa_changes::application::GuideStore for LocalChannelStore {
             .map_err(|_| nessa_changes::application::StoreError::Unavailable)?
         })
     }
+
+    fn forget_written_by<'a>(
+        &'a self,
+        conversation: &'a str,
+    ) -> nessa_changes::application::StoreFuture<'a, ()> {
+        let conversation = conversation.to_owned();
+        let connection = self.connection.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
+                connection
+                    .execute(
+                        "DELETE FROM change_guides WHERE conversation = ?1",
+                        [conversation],
+                    )
+                    .map(|_| ())
+                    .map_err(|_| nessa_changes::application::StoreError::Unavailable)
+            })
+            .await
+            .map_err(|_| nessa_changes::application::StoreError::Unavailable)?
+        })
+    }
 }
