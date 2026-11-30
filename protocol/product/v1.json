@@ -220,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 177,
+          "maxItems": 181,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1372,7 +1372,10 @@
       "required": ["state"],
       "allOf": [
         {
-          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "if": {
+            "properties": { "state": { "const": "ready" } },
+            "required": ["state"]
+          },
           "then": {
             "required": [
               "version",
@@ -1503,7 +1506,10 @@
       "required": ["state"],
       "allOf": [
         {
-          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "if": {
+            "properties": { "state": { "const": "ready" } },
+            "required": ["state"]
+          },
           "then": { "required": ["size", "offset", "data"] },
           "else": {
             "not": {
@@ -1865,7 +1871,9 @@
         {
           "oneOf": [
             { "required": ["root", "guide", "version"] },
-            { "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] } }
+            {
+              "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] }
+            }
           ]
         }
       ],
