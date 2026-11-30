@@ -47,6 +47,11 @@ export interface SidebarRegion {
     readonly variant: "channels" | "tree"
     readonly defaultWidth: number
     readonly limits: ColumnLimits
+    /**
+     * What fills the sidebar instead of the source list: a layout's own
+     * sidebar, drawn inside `SidebarFrame` so it peeks and folds the same way.
+     */
+    readonly view?: ComponentType<{ open: boolean }>
   }
   readonly sessionList: boolean
   /** Which layout this is, as the window tells the person's agents. */
@@ -339,9 +344,14 @@ const Columns = memo(function Columns({
   onListDragMove: (delta: number) => void
 }) {
   const limits = region.sidebar.limits
+  const Sidebar = region.sidebar.view
   return (
     <>
-      <SourceList variant={region.sidebar.variant} open={sidebarOpen} />
+      {Sidebar === undefined ? (
+        <SourceList variant={region.sidebar.variant} open={sidebarOpen} />
+      ) : (
+        <Sidebar open={sidebarOpen} />
+      )}
       {sidebarOpen ? (
         <ResizeEdge
           label="Resize Sidebar"

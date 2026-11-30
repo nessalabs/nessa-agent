@@ -72,6 +72,8 @@ export {
 export { ThreeColumns } from "./ui/layouts/three-columns"
 export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
 export { RailContentProvider } from "./ui/chrome/side-rail"
+export { SidebarFrame } from "./ui/source-list/sidebar-frame"
+export { IdentityFooter } from "./ui/chrome/identity-footer"
 export { shortcutNames, workspaceShortcuts } from "./ui/layouts/shortcuts"
 export { focusInFront, performanceFocusClock } from "./adapters/dom/focus"
 export { measureWorkspace, paintedRoom } from "./adapters/dom/measure"
