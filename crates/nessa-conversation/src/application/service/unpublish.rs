@@ -24,7 +24,7 @@ impl ConversationService {
         caller: ConversationCaller,
         file: PublishedFile,
     ) -> Result<(), ConversationError> {
-        caller.actor()?;
+        let actor = caller.actor()?;
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -52,7 +52,7 @@ impl ConversationService {
         let outcome = live
             .agent
             .session_manager()
-            .remove_artifact(&file, |held| {
+            .remove_artifact(&file, &actor, |held| {
                 let attachments = attachments.clone();
                 let release = release.clone();
                 async move { attachments.release_file(release, &held).await }

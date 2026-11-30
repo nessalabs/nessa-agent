@@ -1770,7 +1770,7 @@ impl SessionManager {
     }
     /// Remove every record of `file`, and every record under a name one of
     /// them was published under (the entry the person sees, and the older
-    /// versions it replaced), then, under the same lock, let go through
+    /// versions it replaced), saved with `actor`, who asked, then, under the same lock, let go through
     /// `release` of each removed file's hold that no prompt of the
     /// conversation and no remaining record names. The removal saves those
     /// files as owed ([`SessionSnapshot::unreleased`]) and each one let go of
@@ -1792,6 +1792,7 @@ impl SessionManager {
     pub async fn remove_artifact<E, F>(
         &self,
         file: &PublishedFile,
+        actor: &ActionContext,
         release: impl Fn(PublishedFile) -> F,
     ) -> Result<ArtifactRemoval, ArtifactRemoveError<E>>
     where
@@ -1807,7 +1808,10 @@ impl SessionManager {
         if recorded {
             released |= self.release_owed(&mut evidence, None, &release).await?;
             evidence
-                .record(vec![SessionChange::ArtifactRemoved(file.clone())])
+                .record(vec![SessionChange::ArtifactRemoved {
+                    file: file.clone(),
+                    actor: actor.clone(),
+                }])
                 .map_err(ArtifactRemoveError::Storage)?;
             self.save_observed(&mut evidence)
                 .await

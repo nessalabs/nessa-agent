@@ -10,6 +10,7 @@
 //! before artifacts existed.
 use super::{permissions::Actor, tools::corrupt};
 use crate::{
+    application::agent_execution::permissions::ActionContext,
     application::agent_execution::sessions::{
         ArtifactName, ArtifactRecord, PublishedFile, StorageError,
     },
@@ -89,6 +90,34 @@ impl WireArtifactFile {
             self.size,
         )
         .map_err(corrupt)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WireArtifactRemoval {
+    digest: String,
+    media_type: String,
+    size: u64,
+    actor: Actor,
+}
+impl WireArtifactRemoval {
+    pub(super) fn new(file: &PublishedFile, actor: &ActionContext) -> Self {
+        Self {
+            digest: file.digest().to_string(),
+            media_type: file.media_type().as_str().into(),
+            size: file.size(),
+            actor: actor.into(),
+        }
+    }
+    pub(super) fn decode(self) -> Result<(PublishedFile, ActionContext), StorageError> {
+        let file = WireArtifactFile {
+            digest: self.digest,
+            media_type: self.media_type,
+            size: self.size,
+        }
+        .decode()?;
+        Ok((file, self.actor.decode()?))
     }
 }
 
@@ -282,7 +311,10 @@ mod tests {
     fn a_removal_and_a_release_round_trip_through_the_semantic_stream() {
         let file = artifact("report.pdf", None).file;
         let changes = vec![
-            SessionChange::ArtifactRemoved(file.clone()),
+            SessionChange::ArtifactRemoved {
+                file: file.clone(),
+                actor: actor(),
+            },
             SessionChange::ArtifactReleased(file),
         ];
         let encoded = encode_batch(&changes).unwrap();

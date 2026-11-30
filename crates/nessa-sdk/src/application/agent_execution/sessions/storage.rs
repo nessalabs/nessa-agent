@@ -581,10 +581,16 @@ pub enum SessionChange {
     /// conversation. Checked against the latest lease before it is committed
     /// and again when it is read back.
     Artifact(ArtifactRecord),
-    /// Every record of one published file removed at the owner's request
-    /// (`artifact.unpublish`). Checked against the records before it is
-    /// committed and again when it is read back: at least one names the file.
-    ArtifactRemoved(PublishedFile),
+    /// Every record of one published file, and of the names it was published
+    /// under, removed at the owner's request (`artifact.unpublish`), with who
+    /// asked. Checked against the records before it is committed and again
+    /// when it is read back: at least one names the file.
+    ArtifactRemoved {
+        /// The file asked for.
+        file: PublishedFile,
+        /// Who asked: the owner, from the surface and action they asked in.
+        actor: ActionContext,
+    },
     /// The hold on one removed file was let go of, or is owned again by a
     /// record or a prompt: it leaves [`SessionSnapshot::unreleased`]. Checked
     /// against that list before it is committed and again when it is read

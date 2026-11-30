@@ -345,7 +345,10 @@ fn a_removal_owes_its_files_and_a_failed_unit_takes_both_back() {
         .unwrap();
 
     let refused = continuation.apply_unit(&[
-        SessionChange::ArtifactRemoved(record.file.clone()),
+        SessionChange::ArtifactRemoved {
+            file: record.file.clone(),
+            actor: actor("unpublish"),
+        },
         SessionChange::ArtifactReleased(record.file.clone()),
         SessionChange::ArtifactReleased(record.file.clone()),
     ]);
@@ -358,7 +361,10 @@ fn a_removal_owes_its_files_and_a_failed_unit_takes_both_back() {
     assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
 
     continuation
-        .apply_unit(&[SessionChange::ArtifactRemoved(record.file.clone())])
+        .apply_unit(&[SessionChange::ArtifactRemoved {
+            file: record.file.clone(),
+            actor: actor("unpublish"),
+        }])
         .unwrap();
     let folded = continuation.snapshot.as_ref().unwrap();
     assert!(folded.artifacts.is_empty());

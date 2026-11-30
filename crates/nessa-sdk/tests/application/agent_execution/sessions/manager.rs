@@ -1894,10 +1894,12 @@ mod artifact_records {
             .unwrap();
         let released = AtomicUsize::new(0);
         let outcome = manager
-            .remove_artifact::<(), _>(&first.file, |_| async {
-                assert!(lease.changes.lock().unwrap().last().is_some_and(
-                    |last| last == &vec![SessionChange::ArtifactRemoved(first.file.clone())]
-                ));
+            .remove_artifact::<(), _>(&first.file, &actor(), |_| async {
+                assert!(lease.changes.lock().unwrap().last().is_some_and(|last| last
+                    == &vec![SessionChange::ArtifactRemoved {
+                        file: first.file.clone(),
+                        actor: actor(),
+                    }]));
                 released.fetch_add(1, Ordering::SeqCst);
                 Ok(true)
             })
@@ -1909,13 +1911,13 @@ mod artifact_records {
         assert!(load.snapshot().unwrap().artifacts.is_empty());
         assert_eq!(
             manager
-                .remove_artifact::<(), _>(&first.file, |_| async { Ok(false) })
+                .remove_artifact::<(), _>(&first.file, &actor(), |_| async { Ok(false) })
                 .await,
             Ok(ArtifactRemoval::NotFound)
         );
         assert_eq!(
             manager
-                .remove_artifact::<(), _>(&first.file, |_| async { Ok(true) })
+                .remove_artifact::<(), _>(&first.file, &actor(), |_| async { Ok(true) })
                 .await,
             Ok(ArtifactRemoval::Released)
         );
@@ -1942,7 +1944,7 @@ mod artifact_records {
         }
         let released = std::sync::Mutex::new(Vec::new());
         let outcome = manager
-            .remove_artifact::<(), _>(&newer.file, |file| {
+            .remove_artifact::<(), _>(&newer.file, &actor(), |file| {
                 released.lock().unwrap().push(file);
                 async { Ok(true) }
             })
@@ -1961,7 +1963,7 @@ mod artifact_records {
             .await
             .unwrap();
         assert!(manager
-            .remove_artifact(&record.file, |_| async { Err("store") })
+            .remove_artifact(&record.file, &actor(), |_| async { Err("store") })
             .await
             .is_err());
         assert!(observed_artifacts(&manager).await.is_empty());
@@ -1978,14 +1980,14 @@ mod artifact_records {
         lease.fail_save.store(true, Ordering::SeqCst);
         let released = AtomicUsize::new(0);
         let failed = manager
-            .remove_artifact::<(), _>(&record.file, |_| async {
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
                 released.fetch_add(1, Ordering::SeqCst);
                 Ok(true)
             })
             .await;
         assert!(matches!(failed, Err(ArtifactRemoveError::Storage(_))));
         assert!(manager
-            .remove_artifact::<(), _>(&record.file, |_| async {
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
                 released.fetch_add(1, Ordering::SeqCst);
                 Ok(true)
             })
@@ -1994,7 +1996,7 @@ mod artifact_records {
         assert_eq!(released.load(Ordering::SeqCst), 0);
         lease.fail_save.store(false, Ordering::SeqCst);
         let outcome = manager
-            .remove_artifact::<(), _>(&record.file, |_| async {
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
                 assert!(lease
                     .load()
                     .await
@@ -2029,7 +2031,7 @@ mod artifact_records {
                 .unwrap();
         }
         let failed = manager
-            .remove_artifact(&newer.file, |file| {
+            .remove_artifact(&newer.file, &actor(), |file| {
                 let fails = file == newer.file;
                 async move {
                     if fails {
@@ -2048,7 +2050,7 @@ mod artifact_records {
         );
         let released = std::sync::Mutex::new(Vec::new());
         let outcome = manager
-            .remove_artifact::<(), _>(&newer.file, |file| {
+            .remove_artifact::<(), _>(&newer.file, &actor(), |file| {
                 released.lock().unwrap().push(file);
                 async { Ok(true) }
             })
@@ -2066,7 +2068,7 @@ mod artifact_records {
                 .unwrap();
         }
         let failed = manager
-            .remove_artifact(&newer.file, |_| async { Err("store") })
+            .remove_artifact(&newer.file, &actor(), |_| async { Err("store") })
             .await;
         assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
         assert_eq!(
@@ -2076,7 +2078,7 @@ mod artifact_records {
         let released = std::sync::Mutex::new(Vec::new());
         assert_eq!(
             manager
-                .remove_artifact::<(), _>(&newer.file, |file| {
+                .remove_artifact::<(), _>(&newer.file, &actor(), |file| {
                     released.lock().unwrap().push(file);
                     async { Ok(true) }
                 })

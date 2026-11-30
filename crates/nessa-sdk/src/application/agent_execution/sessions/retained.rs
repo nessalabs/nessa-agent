@@ -566,7 +566,7 @@ pub(super) fn touched(
             .map_or(0, |id| id.as_str().len()),
         SessionChange::QueueDecision(_) => 0,
         SessionChange::Lease(_) => lease(snapshot.lease.as_ref()),
-        SessionChange::ArtifactRemoved(_) | SessionChange::ArtifactReleased(_) => snapshot
+        SessionChange::ArtifactRemoved { .. } | SessionChange::ArtifactReleased(_) => snapshot
             .artifacts
             .iter()
             .map(artifact)

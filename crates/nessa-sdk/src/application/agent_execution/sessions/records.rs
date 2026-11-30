@@ -1068,7 +1068,7 @@ impl continuation::Continuation {
                 snapshot.artifacts.push(record.clone());
                 undo.push(ChangeUndo::Artifact);
             }
-            SessionChange::ArtifactRemoved(file) => {
+            SessionChange::ArtifactRemoved { file, .. } => {
                 let snapshot = candidate
                     .as_mut()
                     .ok_or_else(|| corrupt("artifact removal precedes session open"))?;

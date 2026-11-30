@@ -67,6 +67,10 @@ stateDiagram-v2
   one. Unpublish removes every record of the file and every record under a
   name one of them had, so no older version takes its place. Each removed
   file's hold goes unless a record under another name still shows it.
+- **Who asked.** The saved removal carries the owner's principal, surface
+  and action, so the deletion is attributable even when no hold is let go
+  of; each hold let go of is audited by the attachment store with the same
+  caller.
 - **Bytes a message still shows.** A person's upload of the very same bytes
   shares the hold. Unpublish keeps the hold while any prompt in the chat
   names that file; only the records go.
