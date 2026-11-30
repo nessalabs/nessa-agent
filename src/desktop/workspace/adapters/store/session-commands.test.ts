@@ -134,8 +134,7 @@ describe("sending", () => {
       sendMessage({
         initiator: "person",
         sessionId: draftId,
-        text: " ",
-        withImages: true,
+        selection: { draft: undefined, images: [image, file] },
       }),
     )
     expect(source.calls.find((call) => call[0] === "send")?.[1]).toMatchObject({
@@ -171,13 +170,16 @@ describe("sending", () => {
     const png = new File([new Uint8Array([1])], "shot.png", { type: "image/png" })
     store.dispatch(addComposerImages({ sessionId: draftId, files: [png] }))
     const [image] = store.getState().workspace.composerImages[draftId]
+    store.dispatch(setComposerText({ sessionId: draftId, text: "Look" }))
     source.refuse("send", "not-supported")
     await store.dispatch(
       sendMessage({
         initiator: "person",
         sessionId: draftId,
-        text: "Look",
-        withImages: true,
+        selection: {
+          draft: store.getState().workspace.composerText[draftId],
+          images: [image],
+        },
       }),
     )
     const refused = outboxOf(store, draftId)[0]
@@ -198,13 +200,16 @@ describe("sending", () => {
       const png = new File([new Uint8Array([1])], "shot.png", { type: "image/png" })
       store.dispatch(addComposerImages({ sessionId: "a", files: [png] }))
       const [image] = store.getState().workspace.composerImages.a
+      store.dispatch(setComposerText({ sessionId: "a", text: "See" }))
       source.refuse("send", "unavailable")
       await store.dispatch(
         sendMessage({
           initiator: "person",
           sessionId: "a",
-          text: "See",
-          withImages: true,
+          selection: {
+            draft: store.getState().workspace.composerText.a,
+            images: [image],
+          },
         }),
       )
       const [refused] = outboxOf(store, "a")
@@ -217,8 +222,10 @@ describe("sending", () => {
         sendMessage({
           initiator: "person",
           sessionId: "a",
-          text: "See",
-          withImages: true,
+          selection: {
+            draft: store.getState().workspace.composerText.a,
+            images: [image],
+          },
         }),
       )
       const [sent] = outboxOf(store, "a")
@@ -1042,9 +1049,8 @@ describe("composer selection", () => {
       await store.dispatch(
         sendMessage({
           sessionId: "a",
-          text: "Run it.",
           initiator: "person",
-          selection: store.getState().workspace.composerText.a,
+          selection: { draft: store.getState().workspace.composerText.a },
         }),
       ),
     ).toBe("sent")
@@ -1080,9 +1086,8 @@ describe("composer selection", () => {
       await store.dispatch(
         sendMessage({
           sessionId: "a",
-          text: selection.text,
           initiator: "person",
-          selection,
+          selection: { draft: selection },
         }),
       ),
     ).toBe("not-asked")
@@ -1161,10 +1166,8 @@ describe("composer selection", () => {
         await store.dispatch(
           sendMessage({
             sessionId: "a",
-            text: selection.text,
             initiator: "person",
-            selection,
-            withImages: true,
+            selection: { draft: selection, images: [image("first")] },
           }),
         ),
       ).toBe("not-asked")
@@ -1189,9 +1192,8 @@ describe("composer selection", () => {
         store.dispatch(
           sendMessage({
             sessionId: "a",
-            text: selection.text,
             initiator: "person",
-            selection,
+            selection: { draft: selection },
           }),
         )
       let pending: ReturnType<typeof send>

@@ -91,7 +91,6 @@ export function storeConversations(store: DesktopStore): VoiceConversations {
           sessionId,
           text,
           initiator: "person",
-          withImages: false,
           messageId: turn,
           spoken: true,
         }),

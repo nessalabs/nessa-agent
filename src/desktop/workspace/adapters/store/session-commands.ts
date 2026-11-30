@@ -44,14 +44,14 @@ import {
   channelOf,
   draftOf,
   entry,
+  holdsOutboxEntry,
   modelForNextTurn,
   onScreen,
   sessionOf,
-  type ComposerDraft,
+  type ComposerSelection,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
-import { canConsumeComposerSelection } from "../../application/usecases/sessions"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
@@ -73,14 +73,6 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   const session = sessionOf(state, sessionId)
   const local = draft ?? (session && !knownToSource(session) ? session : undefined)
   return !local || Boolean(channelOf(state, local.channelId))
-}
-
-function holdsOutboxEntry(
-  state: WorkspaceState,
-  sessionId: string,
-  message: TurnMessage,
-) {
-  return entry(state.outbox, sessionId)?.includes(message) === true
 }
 
 /**
@@ -195,49 +187,25 @@ export function sendMessage({
   sessionId,
   text,
   initiator,
-  withImages = false,
   messageId,
   spoken = false,
   selection,
 }: {
   sessionId: string
-  text: string
-  selection?: ComposerDraft
-  /** The person said it aloud (Talk) rather than typed it. */
-  spoken?: boolean
   /**
    * The message's id, when the caller follows the turn it starts (the turn's
    * execution id is the message's); otherwise a new one.
    */
   messageId?: string
-  /** Who sent it, for the source's record: the person at the composer, or an agent. */
-  initiator: Initiator
-  /**
-   * Whether the message takes the images on the session's composer: only a
-   * send from the composer that shows them does, so a reply sent from
-   * elsewhere never carries images the person cannot see.
-   */
-  withImages?: boolean
-}): WorkspaceCommand<Promise<SendOutcome>> {
+} & (
+  | { initiator: Initiator; text: string; spoken?: boolean; selection?: never }
+  | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
+)): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { now, newId }) => {
-    const content = text.trim()
+    const content = (selection?.draft?.text ?? text ?? "").trim()
     const state = getState().workspace
-    if (
-      selection &&
-      !canConsumeComposerSelection(state, sessionId, selection, {
-        initiator,
-        spoken,
-        content,
-      })
-    )
-      return "not-asked"
     const model = modelForNextTurn(state, sessionId)
-    // The person's send from the composer takes what they pasted with it;
-    // any other message leaves the composer's images where they are.
-    const images =
-      withImages && initiator === "person"
-        ? (entry(state.composerImages, sessionId) ?? [])
-        : []
+    const images = selection?.images ?? []
     if (
       (!content && images.length === 0) ||
       !model ||
@@ -337,7 +305,7 @@ function deliverOnStagedModel(
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState) => {
-    const staged = await dispatch(applyStagedModel(sessionId))
+    const staged = await dispatch(applyStagedModel(sessionId, message))
     if (staged.applied)
       return dispatch(deliver(sessionId, message, staged.model, initiator))
     if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"

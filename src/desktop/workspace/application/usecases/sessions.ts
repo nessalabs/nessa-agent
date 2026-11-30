@@ -29,7 +29,7 @@ import {
   without,
   withPanes,
   withSession,
-  type ComposerDraft,
+  type ComposerSelection,
   type WorkspaceState,
 } from "../workspace-state"
 import { draftHome } from "./panes"
@@ -63,28 +63,30 @@ export function messageSent(
     sessionId: string
     message: TurnMessage
     initiator: Initiator
-    selection?: ComposerDraft
+    selection?: ComposerSelection
   },
 ): WorkspaceState {
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
   if (message.role !== "user") return state
-  const attached = message.localImages
-  if (attached?.length) {
-    const live = entry(state.composerImages, sessionId)
-    if (
-      live?.length !== attached.length ||
-      attached.some((image, i) => live[i].id !== image.id)
-    )
-      return state
-  }
+  const attached = message.localImages ?? []
+  const liveDraft = entry(state.composerText, sessionId)
+  const liveImages = entry(state.composerImages, sessionId) ?? []
   if (
     selection &&
-    !canConsumeComposerSelection(state, sessionId, selection, {
-      initiator,
-      spoken: message.spoken,
-      content: messageText(message),
-    })
+    (initiator !== "person" ||
+      message.spoken ||
+      liveDraft?.revision !== selection.draft?.revision ||
+      liveDraft?.text !== selection.draft?.text ||
+      messageText(message) !== (selection.draft?.text.trim() ?? "") ||
+      (selection.images &&
+        (liveImages.length !== selection.images.length ||
+          selection.images.some((image, index) => liveImages[index].id !== image.id))))
+  )
+    return state
+  if (
+    attached.length !== (selection?.images?.length ?? 0) ||
+    attached.some((image, index) => image.id !== selection?.images?.[index]?.id)
   )
     return state
   // The model chosen in the home is the person's, and stays theirs: no summary
@@ -106,7 +108,7 @@ export function messageSent(
     : startingRun(state, sessionId)
   return {
     ...started,
-    composerText: selection
+    composerText: selection?.draft?.text.trim()
       ? without(started.composerText, sessionId)
       : started.composerText,
     // The composer's images go only with a message that took them.
@@ -351,7 +353,7 @@ export function chooseModel(
   // only the send decides. A send whose pick the chat settled on asks nothing.
   return {
     ...state,
-    stagedModels: { ...state.stagedModels, [sessionId]: model },
+    stagedModels: { ...state.stagedModels, [sessionId]: { ...model } },
     modelChoices: refused ? without(state.modelChoices, sessionId) : state.modelChoices,
   }
 }
@@ -433,27 +435,6 @@ export function sessionRead(
 ): WorkspaceState {
   const session = sessionOf(state, sessionId)
   return session?.unread ? withSession(state, { ...session, unread: false }) : state
-}
-
-export function canConsumeComposerSelection(
-  state: WorkspaceState,
-  sessionId: string,
-  selection: ComposerDraft,
-  {
-    initiator,
-    spoken,
-    content,
-  }: { initiator: Initiator; spoken?: boolean; content: string },
-): boolean {
-  const live = entry(state.composerText, sessionId)
-  return (
-    initiator === "person" &&
-    !spoken &&
-    content !== "" &&
-    live?.revision === selection.revision &&
-    live.text === selection.text &&
-    live.text.trim() === content
-  )
 }
 
 /**

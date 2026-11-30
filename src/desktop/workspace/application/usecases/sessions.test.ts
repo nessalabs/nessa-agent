@@ -709,7 +709,7 @@ describe("what is typed and not sent", () => {
       initiator: "person",
       sessionId: "a",
       message: message("m2", "half a thought"),
-      selection: typed.composerText.a,
+      selection: { draft: typed.composerText.a },
     })
     expect(byPerson.composerText.a).toBeUndefined()
   })
@@ -722,7 +722,7 @@ describe("what is typed and not sent", () => {
       initiator: "person",
       sessionId: "new",
       message: message("first", selection.text),
-      selection,
+      selection: { draft: selection },
     })
     const replaced = composerTextChanged(started, {
       sessionId: "new",
@@ -733,7 +733,7 @@ describe("what is typed and not sent", () => {
         initiator: "person",
         sessionId: "new",
         message: message("stale", selection.text),
-        selection,
+        selection: { draft: selection },
       }),
     ).toBe(replaced)
   })
@@ -748,7 +748,7 @@ describe("what is typed and not sent", () => {
         initiator: "person",
         sessionId: "a",
         message: { ...message("agent", "same words"), role: "agent" },
-        selection: typed.composerText.a,
+        selection: { draft: typed.composerText.a },
       }),
     ).toBe(typed)
   })

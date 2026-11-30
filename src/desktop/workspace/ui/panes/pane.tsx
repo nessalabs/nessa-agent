@@ -14,7 +14,7 @@ import {
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
 import { selectPaneSession } from "../../adapters/store/selectors"
-import type { ComposerDraft } from "../../application/workspace-state"
+import type { ComposerSelection } from "../../application/workspace-state"
 import {
   useRememberedSession,
   useShownDraft,
@@ -107,7 +107,7 @@ export const Pane = memo(function Pane({
   const shownRef = useRef(id)
   shownRef.current = id
   const sendFromHome = useCallback(
-    (shown: string, selection: ComposerDraft | undefined) => {
+    (shown: string, selection: ComposerSelection) => {
       if (selectPaneSession(store.getState(), key) !== shown) return
       const home = homeRef.current
       const from = captureArrival(home)
@@ -122,9 +122,7 @@ export const Pane = memo(function Pane({
       void dispatch(
         sendMessage({
           sessionId: shown,
-          text: selection?.text ?? "",
           initiator: "person",
-          withImages: true,
           selection,
         }),
       ).then((outcome) => {

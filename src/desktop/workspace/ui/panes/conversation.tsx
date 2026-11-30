@@ -1,6 +1,6 @@
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
 import { useRememberedValue } from "../../adapters/store/remembered-session"
-import { entry, type ComposerDraft } from "../../application/workspace-state"
+import { entry, type ComposerSelection } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
@@ -60,13 +60,11 @@ function useComposerActions(sessionId: string) {
   )
   const canChangeModel = useRememberedValue(sessionId, canChangeLive)
   const send = useCallback(
-    (selection: ComposerDraft | undefined) =>
+    (selection: ComposerSelection) =>
       void dispatch(
         sendMessage({
           sessionId,
-          text: selection?.text ?? "",
           initiator: "person",
-          withImages: true,
           selection,
         }),
       ),
@@ -114,7 +112,7 @@ export const PaneHome = memo(function PaneHome({
   onSend,
 }: {
   sessionId: string
-  onSend: (sessionId: string, selection: ComposerDraft | undefined) => void
+  onSend: (sessionId: string, selection: ComposerSelection) => void
 }) {
   const model = useNextModel(sessionId)
   const { changeModel } = useComposerActions(sessionId)
@@ -126,7 +124,7 @@ export const PaneHome = memo(function PaneHome({
   return (
     <Home
       model={model}
-      onSend={() => onSend(sessionId, draft?.text.trim() ? draft : undefined)}
+      onSend={() => onSend(sessionId, { draft, images: images.images })}
       onModelChange={changeModel}
       access={access}
       images={images}
@@ -233,9 +231,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         onModelChange={changeModel}
         modelDisabled={modelRequest}
         modelNote={modelNote}
-        onSend={
-          modelBusy ? undefined : () => send(draft?.text.trim() ? draft : undefined)
-        }
+        onSend={modelBusy ? undefined : () => send({ draft, images: images.images })}
         onStop={stop}
         voice={voice}
         access={access}

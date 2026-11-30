@@ -92,7 +92,9 @@ export function ReplyPill({
   // Sent, the text goes by the workspace's own rule (`sendMessage`), as from the pane.
   const send = () => {
     if (draft.trim() === "") return
-    void dispatch(sendMessage({ sessionId, text: draft, initiator: "person", selection }))
+    void dispatch(
+      sendMessage({ sessionId, initiator: "person", selection: { draft: selection } }),
+    )
   }
 
   return (

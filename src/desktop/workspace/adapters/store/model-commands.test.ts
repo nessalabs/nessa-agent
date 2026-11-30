@@ -227,6 +227,49 @@ describe("model choices", () => {
     })
   })
 
+  it.each(["refusal", "receipt"])(
+    "does not settle an old model %s into a replacement",
+    async (outcome) => {
+      const { source, store } = await ready()
+      let release: () => void = () => {
+        throw new Error("no held model request")
+      }
+      source.setModel = vi.fn(async (_sessionId, model, requestId) => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        if (outcome === "refusal") throw new WorkspaceModelError("not-supported", false)
+        return { ...receipt(requestId), model: model.modelId, sourceReconciled: true }
+      })
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      const pending = send(store, "old send")
+      expect(source.setModel).toHaveBeenCalledTimes(1)
+      store.dispatch(
+        workspaceActions.sessionRemoved({
+          sessionId: "a",
+          revision: 2,
+          draftId: "replacement",
+        }),
+      )
+      store.dispatch(
+        workspaceActions.updateReceived({
+          update: {
+            kind: "session",
+            session: summary("a", "desktop", 800, "idle", { revision: 3, model: astra }),
+          },
+        }),
+      )
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      const replacementPick = store.getState().workspace.stagedModels.a
+      expect(replacementPick).toEqual(astra)
+      release()
+      expect(await pending).toBe("not-asked")
+      expect(store.getState().workspace.stagedModels.a).toBe(replacementPick)
+      expect(store.getState().workspace.modelChoices.a).toBeUndefined()
+      expect(asked(source, "send")).toHaveLength(0)
+    },
+  )
+
   it("clears what an earlier pick came to once another is made", async () => {
     const { source, store } = await ready()
     source.refuse("setModel", "not-supported")

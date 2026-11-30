@@ -114,6 +114,18 @@ export interface IndexRead {
 }
 
 export type ComposerDraft = Readonly<{ text: string; revision: number }>
+export type ComposerSelection = Readonly<{
+  draft: ComposerDraft | undefined
+  images?: readonly DraftImage[]
+}>
+
+export function holdsOutboxEntry(
+  state: WorkspaceState,
+  sessionId: string,
+  message: TurnMessage,
+): boolean {
+  return entry(state.outbox, sessionId)?.includes(message) === true
+}
 
 export interface WorkspaceState {
   readonly status: LoadStatus
