@@ -5,6 +5,7 @@ kind: "statechart"
 status: "mixed"
 summary: "A new desktop session begins as a local draft."
 parent: "desktop-workspace"
+sourceRevision: "26888ec3f0a14cabf293886e922d5ac6387aa53d"
 sources:
   - "src/desktop/workspace/application/usecases/sessions.ts"
   - "src/desktop/workspace/model/session-lifecycle.ts"
@@ -22,10 +23,25 @@ model:
   config: tla/services/desktop/workspace/WorkspaceSendAdmission.cfg
 work:
   - id: composer-admission
-    title: Refuse duplicate live message IDs and consume the selected draft on admission
+    title: Refuse duplicate live message IDs and consume the selected draft on
+      admission
     anchor: { diagram: 0, node: Selected }
+modelCheck:
+  sourceRevision: "26888ec3f0a14cabf293886e922d5ac6387aa53d"
+  checker: tlc-1.7.4
+  date: 2026-11-30T06:22:26.307Z
+  config: tla/services/desktop/workspace/WorkspaceSendAdmission.cfg
+  modelDigest: 7060cd0fc3410a6095ec6e7b2199ba5c2d880713ae4a6fe331b4be65a81dd201
+  states: 54
+  held:
+    - UniqueLiveRows
+    - ExactReceiptSettlement
+    - ConsumeSelectedInput
+    - EligibleSelectionOnly
+    - RefusalKeepsInput
+  broke: []
+  unchecked: []
 ---
-
 # start a workspace session, send, and retry
 
 A new desktop session begins as a local draft. Sending keeps a stable input ID so a retry can refer to the same message.
@@ -68,8 +84,10 @@ of the ID. Spoken Send supplies no composer selection and preserves typed input.
 
 Sending or retrying a local session requires its channel to remain in the
 current index. If the source refused its first send, discarding that message
-restores the draft in a current channel when one is available. With no current
-channel, it removes the local session and any pane showing it.
+removes the provisional session. Separate typed text and attachments remain a
+draft in the originating channel, even when that channel is absent or its
+pane is no longer showing it. An off-pane draft opens again only when the
+originating channel is available and a new session is requested there.
 
 The current-channel decision is checked again immediately before a local
 message reaches the source. An index can replace the channel list after the
@@ -86,6 +104,12 @@ These rows apply to drafts and sessions the source has not confirmed. An
 established session is sent under its source-owned identity without a local
 `start` channel.
 
+| Discard the last failed message in a session the source never confirmed | Result |
+| --- | --- |
+| Separate composer text or attachments exist | Keep the input with the original channel. If off-pane, wait for the original channel to be available and a new session there; another gateway cannot reopen it. |
+| No separate input, still shown, and current home available | Restore the empty draft in the original channel or an available fallback from the same gateway. |
+| No separate input and unshown, or no home in the original gateway | Forget the provisional session and remove its pane if there is no home. |
+
 The selected [connection mode](README.md#connection-modes) decides where the message goes. Gateway mode sends through the workspace client; sample mode produces scripted replies. A sample reply does not prove a provider ran.
 
 ```mermaid
@@ -95,14 +119,15 @@ stateDiagram-v2
     Sending --> AwaitingReplacement: Source accepted / clear sending mark
     Sending --> Failed: Typed refusal or unknown outcome
     Failed --> Sending: Retry [channel current] / same message identity
-    Failed --> Draft: Discard last failed message [never began, still shown, current home]
-    Failed --> Forgotten: Discard last failed message [never began, unshown or no current home]
+    Failed --> Draft: Discard last failed message [never began, shown, separate input or current home]
+    Failed --> Kept: Discard last failed message [never began, unshown, separate input] / retain original channel
+    Failed --> Forgotten: Discard last failed message [never began, no separate input, unshown or no current home]
     Sending --> Confirmed: Replacement includes message identity
     AwaitingReplacement --> Confirmed: Replacement includes message identity
     Failed --> Confirmed: Replacement includes message identity
     Draft --> Forgotten: No pane shows draft [nothing typed] or its pane closed
     Draft --> Kept: No pane shows draft [typed in]
-    Kept --> Draft: New session asked for in its channel
+    Kept --> Draft: Originating channel available and new session asked for there
     note right of Sending
         One message's delivery projection.
         Source replacement removes its outbox entry.
@@ -129,10 +154,9 @@ and [submission scheduling](../../sdk/scheduling.md) remain separate owners.
 
 ## Verification and reproduction
 
-The reviewed source base is `d930642064cd67d671c08158c42d88b7ba7f26e7`.
-The two repairs and their new regressions were reviewed in the working diff
-against that base. Record the exact reviewed source commit as `sourceRevision`
-once the repairs have a commit; the published base does not contain them.
+The two admission defects reproduced at `d930642064cd67d671c08158c42d88b7ba7f26e7`.
+The source checkpoint identifies the repaired workspace rule and the browser
+regression that distinguishes a source-backed upload from an optimistic row.
 
 On 2026-11-30, Nessa Docs renderer revision
 `108883365cc01e9c8996423739b65ef1c29acd8c` ran TLC 1.7.4 with pinned Java 21
@@ -176,6 +200,13 @@ source. The first receipt settles its own row; that delivered row still holds
 the ID until the transcript takes it. The attachment-only Send transfers the
 exact file and clears the matched record, while stale and empty selections
 leave the state unchanged.
+
+Production Chromium and WebKit each passed the scoped attachment stress run
+with a separate disposable gateway. The attachment-only Send clears the
+selected input, and the user row displays the exact file after the optimistic
+row is replaced. Marking the rendered tile as optimistic made Chromium fail
+this assertion even though the gateway completed the turn. This check does
+not exercise a live provider or microphone.
 
 The production desktop smoke check exercised the real composer with the
 sample source in Chromium and WebKit, in both workspace layouts. Three
