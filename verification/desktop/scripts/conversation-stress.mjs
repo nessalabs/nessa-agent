@@ -13288,11 +13288,20 @@ const steps = {
       )
     if ((await tiles.count()) !== 0)
       failures.push("the attachment-only Send left a file in the composer")
-    const fileInTranscript = run.page
-      .locator(css.message)
+    const sourceFile = run.page
+      .locator('ul[aria-label="1 attachment"]:not([data-local-images])')
       .getByText(name, { exact: true })
+    const fileInTranscript = run.page
+      .locator('.workspace-message[data-role="user"]')
+      .filter({ has: sourceFile })
     if (!(await waitFor(async () => (await fileInTranscript.count()) === 1, 10_000)))
-      failures.push(`the transcript does not show the attachment-only file ${name}`)
+      failures.push(
+        `the source-backed user message does not show the attachment-only file ${name}`,
+      )
+    else if (run.evidence)
+      await fileInTranscript.screenshot({
+        path: join(run.evidence, `attach-${run.engine}-${step.index}-file-only.png`),
+      })
   },
   async terminal(run, step, failures) {
     if (!(await terminalsBuilt(run, failures))) return
