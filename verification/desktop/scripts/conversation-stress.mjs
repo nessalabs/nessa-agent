@@ -11741,9 +11741,12 @@ const steps = {
         .catch(() => false)
     await openStressConversation(page, run.main.id, run.main.title)
     await page.locator(css.focusedPane).locator("[data-chat-context-button]").click()
-    const outputsRow = page.locator('[data-chat-context-open="outputs"]')
+    const outputsRow = page
+      .locator("[data-chat-details-card] .chat-context-output")
+      .filter({ hasText: name })
+      .locator(".chat-context-output-open")
     if (!(await until(outputsRow))) {
-      failures.push("the details card has no Outputs row after a publish")
+      failures.push(`the details card's Outputs does not list ${name} after a publish`)
       return
     }
     await outputsRow.click()
