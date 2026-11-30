@@ -5702,6 +5702,8 @@ pub enum IssueErrorCode {
     IssueLinkFromSource,
     #[serde(rename = "issue_source_pending")]
     IssueSourcePending,
+    #[serde(rename = "issue_source_rate_limited")]
+    IssueSourceRateLimited,
 }
 impl IssueErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -5735,6 +5737,7 @@ impl IssueErrorCode {
             Self::IssueLinkTaken => "issue_link_taken",
             Self::IssueLinkFromSource => "issue_link_from_source",
             Self::IssueSourcePending => "issue_source_pending",
+            Self::IssueSourceRateLimited => "issue_source_rate_limited",
         }
     }
 }
@@ -6073,6 +6076,79 @@ pub struct IssueSourceChanged {
     pub source: IssueSourceView,
     pub sync: IssueSyncStatus,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueGithubRefresh {
+    #[serde(rename = "cached")]
+    Cached,
+    #[serde(rename = "now")]
+    Now,
+}
+impl IssueGithubRefresh {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cached => "cached",
+            Self::Now => "now",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadGithubParams {
+    pub issue: String,
+    pub refresh: IssueGithubRefresh,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubCheck {
+    pub name: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubPull {
+    pub reference: String,
+    pub title: String,
+    pub state: String,
+    pub roll: String,
+    pub commits: u64,
+    pub base: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<bool>,
+    pub reviewers: Vec<String>,
+    pub review: String,
+    pub checks: Vec<IssueGithubCheck>,
+    pub checks_truncated: bool,
+    pub checking: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubIssue {
+    pub reference: String,
+    pub title: String,
+    pub closed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadGithubResult {
+    pub issue_id: String,
+    pub read_at: u64,
+    pub fresh: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<u64>,
+    pub pull_requests: Vec<IssueGithubPull>,
+    pub issues: Vec<IssueGithubIssue>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub issue_id: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueUnsubscribeParams {
@@ -6335,6 +6411,7 @@ pub mod product_method {
     pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
     pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
     pub const ISSUE_SYNC: &str = "issue.sync";
+    pub const ISSUE_READ_GITHUB: &str = "issue.readGithub";
     pub const ISSUE_SUBSCRIBE: &str = "issue.subscribe";
     pub const ISSUE_PAGE: &str = "issue.page";
     pub const ISSUE_UNSUBSCRIBE: &str = "issue.unsubscribe";
@@ -6350,6 +6427,7 @@ pub mod product_event {
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
     pub const ISSUE_CHANGED: &str = "issue.changed";
     pub const ISSUE_SOURCE_CHANGED: &str = "issue.sourceChanged";
+    pub const ISSUE_GITHUB_CHANGED: &str = "issue.githubChanged";
     pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
@@ -6536,7 +6614,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 181
+                items.len() <= 182
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6739,6 +6817,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.readSource",
     "issue.setSource",
     "issue.sync",
+    "issue.readGithub",
     "issue.subscribe",
     "issue.page",
     "issue.unsubscribe",
@@ -7167,6 +7246,8 @@ pub enum ProductMethod {
     IssueSetSource,
     /// `issue.sync`
     IssueSync,
+    /// `issue.readGithub`
+    IssueReadGithub,
     /// `issue.subscribe`
     IssueSubscribe,
     /// `issue.page`
@@ -7357,6 +7438,7 @@ impl ProductMethod {
         ProductMethod::IssueReadSource,
         ProductMethod::IssueSetSource,
         ProductMethod::IssueSync,
+        ProductMethod::IssueReadGithub,
         ProductMethod::IssueSubscribe,
         ProductMethod::IssuePage,
         ProductMethod::IssueUnsubscribe,
@@ -7551,6 +7633,7 @@ impl ProductMethod {
             "issue.readSource" => Some(ProductMethod::IssueReadSource),
             "issue.setSource" => Some(ProductMethod::IssueSetSource),
             "issue.sync" => Some(ProductMethod::IssueSync),
+            "issue.readGithub" => Some(ProductMethod::IssueReadGithub),
             "issue.subscribe" => Some(ProductMethod::IssueSubscribe),
             "issue.page" => Some(ProductMethod::IssuePage),
             "issue.unsubscribe" => Some(ProductMethod::IssueUnsubscribe),
@@ -7742,6 +7825,7 @@ impl ProductMethod {
             ProductMethod::IssueReadSource => "issue.readSource",
             ProductMethod::IssueSetSource => "issue.setSource",
             ProductMethod::IssueSync => "issue.sync",
+            ProductMethod::IssueReadGithub => "issue.readGithub",
             ProductMethod::IssueSubscribe => "issue.subscribe",
             ProductMethod::IssuePage => "issue.page",
             ProductMethod::IssueUnsubscribe => "issue.unsubscribe",
@@ -7931,6 +8015,7 @@ impl ProductMethod {
             ProductMethod::IssueReadSource => Some("conversation.write"),
             ProductMethod::IssueSetSource => Some("conversation.write"),
             ProductMethod::IssueSync => Some("conversation.write"),
+            ProductMethod::IssueReadGithub => Some("conversation.write"),
             ProductMethod::IssueSubscribe => Some("conversation.write"),
             ProductMethod::IssuePage => Some("conversation.write"),
             ProductMethod::IssueUnsubscribe => Some("conversation.write"),
@@ -8119,6 +8204,7 @@ impl ProductMethod {
             ProductMethod::IssueReadSource => ProductLane::Requests,
             ProductMethod::IssueSetSource => ProductLane::Requests,
             ProductMethod::IssueSync => ProductLane::Requests,
+            ProductMethod::IssueReadGithub => ProductLane::Requests,
             ProductMethod::IssueSubscribe => ProductLane::Requests,
             ProductMethod::IssuePage => ProductLane::Requests,
             ProductMethod::IssueUnsubscribe => ProductLane::Requests,
@@ -8720,6 +8806,9 @@ impl ProductMethod {
             ProductMethod::IssueSync => {
                 ProductParams::IssueSync(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::IssueReadGithub => ProductParams::IssueReadGithub(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::IssueSubscribe => ProductParams::IssueSubscribe(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -8918,6 +9007,7 @@ pub enum ProductParams {
     IssueReadSource(IssueReadSourceParams),
     IssueSetSource(IssueSetSourceParams),
     IssueSync(IssueSyncParams),
+    IssueReadGithub(IssueReadGithubParams),
     IssueSubscribe(IssueSubscribeParams),
     IssuePage(IssuePageParams),
     IssueUnsubscribe(IssueUnsubscribeParams),
@@ -9130,6 +9220,7 @@ impl ProductParams {
             ProductParams::IssueReadSource(_) => ProductMethod::IssueReadSource,
             ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
             ProductParams::IssueSync(_) => ProductMethod::IssueSync,
+            ProductParams::IssueReadGithub(_) => ProductMethod::IssueReadGithub,
             ProductParams::IssueSubscribe(_) => ProductMethod::IssueSubscribe,
             ProductParams::IssuePage(_) => ProductMethod::IssuePage,
             ProductParams::IssueUnsubscribe(_) => ProductMethod::IssueUnsubscribe,

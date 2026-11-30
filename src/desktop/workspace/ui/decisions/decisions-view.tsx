@@ -1,41 +1,27 @@
-/**
- * Decisions: the one place the person decides what agents asked them, across
- * every chat. A decision card in a chat only says one waits and opens this.
- *
- * Down the side, the decision in front: who asks and what they are doing,
- * the question, its choices (and "Something else", in the person's own
- * words), Later and Decide. Beside it, the brief the person reads to decide
- * well, in the order that helps (SBAR): what the agent said it is about, the
- * options side by side on the facts the agent gave, then what the agent
- * would do and why, after the options so the suggestion does not frame them.
- *
- * The queue is the gateway's list (`selectWaitingDecisions`): a decision
- * leaves when the chat's row says nothing is asked there any more. An answer
- * is the person's own message in that chat, as typing it would be.
- */
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
 } from "react"
 import { AutoPickLine } from "../chrome/auto-pick"
 import { Button } from "@nessa-ui/react/button"
 import { CheckboxList } from "@nessa-ui/react/checkbox-list"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { Meter } from "@nessa-ui/react/meter"
 import {
   Questionnaire,
   QuestionnaireChoice,
   QuestionnaireChoices,
   QuestionnaireInput,
   QuestionnaireItem,
-  QuestionnaireTitle,
 } from "@nessa-ui/react/questionnaire"
-import { SectionedListbox } from "@nessa-ui/react/sectioned-listbox"
+import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import {
   Table,
   TableBody,
@@ -47,14 +33,33 @@ import {
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
-import { sendMessage } from "../../adapters/store/commands"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import {
+  resendMessage,
+  sendMessage,
+  type SendOutcome,
+} from "../../adapters/store/commands"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+  useWorkspaceStore,
+} from "../../adapters/store/hooks"
+import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import { ago } from "../../model/decisions"
+import {
+  canSend,
+  fitsInline,
+  inFront,
+  openViewer,
+  viewerReducer,
+  type SendOutcomeWord,
+  type ViewerDraft,
+  type ViewerEvent,
+  type ViewerState,
+  type ViewerTarget,
+} from "../../model/decisions-viewer"
 import {
   acceptedByDefault,
   answerText,
-  decisionsByAgent,
   optionFacts,
   suggested,
   type OptionFact,
@@ -65,25 +70,17 @@ import "./decisions-view.css"
 
 const openEvent = "nessa:open-decisions"
 
-export interface DecisionTarget {
-  readonly sessionId?: string
-  readonly askId?: string
-}
+export type DecisionTarget = ViewerTarget
 
 export type IssueLink = (
   sessionId: string,
   askId: string,
 ) => { readonly label: string; readonly open: () => void } | null
 
-/** Opens Decisions from anywhere in the window, on a chat's decision when one is named. */
 export function openDecisions(target: DecisionTarget = {}) {
   window.dispatchEvent(new CustomEvent<DecisionTarget>(openEvent, { detail: target }))
 }
 
-/**
- * Whether Decisions is open, on which chat's decision, and a way to close
- * it. The window holds this, so what lies under it is inert while it is open.
- */
 export function useDecisionsOpening(): {
   open: boolean
   on: DecisionTarget | undefined
@@ -124,117 +121,254 @@ export function DecisionsHost({
   title?: string
   issueLink?: IssueLink
 }) {
+  const store = useWorkspaceStore()
+  const [viewer, change, read] = useViewer(() =>
+    openViewer(selectWaitingDecisions(store.getState()), undefined),
+  )
   return open ? (
-    <DecisionsSurface on={on} onClose={onClose} title={title} issueLink={issueLink} />
+    <DecisionsSurface
+      on={on}
+      onClose={onClose}
+      title={title}
+      issueLink={issueLink}
+      viewer={viewer}
+      change={change}
+      read={read}
+    />
   ) : null
 }
 
-/** "Something else": the person's own words, not one of the agent's choices. */
-const own = "own"
+const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
+  "not-asked": "Not sent: this chat no longer asks it.",
+  failed: "Not sent. Send again, or answer in the chat.",
+  unknown: "Not known if it was sent. Check the chat before answering again.",
+}
 
-/** What the person has picked on a decision but not sent: kept while they look at others. */
-type Draft = { readonly choice: number } | { readonly own: string }
+const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
+  sent: "sent",
+  "not-asked": "failed",
+  unknown: "unknown",
+  refused: "failed",
+}
 
-type Mode = "decide" | "queue" | "accept"
+type ViewerChange = (event: ViewerEvent) => {
+  readonly before: ViewerState
+  readonly after: ViewerState
+}
+
+function useViewer(
+  open: () => ViewerState,
+): readonly [ViewerState, ViewerChange, () => ViewerState] {
+  const [viewer, setViewer] = useState(open)
+  const held = useRef(viewer)
+  const change = useCallback((event: ViewerEvent) => {
+    const before = held.current
+    const after = viewerReducer(before, event)
+    held.current = after
+    if (after !== before) setViewer(after)
+    return { before, after }
+  }, [])
+  const read = useCallback(() => held.current, [])
+  return [viewer, change, read] as const
+}
+
+function typing(event: KeyboardEvent) {
+  const target = event.target
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLInputElement &&
+        target.type !== "radio" &&
+        target.type !== "checkbox"))
+  )
+}
 
 function DecisionsSurface({
   on,
   onClose,
   title,
   issueLink,
+  viewer,
+  change,
+  read,
 }: {
   on: DecisionTarget | undefined
   onClose: () => void
   title: string
   issueLink: IssueLink | undefined
+  viewer: ViewerState
+  change: ViewerChange
+  read: () => ViewerState
 }) {
   const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
   const now = useNow(60_000)
   const listed = useWorkspaceSelector(selectWaitingDecisions)
-  const [current, setCurrent] = useState<string | undefined>(
-    () =>
-      listed.find((each) => on?.askId !== undefined && each.ask.askId === on.askId)
-        ?.sessionId ?? on?.sessionId,
-  )
-  const [mode, setMode] = useState<Mode>("decide")
-  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({})
-  const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
-  const [failures, setFailures] = useState<Readonly<Record<string, string>>>({})
-  // Asks answered here while it was open, for "N of M decided". One the
-  // gateway took is answered: it is not offered again in the moment before
-  // the chat's row says nothing is asked there.
-  const [decided, setDecided] = useState<ReadonlySet<string>>(new Set())
-  const decisions = useMemo(
-    () => listed.filter((each) => !decided.has(each.ask.askId)),
-    [listed, decided],
-  )
-  // Where the one in front was, so when it leaves the next takes its place.
-  const place = useRef(0)
-  const found = decisions.findIndex((each) => each.sessionId === current)
-  if (found >= 0) place.current = found
-  const decision =
-    found >= 0
-      ? decisions[found]
-      : decisions[Math.min(place.current, decisions.length - 1)]
+  useLayoutEffect(() => {
+    change({ type: "open", on, listed: selectWaitingDecisions(store.getState()) })
+  }, [change, on, store])
+  const [accepting, setAccepting] = useState(false)
+  const { shown, index } = inFront(viewer, listed)
+  const decision = index >= 0 ? shown[index] : undefined
+  const draft = decision ? viewer.drafts[decision.ask.askId] : undefined
+  const sending = decision ? viewer.flights[decision.sessionId] !== undefined : false
+  const answering = decision
+    ? viewer.flights[decision.sessionId] === decision.ask.askId
+    : false
+  const failure = decision ? viewer.failures[decision.ask.askId] : undefined
+  const ownField = useRef<HTMLInputElement>(null)
+  const choicesRef = useRef<HTMLDivElement>(null)
 
   const send = useCallback(
     (each: WaitingDecision, text: string) => {
       const askId = each.ask.askId
-      setSending((held) => new Set(held).add(askId))
-      setFailures(({ [askId]: _, ...rest }) => rest)
-      return dispatch(
-        sendMessage({ sessionId: each.sessionId, text, initiator: "person" }),
-      ).then((outcome) => {
-        setSending((held) => {
-          const next = new Set(held)
-          next.delete(askId)
-          return next
+      const sessionId = each.sessionId
+      const current = selectWaitingDecisions(store.getState())
+      const prior = read().messages[askId]
+      const retry =
+        prior !== undefined &&
+        prior.text === text &&
+        selectOutbox(store.getState(), sessionId).some(
+          (message) => message.id === prior.id && message.delivery?.state === "failed",
+        )
+      const message = retry ? prior : { id: crypto.randomUUID(), text }
+      const { before, after } = change({
+        type: "send",
+        sessionId,
+        askId,
+        message,
+        listed: current,
+      })
+      const admitted =
+        after.flights[sessionId] === askId && before.flights[sessionId] !== askId
+      if (!admitted) {
+        const asked = current.some(
+          (one) => one.sessionId === sessionId && one.ask.askId === askId,
+        )
+        if (!asked) change({ type: "refused", askId, outcome: "not-asked" })
+        return Promise.resolve(false)
+      }
+      const going = retry
+        ? resendMessage({ sessionId, messageId: message.id, initiator: "person" })
+        : sendMessage({ sessionId, text, messageId: message.id, initiator: "person" })
+      return dispatch(going).then((outcome) => {
+        const word = outcomeWords[outcome]
+        change({
+          type: "settled",
+          sessionId,
+          askId,
+          outcome: word,
+          listed: selectWaitingDecisions(store.getState()),
         })
-        if (outcome === "sent") {
-          setDecided((held) => new Set(held).add(askId))
-          return true
-        }
-        setFailures((held) => ({
-          ...held,
-          [askId]:
-            outcome === "not-asked"
-              ? "Not sent: this chat no longer asks it."
-              : "Not sent. Decide again, or answer in the chat.",
-        }))
-        return false
+        return word === "sent"
       })
     },
-    [dispatch],
+    [change, dispatch, read, store],
   )
+  useEffect(() => {
+    change({ type: "listed", listed })
+  }, [change, listed])
 
-  const total = decided.size + decisions.length
-  const progress = (
-    <span className="decisions-view-progress" data-decisions-progress="">
-      <span>
-        <b>{decided.size}</b> of {total} decided
-      </span>
-      <Meter
-        className="decisions-view-meter"
-        label="Decisions answered"
-        value={total ? decided.size / total : 0}
-        valueText={`${decided.size} of ${total} decided`}
-      />
-    </span>
-  )
-
-  // The decision in front when a send settles: a reply that comes back
-  // after the person moved on must not move them again.
-  const inFront = useRef<string | undefined>(undefined)
-  inFront.current = decision?.ask.askId
-  // Focus goes to the next decision's choices when the person moved on, not
-  // back to the dialog's top; not on opening, where the dialog takes it.
-  const [moved, setMoved] = useState(false)
-  const advance = (from: WaitingDecision) => {
-    const at = decisions.findIndex((each) => each.sessionId === from.sessionId)
-    const next = decisions[at + 1] ?? decisions.find((each) => each !== from)
-    setCurrent(next?.sessionId)
-    setMoved(true)
+  const text = decision && draft ? answerText(decision.ask, draft) : undefined
+  const ready =
+    decision !== undefined &&
+    text !== undefined &&
+    canSend(viewer, listed, decision.sessionId, decision.ask.askId)
+  const decide = () => {
+    if (decision && text && ready) void send(decision, text)
   }
+  const setDraft = (next: ViewerDraft) => {
+    if (decision) change({ type: "draft", askId: decision.ask.askId, draft: next })
+  }
+  const ownWords = draft !== undefined && "own" in draft
+  const askId = decision?.ask.askId
+  useEffect(() => {
+    if (ownWords) {
+      ownField.current?.focus()
+      return
+    }
+    if (!viewer.moved || askId === undefined) return
+    const radios = choicesRef.current?.querySelectorAll<HTMLInputElement>("input")
+    const target = [...(radios ?? [])].find((input) => input.checked) ?? radios?.[0]
+    target?.focus({ preventScroll: true })
+  }, [ownWords, viewer.moved, askId])
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (accepting || event.defaultPrevented) return
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault()
+      decide()
+      return
+    }
+    if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key === "j" || key === "k") {
+      event.preventDefault()
+      change({ type: "step", by: key === "j" ? 1 : -1, listed })
+      return
+    }
+    const picked = Number(event.key)
+    if (
+      decision &&
+      !sending &&
+      !ownWords &&
+      picked >= 1 &&
+      picked <= decision.ask.choices.length
+    ) {
+      event.preventDefault()
+      setDraft({ choice: picked - 1 })
+    }
+  }
+
+  const linkLabel = useWorkspaceSelector(() =>
+    decision
+      ? (issueLink?.(decision.sessionId, decision.ask.askId)?.label ?? null)
+      : null,
+  )
+  const openLink = () => {
+    const link = decision ? issueLink?.(decision.sessionId, decision.ask.askId) : null
+    if (!link) return
+    onClose()
+    link.open()
+  }
+  const full = decision ? !fitsInline(decision.ask) : false
+  const picked = draft === undefined || "own" in draft ? [] : [String(draft.choice)]
+
+  const choices = decision ? (
+    <QuestionnaireChoices
+      ref={choicesRef}
+      variant="plain"
+      className="decisions-view-choices"
+      data-placement={full ? "foot" : "body"}
+      aria-label="Choices"
+      value={picked}
+      onValueChange={(value) => {
+        const chosen = value[0]
+        if (chosen !== undefined && !sending) setDraft({ choice: Number(chosen) })
+      }}
+    >
+      {decision.ask.choices.map((choice, at) => (
+        <QuestionnaireChoice
+          key={choice.label}
+          value={String(at)}
+          disabled={sending}
+          className="decisions-view-choice"
+          data-decisions-choice={choice.label}
+        >
+          <span className="decisions-view-choice-label">{choice.label}</span>
+          {at === decision.ask.recommended ? (
+            <span className="decisions-view-suggested" data-decisions-suggested="">
+              Suggested
+            </span>
+          ) : null}
+          {full ? null : (
+            <span className="decisions-view-then">{choice.consequence}</span>
+          )}
+        </QuestionnaireChoice>
+      ))}
+    </QuestionnaireChoices>
+  ) : null
 
   return (
     <Dialog
@@ -244,301 +378,184 @@ function DecisionsSurface({
       }}
       size="full"
       title={title}
-      description={progress}
+      showCloseButton={false}
       className="decisions-view"
+      overlayClassName="decisions-view-overlay"
       data-decisions-view=""
-      aside={
-        decisions.length === 0 ? null : (
-          <>
-            <div className="decisions-view-bar">
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={mode === "queue"}
-                data-decisions-queue-toggle=""
-                onClick={() => setMode(mode === "queue" ? "decide" : "queue")}
-              >
-                {decisions.length} waiting
-                <DesktopIcon
-                  name="chevronDown"
-                  size={12}
-                  aria-hidden="true"
-                  className="decisions-view-chevron"
-                  data-open={mode === "queue" || undefined}
-                />
-              </Button>
-              <Button
-                variant={mode === "accept" ? "secondary" : "ghost"}
-                size="sm"
-                aria-pressed={mode === "accept"}
-                data-decisions-accept-all=""
-                onClick={() => setMode(mode === "accept" ? "decide" : "accept")}
-              >
-                Accept all
-              </Button>
-            </div>
-            {mode === "queue" ? (
-              <SectionedListbox
-                className="decisions-view-queue"
-                listLabel="Waiting decisions"
-                sections={decisionsByAgent(decisions).map(
-                  ({ agent, decisions: held }) => ({
-                    id: agent,
-                    label: agent,
-                    items: held,
-                  }),
-                )}
-                sectionLabelClassName="decisions-view-queue-agent"
-                optionClassName="decisions-view-queue-option"
-                getItemId={(each) => each.sessionId}
-                value={decision?.sessionId}
-                onValueChange={(sessionId) => {
-                  setCurrent(sessionId)
-                  setMode("decide")
-                }}
-                renderItem={(each) => (
-                  <span
-                    className="decisions-view-queue-row"
-                    data-decisions-row={each.sessionId}
-                  >
-                    <span className="decisions-view-queue-question">
-                      {each.ask.question}
-                    </span>
-                    <span className="decisions-view-queue-line">
-                      {each.title} · {ago(each.askedAtMs, now)}
-                    </span>
-                  </span>
-                )}
-              />
-            ) : decision ? (
-              <DecideColumn
-                key={decision.ask.askId}
-                decision={decision}
-                takeFocus={moved}
-                draft={drafts[decision.ask.askId]}
-                sending={sending.has(decision.ask.askId)}
-                failure={failures[decision.ask.askId]}
-                link={issueLink?.(decision.sessionId, decision.ask.askId) ?? null}
-                onLeave={onClose}
-                onDraft={(draft) =>
-                  setDrafts((held) => ({ ...held, [decision.ask.askId]: draft }))
-                }
-                onLater={decisions.length > 1 ? () => advance(decision) : undefined}
-                onDecide={(text) => {
-                  void send(decision, text).then((sent) => {
-                    // The answered one leaves the queue, and the one after it
-                    // takes its place; only if the person is still on it.
-                    if (sent && inFront.current === decision.ask.askId) advance(decision)
-                  })
-                }}
-              />
-            ) : null}
-          </>
-        )
-      }
+      onKeyDown={onKeyDown}
     >
-      {decisions.length === 0 ? (
-        <EmptyState
-          className="decisions-view-empty"
-          data-decisions-empty=""
-          title={decided.size ? "All decided" : "Nothing waits on you"}
-          description={
-            decided.size
-              ? `You answered ${decided.size} ${decided.size === 1 ? "decision" : "decisions"}. The agents carry on.`
-              : "When an agent needs you to decide something, it shows up here."
-          }
-          action={
-            <Button variant="secondary" onClick={onClose}>
-              Back to work
-            </Button>
-          }
-        />
-      ) : mode === "accept" ? (
-        <AcceptAll
-          decisions={decisions}
-          sending={sending}
-          failures={failures}
-          onSend={(chosen) => {
-            void Promise.all(
-              chosen.map((each) => {
-                const choice = suggested(each.ask)
-                return choice ? send(each, choice.label) : Promise.resolve(false)
-              }),
-            ).then((sent) => {
-              // Back to deciding once every answer went, unless the person
-              // already left; any that did not go stay listed with why.
-              if (sent.every(Boolean))
-                setMode((held) => (held === "accept" ? "decide" : held))
-            })
-          }}
-        />
-      ) : decision ? (
-        <Brief decision={decision} now={now} />
-      ) : null}
-    </Dialog>
-  )
-}
-
-/**
- * The decision in front: who asks and what they are doing, the question,
- * its choices with the suggested one marked, "Something else" for the
- * person's own words, and Later and Decide. Picking is not deciding: nothing
- * goes until Decide.
- */
-function DecideColumn({
-  decision,
-  takeFocus,
-  draft,
-  sending,
-  failure,
-  link,
-  onLeave,
-  onDraft,
-  onLater,
-  onDecide,
-}: {
-  decision: WaitingDecision
-  link: ReturnType<IssueLink>
-  onLeave: () => void
-  /** Whether the person moved here from another decision, so focus follows them. */
-  takeFocus: boolean
-  draft: Draft | undefined
-  sending: boolean
-  failure: string | undefined
-  onDraft: (draft: Draft) => void
-  onLater: (() => void) | undefined
-  onDecide: (text: string) => void
-}) {
-  const { ask } = decision
-  const ownInput = useRef<HTMLInputElement>(null)
-  const column = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!takeFocus) return
-    const choices = column.current?.querySelectorAll<HTMLInputElement>("input")
-    const target = [...(choices ?? [])].find((input) => input.checked) ?? choices?.[0]
-    target?.focus({ preventScroll: true })
-    // Only as it arrives: a later render keeps focus where the person put it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  const picked =
-    draft === undefined ? [] : "own" in draft ? [own] : [String(draft.choice)]
-  const text = draft ? answerText(ask, draft) : undefined
-  // Choosing "Something else" puts the person straight into writing.
-  const choosingOwn = draft !== undefined && "own" in draft
-  useEffect(() => {
-    if (choosingOwn) ownInput.current?.focus()
-  }, [choosingOwn])
-  const decide = () => {
-    if (text && !sending) onDecide(text)
-  }
-  return (
-    <Questionnaire
-      ref={column}
-      className="decisions-view-decide"
-      aria-busy={sending || undefined}
-      data-decisions-decide={ask.askId}
-    >
-      <p className="decisions-view-who">
-        {decision.agent}
-        {decision.doing ? ` · ${decision.doing}` : " is waiting on you"}
-      </p>
-      {link ? (
-        <Button
-          variant="plain"
-          size="sm"
-          className="decisions-view-issue"
-          data-decisions-issue=""
-          onClick={() => {
-            onLeave()
-            link.open()
-          }}
-        >
-          {link.label}
-        </Button>
-      ) : null}
-      <QuestionnaireItem name={`decide-${ask.askId}`}>
-        <QuestionnaireTitle className="decisions-view-question">
-          {ask.question}
-        </QuestionnaireTitle>
-        <QuestionnaireChoices
-          variant="plain"
-          value={picked}
-          onValueChange={(value) => {
-            const chosen = value[0]
-            if (chosen === undefined || sending) return
-            onDraft(chosen === own ? { own: "" } : { choice: Number(chosen) })
-          }}
-        >
-          {ask.choices.map((choice, index) => (
-            <QuestionnaireChoice
-              key={choice.label}
-              value={String(index)}
-              disabled={sending}
-              data-decisions-choice={choice.label}
-            >
-              <span className="decisions-view-choice">
-                {choice.label}
-                {index === ask.recommended ? (
-                  <span className="decisions-view-suggested" data-decisions-suggested="">
-                    Suggested
-                  </span>
-                ) : null}
+      <div
+        className="decisions-view-frame"
+        data-decisions-decide={accepting ? undefined : decision?.ask.askId}
+      >
+        <header className="decisions-view-bar">
+          <span className="decisions-view-count" data-decisions-count="">
+            {title}
+            {shown.length ? (
+              <span className="decisions-view-of">
+                {index + 1} / {shown.length}
               </span>
-            </QuestionnaireChoice>
-          ))}
-          <QuestionnaireChoice
-            value={own}
-            disabled={sending}
-            data-decisions-choice-own=""
-            className="decisions-view-own"
+            ) : null}
+          </span>
+          <Button
+            variant="plain"
+            size="icon-sm"
+            aria-label="Previous (K)"
+            disabled={index <= 0 || accepting}
+            data-decisions-step="previous"
+            onClick={() => change({ type: "step", by: -1, listed })}
           >
-            <span className="decisions-view-choice">Something else</span>
-          </QuestionnaireChoice>
-        </QuestionnaireChoices>
-        {choosingOwn ? (
-          <QuestionnaireInput
-            ref={ownInput}
-            aria-label="Your answer"
-            placeholder={`Tell ${decision.agent} what to do`}
-            value={"own" in draft ? draft.own : ""}
-            disabled={sending}
-            data-decisions-own=""
-            onChange={(event) => onDraft({ own: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                decide()
-              }
-            }}
-          />
-        ) : null}
-      </QuestionnaireItem>
-      {/* Auto-pick keeps counting while the person reads the brief, so its
-          countdown and "Wait for me" are here, not only in the chat. */}
-      <div className="decisions-view-auto-pick">
-        <AutoPickLine sessionId={decision.sessionId} askId={ask.askId} />
-      </div>
-      {failure ? (
-        <p role="status" className="decisions-view-failure" data-decisions-failure="">
-          {failure}
-        </p>
-      ) : null}
-      <div className="decisions-view-actions">
-        {onLater ? (
-          <Button variant="ghost" data-decisions-later="" onClick={onLater}>
-            Later
+            <DesktopIcon name="chevronUp" />
           </Button>
+          <Button
+            variant="plain"
+            size="icon-sm"
+            aria-label="Next (J)"
+            disabled={index < 0 || index >= shown.length - 1 || accepting}
+            data-decisions-step="next"
+            onClick={() => change({ type: "step", by: 1, listed })}
+          >
+            <DesktopIcon name="chevronDown" />
+          </Button>
+          <span className="decisions-view-spacer" />
+          {shown.length > 1 || accepting ? (
+            <Button
+              variant="plain"
+              size="28"
+              className="decisions-view-text-button"
+              aria-pressed={accepting}
+              data-decisions-accept-all=""
+              onClick={() => setAccepting(!accepting)}
+            >
+              Accept all
+            </Button>
+          ) : null}
+          {linkLabel && !accepting ? (
+            <Button
+              variant="plain"
+              size="28"
+              className="decisions-view-text-button"
+              data-decisions-issue=""
+              onClick={openLink}
+            >
+              {linkLabel}
+            </Button>
+          ) : null}
+          <Button variant="plain" size="icon-sm" aria-label="Close" onClick={onClose}>
+            <DesktopIcon name="close" />
+          </Button>
+        </header>
+        <div className="decisions-view-body">
+          {shown.length === 0 ? (
+            <EmptyState
+              className="decisions-view-empty"
+              data-decisions-empty=""
+              title={viewer.decided.length ? "All caught up" : "Nothing waits on you"}
+              description={
+                viewer.decided.length
+                  ? "The agents carry on with your answers."
+                  : "When an agent needs you to decide something, it shows up here."
+              }
+              action={
+                <Button variant="secondary" onClick={onClose}>
+                  Back to work
+                </Button>
+              }
+            />
+          ) : accepting ? (
+            <AcceptAll
+              decisions={shown}
+              answerable={(each) =>
+                canSend(viewer, listed, each.sessionId, each.ask.askId)
+              }
+              sending={viewer.flights}
+              failures={viewer.failures}
+              onSend={(chosen) => {
+                void Promise.all(
+                  chosen.map((each) => {
+                    const choice = suggested(each.ask)
+                    return choice ? send(each, choice.label) : Promise.resolve(false)
+                  }),
+                ).then((sent) => {
+                  if (sent.every(Boolean)) setAccepting(false)
+                })
+              }}
+            />
+          ) : decision ? (
+            <Questionnaire
+              className="decisions-view-inner"
+              aria-busy={sending || undefined}
+            >
+              <QuestionnaireItem name={`decide-${decision.ask.askId}`}>
+                <Brief decision={decision} now={now} full={full}>
+                  {full ? null : choices}
+                </Brief>
+                {ownWords ? (
+                  <QuestionnaireInput
+                    ref={ownField}
+                    className="decisions-view-own-field"
+                    aria-label="Your answer"
+                    placeholder={`Tell ${decision.agent} what to do`}
+                    value={draft && "own" in draft ? draft.own : ""}
+                    disabled={sending}
+                    data-decisions-own=""
+                    onChange={(event) => setDraft({ own: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault()
+                        decide()
+                      }
+                    }}
+                  />
+                ) : null}
+                <div className="decisions-view-auto-pick">
+                  <AutoPickLine
+                    sessionId={decision.sessionId}
+                    askId={decision.ask.askId}
+                  />
+                </div>
+                {failure && failure !== "sent" ? (
+                  <p
+                    role="status"
+                    className="decisions-view-failure"
+                    data-decisions-failure=""
+                  >
+                    {failureWords[failure]}
+                  </p>
+                ) : null}
+              </QuestionnaireItem>
+            </Questionnaire>
+          ) : null}
+        </div>
+        {decision && !accepting ? (
+          <footer className="decisions-view-foot">
+            {full ? choices : <span className="decisions-view-spacer" />}
+            <Button
+              variant="plain"
+              size="28"
+              className="decisions-view-text-button"
+              aria-pressed={ownWords}
+              disabled={sending}
+              data-decisions-choice-own=""
+              onClick={() => {
+                if (ownWords) ownField.current?.focus()
+                else setDraft({ own: "" })
+              }}
+            >
+              In my own words
+            </Button>
+            <Button disabled={!ready} data-decisions-send="" onClick={decide}>
+              {answering ? "Sending" : "Send"}
+            </Button>
+          </footer>
         ) : null}
-        <Button
-          variant={text ? "default" : "secondary"}
-          disabled={!text || sending}
-          data-decisions-send=""
-          onClick={decide}
-        >
-          {sending ? "Sending" : "Decide"}
-        </Button>
       </div>
-    </Questionnaire>
+    </Dialog>
   )
 }
 
@@ -552,91 +569,112 @@ const factNames: Record<OptionFact, string> = {
 
 const effortWords = { small: "Small", medium: "Medium", large: "Large" } as const
 
-/** Undo in a row already named Undo. */
 const undoWords = { easy: "Easy", costly: "Costly", no: "Can't" } as const
 
-/**
- * What the person reads to decide: what the agent said it is about, the
- * options side by side on the facts it gave, then what it would do and why.
- * Each section shows only when the agent gave something for it.
- */
-function Brief({ decision, now }: { decision: WaitingDecision; now: number }) {
+function Brief({
+  decision,
+  now,
+  full,
+  children,
+}: {
+  decision: WaitingDecision
+  now: number
+  full: boolean
+  children: ReactNode
+}) {
   const { ask } = decision
   const facts = useMemo(() => optionFacts(ask), [ask])
-  const choice = suggested(ask)
   return (
     <article className="decisions-view-brief" data-decisions-brief={ask.askId}>
-      <header className="decisions-view-brief-head">
-        <h3 className="decisions-view-headline">{decision.title}</h3>
-        <p className="decisions-view-meta">
+      <div className="decisions-view-meta">
+        <RandomAvatar
+          className="decisions-view-avatar"
+          seed={decision.sessionId}
+          name={decision.agent}
+        />
+        <span>
           {decision.agent} asked {ago(decision.askedAtMs, now)}
-        </p>
-      </header>
-      {ask.summary ? (
-        <section
-          className="decisions-view-section"
-          aria-labelledby={`situation-${ask.askId}`}
-        >
-          <h4 id={`situation-${ask.askId}`}>Situation</h4>
-          <p className="decisions-view-prose">{ask.summary}</p>
-        </section>
-      ) : null}
-      <section
-        className="decisions-view-section"
-        aria-labelledby={`options-${ask.askId}`}
-      >
-        <h4 id={`options-${ask.askId}`}>Options</h4>
-        <Table
-          edgeFade
-          className="decisions-view-options"
-          data-decisions-options=""
-          style={{ "--decisions-choices": ask.choices.length } as CSSProperties}
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                <span className="sr-only">Fact</span>
-              </TableHead>
-              {ask.choices.map((each, index) => (
-                <TableHead
-                  key={each.label}
-                  data-suggested={index === ask.recommended || undefined}
-                >
-                  {each.label}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {facts.map((fact) => (
-              <TableRow key={fact} data-fact={fact}>
-                <TableHead scope="row" className="decisions-view-fact">
-                  {factNames[fact]}
-                </TableHead>
-                {ask.choices.map((each) => (
-                  <TableCell
-                    key={each.label}
-                    data-undo={fact === "undo" ? each.undo : undefined}
-                  >
-                    <FactCell choice={each} fact={fact} />
-                  </TableCell>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="decisions-view-chat">{decision.title}</span>
+      </div>
+      <h3 className="decisions-view-question" data-decisions-question="">
+        {ask.question}
+      </h3>
+      {full ? (
+        <>
+          {ask.summary ? (
+            <section aria-labelledby={`situation-${ask.askId}`}>
+              <h4 id={`situation-${ask.askId}`} className="decisions-view-label">
+                Situation
+              </h4>
+              <p className="decisions-view-prose">{ask.summary}</p>
+            </section>
+          ) : null}
+          <section aria-labelledby={`options-${ask.askId}`}>
+            <h4 id={`options-${ask.askId}`} className="decisions-view-label">
+              Options
+            </h4>
+            <Table
+              edgeFade
+              className="decisions-view-options"
+              data-decisions-options=""
+              style={{ "--decisions-choices": ask.choices.length } as CSSProperties}
+            >
+              <TableHeader>
+                <TableRow>
+                  <TableHead>
+                    <span className="sr-only">Fact</span>
+                  </TableHead>
+                  {ask.choices.map((each, at) => (
+                    <TableHead
+                      key={each.label}
+                      data-suggested={at === ask.recommended || undefined}
+                    >
+                      {each.label}
+                      {at === ask.recommended ? (
+                        <small className="decisions-view-head-note">Suggested</small>
+                      ) : null}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {facts.map((fact) => (
+                  <TableRow key={fact} data-fact={fact}>
+                    <TableHead scope="row" className="decisions-view-fact">
+                      {factNames[fact]}
+                    </TableHead>
+                    {ask.choices.map((each) => (
+                      <TableCell
+                        key={each.label}
+                        data-undo={fact === "undo" ? each.undo : undefined}
+                      >
+                        <FactCell choice={each} fact={fact} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
                 ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </section>
-      {choice ? (
-        <section
-          className="decisions-view-section"
-          aria-labelledby={`would-${ask.askId}`}
-        >
-          <h4 id={`would-${ask.askId}`}>What {decision.agent} would do</h4>
-          <p className="decisions-view-prose" data-decisions-reason="">
-            <b>{choice.label}.</b> {ask.reason}
-          </p>
-        </section>
-      ) : null}
+              </TableBody>
+            </Table>
+          </section>
+          {ask.reason ? (
+            <section aria-labelledby={`would-${ask.askId}`}>
+              <h4 id={`would-${ask.askId}`} className="decisions-view-label">
+                What {decision.agent} would do
+              </h4>
+              <p className="decisions-view-prose" data-decisions-reason="">
+                {ask.reason}
+              </p>
+            </section>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {ask.summary ? <p className="decisions-view-summary">{ask.summary}</p> : null}
+          {children}
+        </>
+      )}
     </article>
   )
 }
@@ -675,44 +713,40 @@ function FactCell({
   }
 }
 
-/**
- * Accept all: every waiting decision with the choice its agent suggests,
- * ticked when that choice is easy to undo and left for the person to tick
- * otherwise. Send answers each ticked one with its suggestion.
- */
 function AcceptAll({
   decisions,
+  answerable,
   sending,
   failures,
   onSend,
 }: {
   decisions: readonly WaitingDecision[]
-  sending: ReadonlySet<string>
-  failures: Readonly<Record<string, string>>
+  answerable: (each: WaitingDecision) => boolean
+  sending: Readonly<Record<string, string>>
+  failures: Readonly<Record<string, SendOutcomeWord>>
   onSend: (chosen: readonly WaitingDecision[]) => void
 }) {
-  // Ticks are held by ask, not by chat: a chat whose agent replaced its
-  // question while this was open starts its new one unticked, so nothing
-  // the person has not seen is sent.
   const [ticked, setTicked] = useState<readonly string[]>(() =>
-    decisions.filter(acceptedByDefault).map((each) => each.ask.askId),
+    decisions
+      .filter((each) => acceptedByDefault(each) && answerable(each))
+      .map((each) => each.ask.askId),
   )
-  const busy = decisions.some((each) => sending.has(each.ask.askId))
-  const chosen = decisions.filter((each) => ticked.includes(each.ask.askId))
+  const busy = decisions.some((each) => sending[each.sessionId] !== undefined)
+  const chosen = decisions.filter(
+    (each) => ticked.includes(each.ask.askId) && answerable(each),
+  )
   return (
     <section
-      className="decisions-view-accept"
+      className="decisions-view-inner decisions-view-accept"
       data-decisions-accept=""
       aria-labelledby="accept-all"
     >
-      <header className="decisions-view-brief-head">
-        <h3 id="accept-all" className="decisions-view-headline">
-          Accept the suggested answers
-        </h3>
-        <p className="decisions-view-meta">
-          Ones that are easy to undo are ticked. Tick the rest only if you are sure.
-        </p>
-      </header>
+      <h3 id="accept-all" className="decisions-view-question">
+        Accept the suggested answers
+      </h3>
+      <p className="decisions-view-summary">
+        Ones that are easy to undo are ticked. Tick the rest only if you are sure.
+      </p>
       <CheckboxList
         aria-labelledby="accept-all"
         value={ticked}
@@ -720,6 +754,7 @@ function AcceptAll({
         onValueChange={setTicked}
         options={decisions.map((each) => {
           const choice = suggested(each.ask)
+          const failed = failures[each.ask.askId]
           return {
             value: each.ask.askId,
             label: each.ask.question,
@@ -734,19 +769,19 @@ function AcceptAll({
                     {undoLabels[choice.undo]}
                   </span>
                 ) : null}
-                <span className="decisions-view-accept-chat">{each.title}</span>
-                {failures[each.ask.askId] ? (
+                <span>{each.title}</span>
+                {failed && failed !== "sent" ? (
                   <span className="decisions-view-failure" data-decisions-failure="">
-                    {failures[each.ask.askId]}
+                    {failureWords[failed]}
                   </span>
                 ) : null}
               </span>
             ),
-            disabled: !choice,
+            disabled: !choice || (!busy && !answerable(each)),
           }
         })}
       />
-      <div className="decisions-view-actions">
+      <div className="decisions-view-accept-actions">
         <Button
           disabled={chosen.length === 0 || busy}
           data-decisions-accept-send=""

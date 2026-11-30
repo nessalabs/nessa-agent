@@ -5,6 +5,7 @@ import type { IssueStatusId } from "../model/board"
 import {
   issuesActions,
   issuesEvents,
+  selectGithubSheet,
   selectProjectCopy,
   selectSourceKind,
   type IssuesState,
@@ -15,6 +16,10 @@ import {
   type ProjectFollower,
 } from "../application/usecases/follow-project"
 import { moveCard, type MoveMade } from "../application/usecases/move-card"
+import {
+  githubSheetReader,
+  type GithubSheetReader,
+} from "../application/usecases/read-github"
 
 type IssuesStore = {
   getState(): { issues: IssuesState }
@@ -31,9 +36,18 @@ export interface IssuesController {
     project: string,
     move: { issueId: string; to: IssueStatusId; threadId?: string },
   ): Promise<MoveMade>
+  readonly github: GithubSheetReader
+}
+
+const noSheet: GithubSheetReader = {
+  open: () => undefined,
+  close: () => undefined,
+  refresh: () => undefined,
+  changed: () => undefined,
 }
 
 const unavailable: IssuesController = {
+  github: noSheet,
   available: false,
   gateway: () => undefined,
   gatewayById: () => undefined,
@@ -54,8 +68,19 @@ export function createIssuesController(
   const followers = new Map<string, { follower: ProjectFollower; holders: number }>()
   const gateway = (project: string) => source.gateway(parseQualifiedId(project).gatewayId)
   const copy = (project: string) => () => selectProjectCopy(store.getState(), project)
+  const github = githubSheetReader({
+    gateway,
+    timers,
+    sheet: () => selectGithubSheet(store.getState()),
+    step: (event) => void store.dispatch(issuesActions.githubSheetStepped(event)),
+  })
+  const events = {
+    ...issuesEvents(store.dispatch),
+    githubChanged: (at: { project: string; issueId: string }) => github.changed(at),
+  }
   return {
     available: true,
+    github,
     gateway,
     gatewayById: (gatewayId) => source.gateway(gatewayId),
     follow(project) {
@@ -72,7 +97,7 @@ export function createIssuesController(
             gateway: projectGateway,
             timers,
             copy: copy(project),
-            events: issuesEvents(store.dispatch),
+            events,
           }),
         })
       }

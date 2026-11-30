@@ -9092,15 +9092,7 @@ const steps = {
 
   async issueBoard(run, step, failures) {
     const page = run.page
-    const choose = async (label) => {
-      if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
-      await page
-        .locator(css.settingsCategory, { hasText: names.workspaceSettings })
-        .click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
-      await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
-      await closeSettings(page)
-    }
+    const choose = (label) => chooseLayout(page, label)
     await choose("Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
     const board = () =>
@@ -9170,6 +9162,178 @@ const steps = {
     await page.keyboard.press("Escape")
     await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
     await choose("Three columns")
+    await openStressConversation(page, run.main.id, run.main.title)
+  },
+  /**
+   * Needs you in the Issues layout: a lead thread asks on its issue, the
+   * viewer opens on that ask titled Needs you with "k / n", J and K step,
+   * Open issue #n closes it on the issue's page, the number key picks and
+   * ⌘↵ sends the label as the person's message to the lead, once, and the
+   * viewer never offers that ask again (docs/state/services/desktop/
+   * workspace/needs-you-viewer.md).
+   */
+  async needsYou(run, step, failures) {
+    const page = run.page
+    const lead = randomUUID()
+    run.checked.push(lead)
+    run.failureConversationId = lead
+    await run.client.conversation.create({ conversationId: lead, agent: run.stack.agent })
+    const naming = prompt(run, STRESS.reply, step, " needs you")
+    await run.client.conversation.submit(run.client.conversation.prepare(lead, naming))
+    const { view: named } = await settled(
+      run,
+      lead,
+      new Set(),
+      naming,
+      "completed",
+      failures,
+    )
+    if (failures.length) return
+    let created
+    try {
+      created = await issueCall(run, "issue.create", {
+        projectId: "default",
+        title: `Needs you ${step.index ?? 0} ${run.knobs.seed}`,
+        leadThreadId: lead,
+      })
+    } catch (error) {
+      failures.push(`issue.create was refused: ${explain(error)}`)
+      return
+    }
+    const { issueId, number } = created.issue
+    await chooseLayout(page, "Issues")
+    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    const asking = prompt(
+      run,
+      STRESS.issueAsk,
+      step,
+      ` args:${JSON.stringify({ issueId })} :args`,
+    )
+    await run.client.conversation.submit(run.client.conversation.prepare(lead, asking))
+    const { view: askView, turn } = await settled(
+      run,
+      lead,
+      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      asking,
+      "completed",
+      failures,
+    )
+    const asked = turn ? issueSaid(turnText(turn), SAYS.issueAsked)?.ask : undefined
+    if (!asked?.askId) {
+      failures.push(`ask_on_issue answered ${JSON.stringify(asked)}`)
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+      return
+    }
+    const openOn = (askId) =>
+      page.evaluate(
+        (detail) =>
+          window.dispatchEvent(new CustomEvent("nessa:open-decisions", { detail })),
+        { askId },
+      )
+    const view = page.locator("[data-decisions-view]")
+    const onAsk = view.locator(`[data-decisions-decide="${asked.askId}"]`)
+    const reached = await waitFor(async () => {
+      await openOn(asked.askId)
+      const shown = await onAsk
+        .waitFor({ timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!shown && (await view.count())) await page.keyboard.press("Escape")
+      return shown
+    }, 20_000)
+    if (!reached) {
+      failures.push("Needs you did not open on the issue's question")
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+      return
+    }
+    const counted = async () =>
+      /^Needs you(\d+) \/ (\d+)$/.exec(
+        ((await view.locator("[data-decisions-count]").textContent()) ?? "").trim(),
+      )
+    const count = await counted()
+    if (!count || Number(count[1]) < 1 || Number(count[1]) > Number(count[2]))
+      failures.push(
+        `Needs you counts ${JSON.stringify(await view.locator("[data-decisions-count]").textContent())}`,
+      )
+    await measureDecisions(page, asked.askId, "in the Issues layout", failures)
+    const total = Number(count?.[2] ?? 0)
+    if (total > 1) {
+      const at = Number(count?.[1] ?? 1)
+      await page.keyboard.press(at < total ? "j" : "k")
+      const moved = await waitFor(async () => (await onAsk.count()) === 0, 5_000)
+      if (!moved) failures.push("J or K did not step to another decision")
+      await page.keyboard.press(at < total ? "k" : "j")
+      if (!(await waitFor(async () => (await onAsk.count()) === 1, 5_000)))
+        failures.push("stepping back did not return to the issue's question")
+    }
+    const link = onAsk.locator("[data-decisions-issue]")
+    const linked = await waitFor(
+      async () =>
+        (await link.textContent().catch(() => null)) === `Open issue #${number}`,
+      10_000,
+    )
+    if (!linked)
+      failures.push(
+        `the issue link reads ${JSON.stringify(await link.textContent().catch(() => null))}, not Open issue #${number}`,
+      )
+    else {
+      await link.click()
+      await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {
+        failures.push("Open issue did not close Needs you")
+      })
+      await page
+        .locator(`.issue-detail[aria-label^="#${number} "]`)
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push(`Open issue did not show issue #${number}'s page`))
+      await openOn(asked.askId)
+      await onAsk.waitFor({ timeout: 10_000 }).catch(() => {
+        failures.push("Needs you did not open again on the issue's question")
+      })
+    }
+    if (failures.length) {
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+      return
+    }
+    const first = await onAsk
+      .locator("[data-decisions-choice]")
+      .first()
+      .getAttribute("data-decisions-choice")
+    await page.keyboard.press("1")
+    const checked = await waitFor(
+      () =>
+        onAsk
+          .locator(`[data-decisions-choice="${first}"] input`)
+          .isChecked()
+          .catch(() => false),
+      5_000,
+    )
+    if (!checked) failures.push("the 1 key did not pick the first choice")
+    await page.keyboard.press("ControlOrMeta+Enter")
+    await settled(
+      run,
+      lead,
+      new Set(askView?.messages.map((each) => each.executionId) ?? []),
+      first,
+      "completed",
+      failures,
+    )
+    const offered = await onAsk
+      .waitFor({ state: "detached", timeout: 15_000 })
+      .then(() => false)
+      .catch(() => true)
+    if (offered) failures.push("Needs you still offers the question the person answered")
+    const answered = async () =>
+      ((await readWithReviews(run.client, lead)).messages ?? []).filter(
+        (each) => each.userText === first,
+      ).length
+    await page.waitForTimeout(2_000)
+    const answers = await answered()
+    if (answers !== 1) failures.push(`the lead got the answer ${answers} times, not once`)
+    if (await view.count()) await page.keyboard.press("Escape")
+    await chooseLayout(page, "Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
   async gatewayPairing(run, step, failures) {
@@ -10378,17 +10542,9 @@ const steps = {
       !(await marked.count())
     )
       failures.push("Decisions does not mark the one suggested choice")
-    const brief = view.locator(`[data-decisions-brief="${ask.askId}"]`)
-    if (
-      !(await brief
-        .locator("[data-decisions-reason]")
-        .getByText(ASK.reason, { exact: false })
-        .count())
-    )
-      failures.push("the brief does not say why the agent suggests its choice")
     for (const choice of ASK.choices)
-      if (!(await brief.getByText(choice.consequence).count()))
-        failures.push(`the brief does not say what ${JSON.stringify(choice.label)} does`)
+      if (!(await decide.getByText(choice.consequence).count()))
+        failures.push(`Needs you does not say what ${JSON.stringify(choice.label)} does`)
     // The person picks the other choice; nothing goes until Decide.
     const other = ASK.choices.find((_, index) => index !== ASK.recommended).label
     await decide.locator(`[data-decisions-choice="${other}"]`).click()
@@ -17356,6 +17512,86 @@ async function githubIssueSource(run, step, failures) {
     failures.push(`github.repositories answered ${JSON.stringify(listed)}`)
   if (listed && listed.installUrl !== github.installUrl)
     failures.push(`the picker installs at ${listed.installUrl}, not ${github.installUrl}`)
+  if (followed) await githubLinkedWork(run, project, followed.issueId, failures)
+}
+
+/**
+ * The issue's linked GitHub work (`issue.readGithub`): the mirrored issue,
+ * the pull request its timeline names, that pull request's checks and
+ * review. A second cached read asks GitHub nothing; once the running check
+ * passes, a read that asks GitHub now shows it, and the project's feed
+ * says the issue's GitHub work changed (`issue.githubChanged`).
+ */
+async function githubLinkedWork(run, project, issueId, failures) {
+  const github = run.stack.github
+  const read = (refresh) =>
+    issueCall(run, "issue.readGithub", { issue: issueId, refresh })
+  const changes = []
+  const off = run.client.wire.onEvent("issue.githubChanged", (payload) =>
+    changes.push(payload),
+  )
+  const feed = await followIssues(run, project)
+  try {
+    const first = await read("cached")
+    const pull = first.pullRequests?.[0]
+    if (
+      first.pullRequests?.length !== 1 ||
+      pull?.reference !== `${FAKE_REPOSITORY.fullName}#3` ||
+      pull?.roll !== "running" ||
+      pull?.review !== "approved" ||
+      pull?.reviewers?.[0] !== "stress-reviewer" ||
+      pull?.conflicts !== false ||
+      pull?.checks?.length !== 2
+    )
+      failures.push(
+        `issue.readGithub answered the pull requests ${JSON.stringify(first.pullRequests)}`,
+      )
+    const linked = first.issues?.[0]
+    if (
+      first.issues?.length !== 1 ||
+      linked?.reference !== `${FAKE_REPOSITORY.fullName}#1` ||
+      !linked?.closed
+    )
+      failures.push(
+        `issue.readGithub answered the issues ${JSON.stringify(first.issues)}`,
+      )
+    if (!first.fresh) failures.push("the first linked-work read is not fresh")
+    const asked = github.calls.linked
+    const again = await read("cached")
+    if (github.calls.linked !== asked)
+      failures.push(
+        `a cached read asked GitHub ${github.calls.linked - asked} more times`,
+      )
+    if (again.readAt !== first.readAt)
+      failures.push("a cached read did not answer the held read")
+    github.finishChecks()
+    await new Promise((resolve) => setTimeout(resolve, 10_500))
+    const now = await read("now")
+    if (now.pullRequests?.[0]?.roll !== "passed")
+      failures.push(
+        `after the check passed, a read now shows ${JSON.stringify(now.pullRequests?.[0])}`,
+      )
+    if (!(now.readAt > first.readAt))
+      failures.push("a read now kept the older read's time")
+    const told = await waitFor(
+      async () =>
+        changes.some(
+          (each) =>
+            each?.subscriptionId === feed.reply.subscriptionId &&
+            each?.issueId === issueId,
+        ),
+      30_000,
+    )
+    if (!told)
+      failures.push(
+        `the feed did not say the issue's GitHub work changed: ${JSON.stringify(changes)}`,
+      )
+  } catch (error) {
+    failures.push(`issue.readGithub was refused: ${explain(error)}`)
+  } finally {
+    off()
+    await feed.stop()
+  }
 }
 
 /** The gateway uses its sign-in for a bounded repository GET, then returns no token. */
@@ -18472,23 +18708,25 @@ async function noticePosted(run, conversationId, failures, not = null) {
 
 /** Waits for the host to take `notice` back once its review was `how`. */
 /**
- * The Decisions view's layout contract, by its rects: the agent's line, the
+ * The Needs you viewer's layout contract, by its rects: who asked, the
  * question and the first choice's radio start at one left edge (within a
- * pixel), each choice's column in the brief is at least 120px wide, and
- * Decide is inside the dialog and the window.
+ * pixel) when the choices are in the body; a table's choice columns are at
+ * least 120px wide; and Send is inside the dialog and the window.
  */
 async function measureDecisions(page, askId, when, failures) {
   const read = await page.evaluate((id) => {
-    const column = document.querySelector(`[data-decisions-decide="${id}"]`)
-    const panel = column?.closest('[role="dialog"]')
-    const who = column?.querySelector(".decisions-view-who")
-    const question = column?.querySelector(".decisions-view-question")
-    const radio = column?.querySelector('input[type="radio"]')
-    const send = column?.querySelector("[data-decisions-send]")
+    const frame = document.querySelector(`[data-decisions-decide="${id}"]`)
+    const panel = frame?.closest('[role="dialog"]')
+    const meta = frame?.querySelector(".decisions-view-meta")
+    const question = frame?.querySelector("[data-decisions-question]")
+    const radio = frame?.querySelector(
+      '.decisions-view-choices[data-placement="body"] input[type="radio"]',
+    )
+    const send = frame?.querySelector("[data-decisions-send]")
     const heads = [
       ...(panel?.querySelectorAll("[data-decisions-options] thead th") ?? []),
     ].slice(1)
-    if (!column || !panel || !who || !question || !radio || !send) return null
+    if (!frame || !panel || !meta || !question || !send) return null
     const textLeft = (element) => {
       const range = document.createRange()
       range.selectNodeContents(element)
@@ -18496,28 +18734,35 @@ async function measureDecisions(page, askId, when, failures) {
     }
     const box = (element) => element.getBoundingClientRect().toJSON()
     return {
-      edges: [textLeft(who), textLeft(question), radio.getBoundingClientRect().left],
+      edges: [
+        meta.getBoundingClientRect().left,
+        textLeft(question),
+        ...(radio ? [radio.getBoundingClientRect().left] : []),
+      ],
       panel: box(panel),
       send: box(send),
       choiceWidths: heads.map((each) => each.getBoundingClientRect().width),
+      foot: Boolean(
+        panel.querySelector('.decisions-view-choices[data-placement="foot"]'),
+      ),
       viewport: { width: innerWidth, height: innerHeight },
     }
   }, askId)
   if (!read) {
-    failures.push(`Decisions ${when}: its decision column could not be measured`)
+    failures.push(`Needs you ${when}: its decision could not be measured`)
     return
   }
-  const [who, question, radio] = read.edges
-  if (Math.max(who, question, radio) - Math.min(who, question, radio) > 1)
+  if (Math.max(...read.edges) - Math.min(...read.edges) > 1)
     failures.push(
-      `Decisions ${when}: the agent's line, question and radios start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
+      `Needs you ${when}: who asked, the question and the radios start at ${read.edges.map((each) => each.toFixed(1)).join(", ")}, not one edge`,
     )
-  // A choice's column in the brief keeps room to read; a small window
-  // scrolls the table sideways instead of crushing it.
-  const narrowest = Math.min(...read.choiceWidths)
-  if (read.choiceWidths.length === 0 || narrowest < 120)
+  if (read.foot && read.choiceWidths.length === 0)
     failures.push(
-      `Decisions ${when}: the brief's choice columns are ${read.choiceWidths.map((each) => Math.round(each)).join(", ")}px wide, under 120px`,
+      `Needs you ${when}: the choices sit in the footer with no table to compare them`,
+    )
+  if (read.choiceWidths.length && Math.min(...read.choiceWidths) < 120)
+    failures.push(
+      `Needs you ${when}: the table's choice columns are ${read.choiceWidths.map((each) => Math.round(each)).join(", ")}px wide, under 120px`,
     )
   const { send, panel, viewport } = read
   if (
@@ -18528,8 +18773,16 @@ async function measureDecisions(page, askId, when, failures) {
     send.right > viewport.width
   )
     failures.push(
-      `Decisions ${when}: Decide is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
+      `Needs you ${when}: Send is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
     )
+}
+
+async function chooseLayout(page, label) {
+  if (!(await page.$(css.settings))) await page.keyboard.press(keys.settings)
+  await page.locator(css.settingsCategory, { hasText: names.workspaceSettings }).click()
+  await page.locator(css.settingsTab, { hasText: "Layout" }).click()
+  await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
+  await closeSettings(page)
 }
 
 async function noticeTakenBack(run, notice, how, failures) {

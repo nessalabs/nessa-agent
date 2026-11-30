@@ -42,8 +42,10 @@ export const cleanScripts = [
   "scripts/source-comments.test.mjs",
   "scripts/state-docs/probes/issues-core.mjs",
   "scripts/state-docs/probes/issues-desktop.mjs",
+  "scripts/state-docs/probes/issues-github.mjs",
   "scripts/state-docs/probes/issues-source.mjs",
   "verification/desktop/scripts/issues-board.mjs",
+  "verification/desktop/scripts/issues-github.mjs",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>

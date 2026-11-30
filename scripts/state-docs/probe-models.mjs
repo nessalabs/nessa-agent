@@ -13,6 +13,7 @@ import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
+import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
@@ -28,6 +29,7 @@ const probes = [
   ...issuesSource,
   ...issuesDesktop,
   ...issuesAgents,
+  ...issuesGithub,
   ...publishFile,
   ...chatDetails,
   ...changesService,

@@ -2472,7 +2472,8 @@ async fn dispatch_authorized(
         | ProductMethod::IssueLinkExternal
         | ProductMethod::IssueReadSource
         | ProductMethod::IssueSetSource
-        | ProductMethod::IssueSync => super::issues::dispatch(state, session, frame).await,
+        | ProductMethod::IssueSync
+        | ProductMethod::IssueReadGithub => super::issues::dispatch(state, session, frame).await,
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             super::reply_style::dispatch(state, session, frame).await
         }

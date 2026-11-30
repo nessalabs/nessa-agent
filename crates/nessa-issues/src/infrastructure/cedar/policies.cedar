@@ -24,3 +24,13 @@ when { context.role == "lead" && !context.closed };
 @id("issue.thread.split")
 permit(principal, action == Action::"split", resource)
 when { context.role == "lead" && !context.closed };
+
+// A person reads an issue's linked GitHub work through the gateway's GitHub
+// sign-in only when they hold that sign-in: what it reads is theirs.
+@id("issue.person.readGithub")
+permit(principal is Person, action == Action::"readGithub", resource)
+when { context.holdsSignIn };
+
+// Threads never read GitHub through the issue: they use their own tools.
+@id("issue.thread.readGithub")
+forbid(principal is Thread, action == Action::"readGithub", resource);
