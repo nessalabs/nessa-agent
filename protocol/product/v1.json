@@ -220,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 177,
+          "maxItems": 181,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -1309,7 +1309,10 @@
       "required": ["state"],
       "allOf": [
         {
-          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "if": {
+            "properties": { "state": { "const": "ready" } },
+            "required": ["state"]
+          },
           "then": {
             "required": ["version", "root", "repository", "files", "totals", "truncated"]
           },
@@ -1406,10 +1409,16 @@
           "else": { "not": { "anyOf": [{ "required": ["limit"] }] } }
         },
         {
-          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "if": {
+            "properties": { "state": { "const": "ready" } },
+            "required": ["state"]
+          },
           "then": {
             "not": {
-              "properties": { "oldText": { "type": "null" }, "newText": { "type": "null" } }
+              "properties": {
+                "oldText": { "type": "null" },
+                "newText": { "type": "null" }
+              }
             }
           },
           "else": {
@@ -1733,7 +1742,9 @@
         {
           "oneOf": [
             { "required": ["root", "guide", "version"] },
-            { "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] } }
+            {
+              "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] }
+            }
           ]
         }
       ]

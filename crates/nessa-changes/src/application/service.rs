@@ -83,6 +83,9 @@ pub struct ChangesService {
 }
 
 impl ChangesService {
+    /// How many changes requests a gateway runs git for at once.
+    pub const CONCURRENT_READS: usize = 4;
+
     pub fn new(
         reader: Arc<dyn RepositoryReader>,
         guides: Arc<dyn GuideStore>,
