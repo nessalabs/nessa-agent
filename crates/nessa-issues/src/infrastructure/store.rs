@@ -292,9 +292,11 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
             Role::Helper => helpers.push(assignment),
         }
     }
-    let children: i64 = connection
-        .prepare("SELECT count(*) FROM issues WHERE parent = ?1")
-        .and_then(|mut statement| statement.query_row(params![row.id], |r| r.get(0)))
+    let (children, done_children): (i64, i64) = connection
+        .prepare("SELECT count(*), coalesce(sum(status = 'done'), 0) FROM issues WHERE parent = ?1")
+        .and_then(|mut statement| {
+            statement.query_row(params![row.id], |r| Ok((r.get(0)?, r.get(1)?)))
+        })
         .map_err(failed)?;
     let mirror_of: Option<String> = connection
         .query_row(
@@ -342,6 +344,7 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         helpers,
         tally: Tally {
             children: count(children, "children")?,
+            done_children: count(done_children, "done children")?,
             entries: count(row.entry_count, "entry count")?,
             last_entry_at: row.last_entry_at,
         },
@@ -1036,6 +1039,8 @@ pub(crate) fn commit_in(
         return Ok(Err(CommitRefusal::Stale));
     }
     let now = change.issue.updated_at;
+    let tally_moved =
+        moved.is_none() && (stored.status == Status::Done) != (change.issue.status == Status::Done);
     end_assignments(transaction, &change.issue.id, &change.ended, now)?;
     open_assignments(transaction, &change.issue)?;
     add_entries(transaction, &change.issue.id, &entries)?;
@@ -1044,6 +1049,8 @@ pub(crate) fn commit_in(
         for parent in [from, to].into_iter().flatten() {
             stamp(transaction, owner, &parent, now)?;
         }
+    } else if let Some(parent) = change.issue.parent.as_ref().filter(|_| tally_moved) {
+        stamp(transaction, owner, parent, now)?;
     }
     read_id(transaction, owner, &change.issue.id)?
         .map(Ok)
@@ -1394,6 +1401,43 @@ impl IssueStore for LocalIssueStore {
             let complete = issues.len() <= limit;
             issues.truncate(limit);
             Ok(NumberPage { issues, complete })
+        })
+    }
+
+    fn children(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        parent: IssueId,
+        above: u32,
+        limit: usize,
+    ) -> IssueFuture<'_, Option<NumberPage>> {
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            match read_id(&transaction, &owner, &parent)? {
+                Some(issue) if issue.project == project => {}
+                _ => return Ok(None),
+            }
+            let (organization, principal) = owner_values(&owner);
+            let mut issues = rows(
+                &transaction,
+                &format!(
+                    "SELECT {} FROM issues \
+                     WHERE organization_id = ?1 AND owner_id = ?2 AND parent = ?3 \
+                     AND number > ?4 ORDER BY number LIMIT ?5",
+                    columns("")
+                ),
+                params![
+                    organization,
+                    principal,
+                    parent.as_str(),
+                    above,
+                    i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX),
+                ],
+            )?;
+            let complete = issues.len() <= limit;
+            issues.truncate(limit);
+            Ok(Some(NumberPage { issues, complete }))
         })
     }
 

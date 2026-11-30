@@ -172,6 +172,17 @@ impl ConnectionSubscriptions {
             let Ok(closed_since) = params.closed_since.map(i64::try_from).transpose() else {
                 return Some(invalid());
             };
+            let Ok(parent) = params
+                .parent
+                .as_deref()
+                .map(nessa_issues::domain::IssueId::new)
+                .transpose()
+            else {
+                return Some(invalid());
+            };
+            if parent.is_some() && closed_since.is_some() {
+                return Some(invalid());
+            }
             let unknown = || {
                 Some(failure(
                     &frame.id,
@@ -190,6 +201,7 @@ impl ConnectionSubscriptions {
                 request: frame.id.clone(),
                 above,
                 closed_since,
+                parent,
                 owed: Owed::new(
                     &self.deliveries,
                     failure(

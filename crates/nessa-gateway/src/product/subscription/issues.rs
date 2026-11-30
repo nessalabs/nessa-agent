@@ -9,7 +9,7 @@ use crate::product::{
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{IssueCursor, IssuesService};
-use nessa_issues::domain::{Owner, ProjectId};
+use nessa_issues::domain::{IssueId, Owner, ProjectId};
 use nessa_protocol::product::generated::{
     product_event, product_method, ConversationSubscriptionEndReason,
     ConversationSubscriptionEnded, IssueChanged, IssueErrorCode, IssuePageCursor, IssuePageResult,
@@ -24,6 +24,7 @@ pub(super) struct PageAsk {
     pub request: String,
     pub above: u32,
     pub closed_since: Option<i64>,
+    pub parent: Option<IssueId>,
     pub owed: Owed,
 }
 
@@ -280,6 +281,7 @@ impl Feed {
             request,
             above,
             closed_since,
+            parent,
             owed,
         } = ask;
         if let Err(stop) = self.admitted(&request).await {
@@ -287,17 +289,33 @@ impl Feed {
                 .await?;
             return Err(stop);
         }
-        let page = match self
-            .service
-            .by_number(
-                self.owner.clone(),
-                self.project.clone(),
-                above,
-                closed_since,
-            )
-            .await
-        {
-            Ok(page) => page,
+        let read = match parent {
+            Some(parent) => {
+                self.service
+                    .children(self.owner.clone(), self.project.clone(), parent, above)
+                    .await
+            }
+            None => self
+                .service
+                .by_number(
+                    self.owner.clone(),
+                    self.project.clone(),
+                    above,
+                    closed_since,
+                )
+                .await
+                .map(Some),
+        };
+        let page = match read {
+            Ok(Some(page)) => page,
+            Ok(None) => {
+                return self
+                    .reply(
+                        failure(&request, IssueErrorCode::IssueNotFound.as_str()),
+                        owed,
+                    )
+                    .await
+            }
             Err(_) => {
                 return self
                     .reply(
