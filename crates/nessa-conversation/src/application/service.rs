@@ -148,7 +148,7 @@ use std::{
     },
     time::Duration,
 };
-pub use terminals::{TerminalOrigin, TerminalPlace};
+pub use terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 #[cfg(test)]
 pub use thread_reports::{report_outcomes_for_test, report_text_for_test};
 pub use thread_reports::{
