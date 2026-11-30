@@ -2,16 +2,17 @@
 id: desktop-talk-permission-handoff
 title: Keep ownership of a granted Talk microphone
 kind: statechart
-status: proposed
+status: implemented
 summary: Keep a granted track releasable even when Talk aborts between
   permission and capture.
 parent: desktop-workspace
-sourceRevision: "07f987117749fdf56ca953f8ab11204bf1758c79"
+sourceRevision: "17661192a5b65f7c8c84da06ee0d6ef141ffb873"
 sources:
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/voice/application/voice-controller.test.ts
+  - verification/desktop/scripts/talk-permission-handoff.mjs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/TalkPermissionHandoff.tla
@@ -21,9 +22,9 @@ work:
     title: Keep abort ownership across the granted-stream handoff
     anchor: { diagram: 0, node: Handoff }
 modelCheck:
-  sourceRevision: "07f987117749fdf56ca953f8ab11204bf1758c79"
+  sourceRevision: "17661192a5b65f7c8c84da06ee0d6ef141ffb873"
   checker: tlc-1.7.4
-  date: 2026-11-29T22:22:01.863Z
+  date: 2026-11-30T00:34:07.890Z
   config: tla/services/desktop/workspace/TalkPermissionHandoff.cfg
   modelDigest: 4cc0c17a4805f0ff7de75abe01d4a38e6c20dafbd63145c383e38a51d272c1cb
   states: 71
@@ -38,13 +39,25 @@ modelCheck:
 ---
 # Keep ownership of a granted Talk microphone
 
-This is a proposed prerequisite for [local dictation](../chat/dictate-into-the-composer.md). Pausing or ending Talk must stop the exact track owned by that connection, even if permission has just returned and the connection has not started capture. Repair that handoff before adding the shared microphone lease. This page owns the Talk transport's track lifetime; the [call lifecycle](voice-call.md) still owns conversation events, provider connection policy and speech sends.
+Pausing or ending Talk releases the microphone tracks owned by that connection,
+even if permission has just returned and peer setup has not started. This page
+owns the Talk transport's track lifetime; the [call lifecycle](voice-call.md)
+still owns conversation events, provider connection policy and speech sends.
+Sharing the microphone with [local dictation](../chat/dictate-into-the-composer.md)
+is separate.
 
-## The current gap
+## When permission arrives during Pause or End
 
-In the [WebRTC transport](../../../../../src/desktop/voice/adapters/webrtc-transport.ts), the permission callback removes the abort listener before resolving the stream. The awaiting continuation installs the capture cleanup listener later and does not recheck the already-aborted signal before attaching tracks to the peer. Independent review reproduced the gap. A separate source-based run with controlled browser objects also observed an aborted signal, one track attached to the peer after abort, and zero stops until an injected later setup failure, which stopped it once. No network or native microphone was involved.
-
-The [call controller](../../../../../src/desktop/voice/application/voice-controller.ts) aborts the old attempt on Pause, makes a new attempt on Resume and closes an old connection that returns. The controller cannot close a stream it has not received. In the proposed contract, one attempt-scoped capture owner subscribes to abort before asking. It adopts the exact stream synchronously in the permission callback before publishing a grant to the capture continuation. There is no interval when a delivered stream lacks an abort-aware owner. The continuation checks both the live attempt and its live stream before building a peer or forwarding audio.
+The [call controller](../../../../../src/desktop/voice/application/voice-controller.ts)
+aborts the old attempt on Pause, makes a new attempt on Resume and closes an
+old connection that returns. The controller cannot close the stream before
+it has received the connection. The
+[transport](../../../../../src/desktop/voice/adapters/webrtc-transport.ts)
+installs the attempt's abort listener before asking the browser and keeps it
+through connection setup. The grant callback records the stream's tracks
+before resolving permission. The continuation checks whether that owner has
+retired before building a peer. If an answer arrives after abort, the transport
+does not wait for the data channel to open or return a connection.
 
 ```mermaid card=lifecycle title="Track lifetime for one Talk connection attempt"
 stateDiagram-v2
@@ -64,13 +77,52 @@ stateDiagram-v2
     class Retired ended
 ```
 
-The first terminal path stops the adopted tracks. Later paths join or see stopped and may close their own returned connection, but do not stop any track again or release a newer lease. A browser request has one settlement and one stream identity in this model. A stream may arrive for attempt 1 after attempt 2 has its own track; stop only attempt 1's stream. In the eventual shared admission contract, do not acknowledge release until those admitted tracks have stopped. A cancelled pending permission with no adopted stream is not a live capture, but it keeps its late-disposal path.
+The first terminal path stops the adopted tracks, clears playback and closes
+that attempt's peer and audio context if they were created. Later terminal
+paths find the attempt retired. A pending browser permission request can
+outlive cancellation; if it grants a stream later, only that request's tracks
+are stopped. The browser promise settles once. It may never settle at all.
+
+## Implementation evidence
+
+The previous transport removed its permission abort listener before resolving
+the grant. In Chromium and WebKit, a microtask between that callback and the
+capture continuation left both fixture tracks live, created one stale peer and
+attached two tracks to it. A separate answer-delay case stopped both tracks
+but remained pending in the data-channel wait after abort. With the repair,
+the first case stopped each track once, with zero peer creations or track
+attachments. The answer-delay cases stopped each track once at abort and refused
+the late result, whether the channel was still connecting or already open.
+The reconnect case stopped the late grant's tracks and left the new tracks
+alone until close; a later abort or repeated close did not stop them again.
+
+```sh
+node verification/desktop/scripts/talk-permission-handoff.mjs
+pnpm exec vitest run src/desktop/voice
+```
+
+The browser fixture ran all four cases in both engines against the actual
+transport with synthetic tracks and peers. All 107 voice unit tests passed,
+including controller coverage of Pause, Resume and late connection closure.
+The conversation stress check's `voice` step uses the real window and a
+scripted realtime provider for Talk, Pause, Resume and End. It passed in
+Chromium and WebKit, each with its own disposable gateway and vault; it
+does not exercise the WebRTC adapter. Neither check qualifies physical microphone
+indicators, native permission or live provider audio. This review covers
+the Talk transport handoff, not the proposed shared microphone lease or the
+rest of the call model.
 
 ## Bounded rule model
 
 Two Talk attempts explore permission success or denial, abort before and after the grant, the boundary before peer setup, and a late provider connection return. One stream stands for the tracks owned by that request. This abstracts native scheduling, physical hardware, peer configuration, provider failures and UI. A callback is never assumed to arrive, so deadlock checking is off and there is no liveness guarantee. The dictation model consumes this ownership contract; it does not restage this handoff or certify the existing transport.
 
-On 2026-11-29, the same [Nessa Docs checker](../chat/dictate-into-the-composer.md#verification-and-reproduction) explored 71 distinct states in this unmodified model. All five rules held; none broke or were unchecked. The spec SHA-256 is `9880bbc81f420b80cfc795b2cd07b81a24fd9cfb96ce19979151da7e83f066e0` and the config SHA-256 is `510b69ffc9e100f219fa654c265b087c2897830fdbf41ce524c77b021350a6d1`.
+On 2026-11-30, the Nessa Docs checker at
+`35faf58ca47d19841cdc27f9c253fc4a0a297358` ran TLC 1.7.4 and explored 71 distinct
+states in this unmodified model at the source checkpoint above (2,000-state
+and 20-second bounds). All five rules
+held; none broke or were unchecked. The spec SHA-256 is
+`9880bbc81f420b80cfc795b2cd07b81a24fd9cfb96ce19979151da7e83f066e0` and the
+config SHA-256 is `510b69ffc9e100f219fa654c265b087c2897830fdbf41ce524c77b021350a6d1`.
 
 Use **Check rules** on this page for the unmodified baseline. To reproduce the isolated defects against the full checker config, run:
 
@@ -79,4 +131,11 @@ node docs/state/tla/services/desktop/workspace/TalkPermissionHandoff-controls.mj
   "$NESSA_DOCS_CHECKOUT" "$TLC_JAVA" "$TLC_JAR"
 ```
 
-All five controls broke their expected rules without an unchecked rule: the reproduced listener gap, stopping a newer attempt's track on an old grant, stopping the same adopted track twice, starting stale peer setup after a newer grant, and publishing an old connection after reconnect. The harness checks the witness states, with no mutant receipt written. Independent review found the missing stale-setup invariant and rechecked the fix; real devices remain unqualified.
+All five controls broke their expected rules without an unchecked rule: the
+reproduced listener gap, stopping a newer attempt's track on an old grant,
+stopping the same adopted track twice, starting stale peer setup after a newer
+grant, and publishing an old connection after reconnect. The harness checks
+the witness states, with no mutant receipt written. Independent review of the
+landed model found the missing stale-setup invariant and rechecked it. The
+implementation review traced the same orderings in the browser fixture and
+the controller's stale-connection closure; the model does not certify devices.
