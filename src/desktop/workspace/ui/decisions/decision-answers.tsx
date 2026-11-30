@@ -1,16 +1,3 @@
-/**
- * The window's one holder of answers to decisions: what the person picked
- * but has not sent, which answers are going, and which asks were answered
- * here. The Decisions view and an issue's question entry both answer through
- * it, so one ask never gets two answers from two places, and a pick made in
- * one shows in the other. It lives as long as the window, not either view.
- *
- * The rules are the viewer reducer's (`decisions-viewer.ts`); this only runs
- * the send it admits. An ask answered here is held as answered while the
- * window's list still shows it, and a read of the chat's decisions started
- * after the answer lets it go when the ask waits again (an auto-pick taken
- * back), so the gateway's record always has the last word.
- */
 import {
   createContext,
   useCallback,

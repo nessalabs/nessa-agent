@@ -103,7 +103,6 @@ class DecisionReads {
     this.read(sessionId, this.asked.get(sessionId))
   }
 
-  /** Read `sessionId`'s decisions now; what the first read started from here got, or undefined when it failed. */
   readNow = (sessionId: string): Promise<readonly Decision[] | undefined> =>
     new Promise((resolve) => {
       const from = this.reads + 1
@@ -185,7 +184,6 @@ export function useRefreshDecisions(): () => void {
 
 const noRead = () => Promise.resolve(undefined)
 
-/** Reads a chat's decisions now and gives what that read got: for an answer's sender to learn where its ask stands after the answer. */
 export function useReadDecisionsNow(): (
   sessionId: string,
 ) => Promise<readonly Decision[] | undefined> {
@@ -236,7 +234,6 @@ export function useDecisions(sessionId: string): DecisionsRead {
   }
 }
 
-/** Several chats' decisions at once, each watched as `useDecisions` watches one. */
 export function useDecisionRecords(
   sessionIds: readonly string[],
 ): ReadonlyMap<string, DecisionsRead> {

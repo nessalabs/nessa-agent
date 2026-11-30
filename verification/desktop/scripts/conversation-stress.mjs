@@ -9329,14 +9329,6 @@ const steps = {
     await chooseLayout(page, "Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
-  /**
-   * Answering inside an issue: a lead thread asks on its issue, the person
-   * opens the issue's page and the question entry lists the ask's choices.
-   * A pick there shows in Needs you too (one answers holder for the window).
-   * Send on the entry and ⌘↵ in Needs you race; the lead gets the label once,
-   * and the entry then reads "Decided <label>" (docs/state/services/desktop/
-   * workspace/issue-decision-answer.md).
-   */
   async issueAnswer(run, step, failures) {
     const page = run.page
     const back = async () => {

@@ -155,7 +155,6 @@ export interface InMemorySource extends WorkspaceSource {
    * index, in the seed's first section; once per id. Answers it as listed.
    */
   addChannel(channel: Omit<Channel, "sectionId">): Channel
-  /** A session's decisions as the gateway keeps them: what it asks now, then what the person's messages answered, newest first. */
   ownerDecisions(sessionId: string): readonly Decision[]
 }
 

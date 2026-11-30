@@ -1172,6 +1172,24 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   [Browser verification for UI](../../CODING_STANDARDS.md#browser-verification-for-ui).
 - [ ] **Auto-pick stays in reach while deciding.** Its countdown and Wait for
   me show under the choices in Decisions. _Check:_ `decisions-view.test.tsx`.
+- [ ] **An issue's question is answered in the issue.** A short question
+  shows its choices with what each does and the suggested one marked, and
+  Send waits for a pick; a larger one shows "N choices · X suggests Y" and
+  Open decision opens Needs you on it. _Check:_ `issue-decisions.mjs`
+  `inline`, `full`.
+- [ ] **One answer from either place.** A pick on the issue shows in Needs
+  you, and Send on the issue racing Send in Needs you sends one message; the
+  entry then reads "Decided <label>". _Check:_ `issue-decisions.mjs`
+  `shared`, `sent`; `conversation-stress.mjs` step `issueAnswer`.
+- [ ] **Something else binds the comment box to the ask.** It says "Answering
+  X in your own words", takes focus, and Cancel or Escape gives it back to
+  comments with the person's unsent comment still in it. _Check:_
+  `issue-decisions.mjs` `own-words`.
+- [ ] **The entry and Activity say what the chat's record says.** Decided,
+  Picked for you, Asked again in the chat, or no longer kept; Activity shows
+  "You decided X" at the answer's time. _Check:_ `issue-decisions.mjs`
+  `activity`, `decided`. Rule:
+  [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
 
 ## Settings
 

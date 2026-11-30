@@ -15,7 +15,8 @@ Checks, per engine:
               Suggested and what each does; Send waits for a pick
   shared      a pick on the issue shows in Needs you, the same answer
   own-words   "Something else? Write it below." binds the comment box to the
-              ask; Cancel gives the box back to comments
+              ask; Cancel gives the box back to comments with the person's
+              unsent comment still in it
   sent        Send answers once: the entry reads Decided with the label and
               Needs you no longer offers it
   full        a question with facts to compare shows "N choices · X suggests Y"
@@ -116,6 +117,8 @@ await main(meta, async ({ options, rep, url }) => {
     })
     await attempt(rep, { ...base, name: "own-words" }, async () => {
       const entry = detail.locator('[data-question-state="open"]')
+      const comment = detail.getByLabel("Leave a comment")
+      await comment.fill("A comment not sent yet")
       await entry.locator("[data-question-own]").click()
       const box = detail.locator(".issue-comment-box[data-answering]")
       await box.waitFor({ timeout: 5_000 })
@@ -127,6 +130,10 @@ await main(meta, async ({ options, rep, url }) => {
       await shoot(page, box, "own-words")
       await box.getByRole("button", { name: "Cancel" }).click()
       await box.waitFor({ state: "detached", timeout: 5_000 })
+      const kept = await comment.inputValue()
+      if (kept !== "A comment not sent yet")
+        throw new Error(`the comment box came back with ${JSON.stringify(kept)}`)
+      await comment.fill("")
       await entry.locator('[data-question-choice="Leave it off"] input').click()
     })
     await attempt(rep, { ...base, name: "sent" }, async () => {

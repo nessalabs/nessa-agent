@@ -647,11 +647,8 @@ function WholeComment({
 
 function CommentBox({ project, issueId }: { project: string; issueId: string }) {
   const own = useOwnWordsAnswer()
-  return own ? (
-    <AnswerBox own={own} />
-  ) : (
-    <PlainCommentBox project={project} issueId={issueId} />
-  )
+  const comment = useComment(project, issueId)
+  return own ? <AnswerBox own={own} /> : <PlainCommentBox comment={comment} />
 }
 
 function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnswer>> }) {
@@ -716,7 +713,7 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
   )
 }
 
-function PlainCommentBox({ project, issueId }: { project: string; issueId: string }) {
+function useComment(project: string, issueId: string) {
   const issues = useIssues()
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
@@ -745,6 +742,11 @@ function PlainCommentBox({ project, issueId }: { project: string; issueId: strin
       setSending(false)
     }
   }
+  return { text, setText, sending, problem, send }
+}
+
+function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }) {
+  const { text, setText, sending, problem, send } = comment
   return (
     <form
       className="issue-comment-box"
