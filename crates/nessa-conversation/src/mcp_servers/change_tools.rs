@@ -7,7 +7,8 @@ use crate::application::{
     SET_CHANGE_GUIDE_TOOL,
 };
 use crate::mcp_servers::owner_ask::parse;
-use nessa_changes::application::{wire, ChangesError, ChangesRead};
+use nessa_changes::application::{ChangesError, ChangesRead};
+use nessa_changes::infrastructure::wire;
 use nessa_protocol::conversation::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};

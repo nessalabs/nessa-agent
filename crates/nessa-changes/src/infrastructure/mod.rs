@@ -1,5 +1,7 @@
 //! The outside things changes reads: git and the files of a repository
-//! (`git`), and the product schema a guide must fit (`guide_shape`).
+//! (`git`), the product schema a guide must fit (`guide_shape`, which also
+//! reads a guide's outline), and the product answers built from its results
+//! (`wire`).
 //!
 //! ```text
 //! application::RepositoryReader <── git::GitRepositoryReader ──> git process, files
@@ -11,6 +13,8 @@
 //! `nessa-conversation`, so backups and erasure carry it.
 mod git;
 mod guide_shape;
+mod outline;
+pub mod wire;
 
 pub use git::GitRepositoryReader;
 pub use guide_shape::{guide_input_schema, SchemaGuideShape};

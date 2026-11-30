@@ -1,4 +1,4 @@
-use super::service::{ChangesError, ChangesRead, FileAnswer};
+use crate::application::{ChangesError, ChangesRead, FileAnswer};
 use crate::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_protocol::product::generated::{

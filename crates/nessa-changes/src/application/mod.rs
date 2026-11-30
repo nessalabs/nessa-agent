@@ -12,13 +12,10 @@
 //! the root's guide lock, waits for a listing that starts after it, checks,
 //! stores, and only then lets go (`docs/state/services/gateway/change-listing.md`).
 mod listings;
-mod outline;
 mod ports;
 mod service;
-pub mod wire;
 
 pub use listings::Listings;
-pub use outline::outline;
 pub use ports::{
     BaseFacts, BlobRead, ChangesFuture, GuideShape, GuideStore, Opened, RepositoryReader,
     RepositoryRoot, SourceError, StoreError, StoreFuture, StoredGuide, TrackedRow, Untracked,

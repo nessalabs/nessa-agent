@@ -238,6 +238,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         composers: "0",
         pickers: "0",
         appModes: "0",
+        changes: "0",
         raises: "0",
         telemetries: "0",
         apps: "0",
