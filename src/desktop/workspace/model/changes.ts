@@ -141,7 +141,7 @@ export const movedTooOften = "The change kept moving while it was read."
 export const movedReadsInARow = 2
 
 export type ChangesEvent =
-  | { readonly kind: "read"; readonly seq: number }
+  | { readonly kind: "read"; readonly seq: number; readonly own: boolean }
   | { readonly kind: "listed"; readonly seq: number; readonly listing: ReadAnswer }
   | { readonly kind: "listFailed"; readonly seq: number; readonly message: string }
   | {
@@ -178,13 +178,18 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
   switch (event.kind) {
     case "read":
       if (event.seq <= state.issued) return state
-      return { ...state, issued: event.seq, guideIssued: event.seq }
+      return {
+        ...state,
+        issued: event.seq,
+        guideIssued: event.seq,
+        moved: event.own ? 0 : state.moved,
+      }
     case "listed": {
       if (event.seq !== state.issued) return state
       const next = event.listing
       if (next.state === "moved") {
         if (state.moved < movedReadsInARow) return { ...state, moved: state.moved + 1 }
-        return failed({ ...state, moved: 0 }, event.seq, movedTooOften)
+        return failed(state, event.seq, movedTooOften)
       }
       const before = state.listing
       const same =
@@ -194,7 +199,6 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
       return {
         ...state,
         applied: event.seq,
-        moved: 0,
         listing: next,
         failure: null,
         texts: same ? settled(state.texts) : new Map(),
@@ -202,7 +206,7 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
     }
     case "listFailed":
       if (event.seq !== state.issued) return state
-      return failed({ ...state, moved: 0 }, event.seq, event.message)
+      return failed(state, event.seq, event.message)
     case "guideRead":
       if (event.seq !== state.guideIssued) return state
       return { ...state, guideApplied: event.seq, guide: event.answer }
@@ -234,7 +238,7 @@ export function stepChanges(state: ChangesState, event: ChangesEvent): ChangesSt
         if (reading(state)) return { ...state, texts }
         if (state.moved < movedReadsInARow)
           return { ...state, moved: state.moved + 1, texts }
-        return failed({ ...state, moved: 0, texts }, state.applied, movedTooOften)
+        return failed({ ...state, texts }, state.applied, movedTooOften)
       }
       texts.set(key, event.answer.state === "changed" ? { state: "stale" } : event.answer)
       return { ...state, texts }

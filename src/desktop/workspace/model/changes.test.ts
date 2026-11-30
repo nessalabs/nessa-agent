@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   earlierGuide,
+  movedReadsInARow,
   movedTooOften,
   reading,
   noChanges,
@@ -86,6 +87,7 @@ interface World {
   files: { version: string; side: Side; answer: SideAnswer }[]
   listShown: number
   guideShown: number
+  chain: number
 }
 
 const versionOf = (w: World, root: Root) => `${root}${w.disk[root]}`
@@ -105,16 +107,18 @@ function run(step: Step, seed: number, actions: number): string | null {
     files: [],
     listShown: 0,
     guideShown: 0,
+    chain: 0,
   }
   let state = noChanges
 
-  const refresh = () => {
+  const refresh = (own = true, byMoved = false) => {
     w.seq += 1
-    state = step(state, { kind: "read", seq: w.seq })
+    w.chain = own ? 0 : w.chain + (byMoved ? 1 : 0)
+    state = step(state, { kind: "read", seq: w.seq, own })
     w.lists.push({
       seq: w.seq,
       listing:
-        random() < 0.15 ? { state: "moved" } : listingOf(w.root, versionOf(w, w.root)),
+        random() < 0.3 ? { state: "moved" } : listingOf(w.root, versionOf(w, w.root)),
     })
     const written = w.written[w.root]
     w.guides.push({
@@ -128,6 +132,8 @@ function run(step: Step, seed: number, actions: number): string | null {
   }
 
   const check = (): string | null => {
+    if (w.chain > movedReadsInARow)
+      return `MovesBounded: ${w.chain} reads sent by moved in a row`
     const listing = state.listing
     for (const [key, text] of state.texts) {
       if (listing?.state !== "ready") return "DiffIsShownVersion: texts without a listing"
@@ -158,7 +164,7 @@ function run(step: Step, seed: number, actions: number): string | null {
         const root = pick<Root>(["A", "B"])
         w.disk[root] = 1 - w.disk[root]
       },
-      refresh,
+      () => refresh(),
       () => {
         w.written[w.root] = versionOf(w, w.root)
       },
@@ -182,7 +188,8 @@ function run(step: Step, seed: number, actions: number): string | null {
           if (answer.seq < w.listShown) throw new Error("NeverOlder")
           w.listShown = answer.seq
         }
-        if (answer.listing.state === "moved" && state.moved > before.moved) refresh()
+        if (answer.listing.state === "moved" && state.moved > before.moved)
+          refresh(false, true)
       })
       moves.push(() => {
         const answer = pick(w.lists)
@@ -224,7 +231,7 @@ function run(step: Step, seed: number, actions: number): string | null {
                 ? w.baseGone
                   ? { state: "missing" }
                   : { state: "ready", text: "base" }
-                : random() < 0.1
+                : random() < 0.3
                   ? { state: "moved" }
                   : disk === listing.version
                     ? { state: "ready", text: disk }
@@ -235,6 +242,7 @@ function run(step: Step, seed: number, actions: number): string | null {
       moves.push(() => {
         const answer = pick(w.files)
         w.files = w.files.filter((each) => each !== answer)
+        const pending = reading(state)
         state = step(state, {
           kind: "fileRead",
           version: answer.version,
@@ -242,7 +250,8 @@ function run(step: Step, seed: number, actions: number): string | null {
           side: answer.side,
           answer: answer.answer,
         })
-        if (state.texts.get(sideKey(path, answer.side))?.state === "stale") refresh()
+        if (!pending && state.texts.get(sideKey(path, answer.side))?.state === "stale")
+          refresh(false, answer.answer.state === "moved")
       })
       moves.push(() => {
         const answer = pick(w.files)
@@ -265,6 +274,39 @@ function run(step: Step, seed: number, actions: number): string | null {
     if (broken) return broken
   }
   return null
+}
+
+function movedChain(step: Step): number {
+  const ready = listingOf("A", "A0")
+  let state = step(noChanges, { kind: "read", seq: 1, own: true })
+  let seq = 1
+  let chain = 0
+  const answers: ReadAnswer[] = [{ state: "moved" }, { state: "moved" }, ready]
+  for (let round = 0; round < 4; round += 1) {
+    for (const listing of answers) {
+      const before = state
+      state = step(state, { kind: "listed", seq, listing })
+      if (listing.state !== "moved" || state.moved <= before.moved) continue
+      chain += 1
+      seq += 1
+      state = step(state, { kind: "read", seq, own: false })
+    }
+    if (state.listing?.state !== "ready" || reading(state)) break
+    state = step(state, { kind: "fileAsked", version: "A0", paths: [path] })
+    const before = state
+    state = step(state, {
+      kind: "fileRead",
+      version: "A0",
+      path,
+      side: "new",
+      answer: { state: "moved" },
+    })
+    if (state.moved <= before.moved) break
+    chain += 1
+    seq += 1
+    state = step(state, { kind: "read", seq, own: false })
+  }
+  return chain
 }
 
 function holds(step: Step): string | null {
@@ -326,6 +368,17 @@ describe("the changes store replays the ChangeVersions and ChangeGuideView model
     expect(holds(step)).toMatch(/NoStuckLoading/)
   })
 
+  it("breaks MovesBounded when an applied listing starts the moved count again", () => {
+    const step: Step = (state, event) => {
+      const next = stepChanges(state, event)
+      return event.kind === "listed" && next.listing === event.listing && next !== state
+        ? { ...next, moved: 0 }
+        : next
+    }
+    expect(movedChain(stepChanges)).toBeLessThanOrEqual(movedReadsInARow)
+    expect(movedChain(step)).toBeGreaterThan(movedReadsInARow)
+  })
+
   it("breaks GuideNeverOlder when guides apply in arrival order", () => {
     const step: Step = (state, event) =>
       event.kind === "guideRead"
@@ -335,8 +388,12 @@ describe("the changes store replays the ChangeVersions and ChangeGuideView model
   })
 })
 
-const listed = (state: ChangesState, seq: number, listing: ReadAnswer) =>
-  stepChanges(stepChanges(state, { kind: "read", seq }), { kind: "listed", seq, listing })
+const listed = (state: ChangesState, seq: number, listing: ReadAnswer, own = seq === 1) =>
+  stepChanges(stepChanges(state, { kind: "read", seq, own }), {
+    kind: "listed",
+    seq,
+    listing,
+  })
 
 const read = (state: ChangesState, version: string, side: Side, answer: SideAnswer) =>
   stepChanges(stepChanges(state, { kind: "fileAsked", version, paths: [path] }), {
@@ -351,7 +408,7 @@ describe("the store's answers", () => {
   const ready = listingOf("A", "A0")
 
   it("keeps a guide that arrives before its listing and shows it once the root matches", () => {
-    let state = stepChanges(noChanges, { kind: "read", seq: 1 })
+    let state = stepChanges(noChanges, { kind: "read", seq: 1, own: true })
     state = stepChanges(state, {
       kind: "guideRead",
       seq: 1,
@@ -388,7 +445,7 @@ describe("the store's answers", () => {
 
   it("keeps a failed listing's last answer and says why", () => {
     let state = listed(noChanges, 1, ready)
-    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = stepChanges(state, { kind: "read", seq: 2, own: false })
     state = stepChanges(state, { kind: "listFailed", seq: 2, message: "git failed" })
     expect(state.listing).toBe(ready)
     expect(state.failure).toBe("git failed")
@@ -401,25 +458,30 @@ describe("the store's answers", () => {
     expect(state.moved).toBe(2)
     state = listed(state, 3, { state: "moved" })
     expect(state.failure).toBe(movedTooOften)
-    state = listed(state, 4, ready)
+    state = listed(state, 4, ready, true)
     expect(state.failure).toBeNull()
     expect(state.moved).toBe(0)
   })
 })
 
 describe("a file read whose listing is no longer kept", () => {
-  it("reads the listing again, at most twice in a row, then shows an error with Retry", () => {
+  it("counts moved across pages and file answers until the store reads on its own", () => {
     const ready = listingOf("A", "A0")
     let state = listed(noChanges, 1, ready)
     state = read(state, "A0", "new", { state: "moved" })
     expect(state.texts.get(sideKey(path, "new"))).toEqual({ state: "stale" })
     expect(state.moved).toBe(1)
-    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = stepChanges(state, { kind: "read", seq: 2, own: false })
     state = listed(state, 3, { state: "moved" })
     expect(state.moved).toBe(2)
     state = listed(state, 4, ready)
+    expect(state.moved).toBe(2)
     state = read(state, "A0", "new", { state: "moved" })
-    expect(state.moved).toBe(1)
+    expect(state.failure).toBe(movedTooOften)
+    expect(state.texts.get(sideKey(path, "new"))).toMatchObject({ state: "error" })
+    state = listed(state, 5, ready, true)
+    expect(state.moved).toBe(0)
+    expect(state.failure).toBeNull()
   })
 
   it("counts moved answers that land while a read is on its way as one", () => {
@@ -441,14 +503,14 @@ describe("a file read whose listing is no longer kept", () => {
     state = moved(state, "a.ts")
     expect(reading(state)).toBe(false)
     expect(state.moved).toBe(1)
-    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = stepChanges(state, { kind: "read", seq: 2, own: false })
     state = moved(moved(state, "b.ts"), "c.ts")
     expect(state.moved).toBe(1)
     expect(state.failure).toBeNull()
     for (const each of paths)
       expect(state.texts.get(sideKey(each, "new"))).toEqual({ state: "stale" })
     state = stepChanges(state, { kind: "listed", seq: 2, listing: ready })
-    expect(state.moved).toBe(0)
+    expect(state.moved).toBe(1)
     for (const each of paths) expect(state.texts.has(sideKey(each, "new"))).toBe(false)
   })
 
@@ -493,7 +555,7 @@ describe("a read that fails", () => {
       side: "new",
       answer: { state: "changed" },
     })
-    state = stepChanges(state, { kind: "read", seq: 2 })
+    state = stepChanges(state, { kind: "read", seq: 2, own: false })
     state = stepChanges(state, { kind: "listFailed", seq: 2, message: "git failed" })
     expect(shownText(state, ready.files[0])).toEqual({
       state: "error",

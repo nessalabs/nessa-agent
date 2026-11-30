@@ -35,17 +35,17 @@ export class ChangeReads {
     return this.states.get(sessionId) ?? noChanges
   }
 
-  refresh(sessionId: string) {
+  refresh(sessionId: string, own = true) {
     this.seq += 1
     const seq = this.seq
-    this.apply(sessionId, { kind: "read", seq })
+    this.apply(sessionId, { kind: "read", seq, own })
     this.source.read(sessionId).then(
       (listing) => {
         const before = this.get(sessionId)
         this.apply(sessionId, { kind: "listed", seq, listing })
         const after = this.get(sessionId)
         if (listing.state === "moved" && after.moved > before.moved)
-          this.refresh(sessionId)
+          this.refresh(sessionId, false)
       },
       (error: unknown) =>
         this.apply(sessionId, { kind: "listFailed", seq, message: messageOf(error) }),
@@ -74,7 +74,7 @@ export class ChangeReads {
             !pending &&
             this.get(sessionId).texts.get(sideKey(path, side))?.state === "stale"
           )
-            this.refresh(sessionId)
+            this.refresh(sessionId, false)
         },
         (error: unknown) =>
           this.apply(sessionId, {

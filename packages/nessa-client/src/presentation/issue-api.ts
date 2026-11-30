@@ -44,7 +44,7 @@ export interface IssueApi {
   readText(params: IssueReadTextParams): Promise<IssueReadTextResult>
   page(
     subscriptionId: string,
-    options?: { cursor?: IssuePageCursor; closedSince?: number },
+    options?: { cursor?: IssuePageCursor; closedSince?: number; parent?: string },
   ): Promise<IssuePageResult>
   update(params: IssueUpdateParams): Promise<Issue>
   setStatus(params: IssueSetStatusParams): Promise<Issue>
@@ -87,6 +87,7 @@ export function createIssueApi(session: RpcRequester): IssueApi {
           ...(options.closedSince === undefined
             ? {}
             : { closedSince: options.closedSince }),
+          ...(options.parent === undefined ? {} : { parent: options.parent }),
         }),
       ),
     update: (params) => write(ProductMethod.IssueUpdate, params),

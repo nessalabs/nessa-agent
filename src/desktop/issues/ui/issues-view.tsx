@@ -12,7 +12,6 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { Kbd } from "@nessa-ui/react/kbd"
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { SearchField } from "@nessa-ui/react/search-field"
 import {
   SegmentedControl,
@@ -45,7 +44,7 @@ import {
   selectSourceKind,
   type IssuesCopy,
   type IssuesState,
-} from "../adapters/store/issues-slice"
+} from "../adapters/store/issues-store"
 import { useWaiting } from "./issue-card"
 import { StatusRing } from "./issue-glyphs"
 import { IssueDetail, useOpenThread } from "./issue-detail"
@@ -54,6 +53,7 @@ import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker, useProjectThreads } from "./thread-picker"
 import "./issues.css"
+import { ThreadAvatar } from "./thread-avatar"
 
 type WithIssues = { issues: IssuesState }
 
@@ -75,10 +75,10 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     [dispatch],
   )
   useEffect(() => {
-    setShown({ kind: "issues" })
+    setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
-  if (shown.kind === "panes" || !project) {
+  if (shown.kind === "panes" || shown.kind === "agents" || !project) {
     return (
       <div className="issues-panes">
         {project ? (
@@ -86,7 +86,7 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
             <Button
               variant="plain"
               size="28"
-              onClick={() => setShown({ kind: "issues" })}
+              onClick={() => setShown({ kind: "issues", scope: "project" })}
             >
               <DesktopIcon name="chevronLeft" />
               Issues
@@ -103,7 +103,7 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
       project={project}
       page={shown.kind === "page" && shown.project === project ? shown.issueId : null}
       onOpenPage={(issueId) => setShown({ kind: "page", project, issueId })}
-      onClosePage={() => setShown({ kind: "issues" })}
+      onClosePage={() => setShown({ kind: "issues", scope: "project" })}
       onOpenThread={openThread}
     />
   )
@@ -310,6 +310,7 @@ export function IssuesView({
             issueId={page}
             variant="page"
             onOpenThread={onOpenThread}
+            onOpenIssue={onOpenPage}
           />
         </div>
       </div>
@@ -537,6 +538,7 @@ export function IssuesView({
               issueId={peek}
               variant="peek"
               onOpenThread={onOpenThread}
+              onOpenIssue={setPeek}
             />
           </div>
         </Dialog>
@@ -652,13 +654,7 @@ function NewIssue({ project, onClose }: { project: string; onClose: () => void }
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
           <label className="issues-chip">
-            {chosen ? (
-              <RandomAvatar
-                className="issue-avatar"
-                seed={chosen.id}
-                name={chosen.title}
-              />
-            ) : null}
+            {chosen ? <ThreadAvatar sessionId={chosen.id} name={chosen.title} /> : null}
             <select
               aria-label="Hand to"
               value={lead}

@@ -66,6 +66,14 @@ impl IssueFixture {
     }
 
     async fn open(&self, title: &str) -> nessa_issues::domain::Issue {
+        self.open_under(title, None).await
+    }
+
+    async fn open_under(
+        &self,
+        title: &str,
+        parent: Option<&nessa_issues::domain::Issue>,
+    ) -> nessa_issues::domain::Issue {
         self.service
             .create(
                 self.owner(),
@@ -76,13 +84,31 @@ impl IssueFixture {
                     description: Description::default(),
                     priority: Priority::None,
                     labels: Labels::default(),
-                    parent: None,
+                    parent: parent.map(|issue| IssueRef::Id(issue.id.clone())),
                     external: Vec::new(),
                     lead: None,
                 },
             )
             .await
             .unwrap()
+    }
+
+    async fn close(&self, issue: &nessa_issues::domain::Issue) {
+        let now = self
+            .service
+            .issue(self.owner(), IssueRef::Id(issue.id.clone()))
+            .await
+            .unwrap();
+        self.service
+            .person_change(
+                self.owner(),
+                self.author(),
+                IssueRef::Id(issue.id.clone()),
+                now.version,
+                PersonChange::Move(nessa_issues::domain::PersonMove::Close),
+            )
+            .await
+            .unwrap();
     }
 
     async fn retitle(&self, issue: &nessa_issues::domain::Issue, title: &str) {
@@ -274,5 +300,64 @@ async fn comments_move_an_issue_in_the_feed_and_the_ack_carries_no_body() {
     );
     let (text, _) = client.reply("text").await;
     assert_eq!(text["payload"]["bytes"], CommentBody::MAX_BYTES);
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_parents_sub_issues_page_on_its_feed_and_a_closing_child_moves_the_parent() {
+    let fixture = IssueFixture::new().await;
+    let parent = fixture.open("parent").await;
+    let mut children = Vec::new();
+    for n in 0..3 {
+        children.push(fixture.open_under(&format!("child {n}"), Some(&parent)).await);
+    }
+    fixture.open("not a child").await;
+    fixture.close(&children[1]).await;
+    let mut client = fixture.connect();
+    let (id, _) = subscribe(&mut client, None).await;
+    client.send(
+        "kids",
+        "issue.page",
+        json!({"subscriptionId": id, "parent": parent.id.as_str()}),
+    );
+    let (reply, _) = client.reply("kids").await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    let titles: Vec<_> = reply["payload"]["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|issue| issue["title"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(titles, ["child 0", "child 1", "child 2"]);
+    assert_eq!(reply["payload"]["complete"], true);
+
+    client.send(
+        "both",
+        "issue.page",
+        json!({"subscriptionId": id, "parent": parent.id.as_str(), "closedSince": 0}),
+    );
+    let (both, _) = client.reply("both").await;
+    assert_eq!(both["ok"], false, "{both}");
+
+    let stranger = nessa_issues::domain::IssueId::mint();
+    client.send(
+        "gone",
+        "issue.page",
+        json!({"subscriptionId": id, "parent": stranger.as_str()}),
+    );
+    let (gone, _) = client.reply("gone").await;
+    assert_eq!(gone["error"]["code"], "issue_not_found", "{gone}");
+
+    fixture.close(&children[0]).await;
+    let frames = client
+        .until(&id, |frame| {
+            frame["payload"]["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|issue| issue["title"] == "parent" && issue["doneChildren"] == 2)
+        })
+        .await;
+    assert!(!frames.is_empty(), "the feed stays open after a refused page");
     client.close().await;
 }

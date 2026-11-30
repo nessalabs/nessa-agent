@@ -20,10 +20,10 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T11:23:36.747Z
+  date: 2026-11-30T13:06:58.749Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: d2547d641fb8c12fa0226a1f4e981457770b117d0207f5f714aa9dbe444efea5
-  states: 1658
+  modelDigest: 86fa3f5fbb960835585876fe0850435473151618e49ec851eb6fbe8360022ab7
+  states: 1749
   held:
     - DiffIsShownVersion
     - NoStuckLoading
@@ -68,7 +68,11 @@ One read is all its pages. The store asks the next page with
 `page: { version, offset }` until there is no `next`, and applies the listing
 only when the last page is in. A `moved` page means the gateway's listing is
 no longer kept, so the store issues a new read, with the next sequence
-number. It does that at most twice in a row; a third `moved` shows the
+number. It does that at most twice in a row, counting `moved` pages and
+`moved` file answers together; the count goes back to zero only when the
+store reads on its own (opening, a settled turn, Refresh), not when the
+re-read listing arrives, so a listing that keeps going between a page and a
+file read still ends in the error. A third `moved` shows the
 listing in error with Retry, as a failed read does, so steady edits elsewhere
 cannot keep the view loading.
 
@@ -170,7 +174,7 @@ sides of a real file have the same rules and no rule joins them.
 | `DiffIsShownVersion` | A diff shown belongs to the shown listing's version and has that version's text. |
 | `NoStuckLoading` | A file or a listing shown loading always has an answer on its way. |
 | `NoRetryLoop` | Reads sent by `changed` that come back with the same version are no more than the edits made. |
-| `MovesBounded` | `moved`, for a page or a file, never sends the store round more reads in a row than the bound. |
+| `MovesBounded` | `moved`, for a page or a file, never sends the store round more reads in a row than the bound, counted by a ghost since the store last read on its own. |
 
 Negative controls in
 [`scripts/state-docs/probes/chat-details.mjs`](../../../../../scripts/state-docs/probes/chat-details.mjs):
@@ -187,6 +191,7 @@ Negative controls in
 | Answer changed when the old side's blob is missing | `NoRetryLoop` |
 | Read again after moved without a bound | `MovesBounded` |
 | Keep a file loading when its answer is moved | `NoStuckLoading` |
+| Reset the moved count when the re-read listing arrives | `MovesBounded` |
 
 ## What the model leaves out
 
