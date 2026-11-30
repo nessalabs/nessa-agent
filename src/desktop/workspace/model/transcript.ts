@@ -733,7 +733,10 @@ export function titleFrom(text: string, length = titleLength): string {
   const short =
     characters.length <= length
       ? first
-      : `${characters.slice(0, length).join("").replace(/\s+\S*$/, "")}…`
+      : `${characters
+          .slice(0, length)
+          .join("")
+          .replace(/\s+\S*$/, "")}…`
   return short.charAt(0).toUpperCase() + short.slice(1)
 }
 

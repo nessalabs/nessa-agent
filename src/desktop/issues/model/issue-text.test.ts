@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { issueBounds } from "@nessa/client"
-import { fitBytes, gatewayText, issueText, issueTitle, tooLongText, utf8Bytes } from "./issue-text"
+import {
+  fitBytes,
+  gatewayText,
+  issueText,
+  issueTitle,
+  tooLongText,
+  utf8Bytes,
+} from "./issue-text"
 
 describe("an issue's text as the gateway takes it", () => {
   it("keeps \\n line endings and \\t, and drops other control characters", () => {

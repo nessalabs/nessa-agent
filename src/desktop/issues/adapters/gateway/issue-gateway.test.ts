@@ -8,7 +8,9 @@ describe("the issue port on a gateway client", () => {
     expect(gatewayProjectId(gatewayChannel.id)).toBe("default")
     expect(gatewayProjectId(qualifyEntityId("box", gatewayChannel.id))).toBe("default")
     expect(gatewayProjectId("ch_abcdefghij")).toBe("ch_abcdefghij")
-    expect(gatewayProjectId(qualifyEntityId("box", "ch_abcdefghij"))).toBe("ch_abcdefghij")
+    expect(gatewayProjectId(qualifyEntityId("box", "ch_abcdefghij"))).toBe(
+      "ch_abcdefghij",
+    )
   })
 
   it("sends the gateway's project id on every project method", async () => {

@@ -9,7 +9,12 @@
  * the default Conversations channel is `default` there, every other channel
  * its own id, on whichever gateway holds it.
  */
-import { issueBounds, type GithubApi, type IssueApi, type SubscriptionApi } from "@nessa/client"
+import {
+  issueBounds,
+  type GithubApi,
+  type IssueApi,
+  type SubscriptionApi,
+} from "@nessa/client"
 import { gatewayChannelId } from "../../../workspace/adapters/gateway/gateway-views"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
@@ -32,7 +37,11 @@ export function issueGateway(connected: () => Promise<IssueClient>): IssuesGatew
   return {
     bounds: issueBounds,
     follow: async (project, events, options) =>
-      (await connected()).subscriptions.issues(gatewayProjectId(project), events, options),
+      (await connected()).subscriptions.issues(
+        gatewayProjectId(project),
+        events,
+        options,
+      ),
     page: async (subscriptionId, options) =>
       (await issues()).page(subscriptionId, options),
     read: async (issueId, options) => (await issues()).read(issueId, options),
