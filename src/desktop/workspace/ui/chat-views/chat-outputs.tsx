@@ -1,5 +1,4 @@
-import { useMemo } from "react"
-import { formatFileSize } from "@nessa-ui/react/file-preview"
+import { useEffect, useMemo, useRef } from "react"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import {
   activateFileTab,
@@ -33,6 +32,7 @@ export function ChatOutputs({
   const dispatch = useWorkspaceDispatch()
   const transcript = useWorkspaceSelector((state) => selectTranscript(state, sessionId))
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const read = useReadHeldFile(sessionId)
   const keyed = useMemo(
     () => publishedKeys(transcript?.published ?? []),
@@ -48,13 +48,7 @@ export function ChatOutputs({
         mimeType: file.mimeType,
         size: file.size,
         version: file.digest,
-        meta: [
-          file.name,
-          formatFileSize(file.size),
-          publisher ? `Published by ${publisher}` : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        ...(publisher ? { meta: `Published by ${publisher}` } : {}),
       })),
     [keyed, publisher],
   )
@@ -63,10 +57,11 @@ export function ChatOutputs({
   const set = (next: FileTabs) => {
     if (next !== tabs) dispatch(setViewFileTabs(next))
   }
+  const reads = useOwnedReads(shown)
   const load = (id: string) => {
     const file = byId.get(id)
     if (!file || !read) return Promise.reject(new Error("This file is not held here"))
-    return read(file)
+    return reads.run(id, (signal) => read(file, signal))
   }
   const active = shown.active ? byId.get(shown.active) : undefined
   const { menu, dialogs } = useOutputsMenu({ sessionId, file: active })
@@ -91,6 +86,7 @@ export function ChatOutputs({
               if (!next) frame.onClose()
             }}
             title="Outputs"
+            description={title}
             data-outputs-view=""
             data-file-kind={active ? extension(active.name) : undefined}
             sidebar={{
@@ -111,6 +107,42 @@ export function ChatOutputs({
       {dialogs}
     </>
   )
+}
+
+export function useOwnedReads(tabs: FileTabs) {
+  const live = useRef(new Map<string, AbortController>())
+  const kept = [...tabs.open, ...(tabs.active ? [tabs.active] : [])].join("\n")
+  useEffect(() => {
+    const keep = new Set(kept.split("\n"))
+    for (const [id, controller] of live.current)
+      if (!keep.has(id)) {
+        controller.abort()
+        live.current.delete(id)
+      }
+  }, [kept])
+  const mounted = useRef(false)
+  useEffect(() => {
+    const reads = live.current
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      setTimeout(() => {
+        if (mounted.current) return
+        for (const controller of reads.values()) controller.abort()
+        reads.clear()
+      })
+    }
+  }, [])
+  return {
+    run<T>(id: string, start: (signal: AbortSignal) => Promise<T>): Promise<T> {
+      live.current.get(id)?.abort()
+      const controller = new AbortController()
+      live.current.set(id, controller)
+      return start(controller.signal).finally(() => {
+        if (live.current.get(id) === controller) live.current.delete(id)
+      })
+    },
+  }
 }
 
 function OutputActions({

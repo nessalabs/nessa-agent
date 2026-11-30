@@ -159,7 +159,10 @@ const issuesSlice = createSlice({
         payload.project,
         frameArrived(copyOf(state, payload.project), payload),
       ),
-    feedDown: (state, { payload }: At<{ feed: number; connectionLost: boolean }>) =>
+    feedDown: (
+      state,
+      { payload }: At<{ feed: number; connectionLost: boolean; code?: string }>,
+    ) =>
       update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
     feedRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
       const before = copyOf(state, payload.project)

@@ -117,6 +117,21 @@ describe("issue copy rules", () => {
     expect(Object.keys(copy.held)).toEqual(["1"])
   })
 
+  it("keeps why a feed went down until it is Live again", () => {
+    let copy = subscribing(emptyCopy<Card, string>())
+    copy = feedDown(copy, { feed: 1, connectionLost: false, code: "issues_unavailable" })
+    expect(copy.phase).toBe("down")
+    expect(copy.downBecause).toBe("issues_unavailable")
+    copy = subscribing(copy)
+    copy = subscribed(copy, { feed: 2, head: at(1), resumed: false })
+    expect(copy.downBecause).toBe("issues_unavailable")
+    copy = pageArrived(copy, { feed: 2, issues: [card("1", 1)], complete: true })
+    expect(copy.phase).toBe("live")
+    expect(copy.downBecause).toBeUndefined()
+    copy = feedDown(copy, { feed: 2, connectionLost: true })
+    expect(copy.downBecause).toBeUndefined()
+  })
+
   it("5: not resumed pages a new copy beside the old and swaps it in one step", () => {
     let copy = feedDown(live(), { feed: 1, connectionLost: true })
     copy = subscribing(copy)

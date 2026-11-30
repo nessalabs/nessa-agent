@@ -61,7 +61,7 @@ export function boardMove(subject: MoveSubject, to: IssueStatusId): BoardMove | 
 
 export const boardCardHeight = 84
 
-export function boardFits(containerWidth: number, columnMin = 184, gap = 12): boolean {
+export function boardFits(containerWidth: number, columnMin = 160, gap = 12): boolean {
   const columns = boardColumns.length
   return containerWidth >= columns * columnMin + (columns - 1) * gap
 }

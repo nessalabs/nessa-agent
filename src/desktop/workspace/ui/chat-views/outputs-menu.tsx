@@ -48,7 +48,9 @@ export function useOutputsMenu({
 
   const bytesOf = async (target: FilePart) => {
     if (!read) throw new Error("This file is not held here")
-    return new Uint8Array(await (await read(target)).arrayBuffer())
+    return new Uint8Array(
+      await (await read(target, new AbortController().signal)).arrayBuffer(),
+    )
   }
   const notice = (title: string, words: string) =>
     setAsked({ kind: "notice", title, words })

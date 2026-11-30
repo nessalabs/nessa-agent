@@ -245,6 +245,17 @@ describe("following a project's issues", () => {
     }
   })
 
+  it("says the store is unavailable while every subscribe is refused so", async () => {
+    const gateway = seeded(2)
+    const refusing = Object.create(gateway) as InMemoryIssues
+    refusing.follow = () =>
+      Promise.reject(new NessaRpcError("issues_unavailable", "refused"))
+    const { copy } = harness(refusing)
+    await settle()
+    expect(copy().phase).toBe("down")
+    expect(copy().downBecause).toBe("issues_unavailable")
+  })
+
   it("reads an open detail again after a failed read, with no frame to prompt it", async () => {
     const gateway = seeded(2)
     let reads = 0

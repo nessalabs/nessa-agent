@@ -134,7 +134,7 @@ function Outputs({
           type="button"
           className="chat-context-row chat-context-go chat-context-all"
           data-chat-context-open="outputs"
-          onClick={() => open()}
+          onClick={() => open(publishedKeys(published)[0]?.key)}
         >
           <span className="chat-context-name">View all {total}</span>
           <DesktopIcon
@@ -271,17 +271,16 @@ function ContextFacts({ transcript }: { transcript: Transcript | undefined }) {
  * on its way. The same file published again is told apart by how many
  * copies came before it, which a newer publication never changes.
  */
-export function publishedKeys<T extends { name: string; digest: string }>(
+export function publishedKeys<T extends { name: string }>(
   published: readonly T[],
 ): { file: T; key: string }[] {
   const seen = new Map<string, number>()
   const keyed: { file: T; key: string }[] = []
   for (let index = published.length - 1; index >= 0; index -= 1) {
     const file = published[index]
-    const identity = `${file.digest}:${file.name}`
-    const copy = seen.get(identity) ?? 0
-    seen.set(identity, copy + 1)
-    keyed.push({ file, key: `${identity}:${copy}` })
+    const copy = seen.get(file.name) ?? 0
+    seen.set(file.name, copy + 1)
+    keyed.push({ file, key: `${file.name}:${copy}` })
   }
   return keyed.reverse()
 }

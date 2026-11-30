@@ -177,17 +177,13 @@ export const HELD_FILE_NOT_SAVED_TEXT = "Couldn’t save"
 
 export function useReadHeldFile(
   conversationId: string | undefined,
-): ((file: HeldFile) => Promise<Blob>) | undefined {
+): ((file: HeldFile, signal: AbortSignal) => Promise<Blob>) | undefined {
   const urls = React.useContext(HeldFilesContext)?.urls
   const read = React.useCallback(
-    async (file: HeldFile) => {
+    async (file: HeldFile, signal: AbortSignal) => {
       if (!urls || !conversationId) throw new Error("No reader for held files")
       const { digest, mimeType, size } = file
-      const bytes = await urls.bytes(
-        conversationId,
-        { digest, mimeType, size },
-        new AbortController().signal,
-      )
+      const bytes = await urls.bytes(conversationId, { digest, mimeType, size }, signal)
       return new Blob([bytes], { type: mimeType })
     },
     [urls, conversationId],
