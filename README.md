@@ -26,6 +26,10 @@ just dev
 (cd crates/nessa-sdk/harnesses/claude-acp && npm ci --omit=dev)
 ```
 
+## Browser pane
+
+In the desktop app, open **Pane Actions → Open Browser Pane**, enter a web address such as `localhost:3000`, and press Return. **Open in browser** opens the current page in your default browser. In a narrow pane, closing the browser brings your conversation back into view.
+
 ## Useful commands
 
 | Command | What it does |
@@ -34,6 +38,8 @@ just dev
 | `just server` | Start local gateway only |
 | `just web` | Run the UI in a browser without Tauri |
 | `just release` | Build a shipping desktop bundle |
+| `just specs` | Check written requirements against executed evidence with spec-test (requires uv) |
+| `just browser-specs` | Verify the pane and default browser on macOS with a temporary local server (requires screen recording access) |
 | `pnpm check` | Run formatting, lint, and test suites |
 
 ## Learn more

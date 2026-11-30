@@ -3727,6 +3727,7 @@ dependencies = [
  "tracing-subscriber",
  "webkit2gtk",
  "window-vibrancy",
+ "wry",
  "zbus",
  "zeroize",
 ]

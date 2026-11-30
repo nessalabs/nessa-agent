@@ -1,0 +1,211 @@
+/** Drive the desktop's pane menu and address bar in a native dev build.
+ * The fixture reports its URL from inside the child webview and inside the
+ * OS-registered browser. The desktop driver never supplies the second URL.
+ */
+import assert from "node:assert/strict"
+import { execFileSync, spawn } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { createServer } from "node:http"
+import { createServer as createViteServer } from "vite"
+
+const scratch = mkdtempSync(join(tmpdir(), "nessa-browser-"))
+const inspector = join(scratch, "window-check")
+const capture = process.env.NESSA_BROWSER_SCREENSHOT || join(scratch, "pane.png")
+const marker = randomUUID()
+const seen = []
+const result = Promise.withResolvers()
+const service = createServer(async (request, response) => {
+  if (request.method === "POST" && request.url === "/seen") {
+    let data = ""
+    for await (const chunk of request) {
+      data += chunk
+      if (data.length > 4096) return response.writeHead(413).end()
+    }
+    try {
+      const report = JSON.parse(data)
+      if (report.marker !== marker) return response.writeHead(400).end()
+      seen.push(report)
+    } catch {
+      return response.writeHead(400).end()
+    }
+    return response.end()
+  }
+  response.setHeader("Content-Type", "text/html")
+  response.end(`<title>Nessa browser test</title><style>html{background:#e8f5d1;color:#213820;font:18px system-ui;padding:2rem}p{font:12px monospace}</style><h1>Local browser check</h1><p>${marker}</p><script>
+    if (location.pathname === "/second") history.replaceState(null,"","/report?q=1#chart")
+    sessionStorage.client ||= crypto.randomUUID()
+    addEventListener("pageshow",()=>fetch("/seen",{method:"POST",body:JSON.stringify({
+      url:location.href, marker:document.querySelector("p").textContent, client:sessionStorage.client,
+      bridge:typeof window.__TAURI_INTERNALS__, standalone:top===window, agent:navigator.userAgent
+    })}))
+  </script>`)
+})
+service.listen(0, "127.0.0.1")
+await once(service, "listening")
+const origin = `http://127.0.0.1:${service.address().port}`
+const driver = `
+  async function until(read, label) {
+    const end=performance.now()+12000
+    while(performance.now()<end) {
+      const result=await read()
+      if(result) return result
+      await new Promise(r=>setTimeout(r,50))
+    }
+    throw Error("Timed out waiting for "+label+"; "+document.body.innerText.slice(-220))
+  }
+  const button = name => document.querySelector('[aria-label="'+name+'"]')
+  const address=()=>button("Web address")
+  const visits=async()=>await (await fetch("/_browser_visits")).json()
+  function visit(text) {
+    const field=address()
+    field.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,text)
+    field.dispatchEvent(new Event("input",{bubbles:true}))
+    field.form.requestSubmit()
+  }
+  try {
+    const menu=await until(()=>button("Pane Actions"),"Pane Actions")
+    menu.focus()
+    menu.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))
+    const item=await until(()=>Array.from(document.querySelectorAll('[role="menuitem"]')).find(e=>e.textContent.includes("Open Browser Pane")),"browser menu item")
+    item.click()
+    await until(address,"browser address bar")
+    const slot=document.querySelector(".workspace-browser-page")
+    await until(()=>{
+      const rect=slot.getBoundingClientRect()
+      const body=slot.closest(".workspace-pane-body")
+      const chat=body.querySelector(".workspace-conversation")
+      return rect.width>=320 && rect.height>=200 &&
+        (!chat || chat.clientWidth===0 || chat.clientWidth>=320) &&
+        document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===slot
+    },"readable browser layout")
+    visit("${origin}/first")
+    await until(async()=>(await visits()).some(v=>v.url==="${origin}/first"),"first page")
+    await until(()=>address().value==="${origin}/first","first address")
+    visit("${origin}/second")
+    await until(()=>address().value==="${origin}/report?q=1#chart" && !button("Back").disabled,"second address")
+    const paint=await fetch("/_browser_paint",{method:"POST"})
+    if (!paint.ok) throw Error("The fixture was not visible in the Nessa window")
+    button("Back").click()
+    await until(()=>address().value==="${origin}/first" && !button("Forward").disabled,"back")
+    button("Forward").click()
+    await until(()=>address().value==="${origin}/report?q=1#chart","forward")
+    const count=(await visits()).length
+    button("Reload").click()
+    await until(async()=>(await visits()).length>count,"reload")
+    visit("file:///etc/hosts")
+    await until(()=>document.querySelector('[role="alert"]')?.textContent.includes("HTTP"),"refused file address")
+    button("Open in browser").click()
+    await until(async()=>new Set((await visits()).map(v=>v.client)).size===2,"default browser")
+    button("Close browser pane").click()
+    await until(()=>!address() && button("Pane Actions"),"return to the workspace")
+    await fetch("/_browser_done",{method:"POST"})
+  } catch(error) {
+    await fetch("/_browser_done",{method:"POST",body:String(error)})
+  }
+`
+
+let app
+let vite
+let timer
+try {
+  execFileSync("swiftc", [
+    "verification/desktop/scripts/browser-window.swift",
+    "-o",
+    inspector,
+  ])
+  vite = await createViteServer({
+    define: { "import.meta.env.VITE_NESSA_SAMPLE_WORKSPACE": JSON.stringify("1") },
+    server: { host: "127.0.0.1", port: 1420, strictPort: true },
+    plugins: [
+      {
+        name: "native-browser-verification",
+        transformIndexHtml(html, context) {
+          return context.path === "/desktop.html"
+            ? [
+                {
+                  tag: "script",
+                  attrs: { type: "module" },
+                  children: driver,
+                  injectTo: "body",
+                },
+              ]
+            : html
+        },
+        configureServer(server) {
+          server.middlewares.use(async (request, response, next) => {
+            if (request.method === "POST" && request.url === "/_browser_paint") {
+              try {
+                const id = execFileSync(inspector, ["window", String(app.pid)], {
+                  encoding: "utf8",
+                }).trim()
+                execFileSync("screencapture", ["-ox", "-l", id, capture])
+                execFileSync(inspector, ["paint", capture])
+                response.end()
+              } catch (error) {
+                console.error(error.message)
+                response.writeHead(500).end()
+              }
+            } else if (request.url === "/_browser_visits") {
+              response.setHeader("Content-Type", "application/json")
+              response.end(JSON.stringify(seen))
+            } else if (request.url === "/_browser_done" && request.method === "POST") {
+              let error = ""
+              for await (const bytes of request) error += bytes
+              response.end()
+              if (error) result.reject(Error(error))
+              else result.resolve()
+            } else next()
+          })
+        },
+      },
+    ],
+  })
+  await vite.listen()
+  app = spawn("target/debug/nessa-app", [], { stdio: "inherit" })
+  await Promise.race([
+    result.promise,
+    once(app, "exit").then(([code]) => {
+      throw Error("Desktop exited: " + code)
+    }),
+    new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(Error("Native browser verification timed out")),
+        70000,
+      )
+    }),
+  ])
+  const clients = new Set(seen.map((v) => v.client))
+  assert.equal(clients.size, 2)
+  for (const client of clients)
+    assert(
+      seen.some((v) => v.client === client && v.url === origin + "/report?q=1#chart"),
+    )
+  for (const view of seen) {
+    assert.equal(view.marker, marker)
+    assert.equal(view.bridge, "undefined")
+    assert.equal(view.standalone, true)
+  }
+  console.log(
+    JSON.stringify({
+      url: origin + "/report?q=1#chart",
+      browsers: [...new Set(seen.map((v) => v.agent))],
+      visits: seen.length,
+    }),
+  )
+} finally {
+  clearTimeout(timer)
+  if (app && app.exitCode === null && app.signalCode === null) {
+    const exited = once(app, "exit")
+    app.kill()
+    await exited
+  }
+  await vite?.close()
+  service.closeAllConnections()
+  service.close()
+  rmSync(scratch, { recursive: true, force: true })
+}

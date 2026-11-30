@@ -26,6 +26,8 @@ import { usePictureInConversationsPreference } from "../../../adapters/window-pr
 import type { PaneFrame } from "../../../split-panes"
 import type { PanePlacement } from "../../../split-panes/model/pane-sizing"
 import { Conversation, PaneHome } from "./conversation"
+import { BrowserPane } from "../previews/browser-pane"
+import { hasNativeHost } from "../../../../host"
 import { PaneHeader } from "./pane-header"
 import { ChatContext } from "../chrome/chat-context"
 import { useFilledAfterFirstPaint } from "./use-filled-after-first-paint"
@@ -78,6 +80,7 @@ export const Pane = memo(function Pane({
   const showHome = useShownDraft(id, liveSession, listed)
   const [headingVisible, setHeadingVisible] = useState(false)
   const [contextShown, setContextShown] = useState(false)
+  const [browserShown, setBrowserShown] = useState(false)
   const contextId = useId()
   // A new session's home has no Chat context, so its header offers none.
   const contextAvailable = listed && !showHome
@@ -86,7 +89,10 @@ export const Pane = memo(function Pane({
       available: contextAvailable,
       shown: contextShown,
       id: contextId,
-      onToggle: () => setContextShown((shown) => !shown),
+      onToggle: () => {
+        setBrowserShown(false)
+        setContextShown((shown) => !shown)
+      },
     }),
     [contextAvailable, contextShown, contextId],
   )
@@ -153,11 +159,22 @@ export const Pane = memo(function Pane({
         multi={multi}
         titleShown={listed && !headingVisible}
         context={context}
+        openBrowser={
+          hasNativeHost()
+            ? () => {
+                setBrowserShown(true)
+                setContextShown(false)
+              }
+            : undefined
+        }
       />
       <div
         className="workspace-pane-body"
         data-split-through
-        data-context={(contextShown && filled && contextAvailable) || undefined}
+        data-browser={browserShown || undefined}
+        data-context={
+          (filled && (browserShown || (contextShown && contextAvailable))) || undefined
+        }
       >
         {!filled ? null : showHome ? (
           <div
@@ -177,6 +194,9 @@ export const Pane = memo(function Pane({
             arrival={arrival}
             onArrivalDone={finishArrival}
           />
+        ) : null}
+        {browserShown && filled ? (
+          <BrowserPane onClose={() => setBrowserShown(false)} />
         ) : null}
         {contextShown && filled && contextAvailable ? (
           <aside

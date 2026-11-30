@@ -1647,3 +1647,19 @@ export async function onInstalledAppsChanged(handler: () => void): Promise<() =>
     target: { kind: "WebviewWindow", label: "desktop" },
   })
 }
+
+/** The trusted desktop toolbar owns the isolated native browser child. */
+export type PreviewBounds = { left: number; top: number; width: number; height: number }
+export type BrowserPage = { url: string; canGoBack: boolean; canGoForward: boolean }
+
+export async function previewPane(
+  key: string,
+  action:
+    | { kind: "show"; url: string; bounds: PreviewBounds | null }
+    | { kind: "navigate"; url: string }
+    | { kind: "place"; bounds: PreviewBounds | null }
+    | { kind: "read" | "back" | "forward" | "reload" | "openInBrowser" | "close" },
+): Promise<BrowserPage | null> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("preview_pane", { key, action })
+}

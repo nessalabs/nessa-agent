@@ -29,6 +29,7 @@ mod local_data;
 mod page_load;
 mod panel;
 mod platform;
+mod preview_pane;
 mod provider_authentication;
 mod review_notices;
 mod saving;
@@ -109,6 +110,7 @@ fn main() {
                 // The call lives in the desktop window's page: a page loading
                 // again has no call, so a pill left from the last one goes.
                 if webview.label() == desktop_window::DESKTOP_WINDOW {
+                    let _ = webview.run_on_main_thread(preview_pane::close_all);
                     let app = webview.app_handle();
                     if let Some(deps) = app.try_state::<HostDependencies>() {
                         deps.call_pill.desktop_page_reloading();
@@ -130,6 +132,7 @@ fn main() {
             platform::panel_size,
             platform::flush_compositor,
             desktop_window::desktop_zoom,
+            preview_pane::preview_pane,
             panel::finish_setup,
             panel::retry_setup_record,
             panel::chosen_agent,
@@ -433,6 +436,11 @@ fn main() {
                 if let Some(panel) = window.app_handle().get_webview_window(panel::MAIN_WINDOW) {
                     platform::current().set_above_overlay(&panel, false);
                 }
+            }
+            if matches!(event, WindowEvent::Destroyed)
+                && window.label() == desktop_window::DESKTOP_WINDOW
+            {
+                let _ = window.run_on_main_thread(preview_pane::close_all);
             }
             platform::current().on_window_event(window, event);
         })

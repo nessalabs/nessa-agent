@@ -54,3 +54,6 @@ docs/generated/client-api.json
 
 # Generated bundled gateway and provider runtime
 src-tauri/runtime/
+
+# Python bytecode from spec-test verification.
+__pycache__/

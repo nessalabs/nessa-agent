@@ -1,0 +1,61 @@
+.workspace-browser {
+  display: flex;
+  flex: 1 1 50%;
+  min-width: 0;
+  flex-direction: column;
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: var(--background);
+  color: var(--foreground);
+}
+.workspace-browser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  flex-wrap: wrap;
+}
+.workspace-browser-toolbar form {
+  display: flex;
+  align-items: center;
+  flex: 1 1 10rem;
+  min-width: 6rem;
+  border-radius: 8px;
+  padding-inline: 8px 2px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.workspace-browser-toolbar input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  border: 0;
+  background: transparent;
+}
+.workspace-browser-page {
+  flex: 1;
+  min-height: 0;
+}
+.workspace-browser p {
+  margin: 0;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+}
+
+/* Preserve the mounted chat and its draft when only one surface fits. */
+.workspace-pane-body[data-browser] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+@container workspace-pane (width < 48rem) {
+  .workspace-pane-body[data-browser] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-pane-body[data-browser]
+    > :is(.workspace-conversation, .workspace-pane-home) {
+    display: none;
+  }
+  .workspace-pane-body[data-browser] > .workspace-browser {
+    border-inline-start: 0;
+  }
+}

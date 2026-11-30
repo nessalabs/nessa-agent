@@ -133,7 +133,7 @@ These additional Nessa-specific invariants must stay true:
    are not read from outside the process and have nothing to substitute.
 3. The panel frame is reapplied on every show. Nothing caches a frame across
    shows — that is the bug the design exists to prevent.
-4. Native host calls go through `src/host/window.ts`. Browser previews use explicit fallbacks; unavailable capabilities do not report success.
+4. The browser pane toolbar and responsive layout live in `src/desktop/workspace/ui/previews/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Native host calls go through `src/host/window.ts`. Browser previews use explicit fallbacks; unavailable capabilities do not report success.
 5. A settings file missing keys still launches; every new key has a default.
 6. Edge failures — blur, sizing, tray, viewport — are reported and survivable,
    never fatal. The panel opening unblurred, or without a tray, beats the panel
