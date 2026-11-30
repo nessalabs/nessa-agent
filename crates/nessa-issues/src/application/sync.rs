@@ -310,7 +310,11 @@ impl IssueSources {
     }
 
     /// Store `repository` as the pending source of a project about to be
-    /// made under `project`. Storing it again changes nothing.
+    /// made under `project`. Storing it again changes nothing, and neither
+    /// does a source already armed there: another `channel.create` under the
+    /// same request made the project first, and a retry keeps what it made.
+    /// The write is fenced on the version read, so an arm that lands between
+    /// the read and the write is kept too.
     pub async fn put_pending(
         &self,
         owner: Owner,
@@ -318,24 +322,30 @@ impl IssueSources {
         repository: &GithubRepo,
     ) -> Result<SourceView, SourceRefused> {
         let kind = SourceKind::Github(self.resolve(repository).await?);
-        if let Some(row) = self.store.source(owner.clone(), project.clone()).await? {
-            if row.kind == kind {
-                return Ok(SourceView::of(Some(row), false));
-            }
+        let stored = self.store.source(owner.clone(), project.clone()).await?;
+        let kept = |row: &SourceRow| row.state == SourceState::Armed || row.kind == kind;
+        if let Some(row) = stored.as_ref().filter(|row| kept(row)) {
+            return Ok(SourceView::of(Some(row.clone()), false));
         }
-        let row = self
+        let expected = stored.as_ref().map_or(0, |row| row.version);
+        let put = self
             .store
             .put_source(
-                owner,
-                project,
-                kind,
+                owner.clone(),
+                project.clone(),
+                kind.clone(),
                 SourceState::Pending,
-                None,
+                Some(expected),
                 self.clock.now_millis(),
             )
-            .await?
-            .map_err(|_| SourceRefused::Stale)?;
-        Ok(SourceView::of(Some(row), false))
+            .await?;
+        match put {
+            Ok(row) => Ok(SourceView::of(Some(row), false)),
+            Err(_) => match self.store.source(owner, project).await? {
+                Some(row) if kept(&row) => Ok(SourceView::of(Some(row), false)),
+                _ => Err(SourceRefused::Stale),
+            },
+        }
     }
 
     /// Remove the pending source of a project that was not made.
@@ -567,22 +577,29 @@ impl Run<'_> {
     }
 
     /// Read up to [`PAGES_PER_RUN`] pages changed since the cursor and
-    /// apply each issue. The cursor moves to the last `updated_at` before
-    /// the first issue that lost a race (past the pull requests a page
-    /// listed too, while none has), never to now. False when the run
-    /// ended.
+    /// apply each issue. Each page is asked from where the cursor stands
+    /// then, not by its offset from where the run began: an issue changed
+    /// between two pages moves to the end of the listing and shifts every
+    /// offset after it, so a later offset would step over one never read.
+    /// Only while the cursor cannot move does the next page go by offset:
+    /// every entry of a full page sat in the cursor's own second, or an
+    /// issue lost a race and holds the cursor where it is.
+    ///
+    /// The cursor moves to the last `updated_at` before the first issue
+    /// that lost a race (past the pull requests a page listed too, while
+    /// none has), never to now. False when the run ended.
     async fn read(
         &self,
         tracker: &dyn ExternalIssues,
         row: &SourceRow,
         report: &mut SyncReport,
     ) -> bool {
-        let since = row.cursor;
+        let mut since = row.cursor;
+        let mut page = row.next_page;
         let mut cursor = row.cursor;
         let mut read = row.read;
         let mut held = false;
-        let first = row.next_page;
-        for page in first..first.saturating_add(PAGES_PER_RUN) {
+        for asked in 1..=PAGES_PER_RUN {
             let changed = match tracker.changed(self.github.repo_id, since, page).await {
                 Ok(changed) => changed,
                 Err(error) => {
@@ -591,6 +608,10 @@ impl Run<'_> {
                 }
             };
             for issue in &changed.issues {
+                // The cursor's own second is listed again: count it once.
+                if page > 1 || since.is_none_or(|since| issue.updated_at > since) {
+                    read += 1;
+                }
                 match self.apply(issue, report).await {
                     Ok(Applied::Done) if !held => {
                         cursor =
@@ -616,15 +637,12 @@ impl Run<'_> {
             if let (false, Some(through)) = (held, changed.listed_through) {
                 cursor = Some(cursor.map_or(through, |at| at.max(through)));
             }
-            read += u64::try_from(changed.issues.len()).unwrap_or(u64::MAX);
-            // A full page that left the cursor where this read began sat
-            // wholly in that second: the next read goes on after it, or
-            // every run would read the same pages again. Anything else
-            // starts the next read from the cursor.
-            let next_page = if changed.full && !held && cursor == since {
-                page + 1
-            } else {
-                1
+            let moved = cursor != since;
+            // Where the next page is asked from, this run's and the next's.
+            // A held cursor starts the next run over from it.
+            let next_page = match (changed.full, held, moved) {
+                (true, false, false) => page + 1,
+                _ => 1,
             };
             let advanced = self
                 .sources
@@ -646,9 +664,15 @@ impl Run<'_> {
             self.sources
                 .notifier
                 .source_changed(&self.owner, &self.project);
-            report.more = changed.full && page + 1 == first.saturating_add(PAGES_PER_RUN);
+            report.more = changed.full && asked == PAGES_PER_RUN;
             if !changed.full {
                 break;
+            }
+            if held || !moved {
+                page += 1;
+            } else {
+                since = cursor;
+                page = 1;
             }
         }
         true
