@@ -29,6 +29,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { isDeepStrictEqual } from "node:util"
 
+import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 import { inertPath } from "./documentation-only.mjs"
 
 /** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
@@ -105,6 +106,7 @@ const PUSH_GROUPS = [
       "scripts/check-changed.test.mjs",
       "scripts/check-frontend-changed.mjs",
       "scripts/check-frontend-changed.test.mjs",
+      "scripts/check-frontend-inputs.mjs",
       "scripts/documentation-only.mjs",
       "scripts/documentation-only.test.mjs",
       "scripts/install-git-hooks.mjs",
@@ -193,18 +195,22 @@ const PUSH_MANIFEST_SCRIPTS = [
   "test:github-webhooks",
 ]
 
-export function onlyPushScriptsChanged(before, after) {
-  if (before === null || after === null) return false
-  const withoutPushScripts = (text) => {
-    const manifest = JSON.parse(text)
+export function pushManifestChanges(before, after) {
+  if (before === null) return null
+  const previous = JSON.parse(before)
+  const next = JSON.parse(after)
+  const commands = PUSH_MANIFEST_SCRIPTS.filter(
+    (script) => !isDeepStrictEqual(previous.scripts?.[script], next.scripts?.[script]),
+  )
+  for (const manifest of [previous, next]) {
+    if (!manifest.scripts) continue
     for (const script of PUSH_MANIFEST_SCRIPTS) delete manifest.scripts[script]
-    return manifest
   }
-  return isDeepStrictEqual(withoutPushScripts(before), withoutPushScripts(after))
+  return { commands, narrow: commands.length > 0 && isDeepStrictEqual(previous, next) }
 }
 
-function full(reason) {
-  return { tier: "full", commands: ["check"], reason }
+function full(reason, required = new Set()) {
+  return { tier: "full", commands: [...required, "check"], reason }
 }
 
 function commandsFor(changed, groups) {
@@ -221,7 +227,7 @@ function commandsFor(changed, groups) {
  * `..` before the prefix table sees them. A path that still leaves the
  * repository is unowned.
  */
-export function normalizeChangedPath(input) {
+function normalizeCliPath(input) {
   if (input.includes("\n") || input.includes("\r") || input.includes("\0")) return null
   const normalized = path.posix.normalize(input.replaceAll("\\", "/"))
   if (
@@ -246,18 +252,22 @@ export function orderCommands(selected, order = ORDER) {
  * @param {string[]} paths
  * @returns {{ tier: "docs" | "narrow" | "full", commands: string[], reason: string }}
  */
-export function plan(paths, { push = false, pushScriptsOnly = false } = {}) {
+export function plan(paths, { push = false, git = false, manifest = null } = {}) {
   const changed = []
+  let unknown
   for (const raw of paths) {
-    const trimmed = raw.trim()
-    if (trimmed.length === 0) continue
-    const normalized = normalizeChangedPath(trimmed)
-    if (normalized === null) return full(`no narrow check owns ${trimmed}`)
-    changed.push(normalized)
+    const input = git ? raw : raw.trim()
+    if (input.length === 0) continue
+    const name = git ? input : normalizeCliPath(input)
+    if (name === null) {
+      unknown ??= JSON.stringify(input)
+      continue
+    }
+    changed.push(name)
   }
-  if (changed.length === 0) return full("an empty file list is not a narrowed check")
   const substantive = changed.filter((path) => !inertPath(path))
-  if (substantive.length === 0) {
+  if (substantive.length === 0 && unknown === undefined) {
+    if (changed.length === 0) return full("an empty file list is not a narrowed check")
     return {
       tier: "docs",
       commands: [],
@@ -265,19 +275,29 @@ export function plan(paths, { push = false, pushScriptsOnly = false } = {}) {
     }
   }
   const selected = new Set()
+  const required = new Set(push ? manifest?.commands : undefined)
   const groups = push ? [...PUSH_GROUPS, ...GROUPS] : GROUPS
   for (const path of substantive) {
     const commands =
-      push && pushScriptsOnly && path === "package.json"
-        ? ["frontend:changed", "scripts:push:test"]
+      push && manifest?.narrow && path === "package.json"
+        ? ["frontend:changed", "scripts:push:test", ...manifest.commands]
         : commandsFor(path, groups)
-    if (commands === null) return full(`no narrow check owns ${path}`)
-    for (const command of commands) selected.add(command)
+    if (commands === null || (git && /[\\\r\n]/.test(path))) {
+      unknown ??= JSON.stringify(path)
+    }
+    for (const command of commands ?? []) selected.add(command)
   }
-  if (selected.has("test")) selected.delete("test:github-webhooks")
+  if (selected.has("scripts:cloud:test")) required.add("scripts:cloud:test")
+  if (unknown !== undefined) return full(`no narrow check owns ${unknown}`, required)
+  if (push && filesystemTestsFor(substantive).length > 0) selected.add("frontend:changed")
+  if (selected.has("test") && !required.has("test:github-webhooks"))
+    selected.delete("test:github-webhooks")
   const commands = orderCommands(selected, push ? PUSH_ORDER : ORDER)
   if (commands === null)
-    return full("the narrow plan dropped a script; running the full local check")
+    return full(
+      "the narrow plan dropped a script; running the full local check",
+      required,
+    )
   return {
     tier: "narrow",
     commands,
@@ -362,13 +382,15 @@ if (invoked) {
   if (push && (rest.length !== 1 || rest[0] !== "--git"))
     throw new Error("--push requires --git")
   let paths
-  let pushScriptsOnly = false
+  let git = false
+  let manifest = null
   if (rest[0] === "--git") {
     if (rest.length !== 1) throw new Error("--git cannot be combined with paths")
     const base = gitBase(gitOutput)
     paths = changedPaths(gitOutput, base)
+    git = true
     if (push && paths.includes("package.json")) {
-      pushScriptsOnly = onlyPushScriptsChanged(
+      manifest = pushManifestChanges(
         gitOutput(["show", `${base}:package.json`]),
         readFileSync("package.json", "utf8"),
       )
@@ -381,8 +403,9 @@ if (invoked) {
     paths = await readStdin(process.stdin)
   } else {
     paths = changedPaths(gitOutput)
+    git = true
   }
-  const result = plan(paths, { push, pushScriptsOnly })
+  const result = plan(paths, { push, git, manifest })
   if (planOnly) {
     process.stdout.write(`${JSON.stringify(result)}\n`)
   } else {

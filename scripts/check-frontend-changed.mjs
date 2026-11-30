@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { changedPaths, gitOutput } from "./check-changed.mjs"
+import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 
 const require = createRequire(import.meta.url)
 
@@ -39,9 +40,11 @@ export function checkFrontend(
       /^(src|packages|verification\/conversation)\//.test(path) &&
       !path.startsWith("packages/github-webhooks/"),
   )
+  const filesystem = filesystemTestsFor(paths)
   for (const [tool, options, files] of [
     ["prettier", ["--check", "--ignore-unknown", "--"], format],
     ["eslint", ["--no-warn-ignored", "--"], lint],
+    ["vitest", ["run", "--config", "vitest.config.ts"], filesystem],
     [
       "vitest",
       ["related", "--run", "--config", "vitest.config.ts", "--passWithNoTests"],

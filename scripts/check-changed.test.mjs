@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url"
 
 import {
   changedPaths,
-  onlyPushScriptsChanged,
   orderCommands,
   parseCheckScript,
   plan,
   pnpmInvocation,
+  pushManifestChanges,
   runScripts,
 } from "./check-changed.mjs"
 import { documentationOnly } from "./documentation-only.mjs"
@@ -188,18 +188,83 @@ test("push uses each fixture and rule owner without including unrelated suites",
   )
 })
 
-test("a manifest change is narrow only for push-owned scripts", () => {
-  const base = { scripts: { check: "pnpm frontend:check" } }
-  const narrow = { scripts: { ...base.scripts, "frontend:changed": "node changed.mjs" } }
-  const changed = (after) =>
-    onlyPushScriptsChanged(JSON.stringify(base), JSON.stringify(after))
-  assert.equal(changed(narrow), true)
-  assert.equal(changed({ ...narrow, dependencies: { foo: "1.0.0" } }), false)
-  assert.equal(changed({ scripts: { ...narrow.scripts, check: "pnpm other" } }), false)
-  assert.deepEqual(plan(["package.json"], { push: true }).commands, ["check"])
+test("a full push keeps cloud checks selected by any of its changed paths", () => {
+  const cloud = "scripts/cloud-startup.sh"
+  const unknown = "Cargo.toml"
+  for (const paths of [
+    [cloud, unknown],
+    [unknown, cloud],
+    [cloud, "/unowned"],
+  ]) {
+    const result = plan(paths, { push: true })
+    assert.equal(result.tier, "full")
+    assert.deepEqual(result.commands, ["scripts:cloud:test", "check"])
+  }
+  assert.deepEqual(plan([cloud, unknown]).commands, ["check"])
+})
+
+test("the shared thread report fixture selects its Rust and frontend tests", () => {
   assert.deepEqual(
-    plan(["package.json"], { push: true, pushScriptsOnly: true }).commands,
-    ["frontend:changed", "scripts:push:test"],
+    plan(["crates/nessa-conversation/tests/fixtures/thread-report.json"], { push: true })
+      .commands,
+    ["frontend:changed", "server:fmt:check", "server:clippy", "server:test"],
+  )
+})
+
+test("a manifest change is narrow only for push-owned scripts, and runs the changed wrappers", () => {
+  const base = { scripts: { check: "pnpm frontend:check" } }
+  const changed = (before, after) =>
+    pushManifestChanges(JSON.stringify(before), JSON.stringify(after))
+  assert.deepEqual(plan(["package.json"], { push: true }).commands, ["check"])
+  for (const command of [
+    "frontend:changed",
+    "scripts:push:test",
+    "scripts:cloud:test",
+    "test:github-webhooks",
+  ]) {
+    const next = { scripts: { ...base.scripts, [command]: 'node -e "process.exit(1)"' } }
+    for (const manifest of [changed(base, next), changed(next, base)]) {
+      assert.deepEqual(manifest, { commands: [command], narrow: true })
+      const result = plan(["package.json"], { push: true, manifest })
+      assert.equal(result.tier, "narrow")
+      assert.deepEqual(result.commands, [
+        ...new Set(["frontend:changed", "scripts:push:test", command]),
+      ])
+    }
+    const manifest = changed(base, { ...next, dependencies: { foo: "1.0.0" } })
+    assert.equal(manifest.narrow, false)
+    assert.deepEqual(plan(["package.json"], { push: true, manifest }).commands, [
+      command,
+      "check",
+    ])
+  }
+  const manifest = changed(base, {
+    scripts: { ...base.scripts, "test:github-webhooks": "node test" },
+  })
+  assert.deepEqual(
+    plan(["package.json", "vitest.config.ts"], { push: true, manifest }).commands,
+    [
+      "frontend:changed",
+      "scripts:push:test",
+      "typecheck",
+      "test",
+      "test:github-webhooks",
+    ],
+  )
+})
+
+test("literal Git names keep their spelling instead of borrowing CLI ownership", () => {
+  assert.equal(plan(["src\\scratch.ts"], { push: true, git: true }).tier, "full")
+  assert.equal(plan([" src/scratch.ts"], { push: true, git: true }).tier, "full")
+  assert.equal(plan(["README.md "], { push: true, git: true }).tier, "full")
+  assert.deepEqual(
+    plan(["src/file with spaces.ts"], { push: true, git: true }).commands,
+    ["frontend:changed", "typecheck"],
+  )
+  assert.deepEqual(
+    plan(["scripts/cloud/startup.test.mjs", "src\\scratch.ts"], { push: true, git: true })
+      .commands,
+    ["scripts:cloud:test", "check"],
   )
 })
 
@@ -298,6 +363,12 @@ test("explicit Git discovery includes committed, staged, unstaged and untracked 
   write("Cargo.lock", "unknown path\n")
   assert.equal(discover("--git").tier, "full", "unknown discovered paths stay full")
   rmSync(join(root, "Cargo.lock"))
+  if (process.platform !== "win32") {
+    write("src\\scratch.ts", "Git stores a backslash in this root filename\n")
+    assert.equal(discover("--git").tier, "full")
+    assert.equal(discover("--push", "--git").tier, "full")
+    rmSync(join(root, "src\\scratch.ts"))
+  }
   git("update-ref", "-d", "refs/remotes/origin/main")
   assert.deepEqual(discover("--git"), expected, "local main remains the fallback")
   git("branch", "-D", "main")
