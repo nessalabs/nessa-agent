@@ -1,4 +1,7 @@
 import {
+  AppWindow,
+  MonitorDown,
+  RotateCw,
   CircleCheck,
   Clock3,
   Pause,
@@ -190,6 +193,9 @@ export const lucideIcons: DesktopIconFamily = {
   nightScene: lucide(Moon),
   position: lucide(Move),
   rename: lucide(TextCursorInput),
+  openWindow: lucide(AppWindow),
+  installApp: lucide(MonitorDown),
+  refresh: lucide(RotateCw),
   pin: lucide(Pin),
   unpin: lucide(PinOff),
   fork: lucide(GitFork),

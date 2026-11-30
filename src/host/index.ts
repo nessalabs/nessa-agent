@@ -24,6 +24,7 @@ export {
   type CallPress,
 } from "./call-pill"
 export {
+  canInstallApps,
   confirmAppInstall,
   handInstalledAppCredential,
   installedAppHasCredential,
@@ -126,4 +127,10 @@ export {
   type Release,
   type SetupHandoff,
   type SetupWindowClose,
+} from "./window"
+export {
+  openOutputWindow,
+  receiveOutputFile,
+  toBase64,
+  type OutputWindowFile,
 } from "./window"

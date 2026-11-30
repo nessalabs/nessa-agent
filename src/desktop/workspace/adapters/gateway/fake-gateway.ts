@@ -126,6 +126,7 @@ type Method =
   | "archive"
   | "rename"
   | "delete"
+  | "unpublish"
   | "permissionRules"
   | "revokePermissionRule"
   | "decisions"
@@ -167,6 +168,7 @@ export const fakeCallMethods = {
   archive: "conversation.archive",
   rename: "conversation.rename",
   delete: "conversation.delete",
+  unpublish: "artifact.unpublish",
   permissionRules: "conversation.permissionRules",
   revokePermissionRule: "conversation.revokePermissionRule",
   decisions: "conversation.decisions",
@@ -871,6 +873,32 @@ export function fakeGateway(
             truncated: false,
           }
         }) as never,
+      // As the gateway: every record of the file and of its names leaves
+      // the view; nothing recorded is not found.
+      unpublish: (...args) =>
+        answer("unpublish", args, () => {
+          const [id, file, options] = args
+          const current = views.get(id)
+          const same = (artifact: { digest: string; mimeType: string; size: number }) =>
+            artifact.digest === file.digest &&
+            artifact.mimeType === file.mimeType &&
+            artifact.size === file.size
+          const names = new Set(
+            current?.artifacts.filter(same).map((artifact) => artifact.name),
+          )
+          if (!current || names.size === 0)
+            throw new NessaRpcError("attachment_not_found", "No such file")
+          const artifacts = current.artifacts.filter(
+            (artifact) => !same(artifact) && !names.has(artifact.name),
+          )
+          views.set(id, {
+            ...current,
+            artifacts,
+            artifactsTotal:
+              current.artifactsTotal - (current.artifacts.length - artifacts.length),
+          })
+          return { requestId: options?.requestId ?? "unpublish", applied: true }
+        }) as never,
       // Committed as asked; the view says it from now on.
       read: (id) => answer("read", [id], () => views.get(id) ?? view(id)) as never,
       setModel: (...args) =>
@@ -1239,6 +1267,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
     trusted: async () => [],
     untrust: async () => false,
     starter: async (appId, packageVersion) => checked(appId, packageVersion),
+    pageStarter: async (appId, packageVersion) => checked(appId, packageVersion),
     review: async (pkg) => unpack(pkg).review,
     install: async (pkg, reviewedDigest) => {
       const app = unpack(pkg)

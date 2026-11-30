@@ -28,6 +28,7 @@ import { ChannelRow } from "./channel-row"
 import "./source-list.css"
 import { tooltip } from "../../../ui/tooltip"
 import { OverviewRow } from "./overview-row"
+import { PinnedOutputs } from "./pinned-outputs"
 import { useRowFocusKept } from "../row-focus"
 import {
   slidingGuards,
@@ -165,6 +166,7 @@ function ChannelsTop() {
   return (
     <div className="workspace-smart">
       <OverviewRow />
+      <PinnedOutputs />
     </div>
   )
 }
@@ -185,6 +187,7 @@ function TreeTop() {
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </button>
       <OverviewRow />
+      <PinnedOutputs />
     </>
   )
 }

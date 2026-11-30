@@ -10,6 +10,7 @@ import {
 } from "react"
 import type { AppReview, AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
+  canInstallApps,
   confirmAppInstall,
   handInstalledAppCredential,
   installedAppHasCredential,
@@ -78,6 +79,28 @@ export function InstalledAppsProvider({
       {children}
     </InstalledAppsContext.Provider>
   )
+}
+
+/**
+ * Installs an HTML page a chat published as a static app of its own, through
+ * the same steps as New app: the gateway's starter, the system's dialog naming
+ * the digest, install, the launcher placed, then opened. Answers whether it
+ * was installed; Cancel is false. `undefined` where apps cannot be installed:
+ * no gateway, or no desktop host to place them.
+ */
+export function useInstallPage():
+  ((appId: string, page: string) => Promise<boolean>) | undefined {
+  const { gateway, requestId } = useContext(InstalledAppsContext)
+  if (!gateway || !canInstallApps()) return undefined
+  return async (appId, page) => {
+    const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
+    if (!(await confirmAppInstall(review, pkg))) return false
+    await gateway.install(pkg, review.digest, requestId())
+    await stopInstalledApp(review.appId)
+    await placeInstalledApp(review.appId, pkg, review.digest)
+    await openInstalledApp(review.appId, pkg, review.digest)
+    return true
+  }
 }
 
 type Listing =

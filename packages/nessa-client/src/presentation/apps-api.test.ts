@@ -167,6 +167,20 @@ it("asks for a dynamic starter and reads the server its review names", async () 
     await expect(apps.review(pkg)).rejects.toThrow()
 })
 
+it("asks for a page's starter with the page and checks the answer", async () => {
+  const { asked, session } = requester([{ package: pkg, review }, { package: pkg }])
+  const apps = createAppsApi(session as never)
+  await expect(apps.pageStarter("notes", "1.0.0", "PGgxPg==")).resolves.toEqual({
+    package: pkg,
+    review,
+  })
+  expect(asked[0]).toEqual([
+    "apps.starter",
+    { appId: "notes", packageVersion: "1.0.0", page: "PGgxPg==" },
+  ])
+  await expect(apps.pageStarter("notes", "1.0.0", "PGgxPg==")).rejects.toThrow()
+})
+
 it("reads each app's activity whole or not at all, and stops an app's chats", async () => {
   const { asked, session } = requester([
     {

@@ -614,3 +614,6 @@ export const selectFailedMessage = (state: Root, sessionId: string) => {
   }
   return undefined
 }
+
+export const selectOutputPins = (state: Root) => state.workspace.outputPins
+export const selectOutputsDeletable = (state: Root) => state.workspace.outputsDeletable

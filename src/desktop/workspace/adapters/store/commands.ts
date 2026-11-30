@@ -64,6 +64,9 @@ export const {
   viewSideChatSet: setViewSideChat,
   viewSidebarSet: setViewSidebarHidden,
   viewFileTabsSet: setViewFileTabs,
+  outputPinned: pinOutput,
+  outputUnpinned: unpinOutput,
+  outputsRefreshed: refreshOutputs,
 } = workspaceActions
 
 export type WorkspaceCommand<Result = void> = ThunkAction<
@@ -74,6 +77,7 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
 >
 
 export { followWorkspace, loadWorkspace } from "./index-commands"
+export { unpublishOutput } from "./output-commands"
 export {
   closeTerminal,
   interruptTerminal,

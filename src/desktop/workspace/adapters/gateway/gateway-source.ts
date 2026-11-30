@@ -206,6 +206,7 @@ export interface GatewayClient {
     | "archive"
     | "rename"
     | "delete"
+    | "unpublish"
   >
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">

@@ -133,6 +133,8 @@ export {
 export { workspaceEffects } from "./adapters/store/effects"
 export { initialWorkspaceFrom, workspaceReducer } from "./adapters/store/slice"
 export { rememberedFilter } from "./adapters/storage/remembered-filter"
+export { rememberedPins } from "./adapters/storage/remembered-pins"
+export { outputsGateway } from "./adapters/gateway/outputs-gateway"
 export * from "./adapters/store/commands"
 export { useWorkspaceDispatch, useWorkspaceSelector } from "./adapters/store/hooks"
 export { selectSessionListChosen, selectSessionListing } from "./adapters/store/selectors"

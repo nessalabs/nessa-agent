@@ -18,7 +18,7 @@ import type { FileTabs } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
 import { agentName, agentOf } from "../../model/workspace-index"
 import { publishedKeys } from "../chrome/chat-context"
-import { outputsMenu } from "./outputs-menu"
+import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
 
 export function ChatOutputs({
@@ -69,43 +69,47 @@ export function ChatOutputs({
     return read(file)
   }
   const active = shown.active ? byId.get(shown.active) : undefined
+  const { menu, dialogs } = useOutputsMenu({ sessionId, file: active })
   return (
-    <FileBrowser
-      files={files}
-      total={total}
-      open={shown.open}
-      active={shown.active}
-      onOpen={(id) => set(openFileTab(shown, id))}
-      onClose={(id) => set(closeFileTab(shown, id))}
-      onActivate={(id) => set(activateFileTab(shown, id))}
-      load={load}
-      actions={(id) => <OutputActions sessionId={sessionId} file={byId.get(id)} />}
-      label="Outputs"
-    >
-      {({ tree, tabs: tabStrip, preview }) => (
-        <FocusView
-          open
-          onOpenChange={(next) => {
-            if (!next) frame.onClose()
-          }}
-          title="Outputs"
-          data-outputs-view=""
-          data-file-kind={active ? extension(active.name) : undefined}
-          sidebar={{
-            content: tree,
-            label: "Files",
-            available: true,
-            hidden: frame.sidebarHidden,
-            onHiddenChange: frame.onSidebarHiddenChange,
-          }}
-          menu={outputsMenu({ sessionId, file: active })}
-          sideChat={frame.sideChat}
-          toolbar={tabStrip}
-        >
-          {preview}
-        </FocusView>
-      )}
-    </FileBrowser>
+    <>
+      <FileBrowser
+        files={files}
+        total={total}
+        open={shown.open}
+        active={shown.active}
+        onOpen={(id) => set(openFileTab(shown, id))}
+        onClose={(id) => set(closeFileTab(shown, id))}
+        onActivate={(id) => set(activateFileTab(shown, id))}
+        load={load}
+        actions={(id) => <OutputActions sessionId={sessionId} file={byId.get(id)} />}
+        label="Outputs"
+      >
+        {({ tree, tabs: tabStrip, preview }) => (
+          <FocusView
+            open
+            onOpenChange={(next) => {
+              if (!next) frame.onClose()
+            }}
+            title="Outputs"
+            data-outputs-view=""
+            data-file-kind={active ? extension(active.name) : undefined}
+            sidebar={{
+              content: tree,
+              label: "Files",
+              available: true,
+              hidden: frame.sidebarHidden,
+              onHiddenChange: frame.onSidebarHiddenChange,
+            }}
+            menu={menu}
+            sideChat={frame.sideChat}
+            toolbar={tabStrip}
+          >
+            {preview}
+          </FocusView>
+        )}
+      </FileBrowser>
+      {dialogs}
+    </>
   )
 }
 

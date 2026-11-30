@@ -85,6 +85,7 @@ function keeping() {
       if (server) servers.set(appId, server)
       return checked(appId, version, server)
     }),
+    pageStarter: vi.fn(async (appId: string, version: string) => checked(appId, version)),
     review: vi.fn(async () => checked("x", "1").review),
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       void pkg
