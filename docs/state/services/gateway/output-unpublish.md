@@ -20,15 +20,16 @@ model:
   config: tla/services/gateway/OutputUnpublish.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T10:50:05.651Z
+  date: 2026-11-30T13:42:37.671Z
   config: tla/services/gateway/OutputUnpublish.cfg
-  modelDigest: eeac8ce82de846a7ac1a3d701796571e2d89c7c17b129ec1829903ad4e7b9f63
-  states: 1783
+  modelDigest: 35d4ea578937fe0e6c6fa3f2968f19550750049e85993fcbec75affdbdace1de
+  states: 1833
   held:
     - TypeOK
     - RecordedIsHeld
     - NamedIsHeld
     - UnpublishLeavesNothing
+    - NoHoldForgotten
   broke: []
   unchecked: []
 ---
@@ -49,7 +50,8 @@ stateDiagram-v2
     Releasing --> Kept: a prompt or a remaining record names the same bytes / hold kept
     Gone --> [*]: lock released
     Kept --> [*]: lock released
-    Releasing --> Removing: letting go failed / owner asks again
+    Releasing --> Owed: letting go of a file failed / it stays in the saved owed list
+    Owed --> Releasing: the next unpublish in the chat / owed files are let go of first
 ```
 
 ## Why each step is there
@@ -68,10 +70,16 @@ stateDiagram-v2
 - **Bytes a message still shows.** A person's upload of the very same bytes
   shares the hold. Unpublish keeps the hold while any prompt in the chat
   names that file; only the records go.
-- **A retry.** If letting go fails after the records are saved, the answer
-  is `artifact_erase_incomplete` and nothing is lost: asking again finds no
-  record, and lets go of a hold no record and no prompt names. A file
-  neither recorded nor held is `artifact_not_found`.
+- **A retry.** The removal saves, with the records it takes, the files it
+  leaves owed a release (`unreleased` in the session snapshot), and each one
+  let go of is saved as released. If letting go fails, the answer is
+  `artifact_erase_incomplete` and nothing is lost: the failed files stay
+  owed, across a restart too, and the next unpublish in the chat lets go of
+  them first. An older version whose record is already gone is still owed,
+  so it is never forgotten. An owed file a record or prompt owns again is
+  dropped from the list, not let go of. Changes left from a save that failed
+  are saved before any hold is let go of. A file neither recorded, owed nor
+  held is `artifact_not_found`.
 - **The client.** The desktop drops the file's open tab and its pin when the
   view it reads next no longer lists the file (pins and tabs are pruned by
   the view, never by the answer, so a slower answer cannot remove a file
@@ -83,9 +91,11 @@ Two files and three publishes: one file under two names, and a newer
 version of one of those names. An unpublish of either file is asked at most
 twice, and a person's upload may name the shared bytes. It checks that
 every recorded file is held, that bytes a prompt names are never let go,
-and that a finished unpublish with nothing published since leaves the file
+that no hold is forgotten (each held file is owned by a prompt or a record,
+on its way to a record, or owed; a release may fail on the first try), and
+that a finished unpublish with nothing published since leaves the file
 unrecorded, no older version under its names, and the bytes held only when
-a prompt names them. It abstracts the store's blob erasure (the
+a prompt names them or they are still owed. It abstracts the store's blob erasure (the
 store already erases bytes no hold names) and audit records. The negative
 controls are in
 [gateway-host.mjs](../../../../scripts/state-docs/probes/gateway-host.mjs).

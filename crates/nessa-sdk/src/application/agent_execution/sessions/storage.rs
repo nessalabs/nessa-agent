@@ -455,6 +455,12 @@ pub struct SessionSnapshot {
     /// Forks and agent switches, oldest first: append-only, at most
     /// [`HandoffRecord::MAX_PER_CONVERSATION`].
     pub handoffs: Vec<HandoffRecord>,
+    /// Files whose records were removed and whose hold is still to be let go
+    /// of, oldest first, at most [`ArtifactRecord::MAX_PER_CONVERSATION`].
+    /// [`SessionChange::ArtifactRemoved`] adds each file it leaves with no
+    /// record and no prompt naming it; [`SessionChange::ArtifactReleased`]
+    /// takes one away.
+    pub unreleased: Vec<PublishedFile>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -579,6 +585,11 @@ pub enum SessionChange {
     /// (`artifact.unpublish`). Checked against the records before it is
     /// committed and again when it is read back: at least one names the file.
     ArtifactRemoved(PublishedFile),
+    /// The hold on one removed file was let go of, or is owned again by a
+    /// record or a prompt: it leaves [`SessionSnapshot::unreleased`]. Checked
+    /// against that list before it is committed and again when it is read
+    /// back.
+    ArtifactReleased(PublishedFile),
     /// A note left in the conversation, which starts and steers no turn.
     /// Checked against the notes before it is committed and again when it is
     /// read back.
@@ -1333,6 +1344,7 @@ mod committed_tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);

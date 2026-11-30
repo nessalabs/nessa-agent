@@ -316,6 +316,17 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
             "artifact record: more than one conversation records".into(),
         ));
     }
+    let owed = &snapshot.unreleased;
+    if owed.len() > ArtifactRecord::MAX_PER_CONVERSATION
+        || owed
+            .iter()
+            .enumerate()
+            .any(|(index, file)| owed[..index].contains(file))
+    {
+        return Err(StorageError::Corrupt(
+            "artifact record: a removed file owes its release twice or too many do".into(),
+        ));
+    }
     let accepted: HashMap<&ExecutionId, &ActionContext> = snapshot
         .invocations
         .iter()
@@ -392,4 +403,33 @@ pub(super) fn remove(
     }
     *artifacts = kept;
     removed
+}
+
+/// Remove `file` as [`remove`] does, then owe a release for each removed file
+/// that no remaining record and no prompt names. Answers the removed records
+/// and how many files it added to [`SessionSnapshot::unreleased`].
+pub(super) fn remove_owing(
+    snapshot: &mut SessionSnapshot,
+    file: &PublishedFile,
+) -> (Vec<(usize, ArtifactRecord)>, usize) {
+    let removed = remove(&mut snapshot.artifacts, file);
+    let before = snapshot.unreleased.len();
+    for (_, record) in &removed {
+        let candidate = &record.file;
+        if !snapshot.unreleased.contains(candidate)
+            && !snapshot
+                .artifacts
+                .iter()
+                .any(|kept| &kept.file == candidate)
+            && !snapshot.prompt_names(candidate)
+        {
+            snapshot.unreleased.push(candidate.clone());
+        }
+    }
+    (removed, snapshot.unreleased.len() - before)
+}
+
+/// Whether a release is owed for `file`: no record and no prompt holds it.
+pub(super) fn owned(snapshot: &SessionSnapshot, file: &PublishedFile) -> bool {
+    snapshot.prompt_names(file) || snapshot.artifacts.iter().any(|record| &record.file == file)
 }

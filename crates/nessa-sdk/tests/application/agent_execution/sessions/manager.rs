@@ -492,6 +492,7 @@ async fn measure_save_cost_as_history_grows() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
             id: id.clone(),
             provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -838,6 +839,7 @@ async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, Exe
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
         id: id.clone(),
         provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -1594,6 +1596,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         }
     };
@@ -1962,6 +1965,128 @@ mod artifact_records {
             .await
             .is_err());
         assert!(observed_artifacts(&manager).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_retry_after_a_failed_save_saves_the_removal_before_letting_go() {
+        let (manager, lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        lease.fail_save.store(true, Ordering::SeqCst);
+        let released = AtomicUsize::new(0);
+        let failed = manager
+            .remove_artifact::<(), _>(&record.file, |_| async {
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert!(matches!(failed, Err(ArtifactRemoveError::Storage(_))));
+        assert!(manager
+            .remove_artifact::<(), _>(&record.file, |_| async {
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await
+            .is_err());
+        assert_eq!(released.load(Ordering::SeqCst), 0);
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let outcome = manager
+            .remove_artifact::<(), _>(&record.file, |_| async {
+                assert!(lease
+                    .load()
+                    .await
+                    .unwrap()
+                    .snapshot()
+                    .unwrap()
+                    .artifacts
+                    .is_empty());
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Released));
+        assert_eq!(released.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn every_removed_version_stays_owed_until_it_is_let_go_of() {
+        let (manager, lease) = leased().await;
+        let older = artifact("lease-1", Some("active"));
+        let mut newer = artifact("lease-1", Some("active"));
+        newer.file = PublishedFile::new(
+            Sha256Digest::from_bytes([8; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            13,
+        )
+        .unwrap();
+        for record in [older.clone(), newer.clone()] {
+            manager
+                .record_artifact(record, async { true })
+                .await
+                .unwrap();
+        }
+        let failed = manager
+            .remove_artifact(&newer.file, |file| {
+                let fails = file == newer.file;
+                async move {
+                    if fails {
+                        Err("store")
+                    } else {
+                        Ok(true)
+                    }
+                }
+            })
+            .await;
+        assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
+        let saved = lease.load().await.unwrap();
+        assert_eq!(
+            saved.snapshot().unwrap().unreleased,
+            vec![newer.file.clone()]
+        );
+        let released = std::sync::Mutex::new(Vec::new());
+        let outcome = manager
+            .remove_artifact::<(), _>(&newer.file, |file| {
+                released.lock().unwrap().push(file);
+                async { Ok(true) }
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Released));
+        assert_eq!(released.into_inner().unwrap(), vec![newer.file.clone()]);
+        let saved = lease.load().await.unwrap();
+        assert!(saved.snapshot().unwrap().unreleased.is_empty());
+
+        let (manager, lease) = leased().await;
+        for record in [older.clone(), newer.clone()] {
+            manager
+                .record_artifact(record, async { true })
+                .await
+                .unwrap();
+        }
+        let failed = manager
+            .remove_artifact(&newer.file, |_| async { Err("store") })
+            .await;
+        assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
+        assert_eq!(
+            lease.load().await.unwrap().snapshot().unwrap().unreleased,
+            vec![older.file.clone(), newer.file.clone()]
+        );
+        let released = std::sync::Mutex::new(Vec::new());
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&newer.file, |file| {
+                    released.lock().unwrap().push(file);
+                    async { Ok(true) }
+                })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+        assert_eq!(
+            released.into_inner().unwrap(),
+            vec![older.file.clone(), newer.file.clone()]
+        );
     }
 
     #[tokio::test]

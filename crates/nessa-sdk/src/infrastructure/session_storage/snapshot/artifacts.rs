@@ -277,4 +277,37 @@ mod tests {
             Err(StorageError::Corrupt(_))
         ));
     }
+
+    #[test]
+    fn a_removal_and_a_release_round_trip_through_the_semantic_stream() {
+        let file = artifact("report.pdf", None).file;
+        let changes = vec![
+            SessionChange::ArtifactRemoved(file.clone()),
+            SessionChange::ArtifactReleased(file),
+        ];
+        let encoded = encode_batch(&changes).unwrap();
+        assert_eq!(
+            decode_batch(&encoded, &ProviderContext::Absent).unwrap(),
+            changes
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_the_files_still_owed_a_release() {
+        let mut snapshot = with_artifacts(Vec::new());
+        assert!(!checkpoint(&snapshot).contains("unreleased"));
+        snapshot.unreleased = vec![artifact("a.txt", None).file];
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.unreleased.push(artifact("a.txt", None).file);
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(_))
+        ));
+        snapshot.unreleased =
+            vec![artifact("a.txt", None).file; ArtifactRecord::MAX_PER_CONVERSATION + 1];
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(message)) if message.contains("collection exceeds decoding limit")
+        ));
+    }
 }

@@ -294,7 +294,8 @@ pub(super) enum ChangeUndo {
     Evidence(ProviderEvidence),
     Lease(Option<super::CurrentLease>),
     Artifact,
-    ArtifactRemoved(Vec<(usize, super::ArtifactRecord)>),
+    ArtifactRemoved(Vec<(usize, super::ArtifactRecord)>, usize),
+    ArtifactReleased(usize, super::PublishedFile),
     Note,
     NoteRetired(usize),
     /// A handoff appended; a switch also carries what it replaced.
@@ -564,6 +565,7 @@ impl continuation::Continuation {
                     artifacts: Vec::new(),
                     notes: Vec::new(),
                     handoffs: Vec::new(),
+                    unreleased: Vec::new(),
                 });
             }
             SessionChange::InputAccepted(record) => {
@@ -1070,11 +1072,26 @@ impl continuation::Continuation {
                 let snapshot = candidate
                     .as_mut()
                     .ok_or_else(|| corrupt("artifact removal precedes session open"))?;
-                let removed = super::artifacts::remove(&mut snapshot.artifacts, file);
+                let (removed, owed) = super::artifacts::remove_owing(snapshot, file);
                 if removed.is_empty() {
                     return Err(corrupt("artifact removal names no recorded file"));
                 }
-                undo.push(ChangeUndo::ArtifactRemoved(removed));
+                undo.push(ChangeUndo::ArtifactRemoved(removed, owed));
+                if snapshot.unreleased.len() > super::ArtifactRecord::MAX_PER_CONVERSATION {
+                    return Err(corrupt("artifact removal owes too many releases"));
+                }
+            }
+            SessionChange::ArtifactReleased(file) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("artifact release precedes session open"))?;
+                let index = snapshot
+                    .unreleased
+                    .iter()
+                    .position(|owed| owed == file)
+                    .ok_or_else(|| corrupt("artifact release names no owed file"))?;
+                let file = snapshot.unreleased.remove(index);
+                undo.push(ChangeUndo::ArtifactReleased(index, file));
             }
             SessionChange::Note(record) => {
                 let snapshot = candidate
@@ -1326,14 +1343,30 @@ impl continuation::Continuation {
                     .snapshot_bytes
                     .saturating_sub(super::retained::artifact(&record));
             }
-            ChangeUndo::ArtifactRemoved(removed) => {
-                let artifacts = &mut self.snapshot.as_mut().expect("open").artifacts;
+            ChangeUndo::ArtifactRemoved(removed, owed) => {
+                let snapshot = self.snapshot.as_mut().expect("open");
+                let kept = snapshot.unreleased.len().saturating_sub(owed);
+                for file in snapshot.unreleased.drain(kept..) {
+                    self.snapshot_bytes = self
+                        .snapshot_bytes
+                        .saturating_sub(super::retained::published_file(&file));
+                }
                 for (index, record) in removed {
                     self.snapshot_bytes = self
                         .snapshot_bytes
                         .saturating_add(super::retained::artifact(&record));
-                    artifacts.insert(index, record);
+                    snapshot.artifacts.insert(index, record);
                 }
+            }
+            ChangeUndo::ArtifactReleased(index, file) => {
+                self.snapshot_bytes = self
+                    .snapshot_bytes
+                    .saturating_add(super::retained::published_file(&file));
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .unreleased
+                    .insert(index, file);
             }
             ChangeUndo::Note => {
                 let record = self
