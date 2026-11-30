@@ -37,8 +37,12 @@ their projects. A write that lands, whether it opens an issue, changes one,
 or appends an entry, gives **one new number to each issue it changes**,
 taken from the counter in the same transaction that writes it. A split
 changes two issues, the parent (its timeline gets an entry) and the new
-child, so it takes two numbers. An issue carries the number of its last
-change; timeline entries take numbers the same way and keep them for good.
+child, so it takes two numbers. A parent shows how many issues sit under it
+and how many of those are done, so a write that moves a child in or out, or
+into or out of done, changes the parent too and gives it a number; a child
+canceled or edited in place leaves the parent alone. An issue carries the
+number of its last change; timeline entries take numbers the same way and
+keep them for good.
 
 The store takes one write transaction at a time, so a number taken inside
 the transaction is always higher than every number already committed. That

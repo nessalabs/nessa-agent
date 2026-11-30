@@ -1,9 +1,9 @@
 import { shallowEqual } from "react-redux"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
+import { ThreadAvatar } from "./thread-avatar"
 
 export function useProjectThreads(project: string) {
   return useWorkspaceSelector(
@@ -50,11 +50,7 @@ export function ThreadPicker({
                 className="issue-thread"
                 onClick={() => onPick(parseQualifiedId(session.id).rawId)}
               >
-                <RandomAvatar
-                  className="issue-avatar"
-                  seed={session.id}
-                  name={session.title}
-                />
+                <ThreadAvatar sessionId={session.id} name={session.title} />
                 <span className="issue-who-name">{session.title || "Untitled"}</span>
                 <span className="issue-thread-role">
                   {agentName(agentOf(session.model))}

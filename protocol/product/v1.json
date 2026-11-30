@@ -11314,6 +11314,7 @@
         "helpers",
         "changeSeq",
         "childCount",
+        "doneChildren",
         "entryCount",
         "lastEntryAt"
       ],
@@ -11433,6 +11434,12 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "How many issues are directly under this one."
+        },
+        "doneChildren": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many of the issues directly under this one are done. Canceled ones are not counted."
         },
         "entryCount": {
           "type": "integer",
@@ -12359,6 +12366,7 @@
         "helpers",
         "changeSeq",
         "childCount",
+        "doneChildren",
         "descriptionBytes",
         "helperCount",
         "entryCount",
@@ -12468,6 +12476,12 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "How many issues are directly under this one."
+        },
+        "doneChildren": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many of the issues directly under this one are done. Canceled ones are not counted."
         },
         "helperCount": {
           "type": "integer",
@@ -12709,9 +12723,16 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues."
+        },
+        "parent": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^iss_[0-9a-f]{32}$",
+          "description": "Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open."
         }
       },
-      "description": "Read one page of the subscription's project as it stands now (issue.page): its issues by number. Changes while paging arrive as issue.changed."
+      "description": "Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed."
     },
     "IssuePageResult": {
       "type": "object",

@@ -16,7 +16,7 @@ import {
 } from "../model/board"
 import { canMove, shownStatus } from "../model/issue-copy"
 import { inTab, type IssueTab } from "../model/issue-list"
-import type { IssuesCopy } from "../adapters/store/issues-slice"
+import type { IssuesCopy } from "../adapters/store/issues-store"
 import { IssueCardFace } from "./issue-card"
 
 export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
