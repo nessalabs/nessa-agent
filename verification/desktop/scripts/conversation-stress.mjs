@@ -387,7 +387,11 @@ import {
  *               folder: the person's listing and ranged file reads, the
  *               agent's read_changes and set_change_guide, the guide read
  *               back for the root, a stale version refused after an edit,
- *               and .git byte-identical after
+ *               and .git byte-identical after. In the window, the card's
+ *               Changes row opens Changes on Overview with the stale-guide
+ *               line; Diff opens with its sidebar hidden, draws a side read
+ *               in ranges and counts a Reviewed mark that holds until the
+ *               file changes on disk
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -17470,8 +17474,116 @@ async function changeReview(run, step, failures) {
     )
   if (stale !== "guide_stale")
     failures.push(`a guide for the version before an edit answered ${stale}`)
+  await changesInWindow(run, conversationId, made.channel.name, repository, failures)
   const gitAfter = treeBytes(join(repository, ".git"))
   if (gitAfter !== gitBefore) failures.push("reading the change wrote into .git")
+}
+
+async function changesInWindow(run, conversationId, channel, repository, failures) {
+  const page = run.page
+  const project = (name) =>
+    page
+      .locator(`${css.sidebar} nav`)
+      .getByText(name, { exact: true })
+      .first()
+      .click({ timeout: 15_000 })
+  try {
+    await project(channel)
+    await reviewInWindow(run, conversationId, repository, failures)
+  } finally {
+    await project("Conversations").catch(() => {})
+    await openStressConversation(page, run.main.id, run.main.title)
+  }
+}
+
+async function reviewInWindow(run, conversationId, repository, failures) {
+  const page = run.page
+  const until = (locator, state = "visible") =>
+    locator
+      .waitFor({ state, timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false)
+  await openStressConversation(page, conversationId, await titleOf(run, conversationId))
+  const pane = page.locator(css.focusedPane)
+  const card = page.locator('[data-chat-details-card][data-state="open"]')
+  const view = page.locator("[data-changes-view]")
+  const progress = view.locator('[data-slot="changes-view-progress"]')
+  const openFromCard = async () => {
+    await pane.locator("[data-chat-context-button]").click()
+    if (!(await until(card))) {
+      failures.push("Chat details did not open its card")
+      return false
+    }
+    const row = card.locator('[data-chat-context-open="changes"]')
+    if (!(await until(row))) {
+      failures.push("the card has no Changes row for a chat in a repository")
+      return false
+    }
+    const words = await row.textContent()
+    if (!words?.includes("main") || !words.includes("+3"))
+      failures.push(`the card's Changes row says ${JSON.stringify(words)}`)
+    await row.click()
+    if (!(await until(view))) {
+      failures.push("the Changes row did not open Changes in the focus view")
+      return false
+    }
+    if (!(await until(card, "detached")))
+      failures.push("the card stayed open once Changes opened")
+    return true
+  }
+  if (!(await openFromCard())) return
+  if ((await view.getAttribute("data-changes-mode")) !== "overview")
+    failures.push("Changes did not open on Overview")
+  if (!(await until(view.getByText("Written for an earlier version of this change"))))
+    failures.push("Overview does not say the guide was written for an earlier version")
+  const diff = async () => {
+    await view
+      .locator('[aria-label="Review mode"]')
+      .getByText("Diff", { exact: true })
+      .click()
+    return until(page.locator('[data-changes-view][data-changes-mode="diff"]'))
+  }
+  if (!(await diff())) {
+    failures.push("Diff did not open")
+    return
+  }
+  const sidebar = await page
+    .locator('[data-changes-view] [data-slot="focus-view-surface"]')
+    .getAttribute("data-sidebar", { timeout: 15_000 })
+    .catch(() => null)
+  if (sidebar !== "hidden")
+    failures.push(
+      `Diff opened with its sidebar ${sidebar ?? "unmeasured"}, not hidden, the first time`,
+    )
+  const file = view.locator('[data-slot="diff-file"][data-path="a.txt"]')
+  if (!(await until(file.getByText("three", { exact: true }).first())))
+    failures.push("Diff did not draw a.txt's new side read from the gateway")
+  const counted = async (want) =>
+    waitFor(async () => ((await progress.textContent()) === want ? true : null), 15_000)
+  if (!(await counted("0/2")))
+    failures.push(`Diff counts ${await progress.textContent()} reviewed, not 0/2`)
+  await file
+    .locator('input[type="checkbox"], [role="checkbox"]')
+    .first()
+    .click({ timeout: 15_000 })
+  if (!(await counted("1/2")))
+    failures.push(`ticking Reviewed counts ${await progress.textContent()}, not 1/2`)
+  await page.keyboard.press("Escape")
+  if (!(await until(view, "detached"))) {
+    failures.push("Escape did not close Changes")
+    return
+  }
+  if (!(await openFromCard()) || !(await diff())) return
+  if (!(await counted("1/2")))
+    failures.push("the Reviewed mark did not hold while a.txt stayed the same")
+  await page.keyboard.press("Escape")
+  await until(view, "detached")
+  writeFileSync(join(repository, "a.txt"), "one\ntwo\nfour\n")
+  if (!(await openFromCard()) || !(await diff())) return
+  if (!(await counted("0/2")))
+    failures.push("the Reviewed mark stayed once a.txt changed on disk")
+  await page.keyboard.press("Escape")
+  if (!(await until(view, "detached"))) failures.push("Escape did not close Changes")
 }
 
 /** Every file under `folder` with its bytes, as one string to compare. */

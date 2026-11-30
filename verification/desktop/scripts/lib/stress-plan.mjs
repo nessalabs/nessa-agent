@@ -363,7 +363,7 @@ export const KNOBS = {
   },
   changes: {
     default: 1,
-    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after; in the window the card's Changes row opens Changes on Overview with the stale-guide line, Diff opens with its sidebar hidden and draws a side read in ranges, and a Reviewed mark holds until the file changes on disk",
   },
   long: {
     default: 30,

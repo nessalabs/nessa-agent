@@ -109,8 +109,15 @@ export {
   type DecisionsClient,
 } from "./adapters/gateway/decisions-gateway"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
+export { sampleChanges } from "./adapters/in-memory/sample-changes"
+export {
+  asChangesClient,
+  changesGateway,
+  type ChangesClient,
+} from "./adapters/gateway/changes-gateway"
+export { ChangesProvider } from "./ui/chrome/changes-source"
 export { DecisionsProvider } from "./ui/chrome/decisions-source"
-export type { DecisionSource } from "./application/ports"
+export type { ChangesSource, DecisionSource } from "./application/ports"
 export {
   inMemoryChannels,
   type InMemoryChannels,

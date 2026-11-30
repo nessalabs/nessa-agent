@@ -29,11 +29,11 @@ export function ChatContext({ sessionId }: { sessionId: string }) {
       <Section id="environment" label="Environment" shut={shut} onToggle={toggle}>
         <Environment transcript={transcript} />
       </Section>
+      <ChangesSection sessionId={sessionId} />
       <Section id="context" label="Context" shut={shut} onToggle={toggle}>
         <ContextFacts transcript={transcript} />
         <PluginRows sessionId={sessionId} />
       </Section>
-      <ChangesSection sessionId={sessionId} />
       <DecisionsRow sessionId={sessionId} />
       <Outputs
         sessionId={sessionId}
