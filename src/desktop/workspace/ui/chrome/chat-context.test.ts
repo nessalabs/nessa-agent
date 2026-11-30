@@ -24,4 +24,13 @@ describe("Chat context's words", () => {
     expect(after.slice(1)).toEqual(before)
     expect(new Set(after).size).toBe(3)
   })
+
+  it("keeps a file's key when it is published again under the same name", () => {
+    const plan = { name: "plan.md", digest: "sha256:a" }
+    const again = { name: "plan.md", digest: "sha256:c" }
+    const shot = { name: "shot.png", digest: "sha256:b" }
+    expect(publishedKeys([again, shot]).map(({ key }) => key)).toEqual(
+      publishedKeys([plan, shot]).map(({ key }) => key),
+    )
+  })
 })
