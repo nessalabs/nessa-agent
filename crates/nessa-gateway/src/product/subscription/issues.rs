@@ -14,6 +14,7 @@ use nessa_protocol::product::generated::{
     product_event, product_method, ConversationSubscriptionEndReason,
     ConversationSubscriptionEnded, IssueChanged, IssueCounts, IssueErrorCode, IssuePageCursor,
     IssuePageResult, IssueProjectCount, IssueSourceChanged, IssueSubscribeResult,
+    MAX_ISSUE_COUNTS_PROJECTS,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -31,11 +32,11 @@ pub(super) struct PageAsk {
     pub owed: Owed,
 }
 
-pub(crate) const MAX_COUNTED: usize = 1024;
-const _: () = assert!(nessa_conversation::domain::MAX_CHANNELS_PER_OWNER < MAX_COUNTED);
+const _: () =
+    assert!(nessa_conversation::domain::MAX_CHANNELS_PER_OWNER < MAX_ISSUE_COUNTS_PROJECTS);
 
 pub(crate) fn counts_payload(id: &str, projects: &[(String, u64)]) -> Option<serde_json::Value> {
-    if projects.len() > MAX_COUNTED {
+    if projects.len() > MAX_ISSUE_COUNTS_PROJECTS {
         return None;
     }
     let event = IssueCounts {

@@ -5808,6 +5808,7 @@ pub struct IssueUnsubscribeParams {
     pub subscription_id: ConversationSubscriptionId,
 }
 pub const MAX_PEERS: usize = 64;
+pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;

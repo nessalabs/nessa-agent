@@ -1,5 +1,6 @@
 import {
   IssuePriority,
+  maxIssueCountsProjects,
   IssueStatus,
   type Issue,
   type IssueCard,
@@ -183,7 +184,7 @@ export function issueCountsFrame(value: unknown): Omit<IssueCounts, "subscriptio
       open: whole(count.open, "open count"),
     }
   })
-  if (projects.length > 1024) invalid("counts size")
+  if (projects.length > maxIssueCountsProjects) invalid("counts size")
   if (new Set(projects.map((each) => each.projectId)).size !== projects.length)
     invalid("counts project repeated")
   return { projects }

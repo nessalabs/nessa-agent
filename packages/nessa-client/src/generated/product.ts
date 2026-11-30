@@ -5201,6 +5201,7 @@ export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
+export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
