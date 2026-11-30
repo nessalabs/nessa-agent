@@ -41,7 +41,9 @@ export const FAKE_AVATAR = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAIAAAAn5KxJAAAAP0lEQVR42u3OMQ0AAAwDoEqv9B5TsQQUkD4RUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVHRM4zeYQ8NTLd/AAAAAElFTkSuQmCC",
   "base64",
 )
+/** The repository the fake serves, by name and by GitHub's id. */
 export const FAKE_REPOSITORY = { id: 9001, fullName: "nessalabs/nessa-agent" }
+/** Its issues when the fake starts: open, closed, and a pull request. */
 const SEED_ISSUES = [
   {
     number: 1,
@@ -199,6 +201,7 @@ export async function startFakeGithub({ clientId = CLIENT_ID, slug = SLUG } = {}
       repositoryCount = count
       repositoryFailure = failed
     },
+    /** A person on GitHub changes issue `number`: its `updated_at` is now. */
     editIssue(number, changes) {
       const issue = issues.get(number)
       if (!issue) throw new Error(`no issue ${number}`)

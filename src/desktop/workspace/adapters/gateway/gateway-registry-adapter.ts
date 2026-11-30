@@ -260,6 +260,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   entries(): readonly ManagedDesktopGateway[]
   entry(gatewayId: string): ManagedDesktopGateway | undefined
   remoteAttachmentApi(gatewayId: string): Promise<AttachmentApi>
+  /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
   onTopologyChange(listener: () => void): () => void
 }

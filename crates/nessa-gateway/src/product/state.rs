@@ -104,6 +104,8 @@ pub struct ProductRouteState {
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
+    /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
+    /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
 }
 
@@ -400,6 +402,7 @@ impl ProductRouteState {
         }
     }
 
+    /// Serve `issue.*` from `service`.
     pub fn with_issues(mut self, service: Arc<nessa_issues::application::IssuesService>) -> Self {
         self.issues = Some(service);
         self

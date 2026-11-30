@@ -63,6 +63,8 @@ impl ConversationService {
         candidates
     }
 
+    /// The verdict on the unmarked notes waiting for a turn: an author's
+    /// grant, or the owner.
     async fn request_note_candidates(
         &self,
         id: &ConversationId,

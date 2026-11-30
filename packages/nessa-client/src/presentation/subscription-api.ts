@@ -83,14 +83,23 @@ export type EventSubscriptionHandlers = {
   ended(end: SubscriptionEnd): void
 }
 
+/** One `issue.changed` frame: the project's issues past `after`, lowest change number first. */
 export type IssueChangesFrame = Omit<IssueChanged, "subscriptionId">
 
+/** Ordered change frames of one project's issues, and how the feed ended. */
 export type IssueFeedHandlers = {
+  /** Apply each frame in order; a frame whose `after` is not the cursor held means one is missing. */
   changes(frame: IssueChangesFrame): void
+  /** Called once; nothing of the subscription follows. `refused` with
+   * `issue_not_permitted` means the project is no longer the caller's: let
+   * go of what is held and do not follow it again. */
   ended(end: SubscriptionEnd): void
+  /** Where the project takes its issues from changed, or a sync of it
+   * started or ended. Each frame is the latest state, not every step. */
   sourceChanged?(frame: IssueSourceFrame): void
 }
 
+/** One `issue.sourceChanged` frame. */
 export type IssueSourceFrame = Omit<IssueSourceChanged, "subscriptionId">
 
 /** A live subscription on this connection. */
@@ -100,8 +109,12 @@ export interface Subscription {
   close(): Promise<void>
 }
 
+/** An issue feed, with where it opened: frames follow `head`, or the
+ * `after` it was opened with when `resumed`. */
 export interface IssueFeedSubscription extends Subscription {
   readonly head: IssueCursor
+  /** true: what the caller held from this project stays valid and frames
+   * follow its `after`. false: page a new copy with `issues.page`. */
   readonly resumed: boolean
 }
 
@@ -144,6 +157,9 @@ export interface SubscriptionApi {
     handlers: AgentsSubscriptionHandlers,
     options?: { signal?: AbortSignal },
   ): Promise<Subscription>
+  /** Follow one project's issues: the change feed from its head, or from
+   * `after` when that still resumes. Page the snapshot with `issues.page`
+   * on the subscription this answers. */
   issues(
     projectId: string,
     handlers: IssueFeedHandlers,
@@ -159,6 +175,7 @@ export interface SubscriptionPort extends RpcRequester {
 
 type Live = {
   event: string
+  /** A second event of the same subscription, each frame the latest state. */
   side?: { event: string; check(payload: unknown): () => void }
   /** The method that stops it: the one beside the method that made it. */
   stop: string
@@ -170,11 +187,13 @@ type Live = {
 /** What arrived for an identity before its open registered it. */
 type Unclaimed = {
   frame?: { event: string; payload: unknown }
+  /** The latest side frame, kept apart so it never replaces the main one. */
   side?: { event: string; payload: unknown }
   batches?: { event: string; payload: unknown }[]
   end?: SubscriptionEnd
 }
 
+/** Events that are a subscription's second, latest-state stream. */
 const sideEvents: ReadonlySet<string> = new Set([ProductEvent.IssueSourceChanged])
 
 export function createSubscriptionApi(session: SubscriptionPort): SubscriptionApi {

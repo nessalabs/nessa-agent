@@ -951,6 +951,7 @@ struct ConversationSettings {
     github: Option<Arc<crate::github::application::GithubConnections>>,
     /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
+    /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
 }
 

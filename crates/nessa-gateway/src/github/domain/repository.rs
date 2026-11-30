@@ -1,6 +1,9 @@
 //! The repository and read operation an agent may ask the gateway to perform.
 //! No caller-supplied URL or path is retained.
 
+/// One repository on github.com, named by its owner and name, or by
+/// GitHub's numeric id, which stays the same when it is renamed or moved.
+/// Its parts are safe URL path segments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GithubRepository {
     address: Address,
@@ -12,15 +15,22 @@ enum Address {
     Id(u64),
 }
 
+/// A read of the signed-in person's own GitHub, not of one repository: the
+/// app's installations they can reach, and each one's repositories, for
+/// choosing a project's issue source (nessa-agent#1540).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubUserRead {
+    /// `user/installations`, the first hundred.
     Installations,
+    /// One page of an installation's repositories, a hundred to a page.
     InstallationRepositories { installation: u64, page: u32 },
 }
 
 impl GithubUserRead {
+    /// The most an answer may hold, in bytes.
     pub const ANSWER_LIMIT: usize = 4 * 1024 * 1024;
 
+    /// The path beneath the API host.
     pub fn path(self) -> String {
         match self {
             Self::Installations => "user/installations?per_page=100".to_owned(),
@@ -41,6 +51,13 @@ pub enum GithubReadKind {
     Issue(u64),
     /// One pull request by number.
     PullRequest(u64),
+    /// One page of the repository's issues, open and closed, changed at or
+    /// after `since` (Unix seconds; from the start when `None`), the oldest
+    /// created first, an order a change never moves, for a project that
+    /// takes its issues from it (nessa-agent#1540). GitHub lists pull
+    /// requests among them. A page holds [`GithubReadKind::MIN_PER_PAGE`] to
+    /// [`GithubReadKind::ISSUES_PER_PAGE`], and starts before the
+    /// [`GithubReadKind::MAX_ISSUE_ENTRIES`]th entry.
     IssuesSince {
         since: Option<i64>,
         page: u32,
@@ -49,10 +66,16 @@ pub enum GithubReadKind {
 }
 
 impl GithubReadKind {
+    /// Issues a page holds, unless one that large was too big to read.
     pub const ISSUES_PER_PAGE: u32 = 50;
+    /// The fewest a smaller page is cut down to.
     pub const MIN_PER_PAGE: u32 = 5;
+    /// How far into one listing a page may start, in entries, whatever the
+    /// page size: a smaller page never reaches less far.
     pub const MAX_ISSUE_ENTRIES: u32 = 100_000;
 
+    /// The most an answer to this read may hold, in bytes. A GitHub issue
+    /// body runs to about 256 KB, so one issue may be large.
     pub fn answer_limit(self) -> usize {
         match self {
             Self::IssuesSince { .. } => 4 * 1024 * 1024,
@@ -97,6 +120,7 @@ impl GithubRepository {
         })
     }
 
+    /// The repository GitHub numbers `id`, whatever it is called now.
     pub fn by_id(id: u64) -> Result<Self, GithubReadInputError> {
         if id == 0 {
             return Err(GithubReadInputError::Repository);
@@ -106,6 +130,7 @@ impl GithubRepository {
         })
     }
 
+    /// Owner name, preserved as given; `None` for a repository named by id.
     pub fn owner(&self) -> Option<&str> {
         match &self.address {
             Address::Named { owner, .. } => Some(owner),
@@ -113,6 +138,7 @@ impl GithubRepository {
         }
     }
 
+    /// Repository name, preserved as given; `None` for a repository named by id.
     pub fn name(&self) -> Option<&str> {
         match &self.address {
             Address::Named { name, .. } => Some(name),
@@ -121,6 +147,7 @@ impl GithubRepository {
     }
 
     /// Path beneath the gateway's configured GitHub API base. Only the
+    /// constructors' path segments can reach this method.
     pub fn path(&self, kind: GithubReadKind) -> Result<String, GithubReadInputError> {
         let root = match &self.address {
             Address::Named { owner, name } => format!("repos/{owner}/{name}"),
@@ -159,6 +186,8 @@ impl GithubRepository {
     }
 }
 
+/// `seconds` since the Unix epoch as GitHub's ISO 8601 UTC form,
+/// `2026-11-29T22:11:29Z`; `None` before 1970 or past the year 9999.
 pub fn rfc3339(seconds: i64) -> Option<String> {
     if !(0..=253_402_300_799).contains(&seconds) {
         return None;
@@ -182,6 +211,8 @@ pub fn rfc3339(seconds: i64) -> Option<String> {
     ))
 }
 
+/// GitHub's ISO 8601 UTC time (`2026-11-29T22:11:29Z`) as seconds since
+/// the Unix epoch. Any other form is `None`.
 pub fn parse_rfc3339(value: &str) -> Option<i64> {
     let bytes = value.as_bytes();
     if bytes.len() != 20

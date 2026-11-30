@@ -20,29 +20,47 @@ fn kept(path: &Path) -> String {
 }
 
 #[test]
-fn an_older_store_is_kept_beside_a_new_one_that_opens() {
+fn an_older_store_is_started_again() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("conversations");
     nessa_local_storage::create_directory(&root).unwrap();
     let path = root.join("issues.sqlite3");
     older(&path, 2, "first");
 
-    let (_store, aside) = LocalIssueStore::open_or_set_aside(&path).unwrap();
-    let aside = aside.unwrap();
-    assert_eq!(aside, root.join("issues.v2.sqlite3"));
-    assert_eq!(kept(&aside), "first");
-    drop(_store);
-    let (_reopened, again) = LocalIssueStore::open_or_set_aside(&path).unwrap();
-    assert_eq!(again, None);
-    drop(_reopened);
+    let (store, reset) = LocalIssueStore::open_or_reset(&path).unwrap();
+    assert!(reset);
+    drop(store);
+    let no_kept = Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT id FROM kept", [], |row| row.get::<_, String>(0));
+    assert!(no_kept.is_err());
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    let (_reopened, again) = LocalIssueStore::open_or_reset(&path).unwrap();
+    assert!(!again);
+}
 
-    fs::remove_file(&path).unwrap();
-    older(&path, 2, "second");
-    let (_store, aside) = LocalIssueStore::open_or_set_aside(&path).unwrap();
-    let aside = aside.unwrap();
-    assert_eq!(aside, root.join("issues.v2-1.sqlite3"));
-    assert_eq!(kept(&aside), "second");
-    assert_eq!(kept(&root.join("issues.v2.sqlite3")), "first");
+#[test]
+fn a_restored_store_gets_a_new_incarnation() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("conversations");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let path = root.join("issues.sqlite3");
+    let read = |path: &Path| -> String {
+        Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT value FROM store_meta WHERE key = 'incarnation'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    drop(LocalIssueStore::open(&path).unwrap());
+    let before = read(&path);
+    LocalIssueStore::renew_incarnation(&path).unwrap();
+    let after = read(&path);
+    assert_eq!(after.len(), 32);
+    assert_ne!(before, after);
 }
 
 #[test]
@@ -53,7 +71,7 @@ fn a_newer_store_is_refused_and_left_where_it_is() {
     let path = root.join("issues.sqlite3");
     older(&path, 99, "newer");
 
-    let refused = LocalIssueStore::open_or_set_aside(&path);
+    let refused = LocalIssueStore::open_or_reset(&path);
     assert!(matches!(refused, Err(OpenError::Version { found: 99, .. })));
     assert_eq!(kept(&path), "newer");
 }

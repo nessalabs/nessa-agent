@@ -125,6 +125,9 @@ pub(super) async fn dispatch(
     }
 }
 
+/// The repositories the signed-in person's installations of the app reach,
+/// for choosing a project's issue source: GET reads only, the first
+/// thousand, and whether that was all of them.
 async fn repositories(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
     const MOST: usize = 1000;
     let read = |read| github.connections.read_user(read);
@@ -207,6 +210,9 @@ async fn repositories(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMe
     success(&frame.id, &answer)
 }
 
+/// The repositories that fit one answer on the socket, the first by name;
+/// the rest are left off and the answer says it is not complete. Measured
+/// as the answer is encoded, with its envelope, not counted by entries.
 pub(super) fn within_one_frame(
     request_id: &str,
     mut answer: GithubRepositoriesResult,

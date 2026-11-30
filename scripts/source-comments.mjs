@@ -237,7 +237,10 @@ export function cleanFiles() {
 }
 
 function addedLines(base, path) {
-  const diff = execFileSync("git", ["diff", "-U0", `${base}...HEAD`, "--", path], {
+  const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
+    encoding: "utf8",
+  }).trim()
+  const diff = execFileSync("git", ["diff", "-U0", fork, "--", path], {
     encoding: "utf8",
   })
   const lines = new Set()
@@ -247,6 +250,10 @@ function addedLines(base, path) {
     for (let line = start; line < start + count; line += 1) lines.add(line)
   }
   return lines
+}
+
+export function isDoc(text, [start]) {
+  return /^(?:\/\/\/|\/\/!|\/\*\*)/u.test(text.slice(start, start + 3))
 }
 
 function main(argv) {
@@ -276,9 +283,10 @@ function main(argv) {
     for (const path of paths.length ? paths : cleanFiles()) {
       const text = readFileSync(path, "utf8")
       const keep = base ? addedLines(base, path) : null
+      const ranges = commentRanges(text, path)
       const next = strip(
         text,
-        commentRanges(text, path),
+        keep ? ranges.filter((range) => !isDoc(text, range)) : ranges,
         keep ? (line) => keep.has(line) : undefined,
       )
       if (next !== text) writeFileSync(path, next)

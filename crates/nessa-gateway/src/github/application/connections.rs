@@ -242,6 +242,8 @@ impl GithubConnections {
         answer.map_err(GithubReadError::Api)
     }
 
+    /// Read the signed-in person's own installations within the vault
+    /// generation that admitted this call, as `read_repository` does.
     pub async fn read_user(&self, read: GithubUserRead) -> Result<Value, GithubReadError> {
         let generation = self
             .inner

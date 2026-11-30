@@ -51,6 +51,10 @@ export interface SidebarRegion {
   readonly sessionList: boolean
   /** Which layout this is, as the window tells the person's agents. */
   readonly arrangement: WindowArrangement
+  /**
+   * What fills the content region instead of the panes alone: a layout's own
+   * view, handed the panes to show when it shows a chat (the Issues layout).
+   */
   readonly content?: ComponentType<{ panes: ReactNode }>
 }
 
