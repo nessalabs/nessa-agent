@@ -65,6 +65,33 @@ impl WireArtifact {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WireArtifactFile {
+    digest: String,
+    media_type: String,
+    size: u64,
+}
+impl From<&PublishedFile> for WireArtifactFile {
+    fn from(value: &PublishedFile) -> Self {
+        Self {
+            digest: value.digest().to_string(),
+            media_type: value.media_type().as_str().into(),
+            size: value.size(),
+        }
+    }
+}
+impl WireArtifactFile {
+    pub(super) fn decode(self) -> Result<PublishedFile, StorageError> {
+        PublishedFile::new(
+            Sha256Digest::parse(&self.digest).map_err(corrupt)?,
+            MediaType::parse(&self.media_type).map_err(corrupt)?,
+            self.size,
+        )
+        .map_err(corrupt)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

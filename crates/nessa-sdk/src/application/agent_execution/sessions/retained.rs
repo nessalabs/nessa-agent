@@ -552,7 +552,10 @@ pub(super) fn touched(
             .map_or(0, |id| id.as_str().len()),
         SessionChange::QueueDecision(_) => 0,
         SessionChange::Lease(_) => lease(snapshot.lease.as_ref()),
-        SessionChange::Artifact(_) | SessionChange::Note(_) | SessionChange::NoteRetired(_) => 0,
+        SessionChange::Artifact(_)
+        | SessionChange::ArtifactRemoved(_)
+        | SessionChange::Note(_)
+        | SessionChange::NoteRetired(_) => 0,
     })
 }
 pub(super) fn append_payload(change: &SessionChange) -> usize {

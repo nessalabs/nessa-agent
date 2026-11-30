@@ -379,6 +379,13 @@
       "destructive": false
     },
     {
+      "name": "artifact.unpublish",
+      "params": "ArtifactUnpublishParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "attachment.begin",
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",

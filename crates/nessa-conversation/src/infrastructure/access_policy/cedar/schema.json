@@ -438,6 +438,15 @@
           }
         }
       },
+      "artifact.unpublish": {
+        "appliesTo": {
+          "principalTypes": ["Person", "Reader", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "note.deliver": {
         "appliesTo": {
           "principalTypes": ["GrantHolder", "WebhookReader"],

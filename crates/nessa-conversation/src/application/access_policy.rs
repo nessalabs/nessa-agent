@@ -144,6 +144,8 @@ pub enum AccessAction {
     Shares,
     /// Read the bytes of a file the conversation holds.
     ArtifactRead,
+    /// Delete a file the conversation's agent published.
+    ArtifactUnpublish,
     /// Deliver a note a grant holder left.
     NoteDeliver,
     /// Receive a waiting-review notice for the conversation.
@@ -170,7 +172,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -189,6 +191,7 @@ impl AccessAction {
         Self::Unshare,
         Self::Shares,
         Self::ArtifactRead,
+        Self::ArtifactUnpublish,
         Self::NoteDeliver,
         Self::ReviewNotice,
         Self::WorkspaceRead,
@@ -222,6 +225,7 @@ impl AccessAction {
             Self::Unshare => "conversation.unshare",
             Self::Shares => "conversation.shares",
             Self::ArtifactRead => "artifact.read",
+            Self::ArtifactUnpublish => "artifact.unpublish",
             Self::NoteDeliver => "note.deliver",
             Self::ReviewNotice => "review.notice",
             Self::WorkspaceRead => "workspace.read",

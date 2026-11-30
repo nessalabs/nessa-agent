@@ -291,6 +291,7 @@ pub trait AttachmentStore: Send + Sync {
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
+        only: Option<&'a Attachment>,
         evidence: &'a ReleaseEvidence,
     ) -> PortFuture<'a, ReleaseReport, StoreUnavailable>;
     /// At most `limit` bytes of the stored file with this digest, by content
@@ -416,6 +417,8 @@ pub enum ReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
+    /// The verified caller unpublished one file the conversation held.
+    FileUnpublished,
 }
 
 /// The verified request behind a release.

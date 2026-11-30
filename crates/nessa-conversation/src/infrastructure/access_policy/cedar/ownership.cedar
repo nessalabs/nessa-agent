@@ -107,6 +107,20 @@ when {
     !resource.deleted
 };
 
+// The owner deletes a file its agent published, until the chat is deleted.
+@id("owner.artifact_unpublish")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.unpublish",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
 // The owner lists their own conversations. Devices ask grant.list for a
 // grant-scoped catalogue under their distinct paired subject.
 @id("owner.list")

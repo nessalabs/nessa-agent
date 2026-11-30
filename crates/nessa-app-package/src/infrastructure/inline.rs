@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 use crate::{
-    scaffold_package, verify_package, AssetIntegrityError, PackageError, ServerRuntime,
-    VerifiedPackage, MAX_PATH_BYTES,
+    scaffold_package, scaffold_page_package, verify_package, AssetIntegrityError, PackageError,
+    ServerRuntime, VerifiedPackage, MAX_PATH_BYTES,
 };
 
-const MAX_INLINE_BYTES: usize = 16 * 1024;
+const MAX_INLINE_BYTES: usize = 44 * 1024;
 const MAX_INLINE_ASSETS: usize = 8;
 const MAX_ENCODED_BYTES: usize = MAX_INLINE_BYTES.div_ceil(3) * 4;
 
@@ -83,6 +83,23 @@ pub fn scaffold_inline_package(
 ) -> Result<InlinePackage, InlineRefusal> {
     checked_total(app_id.len(), package_version.len())?;
     encode_inline_package(&scaffold_package(app_id, package_version, server)?)
+}
+
+/// The inline starter whose page is `page` ([`scaffold_page_package`]).
+///
+/// # Errors
+/// Rejects a page that leaves the package outside the inline profile, and
+/// whatever the starter itself refuses.
+pub fn scaffold_inline_page_package(
+    app_id: String,
+    package_version: String,
+    page: &[u8],
+) -> Result<InlinePackage, InlineRefusal> {
+    checked_total(
+        checked_total(app_id.len(), package_version.len())?,
+        page.len(),
+    )?;
+    encode_inline_package(&scaffold_page_package(app_id, package_version, page)?)
 }
 
 /// Encode verified bytes in the inline profile, as `apps.read` hands an
@@ -193,6 +210,48 @@ mod tests {
 
     fn starter() -> InlinePackage {
         scaffold_inline_package("sample-app".to_owned(), "preview + 1".to_owned(), None).unwrap()
+    }
+
+    #[test]
+    fn the_schema_bounds_are_the_inline_profile_and_an_install_fits_one_frame() {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let defs = &schema["$defs"];
+        for bound in [
+            &defs["AppPackage"]["properties"]["manifest"]["maxLength"],
+            &defs["AppPackageAsset"]["properties"]["bytes"]["maxLength"],
+            &defs["AppsStarterParams"]["properties"]["page"]["maxLength"],
+        ] {
+            assert_eq!(bound.as_u64(), Some(MAX_ENCODED_BYTES as u64));
+        }
+        let frame = schema["x-frameBytes"]["maxPayloadBytes"].as_u64().unwrap() as usize;
+        let padding = (MAX_INLINE_ASSETS + 1) * 4;
+        let paths = MAX_INLINE_ASSETS * (MAX_PATH_BYTES + 32);
+        assert!(MAX_ENCODED_BYTES + padding + paths + 1024 <= frame);
+    }
+
+    #[test]
+    fn a_page_becomes_the_entrypoint_of_a_static_app() {
+        let page = b"<!doctype html><title>Report</title><p>hello</p>";
+        let package =
+            scaffold_inline_page_package("report".to_owned(), "1.0.0".to_owned(), page).unwrap();
+        let verified = verify_inline_package(&package).unwrap();
+        let entry = verified.manifest().entrypoint().to_owned();
+        assert!(verified
+            .assets()
+            .any(|(path, bytes)| path == entry && bytes == page.as_slice()));
+        assert_eq!(
+            scaffold_inline_page_package(
+                "report".to_owned(),
+                "1.0.0".to_owned(),
+                &vec![b'a'; MAX_INLINE_BYTES]
+            ),
+            Err(InlineRefusal::InlineLimit)
+        );
+        let large = vec![b'a'; 40 * 1024];
+        assert!(
+            scaffold_inline_page_package("report".to_owned(), "1.0.0".to_owned(), &large).is_ok()
+        );
     }
 
     #[test]

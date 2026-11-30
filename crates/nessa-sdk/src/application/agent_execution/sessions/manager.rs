@@ -9,9 +9,9 @@ use super::{
     HostMark, InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent,
     LeaseRecord, MessageCommitClock, MessageCommitSleep, NoteCandidates, NoteRecord, NoteRequest,
     NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, ProviderContext,
-    QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration, SessionSaveUnit,
-    SessionSnapshot, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
-    SubmissionAcknowledgement,
+    PublishedFile, QueueHistoryRecord, SessionChange, SessionLoadState, SessionSaveGeneration,
+    SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+    StorageFuture, SubmissionAcknowledgement,
 };
 use crate::application::agent_execution::agents::OwnedCleanupScope;
 use crate::application::agent_execution::{
@@ -42,7 +42,7 @@ use crate::domain::agent_execution::{
 use std::{
     collections::{HashMap, HashSet},
     fmt,
-    future::poll_fn,
+    future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -142,6 +142,9 @@ pub enum ArtifactRecordError {
     /// The record names a turn the conversation did not accept. Nothing was
     /// retained.
     UnknownTurn,
+    /// The conversation no longer holds the file's bytes: an unpublish let
+    /// go of them after they were kept. Nothing was retained.
+    NotHeld,
     /// The record was retained but writing it failed; the next save writes it.
     Storage(StorageError),
 }
@@ -156,11 +159,36 @@ impl fmt::Display for ArtifactRecordError {
             Self::UnknownTurn => {
                 formatter.write_str("the artifact names a turn the conversation did not accept")
             }
+            Self::NotHeld => formatter.write_str("the conversation no longer holds the artifact"),
             Self::Storage(error) => write!(formatter, "artifact record not saved: {error}"),
         }
     }
 }
 impl std::error::Error for ArtifactRecordError {}
+
+/// What [`SessionManager::remove_artifact`] found and did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArtifactRemoval {
+    /// Records of the file were removed and saved, and its hold let go unless
+    /// a prompt names the same bytes.
+    Removed,
+    /// No record named the file; a hold no prompt names was let go.
+    Released,
+    /// Nothing recorded the file and nothing was let go.
+    NotFound,
+}
+
+/// Why [`SessionManager::remove_artifact`] did not finish.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArtifactRemoveError<E> {
+    /// The manager has not prepared the conversation evidence.
+    NotLoaded,
+    /// The removal was retained but writing it failed; nothing was let go.
+    Storage(StorageError),
+    /// The records are gone, and letting go of the hold failed. Asking again
+    /// lets go of it.
+    Release(E),
+}
 
 /// Why [`SessionManager::record_note`] did not record a note, or did not yet
 /// save it.
@@ -1694,8 +1722,15 @@ impl SessionManager {
     /// [`ArtifactRecordError::Storage`] when retained but not saved.
     ///
     /// [`Agent::prepare`]: crate::application::agent_execution::agents::Agent::prepare
-    pub async fn record_artifact(&self, record: ArtifactRecord) -> Result<(), ArtifactRecordError> {
+    pub async fn record_artifact(
+        &self,
+        record: ArtifactRecord,
+        held: impl Future<Output = bool>,
+    ) -> Result<(), ArtifactRecordError> {
         let mut evidence = self.evidence.lock().await;
+        if !held.await {
+            return Err(ArtifactRecordError::NotHeld);
+        }
         let snapshot = evidence.observed().ok_or(ArtifactRecordError::NotLoaded)?;
         let accepted = |turn: &ExecutionId| {
             snapshot
@@ -1732,6 +1767,49 @@ impl SessionManager {
         self.save_observed(&mut evidence)
             .await
             .map_err(ArtifactRecordError::Storage)
+    }
+    /// Remove every record of `file` and, under the same lock, let go of its
+    /// hold through `release` unless a prompt of the conversation names the
+    /// same bytes. `release` answers whether it let go of a hold. A publish
+    /// records under this lock only while the hold is there
+    /// ([`Self::record_artifact`]), so no record outlives the bytes.
+    ///
+    /// # Errors
+    /// [`ArtifactRemoveError::NotLoaded`] before the conversation is loaded;
+    /// [`ArtifactRemoveError::Storage`] when the removal was not saved, and
+    /// then nothing is let go; [`ArtifactRemoveError::Release`] when letting
+    /// go failed after the removal was saved.
+    pub async fn remove_artifact<E, F>(
+        &self,
+        file: &PublishedFile,
+        release: impl FnOnce() -> F,
+    ) -> Result<ArtifactRemoval, ArtifactRemoveError<E>>
+    where
+        F: Future<Output = Result<bool, E>>,
+    {
+        let mut evidence = self.evidence.lock().await;
+        let snapshot = evidence.observed().ok_or(ArtifactRemoveError::NotLoaded)?;
+        let recorded = snapshot.artifacts.iter().any(|record| &record.file == file);
+        let named = snapshot.prompt_names(file);
+        if recorded {
+            evidence
+                .record(vec![SessionChange::ArtifactRemoved(file.clone())])
+                .map_err(ArtifactRemoveError::Storage)?;
+            self.save_observed(&mut evidence)
+                .await
+                .map_err(ArtifactRemoveError::Storage)?;
+        }
+        let released = if named {
+            false
+        } else {
+            release().await.map_err(ArtifactRemoveError::Release)?
+        };
+        drop(evidence);
+        Ok(match (recorded, released) {
+            (true, _) => ArtifactRemoval::Removed,
+            (false, true) => ArtifactRemoval::Released,
+            (false, false) => ArtifactRemoval::NotFound,
+        })
     }
     /// Leave a note in the conversation, under the same lock every other fact
     /// of it is recorded under. A note starts no turn and steers none.

@@ -1306,6 +1306,25 @@ impl AttachmentService {
     /// Who is letting go is settled before anything is touched. A caller that
     /// cannot be written down changes nothing here.
     pub async fn release(&self, request: ReleaseRequest) -> Result<(), ReleaseError> {
+        self.release_holds(request, None).await.map(|_| ())
+    }
+
+    /// Let go of the one hold the conversation has on `file`, as
+    /// [`Self::release`] does for all of them, and erase its bytes when no
+    /// other hold remains on them. Whether a hold was let go.
+    pub async fn release_file(
+        &self,
+        request: ReleaseRequest,
+        file: &Attachment,
+    ) -> Result<bool, ReleaseError> {
+        self.release_holds(request, Some(file)).await
+    }
+
+    async fn release_holds(
+        &self,
+        request: ReleaseRequest,
+        only: Option<&Attachment>,
+    ) -> Result<bool, ReleaseError> {
         let caller = Caller::new(
             request.principal_id,
             &request.surface_id,
@@ -1319,21 +1338,32 @@ impl AttachmentService {
         };
         // Tickets go first, so an upload that has not begun cannot begin after
         // the holds are gone.
-        let withdrawn = self
-            .book()
-            .withdraw(&request.organization_id, &request.conversation_id);
+        let withdrawn = match only {
+            None => self
+                .book()
+                .withdraw(&request.organization_id, &request.conversation_id),
+            Some(_) => Vec::new(),
+        };
         // Without a report there is nothing to record about holds. The
         // withdrawn tickets are still gone, and still accounted for below.
         let report = self
             .inner
             .store
-            .release(&request.organization_id, &request.conversation_id, &release)
+            .release(
+                &request.organization_id,
+                &request.conversation_id,
+                only,
+                &release,
+            )
             .await
             .ok()
             .filter(|report| {
                 report.agrees_with(&request.organization_id, &request.conversation_id)
             });
         let storage_failures = report.as_ref().map_or(1, |report| report.failures);
+        let released = report
+            .as_ref()
+            .is_some_and(|report| !report.retired.is_empty());
         let mut records: Vec<_> = withdrawn
             .into_iter()
             .map(|ticket| AttachmentAuditRecord::TicketWithdrawn {
@@ -1366,7 +1396,7 @@ impl AttachmentService {
         // every record is still attempted for its own deadline.
         let audit_failures = self.audit_all(records, ParkedPanic::Resume).await;
         if storage_failures == 0 && audit_failures == 0 {
-            return Ok(());
+            return Ok(released);
         }
         tracing::error!(
             conversation_id = %request.conversation_id,

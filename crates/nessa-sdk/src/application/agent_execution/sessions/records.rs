@@ -294,6 +294,7 @@ pub(super) enum ChangeUndo {
     Evidence(ProviderEvidence),
     Lease(Option<super::CurrentLease>),
     Artifact,
+    ArtifactRemoved(Vec<(usize, super::ArtifactRecord)>),
     Note,
     NoteRetired(usize),
     /// A handoff appended; a switch also carries what it replaced.
@@ -1065,6 +1066,16 @@ impl continuation::Continuation {
                 snapshot.artifacts.push(record.clone());
                 undo.push(ChangeUndo::Artifact);
             }
+            SessionChange::ArtifactRemoved(file) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("artifact removal precedes session open"))?;
+                let removed = super::artifacts::remove(&mut snapshot.artifacts, file);
+                if removed.is_empty() {
+                    return Err(corrupt("artifact removal names no recorded file"));
+                }
+                undo.push(ChangeUndo::ArtifactRemoved(removed));
+            }
             SessionChange::Note(record) => {
                 let snapshot = candidate
                     .as_mut()
@@ -1314,6 +1325,15 @@ impl continuation::Continuation {
                 self.snapshot_bytes = self
                     .snapshot_bytes
                     .saturating_sub(super::retained::artifact(&record));
+            }
+            ChangeUndo::ArtifactRemoved(removed) => {
+                let artifacts = &mut self.snapshot.as_mut().expect("open").artifacts;
+                for (index, record) in removed {
+                    self.snapshot_bytes = self
+                        .snapshot_bytes
+                        .saturating_add(super::retained::artifact(&record));
+                    artifacts.insert(index, record);
+                }
             }
             ChangeUndo::Note => {
                 let record = self

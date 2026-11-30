@@ -892,6 +892,8 @@ pub enum AttachmentReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
+    /// The verified caller unpublished one file the conversation held.
+    FileUnpublished,
 }
 
 /// A verified caller's release of one conversation's uploaded files.
@@ -935,6 +937,13 @@ pub trait ConversationAttachments: Send + Sync {
     /// the release with its cause and initiator; an `Err` reports that some of
     /// it, or its evidence, could not be completed after every part was tried.
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()>;
+    /// Let go of the conversation's hold on exactly `file`, recorded as
+    /// [`Self::release`] records, and whether there was one to let go of.
+    fn release_file<'a>(
+        &'a self,
+        release: AttachmentRelease,
+        file: &'a PublishedFile,
+    ) -> ConversationFuture<'a, bool>;
     /// One range of a file the conversation holds, read for the person an
     /// upload is placed for: at most `range.max_bytes` and at
     /// most one of the store's own ranges, from `range.offset`, and only

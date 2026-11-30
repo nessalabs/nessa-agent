@@ -19,6 +19,7 @@ use nessa_attachments::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::prompts::ImageReference;
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -76,33 +77,29 @@ impl ConversationAttachments for ConversationHolds {
     }
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()> {
         Box::pin(async move {
-            let cause = match release.cause {
-                AttachmentReleaseCause::ConversationClosed => ReleaseCause::ConversationClosed,
-                AttachmentReleaseCause::ConversationDeleted => ReleaseCause::ConversationDeleted,
-            };
             self.service
-                .release(ReleaseRequest {
-                    organization_id: release.organization_id,
-                    conversation_id: release.conversation_id,
-                    cause,
-                    principal_id: release.initiator_principal_id,
-                    surface_id: release.initiator_surface_id,
-                    correlation_id: release.correlation_id,
-                })
+                .release(release_request(release))
                 .await
                 // Both facts cross the boundary: what is still in place and
                 // what happened without evidence are different failures, and a
                 // close that met both reports both.
-                .map_err(|error| match error {
-                    ReleaseError::Unattributable => ConversationError::InvalidInput,
-                    ReleaseError::Incomplete {
-                        storage_failures,
-                        audit_failures,
-                    } => ConversationError::AttachmentCleanup {
-                        storage_failures,
-                        audit_failures,
-                    },
-                })
+                .map_err(release_error)
+        })
+    }
+    fn release_file<'a>(
+        &'a self,
+        release: AttachmentRelease,
+        file: &'a PublishedFile,
+    ) -> ConversationFuture<'a, bool> {
+        Box::pin(async move {
+            let media = MediaType::parse(file.media_type().as_str())
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let attachment = Attachment::new(*file.digest(), media, file.size())
+                .map_err(|_| ConversationError::InvalidInput)?;
+            self.service
+                .release_file(release_request(release), &attachment)
+                .await
+                .map_err(release_error)
         })
     }
     fn read_held(
@@ -145,6 +142,34 @@ impl ConversationAttachments for ConversationHolds {
                     | HeldReadError::OwnershipUnavailable => HeldRangeError::Unavailable,
                 })
         })
+    }
+}
+
+fn release_request(release: AttachmentRelease) -> ReleaseRequest {
+    ReleaseRequest {
+        organization_id: release.organization_id,
+        conversation_id: release.conversation_id,
+        cause: match release.cause {
+            AttachmentReleaseCause::ConversationClosed => ReleaseCause::ConversationClosed,
+            AttachmentReleaseCause::ConversationDeleted => ReleaseCause::ConversationDeleted,
+            AttachmentReleaseCause::FileUnpublished => ReleaseCause::FileUnpublished,
+        },
+        principal_id: release.initiator_principal_id,
+        surface_id: release.initiator_surface_id,
+        correlation_id: release.correlation_id,
+    }
+}
+
+fn release_error(error: ReleaseError) -> ConversationError {
+    match error {
+        ReleaseError::Unattributable => ConversationError::InvalidInput,
+        ReleaseError::Incomplete {
+            storage_failures,
+            audit_failures,
+        } => ConversationError::AttachmentCleanup {
+            storage_failures,
+            audit_failures,
+        },
     }
 }
 

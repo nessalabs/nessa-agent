@@ -1,0 +1,65 @@
+use super::{load_conversation, ConversationService};
+use crate::application::{
+    AccessAction, AttachmentRelease, AttachmentReleaseCause, ConversationCaller, ConversationError,
+};
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::{
+    ArtifactRemoval, ArtifactRemoveError, PublishedFile,
+};
+
+impl ConversationService {
+    /// Delete `file` from conversation `id` for its owner: every record of
+    /// it and, unless a message the person sent shows the same bytes, the
+    /// hold on its bytes (`docs/state/services/gateway/output-unpublish.md`).
+    ///
+    /// # Errors
+    /// `NotFound` or `Deleted` for a conversation that is not the caller's
+    /// or was deleted; `AttachmentNotFound` when nothing records or holds the
+    /// file; `AttachmentCleanup` when the records are gone and letting go of
+    /// the bytes did not complete, which asking again finishes.
+    pub async fn unpublish(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        file: PublishedFile,
+    ) -> Result<(), ConversationError> {
+        caller.actor()?;
+        let _admission = self.admit().await?;
+        let record = load_conversation(self.inner.metadata.as_ref(), &id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit_to(
+            AccessAction::ArtifactUnpublish,
+            &record,
+            &caller.organization_id,
+            &caller.principal_id,
+        )?;
+        let attachments = self
+            .inner
+            .attachments
+            .clone()
+            .ok_or(ConversationError::AttachmentNotFound)?;
+        let live = self.resolve(&id, &caller).await?;
+        let release = AttachmentRelease {
+            organization_id: caller.organization_id.clone(),
+            conversation_id: id.clone(),
+            cause: AttachmentReleaseCause::FileUnpublished,
+            initiator_principal_id: caller.principal_id.clone(),
+            initiator_surface_id: caller.surface_id.clone(),
+            correlation_id: caller.action_id.clone(),
+        };
+        let outcome = live
+            .agent
+            .session_manager()
+            .remove_artifact(&file, || attachments.release_file(release, &file))
+            .await;
+        self.inner.live_changes.publish(&id);
+        match outcome {
+            Ok(ArtifactRemoval::Removed | ArtifactRemoval::Released) => Ok(()),
+            Ok(ArtifactRemoval::NotFound) => Err(ConversationError::AttachmentNotFound),
+            Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
+            Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
+            Err(ArtifactRemoveError::Release(error)) => Err(error),
+        }
+    }
+}

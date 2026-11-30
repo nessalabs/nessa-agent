@@ -143,6 +143,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "artifact.unpublish": {
+    "readOnly": false,
+    "destructive": true
+  },
   "attachment.begin": {
     "readOnly": false,
     "destructive": false

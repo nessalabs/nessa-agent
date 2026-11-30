@@ -12,9 +12,9 @@
 //! the lease it names is the conversation's latest and still live, or a
 //! command running under that lease, and its actor is that lease's issuer
 //! or the person of the turn it names — for a command, the person the
-//! command runs for — and the same rule reads it back. The list only grows; a
-//! record past [`ArtifactRecord::MAX_PER_CONVERSATION`] is refused, never
-//! made room for. An artifact recorded under a lease this build cannot read is
+//! command runs for — and the same rule reads it back. A record past
+//! [`ArtifactRecord::MAX_PER_CONVERSATION`] is refused, never made room for;
+//! only the owner's unpublish takes records out. An artifact recorded under a lease this build cannot read is
 //! kept as written, as that lease's own records are.
 use super::{
     CurrentLease, CurrentLeaseState, EnvironmentPath, LeaseRecord, SessionSnapshot, StorageError,
@@ -371,3 +371,22 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
 #[cfg(test)]
 #[path = "../../../../tests/application/agent_execution/sessions/artifacts.rs"]
 mod tests;
+
+pub(super) fn remove(
+    artifacts: &mut Vec<ArtifactRecord>,
+    file: &PublishedFile,
+) -> Vec<(usize, ArtifactRecord)> {
+    let mut removed = Vec::new();
+    let mut index = 0;
+    let mut kept = Vec::with_capacity(artifacts.len());
+    for record in artifacts.drain(..) {
+        if &record.file == file {
+            removed.push((index, record));
+        } else {
+            kept.push(record);
+        }
+        index += 1;
+    }
+    *artifacts = kept;
+    removed
+}
