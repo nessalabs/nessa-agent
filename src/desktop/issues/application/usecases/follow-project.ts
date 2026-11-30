@@ -165,7 +165,8 @@ export function followProject(context: FollowContext): ProjectFollower {
       if (!want) continue
       const stamp = now.feed
       const { epoch } = want
-      const mine = () => !stopped && copy().feed === stamp
+      const bound = opening
+      const mine = () => alive(stamp, bound)
       childrenAsked.add(parent)
       events.childRowsSent({ project, parent, epoch })
       gateway

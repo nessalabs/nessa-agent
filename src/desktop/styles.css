@@ -35,7 +35,6 @@ body {
   /* Settles with a slight overshoot, like a spring, for things that appear. */
   --desktop-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --desktop-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
-  /* Ink, from loud to quiet; the rest of the scale is with the surfaces. */
   --desktop-ink-2: color-mix(in oklab, var(--foreground) 82%, transparent);
   --desktop-muted: color-mix(in oklab, var(--foreground) 56%, transparent);
   --desktop-faint: color-mix(in oklab, var(--foreground) 40%, transparent);
@@ -221,6 +220,7 @@ body {
 }
 
 /* The lights were drawn for the dark window; in light they need ink in them. */
+html:not(.dark),
 html:not(.dark) [data-surface] {
   --desktop-rim: color-mix(in oklab, var(--foreground) 9%, transparent);
   --desktop-focus-ring: color-mix(in oklab, var(--foreground) 24%, transparent);

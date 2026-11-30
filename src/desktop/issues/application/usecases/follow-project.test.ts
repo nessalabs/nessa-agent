@@ -595,6 +595,39 @@ describe("an issue's sub-issue rows", () => {
     expect(copy().offBoard).toEqual({ [old.issueId]: true })
   })
 
+  it("drops a child page answered after its feed closed, and reads the rows on the next feed", async () => {
+    const { gateway, parent, old } = family()
+    const clock = manualTimers()
+    const { store, copy, follower } = harness(gateway, "default", clock.timers)
+    await settle()
+    const page = gateway.page.bind(gateway)
+    const late: (() => void)[] = []
+    gateway.page = (id, options) =>
+      options.parent && late.length === 0
+        ? new Promise((_, refuse) =>
+            late.push(() => refuse(new NessaRpcError("unknown_subscription", "ended"))),
+          )
+        : page(id, options)
+    store.dispatch(
+      issuesActions.detailOpened({ project: "default", issueId: parent.issueId }),
+    )
+    follower.look()
+    await settle()
+    expect(copy().children[parent.issueId]?.phase).toBe("reading")
+    gateway.drop()
+    await settle()
+    late[0]?.()
+    await settle()
+    expect(copy().children[parent.issueId]?.phase).not.toBe("refused")
+    for (let round = 0; round < 5; round += 1) {
+      clock.runDue()
+      await settle()
+    }
+    expect(copy().phase).toBe("live")
+    expect(copy().children[parent.issueId]?.phase).toBe("complete")
+    expect(Object.hasOwn(copy().held, old.issueId)).toBe(true)
+  })
+
   it("does not read again the children of a parent refused for good", async () => {
     const { gateway, parent } = family()
     const { store, copy, follower } = harness(gateway)

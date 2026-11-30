@@ -4958,13 +4958,7 @@ const unsignedSwitch = (...args) => steps.unsignedSwitchBody(...args)
 const failedModelControl = (...args) => steps.failedControlBody(...args)
 const stuckModelControl = (...args) => steps.stuckControlBody(...args)
 
-/**
- * The new issue gets two sub-issues through the gateway, one closed: its
- * peek says "1 of 2 done" with both rows, the open one first. Closing the
- * other on the gateway moves the tally to "2 of 2 done" from the feed alone,
- * and a row peeks its sub-issue.
- */
-async function subIssueRows(run, card, title, failures) {
+async function subIssueRows(run, title, failures) {
   const page = run.page
   const issues = run.client.issues
   const listed = await issues.list({ includeClosed: true })
@@ -9245,7 +9239,7 @@ const steps = {
     await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
     await page.keyboard.press("Escape")
     await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
-    await subIssueRows(run, card, title, failures)
+    await subIssueRows(run, title, failures)
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
