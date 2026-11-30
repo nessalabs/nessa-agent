@@ -49,6 +49,8 @@ struct Github {
     /// began, and lets it go on.
     hold: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     clock: AtomicI64,
+    /// An issue changed on GitHub right after the next page is answered.
+    touch_after_page: Mutex<Option<u64>>,
 }
 
 impl Github {
@@ -63,6 +65,7 @@ impl Github {
             changed_calls: AtomicUsize::new(0),
             hold: Mutex::new(None),
             clock: AtomicI64::new(1_700_000_000),
+            touch_after_page: Mutex::new(None),
         })
     }
 
@@ -188,6 +191,9 @@ impl ExternalIssues for Github {
                     url: format!("https://github.com/x/y/issues/{number}"),
                 })
                 .collect();
+            if let Some(number) = self.touch_after_page.lock().unwrap().take() {
+                self.change(number, |issue| issue.title.push_str(" (edited)"));
+            }
             Ok(ChangedPage {
                 full,
                 issues,
@@ -740,6 +746,54 @@ async fn a_pending_source_is_removed_when_its_project_is_never_made() {
 }
 
 #[tokio::test]
+async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
+    let world = world();
+    // Two creates under one request: the second made the project with beta.
+    let first = world
+        .sources
+        .put_pending(owner(), project(), &repo("nessalabs/alpha"))
+        .await
+        .unwrap();
+    world
+        .sources
+        .put_pending(owner(), project(), &repo("nessalabs/beta"))
+        .await
+        .unwrap();
+    world.sources.arm(owner(), project()).await.unwrap();
+    // The first one's write lands only now, and changes nothing.
+    let late = world
+        .sources
+        .put_pending(owner(), project(), &repo("nessalabs/alpha"))
+        .await
+        .unwrap();
+    let row = world.row().await;
+    assert_eq!(row.state, SourceState::Armed);
+    assert!(matches!(&row.kind, SourceKind::Github(github) if github.repo_id == world.b.id));
+    assert_eq!(late.row, Some(row));
+    assert_ne!(first.row.unwrap().version, 0);
+}
+
+#[tokio::test]
+async fn an_issue_changed_between_two_pages_shifts_none_past_the_read() {
+    let world = world();
+    for number in 1..=100 {
+        world.a.open(number, &format!("Issue {number}"));
+    }
+    world.track("nessalabs/alpha").await;
+    // Issue 1 moves to the end of the listing once page one is answered: by
+    // offset, page two would start at issue 52 and never list 51.
+    *world.a.touch_after_page.lock().unwrap() = Some(1);
+    world.run().await;
+    for number in [50, 51, 52, 100] {
+        assert_eq!(
+            world.mirror(number).await.title.as_str(),
+            format!("Issue {number}")
+        );
+    }
+    assert_eq!(world.mirror(1).await.title.as_str(), "Issue 1 (edited)");
+}
+
+#[tokio::test]
 async fn a_big_repository_pages_over_several_runs_and_saves_its_place() {
     let world = world();
     for number in 1..=520 {
@@ -747,14 +801,15 @@ async fn a_big_repository_pages_over_several_runs_and_saves_its_place() {
     }
     world.track("nessalabs/alpha").await;
     let first = world.run().await;
-    assert_eq!((first.created, first.more), (500, true));
+    // Each page is asked from the cursor, so it lists the cursor's issue again.
+    assert_eq!((first.created, first.more), (491, true));
     let row = world.row().await;
     assert_eq!(
         (row.outcome, row.read, row.synced_at),
-        (Some(SyncOutcome::Paging), 500, None)
+        (Some(SyncOutcome::Paging), 491, None)
     );
     let second = world.run().await;
-    assert_eq!((second.created, second.more), (20, false), "{second:?}");
+    assert_eq!((second.created, second.more), (29, false), "{second:?}");
     assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
     for number in [1, 500, 501, 520] {
         assert_eq!(
@@ -804,18 +859,14 @@ async fn full_pages_all_in_one_second_are_read_past_on_the_next_run() {
     }
     world.a.open(521, "After them");
     world.track("nessalabs/alpha").await;
+    // The first page moves the cursor to that second; every page after it
+    // is asked from there and sits wholly in it, so they go by offset.
     let first = world.run().await;
-    assert_eq!((first.created, first.more), (500, true), "{first:?}");
-    // The cursor moved to that second, so the next read starts over from it.
-    assert_eq!(world.row().await.next_page, 1);
-    // That read lists only the same second, every page full: the cursor
-    // cannot move, so the read after goes on past those pages.
-    let again = world.run().await;
-    assert_eq!((again.created, again.more), (0, true), "{again:?}");
+    assert_eq!((first.created, first.more), (450, true), "{first:?}");
     let row = world.row().await;
-    assert_eq!((row.cursor, row.next_page), (Some(second), 11));
+    assert_eq!((row.cursor, row.next_page), (Some(second), 10));
     let next = world.run().await;
-    assert_eq!((next.created, next.more), (21, false), "{next:?}");
+    assert_eq!((next.created, next.more), (71, false), "{next:?}");
     let row = world.row().await;
     assert_eq!(
         row.next_page, 1,
