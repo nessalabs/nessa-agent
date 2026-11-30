@@ -93,12 +93,7 @@ impl ConversationService {
                 mark: Some(mark),
             })
             .await
-            .map_err(|error| match error {
-                NoteRecordError::Full => HostNoteError::Full,
-                NoteRecordError::Busy => HostNoteError::Busy,
-                NoteRecordError::RateLimited => HostNoteError::RateLimited,
-                error => HostNoteError::Conversation(note_error(error)),
-            })?;
+            .map_err(host_note_error)?;
         let state = manager
             .snapshot()
             .await
@@ -197,6 +192,15 @@ impl ConversationService {
     }
 }
 
+fn host_note_error(error: NoteRecordError) -> HostNoteError {
+    match error {
+        NoteRecordError::Full => HostNoteError::Full,
+        NoteRecordError::Busy => HostNoteError::Busy,
+        NoteRecordError::RateLimited => HostNoteError::RateLimited,
+        error => HostNoteError::Conversation(note_error(error)),
+    }
+}
+
 fn note_error(error: NoteRecordError) -> ConversationError {
     match error {
         NoteRecordError::Conflict => ConversationError::IdempotencyConflict,
@@ -207,3 +211,7 @@ fn note_error(error: NoteRecordError) -> ConversationError {
         NoteRecordError::Storage(error) => ConversationError::Storage(error),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/conversation/host_notes.rs"]
+mod tests;
