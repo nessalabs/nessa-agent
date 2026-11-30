@@ -17203,12 +17203,29 @@ async function changeReview(run, step, failures) {
     )
   if (stale !== "guide_stale")
     failures.push(`a guide for the version before an edit answered ${stale}`)
-  await changesInWindow(run, conversationId, repository, failures)
+  await changesInWindow(run, conversationId, made.channel.name, repository, failures)
   const gitAfter = treeBytes(join(repository, ".git"))
   if (gitAfter !== gitBefore) failures.push("reading the change wrote into .git")
 }
 
-async function changesInWindow(run, conversationId, repository, failures) {
+async function changesInWindow(run, conversationId, channel, repository, failures) {
+  const page = run.page
+  const project = (name) =>
+    page
+      .locator(`${css.sidebar} nav`)
+      .getByText(name, { exact: true })
+      .first()
+      .click({ timeout: 15_000 })
+  try {
+    await project(channel)
+    await reviewInWindow(run, conversationId, repository, failures)
+  } finally {
+    await project("Conversations").catch(() => {})
+    await openStressConversation(page, run.main.id, run.main.title)
+  }
+}
+
+async function reviewInWindow(run, conversationId, repository, failures) {
   const page = run.page
   const until = (locator, state = "visible") =>
     locator
@@ -17296,7 +17313,6 @@ async function changesInWindow(run, conversationId, repository, failures) {
     failures.push("the Reviewed mark stayed once a.txt changed on disk")
   await page.keyboard.press("Escape")
   if (!(await until(view, "detached"))) failures.push("Escape did not close Changes")
-  await openStressConversation(page, run.main.id, run.main.title)
 }
 
 /** Every file under `folder` with its bytes, as one string to compare. */
