@@ -85,6 +85,7 @@ fn issue() -> Issue {
         description_source_bytes: None,
         tally: nessa_issues::domain::Tally {
             children: 2,
+            done_children: 1,
             entries: 5,
             last_entry_at: 18,
         },
@@ -281,6 +282,7 @@ fn largest_issue() -> Issue {
         helpers: (0..helper_count).map(assignment).collect(),
         tally: nessa_issues::domain::Tally {
             children: u64::MAX >> 11,
+            done_children: u64::MAX >> 11,
             entries: u64::MAX >> 11,
             last_entry_at: i64::MAX / 2,
         },

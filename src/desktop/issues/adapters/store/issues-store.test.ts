@@ -19,7 +19,10 @@ describe("what the Issues layout shows", () => {
   })
 
   it("shows a chosen project's issues, from every project's or from a chat", () => {
-    const all = issuesReducer(start, issuesActions.shown({ kind: "issues", scope: "all" }))
+    const all = issuesReducer(
+      start,
+      issuesActions.shown({ kind: "issues", scope: "all" }),
+    )
     const panes = issuesReducer(all, workspaceActions.openSession({ sessionId: "s1" }))
     for (const before of [all, panes]) {
       const chosen = issuesReducer(
@@ -35,7 +38,10 @@ describe("what the Issues layout shows", () => {
       start,
       issuesActions.shown({ kind: "agents", filter: "needsYou" }),
     )
-    const opened = issuesReducer(agents, workspaceActions.openSession({ sessionId: "s1" }))
+    const opened = issuesReducer(
+      agents,
+      workspaceActions.openSession({ sessionId: "s1" }),
+    )
     expect(opened.places.shown).toEqual({ kind: "agents", filter: "needsYou" })
     expect(opened.places).toBe(agents.places)
   })

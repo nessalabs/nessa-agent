@@ -5295,6 +5295,7 @@ pub struct Issue {
     pub lead: Option<IssueAssignment>,
     pub helpers: Vec<IssueAssignment>,
     pub child_count: u64,
+    pub done_children: u64,
     pub entry_count: u64,
     pub last_entry_at: u64,
 }
@@ -5690,6 +5691,7 @@ pub struct IssueCard {
     pub lead: Option<IssueAssignment>,
     pub helpers: Vec<IssueAssignment>,
     pub child_count: u64,
+    pub done_children: u64,
     pub helper_count: u64,
     pub entry_count: u64,
     pub last_entry_at: u64,
@@ -5760,6 +5762,8 @@ pub struct IssuePageParams {
     pub cursor: Option<IssuePageCursor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

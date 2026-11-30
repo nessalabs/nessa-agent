@@ -136,7 +136,9 @@ describe("following a project's issues", () => {
     await settle()
     expect(copy().phase).toBe("ended")
     expect(copy().held).toEqual({})
-    expect(store.getState().issues.copies.notices.default?.code).toBe("issue_not_permitted")
+    expect(store.getState().issues.copies.notices.default?.code).toBe(
+      "issue_not_permitted",
+    )
     expect(gateway.calls.filter((c) => c === "subscribe")).toHaveLength(1)
   })
 

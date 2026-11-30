@@ -320,10 +320,7 @@ export function issuesEvents(
   }
 }
 
-export function selectProjectCopy(
-  state: WithCopies,
-  project: string,
-): IssuesCopy {
+export function selectProjectCopy(state: WithCopies, project: string): IssuesCopy {
   return copyOf(state.issues.copies, project)
 }
 
@@ -357,4 +354,3 @@ export function selectProjectNotice(
   const { notices } = state.issues.copies
   return Object.hasOwn(notices, project) ? notices[project] : undefined
 }
-
