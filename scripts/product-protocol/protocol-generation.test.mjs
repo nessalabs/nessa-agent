@@ -15,23 +15,14 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { coreWireContract } from "./core-contract.mjs"
+import { protocolOutputs, productOutputs as productArtifacts } from "./outputs.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const contract = coreWireContract(root)
-const genericOutputs = [
-  "packages/nessa-client/src/generated/protocol.ts",
-  "packages/nessa-client/src/generated/catalog.ts",
-  "crates/nessa-protocol/src/protocol/generated_catalog.rs",
-  "crates/nessa-protocol/src/protocol/generated_types.rs",
-]
-const productOutputs = [
-  "crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs",
-  "protocol/product/pairing-values.generated.json",
-  "protocol/product/surface-catalog.generated.json",
-  "packages/nessa-client/src/generated/product.ts",
-  "crates/nessa-protocol/src/product/generated.rs",
-  "crates/nessa-protocol/src/product_contract/generated.rs",
-]
+const genericOutputs = Object.values(protocolOutputs).map(({ path }) => path)
+const productOutputs = Object.values(productArtifacts).filter(
+  (path) => path !== productArtifacts.schema,
+)
 
 test("event filter bounds and conditional metadata publish from their schema owner", () =>
   fixture((path) => {

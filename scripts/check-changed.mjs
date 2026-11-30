@@ -31,6 +31,7 @@ import { isDeepStrictEqual } from "node:util"
 
 import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 import { inertPath } from "./documentation-only.mjs"
+import { productOutputs, protocolOutputs } from "./product-protocol/outputs.mjs"
 
 /** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
 const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
@@ -122,6 +123,14 @@ const UI_TOOLING_FILES = [
   "scripts/nessa-ui-paths.mjs",
   "scripts/nessa-ui-paths.test.mjs",
 ]
+const PROTOCOL_TOOLING_FILES = [
+  "scripts/check-product-protocol.mjs",
+  "scripts/check-protocol.mjs",
+  "scripts/generate-product-protocol.mjs",
+  "scripts/generate-protocol-types.mjs",
+  "scripts/product-protocol/outputs.mjs",
+  "scripts/product-protocol/protocol-generation.test.mjs",
+]
 
 const PUSH_GROUPS = [
   {
@@ -130,6 +139,7 @@ const PUSH_GROUPS = [
       ...PUSH_HOOK_FILES,
       ...CLOUD_INPUTS.exact,
       ...UI_TOOLING_FILES,
+      ...PROTOCOL_TOOLING_FILES,
       ".github/workflows/local-auth.yml",
     ],
     commands: ["frontend:changed"],
@@ -188,8 +198,7 @@ const PUSH_OWNERS = [
       "scripts/desktop/check-windows-task-scheduler.ps1",
       "scripts/desktop/install-linux-build-deps.sh",
       "scripts/desktop/release-assets.mjs",
-      "scripts/generate-product-protocol.mjs",
-      "scripts/product-protocol/protocol-generation.test.mjs",
+      ...PROTOCOL_TOOLING_FILES,
       "src-tauri/tauri.conf.json",
     ],
     commands: ["scripts:push:test"],
@@ -212,17 +221,25 @@ const PUSH_OWNERS = [
     prefixes: [
       "verification/desktop/",
       "src/desktop/",
-      "packages/nessa-client/src/protocol/",
-      "packages/nessa-client/src/generated/",
+      "packages/nessa-client/",
+      "crates/nessa-sdk/data/",
+      "crates/nessa-conversation/src/infrastructure/schema_upgrades/",
+      "scripts/conversation-smoke/",
+      "scripts/mcp-test-server/",
+      "scripts/subagent-contracts/",
     ],
     exact: [
       "crates/nessa-conversation/src/infrastructure/schema.sql",
-      "crates/nessa-conversation/src/infrastructure/schema_upgrades/12.sql",
+      "src/host/startup-timing.json",
     ],
     commands: ["verify:desktop:test"],
   },
   {
-    prefixes: ["packages/nessa-client/src/generated/"],
+    exact: [
+      ...Object.values(protocolOutputs).map(({ path }) => path),
+      ...Object.values(productOutputs),
+      ...PROTOCOL_TOOLING_FILES,
+    ],
     commands: ["protocol:check"],
   },
   {

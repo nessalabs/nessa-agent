@@ -171,7 +171,6 @@ test("push uses each fixture and rule owner without including unrelated suites",
     ],
     [["scripts/pre-push.mjs", ".github/workflows/local-auth.yml"], ["scripts:push:test"]],
     [["packages/github-webhooks/src/worker.ts"], ["test:github-webhooks"]],
-    [["packages/nessa-client/src/index.ts"], ["client:typecheck", "typecheck"]],
     [
       ["verification/desktop/fixtures/app-review/main.tsx"],
       ["verify:desktop:test", "typecheck"],
@@ -255,9 +254,46 @@ test("desktop helper tests own cross-tree parser and schema inputs", () => {
   }
 })
 
-test("generated client artifacts run their generator agreement checks", () => {
-  for (const name of ["protocol", "catalog", "product"]) {
-    const artifact = `packages/nessa-client/src/generated/${name}.ts`
+test("desktop helper ownership covers the client's runtime and SDK model data", () => {
+  for (const artifact of [
+    "packages/nessa-client/src/index.ts",
+    "packages/nessa-client/src/transport/mcp-resource-fetch.ts",
+    "packages/nessa-client/package.json",
+  ]) {
+    assert.deepEqual(plan([artifact], { push: true }).commands, [
+      "frontend:changed",
+      "verify:desktop:test",
+      "client:typecheck",
+      "typecheck",
+    ])
+  }
+  const models = "crates/nessa-sdk/data/models.json"
+  assert.deepEqual(plan([models], { push: true }).commands, [
+    "verify:desktop:test",
+    "sdk:check",
+  ])
+  for (const artifact of [models, "packages/nessa-client/src/index.ts"]) {
+    for (const paths of [
+      [artifact, "pnpm-lock.yaml"],
+      ["pnpm-lock.yaml", artifact],
+    ]) {
+      assert.deepEqual(plan(paths, { push: true }).commands, [
+        "verify:desktop:test",
+        "check",
+      ])
+    }
+  }
+  assert.deepEqual(plan(["crates/nessa-sdk/src/lib.rs"], { push: true }).commands, [
+    "sdk:check",
+  ])
+})
+
+test("generated Rust and TypeScript artifacts run the same protocol drift check", () => {
+  for (const artifact of [
+    "packages/nessa-client/src/generated/protocol.ts",
+    "packages/nessa-client/src/generated/catalog.ts",
+    "packages/nessa-client/src/generated/product.ts",
+  ]) {
     assert.deepEqual(plan([artifact], { push: true }).commands, [
       "frontend:changed",
       "verify:desktop:test",
@@ -269,6 +305,57 @@ test("generated client artifacts run their generator agreement checks", () => {
       "verify:desktop:test",
       "protocol:check",
       "check",
+    ])
+  }
+  for (const artifact of [
+    "crates/nessa-protocol/src/product/generated.rs",
+    "crates/nessa-protocol/src/product_contract/generated.rs",
+    "crates/nessa-protocol/src/protocol/generated_catalog.rs",
+    "crates/nessa-protocol/src/protocol/generated_types.rs",
+  ]) {
+    assert.deepEqual(plan([artifact], { push: true }).commands, [
+      "protocol:check",
+      "server:fmt:check",
+      "server:clippy",
+      "server:test",
+    ])
+    for (const paths of [
+      [artifact, "pnpm-lock.yaml"],
+      ["pnpm-lock.yaml", artifact],
+    ]) {
+      assert.deepEqual(plan(paths, { push: true }).commands, ["protocol:check", "check"])
+    }
+  }
+  for (const artifact of [
+    "protocol/product/surface-catalog.generated.json",
+    "protocol/product/pairing-values.generated.json",
+    "protocol/product/v1.json",
+    "src-tauri/src/vault/application/contract.rs",
+  ]) {
+    assert.deepEqual(plan([artifact], { push: true }).commands, [
+      "protocol:check",
+      "check",
+    ])
+  }
+  assert.deepEqual(
+    plan(["crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs"], {
+      push: true,
+    }).commands,
+    ["protocol:check", "auth:fmt:check", "auth:clippy", "auth:test"],
+  )
+  assert.deepEqual(
+    plan(["crates/nessa-protocol/src/protocol/encode.rs"], { push: true }).commands,
+    ["server:fmt:check", "server:clippy", "server:test"],
+  )
+  for (const file of [
+    "scripts/generate-protocol-types.mjs",
+    "scripts/generate-product-protocol.mjs",
+    "scripts/product-protocol/outputs.mjs",
+  ]) {
+    assert.deepEqual(plan([file], { push: true }).commands, [
+      "frontend:changed",
+      "scripts:push:test",
+      "protocol:check",
     ])
   }
 })

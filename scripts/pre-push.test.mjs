@@ -184,8 +184,9 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     "check-changed.mjs",
     "check-frontend-inputs.mjs",
     "documentation-only.mjs",
+    "product-protocol/outputs.mjs",
   ]) {
-    mkdirSync(join(work, "scripts"), { recursive: true })
+    mkdirSync(dirname(join(work, "scripts", name)), { recursive: true })
     copyFileSync(join(here, name), join(work, "scripts", name))
   }
   mkdirSync(join(work, HOOKS))
