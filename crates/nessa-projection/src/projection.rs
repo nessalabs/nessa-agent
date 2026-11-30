@@ -801,9 +801,6 @@ impl Projection {
         epoch: Uuid,
         carried_unfinished: Option<HashSet<String>>,
     ) -> Self {
-        let published = snapshot.map_or_else(Vec::new, |snapshot| {
-            nessa_sdk::application::agent_execution::sessions::published_files(&snapshot.artifacts)
-        });
         let history_accepted = carried_unfinished.is_some() || snapshot.is_some();
         let unfinished_at_fold = match carried_unfinished {
             Some(unfinished) => unfinished,
@@ -861,11 +858,23 @@ impl Projection {
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
                 setup: Vec::new(),
-                artifacts: published[published.len().saturating_sub(MAX_VIEW_ARTIFACTS)..]
-                    .iter()
-                    .map(|record| ConversationArtifact::view_of(*record))
-                    .collect(),
-                artifacts_total: u32::try_from(published.len()).unwrap_or(u32::MAX),
+                artifacts: snapshot.map_or_else(Vec::new, |snapshot| {
+                    let published =
+                        nessa_sdk::application::agent_execution::sessions::published_files(
+                            &snapshot.artifacts,
+                        );
+                    published[published.len().saturating_sub(MAX_VIEW_ARTIFACTS)..]
+                        .iter()
+                        .map(|record| ConversationArtifact::view_of(*record))
+                        .collect()
+                }),
+                artifacts_total: snapshot.map_or(0, |snapshot| {
+                    let published =
+                        nessa_sdk::application::agent_execution::sessions::published_files(
+                            &snapshot.artifacts,
+                        );
+                    u32::try_from(published.len()).unwrap_or(u32::MAX)
+                }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     snapshot.notes[snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES)..]
                         .iter()

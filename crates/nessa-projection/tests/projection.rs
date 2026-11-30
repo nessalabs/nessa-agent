@@ -420,7 +420,6 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
-        unreleased: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -3658,22 +3657,16 @@ mod artifacts {
     }
 
     #[test]
-    fn the_total_counts_names_once_however_often_they_were_published() {
-        let versions: Vec<_> = (0..4)
-            .map(|size| {
-                let mut record = artifact(0, None);
-                record.file = PublishedFile::new(
-                    Sha256Digest::from_bytes([1; 32]),
-                    MediaType::parse("text/plain").unwrap(),
-                    size + 1,
-                )
-                .unwrap();
-                record
-            })
-            .chain([artifact(1, None)])
-            .collect();
-        let view = shown_snapshot(&holding(versions));
-        assert_eq!(names(&view), ["file-0.txt", "file-1.txt"]);
+    fn the_artifact_total_counts_a_republished_name_once() {
+        let mut again = artifact(0, None);
+        again.file = PublishedFile::new(
+            Sha256Digest::from_bytes([2; 32]),
+            MediaType::parse("text/plain").unwrap(),
+            9,
+        )
+        .unwrap();
+        let view = shown_snapshot(&holding(vec![artifact(0, None), artifact(1, None), again]));
+        assert_eq!(names(&view), ["file-1.txt", "file-0.txt"]);
         assert_eq!(view.artifacts_total, 2);
     }
 

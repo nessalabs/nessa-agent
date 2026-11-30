@@ -1071,7 +1071,7 @@ export interface ConversationView {
   lease?: ConversationLease
   /** Files its agent published under a lease that the conversation held when it recorded them, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   artifacts: ConversationArtifact[]
-  /** How many files its agent published in all, of which artifacts lists the newest. */
+  /** How many names its agent published files under in all, of which artifacts lists the newest record of each newest name. */
   artifactsTotal: number
   /** Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   notes: ConversationNote[]
