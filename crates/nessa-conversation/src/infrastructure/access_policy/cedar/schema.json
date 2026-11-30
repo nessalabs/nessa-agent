@@ -483,6 +483,15 @@
           }
         }
       },
+      "conversation.publish_file": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.request_access": {
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
