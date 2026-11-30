@@ -25,7 +25,7 @@ type Reply = (Option<Page>, Option<tokio::sync::mpsc::Receiver<String>>);
 
 enum Request {
     Apply(
-        WebviewWindow,
+        Box<WebviewWindow>,
         String,
         Action,
         tokio::sync::oneshot::Sender<Result<Reply, String>>,
@@ -205,7 +205,9 @@ pub async fn preview_pane(
     // this event-loop turn keeps all Wry handles on their creating thread.
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Apply(parent, key, action, reply));
+            let _ = commands
+                .0
+                .send(Request::Apply(Box::new(parent), key, action, reply));
         })
         .map_err(|err| err.to_string())?;
     let (mut page, icon) = result
