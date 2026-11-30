@@ -1,0 +1,573 @@
+#![allow(clippy::disallowed_types)]
+
+use crate::application::{
+    BaseFacts, BlobRead, ChangesFuture, Opened, RepositoryReader, RepositoryRoot, SourceError,
+    TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
+};
+use crate::domain::{ChangedStatus, ObjectFormat, ObjectId, RepoPath};
+use std::ffi::OsStr;
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, OnceLock};
+
+const SHA1_EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+const SHA256_EMPTY_TREE: &str = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
+const BASE_REFS: [&str; 5] = [
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/master",
+    "refs/heads/main",
+    "refs/heads/master",
+];
+const MIN_GIT: (u32, u32) = (2, 40);
+const SCRUBBED_ENV: [&str; 8] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_NAMESPACE",
+];
+
+/// Read-only git, run as a process, and plain file reads. Every call runs
+/// with optional locks off, attributes from the empty tree, no fsmonitor,
+/// no external diff and no textconv, so it writes nothing into the
+/// repository and runs no program the repository's configuration names.
+#[derive(Clone)]
+pub struct GitRepositoryReader(Arc<Git>);
+
+struct Git {
+    program: PathBuf,
+    version: OnceLock<Result<(), SourceError>>,
+}
+
+impl GitRepositoryReader {
+    /// `program` is the git to run, `git` from `PATH` in production.
+    pub fn new(program: impl Into<PathBuf>) -> Self {
+        Self(Arc::new(Git {
+            program: program.into(),
+            version: OnceLock::new(),
+        }))
+    }
+}
+
+impl Git {
+
+    fn command(&self, directory: &Path, format: Option<ObjectFormat>) -> Command {
+        let mut command = Command::new(&self.program);
+        for name in SCRUBBED_ENV {
+            command.env_remove(name);
+        }
+        command
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("LC_ALL", "C")
+            .current_dir(directory)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(format) = format {
+            command.arg(format!("--attr-source={}", empty_tree(format)));
+        }
+        command.args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "diff.external=",
+            "-c",
+            "core.quotepath=false",
+            "-c",
+            "core.autocrlf=false",
+        ]);
+        command
+    }
+
+    fn checked(&self) -> Result<(), SourceError> {
+        self.version
+            .get_or_init(|| {
+                let output = self
+                    .command(Path::new("."), None)
+                    .arg("--version")
+                    .output()
+                    .map_err(|_| SourceError::GitUnavailable)?;
+                let text = String::from_utf8_lossy(&output.stdout);
+                match parse_version(&text) {
+                    Some(version) if version >= MIN_GIT => Ok(()),
+                    _ => Err(SourceError::GitUnavailable),
+                }
+            })
+            .clone()
+    }
+
+    fn run(
+        &self,
+        directory: &Path,
+        format: Option<ObjectFormat>,
+        args: &[&str],
+    ) -> Result<Ran, SourceError> {
+        self.checked()?;
+        let output = self
+            .command(directory, format)
+            .args(args)
+            .output()
+            .map_err(spawn_failure)?;
+        Ok(Ran {
+            success: output.status.success(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+    }
+
+    fn must(
+        &self,
+        directory: &Path,
+        format: Option<ObjectFormat>,
+        args: &[&str],
+    ) -> Result<Vec<u8>, SourceError> {
+        let ran = self.run(directory, format, args)?;
+        if ran.success {
+            Ok(ran.stdout)
+        } else {
+            Err(failed(&ran.stderr))
+        }
+    }
+
+    fn commit(&self, directory: &Path, format: Option<ObjectFormat>, name: &str) -> Result<Option<ObjectId>, SourceError> {
+        let spec = format!("{name}^{{commit}}");
+        let ran = self.run(directory, format, &["rev-parse", "-q", "--verify", &spec])?;
+        Ok(ran.success.then(|| ObjectId::parse(trimmed(&ran.stdout))).flatten())
+    }
+
+    fn open_now(&self, folder: &Path) -> Result<Opened, SourceError> {
+        match std::fs::metadata(folder) {
+            Ok(metadata) if metadata.is_dir() => {}
+            Ok(_) => return Ok(Opened::FolderMissing),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Opened::FolderMissing),
+            Err(_) => return Ok(Opened::FolderMissing),
+        }
+        let ran = self.run(folder, None, &["rev-parse", "--show-toplevel", "--show-object-format"])?;
+        if !ran.success {
+            return Ok(Opened::NotRepository);
+        }
+        let text = String::from_utf8_lossy(&ran.stdout);
+        let mut lines = text.lines();
+        let (Some(root), Some(format)) = (lines.next(), lines.next()) else {
+            return Err(SourceError::GitFailed("rev-parse answered nothing".into()));
+        };
+        let format = match format {
+            "sha1" => ObjectFormat::Sha1,
+            "sha256" => ObjectFormat::Sha256,
+            other => return Err(SourceError::GitFailed(format!("object format {other}"))),
+        };
+        Ok(Opened::Repository(RepositoryRoot {
+            root: PathBuf::from(root),
+            format,
+        }))
+    }
+
+    fn base_now(&self, repository: &RepositoryRoot) -> Result<BaseFacts, SourceError> {
+        let root = repository.root.as_path();
+        let format = Some(repository.format);
+        let name = root
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| root.to_string_lossy().into_owned());
+        let branch = self.run(root, format, &["symbolic-ref", "-q", "--short", "HEAD"])?;
+        let branch = branch
+            .success
+            .then(|| trimmed(&branch.stdout).to_owned())
+            .filter(|branch| !branch.is_empty());
+        let head = self.commit(root, format, "HEAD")?;
+        let mut base = None;
+        if head.is_some() {
+            for name in BASE_REFS {
+                if self.commit(root, format, name)?.is_some() {
+                    base = Some(name);
+                    break;
+                }
+            }
+        }
+        let Some(base_ref) = base else {
+            return Ok(BaseFacts {
+                name,
+                branch,
+                base_ref: None,
+                base_commit: None,
+            });
+        };
+        let merge = self.run(root, format, &["merge-base", "HEAD", base_ref])?;
+        let base_commit = merge
+            .success
+            .then(|| ObjectId::parse(trimmed(&merge.stdout)))
+            .flatten();
+        let shown = self.run(root, format, &["rev-parse", "--abbrev-ref", base_ref])?;
+        let base_ref = shown
+            .success
+            .then(|| trimmed(&shown.stdout).to_owned())
+            .filter(|shown| !shown.is_empty())
+            .unwrap_or_else(|| base_ref.to_owned());
+        Ok(BaseFacts {
+            name,
+            branch,
+            base_ref: base_commit.as_ref().map(|_| base_ref),
+            base_commit,
+        })
+    }
+
+    fn tracked_now(
+        &self,
+        repository: &RepositoryRoot,
+        base: Option<&ObjectId>,
+    ) -> Result<Vec<TrackedRow>, SourceError> {
+        let against = base.map_or(empty_tree(repository.format), ObjectId::as_str);
+        let output = self.must(
+            &repository.root,
+            Some(repository.format),
+            &[
+                "diff",
+                "--raw",
+                "--numstat",
+                "-z",
+                "--no-abbrev",
+                "-M",
+                "--find-renames=50%",
+                "-l",
+                "1000",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--ignore-submodules=none",
+                against,
+                "--",
+            ],
+        )?;
+        parse_diff(&output).ok_or_else(|| SourceError::GitFailed("git diff answered what this cannot read".into()))
+    }
+
+    fn untracked_now(&self, repository: &RepositoryRoot, most: usize) -> Result<Untracked, SourceError> {
+        self.checked()?;
+        let mut child = self
+            .command(&repository.root, Some(repository.format))
+            .args(["ls-files", "-o", "--exclude-standard", "-z"])
+            .spawn()
+            .map_err(spawn_failure)?;
+        let mut stdout = child.stdout.take().ok_or_else(|| SourceError::GitFailed("no output".into()))?;
+        let mut paths = Vec::new();
+        let mut more = false;
+        let mut pending = Vec::new();
+        let mut buffer = [0_u8; 64 * 1024];
+        'read: loop {
+            let read = stdout.read(&mut buffer).map_err(|error| SourceError::GitFailed(error.to_string()))?;
+            if read == 0 {
+                break;
+            }
+            pending.extend_from_slice(&buffer[..read]);
+            while let Some(end) = pending.iter().position(|byte| *byte == 0) {
+                let entry: Vec<u8> = pending.drain(..=end).collect();
+                if paths.len() == most {
+                    more = true;
+                    break 'read;
+                }
+                let text = String::from_utf8_lossy(&entry[..entry.len() - 1]).into_owned();
+                let nested = text.ends_with('/');
+                if let Some(path) = RepoPath::parse(text.trim_end_matches('/')) {
+                    paths.push(UntrackedPath {
+                        path,
+                        nested_repository: nested,
+                    });
+                }
+            }
+        }
+        if more {
+            let _ = child.kill();
+        }
+        let mut stderr = Vec::new();
+        if let Some(mut pipe) = child.stderr.take() {
+            let _ = pipe.read_to_end(&mut stderr);
+        }
+        let status = child.wait().map_err(|error| SourceError::GitFailed(error.to_string()))?;
+        if !more && !status.success() {
+            return Err(failed(&stderr));
+        }
+        Ok(Untracked { paths, more })
+    }
+
+    fn worktree_now(
+        &self,
+        repository: &RepositoryRoot,
+        path: &RepoPath,
+        most: u64,
+    ) -> Result<WorktreeRead, SourceError> {
+        let mut full = repository.root.clone();
+        let parts: Vec<&str> = path.parts().collect();
+        for part in &parts[..parts.len() - 1] {
+            full.push(part);
+            match std::fs::symlink_metadata(&full) {
+                Ok(metadata) if metadata.is_dir() => {}
+                _ => return Ok(WorktreeRead::Missing),
+            }
+        }
+        full.push(parts[parts.len() - 1]);
+        let metadata = match std::fs::symlink_metadata(&full) {
+            Ok(metadata) => metadata,
+            Err(_) => return Ok(WorktreeRead::Missing),
+        };
+        if metadata.file_type().is_symlink() {
+            return Ok(match std::fs::read_link(&full) {
+                Ok(target) => WorktreeRead::Bytes(link_bytes(target.as_os_str())),
+                Err(_) => WorktreeRead::Missing,
+            });
+        }
+        if metadata.is_dir() {
+            if std::fs::symlink_metadata(full.join(".git")).is_err() {
+                return Ok(WorktreeRead::Missing);
+            }
+            let ran = self.run(&full, None, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
+            return Ok(WorktreeRead::Commit(
+                ran.success.then(|| ObjectId::parse(trimmed(&ran.stdout))).flatten(),
+            ));
+        }
+        if metadata.len() > most {
+            return Ok(WorktreeRead::TooLarge {
+                size: metadata.len(),
+                modified: modified_nanos(&metadata),
+            });
+        }
+        let mut bytes = Vec::new();
+        match std::fs::File::open(&full) {
+            Ok(file) => {
+                file.take(most + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| SourceError::GitFailed(error.to_string()))?;
+            }
+            Err(_) => return Ok(WorktreeRead::Missing),
+        }
+        if bytes.len() as u64 > most {
+            return Ok(WorktreeRead::TooLarge {
+                size: bytes.len() as u64,
+                modified: modified_nanos(&metadata),
+            });
+        }
+        Ok(WorktreeRead::Bytes(bytes))
+    }
+
+    fn blob_now(&self, repository: &RepositoryRoot, id: &ObjectId, most: u64) -> Result<BlobRead, SourceError> {
+        self.checked()?;
+        let mut child = self
+            .command(&repository.root, Some(repository.format))
+            .args(["cat-file", "--batch-check=%(objecttype) %(objectsize)"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(spawn_failure)?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(format!("{id}\n").as_bytes());
+        }
+        let output = child
+            .wait_with_output()
+            .map_err(|error| SourceError::GitFailed(error.to_string()))?;
+        if !output.status.success() {
+            return Err(failed(&output.stderr));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut words = text.split_whitespace();
+        let (Some("blob"), Some(size)) = (words.next(), words.next()) else {
+            return Ok(BlobRead::Missing);
+        };
+        let size: u64 = size
+            .parse()
+            .map_err(|_| SourceError::GitFailed("cat-file size".into()))?;
+        if size > most {
+            return Ok(BlobRead::TooLarge);
+        }
+        let ran = self.run(&repository.root, Some(repository.format), &["cat-file", "blob", id.as_str()])?;
+        Ok(if ran.success {
+            BlobRead::Bytes(ran.stdout)
+        } else {
+            BlobRead::Missing
+        })
+    }
+}
+
+struct Ran {
+    success: bool,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+fn spawn_failure(error: std::io::Error) -> SourceError {
+    if error.kind() == ErrorKind::NotFound {
+        SourceError::GitUnavailable
+    } else {
+        SourceError::GitFailed(error.to_string())
+    }
+}
+
+fn failed(stderr: &[u8]) -> SourceError {
+    let text = String::from_utf8_lossy(stderr);
+    SourceError::GitFailed(text.lines().next().unwrap_or("git failed").trim().to_owned())
+}
+
+fn trimmed(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).unwrap_or("").trim()
+}
+
+fn empty_tree(format: ObjectFormat) -> &'static str {
+    match format {
+        ObjectFormat::Sha1 => SHA1_EMPTY_TREE,
+        ObjectFormat::Sha256 => SHA256_EMPTY_TREE,
+    }
+}
+
+fn parse_version(text: &str) -> Option<(u32, u32)> {
+    let number = text.trim().strip_prefix("git version ")?;
+    let mut parts = number.split(|c: char| !c.is_ascii_digit());
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+#[cfg(unix)]
+fn link_bytes(target: &OsStr) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    target.as_bytes().to_vec()
+}
+
+#[cfg(not(unix))]
+fn link_bytes(target: &OsStr) -> Vec<u8> {
+    target.to_string_lossy().replace('\\', "/").into_bytes()
+}
+
+fn modified_nanos(metadata: &std::fs::Metadata) -> i128 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos() as i128)
+}
+
+/// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
+/// first, then every numstat record in the same order.
+fn parse_diff(output: &[u8]) -> Option<Vec<TrackedRow>> {
+    let mut tokens = output.split(|byte| *byte == 0).map(|token| String::from_utf8_lossy(token).into_owned()).peekable();
+    struct Raw {
+        new_mode: String,
+        old_blob: Option<ObjectId>,
+        status: char,
+        old_path: Option<RepoPath>,
+        path: RepoPath,
+    }
+    let mut raws = Vec::new();
+    while tokens.peek().is_some_and(|token| token.starts_with(':')) {
+        let header = tokens.next()?;
+        let fields: Vec<&str> = header[1..].split(' ').collect();
+        let [_, new_mode, old_sha, _, status] = fields[..] else {
+            return None;
+        };
+        let status = status.chars().next()?;
+        let first = RepoPath::parse(&tokens.next()?)?;
+        let (old_path, path) = if matches!(status, 'R' | 'C') {
+            (Some(first), RepoPath::parse(&tokens.next()?)?)
+        } else {
+            (None, first)
+        };
+        raws.push(Raw {
+            new_mode: new_mode.to_owned(),
+            old_blob: ObjectId::parse(old_sha).filter(|id| !id.is_null()),
+            status,
+            old_path,
+            path,
+        });
+    }
+    let mut rows = Vec::with_capacity(raws.len());
+    for raw in raws {
+        let numstat = tokens.next()?;
+        let mut fields = numstat.splitn(3, '\t');
+        let (added, deleted, rest) = (fields.next()?, fields.next()?, fields.next()?);
+        if rest.is_empty() {
+            tokens.next()?;
+            tokens.next()?;
+        }
+        let binary = added == "-" && deleted == "-";
+        let count = |text: &str| if text == "-" { Some(0) } else { text.parse().ok() };
+        let kind = if raw.status == 'D' {
+            WorktreeKind::Deleted
+        } else if raw.new_mode == "160000" {
+            WorktreeKind::Gitlink
+        } else {
+            WorktreeKind::File
+        };
+        let status = match raw.status {
+            'A' => ChangedStatus::Added,
+            'D' => ChangedStatus::Deleted,
+            'R' => ChangedStatus::Renamed,
+            'C' => ChangedStatus::Added,
+            _ => ChangedStatus::Modified,
+        };
+        rows.push(TrackedRow {
+            path: raw.path,
+            old_path: if status == ChangedStatus::Renamed { raw.old_path } else { None },
+            status,
+            additions: count(added)?,
+            deletions: count(deleted)?,
+            binary,
+            old_blob: raw.old_blob,
+            kind,
+        });
+    }
+    Some(rows)
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, SourceError> + Send + 'static,
+) -> Result<T, SourceError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| SourceError::GitFailed("the git reader stopped".into()))?
+}
+
+impl RepositoryReader for GitRepositoryReader {
+    fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
+        let (reader, folder) = (self.0.clone(), folder.to_path_buf());
+        Box::pin(blocking(move || reader.open_now(&folder)))
+    }
+
+    fn base<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
+        let (reader, repository) = (self.0.clone(), repository.clone());
+        Box::pin(blocking(move || reader.base_now(&repository)))
+    }
+
+    fn tracked<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        base: Option<&'a ObjectId>,
+    ) -> ChangesFuture<'a, Vec<TrackedRow>> {
+        let (reader, repository, base) = (self.0.clone(), repository.clone(), base.cloned());
+        Box::pin(blocking(move || reader.tracked_now(&repository, base.as_ref())))
+    }
+
+    fn untracked<'a>(&'a self, repository: &'a RepositoryRoot, most: usize) -> ChangesFuture<'a, Untracked> {
+        let (reader, repository) = (self.0.clone(), repository.clone());
+        Box::pin(blocking(move || reader.untracked_now(&repository, most)))
+    }
+
+    fn worktree<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        path: &'a RepoPath,
+        most: u64,
+    ) -> ChangesFuture<'a, WorktreeRead> {
+        let (reader, repository, path) = (self.0.clone(), repository.clone(), path.clone());
+        Box::pin(blocking(move || reader.worktree_now(&repository, &path, most)))
+    }
+
+    fn blob<'a>(&'a self, repository: &'a RepositoryRoot, id: &'a ObjectId, most: u64) -> ChangesFuture<'a, BlobRead> {
+        let (reader, repository, id) = (self.0.clone(), repository.clone(), id.clone());
+        Box::pin(blocking(move || reader.blob_now(&repository, &id, most)))
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/infrastructure/git.rs"]
+mod tests;

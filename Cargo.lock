@@ -3821,6 +3821,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-changes"
+version = "0.1.0"
+dependencies = [
+ "jsonschema",
+ "nessa-protocol",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-client-core"
 version = "0.1.0"
 dependencies = [
