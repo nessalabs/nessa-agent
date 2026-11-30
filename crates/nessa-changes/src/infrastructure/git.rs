@@ -5,11 +5,12 @@ use crate::application::{
     Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use crate::domain::{BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE};
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const SHA1_EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const SHA256_EMPTY_TREE: &str = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
@@ -33,15 +34,19 @@ const SCRUBBED_ENV: [&str; 8] = [
 ];
 
 /// Read-only git, run as a process, and plain file reads. Every call runs
-/// with optional locks off, attributes from the empty tree, no fsmonitor,
-/// no external diff and no textconv, so it writes nothing into the
-/// repository and runs no program the repository's configuration names.
+/// with optional locks off, no lazy fetch, attributes from the empty tree
+/// and no attributes file but the repository's own, every filter driver
+/// configured anywhere emptied, no fsmonitor, no external diff and no
+/// textconv, so it writes nothing into the repository and runs no program
+/// any configuration names.
 #[derive(Clone)]
 pub struct GitRepositoryReader(Arc<Git>);
 
 struct Git {
     program: PathBuf,
     version: OnceLock<Result<(), SourceError>>,
+    /// The filter drivers configured for each root when it was last opened.
+    filters: Mutex<HashMap<PathBuf, Vec<String>>>,
 }
 
 impl GitRepositoryReader {
@@ -50,6 +55,7 @@ impl GitRepositoryReader {
         Self(Arc::new(Git {
             program: program.into(),
             version: OnceLock::new(),
+            filters: Mutex::new(HashMap::new()),
         }))
     }
 }
@@ -65,15 +71,28 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_NO_LAZY_FETCH", "1")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
             .env("LC_ALL", "C")
             .current_dir(directory)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        command.arg("--no-lazy-fetch");
         if let Some(format) = format {
             command.arg(format!("--attr-source={}", empty_tree(format)));
+            let filters = self.filters.lock().unwrap_or_else(PoisonError::into_inner);
+            for driver in filters.get(directory).into_iter().flatten() {
+                for key in ["clean", "smudge", "process"] {
+                    command.arg("-c").arg(format!("filter.{driver}.{key}="));
+                }
+                command
+                    .arg("-c")
+                    .arg(format!("filter.{driver}.required=false"));
+            }
         }
         command.args([
+            "-c",
+            "core.attributesFile=",
             "-c",
             "core.fsmonitor=false",
             "-c",
@@ -175,10 +194,22 @@ impl Git {
             "sha256" => ObjectFormat::Sha256,
             other => return Err(SourceError::GitFailed(format!("object format {other}"))),
         };
-        Ok(Opened::Repository(RepositoryRoot {
-            root: PathBuf::from(root),
-            format,
-        }))
+        let root = PathBuf::from(root);
+        let configured = self.run(
+            &root,
+            None,
+            &["config", "--name-only", "--get-regexp", r"^filter\."],
+        )?;
+        let drivers = if configured.success {
+            filter_drivers(&configured.stdout)
+        } else {
+            Vec::new()
+        };
+        self.filters
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(root.clone(), drivers);
+        Ok(Opened::Repository(RepositoryRoot { root, format }))
     }
 
     fn base_now(&self, repository: &RepositoryRoot) -> Result<BaseFacts, SourceError> {
@@ -604,6 +635,19 @@ fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)
         })
+}
+
+/// The driver names in `git config --name-only --get-regexp ^filter\.`.
+fn filter_drivers(output: &[u8]) -> Vec<String> {
+    let mut drivers: Vec<String> = String::from_utf8_lossy(output)
+        .lines()
+        .filter_map(|key| key.strip_prefix("filter."))
+        .filter_map(|rest| rest.rsplit_once('.'))
+        .map(|(driver, _)| driver.to_owned())
+        .collect();
+    drivers.sort();
+    drivers.dedup();
+    drivers
 }
 
 /// The mode git would give an untracked file at `path`.

@@ -427,6 +427,43 @@ async fn crlf_against_an_lf_base_is_modified_and_a_clean_filter_never_runs() {
 }
 
 #[tokio::test]
+async fn no_attributes_source_can_name_a_filter_that_hides_an_edit() {
+    let dir = repository();
+    write(dir.path(), "b.txt", b"one\n");
+    git(dir.path(), &["add", "."]);
+    git(dir.path(), &["commit", "-qm", "b"]);
+    let marker = dir.path().join("filter-ran");
+    let original = dir.path().join("original");
+    std::fs::write(&original, b"one\ntwo\n").unwrap();
+    let hide = format!("touch {} && cat {}", marker.display(), original.display());
+    git(dir.path(), &["config", "filter.hide.clean", &hide]);
+    git(dir.path(), &["config", "filter.hide.required", "true"]);
+    git(dir.path(), &["config", "filter.dotted.name.process", &hide]);
+    write(dir.path(), ".git/info/attributes", b"a.txt filter=hide\n");
+    let global = dir.path().join("global-attributes");
+    std::fs::write(&global, b"b.txt filter=dotted.name\n").unwrap();
+    git(
+        dir.path(),
+        &["config", "core.attributesFile", &global.to_string_lossy()],
+    );
+    write(dir.path(), "a.txt", b"edited\n");
+    write(dir.path(), "b.txt", b"edited\n");
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    assert_eq!(row(&ready, "a.txt").status, ChangedStatus::Modified);
+    assert_eq!(row(&ready, "b.txt").status, ChangedStatus::Modified);
+    assert!(!marker.exists(), "a filter ran");
+}
+
+#[test]
+fn filter_drivers_are_named_whole_even_with_dots() {
+    assert_eq!(
+        filter_drivers(b"filter.lfs.clean\nfilter.lfs.smudge\nfilter.a.b.process\n"),
+        vec!["a.b".to_owned(), "lfs".to_owned()]
+    );
+}
+
+#[tokio::test]
 async fn with_no_default_branch_the_base_is_the_empty_tree() {
     let dir = TempDir::new().unwrap();
     git(dir.path(), &["init", "-q", "-b", "trunk"]);
