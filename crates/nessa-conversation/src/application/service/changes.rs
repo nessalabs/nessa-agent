@@ -9,7 +9,7 @@ use super::{
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolSource, RequestShape,
+    AgentToolSource, ChangesAudit, ChangesAuditRecord, RequestShape,
 };
 use nessa_changes::application::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, StoredGuide,
@@ -54,6 +54,12 @@ pub enum ConversationChanges {
 
 impl ConversationService {
     /// Serve changes with `changes`.
+    /// Acknowledge each person's changes decision with `audit` before it is
+    /// served.
+    pub fn bind_changes_audit(&self, audit: Arc<dyn ChangesAudit>) {
+        let _ = self.inner.changes_audit.set(audit);
+    }
+
     pub fn bind_changes(&self, changes: Arc<ChangesService>) {
         let _ = self.inner.changes.set(changes);
     }
@@ -219,10 +225,53 @@ impl ConversationService {
             request: RequestShape::default(),
             target: None,
         };
-        match self.inner.access_policy.evaluate(&ask) {
-            AccessDecision::Allow { .. } => Ok(()),
-            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ChangesFailure::Unavailable),
-            AccessDecision::Deny(_) => Err(ChangesFailure::NotFound),
-        }
+        let (answer, allowed, policies, reason) = match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { policies } => (Ok(()), true, policies, None),
+            AccessDecision::Deny(AccessDenial::Forbidden { policies }) => (
+                Err(ChangesFailure::NotFound),
+                false,
+                policies,
+                Some("forbidden"),
+            ),
+            AccessDecision::Deny(AccessDenial::NotPermitted) => (
+                Err(ChangesFailure::NotFound),
+                false,
+                Vec::new(),
+                Some("not_permitted"),
+            ),
+            AccessDecision::Deny(AccessDenial::Unavailable) => (
+                Err(ChangesFailure::Unavailable),
+                false,
+                Vec::new(),
+                Some("policy_unavailable"),
+            ),
+        };
+        let audit = self
+            .inner
+            .changes_audit
+            .get()
+            .ok_or(ChangesFailure::Unavailable)?;
+        audit
+            .record(ChangesAuditRecord {
+                conversation: id.clone(),
+                action: match action {
+                    AccessAction::ChangesGuideWrite => "changes.guide_write",
+                    _ => "changes.read",
+                },
+                organization: caller.organization_id.as_str().to_owned(),
+                principal: caller.principal_id.as_str().to_owned(),
+                surface: caller.surface_id.clone(),
+                action_id: caller.action_id.clone(),
+                allowed,
+                policies: policies.iter().map(ToString::to_string).collect(),
+                reason: reason.map(str::to_owned),
+            })
+            .await
+            .map_err(|_| ChangesFailure::Unavailable)?;
+        answer
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/conversation/changes_admission.rs"]
+mod tests;

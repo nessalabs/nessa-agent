@@ -106,4 +106,69 @@ describe("changes", () => {
     for (const bad of [{ guide: {} }, { root: "/r", version }, { root: 1 }])
       expect(() => changesGuideReadResult(bad)).toThrow(TypeError)
   })
+
+  it("reads a whole guide and refuses one off the ChangeGuide shape", () => {
+    const sequence = {
+      actors: [
+        { id: "a", label: "App" },
+        { id: "g", label: "Gateway", mark: "new" },
+      ],
+      steps: [{ from: "a", to: "g", label: "read", reply: false }],
+    }
+    const guide = {
+      overview: {
+        title: "Read changes",
+        summary: "What changed.",
+        points: ["one", "two", "three"],
+        flow: { before: sequence, after: sequence },
+      },
+      parts: [
+        {
+          title: "Part",
+          body: "Why.",
+          files: [{ path: "a.txt", lines: { start: 1, end: 2 } }],
+        },
+      ],
+      smaller: { summary: "Rest.", groups: [], rest: { label: "Other files" } },
+    }
+    const kept = { root: "/repo", version, guide }
+    expect(changesGuideReadResult(kept)).toEqual(kept)
+    const unchanged = {
+      ...guide,
+      overview: { ...guide.overview, flow: { unchanged: "No flow." } },
+    }
+    expect(changesGuideReadResult({ ...kept, guide: unchanged })).toEqual({
+      ...kept,
+      guide: unchanged,
+    })
+    for (const broken of [
+      { overview: {}, parts: [null] },
+      { ...guide, parts: [null] },
+      { ...guide, overview: { ...guide.overview, title: 1 } },
+      { ...guide, overview: { ...guide.overview, flow: { before: sequence } } },
+      {
+        ...guide,
+        overview: { ...guide.overview, flow: { unchanged: "x", after: sequence } },
+      },
+      {
+        ...guide,
+        parts: [
+          { title: "P", body: "B", files: [{ path: "a", lines: { start: 0, end: 1 } }] },
+        ],
+      },
+      { ...guide, parts: [{ title: "P", body: "B", files: [], extra: 1 }] },
+      { ...guide, smaller: { summary: "Rest.", groups: [] } },
+      {
+        ...guide,
+        overview: {
+          ...guide.overview,
+          flow: {
+            before: { ...sequence, actors: [{ id: "a", label: "A", mark: "x" }] },
+            after: sequence,
+          },
+        },
+      },
+    ])
+      expect(() => changesGuideReadResult({ ...kept, guide: broken })).toThrow(TypeError)
+  })
 })

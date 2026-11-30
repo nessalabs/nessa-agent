@@ -49,10 +49,11 @@ use crate::{
             Environments, McpAppPorts,
         },
         infrastructure::{
-            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableConversationCreationAudit,
-            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
-            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
+            DurableConversationCreationAudit, DurableConversationDeletionAudit,
+            DurableConversationFileLinkAudit, DurableConversationModeAudit,
+            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
+            DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -1698,6 +1699,10 @@ async fn conversations(
     service.bind_commands(storage.clone());
     service.bind_agent_tool_audit(Arc::new(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
+    service.bind_changes_audit(Arc::new(
+        DurableChangesAudit::new(root.join("audit").join("changes"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
     // Every change an agent or a CLI asks a desktop window to make is

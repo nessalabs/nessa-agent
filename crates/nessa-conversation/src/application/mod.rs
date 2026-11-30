@@ -163,6 +163,8 @@ pub use agent_tools::{
 };
 mod app_call_policy;
 mod catalogue_read;
+mod changes_audit;
+pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
 mod drive_tools;
 mod environment;
 mod error;

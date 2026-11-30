@@ -226,6 +226,9 @@ pub use record_read::TestReadGate;
 mod agent_tool_audit;
 pub use agent_tool_audit::DurableAgentToolAudit;
 
+mod changes_audit;
+pub use changes_audit::DurableChangesAudit;
+
 mod ownership_audit;
 pub use ownership_audit::DurableOwnershipAudit;
 
