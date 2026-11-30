@@ -75,6 +75,14 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
   return !local || Boolean(channelOf(state, local.channelId))
 }
 
+function holdsOutboxEntry(
+  state: WorkspaceState,
+  sessionId: string,
+  message: TurnMessage,
+) {
+  return entry(state.outbox, sessionId)?.includes(message) === true
+}
+
 /**
  * Asks the source to take a message already in the outbox. While the source
  * has not spoken of the session — it began here, at revision 0 — the message
@@ -90,7 +98,8 @@ function deliver(
   return async (dispatch, getState, { workspace }) => {
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
-    if (!session) return "not-asked"
+    const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
+    if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
     // The index may have removed a local session's channel while the model
     // step yielded. Check at the effect boundary, not only at command entry.
     if (!hasCurrentHome(state, sessionId)) {
@@ -109,6 +118,7 @@ function deliver(
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    if (!stillHeld()) return "not-asked"
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
         sessionId,
@@ -138,29 +148,31 @@ function deliver(
           error.diagnostic?.code !== "approval_mode_unavailable"
         )
           throw error
+        if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
-      dispatch(messageDelivered({ sessionId, messageId: message.id }))
+      if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {
       const reason = failureReason(error)
-      dispatch(
-        sendFailed({
-          sessionId,
-          messageId: message.id,
-          reason,
-          model,
-          diagnostic:
-            error instanceof WorkspaceSourceError
-              ? error.diagnostic
-              : {
-                  message:
-                    error instanceof Error
-                      ? error.message
-                      : "The gateway request failed.",
-                },
-        }),
-      )
+      if (stillHeld())
+        dispatch(
+          sendFailed({
+            sessionId,
+            messageId: message.id,
+            reason,
+            model,
+            diagnostic:
+              error instanceof WorkspaceSourceError
+                ? error.diagnostic
+                : {
+                    message:
+                      error instanceof Error
+                        ? error.message
+                        : "The gateway request failed.",
+                  },
+          }),
+        )
       return outcomeOf(reason)
     }
   }
@@ -244,11 +256,11 @@ export function sendMessage({
     }
     const previous = entry(getState().workspace.outbox, sessionId)
     dispatch(messageSent({ sessionId, message, initiator, selection }))
-    const admitted = entry(getState().workspace.outbox, sessionId)?.some(
+    const admitted = entry(getState().workspace.outbox, sessionId)?.find(
       (row) => row.id === message.id && !previous?.includes(row),
     )
     if (!admitted) return "not-asked"
-    return dispatch(deliverOnStagedModel(sessionId, message, model, initiator))
+    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
 }
 
@@ -324,10 +336,11 @@ function deliverOnStagedModel(
   model: ModelRef,
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     const staged = await dispatch(applyStagedModel(sessionId))
     if (staged.applied)
       return dispatch(deliver(sessionId, message, staged.model, initiator))
+    if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"
     dispatch(
       sendFailed({
         sessionId,
@@ -368,7 +381,11 @@ export function resendMessage({
     )
       return "not-asked"
     dispatch(messageResent({ sessionId, messageId }))
-    return dispatch(deliverOnStagedModel(sessionId, refused, model, initiator))
+    const admitted = entry(getState().workspace.outbox, sessionId)?.find(
+      (row) => row.id === messageId && row.delivery?.state === "sending",
+    )
+    if (!admitted) return "not-asked"
+    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { TurnMessage } from "../../model/transcript"
 import { emptyTranscript } from "../../model/transcript"
+import { qualifyEntityId } from "../../model/gateway-id"
 import { astra, shownIn, summary, testIndex } from "../../testing"
 import {
   initialWorkspace,
@@ -565,6 +566,64 @@ describe("what the person changes", () => {
     expect(shown(recovered)).toEqual(["new"])
     expect(recovered.composerText.new?.text).toBe("Still typing")
     expect(recovered.composerImages.new).toEqual([attached])
+  })
+
+  it("only reopens a stranded Talk draft in its originating gateway", () => {
+    const local = testIndex()
+    const sectionId = qualifyEntityId("remote", "starred")
+    const channelId = qualifyEntityId("remote", "desktop")
+    const id = qualifyEntityId("remote", "new")
+    const full = {
+      ...local,
+      sections: [...local.sections, { id: sectionId, name: "Remote" }],
+      channels: [...local.channels, { ...local.channels[0], id: channelId, sectionId }],
+    }
+    const seeded = indexLoaded(initialWorkspace, {
+      index: full,
+      draftId: "init",
+      read: "one",
+    })
+    const draft = createDraft(seeded, { draftId: id, channelId })
+    const typed = composerTextChanged(draft, { sessionId: id, text: "Keep in remote" })
+    const sent = messageSent(typed, {
+      initiator: "person",
+      sessionId: id,
+      message: { ...message("spoken", "First Talk turn"), spoken: true },
+    })
+    const refused = sendFailed(sent, {
+      sessionId: id,
+      messageId: "spoken",
+      reason: "unavailable",
+    })
+    const elsewhere = openSession(refused, { sessionId: "a" })
+    const withoutRemote = indexLoaded(elsewhere, {
+      index: local,
+      draftId: "init",
+      read: "two",
+    })
+    const discarded = unsentDiscarded(withoutRemote, {
+      sessionId: id,
+      messageId: "spoken",
+    })
+    expect(discarded.drafts[id]?.channelId).toBe(channelId)
+    const localNew = createDraft(discarded, {
+      draftId: "local-new",
+      channelId: "desktop",
+      restore: true,
+    })
+    expect(shown(localNew)).toEqual(["local-new"])
+    const restored = indexLoaded(localNew, {
+      index: full,
+      draftId: "init",
+      read: "three",
+    })
+    const remoteNew = createDraft(restored, {
+      draftId: "remote-new",
+      channelId,
+      restore: true,
+    })
+    expect(shown(remoteNew)).toEqual([id])
+    expect(remoteNew.composerText[id]?.text).toBe("Keep in remote")
   })
 
   it("releases a refused first send when its channel has disappeared", () => {

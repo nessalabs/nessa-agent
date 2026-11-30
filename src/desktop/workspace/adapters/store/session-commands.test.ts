@@ -1114,39 +1114,120 @@ describe("composer selection", () => {
     })
   })
 
-  it("does not deliver a Send refused after the clock advanced the draft", async () => {
-    const source = fakeSource()
-    const now = vi.fn(() => 1000)
-    let next = 0
-    const store = makeDesktopStore({
-      workspace: source,
-      now,
-      newId: () => `id-${++next}`,
-      measure: () => roomyGrid,
-      overviewFilter: keptFilter(),
-      questionFlights: createQuestionFlights(),
-    })
-    await store.dispatch(loadWorkspace())
-    store.dispatch(setComposerText({ sessionId: "a", text: "Old draft" }))
-    const selection = store.getState().workspace.composerText.a
-    now.mockImplementationOnce(() => {
-      store.dispatch(setComposerText({ sessionId: "a", text: "New draft" }))
-      return 1001
-    })
-    expect(
-      await store.dispatch(
-        sendMessage({
+  it.each(["text", "attachment"])(
+    "does not deliver after a %s edit before admission",
+    async (edit) => {
+      const source = fakeSource()
+      const now = vi.fn(() => 1000)
+      let next = 0
+      const store = makeDesktopStore({
+        workspace: source,
+        now,
+        newId: () => `id-${++next}`,
+        measure: () => roomyGrid,
+        overviewFilter: keptFilter(),
+        questionFlights: createQuestionFlights(),
+      })
+      await store.dispatch(loadWorkspace())
+      store.dispatch(setComposerText({ sessionId: "a", text: "Old draft" }))
+      const selection = store.getState().workspace.composerText.a
+      const image = (id: string) => ({
+        id,
+        kind: "image" as const,
+        name: `${id}.png`,
+        mimeType: "image/png",
+        size: 1,
+        url: `blob:${id}`,
+      })
+      store.dispatch(
+        workspaceActions.composerImagesAdded({
           sessionId: "a",
-          text: selection.text,
-          initiator: "person",
-          selection,
+          images: [image("first")],
         }),
-      ),
-    ).toBe("not-asked")
-    expect(outboxOf(store, "a")).toEqual([])
-    expect(store.getState().workspace.composerText.a?.text).toBe("New draft")
-    expect(source.calls.some(([command]) => command === "send")).toBe(false)
-  })
+      )
+      now.mockImplementationOnce(() => {
+        if (edit === "text")
+          store.dispatch(setComposerText({ sessionId: "a", text: "New draft" }))
+        else
+          store.dispatch(
+            workspaceActions.composerImagesAdded({
+              sessionId: "a",
+              images: [image("second")],
+            }),
+          )
+        return 1001
+      })
+      expect(
+        await store.dispatch(
+          sendMessage({
+            sessionId: "a",
+            text: selection.text,
+            initiator: "person",
+            selection,
+            withImages: true,
+          }),
+        ),
+      ).toBe("not-asked")
+      expect(outboxOf(store, "a")).toEqual([])
+      expect(store.getState().workspace.composerText.a?.text).toBe(
+        edit === "text" ? "New draft" : "Old draft",
+      )
+      expect(store.getState().workspace.composerImages.a).toEqual(
+        edit === "text" ? [image("first")] : [image("first"), image("second")],
+      )
+      expect(source.calls.some(([command]) => command === "send")).toBe(false)
+    },
+  )
+
+  it.each(["send", "retry"])(
+    "does not %s after a same-key conversation replacement",
+    async (action) => {
+      const { store, source } = await ready()
+      store.dispatch(setComposerText({ sessionId: "a", text: "Original draft" }))
+      const selection = store.getState().workspace.composerText.a
+      const send = () =>
+        store.dispatch(
+          sendMessage({
+            sessionId: "a",
+            text: selection.text,
+            initiator: "person",
+            selection,
+          }),
+        )
+      let pending: ReturnType<typeof send>
+      if (action === "retry") {
+        source.refuse("send", "not-supported")
+        expect(await send()).toBe("refused")
+        const messageId = outboxOf(store, "a")[0].id
+        source.calls.splice(0)
+        pending = store.dispatch(
+          resendMessage({ sessionId: "a", initiator: "person", messageId }),
+        )
+      } else {
+        pending = send()
+      }
+      expect(outboxOf(store, "a")[0].delivery?.state).toBe("sending")
+      store.dispatch(
+        workspaceActions.sessionRemoved({
+          sessionId: "a",
+          revision: 2,
+          draftId: "fresh",
+        }),
+      )
+      store.dispatch(
+        workspaceActions.updateReceived({
+          update: {
+            kind: "session",
+            session: summary("a", "desktop", 800, "idle", { revision: 3 }),
+          },
+        }),
+      )
+      expect(await pending).toBe("not-asked")
+      expect(store.getState().workspace.sessions.a.revision).toBe(3)
+      expect(outboxOf(store, "a")).toEqual([])
+      expect(source.calls.some(([command]) => command === "send")).toBe(false)
+    },
+  )
 })
 
 describe("opening a conversation whose text was let go", () => {

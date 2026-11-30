@@ -12,6 +12,7 @@ import type { FailureDiagnostic } from "../../model/failure"
 import type { Initiator } from "../ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import { knownToSource } from "../../model/revision"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import { startSession } from "../../model/session-lifecycle"
 import { messageText, type TurnMessage } from "../../model/transcript"
@@ -68,6 +69,15 @@ export function messageSent(
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
   if (message.role !== "user") return state
+  const attached = message.localImages
+  if (attached?.length) {
+    const live = entry(state.composerImages, sessionId)
+    if (
+      live?.length !== attached.length ||
+      attached.some((image, i) => live[i].id !== image.id)
+    )
+      return state
+  }
   if (
     selection &&
     !canConsumeComposerSelection(state, sessionId, selection, {
@@ -266,10 +276,19 @@ export function unsentDiscarded(
     entry(discarded.outbox, sessionId)
   )
     return discarded
+  const hasSeparateInput =
+    Object.hasOwn(state.composerText, sessionId) ||
+    Object.hasOwn(state.composerImages, sessionId)
   const model = modelForNextTurn(discarded, sessionId) ?? session.model
-  const home = channelOf(discarded, session.channelId)
-    ? { channelId: session.channelId, model }
-    : draftHome(discarded, {})
+  const fallback = draftHome(discarded, {})
+  const home =
+    hasSeparateInput || channelOf(discarded, session.channelId)
+      ? { channelId: session.channelId, model }
+      : fallback &&
+          parseQualifiedId(fallback.channelId).gatewayId ===
+            parseQualifiedId(sessionId).gatewayId
+        ? fallback
+        : undefined
   // The access chosen for it goes back with the home, as its model does.
   const access = entry(discarded.accessChoices, sessionId)
   const text = entry(discarded.composerText, sessionId)?.text
@@ -285,9 +304,6 @@ export function unsentDiscarded(
     )
   }
   const stillShown = discarded.panes && paneShowingSession(discarded.panes, sessionId)
-  const hasSeparateInput =
-    Object.hasOwn(state.composerText, sessionId) ||
-    Object.hasOwn(state.composerImages, sessionId)
   return stillShown || hasSeparateInput
     ? composerTextChanged(
         {
