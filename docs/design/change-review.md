@@ -313,8 +313,9 @@ first that fails:
 4. 1 to 6 core parts, else `guide_parts_out_of_range` (this check owns the
    rule; the schema bounds `parts` only at 64 to cap the payload);
 5. every `lines` range starts at or before its end, is inside its file (the
-   old side for a deleted file), and points into a side of at most 1 MiB,
-   which the app can show as text, else `guide_bad_range`;
+   old side for a deleted file), and points into a side of at most 524,288
+   bytes, the same limit as `changes.file` (one constant), so the app can
+   read every range a guide names, else `guide_bad_range`;
 6. every sequence step names declared actors, else `guide_bad_sequence`;
 7. its `changes.guide.read` answer at most 61,440 bytes as JSON, else
    `guide_too_large`.

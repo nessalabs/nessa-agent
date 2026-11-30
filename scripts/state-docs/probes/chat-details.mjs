@@ -153,6 +153,16 @@ probes.push(
   },
   {
     document: versions,
+    name: "Reset the moved count when the re-read listing arrives",
+    expectedRules: ["MovesBounded"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ UNCHANGED <<disk, edits, issued, fileAns, moves, chain>>",
+        "/\\ moves' = IF a.seq = issued THEN 0 ELSE moves\n    /\\ UNCHANGED <<disk, edits, issued, fileAns, chain>>",
+      ),
+  },
+  {
+    document: versions,
     name: "Keep a file loading when its answer is moved",
     expectedRules: ["NoStuckLoading"],
     mutate: (spec) =>
