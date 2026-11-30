@@ -7685,8 +7685,14 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
           "description": "owner/repository."
         },
-        "private": { "type": "boolean" },
-        "archived": { "type": "boolean" }
+        "private": {
+          "type": "boolean",
+          "description": "Whether only people GitHub lets in can see it."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether GitHub has it archived, read-only there."
+        }
       },
       "description": "A repository the Nessa GitHub app can read for this sign-in."
     },
@@ -12278,7 +12284,10 @@
           "$ref": "#/$defs/IssueSourceView",
           "description": "Where the project takes its issues from."
         },
-        "sync": { "$ref": "#/$defs/IssueSyncStatus" }
+        "sync": {
+          "$ref": "#/$defs/IssueSyncStatus",
+          "description": "How the project's syncs stand: the runner, the source version and how the last read ended."
+        }
       },
       "description": "A project's issue source and its syncs."
     },
@@ -12754,7 +12763,10 @@
       "additionalProperties": false,
       "required": ["subscriptionId", "projectId", "source", "sync"],
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
+        "subscriptionId": {
+          "$ref": "#/$defs/ConversationSubscriptionId",
+          "description": "The issue.subscribe feed this frame belongs to."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -12762,8 +12774,14 @@
           "pattern": "^(default|ch_[a-z2-7]{10})$",
           "description": "The project (channel): default for the default channel."
         },
-        "source": { "$ref": "#/$defs/IssueSourceView" },
-        "sync": { "$ref": "#/$defs/IssueSyncStatus" }
+        "source": {
+          "$ref": "#/$defs/IssueSourceView",
+          "description": "The project's issue source as it stands now."
+        },
+        "sync": {
+          "$ref": "#/$defs/IssueSyncStatus",
+          "description": "How the project's syncs stand now."
+        }
       },
       "description": "The followed project's source changed, or a sync of it started or ended."
     },

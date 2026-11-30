@@ -3091,7 +3091,9 @@ export interface GithubRepository {
   id: number
   /** owner/repository. */
   fullName: string
+  /** Whether only people GitHub lets in can see it. */
   private: boolean
+  /** Whether GitHub has it archived, read-only there. */
   archived: boolean
 }
 /** The repositories a project can take its issues from (github.repositories). Only reads GitHub. */
@@ -5002,6 +5004,7 @@ export interface IssueSourceResult {
   projectId: string
   /** Where the project takes its issues from. */
   source: IssueSourceView
+  /** How the project's syncs stand: the runner, the source version and how the last read ended. */
   sync: IssueSyncStatus
 }
 /** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
@@ -5162,10 +5165,13 @@ export interface IssueChanged {
 }
 /** The followed project's source changed, or a sync of it started or ended. */
 export interface IssueSourceChanged {
+  /** The issue.subscribe feed this frame belongs to. */
   subscriptionId: ConversationSubscriptionId
   /** The project (channel): default for the default channel. */
   projectId: string
+  /** The project's issue source as it stands now. */
   source: IssueSourceView
+  /** How the project's syncs stand now. */
   sync: IssueSyncStatus
 }
 /** Stop following a project's issues (issue.unsubscribe). */
