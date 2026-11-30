@@ -70,7 +70,12 @@ old side from the base, the new side hashed from disk (or, over 1 MiB, given a
 repository is listed by its folder's path without the trailing `/` git
 prints. A path over 1,024 bytes is not listed and makes the listing
 `truncated`, as more than 2,000 files or 500 untracked ones do.
-The gateway counts their lines from the bytes it reads. A file over 1 MiB is
+The gateway counts their lines from the bytes it reads. A path that is gone,
+or is not a regular file or a symlink, when the gateway reads it is left out
+of the listing, as if it had gone before git listed it; it shows up in the
+next listing if it comes back. The gateway opens files with `O_NOFOLLOW` and
+`O_NONBLOCK`, so a FIFO cannot block a listing. A file it cannot read
+(permissions) fails the listing with `changes_git_failed` and says which. A file over 1 MiB is
 listed with `additions: 0`, `newBlob: null` and `largeStamp` set to
 `size:mtime`, `changes.file` answers `tooLarge` for it, and that stamp goes
 into the version instead of a hash.
@@ -88,7 +93,9 @@ repository are `submodule`. A moved submodule keeps its `oldPath`. Its
 yet, after `git init` there). A submodule has no text: the store never asks
 `changes.file` for a `submodule` row, and the gateway answers `binary` from
 the kept row if one does. It never looks the gitlink commit up, because a
-submodule's commits live in `.git/modules`, not in the superproject.
+submodule's commits live in `.git/modules`, not in the superproject. That
+`binary` answer comes from the row with no identity check, the one
+exception to the new-side rule below.
 
 The gateway computes the new side's blob id itself, as git would
 (`"blob <len>\0" + bytes`, in the repository's object format): the file's
@@ -123,8 +130,15 @@ a file. A listing holds at most 2,000 rows of at most about 2.2 KB each, so
 the cache stays under about 70 MB at its worst and is usually a few hundred
 KB. A listing made for anyone (another device, the agent's
 `read_changes`, a guide check) is kept the same way, so a reader in the
-middle of its pages keeps its listing among the four unless four newer
-listings are made first.
+middle of its pages keeps its listing unless four newer listings for its
+root, or sixteen across all roots, are made first, or it stops reading for
+ten minutes. Each of those ends in `moved`, never in a wrong answer.
+
+Every page or file read resolves `conversation_folder` and its `root` first,
+as `changes.read` does. A kept listing serves the request only when its
+`root` is that root; otherwise the answer is `moved`. So a version learned
+from another repository reads nothing, and a conversation whose folder has
+moved is never served from its old repository.
 
 - A request that names a version no kept listing has is answered `moved`
   (the listing has gone, or the gateway restarted): read again.
@@ -261,7 +275,9 @@ conversation tools are bound to the chat the turn runs in and admitted as the
 
 - `read_changes { page? }`: the listing for its own folder, paged like
   `changes.read` but sized for a tool result: at most 100 rows and 16 KiB of
-  text per result, as the other conversation tools are. Each result carries
+  text per result, as the other conversation tools are, and at least one row
+  unless the listing is empty (one row may take a result past 16 KiB), so
+  `next` always moves on. Each result carries
   `version`, `root`, `repository` (name, branch, baseRef, baseCommit, so the
   agent never works out the base itself), `truncated`, `totals`, `offset`,
   `next` and the rows' `path`, `oldPath`, `status`, `additions`, `deletions`
