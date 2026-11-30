@@ -82,6 +82,80 @@ if (
   })
 )
   throw new Error("Product lifecycle evidence rejects an exact UTF-8 bound")
+{
+  const changesFixtures = read("fixtures.json")
+  const listed = changesFixtures.ChangesReadResult
+  const guide = changesFixtures.ChangesGuideReadResult.guide
+  const flow = guide.overview.flow
+  const listedWithoutVersion = Object.fromEntries(
+    Object.entries(listed).filter(([field]) => field !== "version"),
+  )
+  for (const [name, valid, invalid] of [
+    [
+      "ChangesReadResult",
+      [listed, { state: "notRepository" }, { state: "folderMissing" }],
+      [
+        { state: "ready" },
+        listedWithoutVersion,
+        { state: "elsewhere", version: listed.version },
+        { ...listed, state: "notRepository" },
+      ],
+    ],
+    [
+      "ChangesFileResult",
+      [
+        { state: "ready", oldText: null, newText: "a\n" },
+        { state: "binary", oldText: null, newText: null },
+        { state: "tooLarge", oldText: null, newText: null, limit: 524288 },
+      ],
+      [
+        { state: "binary", oldText: "a", newText: null },
+        { state: "changed", oldText: null, newText: "a" },
+        { state: "tooLarge", oldText: null, newText: null },
+        { state: "ready", oldText: null, newText: null, limit: 1 },
+        { state: "ready" },
+      ],
+    ],
+    [
+      "ChangeFlow",
+      [flow, { unchanged: "No new calls." }],
+      [
+        {},
+        { before: flow.before },
+        { ...flow, unchanged: "x" },
+        { after: flow.after, unchanged: "x" },
+      ],
+    ],
+    [
+      "ChangesGuideReadResult",
+      [changesFixtures.ChangesGuideReadResult, {}],
+      [
+        { guide: changesFixtures.ChangesGuideReadResult.guide },
+        { version: listed.version },
+      ],
+    ],
+    [
+      "ChangeGuide",
+      [guide],
+      [
+        { ...guide, parts: [] },
+        { ...guide, parts: Array(7).fill(guide.parts[0]) },
+        { ...guide, overview: { ...guide.overview, points: ["a", "b"] } },
+        { ...guide, overview: { ...guide.overview, title: "😀".repeat(81) } },
+        { ...guide, smaller: null },
+      ],
+    ],
+  ]) {
+    const validate = ajv.getSchema(`${schema.$id}#/$defs/${name}`)
+    for (const value of valid)
+      if (!validate(value))
+        throw new Error(
+          `${name} rejects ${JSON.stringify(value)}: ${JSON.stringify(validate.errors)}`,
+        )
+    for (const value of invalid)
+      if (validate(value)) throw new Error(`${name} accepts ${JSON.stringify(value)}`)
+  }
+}
 const validateAuth = ajv.getSchema(`${schema.$id}#/$defs/SessionAuthenticateParams`)
 const auth = read("fixtures.json").SessionAuthenticateParams
 const head = read("fixtures.json").ConversationRecordsHeadParams

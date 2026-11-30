@@ -577,6 +577,257 @@ pub struct ArtifactReadResult {
     pub offset: u64,
     pub data: String,
 }
+pub type ChangesVersion = String;
+pub type ChangesPath = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChangedStatus {
+    #[serde(rename = "added")]
+    Added,
+    #[serde(rename = "modified")]
+    Modified,
+    #[serde(rename = "deleted")]
+    Deleted,
+    #[serde(rename = "renamed")]
+    Renamed,
+    #[serde(rename = "submodule")]
+    Submodule,
+}
+impl ChangedStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Modified => "modified",
+            Self::Deleted => "deleted",
+            Self::Renamed => "renamed",
+            Self::Submodule => "submodule",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChangesErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "changes_git_unavailable")]
+    ChangesGitUnavailable,
+    #[serde(rename = "changes_git_failed")]
+    ChangesGitFailed,
+    #[serde(rename = "guide_stale")]
+    GuideStale,
+    #[serde(rename = "guide_unknown_path")]
+    GuideUnknownPath,
+    #[serde(rename = "guide_incomplete")]
+    GuideIncomplete,
+    #[serde(rename = "guide_parts_out_of_range")]
+    GuidePartsOutOfRange,
+    #[serde(rename = "guide_bad_range")]
+    GuideBadRange,
+    #[serde(rename = "guide_bad_sequence")]
+    GuideBadSequence,
+    #[serde(rename = "guide_too_large")]
+    GuideTooLarge,
+}
+impl ChangesErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+            Self::GuideStale => "guide_stale",
+            Self::GuideUnknownPath => "guide_unknown_path",
+            Self::GuideIncomplete => "guide_incomplete",
+            Self::GuidePartsOutOfRange => "guide_parts_out_of_range",
+            Self::GuideBadRange => "guide_bad_range",
+            Self::GuideBadSequence => "guide_bad_sequence",
+            Self::GuideTooLarge => "guide_too_large",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesReadParams {
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesRepository {
+    pub name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub branch: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub base_ref: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub base_commit: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangedFile {
+    pub path: ChangesPath,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_path: Option<String>,
+    pub status: ChangedStatus,
+    pub additions: u64,
+    pub deletions: u64,
+    pub binary: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub new_blob: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_blob: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesTotals {
+    pub files: u64,
+    pub additions: u64,
+    pub deletions: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesReadResult {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<ChangesVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<ChangesRepository>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<ChangedFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totals: Option<ChangesTotals>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesFileParams {
+    pub conversation_id: String,
+    pub version: ChangesVersion,
+    pub path: ChangesPath,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_blob: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub new_blob: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesFileResult {
+    pub state: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_text: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub new_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileLines {
+    pub start: u64,
+    pub end: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileRef {
+    pub path: ChangesPath,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<FileLines>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SequenceActor {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SequenceStep {
+    pub from: String,
+    pub to: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Sequence {
+    pub actors: Vec<SequenceActor>,
+    pub steps: Vec<SequenceStep>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeFlow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Sequence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Sequence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unchanged: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeOverview {
+    pub title: String,
+    pub summary: String,
+    pub points: Vec<String>,
+    pub flow: ChangeFlow,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuidePart {
+    pub title: String,
+    pub body: String,
+    pub files: Vec<FileRef>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmallerGroup {
+    pub label: String,
+    pub files: Vec<FileRef>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmaller {
+    pub summary: String,
+    pub groups: Vec<ChangeSmallerGroup>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeGuide {
+    pub overview: ChangeOverview,
+    pub parts: Vec<GuidePart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smaller: Option<ChangeSmaller>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideReadParams {
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide: Option<ChangeGuide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<ChangesVersion>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideSetParams {
+    pub conversation_id: String,
+    pub version: ChangesVersion,
+    pub guide: ChangeGuide,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideSetResult {
+    pub version: ChangesVersion,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AttachmentBeginResult {

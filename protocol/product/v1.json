@@ -1050,6 +1050,654 @@
       },
       "required": ["offset", "data"]
     },
+    "ChangesVersion": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Identity of one listing of a change: lowercase hex SHA-256 of the base commit and the sorted (path, status, oldBlob, newBlob) rows, plus (size, mtime) for files too large to hash. Two listings with the same version list the same files at the same contents. Versions are hashes, so they say nothing about which listing is newer."
+    },
+    "ChangesPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "x-utf8MaxBytes": 4096,
+      "description": "Path of the file relative to the repository root, with / between folders, as git names it."
+    },
+    "ChangedStatus": {
+      "type": "string",
+      "enum": ["added", "modified", "deleted", "renamed", "submodule"],
+      "description": "How one file differs from the base. added: not in the base (an untracked file included). modified: contents, type or mode changed. deleted: in the base and gone. renamed: a tracked file git paired with a base file at 50% similarity or more; an unstaged move of a file is a delete and an add. submodule: a gitlink or an untracked nested repository, which has no text."
+    },
+    "ChangesErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "conversation_not_found",
+        "changes_git_unavailable",
+        "changes_git_failed",
+        "guide_stale",
+        "guide_unknown_path",
+        "guide_incomplete",
+        "guide_parts_out_of_range",
+        "guide_bad_range",
+        "guide_bad_sequence",
+        "guide_too_large"
+      ],
+      "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take. conversation_not_found: no conversation by that id for this caller. changes_git_unavailable: git 2.40 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message is git's first line of stderr. guide_stale: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range is outside its file (the old side for a deleted file). guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the guide is over 256 KiB as JSON."
+    },
+    "ChangesReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the change in the repository that holds a conversation's folder: every file that differs between the merge base and the working tree. Owner only.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        }
+      },
+      "required": ["conversationId"]
+    },
+    "ChangesRepository": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The repository the change is in, and what it is compared with.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The repository folder's name."
+        },
+        "branch": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The checked-out branch, or null when HEAD is detached."
+        },
+        "baseRef": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn."
+        },
+        "baseCommit": {
+          "type": ["string", "null"],
+          "minLength": 40,
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "The merge base of HEAD and baseRef, or null when the change is compared with the empty tree."
+        }
+      },
+      "required": ["name", "branch", "baseRef", "baseCommit"]
+    },
+    "ChangedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One file of the change.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ChangesPath",
+          "description": "Where the file is now, or was for a deleted file."
+        },
+        "oldPath": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where a renamed file was; null for every other status."
+        },
+        "status": {
+          "$ref": "#/$defs/ChangedStatus",
+          "description": "How the file differs from the base."
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lines added. 0 for binary, submodule and too-large files."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lines removed. 0 for binary, submodule and too-large files."
+        },
+        "binary": { "type": "boolean", "description": "Either side is not UTF-8 text." },
+        "newBlob": {
+          "type": ["string", "null"],
+          "minLength": 40,
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "Git blob id of the working-tree bytes (of the link text for a symlink; the nested HEAD commit for a submodule). Null for a deleted file and for an untracked file over 1 MiB."
+        },
+        "oldBlob": {
+          "type": ["string", "null"],
+          "minLength": 40,
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "Git blob id in the base. Null for an added file."
+        }
+      },
+      "required": [
+        "path",
+        "oldPath",
+        "status",
+        "additions",
+        "deletions",
+        "binary",
+        "newBlob",
+        "oldBlob"
+      ]
+    },
+    "ChangesTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sums over the listed files.",
+      "properties": {
+        "files": { "type": "integer", "minimum": 0, "description": "Files listed." },
+        "additions": { "type": "integer", "minimum": 0, "description": "Lines added." },
+        "deletions": { "type": "integer", "minimum": 0, "description": "Lines removed." }
+      },
+      "required": ["files", "additions", "deletions"]
+    },
+    "ChangesReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The change as it stands now. ready: the folder is in a git repository and the rest is present. notRepository: the folder is not in one. elsewhere: the conversation's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["ready", "notRepository", "elsewhere", "folderMissing"],
+          "description": "Whether there is a change to show."
+        },
+        "version": {
+          "$ref": "#/$defs/ChangesVersion",
+          "description": "This listing's version. Present exactly when ready."
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Absolute path of the repository's top folder (git rev-parse --show-toplevel). Every path is relative to it, and guides and reviewed marks are kept by it. Present exactly when ready."
+        },
+        "repository": {
+          "$ref": "#/$defs/ChangesRepository",
+          "description": "The repository and its base. Present exactly when ready."
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ChangedFile" },
+          "maxItems": 2000,
+          "description": "The changed files sorted by path, at most 2,000, of them at most 500 untracked. Present exactly when ready."
+        },
+        "totals": {
+          "$ref": "#/$defs/ChangesTotals",
+          "description": "Sums over files. Present exactly when ready."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "More files changed than are listed. Present exactly when ready."
+        }
+      },
+      "required": ["state"],
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "then": {
+            "required": ["version", "root", "repository", "files", "totals", "truncated"]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                { "required": ["version"] },
+                { "required": ["root"] },
+                { "required": ["repository"] },
+                { "required": ["files"] },
+                { "required": ["totals"] },
+                { "required": ["truncated"] }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "ChangesFileParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read both sides of one file of a listing, to show its diff.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "version": {
+          "$ref": "#/$defs/ChangesVersion",
+          "description": "The listing the file is shown in."
+        },
+        "path": {
+          "$ref": "#/$defs/ChangesPath",
+          "description": "The file, as the listing names it."
+        },
+        "oldBlob": {
+          "type": ["string", "null"],
+          "minLength": 40,
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "The listing's oldBlob for the file."
+        },
+        "newBlob": {
+          "type": ["string", "null"],
+          "minLength": 40,
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "The listing's newBlob for the file."
+        }
+      },
+      "required": ["conversationId", "version", "path", "oldBlob", "newBlob"]
+    },
+    "ChangesFileResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One file's two sides. ready: both texts. binary: a side is not UTF-8 text. tooLarge: a side is over limit bytes. changed: the file on disk no longer hashes to newBlob, or oldBlob is gone from the repository; read the listing again.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["ready", "binary", "tooLarge", "changed"],
+          "description": "Whether the texts are here."
+        },
+        "oldText": {
+          "type": ["string", "null"],
+          "minLength": 0,
+          "maxLength": 524288,
+          "x-utf8MaxBytes": 524288,
+          "description": "The base side; null when the file is added or the state is not ready."
+        },
+        "newText": {
+          "type": ["string", "null"],
+          "minLength": 0,
+          "maxLength": 524288,
+          "x-utf8MaxBytes": 524288,
+          "description": "The working-tree side, the same bytes that hash to newBlob; null when the file is deleted or the state is not ready."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most bytes one side may have, 524288. Present exactly when tooLarge."
+        }
+      },
+      "required": ["state", "oldText", "newText"],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "state": { "const": "tooLarge" } },
+            "required": ["state"]
+          },
+          "then": { "required": ["limit"] },
+          "else": { "not": { "anyOf": [{ "required": ["limit"] }] } }
+        },
+        {
+          "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] },
+          "else": {
+            "properties": { "oldText": { "type": "null" }, "newText": { "type": "null" } }
+          }
+        }
+      ]
+    },
+    "FileLines": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A range of lines, 1-based and inclusive.",
+      "properties": {
+        "start": { "type": "integer", "minimum": 1, "description": "First line." },
+        "end": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Last line, not before start."
+        }
+      },
+      "required": ["start", "end"]
+    },
+    "FileRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A file of the change, and optionally the lines a reader should look at.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ChangesPath",
+          "description": "A file of the guide's version."
+        },
+        "lines": {
+          "$ref": "#/$defs/FileLines",
+          "description": "Lines in the new side (the old side for a deleted file). Absent: the whole file."
+        }
+      },
+      "required": ["path"]
+    },
+    "SequenceActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One participant of a sequence diagram.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "Name steps use for it.",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "What the diagram shows."
+        },
+        "mark": {
+          "type": "string",
+          "enum": ["new", "removed"],
+          "description": "The change adds or removes this participant. Absent: it is in both."
+        }
+      },
+      "required": ["id", "label"]
+    },
+    "SequenceStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One message of a sequence diagram.",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The sender's id."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The receiver's id."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 120,
+          "description": "What is sent."
+        },
+        "reply": { "type": "boolean", "description": "Drawn as a reply. Absent: false." }
+      },
+      "required": ["from", "to", "label"]
+    },
+    "Sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A sequence diagram: participants in order, then steps in order.",
+      "properties": {
+        "actors": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SequenceActor" },
+          "maxItems": 8,
+          "description": "Participants, left to right.",
+          "minItems": 1
+        },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SequenceStep" },
+          "maxItems": 14,
+          "description": "Messages, top to bottom. Each names declared actors.",
+          "minItems": 1
+        }
+      },
+      "required": ["actors", "steps"]
+    },
+    "ChangeFlow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the change moves the flow: before and after diagrams, or a sentence saying the flow did not change. Either before and after are both present, or unchanged is.",
+      "properties": {
+        "before": {
+          "$ref": "#/$defs/Sequence",
+          "description": "The flow before the change."
+        },
+        "after": {
+          "$ref": "#/$defs/Sequence",
+          "description": "The flow after the change."
+        },
+        "unchanged": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "x-utf8MaxBytes": 600,
+          "description": "Why there is no flow to compare."
+        }
+      },
+      "required": [],
+      "allOf": [
+        {
+          "oneOf": [
+            { "required": ["before", "after"], "not": { "required": ["unchanged"] } },
+            {
+              "required": ["unchanged"],
+              "not": { "anyOf": [{ "required": ["before"] }, { "required": ["after"] }] }
+            }
+          ]
+        }
+      ]
+    },
+    "ChangeOverview": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the change is, for the Overview.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "The change in one line."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "x-utf8MaxBytes": 2400,
+          "description": "Plain-text summary."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-utf8MaxBytes": 800
+          },
+          "maxItems": 5,
+          "description": "The points a reviewer should know.",
+          "minItems": 3
+        },
+        "flow": {
+          "$ref": "#/$defs/ChangeFlow",
+          "description": "The flow before and after."
+        }
+      },
+      "required": ["title", "summary", "points", "flow"]
+    },
+    "GuidePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step of the story: what it does, and the files that do it.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The part in one line."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "x-utf8MaxBytes": 16000,
+          "description": "Plain-text explanation."
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FileRef" },
+          "maxItems": 2000,
+          "description": "The files of this part, in reading order.",
+          "minItems": 1
+        }
+      },
+      "required": ["title", "body", "files"]
+    },
+    "ChangeSmallerGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Smaller changes under one label.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "What these files have in common."
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FileRef" },
+          "maxItems": 2000,
+          "description": "The files.",
+          "minItems": 1
+        }
+      },
+      "required": ["label", "files"]
+    },
+    "ChangeSmaller": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Files outside the core parts, shown last as Smaller changes.",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "x-utf8MaxBytes": 2400,
+          "description": "Plain-text summary."
+        },
+        "groups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ChangeSmallerGroup" },
+          "maxItems": 16,
+          "description": "Groups, in order.",
+          "minItems": 1
+        }
+      },
+      "required": ["summary", "groups"]
+    },
+    "ChangeGuide": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The agent's explanation of a change, written for one version. Every listed file is in at least one part or group.",
+      "properties": {
+        "overview": {
+          "$ref": "#/$defs/ChangeOverview",
+          "description": "What the change is."
+        },
+        "parts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GuidePart" },
+          "maxItems": 6,
+          "description": "The core parts, in reading order.",
+          "minItems": 1
+        },
+        "smaller": {
+          "$ref": "#/$defs/ChangeSmaller",
+          "description": "Smaller changes. Absent: none."
+        }
+      },
+      "required": ["overview", "parts"]
+    },
+    "ChangesGuideReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the guide stored for the repository that holds a conversation's folder.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        }
+      },
+      "required": ["conversationId"]
+    },
+    "ChangesGuideReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The latest guide written for the repository, and the version it was written for. Both absent when none was written. Whether it is current is the reader's comparison with the listing it shows.",
+      "properties": {
+        "guide": { "$ref": "#/$defs/ChangeGuide", "description": "The guide." },
+        "version": {
+          "$ref": "#/$defs/ChangesVersion",
+          "description": "The listing it was written for."
+        }
+      },
+      "required": [],
+      "allOf": [
+        {
+          "oneOf": [
+            { "required": ["guide", "version"] },
+            { "not": { "anyOf": [{ "required": ["guide"] }, { "required": ["version"] }] } }
+          ]
+        }
+      ]
+    },
+    "ChangesGuideSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Store a guide for the repository that holds a conversation's folder. It replaces the one stored before.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "version": {
+          "$ref": "#/$defs/ChangesVersion",
+          "description": "The listing it was written for; must be the current one."
+        },
+        "guide": { "$ref": "#/$defs/ChangeGuide", "description": "The guide." }
+      },
+      "required": ["conversationId", "version", "guide"]
+    },
+    "ChangesGuideSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The guide is stored.",
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/ChangesVersion",
+          "description": "The version it was stored for."
+        }
+      },
+      "required": ["version"]
+    },
     "AttachmentBeginResult": {
       "type": "object",
       "additionalProperties": false,
