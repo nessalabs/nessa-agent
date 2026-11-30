@@ -65,7 +65,9 @@ const driver = `
     throw Error("Timed out waiting for "+label+"; "+JSON.stringify([...document.querySelectorAll(".workspace-browser-page,.workspace-conversation,#workspace-panel,[role=dialog]")].map(e=>[e.className,e.getBoundingClientRect().toJSON()])))
   }
   const button = name => document.querySelector('[aria-label="'+name+'"]')
-  const address=()=>document.querySelector('.workspace-browser:not([hidden]) [aria-label="Web address"]')
+  const active=()=>document.querySelector('#workspace-panel .workspace-browser:not([hidden])')
+  const control=name=>active()?.querySelector('[aria-label="'+name+'"]')
+  const address=()=>control("Web address")
   const visits=async()=>await (await fetch("/_browser_visits")).json()
   function visit(text) {
     const field=address()
@@ -83,7 +85,7 @@ const driver = `
     await until(address,"browser address bar")
     const controls=[...address().closest(".workspace-browser-toolbar").querySelectorAll("button,input")].map(el=>el.getAttribute("aria-label"))
     if (controls.join("|")!=="Back|Forward|Reload|Web address|Open in browser") throw Error("Unexpected toolbar order: "+controls.join(", "))
-    const slot=document.querySelector(".workspace-browser-page")
+    const slot=active().querySelector(".workspace-browser-page")
     await until(()=>{
       // The sample can offer to unlock local storage. Dismiss that optional dialog
       // through its own close control before checking the unobscured workspace.
@@ -99,7 +101,7 @@ const driver = `
     await until(async()=>(await visits()).some(v=>v.url==="${origin}/first"),"first page")
     await until(()=>address().value==="${origin}/first","first address")
     visit("${origin}/second")
-    await until(()=>address().value==="${origin}/report?q=1#chart" && !button("Back").disabled,"second address")
+    await until(()=>address().value==="${origin}/report?q=1#chart" && !control("Back").disabled,"second address")
     const icon=()=>document.querySelector('#workspace-panel [aria-selected="true"] img.browser-tab-favicon')
     await until(()=>icon()?.naturalWidth===32,"page favicon in sidebar tab")
     const paint=await fetch("/_browser_paint",{method:"POST"})
@@ -120,20 +122,21 @@ const driver = `
     const closeActive=()=>document.querySelector('#workspace-panel [role="tab"][aria-selected="true"]').parentElement.querySelector('[data-slot="chat-tab-close"]').click()
     closeActive()
     await until(()=>address()?.value==="${origin}/report?q=1#chart","original tab")
-    button("Back").click()
-    await until(()=>address().value==="${origin}/first" && !button("Forward").disabled,"back")
+    control("Back").click()
+    await until(()=>address().value==="${origin}/first" && !control("Forward").disabled,"back")
     await until(()=>!icon(),"globe on page without an icon")
-    button("Forward").click()
+    control("Forward").click()
     await until(()=>address().value==="${origin}/report?q=1#chart","forward")
     const count=(await visits()).length
-    button("Reload").click()
+    control("Reload").click()
     await until(async()=>(await visits()).length>count,"reload")
     visit("file:///etc/hosts")
-    await until(()=>document.querySelector('[role="alert"]')?.textContent.includes("HTTP"),"refused file address")
-    button("Open in browser").click()
+    await until(()=>active()?.querySelector('[role="alert"]')?.textContent.includes("HTTP"),"refused file address")
+    control("Open in browser").click()
     await until(async()=>new Set((await visits()).map(v=>v.client)).size===2,"default browser")
+    const closed=active().id
     closeActive()
-    await until(()=>!address() && button("Pane Actions"),"return to the workspace")
+    await until(()=>!document.getElementById(closed) && button("Pane Actions"),"return to the workspace")
     await absent()
     await fetch("/_browser_done",{method:"POST"})
   } catch(error) {

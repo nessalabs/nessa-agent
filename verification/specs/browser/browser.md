@@ -1,8 +1,10 @@
 # Desktop browser pane
 
+Part of [#1563](https://github.com/nessalabs/nessa-agent/issues/1563).
+
 ## Related Issue
 
-- [Desktop browser tabs and cloud previews](https://github.com/nessalabs/nessa-agent/issues/1563)
+- [Desktop right panel lifecycle](../../../docs/state/services/desktop/workspace/open-resize-expand-and-restore-the-right-panel.md)
 
 ## Requirements
 
