@@ -112,8 +112,10 @@ pub use change_watch::NessaRecordWatches;
 mod environment;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use environment::in_process as in_process_environment;
+mod folder_files;
 #[cfg(any(unix, test, feature = "test-support"))]
 mod placements;
+pub use folder_files::LocalFolderFiles;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use placements::FilePlaces;
 mod catalogue_changes;

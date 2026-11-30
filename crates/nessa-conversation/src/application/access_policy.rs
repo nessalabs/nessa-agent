@@ -114,6 +114,7 @@ pub enum AccessAction {
     /// started: an agent nobody asked to work never puts Nessa's own words
     /// "Allow full access" in front of the owner.
     RequestAccess,
+    PublishFile,
     /// Find the conversation, deleted or not: whether it is the subject's
     /// to be told about at all.
     Locate,
@@ -177,12 +178,13 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
         Self::AskOwner,
         Self::RequestAccess,
+        Self::PublishFile,
         Self::Locate,
         Self::Act,
         Self::Erase,
@@ -218,6 +220,7 @@ impl AccessAction {
             Self::CloseCreated => "conversation.close_created",
             Self::AskOwner => "conversation.ask_owner",
             Self::RequestAccess => "conversation.request_access",
+            Self::PublishFile => "conversation.publish_file",
             Self::Locate => "conversation.locate",
             Self::Act => "conversation.act",
             Self::Erase => "conversation.erase",
