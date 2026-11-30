@@ -267,8 +267,17 @@ impl LinkedWorkReads {
                 .acquire()
                 .await
                 .map_err(|_| LinkedError::Unreachable)?;
+            match self.look(&key, links, refresh, generation) {
+                Look::Answer(read) if read.fresh || read.retry_at.is_some() => return Ok(read),
+                Look::Limited(retry_at) => return Err(LinkedError::RateLimited { retry_at }),
+                Look::Answer(_) | Look::Fetch => {}
+            }
             self.source.read(links).await
         };
+        if self.source.generation() != Some(generation) {
+            Self::fence(&mut self.lock(), self.source.generation());
+            return Err(LinkedError::NotConnected);
+        }
         match read {
             Ok(work) => self.keep(
                 Asked {
@@ -585,6 +594,74 @@ mod tests {
         gate.notify_one();
         assert_eq!(ask.await.unwrap(), Err(LinkedError::NotConnected));
         assert_eq!(w.told.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_fetch_across_a_new_sign_in_shows_nothing_from_the_old_one() {
+        let w = Arc::new(world(vec![Ok(work("a")), Err(SourceError::Unreachable)]));
+        w.read(Refresh::Cached).await.unwrap();
+        w.later(FRESH_MS);
+        let gate = Arc::new(Notify::new());
+        *w.source.gate.lock().unwrap() = Some(gate.clone());
+        let ask = {
+            let w = w.clone();
+            tokio::spawn(async move { w.read(Refresh::Cached).await })
+        };
+        while w.fetched() == 1 {
+            tokio::task::yield_now().await;
+        }
+        *w.source.mark.lock().unwrap() = Some((2, 9));
+        gate.notify_one();
+        assert_eq!(ask.await.unwrap(), Err(LinkedError::NotConnected));
+    }
+
+    #[tokio::test]
+    async fn reads_waiting_for_a_fetch_slot_respect_a_rate_limit_set_meanwhile() {
+        let w = Arc::new(world(vec![
+            Err(SourceError::RateLimited),
+            Ok(work("b")),
+            Ok(work("c")),
+            Ok(work("d")),
+        ]));
+        let gate = Arc::new(Notify::new());
+        *w.source.gate.lock().unwrap() = Some(gate.clone());
+        let ask = |name: &'static str| {
+            let w = w.clone();
+            tokio::spawn(async move {
+                w.reads
+                    .read(
+                        &w.owner,
+                        &w.project,
+                        &IssueId::new(name).unwrap(),
+                        &w.links,
+                        Refresh::Cached,
+                    )
+                    .await
+            })
+        };
+        let running: Vec<_> = ["i1", "i2", "i3", "i4"].into_iter().map(ask).collect();
+        while w.fetched() < 4 {
+            tokio::task::yield_now().await;
+        }
+        let waiting = ask("i5");
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        gate.notify_one();
+        let retry_at = 1_000_000 + RATE_LIMIT_PAUSE_MS;
+        let first = running.into_iter().next().unwrap();
+        let waited = tokio::time::timeout(std::time::Duration::from_secs(5), waiting)
+            .await
+            .expect("the waiting read asked GitHub during the pause");
+        assert!(matches!(
+            waited.unwrap(),
+            Err(LinkedError::RateLimited { retry_at: at }) if at == retry_at
+        ));
+        assert_eq!(w.fetched(), 4);
+        for _ in 0..3 {
+            gate.notify_one();
+        }
+        let _ = first.await;
     }
 
     #[tokio::test]
