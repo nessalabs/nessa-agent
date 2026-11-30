@@ -5,11 +5,12 @@ kind: guide
 status: reference
 summary: Choose catalog, model, scripted, browser and provider checks by the behavior they exercise.
 parent: tooling
-sourceRevision: "81b8000f4960ebf222d02330668c8841a345670f"
+sourceRevision: "4b7abbd792c96fe67b136b1fe7069bff89cbdfbc"
 sources:
   - package.json
   - scripts/check-changed.mjs
   - scripts/check-frontend-changed.mjs
+  - scripts/check-frontend-inputs.mjs
   - scripts/pre-push.mjs
   - .github/workflows/local-auth.yml
   - scripts/state-docs/check.mjs
@@ -106,13 +107,21 @@ running any checks. It refuses dirty checkouts and non-HEAD commits. Use
 for a local review.
 
 A frontend source change checks formatting and lint on the changed files,
-then runs the related Vitest tests and the owning TypeScript check. Browser
-harness changes also run their helper tests. Unknown paths retain the broad
-`pnpm check` fallback. This is local feedback, not a replacement for the full
-hosted frontend build and test gate.
+then runs the related Vitest tests and the owning TypeScript check. Tests that
+open files directly, such as the desktop stylesheet tests and the shared
+thread-report fixture test, are also selected by their inputs. Browser harness
+changes run their helper tests. Git-discovered paths keep their original
+spelling; only manually supplied paths get separator normalization.
+
+Unknown paths retain the broad `pnpm check` fallback. A manifest edit limited
+to push-specific script wrappers runs those wrappers directly. If a wrapper
+edit is part of a broader change, the local plan still runs that wrapper in
+addition to the fallback. This is local feedback, not a replacement for the
+full hosted frontend build and test gate.
 
 Cloud startup fixtures use Bash, Python and tar against an isolated tool
-fixture. The local hook runs them for cloud startup and its preparation inputs.
+fixture. The local hook runs them for cloud startup and its preparation inputs,
+even when other paths in the same push need the full local check.
 The required Linux frontend job runs them separately from `pnpm frontend:check`;
 neither that command nor `pnpm check` runs them indirectly. To check cloud setup
 locally without the rest of the repository suites, run `pnpm scripts:cloud:test`.
@@ -162,9 +171,10 @@ This page inventories the manifest and the cited verification guides. The
 records actual local checks and exclusions. Listing an entry point here does not
 claim its suite passed.
 
-The current source review covers local push selection and hosted ownership of
-the frontend and cloud test suites. It does not requalify browser evidence or
-product lifecycle models.
+The current source review covers local push selection, including mixed fallback
+plans, changed script wrappers, and filesystem test inputs, and hosted ownership
+of the frontend and cloud test suites. It does not requalify browser evidence
+or product lifecycle models.
 
 
 ## Reader-quality correction (2026-11-03)
