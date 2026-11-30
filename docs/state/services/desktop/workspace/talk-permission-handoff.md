@@ -6,7 +6,7 @@ status: implemented
 summary: Keep a granted track releasable even when Talk aborts between
   permission and capture.
 parent: desktop-workspace
-sourceRevision: "17661192a5b65f7c8c84da06ee0d6ef141ffb873"
+sourceRevision: "b0f6a39968f58a9a28fa2c62ad397fd1e7a7c0c8"
 sources:
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
@@ -93,8 +93,12 @@ but remained pending in the data-channel wait after abort. With the repair,
 the first case stopped each track once, with zero peer creations or track
 attachments. The answer-delay cases stopped each track once at abort and refused
 the late result, whether the channel was still connecting or already open.
-The reconnect case stopped the late grant's tracks and left the new tracks
-alone until close; a later abort or repeated close did not stop them again.
+The reconnect case refused the first attempt before either grant, stopped the
+late grant's tracks, and attached both exact tracks from the replacement's
+stream to its peer. Those new tracks stayed live until close; a later abort
+or repeated close did not stop them again. Both browsers failed the reconnect
+case when refusal was delayed until grant or when the replacement received
+no tracks.
 
 ```sh
 node verification/desktop/scripts/talk-permission-handoff.mjs
