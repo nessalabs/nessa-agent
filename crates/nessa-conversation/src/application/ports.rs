@@ -923,6 +923,25 @@ pub trait ConversationAttachments: Send + Sync {
         Box::pin(async { Ok(false) })
     }
 
+    /// Whether the conversation's hold on exactly `file` still stands, kept
+    /// or still being published: asked under the session lock right before
+    /// the file is recorded, so a release that came first refuses the record.
+    fn publish_holds<'a>(
+        &'a self,
+        _organization: &'a OrganizationId,
+        _conversation: &'a ConversationId,
+        _file: &'a PublishedFile,
+    ) -> ConversationFuture<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
+
+    fn publish(
+        &self,
+        _ask: super::PublishAsk,
+    ) -> super::PublishFuture<'_, super::PublishKept, super::PublishRefusal> {
+        Box::pin(async { Err(super::PublishRefusal::Unavailable) })
+    }
+
     /// Whether the configured upload store prepares images for conversations.
     fn offers_images(&self) -> bool;
     /// Whether the conversation holds an upload whose digest, media type, and

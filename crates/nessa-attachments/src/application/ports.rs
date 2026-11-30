@@ -261,6 +261,14 @@ pub trait AttachmentStore: Send + Sync {
         conversation_id: &'a ConversationId,
         stored: &'a Attachment,
     ) -> PortFuture<'a, bool, StoreUnavailable>;
+    /// Whether a hold of the conversation on exactly this file still stands,
+    /// kept or still pending: one that no release or revert has retired.
+    fn stands<'a>(
+        &'a self,
+        organization_id: &'a OrganizationId,
+        conversation_id: &'a ConversationId,
+        stored: &'a Attachment,
+    ) -> PortFuture<'a, bool, StoreUnavailable>;
     /// The usable hold this conversation earned by uploading exactly this
     /// file, when its stored bytes are still there.
     fn find_upload<'a>(

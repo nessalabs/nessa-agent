@@ -180,6 +180,18 @@ when {
     !resource.deleted
 };
 
+@id("owner.publish_file")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.publish_file",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.id == resource.owner &&
+    !resource.deleted
+};
+
 // Only a turn the owner started asks the owner to raise the conversation's
 // access (`request_access`): the red card is in Nessa's own words, so an
 // agent nobody asked to work never puts "Allow full access" in front of the

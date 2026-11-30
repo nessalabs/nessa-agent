@@ -1286,6 +1286,20 @@ impl AttachmentService {
     }
 
     /// Whether the conversation keeps exactly this stored file.
+    /// Whether the conversation's hold on exactly `stored` still stands,
+    /// kept or still pending, so a record made now names bytes it holds.
+    pub async fn hold_stands(
+        &self,
+        organization_id: &OrganizationId,
+        conversation_id: &ConversationId,
+        stored: &Attachment,
+    ) -> Result<bool, StoreUnavailable> {
+        self.inner
+            .store
+            .stands(organization_id, conversation_id, stored)
+            .await
+    }
+
     pub async fn holds(
         &self,
         organization_id: &OrganizationId,

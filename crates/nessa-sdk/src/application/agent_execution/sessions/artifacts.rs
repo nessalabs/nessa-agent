@@ -174,6 +174,18 @@ impl ArtifactRecord {
             && self.actor.surface_id() == other.actor.surface_id()
     }
 
+    /// Whether `artifacts` already record `self`: the newest record of its
+    /// name is the same record ([`Self::is_same_record`]). An older one does
+    /// not count, so bytes published again after other bytes of that name
+    /// are recorded again and become the newest.
+    pub fn is_recorded_in(&self, artifacts: &[Self]) -> bool {
+        artifacts
+            .iter()
+            .rev()
+            .find(|recorded| recorded.name == self.name)
+            .is_some_and(|newest| newest.is_same_record(self))
+    }
+
     /// Whether `self` may follow what `snapshot` already records,
     /// `turn_actor` naming who a turn the conversation accepted was for, and
     /// `None` for a turn it did not accept. One rule for committing a record
@@ -300,6 +312,19 @@ impl fmt::Display for ArtifactRefusal {
             Self::UnknownTurn => "it names a turn the conversation did not accept",
         })
     }
+}
+
+/// What a conversation publishes now: the newest record of each name, in
+/// the order those newest records were made.
+pub fn published_files(artifacts: &[ArtifactRecord]) -> Vec<&ArtifactRecord> {
+    let mut seen = std::collections::HashSet::new();
+    let mut newest: Vec<&ArtifactRecord> = artifacts
+        .iter()
+        .rev()
+        .filter(|record| seen.insert(record.name.as_str()))
+        .collect();
+    newest.reverse();
+    newest
 }
 
 /// Whether every artifact `snapshot` saves stays within the conversation's

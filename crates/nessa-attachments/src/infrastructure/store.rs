@@ -731,6 +731,27 @@ impl Files {
 }
 
 impl AttachmentStore for LocalAttachmentStore {
+    fn stands<'a>(
+        &'a self,
+        organization_id: &'a OrganizationId,
+        conversation_id: &'a ConversationId,
+        stored: &'a Attachment,
+    ) -> PortFuture<'a, bool, StoreUnavailable> {
+        let (organization_id, conversation_id, stored) = (
+            organization_id.clone(),
+            conversation_id.clone(),
+            stored.clone(),
+        );
+        Box::pin(self.blocking(move |files| {
+            let _changes = files.lock()?;
+            Ok(matches!(
+                files.read_record(&hold_path(&organization_id, &conversation_id, &stored))?,
+                Some(record)
+                    if !matches!(record.state, RecordState::Retired { .. })
+                        && record.hold.keeps(&organization_id, &conversation_id, &stored)
+            ))
+        }))
+    }
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,

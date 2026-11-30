@@ -114,7 +114,9 @@ pub use transcript::{
     CommittedViewState,
 };
 pub(crate) mod validation;
-pub use artifacts::{ArtifactName, ArtifactRecord, ArtifactValueError, PublishedFile};
+pub use artifacts::{
+    published_files, ArtifactName, ArtifactRecord, ArtifactValueError, PublishedFile,
+};
 pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason};
 pub use handoffs::{HandoffId, HandoffIntent, HandoffKind, HandoffRecord};
 pub use leases::{CurrentLease, CurrentLeaseState, LeaseRecord};

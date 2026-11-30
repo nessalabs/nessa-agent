@@ -126,6 +126,34 @@ async fn declaring_the_same_bytes_as_something_else_keeps_the_image_a_message_na
 }
 
 #[tokio::test]
+async fn a_hold_stands_until_it_is_let_go_of() {
+    let root = tempfile::tempdir().unwrap();
+    let (fixture, _) =
+        over_real_store(root.path(), StubNormalizer::failing(NormalizeError::Failed));
+    let file = fixture.upload(CONVERSATION, b"kept file", PDF).await;
+    let stands = |file| {
+        let service = fixture.service.clone();
+        async move {
+            service
+                .hold_stands(&organization("org"), &conversation(CONVERSATION), &file)
+                .await
+        }
+    };
+    assert_eq!(stands(file.clone()).await, Ok(true));
+    assert_eq!(stands(attachment(b"never held", PDF)).await, Ok(false));
+    let release = crate::application::ReleaseRequest {
+        organization_id: organization("org"),
+        conversation_id: conversation(CONVERSATION),
+        cause: crate::application::ReleaseCause::FileUnpublished,
+        principal_id: crate::test_support::principal("owner"),
+        surface_id: "desktop".into(),
+        correlation_id: "one".into(),
+    };
+    assert_eq!(fixture.service.release_file(release, &file).await, Ok(true));
+    assert_eq!(stands(file).await, Ok(false));
+}
+
+#[tokio::test]
 async fn releasing_one_file_answers_for_that_file_alone() {
     let root = tempfile::tempdir().unwrap();
     let (fixture, _) =

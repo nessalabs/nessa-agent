@@ -458,3 +458,37 @@ fn a_file_may_name_a_command_running_under_the_live_lease() {
     historical.artifacts.push(named);
     assert_eq!(validate_saved(&historical), Ok(()));
 }
+
+fn named_bytes(name: &str, byte: u8) -> ArtifactRecord {
+    ArtifactRecord {
+        name: ArtifactName::new(name).unwrap(),
+        file: PublishedFile::new(
+            Sha256Digest::from_bytes([byte; 32]),
+            MediaType::parse("text/markdown").unwrap(),
+            1,
+        )
+        .unwrap(),
+        ..artifact("lease-1", Some("turn-1"))
+    }
+}
+
+#[test]
+fn outputs_show_the_newest_record_of_each_name_in_the_order_those_were_made() {
+    let plan_v1 = named_bytes("plan.md", 1);
+    let shot = named_bytes("shot.png", 2);
+    let plan_v2 = named_bytes("plan.md", 3);
+    let records = vec![plan_v1.clone(), shot.clone(), plan_v2.clone()];
+    assert_eq!(published_files(&records), [&shot, &plan_v2]);
+    assert!(published_files(&[]).is_empty());
+}
+
+#[test]
+fn the_same_bytes_count_as_recorded_only_while_they_are_their_names_newest() {
+    let plan_v1 = named_bytes("plan.md", 1);
+    let plan_v2 = named_bytes("plan.md", 2);
+    assert!(!plan_v1.is_recorded_in(&[]));
+    assert!(plan_v1.is_recorded_in(std::slice::from_ref(&plan_v1)));
+    assert!(plan_v1.is_recorded_in(&[plan_v1.clone(), named_bytes("other.md", 9)]));
+    assert!(!plan_v1.is_recorded_in(&[plan_v1.clone(), plan_v2.clone()]));
+    assert!(plan_v2.is_recorded_in(&[plan_v1, plan_v2.clone()]));
+}

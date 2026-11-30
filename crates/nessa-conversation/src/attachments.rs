@@ -6,16 +6,19 @@ use crate::{
     application::{
         AccessAction, AttachmentRelease, AttachmentReleaseCause, ConversationAccessPolicyEvaluator,
         ConversationAttachments, ConversationError, ConversationFuture, ConversationRepository,
-        HeldRange, HeldRangeError, OwnerAccess,
+        FileChunks, HeldRange, HeldRangeError, OwnerAccess, PublishAsk, PublishFuture, PublishKept,
+        PublishRefusal,
     },
     domain::ConversationRefusal,
 };
 use nessa_attachments::{
     application::{
         AttachmentService, ConversationOwnership, HeldReadError, HeldReads, Ownership,
-        OwnershipUnavailable, PortFuture, ReleaseCause, ReleaseError, ReleaseRequest,
+        OwnershipUnavailable, PortFuture, PublishKept as Kept, PublishedFile as KeptFile,
+        ReleaseCause, ReleaseError, ReleaseRequest, UploadBody, UploadError, UploadInterrupted,
+        UploadRejection,
     },
-    domain::{Attachment, MediaType},
+    domain::{Attachment, Caller, MediaType},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -50,6 +53,67 @@ impl ConversationAttachments for ConversationHolds {
                 .holds(organization, conversation, &attachment)
                 .await
                 .map_err(|_| ConversationError::Unavailable)
+        })
+    }
+
+    fn publish_holds<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        conversation: &'a ConversationId,
+        file: &'a PublishedFile,
+    ) -> ConversationFuture<'a, bool> {
+        Box::pin(async move {
+            let media = MediaType::parse(file.media_type().as_str())
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let attachment = Attachment::new(*file.digest(), media, file.size())
+                .map_err(|_| ConversationError::InvalidInput)?;
+            self.service
+                .hold_stands(organization, conversation, &attachment)
+                .await
+                .map_err(|_| ConversationError::Unavailable)
+        })
+    }
+
+    fn publish(&self, ask: PublishAsk) -> PublishFuture<'_, PublishKept, PublishRefusal> {
+        Box::pin(async move {
+            let file = MediaType::parse(ask.file.media_type().as_str())
+                .ok()
+                .and_then(|media| Attachment::new(*ask.file.digest(), media, ask.file.size()).ok())
+                .ok_or(PublishRefusal::Unavailable)?;
+            let caller = Caller::new(ask.principal_id, &ask.surface_id, &ask.action_id)
+                .map_err(|_| PublishRefusal::Unavailable)?;
+            let published = KeptFile::new(
+                ask.organization_id,
+                ask.conversation_id,
+                file,
+                caller,
+                ask.lease.as_str(),
+            )
+            .ok_or(PublishRefusal::Unavailable)?;
+            let recorded = ask.recorded;
+            match self
+                .service
+                .keep_published(
+                    published,
+                    Box::new(PublishBody(ask.chunks)),
+                    Box::new(move || recorded()),
+                )
+                .await
+            {
+                Ok(Kept::Held(_)) => Ok(PublishKept::Held),
+                Ok(Kept::AlreadyHeld(_)) => Ok(PublishKept::AlreadyHeld),
+                Err(UploadError::Busy) => Err(PublishRefusal::Busy),
+                Err(UploadError::NotKept) => Err(PublishRefusal::NotRecorded),
+                Err(UploadError::Rejected { reason, .. }) => Err(match reason {
+                    UploadRejection::SizeMismatch | UploadRejection::DigestMismatch => {
+                        PublishRefusal::Changed
+                    }
+                    UploadRejection::UploadInterrupted => PublishRefusal::Unreadable,
+                    UploadRejection::UploadTimeout => PublishRefusal::TimedOut,
+                    _ => PublishRefusal::Unavailable,
+                }),
+                Err(_) => Err(PublishRefusal::Unavailable),
+            }
         })
     }
 
@@ -170,6 +234,14 @@ fn release_error(error: ReleaseError) -> ConversationError {
             storage_failures,
             audit_failures,
         },
+    }
+}
+
+struct PublishBody(Box<dyn FileChunks>);
+
+impl UploadBody for PublishBody {
+    fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {
+        Box::pin(async move { self.0.next().await.map_err(|_| UploadInterrupted) })
     }
 }
 
