@@ -868,6 +868,13 @@ impl Projection {
                         .map(|record| ConversationArtifact::view_of(*record))
                         .collect()
                 }),
+                artifacts_total: snapshot.map_or(0, |snapshot| {
+                    let published =
+                        nessa_sdk::application::agent_execution::sessions::published_files(
+                            &snapshot.artifacts,
+                        );
+                    u32::try_from(published.len()).unwrap_or(u32::MAX)
+                }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     snapshot.notes[snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES)..]
                         .iter()

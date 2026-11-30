@@ -23,6 +23,7 @@ export const workspaceShortcuts: readonly Binding<ShortcutCommand>[] = [
   bind({ code: "KeyS", command: true, alt: true }, "toggleSessionList"),
   // ⌥⌘B: the sidebar's ⌘B, for the panel on the other side.
   bind({ code: "KeyB", command: true, alt: true }, "togglePanel"),
+  bind({ code: "KeyI", command: true, alt: true }, "toggleChatDetails"),
   bind({ code: "KeyN", command: true }, "newSession"),
   bind({ code: "KeyN", command: true, shift: true }, "newSessionBeside"),
   // A shell in the channel in front, opened as a session opens.
@@ -76,4 +77,5 @@ export const shortcutNames: Readonly<Record<ShortcutCommand, string>> = {
   moveUp: "Move pane up",
   moveDown: "Move pane down",
   showOverview: "Show every agent at a glance",
+  toggleChatDetails: "Show or hide chat details",
 }

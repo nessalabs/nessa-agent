@@ -47,6 +47,8 @@ import type { AgentsFilter } from "../../model/overview/filter"
 import type { AgentsGroup } from "../../model/overview/agents-glance"
 import * as panes from "../../application/usecases/panes"
 import * as chatPanel from "../../application/usecases/chat-panel"
+import * as chatDetails from "../../application/usecases/chat-details"
+import type { ChatViewRequest, FileTabs } from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
 import * as access from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
@@ -75,6 +77,20 @@ const workspaceSlice = createSlice({
     ) => chatPanel.closePanelTab(state, payload),
     panelSet: (state, { payload }: Payload<{ open: boolean }>) =>
       chatPanel.setPanel(state, payload),
+    toggleChatDetails: (
+      state,
+      { payload }: Payload<{ pane?: PaneKey; instant?: boolean } | undefined>,
+    ) => chatDetails.toggleChatDetails(state, payload ?? {}),
+    closeChatDetails: (state) => chatDetails.closeChatDetails(state),
+    openView: (state, { payload }: Payload<ChatViewRequest>) =>
+      chatDetails.openView(state, payload),
+    closeView: (state) => chatDetails.closeView(state),
+    viewSideChatSet: (state, { payload }: Payload<{ shown: boolean }>) =>
+      chatDetails.setViewSideChat(state, payload),
+    viewSidebarSet: (state, { payload }: Payload<{ hidden: boolean }>) =>
+      chatDetails.setViewSidebarHidden(state, payload),
+    viewFileTabsSet: (state, { payload }: Payload<FileTabs>) =>
+      chatDetails.setViewFileTabs(state, payload),
     // Panes
     focusPane: (state, { payload }: Payload<{ pane: PaneKey }>) =>
       panes.focusPane(state, payload.pane),
@@ -619,7 +635,7 @@ const changesPanes: ReadonlySet<string> = new Set(
 )
 
 export const workspaceReducer: typeof workspaceSlice.reducer = (state, action) => {
-  const next = workspaceSlice.reducer(state, action)
+  const next = chatDetails.keepChatDetails(workspaceSlice.reducer(state, action))
   if (goesSomewhere.has(action.type)) return navigation.navigated(next)
   if (changesPanes.has(action.type) && next.panes !== state?.panes)
     return navigation.navigated(next)

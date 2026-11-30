@@ -1148,6 +1148,23 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   not an image is refused with why, in that pane's header (issue #320).
   _Check:_ `responsive.mjs --only header-picture`, and `safe-area.mjs`.
 
+## Chat details card and focus views
+
+- [ ] **The card sits under the pane's header and ends 12px above the composer, and Outputs works by number.**
+  The card opens under its pane's header, ends at least 12px above the
+  composer and stays inside its pane. Escape closes it and puts focus back
+  on its button. View all opens Outputs on the newest file, whose tab is
+  selected and whose Markdown is drawn. A picture picked in the tree opens a
+  second tab, in front, decoded at its natural size. Delete closes that tab
+  and the first comes back to the front. Save… takes focus, focus stays in
+  the view, and the view stays inside the window. ⌥⌘I opens no card while a
+  view is open. Show chat puts the chat beside the view without overlap.
+  _Check:_ [`chat-details.mjs`](scripts/chat-details.mjs) at 1440×900 and
+  1000×600 over `fixtures/chat-details/`, and the `chatDetails` step of
+  `conversation-stress.mjs` for the card and Decisions over a real gateway.
+  Screens beside the mock: `chat-details-shots.mjs --mock <mock folder>`.
+  Contract: [chat details card and focus view](../../docs/state/services/desktop/workspace/chat-details-card-and-focus-view.md).
+
 ## Decisions
 
 - [ ] **A chat only points at its decision; Decisions is where it is

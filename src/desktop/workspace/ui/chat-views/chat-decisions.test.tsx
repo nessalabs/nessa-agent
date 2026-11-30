@@ -34,7 +34,7 @@ import {
   type FakeSource,
 } from "../../testing"
 import { ThreeColumns } from "../layouts/three-columns"
-import { DecisionsProvider } from "./decisions-source"
+import { DecisionsProvider } from "../chrome/decisions-source"
 
 const minute = 60_000
 const now = 100 * minute
@@ -153,11 +153,22 @@ const click = async (element: Element | null | undefined) => {
   await frames()
 }
 const section = () => host.querySelector('[data-chat-context-section="decisions"]')
-const rows = () =>
-  [...(section()?.querySelectorAll("[data-decision]") ?? [])].map((row) =>
-    row.getAttribute("data-decision"),
-  )
 const dialog = () => document.querySelector("[data-decisions-dialog]")
+const openView = async () => {
+  if (!dialog())
+    await click(section()?.querySelector('[data-chat-context-open="decisions"]'))
+}
+const rows = async () => {
+  await openView()
+  await click(dialog()?.querySelector('[data-filter="all"]'))
+  return listed()
+}
+const openOn = async (askId: string) => {
+  await openView()
+  if (!dialog()?.querySelector(`li[data-decision="${askId}"]`))
+    await click(dialog()?.querySelector('[data-filter="all"]'))
+  await click(dialog()?.querySelector(`li[data-decision="${askId}"] > button`))
+}
 const listed = () =>
   [...(dialog()?.querySelectorAll("li[data-decision]") ?? [])].map((row) =>
     row.getAttribute("data-decision"),
@@ -169,16 +180,13 @@ const pressedFilter = () =>
     )
     ?.getAttribute("data-filter")
 
-describe("Decisions in Chat context", () => {
-  it("lists the latest three, newest first, and See all names how many more", async () => {
+describe("Decisions in the focus view", () => {
+  it("is one row in the card that counts the chat's decisions and opens them all", async () => {
     const { source } = decisionsOf(() => settled)
     await render(source)
-    expect(section()?.textContent).toContain("Decisions")
-    expect(rows()).toEqual(["d3", "d2", "d1"])
-    expect(section()?.textContent).toContain("Your own words · 20m ago")
-    expect(section()?.querySelector("[data-decisions-all]")?.textContent).toBe(
-      "1 more · See all",
-    )
+    expect(section()?.textContent).toBe("Decisions4")
+    expect(await rows()).toEqual(["d3", "d2", "d1", "d4"])
+    expect(dialog()?.textContent).toContain("Your own words")
   })
 
   it("puts what waits on the person first, and opens the dialog on it under To decide", async () => {
@@ -188,9 +196,9 @@ describe("Decisions in Chat context", () => {
       decision("w", 40, { state: "waiting" }),
     ])
     const store = await render(source, fake)
-    expect(rows()).toEqual(["w", "d3", "d2"])
-    await click(section()?.querySelector('[data-decision="w"]'))
-    expect(dialog()).not.toBeNull()
+    expect(section()?.textContent).toBe("Decisions1 to decide")
+    await openView()
+    expect(dialog()?.querySelector('[data-decision-detail="w"]')).not.toBeNull()
     expect(pressedFilter()).toBe("waiting")
     expect(listed()).toEqual(["w"])
     // Not the chat's ask now: drawn as a record, never a card that sends.
@@ -198,10 +206,10 @@ describe("Decisions in Chat context", () => {
     expect(selectSession(store.getState(), "a")?.ask).toBeUndefined()
   })
 
-  it("See all opens on All; Decided keeps the replaced ones too", async () => {
+  it("opens on All when nothing waits; Decided keeps the replaced ones too", async () => {
     const { source } = decisionsOf(() => settled)
     await render(source)
-    await click(section()?.querySelector("[data-decisions-all]"))
+    await openView()
     expect(pressedFilter()).toBe("all")
     expect(listed()).toEqual(["d3", "d2", "d1", "d4"])
     await click(dialog()?.querySelector('[data-filter="waiting"]'))
@@ -214,7 +222,7 @@ describe("Decisions in Chat context", () => {
   it("shows a settled decision's choices, the one picked, and what was said", async () => {
     const { source } = decisionsOf(() => settled)
     await render(source)
-    await click(section()?.querySelector('[data-decision="d3"]'))
+    await openOn("d3")
     const detail = dialog()?.querySelector('[data-decision-detail="d3"]')
     expect(detail?.textContent).toContain("You answered in your own words")
     expect(detail?.querySelector("blockquote")?.textContent).toBe(
@@ -262,7 +270,7 @@ describe("Decisions in Chat context", () => {
     )
     await settle()
     await frames()
-    await click(section()?.querySelector('[data-decision="live"]'))
+    await openOn("live")
     const detail = dialog()?.querySelector('[data-decision-detail="live"]')
     expect(detail?.querySelector("h3")?.textContent).toBe("Question live?")
     expect(detail?.textContent).toContain("The fix is reviewed.")
@@ -322,7 +330,7 @@ describe("Decisions in Chat context", () => {
     )
     await settle()
     await frames()
-    await click(section()?.querySelector('[data-decision="live"]'))
+    await openOn("live")
     const detail = dialog()?.querySelector('[data-decision-detail="live"]')
     expect(detail?.textContent).toContain("Answer it in the chat.")
     expect(document.querySelector("[data-decisions-answer]")).toBeNull()
@@ -347,16 +355,15 @@ describe("Decisions in Chat context", () => {
     await settle()
     await frames()
     expect(reads).toEqual(["a", "a"])
-    // The rows read before stay, the dialog with them, and Try again reads again.
-    expect(rows()).toEqual(["d3", "d2", "d1"])
-    expect(section()?.textContent).toContain("Could not refresh")
+    expect(await rows()).toEqual(["d3", "d2", "d1", "d4"])
+    expect(dialog()?.textContent).toContain("Could not refresh")
     answer = settled.slice(1, 3)
-    await click(section()?.querySelector("[data-decisions-failed] button"))
+    await click(dialog()?.querySelector("[data-decisions-failed] button"))
     await settle()
     await frames()
     expect(reads).toEqual(["a", "a", "a"])
-    expect(rows()).toEqual(["d2", "d1"])
-    expect(section()?.querySelector("[data-decisions-failed]")).toBeNull()
+    expect(await rows()).toEqual(["d2", "d1"])
+    expect(dialog()?.querySelector("[data-decisions-failed]")).toBeNull()
   })
 
   it("says when the first read fails, and reads again on Try again", async () => {
@@ -369,7 +376,7 @@ describe("Decisions in Chat context", () => {
     await settle()
     await frames()
     expect(reads).toEqual(["a", "a"])
-    expect(rows()).toEqual(["d3", "d2", "d1"])
+    expect(await rows()).toEqual(["d3", "d2", "d1", "d4"])
   })
 
   it("counts down to auto-pick on the chat's ask, and pauses it in one tap", async () => {
@@ -383,7 +390,7 @@ describe("Decisions in Chat context", () => {
     })
     const { source, pauses } = decisionsOf(() => [waiting()])
     const store = await render(source, fake)
-    expect(section()?.textContent).toContain("Waiting on you · auto-picks in 4:05")
+    expect(section()?.textContent).toBe("Decisions1 to decide")
     const summary = selectSession(store.getState(), "a")
     if (!summary) throw new Error("no session a")
     await act(async () =>
@@ -426,8 +433,8 @@ describe("Decisions in Chat context", () => {
       }),
     ])
     await render(source, fake)
-    expect(section()?.textContent).toContain("Auto-picked Ship · 5m ago")
-    await click(section()?.querySelector('[data-decision="auto"]'))
+    expect(section()?.textContent).toBe("Decisions1")
+    await openOn("auto")
     const detail = () => dialog()?.querySelector('[data-decision-detail="auto"]')
     expect(detail()?.textContent).toContain("Auto-picked Ship")
     expect(detail()?.textContent).toContain("No answer in time")
@@ -464,7 +471,7 @@ describe("Decisions in Chat context", () => {
       }),
     ])
     await render(source)
-    await click(section()?.querySelector('[data-decision="auto"]'))
+    await openOn("auto")
     const detail = dialog()?.querySelector('[data-decision-detail="auto"]')
     expect(detail?.textContent).toContain("Auto-picked Ship")
     expect(detail?.querySelector("[data-change-answer]")).toBeNull()
@@ -482,7 +489,7 @@ describe("Decisions in Chat context", () => {
       }),
     ])
     const store = await render(source, fake)
-    await click(section()?.querySelector('[data-decision="auto"]'))
+    await openOn("auto")
     const detail = () => dialog()?.querySelector('[data-decision-detail="auto"]')
     expect(detail()?.querySelector("[data-change-answer]")).not.toBeNull()
     const summary = selectSession(store.getState(), "a")
