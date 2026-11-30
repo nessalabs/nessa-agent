@@ -818,6 +818,29 @@ async fn a_made_project_keeps_its_source_when_a_refused_create_dropped_it() {
 }
 
 #[tokio::test]
+async fn a_made_project_arms_what_it_asked_for_not_what_a_refused_create_put() {
+    let world = world();
+    // The create that makes the project asked for alpha; a refused one under
+    // the same request put beta pending meanwhile.
+    let asked = world
+        .sources
+        .put_pending(owner(), project(), &repo("nessalabs/alpha"))
+        .await
+        .unwrap();
+    world
+        .sources
+        .put_pending(owner(), project(), &repo("nessalabs/beta"))
+        .await
+        .unwrap();
+    let armed = world
+        .sources
+        .arm_made(owner(), project(), asked.kind.clone())
+        .await
+        .unwrap();
+    assert_eq!((armed.kind, armed.state), (asked.kind, SourceState::Armed));
+}
+
+#[tokio::test]
 async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
     let world = world();
     // Two creates under one request: the second made the project with beta.

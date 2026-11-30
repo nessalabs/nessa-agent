@@ -410,6 +410,21 @@ impl SourceStore for LocalIssueStore {
         self.run(move |connection| {
             let transaction = begin(connection)?;
             let row = match (read_source(&transaction, &owner, &project)?, made) {
+                // Another create under the request, refused, put its own
+                // source in place: the one that made the project decides.
+                (Some(row), Some(kind))
+                    if row.state == SourceState::Pending && row.kind != kind =>
+                {
+                    Some(write_source(
+                        &transaction,
+                        &owner,
+                        &project,
+                        &kind,
+                        SourceState::Armed,
+                        row.version,
+                        at,
+                    )?)
+                }
                 (Some(row), _) if row.state == SourceState::Pending => {
                     let [organization, principal, project_id] = key(&owner, &project);
                     transaction

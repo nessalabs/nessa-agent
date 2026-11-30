@@ -223,9 +223,9 @@ pub trait SourceStore: Send + Sync {
 
     /// A pending source, armed: its project exists now. The version stays.
     /// With `made`, the project was made asking for that source, so it is
-    /// stored armed when no source is there at all (a failed create under
-    /// the same request removed the pending one). An armed one stays as it
-    /// is. In one transaction; answers the row when it armed one.
+    /// stored armed when no source is there at all or another one is
+    /// pending (a refused create under the same request removed or replaced
+    /// it). An armed one stays as it is. In one transaction; answers the row when it armed one.
     fn arm(
         &self,
         owner: Owner,

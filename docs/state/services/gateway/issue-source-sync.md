@@ -73,10 +73,10 @@ removes the row; a sweep removes pending rows older than a day. Once the
 channel is made, the row is **armed** and the first sync starts. If the
 gateway stops between the two, the next `issue.readSource` or `issue.sync`
 arms it once the channel shows. Two creates under one request share the
-row, so a refused one can remove it while the other is making the channel.
-The one that made it arms the source it asked for in one transaction, and
-stores it armed when no row is left; a removal only ever takes a pending
-row. The channel is therefore never listed without its source, and no sync
+row, so a refused one can remove or replace it while the other is making
+the channel. The one that made it arms the source it asked for in one
+transaction, storing that one armed when no row is left or another is
+pending; a removal only ever takes a pending row. The channel is therefore never listed without its source, and no sync
 writes into a project that was never made.
 
 ## When a sync runs
