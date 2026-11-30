@@ -63,14 +63,17 @@ impl ConversationService {
     /// # Errors
     /// `NotFound` when Cedar `changes.read` refuses or the conversation does
     /// not exist; git failures as [`ChangesError`].
+    /// `page` names a kept listing by its version; without one the change
+    /// is listed afresh.
     pub async fn read_changes(
         &self,
         caller: &ConversationCaller,
         id: &ConversationId,
+        page: Option<&str>,
     ) -> Result<ConversationChanges, ChangesFailure> {
         self.admit_changes(caller, id, AccessAction::ChangesRead)
             .await?;
-        self.changes_of(id).await
+        self.changes_of(id, page).await
     }
 
     /// `changes.file` for a person.
@@ -119,8 +122,9 @@ impl ConversationService {
     pub async fn agent_read_changes(
         &self,
         source: &AgentToolSource,
+        page: Option<&str>,
     ) -> Result<ConversationChanges, ChangesFailure> {
-        self.changes_of(source.conversation()).await
+        self.changes_of(source.conversation(), page).await
     }
 
     /// `set_change_guide`, for the agent turn `source` admitted.
@@ -134,12 +138,17 @@ impl ConversationService {
             .await
     }
 
-    async fn changes_of(&self, id: &ConversationId) -> Result<ConversationChanges, ChangesFailure> {
+    async fn changes_of(
+        &self,
+        id: &ConversationId,
+        page: Option<&str>,
+    ) -> Result<ConversationChanges, ChangesFailure> {
         let changes = self.changes_service()?;
         Ok(match self.conversation_folder(id).await? {
-            ConversationFolder::Folder(folder) => {
-                ConversationChanges::Read(changes.read(&folder).await?)
-            }
+            ConversationFolder::Folder(folder) => ConversationChanges::Read(match page {
+                None => changes.read(&folder).await?,
+                Some(version) => changes.read_page(&folder, version).await?,
+            }),
             ConversationFolder::Elsewhere => ConversationChanges::Elsewhere,
             ConversationFolder::Missing => ConversationChanges::Read(ChangesRead::FolderMissing),
         })

@@ -16,6 +16,8 @@ fn file(path: &str) -> ChangedFile {
         binary: false,
         old_blob: None,
         new_side: NewSide::Absent,
+        old_mode: 0,
+        new_mode: 0o100_644,
     }
 }
 
@@ -31,59 +33,47 @@ fn ready(count: usize) -> ConversationChanges {
             base_ref: Some("main".to_owned()),
             base_commit: None,
         },
-        listing: Listing::new(None, files, false),
+        listing: Listing::new(&[Some("/repo")], None, files, false),
     })))
 }
 
-fn three_files(page: &Value) -> bool {
-    page["files"]
-        .as_array()
-        .is_some_and(|files| files.len() <= 3)
-}
-
-fn always(_: &Value) -> bool {
-    true
-}
-
 #[test]
-fn a_long_listing_comes_in_pages_of_one_version() {
-    let changes = ready(7);
-    let first = page(&changes, 0, three_files);
-    assert_eq!(first["files"].as_array().map(Vec::len), Some(3));
-    assert_eq!(first["next"], json!(3));
-    let second = page(&changes, 3, three_files);
-    assert_eq!(second["files"][0]["path"], json!("f003.txt"));
-    assert_eq!(second["version"], first["version"]);
-    let last = page(&changes, 6, three_files);
-    assert_eq!(last["files"].as_array().map(Vec::len), Some(1));
-    assert!(last.get("next").is_none());
-    assert_eq!(last["totals"]["files"], json!(7));
-}
-
-#[test]
-fn a_listing_that_fits_has_no_next() {
-    let whole = page(&ready(2), 0, always);
-    assert_eq!(whole["state"], json!("ready"));
-    assert_eq!(whole["root"], json!("/repo"));
-    assert_eq!(whole["repository"]["base"], json!("main"));
-    assert!(whole.get("next").is_none());
-    let past = page(&ready(2), 9, always);
-    assert_eq!(past["files"], json!([]));
+fn a_long_listing_comes_in_pages_of_one_version_without_blobs() {
+    let changes = ready(2000);
+    let mut offset = 0;
+    let mut seen = 0;
+    let mut version = None;
+    loop {
+        let page = listing(&changes, offset).expect("a page");
+        let rows = page["files"].as_array().expect("files").len();
+        assert!((1..=MAX_TOOL_ROWS).contains(&rows));
+        assert!(page.to_string().len() <= MAX_TOOL_PAGE_BYTES);
+        assert!(page["files"][0].get("newBlob").is_none());
+        assert_eq!(page["repository"]["baseRef"], json!("main"));
+        assert_eq!(page["totals"]["files"], json!(2000));
+        assert_eq!(page["offset"], json!(offset));
+        let this = page["version"].clone();
+        assert_eq!(version.get_or_insert(this.clone()), &this);
+        seen += rows;
+        match page["next"].as_u64() {
+            Some(next) => offset = next,
+            None => break,
+        }
+    }
+    assert_eq!(seen, 2000);
+    assert!(listing(&changes, 2000).is_none());
+    assert_eq!(listing(&ready(0), 0).expect("empty")["files"], json!([]));
 }
 
 #[test]
 fn a_conversation_without_changes_says_why() {
     assert_eq!(
-        page(&ConversationChanges::Elsewhere, 0, always),
-        json!({"state": "elsewhere"})
+        listing(&ConversationChanges::Elsewhere, 0),
+        Some(json!({"state": "elsewhere"}))
     );
     assert_eq!(
-        page(
-            &ConversationChanges::Read(ChangesRead::NotRepository),
-            0,
-            always
-        ),
-        json!({"state": "notRepository"})
+        listing(&ConversationChanges::Read(ChangesRead::NotRepository), 0),
+        Some(json!({"state": "notRepository"}))
     );
 }
 

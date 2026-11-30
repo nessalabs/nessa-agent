@@ -346,20 +346,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             };
             let mut delivered = None;
             let result = if super::change_tools::is_change_tool(&tool) {
-                super::change_tools::run(
-                    service,
-                    source,
-                    call,
-                    tool,
-                    arguments,
-                    stop,
-                    super::change_tools::Replies {
-                        answer,
-                        failed,
-                        fits,
-                    },
-                )
-                .await
+                super::change_tools::run(service, source, call, tool, arguments, stop, failed).await
             } else {
                 match run(service, source, call, tool, arguments, stop, &mut delivered).await {
                     Ok(value) => answer(value),

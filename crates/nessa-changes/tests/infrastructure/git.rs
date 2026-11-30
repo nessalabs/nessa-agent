@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
-    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, GuideStore, ReadyChange,
-    StoreFuture, StoredGuide,
+    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, GuideStore,
+    ReadyChange, StoreFuture, StoredGuide,
 };
 use crate::domain::NewSide;
 use crate::infrastructure::SchemaGuideShape;
@@ -116,7 +116,7 @@ async fn file(service: &ChangesService, dir: &Path, ready: &ReadyChange, path: &
     let mut texts = [None, None];
     for (at, side, present) in [
         (0, FileSide::Old, old_blob.is_some()),
-        (1, FileSide::New, new_blob.is_some()),
+        (1, FileSide::New, !matches!(found.new_side, NewSide::Absent)),
     ] {
         if !present {
             continue;
@@ -343,16 +343,25 @@ async fn symlinks_are_their_link_text_even_when_dangling() {
 #[tokio::test]
 async fn a_path_through_a_symlinked_folder_is_never_read() {
     let dir = repository();
+    write(dir.path(), "dir/inner.txt", b"inner\n");
     let outside = TempDir::new().unwrap();
+    write(outside.path(), "inner.txt", b"inner\n");
     write(outside.path(), "secret.txt", b"secret\n");
-    std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).unwrap();
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    std::fs::remove_dir_all(dir.path().join("dir")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("dir")).unwrap();
+    assert_eq!(
+        file(&service, dir.path(), &ready, "dir/inner.txt").await,
+        Shown::Other(FileAnswer::Changed)
+    );
     let id = crate::domain::blob_id(ObjectFormat::Sha1, b"secret\n");
-    let answer = service()
+    let unlisted = service
         .file(
             dir.path(),
             FileRequest {
-                version: "0".repeat(64),
-                path: "out/secret.txt".into(),
+                version: ready.listing.version().to_string(),
+                path: "dir/secret.txt".into(),
                 side: FileSide::New,
                 old_blob: None,
                 new_blob: Some(id.to_string()),
@@ -360,9 +369,8 @@ async fn a_path_through_a_symlinked_folder_is_never_read() {
                 max_bytes: 32_768,
             },
         )
-        .await
-        .unwrap();
-    assert_eq!(answer, FileAnswer::Changed);
+        .await;
+    assert!(matches!(unlisted, Err(ChangesError::InvalidRequest(_))));
 }
 
 #[tokio::test]
@@ -465,24 +473,17 @@ async fn a_subfolder_lists_the_whole_repository_from_its_root() {
 }
 
 #[tokio::test]
-async fn an_old_blob_gone_from_the_repository_answers_missing() {
+async fn an_object_the_repository_does_not_hold_is_missing() {
     let dir = repository();
-    let answer = service()
-        .file(
-            dir.path(),
-            FileRequest {
-                version: "0".repeat(64),
-                path: "a.txt".into(),
-                side: FileSide::Old,
-                old_blob: Some("0123456789012345678901234567890123456789".into()),
-                new_blob: None,
-                offset: 0,
-                max_bytes: 32_768,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(answer, FileAnswer::Missing);
+    let reader = GitRepositoryReader::new("git");
+    let Opened::Repository(repository) = reader.open(dir.path()).await.unwrap() else {
+        panic!("not a repository");
+    };
+    let id = ObjectId::parse("0123456789012345678901234567890123456789").unwrap();
+    assert_eq!(
+        reader.blob(&repository, &id, 1024).await.unwrap(),
+        BlobRead::Missing
+    );
 }
 
 #[tokio::test]
@@ -507,6 +508,8 @@ fn versions_parse_and_old_gits_are_refused() {
         Some((2, 39))
     );
     assert!(parse_version("git version 2.39.5").unwrap() < MIN_GIT);
+    assert!(parse_version("git version 2.43.0").unwrap() < MIN_GIT);
+    assert!(parse_version("git version 2.44.0").unwrap() >= MIN_GIT);
     assert_eq!(parse_version("nonsense"), None);
 }
 
@@ -549,4 +552,152 @@ async fn a_large_tracked_file_is_hashed_and_answers_too_large() {
         file(&service, dir.path(), &ready, "big.txt").await,
         Shown::Other(FileAnswer::TooLarge { limit: 524_288 })
     );
+}
+
+#[tokio::test]
+async fn a_nested_repository_with_no_commit_is_a_submodule_with_no_sides() {
+    let dir = repository();
+    std::fs::create_dir(dir.path().join("fresh")).unwrap();
+    git(&dir.path().join("fresh"), &["init", "-q"]);
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    let found = row(&ready, "fresh");
+    assert_eq!(found.status, ChangedStatus::Submodule);
+    assert_eq!((found.old_blob.as_ref(), found.new_blob()), (None, None));
+}
+
+#[tokio::test]
+async fn a_path_removed_from_the_index_but_on_disk_is_one_modified_row() {
+    let dir = repository();
+    write(dir.path(), "a.txt", b"one\ntwo\nthree\n");
+    git(dir.path(), &["rm", "-q", "--cached", "a.txt"]);
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    let rows: Vec<_> = ready
+        .listing
+        .files()
+        .iter()
+        .filter(|row| row.path.as_str() == "a.txt")
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, ChangedStatus::Modified);
+    assert!(rows[0].old_blob.is_some());
+    assert_eq!(
+        file(&service, dir.path(), &ready, "a.txt").await,
+        Shown::Texts {
+            old: Some("one\ntwo\n".into()),
+            new: Some("one\ntwo\nthree\n".into()),
+        }
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_mode_change_is_another_version() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = repository();
+    write(dir.path(), "a.txt", b"one\ntwo\nmore\n");
+    let service = service();
+    let before = ready(&service, dir.path()).await;
+    let path = dir.path().join("a.txt");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let after = ready(&service, dir.path()).await;
+    assert_ne!(before.listing.version(), after.listing.version());
+    assert_eq!(row(&after, "a.txt").new_mode, 0o100_755);
+}
+
+#[tokio::test]
+async fn the_same_change_in_another_repository_is_another_version() {
+    let one = repository();
+    let two = repository();
+    write(one.path(), "new.txt", b"n\n");
+    write(two.path(), "new.txt", b"n\n");
+    let service = service();
+    let first = ready(&service, one.path()).await;
+    let second = ready(&service, two.path()).await;
+    assert_eq!(first.listing.files(), second.listing.files());
+    assert_ne!(first.listing.version(), second.listing.version());
+}
+
+#[tokio::test]
+async fn a_path_over_1024_bytes_is_left_out_and_truncates() {
+    let dir = repository();
+    let long = (0..8)
+        .map(|_| "d".repeat(150))
+        .collect::<Vec<_>>()
+        .join("/")
+        + "/f.txt";
+    assert!(long.len() > 1024);
+    write(dir.path(), &long, b"x\n");
+    write(dir.path(), "short.txt", b"x\n");
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    assert!(ready.listing.truncated());
+    assert!(ready.listing.file(&long).is_none());
+    assert!(ready.listing.file("short.txt").is_some());
+}
+
+#[tokio::test]
+async fn a_file_edited_into_binary_after_the_listing_reads_as_changed() {
+    let dir = repository();
+    write(dir.path(), "a.txt", b"one\ntwo\nthree\n");
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    write(dir.path(), "a.txt", b"\0\0\0");
+    let found = row(&ready, "a.txt");
+    let answer = service
+        .file(
+            dir.path(),
+            FileRequest {
+                version: ready.listing.version().to_string(),
+                path: "a.txt".into(),
+                side: FileSide::New,
+                old_blob: found.old_blob.as_ref().map(ToString::to_string),
+                new_blob: found.new_blob().map(ToString::to_string),
+                offset: 0,
+                max_bytes: 1024,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(answer, FileAnswer::Changed);
+}
+
+#[tokio::test]
+async fn a_page_fits_the_frame_and_the_next_page_follows_on() {
+    let dir = repository();
+    for at in 0..600 {
+        write(
+            dir.path(),
+            &format!("{}/{at:04}.txt", "p".repeat(200)),
+            b"x\n",
+        );
+    }
+    let service = service();
+    let ready = ready(&service, dir.path()).await;
+    let read = ChangesRead::Ready(ready.clone());
+    let mut offset = 0;
+    let mut seen = 0;
+    loop {
+        let page = crate::application::wire::read_result(Some(&read), offset).unwrap();
+        let rows = page.files.as_ref().unwrap().len();
+        assert!((1..=crate::application::wire::MAX_PAGE_ROWS).contains(&rows));
+        assert!(
+            serde_json::to_vec(&page).unwrap().len() <= crate::application::wire::MAX_PAGE_BYTES
+        );
+        seen += rows;
+        match page.next {
+            Some(next) => offset = next,
+            None => break,
+        }
+    }
+    assert_eq!(seen, ready.listing.files().len());
+    assert!(crate::application::wire::read_result(Some(&read), seen as u64).is_none());
+    assert!(matches!(
+        service
+            .read_page(dir.path(), ready.listing.version().as_str())
+            .await
+            .unwrap(),
+        ChangesRead::Ready(_)
+    ));
 }

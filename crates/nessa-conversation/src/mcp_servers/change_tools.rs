@@ -21,11 +21,19 @@ pub(super) fn definitions() -> Vec<Value> {
     vec![
         json!({
             "name": READ_CHANGES_TOOL,
-            "description": "Read what changed in the git repository that holds this conversation's folder: every file changed against the base branch (commits on this branch, staged and unstaged edits, untracked files), with its status and line counts, and the listing's version. Nothing is written to the repository. A long list comes in pages: pass the answer's next as from to read the rest; every page of one version lists the same files. state is ready, notRepository, elsewhere or folderMissing; only ready has files.",
+            "description": "Read what changed in the git repository that holds this conversation's folder: every file changed against the base (commits on this branch, staged and unstaged edits, untracked files) with its status and line counts, the repository's base commit, and the listing's version. Nothing is written to the repository. Use repository.baseCommit for git diff <baseCommit> -- <path> rather than working out the base yourself. An answer holds at most 100 files: when it has next, call again with page {version, offset: next} for the rest of the same listing. state is ready, moved (that listing is no longer kept: read again without page), notRepository, elsewhere or folderMissing; only ready has files.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "from": {"type": "integer", "minimum": 0, "description": "The first file to list, from a previous answer's next."},
+                    "page": {
+                        "type": "object",
+                        "properties": {
+                            "version": {"type": "string", "description": "The version an earlier answer named."},
+                            "offset": {"type": "integer", "minimum": 0, "description": "The next an earlier answer named."},
+                        },
+                        "required": ["version", "offset"],
+                        "additionalProperties": false,
+                    },
                 },
                 "additionalProperties": false,
             },
@@ -49,10 +57,17 @@ pub(super) fn definitions() -> Vec<Value> {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub(super) struct ReadChanges {
     #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
-    from: Option<u64>,
+    page: Option<Page>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    version: String,
+    offset: u64,
 }
 
 #[derive(Deserialize)]
@@ -62,11 +77,12 @@ pub(super) struct SetGuide {
     guide: Box<nessa_protocol::product::generated::ChangeGuide>,
 }
 
-/// How the server shapes an answer, a refusal, and what fits one answer.
-pub(super) struct Replies {
-    pub(super) answer: fn(Value) -> Value,
-    pub(super) failed: fn(&str) -> Value,
-    pub(super) fits: fn(&Value) -> bool,
+fn answer(value: Value, failed: fn(&str) -> Value) -> Value {
+    let text = value.to_string();
+    if text.len() > MAX_TOOL_PAGE_BYTES {
+        return failed("tool_result_too_large");
+    }
+    json!({"content":[{"type":"text","text":text}],"structuredContent":value,"isError":false})
 }
 
 /// Runs one change tool to its final answer.
@@ -77,13 +93,8 @@ pub(super) async fn run(
     tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
-    replies: Replies,
+    failed: fn(&str) -> Value,
 ) -> Value {
-    let Replies {
-        answer,
-        failed,
-        fits,
-    } = replies;
     let request = match tool.as_str() {
         READ_CHANGES_TOOL => parse::<ReadChanges>(arguments).map(Request::Read),
         _ => parse::<SetGuide>(arguments).map(Request::Set),
@@ -111,8 +122,14 @@ pub(super) async fn run(
         Err(error) => return failed(&super::conversation_tools::code(error)),
     };
     match request {
-        Request::Read(read) => match service.agent_read_changes(&admitted).await {
-            Ok(changes) => answer(page(&changes, read.from.unwrap_or(0), fits)),
+        Request::Read(ReadChanges { page }) => match service
+            .agent_read_changes(&admitted, page.as_ref().map(|page| page.version.as_str()))
+            .await
+        {
+            Ok(changes) => match listing(&changes, page.map_or(0, |page| page.offset)) {
+                Some(value) => answer(value, failed),
+                None => failed("invalid_request"),
+            },
             Err(failure) => refused(&failure, failed),
         },
         Request::Set(set) => {
@@ -121,11 +138,14 @@ pub(super) async fn run(
                 .agent_set_change_guide(&admitted, &set.version, guide)
                 .await
             {
-                Ok((root, version)) => answer(json!({
-                    "stored": true,
-                    "version": version.to_string(),
-                    "root": root.to_string_lossy(),
-                })),
+                Ok((root, version)) => answer(
+                    json!({
+                        "stored": true,
+                        "version": version.to_string(),
+                        "root": root.to_string_lossy(),
+                    }),
+                    failed,
+                ),
                 Err(failure) => refused(&failure, failed),
             }
         }
@@ -137,15 +157,28 @@ enum Request {
     Set(SetGuide),
 }
 
-/// One page of `changes`, from file `from`, as many files as fit one answer.
-fn page(changes: &ConversationChanges, from: u64, fits: fn(&Value) -> bool) -> Value {
+/// The most files one `read_changes` answer holds.
+const MAX_TOOL_ROWS: usize = 100;
+/// The most bytes of JSON one `read_changes` answer takes.
+const MAX_TOOL_PAGE_BYTES: usize = 16 * 1024;
+
+/// One page of `changes` from row `offset`, without blobs: at most
+/// [`MAX_TOOL_ROWS`] rows and [`MAX_TOOL_PAGE_BYTES`], and at least one row
+/// unless the listing is empty. `None` when `offset` is past the last row.
+fn listing(changes: &ConversationChanges, offset: u64) -> Option<Value> {
     let read = match changes {
         ConversationChanges::Elsewhere => None,
         ConversationChanges::Read(read) => Some(read),
     };
     let Some(ChangesRead::Ready(ready)) = read else {
-        return json!({"state": wire::read_result(read).state});
+        let state = wire::read_result(read, 0).map(|result| result.state);
+        return Some(json!({"state": state}));
     };
+    let rows = ready.listing.files();
+    let start = usize::try_from(offset).ok()?;
+    if start > rows.len() || (start == rows.len() && !rows.is_empty()) {
+        return None;
+    }
     let totals = ready.listing.totals();
     let mut page = json!({
         "state": "ready",
@@ -154,45 +187,41 @@ fn page(changes: &ConversationChanges, from: u64, fits: fn(&Value) -> bool) -> V
         "repository": {
             "name": ready.repository.name,
             "branch": ready.repository.branch,
-            "base": ready.repository.base_ref,
+            "baseRef": ready.repository.base_ref,
+            "baseCommit": ready.repository.base_commit.as_ref().map(ToString::to_string),
         },
         "totals": {"files": totals.files, "additions": totals.additions, "deletions": totals.deletions},
         "truncated": ready.listing.truncated(),
+        "offset": offset,
+        "next": rows.len(),
         "files": [],
     });
-    let files = ready.listing.files();
-    let start = usize::try_from(from).unwrap_or(usize::MAX).min(files.len());
-    let mut next = files.len();
-    for (at, file) in files.iter().enumerate().skip(start) {
-        let mut entry = json!({
+    let mut bytes = page.to_string().len();
+    let mut taken = Vec::new();
+    for file in rows.iter().skip(start).take(MAX_TOOL_ROWS) {
+        let row = json!({
             "path": file.path.as_str(),
+            "oldPath": file.old_path.as_ref().map(|old| old.as_str()),
             "status": file.status.as_str(),
             "additions": file.additions,
             "deletions": file.deletions,
+            "binary": file.binary,
         });
-        if let Some(old) = &file.old_path {
-            entry["oldPath"] = json!(old.as_str());
-        }
-        if file.binary {
-            entry["binary"] = json!(true);
-        }
-        page["files"]
-            .as_array_mut()
-            .expect("files is a list")
-            .push(entry);
-        page["next"] = json!(at + 1);
-        if !fits(&page) {
-            page["files"].as_array_mut().expect("files is a list").pop();
-            next = at;
+        let cost = row.to_string().len() + 1;
+        if !taken.is_empty() && bytes + cost > MAX_TOOL_PAGE_BYTES {
             break;
         }
+        bytes += cost;
+        taken.push(row);
     }
-    if next < files.len() {
-        page["next"] = json!(next);
+    let end = start + taken.len();
+    page["files"] = Value::Array(taken);
+    if end < rows.len() {
+        page["next"] = json!(end);
     } else if let Some(fields) = page.as_object_mut() {
         fields.remove("next");
     }
-    page
+    Some(page)
 }
 
 fn refused(failure: &ChangesFailure, failed: fn(&str) -> Value) -> Value {

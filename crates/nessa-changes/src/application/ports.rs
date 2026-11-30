@@ -7,7 +7,7 @@ use std::pin::Pin;
 /// Why git could not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceError {
-    /// No git, or one older than 2.40.
+    /// No git, or one older than 2.44.
     GitUnavailable,
     /// Git ran and failed; its first line of stderr.
     GitFailed(String),

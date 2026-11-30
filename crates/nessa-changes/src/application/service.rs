@@ -6,8 +6,8 @@ use super::ports::{
 };
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
-    GuideRefusal, Listing, NewSide, ObjectId, RangeCheck, RepoPath, Side, MAX_HASHED_BYTES,
-    MAX_GUIDE_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES, GITLINK_MODE,
+    GuideRefusal, Listing, NewSide, RangeCheck, RepoPath, Side, GITLINK_MODE, MAX_GUIDE_BYTES,
+    MAX_HASHED_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -46,8 +46,8 @@ pub struct ReadyChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangesRead {
     Ready(Arc<ReadyChange>),
-    /// A page was asked of a version that is no longer the root's latest
-    /// listing: read again without a page.
+    /// A page was asked of a version the gateway no longer keeps: read
+    /// again without a page.
     Moved,
     NotRepository,
     FolderMissing,
@@ -92,6 +92,59 @@ pub enum FileAnswer {
     Changed,
     /// The `oldBlob` is not in the repository.
     Missing,
+    /// The listing is no longer kept: read it again.
+    Moved,
+}
+
+/// How many listings the gateway keeps per root.
+pub const KEPT_LISTINGS: usize = 4;
+/// How many listings the gateway keeps across every root.
+pub const KEPT_LISTINGS_TOTAL: usize = 16;
+/// A kept listing no page or file read used for this long is dropped.
+pub const KEPT_LISTING_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The listings kept, by root and version, most recently used first: at
+/// most [`KEPT_LISTINGS`] a root and [`KEPT_LISTINGS_TOTAL`] in all, none
+/// unused for [`KEPT_LISTING_IDLE`]. A listing is used when it is made and
+/// each time it serves a page or a file.
+#[derive(Default)]
+struct Kept(Mutex<Vec<(Arc<ReadyChange>, tokio::time::Instant)>>);
+
+impl Kept {
+    fn keep(&self, ready: Arc<ReadyChange>) {
+        let now = nessa_timer::clock::now();
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::sweep(&mut kept, now);
+        kept.retain(|(old, _)| {
+            old.root != ready.root || old.listing.version() != ready.listing.version()
+        });
+        kept.insert(0, (ready.clone(), now));
+        let mut of_root = 0;
+        kept.retain(|(old, _)| {
+            if old.root != ready.root {
+                return true;
+            }
+            of_root += 1;
+            of_root <= KEPT_LISTINGS
+        });
+        kept.truncate(KEPT_LISTINGS_TOTAL);
+    }
+
+    fn used(&self, root: &Path, version: &ChangeVersion) -> Option<Arc<ReadyChange>> {
+        let now = nessa_timer::clock::now();
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::sweep(&mut kept, now);
+        let at = kept
+            .iter()
+            .position(|(ready, _)| ready.root == root && ready.listing.version() == version)?;
+        let (ready, _) = kept.remove(at);
+        kept.insert(0, (ready.clone(), now));
+        Some(ready)
+    }
+
+    fn sweep(kept: &mut Vec<(Arc<ReadyChange>, tokio::time::Instant)>, now: tokio::time::Instant) {
+        kept.retain(|(_, used)| now.saturating_duration_since(*used) < KEPT_LISTING_IDLE);
+    }
 }
 
 type Listed = Result<Arc<ReadyChange>, SourceError>;
@@ -102,7 +155,7 @@ pub struct ChangesService {
     guides: Arc<dyn GuideStore>,
     shape: Arc<dyn GuideShape>,
     listings: Listings<RepositoryRoot, Listed>,
-    latest: Arc<Mutex<HashMap<PathBuf, Arc<ReadyChange>>>>,
+    kept: Arc<Kept>,
     guide_locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }
 
@@ -120,7 +173,7 @@ impl ChangesService {
             guides,
             shape,
             listings: Listings::default(),
-            latest: Arc::default(),
+            kept: Arc::default(),
             guide_locks: Mutex::new(HashMap::new()),
         }
     }
@@ -137,8 +190,8 @@ impl ChangesService {
         }
     }
 
-    /// The root's latest listing when it is still `version`, else `Moved`.
-    /// Runs no listing.
+    /// The kept listing `version` of the repository that holds `folder`,
+    /// else `Moved`. Runs no listing.
     pub async fn read_page(
         &self,
         folder: &Path,
@@ -150,36 +203,25 @@ impl ChangesService {
             Opened::FolderMissing => Ok(ChangesRead::FolderMissing),
             Opened::NotRepository => Ok(ChangesRead::NotRepository),
             Opened::Repository(repository) => Ok(self
-                .latest(&repository.root)
-                .filter(|ready| *ready.listing.version() == version)
+                .kept
+                .used(&repository.root, &version)
                 .map_or(ChangesRead::Moved, ChangesRead::Ready)),
         }
     }
 
-    fn latest(&self, root: &Path) -> Option<Arc<ReadyChange>> {
-        self.latest
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(root)
-            .cloned()
-    }
-
     async fn listed(&self, repository: RepositoryRoot) -> Result<Arc<ReadyChange>, ChangesError> {
         let reader = self.reader.clone();
-        let latest = self.latest.clone();
+        let kept = self.kept.clone();
         let key = repository.clone();
         let answer = self
             .listings
             .join(key, move || {
                 let reader = reader.clone();
                 let repository = repository.clone();
-                let latest = latest.clone();
+                let kept = kept.clone();
                 async move {
                     let ready = Arc::new(list(reader.as_ref(), &repository).await?);
-                    latest
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .insert(ready.root.clone(), ready.clone());
+                    kept.keep(ready.clone());
                     Ok(ready)
                 }
             })
@@ -188,44 +230,51 @@ impl ChangesService {
         Ok(answer?)
     }
 
-    /// One range of one side of a listed file. Each call reads the whole
-    /// side and checks it (the old side by `oldBlob`, the new side by
-    /// hashing to `newBlob`), so ranges a reader joins are one blob's bytes.
-    /// One read and one hash, never a listing.
+    /// One range of one side of a row of a kept listing. The row is the
+    /// kept one, never what the request says: `(path, oldBlob, newBlob)`
+    /// must name it. The new side's identity is checked first (hashing what
+    /// is on disk, or comparing `size:mtime` for a large file); only a side
+    /// that is still the row's is answered ready, binary or too large. One
+    /// read and one hash, never a listing.
     pub async fn file(
         &self,
         folder: &Path,
         request: FileRequest,
     ) -> Result<FileAnswer, ChangesError> {
         let invalid = |what: &str| ChangesError::InvalidRequest(what.into());
-        let path = RepoPath::parse(&request.path).ok_or_else(|| invalid("path"))?;
+        let version = ChangeVersion::parse(&request.version).ok_or_else(|| invalid("version"))?;
         if request.max_bytes == 0 || request.max_bytes > MAX_FILE_RANGE_BYTES {
             return Err(invalid("maxBytes"));
         }
-        let blob = |text: &Option<String>| match text {
-            None => Ok(None),
-            Some(text) => ObjectId::parse(text).map(Some).ok_or_else(|| invalid("blob")),
-        };
-        let (old_blob, new_blob) = (blob(&request.old_blob)?, blob(&request.new_blob)?);
         let Opened::Repository(repository) = self.reader.open(folder).await? else {
             return Err(ChangesError::Unavailable);
         };
+        let Some(ready) = self.kept.used(&repository.root, &version) else {
+            return Ok(FileAnswer::Moved);
+        };
+        let row = ready
+            .listing
+            .file(&request.path)
+            .filter(|row| {
+                row.old_blob.as_ref().map(ToString::to_string) == request.old_blob
+                    && row.new_blob().map(ToString::to_string) == request.new_blob
+            })
+            .ok_or_else(|| invalid("not a row of that listing"))?;
+        if row.status == ChangedStatus::Submodule {
+            return Ok(FileAnswer::Binary);
+        }
         let side = match request.side {
-            FileSide::New => {
-                let id = new_blob.ok_or_else(|| invalid("a deleted file has no new side"))?;
-                self.new_side(&repository, &path, &id).await?
-            }
+            FileSide::New => self.new_side(&repository, row).await?,
             FileSide::Old => {
-                let id = old_blob.ok_or_else(|| invalid("an added file has no old side"))?;
-                if self.is_submodule(&repository, &request.version, &path) {
-                    Held::Binary
-                } else {
-                    match self.reader.blob(&repository, &id, MAX_TEXT_BYTES).await? {
-                        BlobRead::Missing => return Ok(FileAnswer::Missing),
-                        BlobRead::NotBlob => Held::Binary,
-                        BlobRead::TooLarge => Held::TooLarge,
-                        BlobRead::Bytes(bytes) => Held::Bytes(bytes),
-                    }
+                let id = row
+                    .old_blob
+                    .as_ref()
+                    .ok_or_else(|| invalid("the row has no old side"))?;
+                match self.reader.blob(&repository, id, MAX_TEXT_BYTES).await? {
+                    BlobRead::Missing => return Ok(FileAnswer::Missing),
+                    BlobRead::NotBlob => Held::Binary,
+                    BlobRead::TooLarge => Held::TooLarge,
+                    BlobRead::Bytes(bytes) => Held::Bytes(bytes),
                 }
             }
         };
@@ -235,44 +284,38 @@ impl ChangesService {
     async fn new_side(
         &self,
         repository: &RepositoryRoot,
-        path: &RepoPath,
-        id: &ObjectId,
+        row: &ChangedFile,
     ) -> Result<Held, ChangesError> {
-        Ok(
-            match self
-                .reader
-                .worktree(repository, path, MAX_HASHED_BYTES)
-                .await?
-            {
-                WorktreeRead::Commit(_) => Held::Binary,
-                WorktreeRead::Missing => Held::Changed,
-                WorktreeRead::TooLarge { .. } => {
-                    if self.reader.hash(repository, path).await?.as_ref() == Some(id) {
+        let path = &row.path;
+        let read = || self.reader.worktree(repository, path, MAX_HASHED_BYTES);
+        Ok(match &row.new_side {
+            NewSide::Absent | NewSide::Commit(_) => {
+                return Err(ChangesError::InvalidRequest(
+                    "the row has no new side to read".into(),
+                ))
+            }
+            NewSide::TooLarge { size, modified } => match read().await? {
+                WorktreeRead::TooLarge {
+                    size: now,
+                    modified: then,
+                } if now == *size && then == *modified => Held::TooLarge,
+                _ => Held::Changed,
+            },
+            NewSide::Blob(id) => match read().await? {
+                WorktreeRead::Bytes(bytes) if blob_id(repository.format, &bytes) == *id => {
+                    if bytes.len() as u64 > MAX_TEXT_BYTES {
                         Held::TooLarge
                     } else {
-                        Held::Changed
+                        Held::Bytes(bytes)
                     }
                 }
-                WorktreeRead::Bytes(bytes) if blob_id(repository.format, &bytes) != *id => {
-                    Held::Changed
-                }
-                WorktreeRead::Bytes(bytes) if bytes.len() as u64 > MAX_TEXT_BYTES => {
+                WorktreeRead::TooLarge { .. }
+                    if self.reader.hash(repository, path).await?.as_ref() == Some(id) =>
+                {
                     Held::TooLarge
                 }
-                WorktreeRead::Bytes(bytes) => Held::Bytes(bytes),
+                _ => Held::Changed,
             },
-        )
-    }
-
-    /// Whether the root's latest listing, at `version`, lists `path` as a
-    /// submodule, whose old side is a commit the repository may not hold.
-    fn is_submodule(&self, repository: &RepositoryRoot, version: &str, path: &RepoPath) -> bool {
-        self.latest(&repository.root).is_some_and(|ready| {
-            ready.listing.version().as_str() == version
-                && ready
-                    .listing
-                    .file(path.as_str())
-                    .is_some_and(|file| file.status == ChangedStatus::Submodule)
         })
     }
 
@@ -413,8 +456,10 @@ fn range(side: Held, offset: u64, max_bytes: u64) -> Result<FileAnswer, ChangesE
         return Ok(FileAnswer::Binary);
     }
     let size = bytes.len() as u64;
-    if offset > size {
-        return Err(ChangesError::InvalidRequest("offset is past the side's end".into()));
+    if offset >= size && !(offset == 0 && size == 0) {
+        return Err(ChangesError::InvalidRequest(
+            "offset is at or past the side's end".into(),
+        ));
     }
     let start = usize::try_from(offset).unwrap_or(usize::MAX);
     let end = usize::try_from(offset.saturating_add(max_bytes).min(size)).unwrap_or(usize::MAX);
@@ -509,7 +554,17 @@ async fn list(
     }
     Ok(ReadyChange {
         root: repository.root.clone(),
-        listing: Listing::new(facts.base_commit.clone(), files, truncated),
+        listing: Listing::new(
+            &[
+                Some(repository.root.to_string_lossy().as_ref()),
+                Some(facts.name.as_str()),
+                facts.branch.as_deref(),
+                facts.base_ref.as_deref(),
+            ],
+            facts.base_commit.clone(),
+            files,
+            truncated,
+        ),
         repository: facts,
     })
 }

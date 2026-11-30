@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{ChangesFuture, StoreFuture, TrackedRow, Untracked, UntrackedPath};
-use crate::domain::ObjectFormat;
+use crate::domain::{ObjectFormat, ObjectId};
 use crate::infrastructure::SchemaGuideShape;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -383,21 +383,180 @@ async fn a_folder_with_no_repository_has_no_guide_and_no_file() {
             .await,
         Err(ChangesError::Unavailable)
     );
-    assert!(matches!(
+    let request = |version: String, path: &str, new_blob: Option<String>| FileRequest {
+        version,
+        path: path.into(),
+        side: FileSide::New,
+        old_blob: None,
+        new_blob,
+        offset: 0,
+        max_bytes: 1024,
+    };
+    assert_eq!(
+        service
+            .file(Path::new("/repo"), request("0".repeat(64), "new.txt", None))
+            .await,
+        Ok(FileAnswer::Moved)
+    );
+    let current = version(&service).await;
+    let ChangesRead::Ready(ready) = service.read(Path::new("/repo")).await.unwrap() else {
+        panic!("not ready");
+    };
+    let new_blob = ready
+        .listing
+        .file("new.txt")
+        .and_then(|row| row.new_blob())
+        .map(ToString::to_string);
+    for (path, blob) in [
+        ("../a", new_blob.clone()),
+        ("new.txt", Some("0".repeat(40))),
+        ("unlisted.txt", new_blob.clone()),
+    ] {
+        assert!(matches!(
+            service
+                .file(Path::new("/repo"), request(current.clone(), path, blob))
+                .await,
+            Err(ChangesError::InvalidRequest(_))
+        ));
+    }
+    assert_eq!(
         service
             .file(
                 Path::new("/repo"),
-                FileRequest {
-                    version: "0".repeat(64),
-                    path: "../a".into(),
-                    side: FileSide::New,
-                    old_blob: None,
-                    new_blob: Some("0".repeat(40)),
-                    offset: 0,
-                    max_bytes: 1024,
-                }
+                request(current.clone(), "new.txt", new_blob.clone())
             )
             .await,
+        Ok(FileAnswer::Ready {
+            size: 2,
+            offset: 0,
+            data: b"n\n".to_vec()
+        })
+    );
+    let past = FileRequest {
+        offset: 2,
+        ..request(current, "new.txt", new_blob)
+    };
+    assert!(matches!(
+        service.file(Path::new("/repo"), past).await,
         Err(ChangesError::InvalidRequest(_))
     ));
+}
+
+#[tokio::test]
+async fn the_four_most_recently_used_listings_are_kept() {
+    let (disk, _, service) = fixture();
+    let first = version(&service).await;
+    let mut versions = vec![first.clone()];
+    for edit in 0..4 {
+        disk.put("new.txt", None, Some(&format!("edit {edit}\n")));
+        versions.push(version(&service).await);
+        if edit == 1 {
+            assert!(matches!(
+                service.read_page(Path::new("/repo"), &first).await,
+                Ok(ChangesRead::Ready(_))
+            ));
+        }
+    }
+    assert!(matches!(
+        service.read_page(Path::new("/repo"), &versions[1]).await,
+        Ok(ChangesRead::Moved)
+    ));
+    for kept in [&first, &versions[2], &versions[3], &versions[4]] {
+        assert!(matches!(
+            service.read_page(Path::new("/repo"), kept).await,
+            Ok(ChangesRead::Ready(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn smaller_rest_covers_a_change_too_large_to_name_and_reads_back_in_one_frame() {
+    let (disk, guides, service) = fixture();
+    for at in 0..900 {
+        disk.put(&format!("generated/file-{at:04}.txt"), None, Some("g\n"));
+    }
+    let current = version(&service).await;
+    let mut guide = whole();
+    guide["smaller"] = json!({"summary": "Generated code.", "groups": [{"label": "Other", "files": [{"path": "new.txt"}]}], "rest": {"label": "Generated files"}});
+    let mut without = guide.clone();
+    without["smaller"].as_object_mut().unwrap().remove("rest");
+    assert_eq!(
+        refused(
+            service
+                .set_guide(Path::new("/repo"), "chat", &current, without)
+                .await
+        ),
+        "guide_incomplete"
+    );
+    service
+        .set_guide(Path::new("/repo"), "chat", &current, guide)
+        .await
+        .unwrap();
+    let stored = guides.0.lock().unwrap().last().cloned().unwrap().1;
+    let read_back = json!({"root": "/repo", "guide": stored.guide, "version": current});
+    assert!(serde_json::to_vec(&read_back).unwrap().len() <= crate::domain::MAX_GUIDE_BYTES);
+}
+
+#[tokio::test]
+async fn a_guide_that_would_not_read_back_in_one_frame_is_too_large() {
+    let (_, _, service) = fixture();
+    let current = version(&service).await;
+    let mut guide = whole();
+    let body = "\u{1F600}".repeat(4000);
+    guide["parts"] = json!((0..6)
+        .map(|_| json!({"title": "Part", "body": body.clone(), "files": [{"path": "a.txt"}, {"path": "gone.txt"}, {"path": "new.txt"}]}))
+        .collect::<Vec<_>>());
+    assert!(matches!(
+        service
+            .set_guide(Path::new("/repo"), "chat", &current, guide)
+            .await,
+        Err(ChangesError::Guide(GuideRefusal::TooLarge(bytes))) if bytes > crate::domain::MAX_GUIDE_BYTES
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_listing_unused_for_ten_minutes_is_dropped() {
+    let (_, _, service) = fixture();
+    let first = version(&service).await;
+    tokio::time::advance(KEPT_LISTING_IDLE - std::time::Duration::from_secs(1)).await;
+    assert!(matches!(
+        service.read_page(Path::new("/repo"), &first).await,
+        Ok(ChangesRead::Ready(_))
+    ));
+    tokio::time::advance(KEPT_LISTING_IDLE).await;
+    assert!(matches!(
+        service.read_page(Path::new("/repo"), &first).await,
+        Ok(ChangesRead::Moved)
+    ));
+}
+
+#[test]
+fn at_most_sixteen_listings_are_kept_across_roots() {
+    let kept = Kept::default();
+    let ready = |root: usize| {
+        Arc::new(ReadyChange {
+            root: PathBuf::from(format!("/root{root}")),
+            repository: BaseFacts {
+                name: "r".into(),
+                branch: None,
+                base_ref: None,
+                base_commit: None,
+            },
+            listing: Listing::new(&[Some(&format!("/root{root}"))], None, Vec::new(), false),
+        })
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        for root in 0..20 {
+            kept.keep(ready(root));
+        }
+        let first = ready(0);
+        let last = ready(19);
+        assert!(kept.used(&first.root, first.listing.version()).is_none());
+        assert!(kept.used(&last.root, last.listing.version()).is_some());
+        assert_eq!(kept.0.lock().unwrap().len(), KEPT_LISTINGS_TOTAL);
+    });
 }

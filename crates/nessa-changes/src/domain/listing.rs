@@ -137,7 +137,11 @@ impl Listing {
     /// The listing of `files` against `base_commit` (`None`: the empty tree),
     /// sorted by path, one row a path, at most [`MAX_LISTED_FILES`].
     /// `truncated` says the caller already left files out.
+    /// `scope` is what else the version covers: the repository's root and
+    /// its fields, so the same change in another worktree is another
+    /// version.
     pub fn new(
+        scope: &[Option<&str>],
         base_commit: Option<ObjectId>,
         mut files: Vec<ChangedFile>,
         truncated: bool,
@@ -154,7 +158,7 @@ impl Listing {
         });
         let truncated = truncated || files.len() < before || files.len() > MAX_LISTED_FILES;
         files.truncate(MAX_LISTED_FILES);
-        let version = version_of(base_commit.as_ref(), &files, truncated);
+        let version = version_of(scope, base_commit.as_ref(), &files, truncated);
         Self {
             base_commit,
             files,
@@ -201,17 +205,31 @@ impl Listing {
     }
 }
 
-fn version_of(base: Option<&ObjectId>, files: &[ChangedFile], truncated: bool) -> ChangeVersion {
+fn version_of(
+    scope: &[Option<&str>],
+    base: Option<&ObjectId>,
+    files: &[ChangedFile],
+    truncated: bool,
+) -> ChangeVersion {
     let mut hash = Sha256::new();
     let field = |hash: &mut Sha256, text: &str| {
         hash.update((text.len() as u64).to_be_bytes());
         hash.update(text.as_bytes());
     };
+    for part in scope {
+        match part {
+            Some(text) => field(&mut hash, &format!("+{text}")),
+            None => field(&mut hash, "-"),
+        }
+    }
     field(&mut hash, base.map_or("", ObjectId::as_str));
     field(&mut hash, if truncated { "truncated" } else { "whole" });
     for file in files {
         field(&mut hash, file.path.as_str());
-        field(&mut hash, file.old_path.as_ref().map_or("", RepoPath::as_str));
+        field(
+            &mut hash,
+            file.old_path.as_ref().map_or("", RepoPath::as_str),
+        );
         field(&mut hash, file.status.as_str());
         field(&mut hash, &format!("{:o}", file.old_mode));
         field(&mut hash, &format!("{:o}", file.new_mode));

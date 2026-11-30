@@ -21,8 +21,8 @@ pub use guide::{
     MAX_GUIDE_BYTES, MAX_GUIDE_PARTS, MAX_MISSING_NAMED, MIN_GUIDE_PARTS,
 };
 pub use listing::{
-    ChangeVersion, ChangedFile, ChangedStatus, Listing, NewSide, Totals, MAX_LISTED_FILES,
-    GITLINK_MODE, MAX_PATH_BYTES, MAX_UNTRACKED_FILES,
+    ChangeVersion, ChangedFile, ChangedStatus, Listing, NewSide, Totals, GITLINK_MODE,
+    MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_UNTRACKED_FILES,
 };
 pub use path::RepoPath;
 pub use text::{is_binary, line_count, MAX_HASHED_BYTES, MAX_TEXT_BYTES};

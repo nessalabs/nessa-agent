@@ -1,6 +1,6 @@
 use super::service::{ChangesError, ChangesRead, FileAnswer};
-use base64::{engine::general_purpose::STANDARD, Engine};
 use crate::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_protocol::product::generated::{
     self as wire, ChangesErrorCode, ChangesFileResult, ChangesReadResult, ChangesRepository,
     ChangesTotals,
@@ -132,6 +132,7 @@ pub fn file_result(answer: FileAnswer) -> ChangesFileResult {
         },
         FileAnswer::Changed => state("changed"),
         FileAnswer::Missing => state("missing"),
+        FileAnswer::Moved => state("moved"),
     }
 }
 
@@ -163,7 +164,7 @@ pub fn error_message(error: &ChangesError) -> String {
     match error {
         ChangesError::InvalidRequest(what) => format!("The request is not valid: {what}."),
         ChangesError::GitUnavailable => {
-            "Git 2.40 or newer is not available on this computer.".into()
+            "Git 2.44 or newer is not available on this computer.".into()
         }
         ChangesError::GitFailed(line) => line.clone(),
         ChangesError::Unavailable => "The chat's folder is not in a git repository here.".into(),

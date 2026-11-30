@@ -20,7 +20,7 @@ const BASE_REFS: [&str; 5] = [
     "refs/heads/main",
     "refs/heads/master",
 ];
-const MIN_GIT: (u32, u32) = (2, 40);
+const MIN_GIT: (u32, u32) = (2, 44);
 const SCRUBBED_ENV: [&str; 8] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -63,6 +63,7 @@ impl Git {
         command
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_NO_LAZY_FETCH", "1")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("LC_ALL", "C")
             .current_dir(directory)

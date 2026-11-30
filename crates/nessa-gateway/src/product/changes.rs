@@ -6,7 +6,7 @@
 use super::{socket::success, state::ProductRouteState};
 use crate::conversation::application::{ChangesFailure, ConversationChanges, ConversationService};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_changes::application::{wire as changes_wire, ChangesError, FileRequest};
+use nessa_changes::application::{wire as changes_wire, ChangesError, FileRequest, FileSide};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ChangeGuide, ChangesErrorCode, ChangesFileParams, ChangesGuideReadParams,
@@ -91,10 +91,15 @@ async fn read(
 ) -> Result<OutgoingMessage, Refused> {
     let params: ChangesReadParams = params(frame)?;
     let id = conversation(&params.conversation_id)?;
-    let result = match service.read_changes(caller, &id).await? {
-        ConversationChanges::Elsewhere => changes_wire::read_result(None),
-        ConversationChanges::Read(read) => changes_wire::read_result(Some(&read)),
+    let (version, offset) = match &params.page {
+        Some(page) => (Some(page.version.as_str()), page.offset),
+        None => (None, 0),
     };
+    let result = match service.read_changes(caller, &id, version).await? {
+        ConversationChanges::Elsewhere => changes_wire::read_result(None, offset),
+        ConversationChanges::Read(read) => changes_wire::read_result(Some(&read), offset),
+    };
+    let result = result.ok_or(Refused::Invalid)?;
     Ok(success(&frame.id, &result))
 }
 
@@ -105,10 +110,19 @@ async fn file(
 ) -> Result<OutgoingMessage, Refused> {
     let params: ChangesFileParams = params(frame)?;
     let id = conversation(&params.conversation_id)?;
+    let side = match params.side.as_str() {
+        "old" => FileSide::Old,
+        "new" => FileSide::New,
+        _ => return Err(Refused::Invalid),
+    };
     let request = FileRequest {
+        version: params.version,
         path: params.path,
+        side,
         old_blob: params.old_blob,
         new_blob: params.new_blob,
+        offset: params.offset,
+        max_bytes: params.max_bytes,
     };
     let answer = service.read_change_file(caller, &id, request).await?;
     Ok(success(&frame.id, &changes_wire::file_result(answer)))

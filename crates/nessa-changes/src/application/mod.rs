@@ -26,5 +26,5 @@ pub use ports::{
 };
 pub use service::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, ReadyChange,
-    MAX_FILE_RANGE_BYTES,
+    KEPT_LISTINGS, KEPT_LISTINGS_TOTAL, KEPT_LISTING_IDLE, MAX_FILE_RANGE_BYTES,
 };

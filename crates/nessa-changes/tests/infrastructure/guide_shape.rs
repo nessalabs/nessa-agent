@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{MAX_GUIDE_PARTS, MAX_LISTED_FILES, MAX_TEXT_BYTES};
+use crate::domain::{MAX_GUIDE_PARTS, MAX_TEXT_BYTES};
 
 fn schema() -> Value {
     serde_json::from_str(SCHEMA_JSON).unwrap()
@@ -10,10 +10,18 @@ fn the_domain_bounds_agree_with_the_published_schema() {
     let defs = &schema()["$defs"];
     assert_eq!(
         defs["ChangesReadResult"]["properties"]["files"]["maxItems"],
-        json!(MAX_LISTED_FILES)
+        json!(crate::application::wire::MAX_PAGE_ROWS)
     );
     assert_eq!(
-        defs["ChangesFileResult"]["properties"]["oldText"]["x-utf8MaxBytes"],
+        defs["ChangesPath"]["x-utf8MaxBytes"],
+        json!(crate::domain::MAX_PATH_BYTES)
+    );
+    assert_eq!(
+        defs["ChangesFileParams"]["properties"]["maxBytes"]["maximum"],
+        json!(crate::application::MAX_FILE_RANGE_BYTES)
+    );
+    assert_eq!(
+        defs["ChangesFileResult"]["properties"]["limit"]["const"],
         json!(MAX_TEXT_BYTES)
     );
     let parts_cap = defs["ChangeGuide"]["properties"]["parts"]["maxItems"]
