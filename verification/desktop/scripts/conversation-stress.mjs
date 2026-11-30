@@ -9129,6 +9129,7 @@ const steps = {
     await row.waitFor({ timeout: 15_000 })
     const ring = await row.locator(".issues-column-ring").getAttribute("data-status")
     if (ring !== "todo") failures.push(`a new issue stood in ${ring}`)
+    await page.getByRole("tab", { name: /^All/ }).click()
     await page.getByRole("button", { name: "Board", exact: true }).click()
     const card = page.locator(".issue-card", { hasText: title })
     await card.waitFor({ timeout: 15_000 })

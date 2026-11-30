@@ -144,6 +144,7 @@ await main(meta, async ({ options, rep, url }) => {
       return {}
     })
     await attempt(rep, { ...base, name: "board" }, async () => {
+      await page.getByRole("tab", { name: /^All/ }).click()
       await page.getByRole("button", { name: "Board", exact: true }).click()
       await need(page, ".issues-board", "the board")
       await page.waitForFunction(
@@ -152,6 +153,14 @@ await main(meta, async ({ options, rep, url }) => {
       const heads = await page.locator(".issues-column-name").allTextContents()
       if (heads.join(",") !== "Backlog,Todo,Working,Review,Done")
         throw new Error(`columns are ${heads.join(",")}`)
+      await page.getByRole("tab", { name: /^Active/ }).click()
+      const active = await page.locator(".issues-column-name").allTextContents()
+      if (active.join(",") !== "Todo,Working,Review")
+        throw new Error(`the Active tab's board shows ${active.join(",")}`)
+      await page.getByRole("tab", { name: /^All/ }).click()
+      await page.waitForFunction(
+        () => document.querySelectorAll(".issues-column-name").length === 5,
+      )
       if (shots) await page.screenshot({ path: `${shots}/issues-board-${engine}.png` })
       return { columns: heads.length }
     })

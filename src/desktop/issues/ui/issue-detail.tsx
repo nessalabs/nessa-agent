@@ -300,7 +300,13 @@ function Owner({
     setPicking(false)
     setProblem(null)
     if (card.status === "todo" || card.status === "backlog") {
-      void issues.move(project, { issueId: card.issueId, to: "working", threadId })
+      const made = await issues.move(project, {
+        issueId: card.issueId,
+        to: "working",
+        threadId,
+      })
+      if (made.made === "refused") setProblem(made.reason)
+      else if (made.made === "not-movable") setProblem(refusalText("not_movable"))
       return
     }
     const gateway = issues.gateway(project)

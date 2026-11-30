@@ -36,6 +36,7 @@ import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
 import { shownStatus } from "../model/issue-copy"
 import {
+  inTab,
   issueTabs,
   listOrder,
   listRows,
@@ -298,6 +299,13 @@ export function IssuesView({
             <DesktopIcon name="chevronDown" />
           </Button>
         </div>
+        {ownNotice ? (
+          <div className="issues-status" aria-live="polite">
+            <span className="issues-notice" data-notice={ownNotice.code ?? "lost"}>
+              {ownNotice.text ?? refusalText(ownNotice.code)}
+            </span>
+          </div>
+        ) : null}
         <div className="issues-page">
           <IssueDetail
             key={page}
@@ -319,15 +327,14 @@ export function IssuesView({
     }
     void issues.move(project, next)
   }
-  const boardCopy =
-    query.trim().length === 0
-      ? copy
-      : {
-          ...copy,
-          held: Object.fromEntries(
-            Object.entries(copy.held).filter(([, card]) => matches(card, query)),
-          ),
-        }
+  const boardCopy = {
+    ...copy,
+    held: Object.fromEntries(
+      Object.entries(copy.held).filter(
+        ([, card]) => inTab(tab, status(card)) && matches(card, query),
+      ),
+    ),
+  }
 
   return (
     <div
@@ -434,6 +441,7 @@ export function IssuesView({
         ) : showing === "board" ? (
           <IssuesBoard
             project={project}
+            tab={tab}
             copy={boardCopy}
             tracked={tracked}
             known={known}
