@@ -2,7 +2,7 @@
 id: gateway-attachments-publish-the-same-file-again
 title: Publish the same file again
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway-attachments
 summary: Bytes already the newest record of their name are not recorded again;
   any other publish appends a record, so Outputs always shows what the last

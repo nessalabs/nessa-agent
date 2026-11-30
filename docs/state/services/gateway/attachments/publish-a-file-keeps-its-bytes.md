@@ -2,7 +2,7 @@
 id: gateway-attachments-publish-a-file-keeps-its-bytes
 title: What publishing a file keeps
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway-attachments
 summary: A publish_file call keeps bytes only while a record names them, lets go
   of only what it claimed, and always gives back the conversation's publish

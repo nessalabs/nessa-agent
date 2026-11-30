@@ -2,7 +2,7 @@
 id: gateway-attachments-publish-a-file-to-outputs
 title: Publish a file to Outputs
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway-attachments
 summary: An agent's publish_file call keeps a file from its chat's folder and
   records it under the lease its turn runs under, one publish at a time, so

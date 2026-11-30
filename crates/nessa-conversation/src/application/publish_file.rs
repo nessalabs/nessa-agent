@@ -19,7 +19,6 @@ pub struct FolderFile {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-
 pub enum FolderFileRefusal {
     NotFound,
     OutsideFolder,
@@ -65,14 +64,12 @@ pub struct PublishAsk {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-
 pub enum PublishKept {
     Held,
     AlreadyHeld,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-
 pub enum PublishRefusal {
     Changed,
     Unreadable,
@@ -116,7 +113,6 @@ pub fn media_type_for(name: &str) -> MediaType {
 }
 
 #[cfg(test)]
-
 mod tests {
     use super::media_type_for;
 
