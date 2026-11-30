@@ -280,6 +280,12 @@ pub(super) async fn create_channel(
     let owner = Owner::new(caller.organization_id.clone(), caller.principal_id.clone());
     let id = ConversationService::channel_id(&caller, &request_id);
     let project = ProjectId::new(id.as_str()).map_err(|_| CreateRefused::Invalid)?;
+    // Creates under one request take turns from here to the end, Nessa's
+    // own source included, so only the first chooses the source.
+    let _making = match &sources {
+        Some(sources) => Some(sources.making(owner.clone(), project.clone()).await),
+        None => None,
+    };
     let retry = conversations
         .channel_by_request(&caller, &request_id)
         .await

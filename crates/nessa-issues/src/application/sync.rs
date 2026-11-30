@@ -185,9 +185,36 @@ pub struct IssueSources {
     clock: Arc<dyn WallClock>,
     notifier: Arc<dyn SourceNotifier>,
     runners: Mutex<HashMap<Key, Runner>>,
+    /// One turn per project being made: see [`Self::making`].
+    making: Mutex<HashMap<Key, Arc<tokio::sync::Mutex<()>>>>,
     /// Off, a trigger starts no run: a test drives each run itself.
     autorun: std::sync::atomic::AtomicBool,
     me: Weak<IssueSources>,
+}
+
+/// The turn at making one project, from [`IssueSources::making`].
+pub struct Making {
+    sources: Weak<IssueSources>,
+    key: Key,
+    turn: Arc<tokio::sync::Mutex<()>>,
+    held: Option<tokio::sync::OwnedMutexGuard<()>>,
+}
+
+impl Drop for Making {
+    fn drop(&mut self) {
+        drop(self.held.take());
+        let Some(sources) = self.sources.upgrade() else {
+            return;
+        };
+        let mut making = sources
+            .making
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // The map and this answer hold the only two: nobody waits for it.
+        if Arc::strong_count(&self.turn) == 2 {
+            making.remove(&self.key);
+        }
+    }
 }
 
 /// What applying one listed issue came to.
@@ -214,9 +241,34 @@ impl IssueSources {
             clock,
             notifier,
             runners: Mutex::new(HashMap::new()),
+            making: Mutex::new(HashMap::new()),
             autorun: std::sync::atomic::AtomicBool::new(true),
             me: me.clone(),
         })
+    }
+
+    /// Wait for, then hold, the one turn at making `project`: choosing its
+    /// source and making its channel. Two creates under one request share
+    /// the project id, so they take turns; the second then finds the
+    /// first's channel, answers it as a retry, and leaves its source as
+    /// that one made it, whichever source either asked for. Held until the
+    /// answer is dropped.
+    pub async fn making(&self, owner: Owner, project: ProjectId) -> Making {
+        let key = (owner, project);
+        let turn = self
+            .making
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.clone())
+            .or_default()
+            .clone();
+        let held = turn.clone().lock_owned().await;
+        Making {
+            sources: self.me.clone(),
+            key,
+            turn,
+            held: Some(held),
+        }
     }
 
     /// Whether a trigger starts a run. Off, runs happen only through
