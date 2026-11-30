@@ -129,6 +129,9 @@ CREATE TABLE project_sources (
     -- The latest GitHub `updated_at` applied (Unix seconds).
     cursor INTEGER,
     read_count INTEGER NOT NULL DEFAULT 0 CHECK (read_count >= 0),
+    -- The page the next read starts at: past 1 only while full pages all
+    -- sat in the cursor's second.
+    next_page INTEGER NOT NULL DEFAULT 1 CHECK (next_page >= 1),
     synced_at INTEGER,
     outcome TEXT CHECK (outcome IN ('complete', 'paging', 'not_connected', 'unauthorized',
         'not_found', 'unreachable', 'rate_limited')),

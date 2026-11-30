@@ -105,6 +105,10 @@ pub struct SourceRow {
     pub swept_at: Option<i64>,
     pub sweep_after: u64,
     pub pending_since: Option<i64>,
+    /// The page the next read starts at, from `cursor`. Past 1 only after
+    /// a run whose full pages all sat in the cursor's second, so the next
+    /// run reads on past them instead of again.
+    pub next_page: u32,
 }
 
 impl SourceRow {
@@ -215,7 +219,8 @@ pub trait SourceStore: Send + Sync {
         seeing: Seeing,
     ) -> IssueFuture<'_, Result<Option<Issue>, Fenced>>;
 
-    /// Move the cursor on, and count what the first sync read.
+    /// Move the cursor on, say which page the next read starts at, and
+    /// count what the first sync read.
     fn advance(
         &self,
         owner: Owner,
@@ -223,6 +228,7 @@ pub trait SourceStore: Send + Sync {
         version: u64,
         cursor: Option<i64>,
         read: u64,
+        next_page: u32,
     ) -> IssueFuture<'_, Result<(), Fenced>>;
 
     /// How a run ended, at `at`. `synced` marks the source synced then.
@@ -300,11 +306,14 @@ pub struct OutsideIssue {
 
 /// One page of a repository's issues changed since a cursor, the oldest
 /// change first. `full` says the page held all it could, so more may
-/// follow. Pull requests are already left out.
+/// follow. Pull requests are already left out, but `listed_through` is the
+/// latest `updated_at` the page listed, theirs included, so a run of pages
+/// that hold only pull requests still moves the cursor on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedPage {
     pub issues: Vec<OutsideIssue>,
     pub full: bool,
+    pub listed_through: Option<i64>,
 }
 
 /// One outside issue read by its own number.

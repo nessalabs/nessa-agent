@@ -131,7 +131,7 @@ async fn a_write_at_an_old_source_version_keeps_nothing() {
     );
     assert_eq!(
         store
-            .advance(owner(), project(), 2, Some(10), 1)
+            .advance(owner(), project(), 2, Some(10), 1, 1)
             .await
             .unwrap(),
         Err(Fenced::SourceMoved)
