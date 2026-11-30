@@ -15,7 +15,17 @@ export interface ViewerState {
   readonly unsure: readonly string[]
 }
 
+export interface ViewerTarget {
+  readonly sessionId?: string
+  readonly askId?: string
+}
+
 export type ViewerEvent =
+  | {
+      readonly type: "open"
+      readonly on: ViewerTarget | undefined
+      readonly listed: readonly WaitingDecision[]
+    }
   | {
       readonly type: "step"
       readonly by: 1 | -1
@@ -47,27 +57,39 @@ export type ViewerEvent =
       readonly listed: readonly WaitingDecision[]
     }
 
+const unopened: ViewerState = {
+  front: undefined,
+  place: 0,
+  moved: false,
+  drafts: {},
+  flights: {},
+  failures: {},
+  decided: [],
+  unsure: [],
+}
+
 export function openViewer(
   listed: readonly WaitingDecision[],
-  on: { readonly sessionId?: string; readonly askId?: string } | undefined,
+  on: ViewerTarget | undefined,
+  kept: ViewerState = unopened,
 ): ViewerState {
-  const byAsk = listed.find(
+  return viewerReducer(kept, { type: "open", on, listed })
+}
+
+function opened(
+  state: ViewerState,
+  listed: readonly WaitingDecision[],
+  on: ViewerTarget | undefined,
+): ViewerState {
+  const shown = shownOf(state, listed)
+  const byAsk = shown.find(
     (each) => on?.askId !== undefined && each.ask.askId === on.askId,
   )
-  const found = listed.findIndex(
+  const found = shown.findIndex(
     (each) => each.sessionId === (byAsk?.sessionId ?? on?.sessionId),
   )
   const place = Math.max(0, found)
-  return {
-    front: listed[place]?.sessionId,
-    place,
-    moved: false,
-    drafts: {},
-    flights: {},
-    failures: {},
-    decided: [],
-    unsure: [],
-  }
+  return { ...state, front: shown[place]?.sessionId, place, moved: false }
 }
 
 export function shownOf(
@@ -127,6 +149,8 @@ function without<T>(record: Readonly<Record<string, T>>, key: string) {
 
 export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerState {
   switch (event.type) {
+    case "open":
+      return opened(state, event.listed, event.on)
     case "listed":
       return pinned(state, event.listed)
     case "refused":

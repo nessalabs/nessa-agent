@@ -9284,10 +9284,14 @@ const steps = {
       .first()
       .getAttribute("data-decisions-choice")
     await page.keyboard.press("1")
-    const checked = await onAsk
-      .locator(`[data-decisions-choice="${first}"] input`)
-      .isChecked()
-      .catch(() => false)
+    const checked = await waitFor(
+      () =>
+        onAsk
+          .locator(`[data-decisions-choice="${first}"] input`)
+          .isChecked()
+          .catch(() => false),
+      5_000,
+    )
     if (!checked) failures.push("the 1 key did not pick the first choice")
     await page.keyboard.press("ControlOrMeta+Enter")
     await settled(
@@ -9303,12 +9307,14 @@ const steps = {
       .then(() => false)
       .catch(() => true)
     if (offered) failures.push("Needs you still offers the question the person answered")
-    const answers = ((await run.client.conversation.read(lead)).messages ?? []).filter(
-      (each) =>
-        each.role === "user" && (each.parts ?? []).some((part) => part.text === first),
-    )
-    if (answers.length !== 1)
-      failures.push(`the lead got the answer ${answers.length} times, not once`)
+    const answered = async () =>
+      ((await run.client.conversation.read(lead)).messages ?? []).filter(
+        (each) =>
+          each.role === "user" && (each.parts ?? []).some((part) => part.text === first),
+      ).length
+    await page.waitForTimeout(2_000)
+    const answers = await answered()
+    if (answers !== 1) failures.push(`the lead got the answer ${answers} times, not once`)
     if (await view.count()) await page.keyboard.press("Escape")
     await chooseLayout(page, "Three columns")
     await openStressConversation(page, run.main.id, run.main.title)

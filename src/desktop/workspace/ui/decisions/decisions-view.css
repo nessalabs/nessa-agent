@@ -130,7 +130,7 @@
 }
 
 .decisions-view-brief {
-  animation: decisions-in 180ms var(--decisions-ease);
+  animation: decisions-in var(--desktop-medium) var(--decisions-ease);
 }
 
 @keyframes decisions-in {

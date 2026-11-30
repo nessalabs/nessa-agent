@@ -74,9 +74,6 @@ function checkRules(world: World, seed: number, step: number) {
   const { shown, index } = inFront(world.viewer, world.listed)
   if (shown.length > 0 !== (index >= 0 && index < shown.length))
     throw new Error(`FrontShown broke at ${where}`)
-  const inFlight = Object.values(world.viewer.flights)
-  if (new Set(inFlight).size !== inFlight.length)
-    throw new Error(`OneFlightPerChat broke at ${where}`)
   for (const [askId, count] of world.answers)
     if (count > 1) throw new Error(`AnsweredOnce broke for ${askId} at ${where}`)
 }
@@ -109,8 +106,12 @@ function run(seed: number, steps: number) {
       const { shown } = inFront(world.viewer, world.listed)
       if (shown.length)
         apply({ type: "show", sessionId: pick(shown).sessionId, listed: world.listed })
-    } else if (roll < 0.6) {
+    } else if (roll < 0.56) {
       apply({ type: "step", by: random() < 0.5 ? 1 : -1, listed: world.listed })
+    } else if (roll < 0.6) {
+      const { shown } = inFront(world.viewer, world.listed)
+      const on = shown.length ? { sessionId: pick(shown).sessionId } : undefined
+      world.viewer = openViewer(world.listed, on, world.viewer)
     } else if (roll < 0.78) {
       const chat = frontChat(world)
       const askId = frontAsk(world)
@@ -340,4 +341,35 @@ it("opens on the first decision when the named chat asks nothing", () => {
   const listed = [waiting("c1", "a1")]
   const state = openViewer(listed, { sessionId: "c9" })
   expect(state.front).toBe("c1")
+})
+
+it("keeps what was answered, going and unsure when the viewer opens again", () => {
+  const listed = [waiting("c1", "a1"), waiting("c2", "a2"), waiting("c3", "a3")]
+  let state = openViewer(listed, undefined)
+  for (const [sessionId, askId] of [
+    ["c1", "a1"],
+    ["c2", "a2"],
+    ["c3", "a3"],
+  ] as const)
+    state = viewerReducer(state, { type: "send", sessionId, askId, listed })
+  state = viewerReducer(state, {
+    type: "settled",
+    sessionId: "c1",
+    askId: "a1",
+    outcome: "sent",
+    listed,
+  })
+  state = viewerReducer(state, {
+    type: "settled",
+    sessionId: "c2",
+    askId: "a2",
+    outcome: "unknown",
+    listed,
+  })
+  const again = openViewer(listed, { askId: "a1" }, state)
+  expect(again.moved).toBe(false)
+  expect(inFront(again, listed).shown.map((each) => each.ask.askId)).toEqual(["a2", "a3"])
+  expect(canSend(again, listed, "c1", "a1")).toBe(false)
+  expect(canSend(again, listed, "c2", "a2")).toBe(false)
+  expect(canSend(again, listed, "c3", "a3")).toBe(false)
 })

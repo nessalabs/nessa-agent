@@ -20,9 +20,9 @@ model:
   config: tla/services/desktop/workspace/NeedsYouViewer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T12:00:11.531Z
+  date: 2026-11-30T12:12:30.588Z
   config: tla/services/desktop/workspace/NeedsYouViewer.cfg
-  modelDigest: ab1b49485b3c3df109db1387d220cad65918fed9e5967cf5cc5acd59b9cd0b80
+  modelDigest: e1667364a3e7566e7359e52b2723111ca152d9debcb4e4ebd5a34784f3ccbc12
   states: 730
   held:
     - FrontShown
@@ -103,7 +103,10 @@ stateDiagram-v2
    reads the window's list again. If the chat no longer asks that ask, nothing
    is sent and the viewer says "Not sent: this chat no longer asks it."
 
-Whether a send may go is decided in one place, the reducer. The view asks it
+The viewer's state lives as long as the window, not the view. Closing it,
+going to an issue, or a reconnect that hides it keeps what was answered, what
+is going and what is unsure, so opening it again only chooses what is in
+front. Whether a send may go is decided in one place, the reducer. The view asks it
 to start the send and sends the message only when the reducer took it.
 
 The gateway does not take an ask id with the message, by the decision to keep
@@ -134,7 +137,8 @@ The model follows two chats and three asks: the first chat asks, the second
 asks, then the first replaces its question. Any ask can also leave without the
 viewer (answered in the chat, auto-picked). The gateway's truth and the
 window's list are separate, and the list catches up later. The person steps
-between shown chats and sends. A send's outcome comes back later, in any order
+between shown chats, closes and opens the viewer again on any shown chat, and
+sends. A send's outcome comes back later, in any order
 with everything else: sent, refused, or unknown. An unknown outcome is checked
 in its worst case, where the message did reach the chat. A refused send only
 frees the chat for another send, as if none was made. Once an ask got two answers the
@@ -153,6 +157,8 @@ on a finite state space, not the TypeScript; the reducer's property test
 replays the same rules against `decisions-viewer.ts`. The negative controls
 are in
 [issues-desktop.mjs](../../../../../scripts/state-docs/probes/issues-desktop.mjs).
+A model that forgets answers on reopen grows past the checker's state budget,
+so the property test, which reopens the viewer at random, is that control.
 
 ## Model coverage
 

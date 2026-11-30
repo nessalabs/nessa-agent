@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -50,6 +51,7 @@ import {
   type ViewerDraft,
   type ViewerEvent,
   type ViewerState,
+  type ViewerTarget,
 } from "../../model/decisions-viewer"
 import {
   acceptedByDefault,
@@ -64,10 +66,7 @@ import "./decisions-view.css"
 
 const openEvent = "nessa:open-decisions"
 
-export interface DecisionTarget {
-  readonly sessionId?: string
-  readonly askId?: string
-}
+export type DecisionTarget = ViewerTarget
 
 export type IssueLink = (
   sessionId: string,
@@ -118,8 +117,19 @@ export function DecisionsHost({
   title?: string
   issueLink?: IssueLink
 }) {
+  const store = useWorkspaceStore()
+  const [viewer, change] = useViewer(() =>
+    openViewer(selectWaitingDecisions(store.getState()), undefined),
+  )
   return open ? (
-    <DecisionsSurface on={on} onClose={onClose} title={title} issueLink={issueLink} />
+    <DecisionsSurface
+      on={on}
+      onClose={onClose}
+      title={title}
+      issueLink={issueLink}
+      viewer={viewer}
+      change={change}
+    />
   ) : null
 }
 
@@ -131,12 +141,17 @@ const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
 
 const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
   sent: "sent",
-  "not-asked": "not-asked",
+  "not-asked": "failed",
   unknown: "unknown",
   refused: "failed",
 }
 
-function useViewer(open: () => ViewerState) {
+type ViewerChange = (event: ViewerEvent) => {
+  readonly before: ViewerState
+  readonly after: ViewerState
+}
+
+function useViewer(open: () => ViewerState): readonly [ViewerState, ViewerChange] {
   const [viewer, setViewer] = useState(open)
   const held = useRef(viewer)
   const change = useCallback((event: ViewerEvent) => {
@@ -166,19 +181,23 @@ function DecisionsSurface({
   onClose,
   title,
   issueLink,
+  viewer,
+  change,
 }: {
   on: DecisionTarget | undefined
   onClose: () => void
   title: string
   issueLink: IssueLink | undefined
+  viewer: ViewerState
+  change: ViewerChange
 }) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
   const now = useNow(60_000)
   const listed = useWorkspaceSelector(selectWaitingDecisions)
-  const [viewer, change] = useViewer(() =>
-    openViewer(selectWaitingDecisions(store.getState()), on),
-  )
+  useLayoutEffect(() => {
+    change({ type: "open", on, listed: selectWaitingDecisions(store.getState()) })
+  }, [change, on, store])
   const [accepting, setAccepting] = useState(false)
   const { shown, index } = inFront(viewer, listed)
   const decision = index >= 0 ? shown[index] : undefined
@@ -240,15 +259,17 @@ function DecisionsSurface({
     if (decision) change({ type: "draft", askId: decision.ask.askId, draft: next })
   }
   const ownWords = draft !== undefined && "own" in draft
+  const askId = decision?.ask.askId
   useEffect(() => {
-    if (ownWords) ownField.current?.focus()
-  }, [ownWords, decision?.ask.askId])
-  useEffect(() => {
-    if (!viewer.moved) return
+    if (ownWords) {
+      ownField.current?.focus()
+      return
+    }
+    if (!viewer.moved || askId === undefined) return
     const radios = choicesRef.current?.querySelectorAll<HTMLInputElement>("input")
     const target = [...(radios ?? [])].find((input) => input.checked) ?? radios?.[0]
     target?.focus({ preventScroll: true })
-  }, [viewer.moved, decision?.ask.askId])
+  }, [ownWords, viewer.moved, askId])
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (accepting || event.defaultPrevented) return
@@ -258,9 +279,10 @@ function DecisionsSurface({
       return
     }
     if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.key === "j" || event.key === "k") {
+    const key = event.key.toLowerCase()
+    if (key === "j" || key === "k") {
       event.preventDefault()
-      change({ type: "step", by: event.key === "j" ? 1 : -1, listed })
+      change({ type: "step", by: key === "j" ? 1 : -1, listed })
       return
     }
     const picked = Number(event.key)
@@ -414,6 +436,9 @@ function DecisionsSurface({
           ) : accepting ? (
             <AcceptAll
               decisions={shown}
+              answerable={(each) =>
+                canSend(viewer, listed, each.sessionId, each.ask.askId)
+              }
               sending={viewer.flights}
               failures={viewer.failures}
               onSend={(chosen) => {
@@ -661,20 +686,26 @@ function FactCell({
 
 function AcceptAll({
   decisions,
+  answerable,
   sending,
   failures,
   onSend,
 }: {
   decisions: readonly WaitingDecision[]
+  answerable: (each: WaitingDecision) => boolean
   sending: Readonly<Record<string, string>>
   failures: Readonly<Record<string, SendOutcomeWord>>
   onSend: (chosen: readonly WaitingDecision[]) => void
 }) {
   const [ticked, setTicked] = useState<readonly string[]>(() =>
-    decisions.filter(acceptedByDefault).map((each) => each.ask.askId),
+    decisions
+      .filter((each) => acceptedByDefault(each) && answerable(each))
+      .map((each) => each.ask.askId),
   )
   const busy = decisions.some((each) => sending[each.sessionId] !== undefined)
-  const chosen = decisions.filter((each) => ticked.includes(each.ask.askId))
+  const chosen = decisions.filter(
+    (each) => ticked.includes(each.ask.askId) && answerable(each),
+  )
   return (
     <section
       className="decisions-view-inner decisions-view-accept"
@@ -717,7 +748,7 @@ function AcceptAll({
                 ) : null}
               </span>
             ),
-            disabled: !choice,
+            disabled: !choice || (!busy && !answerable(each)),
           }
         })}
       />

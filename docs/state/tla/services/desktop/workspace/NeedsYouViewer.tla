@@ -59,6 +59,12 @@ Step(c) ==
   /\ Shown(listed, decided, c) /\ front # c /\ front' = c
   /\ UNCHANGED <<next, waiting, listed, decided, unsure, flights, got, twice, stolen>>
 
+\* The person closes the viewer and opens it again on a shown chat. What was
+\* answered, is going or is unsure stays with the window, not the view.
+Reopen(c) ==
+  /\ Shown(listed, decided, c) /\ front' = c
+  /\ UNCHANGED <<decided, unsure, flights, next, waiting, listed, got, twice, stolen>>
+
 \* Send: the ask the list shows for the chat in front, when nothing is
 \* already going to that chat.
 Send ==
@@ -91,7 +97,7 @@ Settle(x) ==
 \* Once an ask got two answers a rule is broken, and the model stops there.
 Next ==
   /\ ~twice
-  /\ \/ \E c \in Chats: Leave(c) \/ Step(c)
+  /\ \/ \E c \in Chats: Leave(c) \/ Step(c) \/ Reopen(c)
      \/ Ask \/ Sync \/ Send
      \/ \E x \in flights: Settle(x)
 
