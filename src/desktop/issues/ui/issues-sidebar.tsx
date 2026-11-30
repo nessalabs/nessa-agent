@@ -100,7 +100,10 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             label="Issues"
             current={isPlace(current, "issues")}
             count={counts.known ? String(counts.total) : ""}
-            onClick={() => go({ kind: "issues", scope: "all" })}
+            onClick={() => {
+              dispatch(showContent({ content: "panes" }))
+              go({ kind: "issues", scope: "all" })
+            }}
           />
           <PlaceRow
             glyph="agents"

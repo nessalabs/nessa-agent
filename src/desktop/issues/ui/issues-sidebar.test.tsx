@@ -127,7 +127,7 @@ describe("the Issues sidebar", () => {
     await act(async () => root.unmount())
   })
 
-  it("shows Needs you only while a decision waits, and opens the Agents overview on it", async () => {
+  it("shows Needs you only while a decision waits, opens the Agents overview on it, and leaves it for a list", async () => {
     const { root, store } = await render({ waiting: true })
     expect(rows()).toContain("Needs you, 1 waits on you")
     await act(async () => row("Needs you")?.click())
@@ -137,6 +137,14 @@ describe("the Issues sidebar", () => {
     await act(async () => row("Agents")?.click())
     expect(store.getState().workspace.content).toBe("agents")
     expect(store.getState().workspace.overview.group).toBeNull()
+    await act(async () => row("Issues")?.click())
+    expect(store.getState().workspace.content).toBe("panes")
+    expect(current()).toEqual(["Issues, 3"])
+    expect(host.querySelectorAll(".issues-list-row")).toHaveLength(3)
+    await act(async () => row("Needs you")?.click())
+    await act(async () => row("gateway")?.click())
+    expect(store.getState().workspace.content).toBe("panes")
+    expect(current()).toEqual(["gateway, 1 open"])
     await act(async () => root.unmount())
   })
 
