@@ -134,6 +134,35 @@ probes.push(
   },
   {
     document: versions,
+    name: "Read again after moved without a bound",
+    expectedRules: ["MovesBounded"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "/\\ IF moves < MaxMoves /\\ issued < MaxReads",
+          "/\\ IF issued < MaxReads",
+        )
+        .replace(
+          "THEN IF moves < MaxMoves /\\ issued < MaxReads",
+          "THEN IF issued < MaxReads",
+        )
+        .replace(
+          '/\\ a.kind = "moved" /\\ moves < MaxMoves /\\ issued < MaxReads',
+          '/\\ a.kind = "moved" /\\ issued < MaxReads',
+        ),
+  },
+  {
+    document: versions,
+    name: "Keep a file loading when its answer is moved",
+    expectedRules: ["NoStuckLoading"],
+    mutate: (spec) =>
+      spec.replace(
+        'ELSE IF a.kind = "moved"\n            THEN IF moves < MaxMoves /\\ issued < MaxReads\n                 THEN /\\ file\' = [file EXCEPT !.st = "stale"]\n                      /\\ Issue\n                      /\\ UNCHANGED retry',
+        'ELSE IF a.kind = "moved"\n            THEN IF moves < MaxMoves /\\ issued < MaxReads\n                 THEN /\\ file\' = file\n                      /\\ UNCHANGED <<issued, lists, listErr, retry>>',
+      ),
+  },
+  {
+    document: versions,
     name: "Apply a file answer for another version",
     expectedRules: ["DiffIsShownVersion"],
     mutate: (spec) => spec.replace("/\\ IF a.ver # shown.ver", "/\\ IF FALSE"),

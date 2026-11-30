@@ -117,8 +117,11 @@ So a guide check never uses a listing from before the agent's last edit.
 
 The structural rule: a page or a file read is answered from a listing the
 gateway keeps, never from what the request says. The gateway keeps, in memory and by version, the four listings per root used
-most recently; a listing is used when it is made and each time it serves a
-page or a file. A listing made for anyone (another device, the agent's
+most recently, at most 16 listings across all roots, and none unused for 10
+minutes; a listing is used when it is made and each time it serves a page or
+a file. A listing holds at most 2,000 rows of at most about 2.2 KB each, so
+the cache stays under about 70 MB at its worst and is usually a few hundred
+KB. A listing made for anyone (another device, the agent's
 `read_changes`, a guide check) is kept the same way, so a reader in the
 middle of its pages keeps its listing among the four unless four newer
 listings are made first.
@@ -133,6 +136,8 @@ listings are made first.
   following a symlink in a folder on the way.
 - A page offset at or past the listing's last row, or a file offset at or
   past the side's size (other than 0 for an empty side), is
+  `invalid_request`. For the new side the identity check comes first, so a
+  file cut shorter since the listing answers `changed`, not
   `invalid_request`.
 
 ## Every answer fits one frame
@@ -254,12 +259,16 @@ The agent in a chat does not see the owner's `nessa mcp` surface. Two
 conversation tools are bound to the chat the turn runs in and admitted as the
 `AgentTurn` principal by a new Cedar action, as `conversation.ask_owner` is:
 
-- `read_changes`: the whole listing for its own folder in one result:
-  `version`, `root`, `truncated`, `totals` and every row's `path`, `oldPath`,
-  `status`, `additions`, `deletions` and `binary`, without blobs or paging
-  (a tool result does not cross the socket, and 2,000 rows stay under
-  about 200 KiB). It is a listing like any other: it is kept, and it can be
-  the one a guide is written for;
+- `read_changes { page? }`: the listing for its own folder, paged like
+  `changes.read` but sized for a tool result: at most 100 rows and 16 KiB of
+  text per result, as the other conversation tools are. Each result carries
+  `version`, `root`, `repository` (name, branch, baseRef, baseCommit, so the
+  agent never works out the base itself), `truncated`, `totals`, `offset`,
+  `next` and the rows' `path`, `oldPath`, `status`, `additions`, `deletions`
+  and `binary`, without blobs. Without `page` it lists afresh; with
+  `page: { version, offset }` it reads the kept listing, or says `moved`. It
+  is a listing like any other: it is kept, and it can be the one a guide is
+  written for;
 - `set_change_guide { version, guide }`: the same checks as
   `changes.guide.set`.
 
@@ -312,7 +321,8 @@ on which fields are present:
 - `ChangedFile`: `oldPath` is set for `renamed`, may be set for a moved
   `submodule`, and is null otherwise; `oldBlob` is null for `added` and set
   for `modified`, `deleted` and `renamed`; `newBlob` is null for `deleted`;
-  a `submodule` has at least one of the two; and `largeStamp` is set only for
+  a `submodule` may have either or both null (both for a nested repository
+  with no commit yet); and `largeStamp` is set only for
   an `added` or `modified` row whose untracked working-tree side has no
   `newBlob`.
 
