@@ -419,6 +419,26 @@ describe("following a project's issues", () => {
     expect(copy().counts).toEqual({ default: 9 })
   })
 
+  it("takes a fresh snapshot when a project it skipped is readable again", async () => {
+    const gateway = seeded(1)
+    const other = gateway.seed({ projectId: "ch_aaaaaaaaaa", title: "Elsewhere" })
+    const { copy } = harness(gateway, everyProject("local"))
+    await settle()
+    expect(copy().held[other.issueId]?.title).toBe("Elsewhere")
+    gateway.revoke("ch_aaaaaaaaaa")
+    gateway.touch(other.issueId, { title: "Renamed while hidden" })
+    const mine = Object.values(copy().held).find((card) => card.projectId === "default")!
+    gateway.touch(mine.issueId, { title: "Seen after it" })
+    await settle()
+    expect(copy().held[mine.issueId]?.title).toBe("Seen after it")
+    expect(copy().counts).toEqual({ default: 1 })
+    gateway.grant("ch_aaaaaaaaaa")
+    await settle(60)
+    expect(copy().phase).toBe("live")
+    expect(copy().held[other.issueId]?.title).toBe("Renamed while hidden")
+    expect(copy().counts).toEqual({ default: 1, ch_aaaaaaaaaa: 1 })
+  })
+
   it("leaves the copy on screen but not Live once nothing follows it", async () => {
     const gateway = seeded(2)
     const { copy, follower } = harness(gateway)

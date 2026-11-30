@@ -244,4 +244,21 @@ export const probes = [
         "THEN UNCHANGED <<shown, held>>",
       ),
   },
+  {
+    document: counts,
+    name: "Resume the owner-wide feed instead of opening a fresh snapshot",
+    expectedRules: ["CardsAgree"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ has' = allowed /\\ hidden' = {p \\in Projects : ~allowed[p]}",
+        "/\\ has' = has /\\ hidden' = {}",
+      ),
+  },
+  {
+    document: counts,
+    name: "Keep the feed open when a skipped project is readable again",
+    expectedRules: ["CardsAgree"],
+    mutate: (spec) =>
+      spec.replace("Regranted == \\E p \\in hidden : allowed[p]", "Regranted == FALSE"),
+  },
 ]

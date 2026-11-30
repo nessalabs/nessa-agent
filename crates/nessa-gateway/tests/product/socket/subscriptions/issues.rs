@@ -427,8 +427,8 @@ async fn a_feed_of_every_project_counts_and_shows_only_projects_the_person_may_r
     let (child, _) = client.reply("child").await;
     assert_eq!(child["error"]["code"], "issue_not_found", "{child}");
 
-    fixture.open_in("ch_aaaaaaaaaa", "Hidden again").await;
     fixture.close(&kept).await;
+    fixture.open_in("ch_aaaaaaaaaa", "Hidden again").await;
     let want = json!([{"projectId": "default", "open": 1}]);
     let (mut counted, mut closed) = (false, false);
     let frames = client
@@ -450,9 +450,15 @@ async fn a_feed_of_every_project_counts_and_shows_only_projects_the_person_may_r
         if frame["event"] != "issue.changed" {
             continue;
         }
-        for issue in frame["payload"]["issues"].as_array().unwrap() {
+        let issues = frame["payload"]["issues"].as_array().unwrap();
+        for issue in issues {
             assert_eq!(issue["projectId"], "default", "{frame}");
         }
+        assert_eq!(
+            frame["payload"]["cursor"]["changeSeq"],
+            issues.last().unwrap()["changeSeq"],
+            "{frame}"
+        );
     }
     client.quiet(&id).await;
     client.close().await;
@@ -465,5 +471,27 @@ async fn a_feed_of_every_project_is_refused_a_null_project() {
     client.send("feed", "issue.subscribe", json!({"projectId": null}));
     let (reply, _) = client.reply("feed").await;
     assert_eq!(reply["ok"], false, "{reply}");
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_feed_of_every_project_never_resumes() {
+    let fixture = IssueFixture::new().await;
+    fixture.open("Mine").await;
+    let mut client = fixture.connect();
+    client.send("first", "issue.subscribe", json!({}));
+    let (first, _) = client.reply("first").await;
+    let head = first["payload"]["head"].clone();
+    let id = first["payload"]["subscriptionId"].clone();
+    client.send("stop", "issue.unsubscribe", json!({"subscriptionId": id}));
+    let (stopped, _) = client.reply("stop").await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    client.send("again", "issue.subscribe", json!({"after": head}));
+    let (again, _) = client.reply("again").await;
+    assert_eq!(again["ok"], true, "{again}");
+    assert_eq!(again["payload"]["resumed"], false, "{again}");
+    client.send("one", "issue.subscribe", json!({"projectId": "default", "after": head}));
+    let (one, _) = client.reply("one").await;
+    assert_eq!(one["payload"]["resumed"], true, "{one}");
     client.close().await;
 }

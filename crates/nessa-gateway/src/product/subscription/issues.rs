@@ -15,7 +15,7 @@ use nessa_protocol::product::generated::{
     ConversationSubscriptionEnded, IssueChanged, IssueCounts, IssueErrorCode, IssuePageCursor,
     IssuePageResult, IssueProjectCount, IssueSourceChanged, IssueSubscribeResult,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, OwnedSemaphorePermit};
@@ -71,6 +71,7 @@ struct Feed {
     told: u64,
     told_source: Option<serde_json::Value>,
     told_counts: Option<Vec<(String, u64)>>,
+    hidden: HashSet<ProjectId>,
 }
 
 type Allowed = HashMap<ProjectId, bool>;
@@ -122,6 +123,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
         told: 0,
         told_source: None,
         told_counts: None,
+        hidden: HashSet::new(),
     };
     if let Err(stop) = feed.admitted(&request).await {
         return refuse(&stop_code(&stop), slot);
@@ -134,6 +136,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     };
     let resumed = after
         .as_ref()
+        .filter(|_| feed.project.is_some())
         .filter(|after| {
             after.incarnation == head.incarnation && after.change_seq <= head.change_seq
         })
@@ -310,11 +313,16 @@ impl Feed {
             issues: Vec::new(),
         };
         let kept = fit(&frame, &cards, Option::as_ref);
-        let last = changed[kept - 1].change_seq;
+        let scanned = changed[kept - 1].change_seq;
         let more = kept < changed.len() || changed.len() == FRAME_ISSUES;
-        frame.cursor = wire_cursor(&self.cursor(last));
+        for (issue, card) in changed.iter().zip(&cards).take(kept) {
+            if card.is_none() {
+                self.hidden.insert(issue.project.clone());
+            }
+        }
         frame.issues = cards.into_iter().take(kept).flatten().collect();
-        if !frame.issues.is_empty() {
+        if let Some(last) = frame.issues.last().map(|card| card.change_seq) {
+            frame.cursor = wire_cursor(&self.cursor(last));
             let payload = serde_json::to_value(&frame).map_err(|_| Stop::SourceClosed)?;
             self.offer(Outgoing::Event {
                 name: product_event::ISSUE_CHANGED,
@@ -323,7 +331,7 @@ impl Feed {
             .await?;
             self.told = last;
         }
-        self.position = last;
+        self.position = scanned;
         Ok(more)
     }
 
@@ -341,6 +349,9 @@ impl Feed {
                 .allowed(&current, request, &count.project, &mut seen)
                 .await?
             {
+                if self.hidden.contains(&count.project) {
+                    return Err(Stop::SourceClosed);
+                }
                 projects.push((count.project.as_str().to_owned(), u64::from(count.open)));
             }
         }
@@ -471,6 +482,9 @@ impl Feed {
                     return Err(stop);
                 }
             };
+            if !shown {
+                self.hidden.insert(issue.project.clone());
+            }
             cards.push(shown.then(|| wire_card(issue)));
         }
         let mut result = IssuePageResult {

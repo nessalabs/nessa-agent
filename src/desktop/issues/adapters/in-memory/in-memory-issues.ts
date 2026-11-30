@@ -25,6 +25,7 @@ interface Live {
   incarnation: string
   closed: boolean
   told?: string
+  hidden: Set<string>
 }
 
 export interface InMemoryIssuesOptions {
@@ -41,6 +42,7 @@ export interface InMemoryIssues extends IssuesGateway {
   lag(projectId: string): void
   restore(keep?: (issue: Issue) => boolean): void
   revoke(projectId: string): void
+  grant(projectId: string): void
   hold(): void
   release(): void
   readonly calls: readonly string[]
@@ -202,6 +204,9 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
   function send(sub: Live) {
     if (sub.closed || sub.incarnation !== inc()) return
+    for (const s of store.values())
+      if (s.issue.changeSeq > sub.cursor && !follows(sub, s.issue.projectId))
+        sub.hidden.add(s.issue.projectId)
     const past = [...store.values()]
       .filter((s) => follows(sub, s.issue.projectId) && s.issue.changeSeq > sub.cursor)
       .sort((a, b) => a.issue.changeSeq - b.issue.changeSeq)
@@ -348,6 +353,12 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       for (const sub of [...live.values()]) end(sub, { reason: "disconnected" })
     },
 
+    grant(projectId) {
+      revoked.delete(projectId)
+      for (const sub of [...live.values()])
+        if (sub.every && sub.hidden.has(projectId)) end(sub, { reason: "source_closed" })
+    },
+
     revoke(projectId) {
       revoked.add(projectId)
       for (const sub of [...live.values()])
@@ -372,7 +383,10 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         const every = isEveryProject(projectId)
         if (!every) check(projectId)
         const resumed =
-          after !== undefined && after.incarnation === inc() && after.changeSeq <= seq
+          !every &&
+          after !== undefined &&
+          after.incarnation === inc() &&
+          after.changeSeq <= seq
         const sub: Live = {
           id: String(++subscriptions),
           projectId,
@@ -381,6 +395,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
           events,
           incarnation: inc(),
           closed: false,
+          hidden: new Set(revoked),
         }
         live.set(sub.id, sub)
         const head: IssueCursor = { incarnation: inc(), changeSeq: seq }
