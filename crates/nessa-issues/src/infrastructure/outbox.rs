@@ -13,7 +13,7 @@ use serde_json::Value;
 
 const ROW: &str = "SELECT o.entry_id, o.organization_id, o.owner_id, o.issue, i.number, \
                    o.assignment_id, o.thread, o.actor_principal, o.actor_surface, e.body, \
-                   o.state, o.attempts, o.next_attempt_at, o.updated_at \
+                   o.state, o.attempts, o.next_attempt_at, o.updated_at, o.tried \
                    FROM issue_note_outbox o \
                    JOIN issues i ON i.id = o.issue \
                    JOIN entries e ON e.id = o.entry_id";
@@ -30,6 +30,7 @@ type Raw = (
     String,
     String,
     String,
+    i64,
     i64,
     i64,
     i64,
@@ -51,6 +52,7 @@ fn raw(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Raw> {
         row.get(11)?,
         row.get(12)?,
         row.get(13)?,
+        row.get(14)?,
     ))
 }
 
@@ -70,6 +72,7 @@ fn decode(raw: Raw) -> Result<OutboxRow, StoreError> {
         attempts,
         next_attempt_at,
         updated_at,
+        tried,
     ) = raw;
     let body: Value = serde_json::from_str(&body).map_err(|_| unreadable("outbox comment"))?;
     let body = body
@@ -96,6 +99,7 @@ fn decode(raw: Raw) -> Result<OutboxRow, StoreError> {
         body,
         state: OutboxState::parse(&state).ok_or_else(|| unreadable("outbox state"))?,
         attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
+        tried: tried != 0,
         next_attempt_at,
         updated_at,
     })
@@ -137,6 +141,19 @@ impl NoteOutbox for LocalIssueStore {
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
             rows.into_iter().map(decode).collect()
+        })
+    }
+
+    fn mark_tried(&self, entry: EntryId, assignment: AssignmentId) -> IssueFuture<'_, bool> {
+        self.run(move |connection| {
+            let changed = connection
+                .execute(
+                    "UPDATE issue_note_outbox SET tried = 1 \
+                     WHERE entry_id = ?1 AND assignment_id = ?2 AND state = 'owed'",
+                    params![entry.as_str(), assignment.0],
+                )
+                .map_err(failed)?;
+            Ok(changed == 1)
         })
     }
 
@@ -223,7 +240,7 @@ impl NoteOutbox for LocalIssueStore {
                     transaction
                         .execute(
                             "UPDATE issue_note_outbox SET state = 'owed', assignment_id = ?2, \
-                             thread = ?3, attempts = 0, next_attempt_at = ?4, updated_at = ?4 \
+                             thread = ?3, attempts = 0, tried = 0, next_attempt_at = ?4, updated_at = ?4 \
                              WHERE entry_id = ?1",
                             params![entry.as_str(), assignment.0, thread.as_str(), now],
                         )
@@ -245,15 +262,21 @@ impl NoteOutbox for LocalIssueStore {
         })
     }
 
-    fn delete(&self, entry: EntryId) -> IssueFuture<'_, ()> {
+    fn settle(
+        &self,
+        entry: EntryId,
+        assignment: AssignmentId,
+        from: OutboxState,
+    ) -> IssueFuture<'_, bool> {
         self.run(move |connection| {
-            connection
+            let changed = connection
                 .execute(
-                    "DELETE FROM issue_note_outbox WHERE entry_id = ?1",
-                    params![entry.as_str()],
+                    "DELETE FROM issue_note_outbox \
+                     WHERE entry_id = ?1 AND assignment_id = ?2 AND state = ?3",
+                    params![entry.as_str(), assignment.0, from.as_str()],
                 )
                 .map_err(failed)?;
-            Ok(())
+            Ok(changed == 1)
         })
     }
 

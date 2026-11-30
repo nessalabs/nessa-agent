@@ -20,6 +20,7 @@ fn row(body: &str) -> OutboxRow {
         body: CommentBody::new(body).unwrap(),
         state: OutboxState::Owed,
         attempts: 0,
+        tried: false,
         next_attempt_at: 0,
         updated_at: 0,
     }
@@ -82,6 +83,9 @@ impl NoteOutbox for Leads {
     fn left_before(&self, _: i64, _: usize) -> IssueFuture<'_, Vec<OutboxRow>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+    fn mark_tried(&self, _: EntryId, _: AssignmentId) -> IssueFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
     fn mark_left(&self, _: EntryId, _: AssignmentId, _: i64) -> IssueFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
@@ -94,8 +98,8 @@ impl NoteOutbox for Leads {
     fn reowe(&self, _: EntryId, _: i64) -> IssueFuture<'_, Reowed> {
         Box::pin(async { Ok(Reowed::Unchanged) })
     }
-    fn delete(&self, _: EntryId) -> IssueFuture<'_, ()> {
-        Box::pin(async { Ok(()) })
+    fn settle(&self, _: EntryId, _: AssignmentId, _: OutboxState) -> IssueFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
     }
     fn defer(&self, _: EntryId, _: i64, _: i64) -> IssueFuture<'_, ()> {
         Box::pin(async { Ok(()) })

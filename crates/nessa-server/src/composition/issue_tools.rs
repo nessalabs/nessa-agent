@@ -69,6 +69,8 @@ enum Request {
     Mine,
     Read {
         issue: IssueId,
+        /// Entries older than this one, to page back; the newest without.
+        before: Option<EntryId>,
     },
     Text {
         issue: IssueId,
@@ -102,7 +104,7 @@ impl Request {
     fn issue(&self) -> Option<&IssueId> {
         match self {
             Self::Mine => None,
-            Self::Read { issue }
+            Self::Read { issue, .. }
             | Self::Text { issue, .. }
             | Self::Post { issue, .. }
             | Self::Ask { issue, .. }
@@ -120,6 +122,7 @@ struct NoArguments {}
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct ReadArguments {
     issue_id: String,
+    before: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -164,6 +167,14 @@ fn arguments<T: for<'de> Deserialize<'de>>(value: Value) -> Result<T, &'static s
     serde_json::from_value(value).map_err(|_| INVALID)
 }
 
+/// An entry of an issue, by its `ent_` id.
+fn entry_id(entry: &str) -> Result<EntryId, &'static str> {
+    if !entry.starts_with("ent_") {
+        return Err(INVALID);
+    }
+    EntryId::new(entry).map_err(|_| INVALID)
+}
+
 fn issue_id(value: &str) -> Result<IssueId, &'static str> {
     if !value.starts_with("iss_") {
         return Err(INVALID);
@@ -181,19 +192,14 @@ fn request(tool: &str, value: Value) -> Result<Request, &'static str> {
             let read: ReadArguments = arguments(value)?;
             Request::Read {
                 issue: issue_id(&read.issue_id)?,
+                before: read.before.as_deref().map(entry_id).transpose()?,
             }
         }
         "read_text" => {
             let text: TextArguments = arguments(value)?;
             Request::Text {
                 issue: issue_id(&text.issue_id)?,
-                entry: match text.entry_id {
-                    None => None,
-                    Some(entry) if entry.starts_with("ent_") => {
-                        Some(EntryId::new(&entry).map_err(|_| INVALID)?)
-                    }
-                    Some(_) => return Err(INVALID),
-                },
+                entry: text.entry_id.as_deref().map(entry_id).transpose()?,
             }
         }
         "post_to_issue" => {
@@ -377,7 +383,7 @@ async fn ask(
     ask: OwnerAsk,
 ) -> Value {
     if let Err(error) = issues
-        .thread_read(thread.clone(), IssueRef::Id(issue.clone()), 0)
+        .thread_read(thread.clone(), IssueRef::Id(issue.clone()), None, 0)
         .await
     {
         return failed(code(&error));
@@ -419,8 +425,8 @@ async fn run(issues: &IssuesService, thread: ThreadId, request: Request) -> Valu
                 .collect();
             json!({"issues": shown, "moreIssues": list.len() > LIST_ISSUES})
         }),
-        Request::Read { issue } => issues
-            .thread_read(thread.clone(), IssueRef::Id(issue), READ_ENTRIES)
+        Request::Read { issue, before } => issues
+            .thread_read(thread.clone(), IssueRef::Id(issue), before, READ_ENTRIES)
             .await
             .map(|read| {
                 // Newest first until the answer's budget is spent, so the
@@ -560,8 +566,11 @@ impl BuiltInServer for IssueTools {
             ),
             tool(
                 "read_issue",
-                "Read one issue this thread is on and its newest timeline entries.",
-                json!({"issueId": issue}),
+                "Read one issue this thread is on and its newest timeline entries. When olderEntries is true, read again with before set to the oldest entryId shown to page back.",
+                json!({
+                    "issueId": issue,
+                    "before": {"type":"string","pattern":"^ent_[0-9a-f]{32}$","description":"Read the entries older than this one."},
+                }),
                 &["issueId"],
                 true,
             ),

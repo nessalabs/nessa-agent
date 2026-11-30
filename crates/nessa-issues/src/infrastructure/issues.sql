@@ -116,6 +116,10 @@ CREATE TABLE issue_note_outbox (
     state TEXT NOT NULL CHECK (state IN ('owed', 'left', 'recall', 'dead')),
     next_attempt_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
+    -- 1 once the relay may have left a note in the assignment's
+    -- conversation: a deleted conversation's records no longer say whether
+    -- a turn took it, so such a row is never owed again.
+    tried INTEGER NOT NULL DEFAULT 0 CHECK (tried IN (0, 1)),
     updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX outbox_due ON issue_note_outbox (state, next_attempt_at);

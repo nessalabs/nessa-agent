@@ -16,6 +16,12 @@ fn each_tool_reads_only_its_own_arguments() {
     assert_eq!(request("my_issues", json!({})), Ok(Request::Mine));
     assert!(request("my_issues", json!({"threadId": "x"})).is_err());
     assert!(request("read_issue", json!({"issueId": "7"})).is_err());
+    let entry = "ent_0123456789abcdef0123456789abcdef";
+    assert!(matches!(
+        request("read_issue", json!({"issueId": ISSUE, "before": entry})),
+        Ok(Request::Read { before: Some(before), .. }) if before.as_str() == entry
+    ));
+    assert!(request("read_issue", json!({"issueId": ISSUE, "before": "iss_x"})).is_err());
     assert!(matches!(
         request("post_to_issue", json!({"issueId": ISSUE, "body": "On it"})),
         Ok(Request::Post {
@@ -183,7 +189,10 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     let refused = run(
         &service,
         thread("stranger"),
-        Request::Read { issue: id.clone() },
+        Request::Read {
+            issue: id.clone(),
+            before: None,
+        },
     )
     .await;
     assert_eq!(refused["isError"], true);
@@ -227,7 +236,10 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     let read = run(
         &service,
         thread("lead"),
-        Request::Read { issue: id.clone() },
+        Request::Read {
+            issue: id.clone(),
+            before: None,
+        },
     )
     .await;
     assert_eq!(read["isError"], false, "{}", read["content"][0]["text"]);
@@ -321,7 +333,10 @@ async fn a_lead_sees_posts_moves_and_splits_and_a_stranger_sees_nothing() {
     let read = run(
         &service,
         thread("lead"),
-        Request::Read { issue: id.clone() },
+        Request::Read {
+            issue: id.clone(),
+            before: None,
+        },
     )
     .await;
     let read = structured(&read);

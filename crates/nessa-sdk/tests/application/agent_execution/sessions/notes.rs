@@ -817,4 +817,14 @@ fn only_a_marked_note_is_withdrawn() {
         admit_retired(&saved, &withdrawn("lookalike")),
         Err(StorageError::Corrupt(_))
     ));
+    // The other order: an unmarked note first, then the host's under the
+    // same principal and request. A marked note is named by its mark alone.
+    let mut saved = snapshot(Vec::new());
+    saved.notes = vec![pending("lookalike", "issnote:a", 0)];
+    assert_eq!(
+        admit_saved(&saved, &marked("host", "issnote:a", "a")),
+        Ok(())
+    );
+    saved.notes.push(marked("host", "issnote:a", "a"));
+    assert_eq!(validate_saved(&saved), Ok(()));
 }

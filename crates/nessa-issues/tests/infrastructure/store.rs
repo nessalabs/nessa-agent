@@ -574,12 +574,35 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
     let surface = crate::application::Appender::Person {
         surface: "credential".to_owned(),
     };
+    let owed = comment("please look");
     store
-        .append(owner("a"), comment("please look"), surface.clone())
+        .append(owner("a"), owed.clone(), surface.clone())
         .await
         .unwrap()
         .unwrap();
     assert_eq!(outbox_states(&store), [("owed".to_owned(), assignment.0)]);
+    // The relay's moves hold only for the state and assignment they name.
+    use crate::application::{NoteOutbox, OutboxState};
+    let other = AssignmentId(assignment.0 + 1);
+    let due = store.due(i64::MAX, 8).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert!(!due[0].tried);
+    assert!(!store.mark_tried(owed.id.clone(), other).await.unwrap());
+    assert!(store.mark_tried(owed.id.clone(), assignment).await.unwrap());
+    assert!(store.due(i64::MAX, 8).await.unwrap()[0].tried);
+    assert!(!store
+        .settle(owed.id.clone(), assignment, OutboxState::Left)
+        .await
+        .unwrap());
+    assert!(store
+        .mark_left(owed.id.clone(), assignment, 21)
+        .await
+        .unwrap());
+    assert!(!store
+        .settle(owed.id.clone(), other, OutboxState::Left)
+        .await
+        .unwrap());
+    assert_eq!(outbox_states(&store), [("left".to_owned(), assignment.0)]);
     // The lead's assignment ends: what it was owed is recalled in the same
     // transaction, and a comment after that is owed to nobody.
     let issue = store
@@ -607,6 +630,19 @@ async fn a_persons_comment_is_owed_to_the_open_lead_and_recalled_when_the_lead_e
         .unwrap()
         .unwrap();
     assert_eq!(outbox_states(&store), [("recall".to_owned(), assignment.0)]);
+    // A sweep that read the row while it was left ends nothing now: the
+    // recall stands. The recall itself settles it.
+    assert!(!store
+        .settle(owed.id.clone(), assignment, OutboxState::Left)
+        .await
+        .unwrap());
+    let recalled = store.due(i64::MAX, 8).await.unwrap();
+    assert!(recalled[0].tried);
+    assert!(store
+        .settle(owed.id.clone(), assignment, OutboxState::Recall)
+        .await
+        .unwrap());
+    assert!(outbox_states(&store).is_empty());
 }
 
 #[tokio::test]

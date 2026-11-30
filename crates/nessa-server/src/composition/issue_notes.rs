@@ -231,9 +231,22 @@ impl IssueNotes {
             ),
         ) else {
             // A row whose values cannot make a note never will.
-            let _ = self.outbox.delete(row.entry.clone()).await;
+            let _ = self
+                .outbox
+                .settle(row.entry.clone(), row.assignment, OutboxState::Owed)
+                .await;
             return;
         };
+        // From here the note may be in that conversation, and a deleted
+        // conversation's records no longer say whether a turn took it.
+        if !matches!(
+            self.outbox
+                .mark_tried(row.entry.clone(), row.assignment)
+                .await,
+            Ok(true)
+        ) {
+            return;
+        }
         let now = self.now();
         let left: Result<(NoteRecord, NoteState), HostNoteError> = service
             .leave_host_note(id, access(row, &mark), actor, host_mark, note_text(row))
@@ -255,7 +268,10 @@ impl IssueNotes {
             }
             // 1024 notes for the conversation's life: this one never fits.
             Err(HostNoteError::Full) => {
-                let _ = self.outbox.delete(row.entry.clone()).await;
+                let _ = self
+                    .outbox
+                    .settle(row.entry.clone(), row.assignment, OutboxState::Owed)
+                    .await;
             }
             Err(HostNoteError::RateLimited) => {
                 let _ = self
@@ -307,7 +323,20 @@ impl IssueNotes {
             // expired comment is never owed again.
             Ok(NoteWithdrawal::Taken(_))
             | Ok(NoteWithdrawal::Retired(NoteRetirementReason::Expired)) => {
-                let _ = self.outbox.delete(row.entry.clone()).await;
+                let _ = self
+                    .outbox
+                    .settle(row.entry.clone(), row.assignment, OutboxState::Recall)
+                    .await;
+            }
+            // Gone after a note may have been left: its records, which
+            // alone said whether a turn took it, are erased. Owing it again
+            // could hand it to a second turn, so it ends here; the comment
+            // stays in the issue's timeline.
+            Err(ConversationError::Deleted | ConversationError::NotFound) if row.tried => {
+                let _ = self
+                    .outbox
+                    .settle(row.entry.clone(), row.assignment, OutboxState::Recall)
+                    .await;
             }
             Ok(NoteWithdrawal::Withdrawn)
             | Ok(NoteWithdrawal::Missing)
@@ -346,8 +375,18 @@ impl IssueNotes {
                 .host_note_state(id.clone(), access(&row, &mark), host_mark.clone())
                 .await
             {
+                // Withdrawn by the gate: the lead it was left for is no
+                // longer open, so the row is (or is about to be) recalled,
+                // and the recall owes it on.
+                Ok(Some(NoteState::Retired(retirement)))
+                    if retirement.reason == NoteRetirementReason::Withdrawn => {}
+                // Each end below holds only while the row is still left to
+                // that lead: a hand-off that recalled it meanwhile stands.
                 Ok(Some(NoteState::Assigned(_) | NoteState::Retired(_))) => {
-                    let _ = self.outbox.delete(row.entry.clone()).await;
+                    let _ = self
+                        .outbox
+                        .settle(row.entry.clone(), row.assignment, OutboxState::Left)
+                        .await;
                 }
                 // Still waiting a day after it was left: its lifetime is
                 // over, so asking it back retires it as expired.
@@ -356,8 +395,12 @@ impl IssueNotes {
                         .withdraw_host_note(id, access(&row, &mark), host_mark)
                         .await
                     {
+                        Ok(NoteWithdrawal::Retired(NoteRetirementReason::Withdrawn)) => {}
                         Ok(NoteWithdrawal::Taken(_) | NoteWithdrawal::Retired(_)) => {
-                            let _ = self.outbox.delete(row.entry.clone()).await;
+                            let _ = self
+                                .outbox
+                                .settle(row.entry.clone(), row.assignment, OutboxState::Left)
+                                .await;
                         }
                         // Accepted later than the row says: leave it again.
                         Ok(NoteWithdrawal::Withdrawn | NoteWithdrawal::Missing) => {

@@ -128,6 +128,14 @@ impl NoteText {
     }
 }
 
+/// What names a note in its conversation: a marked note by its mark alone,
+/// any other by the principal and the request it answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoteIdentity<'a> {
+    Mark(&'a HostMark),
+    Request(&'a str, &'a str),
+}
+
 /// The host's own name for a note it left (nessa-agent#1540): what kind of
 /// note it is and which one. Only the host sets it, through a method no
 /// wire request reaches, so a client can never make or forge a marked note.
@@ -347,14 +355,21 @@ impl NoteRecord {
         }
     }
 
-    /// Whether this note answers `principal`'s request `request`: one note
-    /// per principal and request in a conversation. A note the host marked
-    /// answers no request: its mark names it, so a client's request can
-    /// never meet it, whatever id the client chose.
+    /// What names this note in its conversation, one note per name: the
+    /// host's mark for a marked note, else its principal and request. The
+    /// one rule every admission and every read-back check asks.
+    pub fn identity(&self) -> NoteIdentity<'_> {
+        match &self.mark {
+            Some(mark) => NoteIdentity::Mark(mark),
+            None => NoteIdentity::Request(self.actor.principal_id(), self.actor.request_id()),
+        }
+    }
+
+    /// Whether this note answers `principal`'s request `request`. A note the
+    /// host marked answers no request: its mark names it, so a client's
+    /// request can never meet it, whatever id the client chose.
     pub fn answers(&self, principal: &str, request: &str) -> bool {
-        self.mark.is_none()
-            && self.actor.principal_id() == principal
-            && self.actor.request_id() == request
+        self.identity() == NoteIdentity::Request(principal, request)
     }
 
     /// Whether `request` is this note sent again: the same text and
@@ -609,11 +624,10 @@ pub(super) fn admit_saved(
             "a note follows a turn the conversation does not hold",
         ));
     }
-    let repeated = snapshot.notes.iter().any(|note| {
-        note.id == record.id
-            || note.answers(record.actor.principal_id(), record.actor.request_id())
-            || (note.mark.is_some() && note.mark == record.mark)
-    });
+    let repeated = snapshot
+        .notes
+        .iter()
+        .any(|note| note.id == record.id || note.identity() == record.identity());
     if repeated {
         return Err(corrupt("two notes share an id or a request"));
     }
@@ -627,8 +641,7 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
         return Err(corrupt("the conversation keeps more notes than it may"));
     }
     let mut ids = HashSet::new();
-    let mut requests = HashSet::new();
-    let mut marks = HashSet::new();
+    let mut identities = HashSet::new();
     for note in &snapshot.notes {
         if note.accepted_at_ms > NoteRecord::MAX_ACCEPTED_AT_MS {
             return Err(corrupt(
@@ -650,11 +663,7 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
         {
             return Err(corrupt("a retirement gives a reason the note cannot have"));
         }
-        if !ids.insert(note.id.as_str())
-            || (note.mark.is_none()
-                && !requests.insert((note.actor.principal_id(), note.actor.request_id())))
-            || note.mark.as_ref().is_some_and(|mark| !marks.insert(mark))
-        {
+        if !ids.insert(note.id.as_str()) || !identities.insert(note.identity()) {
             return Err(corrupt("two notes share an id or a request"));
         }
     }

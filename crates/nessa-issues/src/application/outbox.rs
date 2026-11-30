@@ -12,7 +12,8 @@
 //!  │                                │              │
 //!  └──assignment ended (hand-off, lead removed, close, dead lead)──▶ recall
 //! recall ──note taken or expired──▶ row deleted
-//!        ──note withdrawn, absent, conversation gone──▶ owed to the open lead, or deleted
+//!        ──conversation gone after a note may have been left──▶ row deleted
+//!        ──note withdrawn or absent, or gone before any leave──▶ owed to the open lead, or deleted
 //! ```
 //!
 //! The row never says "delivered": the conversation's records own whether a
@@ -74,6 +75,10 @@ pub struct OutboxRow {
     pub body: CommentBody,
     pub state: OutboxState,
     pub attempts: u32,
+    /// Whether the relay may have left the note in the assignment's
+    /// conversation. Set before each leave, so a crash between the leave
+    /// and its mark still counts.
+    pub tried: bool,
     pub next_attempt_at: i64,
     pub updated_at: i64,
 }
@@ -113,6 +118,11 @@ pub trait NoteOutbox: Send + Sync {
     /// `limit`: the sweep asks their conversations where the note stands.
     fn left_before(&self, before: i64, limit: usize) -> IssueFuture<'_, Vec<OutboxRow>>;
 
+    /// Record, before a leave, that the note may be in `assignment`'s
+    /// conversation from now on; only while the row is owed to it. `false`
+    /// when the row moved on, and then nothing is to be left.
+    fn mark_tried(&self, entry: EntryId, assignment: AssignmentId) -> IssueFuture<'_, bool>;
+
     /// `owed -> left`, only while the row is owed to `assignment`.
     fn mark_left(
         &self,
@@ -138,8 +148,15 @@ pub trait NoteOutbox: Send + Sync {
     /// not the assignment it was recalled from; otherwise deleted.
     fn reowe(&self, entry: EntryId, now: i64) -> IssueFuture<'_, Reowed>;
 
-    /// The row ended: deleted whatever its state.
-    fn delete(&self, entry: EntryId) -> IssueFuture<'_, ()>;
+    /// The row ended: deleted, only while it is in state `from` for
+    /// `assignment`, so a hand-off that moved it on stands. `false` when
+    /// it had moved on.
+    fn settle(
+        &self,
+        entry: EntryId,
+        assignment: AssignmentId,
+        from: OutboxState,
+    ) -> IssueFuture<'_, bool>;
 
     /// The row's next attempt put off to `at`, its state unchanged.
     fn defer(&self, entry: EntryId, at: i64, now: i64) -> IssueFuture<'_, ()>;
