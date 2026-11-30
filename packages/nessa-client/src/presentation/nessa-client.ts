@@ -4,6 +4,7 @@ import { createBoatApi, type BoatApi } from "./boat-api.js"
 import { createCloudApi, type CloudApi } from "./cloud-api.js"
 import { createDevicesApi, type DevicesApi } from "./devices-api.js"
 import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
+import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ManagedSession, ConnectionState } from "../application/managed-session.js"
@@ -101,6 +102,8 @@ export class NessaClient {
   readonly devices: DevicesApi
   /** How agents talk, at the Nessa level and per channel. */
   readonly replyStyle: ReplyStyleApi
+  /** What changed in the repository that holds a conversation's folder, and its guide. */
+  readonly changes: ChangesApi
   /** Authorized gateway health. */
   readonly server: ServerApi
   /** Authorized agent conversations, live views, and lifecycle controls. */
@@ -159,6 +162,7 @@ export class NessaClient {
     this.cloud = createCloudApi(wire)
     this.devices = createDevicesApi(wire)
     this.replyStyle = createReplyStyleApi(wire)
+    this.changes = createChangesApi(wire)
     this.conversation = createConversationApi(wire, newRequestId)
     this.threadCommands = createThreadCommands(this.conversation, newRequestId, wire)
     this.records = createRecordReadApi(wire)

@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest"
+import {
+  changesFileResult,
+  changesGuideReadResult,
+  changesReadResult,
+  createChangesApi,
+} from "./changes-api.js"
+
+const version = "a".repeat(64)
+const conversationId = "11111111-2222-4333-8444-555555555555"
+const ready = {
+  state: "ready",
+  version,
+  root: "/repo",
+  repository: {
+    name: "repo",
+    branch: "work",
+    baseRef: "main",
+    baseCommit: "b".repeat(40),
+  },
+  files: [
+    {
+      path: "a.txt",
+      oldPath: null,
+      status: "modified",
+      additions: 1,
+      deletions: 1,
+      binary: false,
+      newBlob: "c".repeat(40),
+      oldBlob: "d".repeat(40),
+      largeStamp: null,
+    },
+  ],
+  offset: 0,
+  next: 1,
+  totals: { files: 2, additions: 2, deletions: 1 },
+  truncated: false,
+}
+
+function recording(reply: unknown) {
+  const asked: unknown[] = []
+  const api = createChangesApi({
+    request: async (method: string, params: unknown) => {
+      asked.push([method, params])
+      return reply
+    },
+  } as never)
+  return { api, asked }
+}
+
+describe("changes", () => {
+  it("reads a page and sends each method its own params", async () => {
+    const { api, asked } = recording(ready)
+    expect(await api.read({ conversationId })).toEqual(ready)
+    await api.read({ conversationId, page: { version, offset: 1 } })
+    expect(asked).toEqual([
+      ["changes.read", { conversationId }],
+      ["changes.read", { conversationId, page: { version, offset: 1 } }],
+    ])
+  })
+
+  it("reads one range of one side", async () => {
+    const answer = { state: "ready", size: 3, offset: 0, data: "YWJj" }
+    const { api, asked } = recording(answer)
+    const params = {
+      conversationId,
+      version,
+      path: "a.txt",
+      side: "new" as const,
+      oldBlob: null,
+      newBlob: "c".repeat(40),
+      offset: 0,
+      maxBytes: 32768,
+    }
+    expect(await api.file(params)).toEqual(answer)
+    expect(asked).toEqual([["changes.file", params]])
+  })
+
+  it("reads and sets a guide", async () => {
+    const { api } = recording({ root: "/repo", version })
+    expect(await api.guideSet({ conversationId, version, guide: {} as never })).toEqual({
+      root: "/repo",
+      version,
+    })
+    expect(changesGuideReadResult({})).toEqual({})
+    expect(changesGuideReadResult({ root: "/repo" })).toEqual({ root: "/repo" })
+  })
+
+  it("refuses answers off their schema", () => {
+    for (const bad of [
+      { state: "ready" },
+      { ...ready, version: "short" },
+      { ...ready, next: 0 },
+      { ...ready, files: [{ ...ready.files[0], status: "copied" }] },
+      { state: "moved", files: [] },
+      { state: "gone" },
+    ])
+      expect(() => changesReadResult(bad)).toThrow(TypeError)
+    for (const bad of [
+      { state: "ready", size: 3, offset: 0 },
+      { state: "tooLarge" },
+      { state: "changed", data: "" },
+      { state: "other" },
+    ])
+      expect(() => changesFileResult(bad)).toThrow(TypeError)
+    for (const bad of [{ guide: {} }, { root: "/r", version }, { root: 1 }])
+      expect(() => changesGuideReadResult(bad)).toThrow(TypeError)
+  })
+})
