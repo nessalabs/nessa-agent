@@ -144,7 +144,11 @@ import {
   sharingGateway,
   decisionsGateway,
   sampleDecisions,
+  sampleChanges,
+  changesGateway,
+  asChangesClient,
   type DecisionSource,
+  type ChangesSource,
   type DecisionsClient,
   channelGateway,
   terminalGateway,
@@ -227,6 +231,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * Provided by `main.tsx`.
    */
   readonly decisions: DecisionSource | undefined
+  readonly changes: ChangesSource | undefined
   /**
    * Each gateway's issues, for the Issues layout: the gateway's own client,
    * a remote gateway's through the registry, and an in-memory store beside
@@ -498,10 +503,15 @@ export function createDesktopDependencies(
         ? {
             gateway: (gatewayId) =>
               gatewayId === LOCAL_GATEWAY_ID
-                ? issueGateway(async () => asIssueClient(await source.connected()))
+                ? issueGateway(
+                    async () => asIssueClient(await source.connected()),
+                    gatewayId,
+                  )
                 : gatewayRegistry
-                  ? issueGateway(async () =>
-                      asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                  ? issueGateway(
+                      async () =>
+                        asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                      gatewayId,
                     )
                   : undefined,
           }
@@ -512,6 +522,16 @@ export function createDesktopDependencies(
       ? decisionsGateway({ connected: () => source.connected() })
       : samples
         ? sampleDecisions({ now, live: samples?.ownerDecisions })
+        : undefined,
+    changes: source
+      ? changesGateway(async (gatewayId) => {
+          if (gatewayId === LOCAL_GATEWAY_ID)
+            return asChangesClient(await source.connected())
+          if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
+          return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
+        })
+      : samples
+        ? sampleChanges()
         : undefined,
     heldFiles: source
       ? (sessionId, file, signal) => {

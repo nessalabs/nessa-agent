@@ -14,7 +14,8 @@ pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader, IssueCursor,
     IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
-    Opening, PolicyAnswer, PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
+    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    WallClock,
 };
 pub use service::{
     CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService, PersonChange,

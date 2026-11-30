@@ -1,0 +1,194 @@
+import { useMemo, useRef, useState } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { SearchField } from "@nessa-ui/react/search-field"
+import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
+import type { IssueCard } from "@nessa/client"
+import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
+import { selectChannels, selectView } from "../../workspace/adapters/store/selectors"
+import type { IssueStatusId } from "../model/board"
+import { everyCards, everyPhase } from "../model/every-project"
+import { shownStatus } from "../model/issue-copy"
+import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-list"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { leadWaits } from "./issue-card"
+import { IssuesList } from "./issues-list"
+import { useEveryCopies, useProjectOf } from "./every-project"
+import { useFollowProject } from "./issues-context"
+import {
+  IssueKeys,
+  IssuePeek,
+  NoRows,
+  phaseWords,
+  typedOutsideAField,
+} from "./issues-parts"
+import { NewIssue, useCanCreate } from "./issues-view"
+
+export function AllIssuesView({
+  onOpenPage,
+  onOpenThread,
+}: {
+  onOpenPage: (project: string, issueId: string) => void
+  onOpenThread: (threadId: string) => void
+}) {
+  const copies = useEveryCopies()
+  const projectOf = useProjectOf()
+  const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
+  const channels = useWorkspaceSelector(selectChannels)
+  const chosen = useWorkspaceSelector(selectView).channelId
+  const [tab, setTab] = useState<IssueTab>("active")
+  const [query, setQuery] = useState("")
+  const [peek, setPeek] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
+  const listed = useMemo(() => everyCards(copies, projectOf), [copies, projectOf])
+  const byId = useMemo(
+    () => new Map(listed.map((each) => [each.card.issueId, each])),
+    [listed],
+  )
+  const copyOf = useMemo(
+    () => new Map(copies.map(({ gatewayId, copy }) => [gatewayId, copy])),
+    [copies],
+  )
+  const status = useMemo(
+    () => (card: IssueCard) => {
+      const copy = copyOf.get(byId.get(card.issueId)?.gatewayId ?? "")
+      return (copy ? shownStatus(copy, card) : card.status) as IssueStatusId
+    },
+    [byId, copyOf],
+  )
+  const waiting = useMemo(
+    () => (card: IssueCard) => {
+      const at = byId.get(card.issueId)
+      return at ? leadWaits(sessions, at.gatewayId, card) : false
+    },
+    [byId, sessions],
+  )
+  const cards = useMemo(() => listed.map((each) => each.card), [listed])
+  const rows = useMemo(
+    () => listRows(cards, { tab, query, status, waiting }),
+    [cards, tab, query, status, waiting],
+  )
+  const counts = useMemo(() => tabCounts(cards.map(status)), [cards, status])
+  const phase = everyPhase(copies)
+  const chosenTarget =
+    chosen && channels.some((channel) => channel.id === chosen)
+      ? chosen
+      : (channels[0]?.id ?? null)
+  useFollowProject(chosenTarget)
+  const target = useCanCreate(chosenTarget) ? chosenTarget : null
+  const projectFor = (card: IssueCard) => byId.get(card.issueId)?.project ?? ""
+  const open = (issueId: string) => {
+    const at = byId.get(issueId)
+    if (at) onOpenPage(at.project, issueId)
+  }
+  const peeked = peek ? byId.get(peek) : undefined
+  useFollowProject(peeked?.project ?? null)
+
+  return (
+    <div
+      className="issues-view"
+      data-scope="all"
+      data-showing="list"
+      data-phase={phase}
+      onKeyDown={(event) => {
+        if (!typedOutsideAField(event)) return
+        if (event.key === "c" && target) setCreating(true)
+        else if (event.key === "/") search.current?.focus()
+        else return
+        event.preventDefault()
+      }}
+    >
+      <header className="issues-bar issues-header">
+        <h1 className="issues-title">Issues</h1>
+        <span className="issues-spacer" />
+        {target ? (
+          <Button
+            variant="inverse"
+            size="30"
+            press="scale"
+            className="issues-new-button"
+            onClick={() => setCreating(true)}
+          >
+            <DesktopIcon name="add" />
+            New issue
+          </Button>
+        ) : null}
+      </header>
+      <div className="issues-tabs-row">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
+          <TabsList aria-label="Which issues" className="issues-tabs">
+            {issueTabs.map((each) => (
+              <TabsTrigger key={each.id} value={each.id} className="issues-tab">
+                {each.label}
+                <span className="issues-count">{counts[each.id]}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <span className="issues-spacer" />
+        <SearchField
+          ref={search}
+          className="issues-search"
+          aria-label="Search issues"
+          placeholder="Search"
+          value={query}
+          onValueChange={setQuery}
+          shortcut="/"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setQuery("")
+              event.currentTarget.blur()
+            }
+          }}
+        />
+      </div>
+      <div className="issues-status" aria-live="polite">
+        {phaseWords[phase] ? (
+          <span className="issues-phase">{phaseWords[phase]}</span>
+        ) : null}
+      </div>
+      <div className="issues-body">
+        {cards.length === 0 && phase === "ended" ? (
+          <EmptyState
+            title="No issues here"
+            description="No gateway this window is connected to keeps issues."
+          />
+        ) : cards.length === 0 && phase !== "live" ? null : cards.length === 0 ? (
+          <EmptyState
+            title="No issues yet"
+            description="Say what should be true when it is done, and hand it to a thread."
+          />
+        ) : rows.length === 0 ? (
+          <NoRows query={query} />
+        ) : (
+          <IssuesList
+            projectOf={projectFor}
+            rows={rows}
+            pending={(issueId) => {
+              const copy = copyOf.get(byId.get(issueId)?.gatewayId ?? "")
+              return copy ? Object.hasOwn(copy.pending, issueId) : false
+            }}
+            onOpen={open}
+            onPeek={setPeek}
+          />
+        )}
+      </div>
+      <IssueKeys canCreate={target !== null} />
+      {peek && peeked ? (
+        <IssuePeek
+          project={peeked.project}
+          issueId={peek}
+          shown={{ status: status(peeked.card), number: peeked.card.number }}
+          onClose={() => setPeek(null)}
+          onOpenPage={() => onOpenPage(peeked.project, peeked.card.issueId)}
+          onOpenThread={onOpenThread}
+          onOpenIssue={setPeek}
+        />
+      ) : null}
+      {creating && target ? (
+        <NewIssue project={target} onClose={() => setCreating(false)} />
+      ) : null}
+    </div>
+  )
+}

@@ -2,12 +2,15 @@
 id: desktop-workspace-change-guide-view
 title: Follow the guide for a change
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: The changes store keeps the answer to its latest guide read whatever
   repository it names, shows it only while that is the repository of the listing
   it shows, and works out whether it is current from the two.
 sources:
+  - src/desktop/workspace/model/changes.ts
+  - src/desktop/workspace/model/changes.test.ts
+  - src/desktop/workspace/ui/chrome/changes-source.tsx
   - docs/state/tla/services/desktop/workspace/ChangeGuideView.tla
   - protocol/product/v1.json
 diagramLinks: {}
@@ -31,8 +34,7 @@ modelCheck:
 
 The Overview and Guide modes of the Changes view show the agent's guide, read
 with `changes.guide.read`. The [changes store](change-versions.md) holds it
-beside the listing. Status is proposed:
-[#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds it.
+beside the listing. The store is [`model/changes.ts`](../../../../../src/desktop/workspace/model/changes.ts) ([#1570](https://github.com/nessalabs/nessa-agent/issues/1570)).
 
 ## Rules
 
@@ -112,4 +114,6 @@ is whatever was applied last.
 
 ## Model coverage
 
-Disposition: direct model, proposed.
+Disposition: direct model, implemented. [`changes.test.ts`](../../../../../src/desktop/workspace/model/changes.test.ts)
+replays guide reads, listings and folder moves against the store's reducer in
+random order, and runs the arrival-order control against a mutated reducer.

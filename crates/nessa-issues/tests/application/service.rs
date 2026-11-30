@@ -936,7 +936,7 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
     let head = service.head(owner()).await.unwrap();
     assert_eq!(head.incarnation, start.incarnation);
     let changed = service
-        .changed_since(owner(), project.clone(), start.change_seq, 64)
+        .changed_since(owner(), Some(project.clone()), start.change_seq, 64)
         .await
         .unwrap();
     let ids: Vec<_> = changed.iter().map(|issue| issue.id.clone()).collect();
@@ -944,7 +944,7 @@ async fn every_write_moves_the_change_number_and_the_feed_reads_it_once() {
     assert_eq!(changed[1].change_seq, head.change_seq);
     assert_eq!(changed[1].tally.entries, 2);
     assert!(service
-        .changed_since(owner(), project, head.change_seq, 64)
+        .changed_since(owner(), Some(project), head.change_seq, 64)
         .await
         .unwrap()
         .is_empty());
@@ -1227,7 +1227,7 @@ impl IssueStore for NoAudit {
     fn changed_since(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         after: u64,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Issue>> {
@@ -1236,12 +1236,18 @@ impl IssueStore for NoAudit {
     fn by_number(
         &self,
         owner: Owner,
-        project: ProjectId,
+        project: Option<ProjectId>,
         above: u32,
         closed_since: Option<i64>,
         limit: usize,
     ) -> IssueFuture<'_, crate::application::NumberPage> {
         self.0.by_number(owner, project, above, closed_since, limit)
+    }
+    fn project_counts(
+        &self,
+        owner: Owner,
+    ) -> IssueFuture<'_, Vec<crate::application::ProjectCount>> {
+        self.0.project_counts(owner)
     }
     fn children(
         &self,

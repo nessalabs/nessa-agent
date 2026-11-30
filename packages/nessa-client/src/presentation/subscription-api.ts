@@ -10,6 +10,7 @@ import type {
   AgentsListResult,
   IssueChanged,
   IssueSourceChanged,
+  IssueCounts,
   IssueGithubChanged,
   IssueCursor,
   ConversationListResult,
@@ -33,6 +34,7 @@ import {
 } from "../protocol/subscription-validate.js"
 import {
   issueChangedFrame,
+  issueCountsFrame,
   issueGithubChangedFrame,
   issueSourceChangedFrame,
   issueSubscribeResult,
@@ -99,6 +101,9 @@ export type IssueFeedHandlers = {
   /** Where the project takes its issues from changed, or a sync of it
    * started or ended. Each frame is the latest state, not every step. */
   sourceChanged?(frame: IssueSourceFrame): void
+  /** On a feed of every project: each project's open count, as a whole list
+   * that replaces the last one. */
+  counts?(frame: IssueCountsFrame): void
   /** The gateway read an issue's linked GitHub work again and it changed:
    * a sheet showing it reads it again with `issues.readGithub`. */
   githubChanged?(frame: IssueGithubFrame): void
@@ -107,6 +112,8 @@ export type IssueFeedHandlers = {
 /** One `issue.sourceChanged` frame. */
 export type IssueSourceFrame = Omit<IssueSourceChanged, "subscriptionId">
 
+/** One `issue.counts` frame. */
+export type IssueCountsFrame = Omit<IssueCounts, "subscriptionId">
 /** One `issue.githubChanged` frame. */
 export type IssueGithubFrame = Omit<IssueGithubChanged, "subscriptionId">
 
@@ -165,11 +172,12 @@ export interface SubscriptionApi {
     handlers: AgentsSubscriptionHandlers,
     options?: { signal?: AbortSignal },
   ): Promise<Subscription>
-  /** Follow one project's issues: the change feed from its head, or from
-   * `after` when that still resumes. Page the snapshot with `issues.page`
-   * on the subscription this answers. */
+  /** Follow one project's issues, or every project's when `projectId` is
+   * null: the change feed from its head, or from `after` when that still
+   * resumes. Page the snapshot with `issues.page` on the subscription this
+   * answers. */
   issues(
-    projectId: string,
+    projectId: string | null,
     handlers: IssueFeedHandlers,
     options?: { after?: IssueCursor; signal?: AbortSignal },
   ): Promise<IssueFeedSubscription>
@@ -204,6 +212,7 @@ type Unclaimed = {
 /** Events that are a subscription's second, latest-state stream. */
 const sideEvents: ReadonlySet<string> = new Set([
   ProductEvent.IssueSourceChanged,
+  ProductEvent.IssueCounts,
   ProductEvent.IssueGithubChanged,
 ])
 
@@ -351,6 +360,9 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
   )
   session.onEvent(ProductEvent.IssueSourceChanged, (payload) =>
     route(ProductEvent.IssueSourceChanged, payload),
+  )
+  session.onEvent(ProductEvent.IssueCounts, (payload) =>
+    route(ProductEvent.IssueCounts, payload),
   )
   session.onEvent(ProductEvent.IssueGithubChanged, (payload) =>
     route(ProductEvent.IssueGithubChanged, payload),
@@ -527,14 +539,15 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
         ),
       ),
     issues: (projectId, handlers, options = {}) => {
-      if (projectId.length === 0)
+      if (projectId !== null && projectId.length === 0)
         return Promise.reject(new TypeError("Invalid project ID"))
-      return gated(`issues:${projectId}`, options.signal, () =>
+      return gated(`issues:${projectId ?? "*"}`, options.signal, () =>
         open(
           ProductMethod.IssueSubscribe,
-          options.after === undefined
-            ? { projectId }
-            : { projectId, after: options.after },
+          {
+            ...(projectId === null ? {} : { projectId }),
+            ...(options.after === undefined ? {} : { after: options.after }),
+          },
           {
             event: ProductEvent.IssueChanged,
             stop: ProductMethod.IssueUnsubscribe,
@@ -548,6 +561,13 @@ export function createSubscriptionApi(session: SubscriptionPort): SubscriptionAp
                 check: (payload) => {
                   const frame = issueSourceChangedFrame(payload)
                   return () => handlers.sourceChanged?.(frame)
+                },
+              },
+              {
+                event: ProductEvent.IssueCounts,
+                check: (payload) => {
+                  const frame = issueCountsFrame(payload)
+                  return () => handlers.counts?.(frame)
                 },
               },
               {

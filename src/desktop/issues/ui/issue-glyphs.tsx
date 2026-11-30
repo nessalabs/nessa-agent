@@ -95,3 +95,41 @@ export function NeedsYouMark() {
     </svg>
   )
 }
+
+export type PlaceGlyphName = "issues" | "agents" | "needsYou" | "project"
+
+export function PlaceGlyph({ name }: { name: PlaceGlyphName }) {
+  const common = {
+    className: "issues-place-glyph",
+    fill: "none",
+    stroke: "currentColor",
+    "aria-hidden": true,
+  } as const
+  if (name === "agents")
+    return (
+      <svg {...common} viewBox="0 0 24 24" strokeWidth="1.6">
+        <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />
+        <circle cx="12" cy="12" r="2.4" />
+      </svg>
+    )
+  if (name === "needsYou")
+    return (
+      <svg {...common} viewBox="0 0 16 16" strokeWidth="1.3">
+        <path d="M8 2.5v4M8 6.5 4 10.5M8 6.5l4 4" />
+        <circle cx="4" cy="12" r="1.5" />
+        <circle cx="12" cy="12" r="1.5" />
+      </svg>
+    )
+  if (name === "project")
+    return (
+      <svg {...common} viewBox="0 0 16 16" strokeWidth="1.3">
+        <path d="M2.5 5.2c0-.9.7-1.6 1.6-1.6h2.3l1.4 1.5h4.1c.9 0 1.6.7 1.6 1.6v4.9c0 .9-.7 1.6-1.6 1.6H4.1c-.9 0-1.6-.7-1.6-1.6Z" />
+      </svg>
+    )
+  return (
+    <svg {...common} viewBox="0 0 16 16" strokeWidth="1.3">
+      <rect x="2.5" y="2.5" width="11" height="11" rx="3" />
+      <path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" />
+    </svg>
+  )
+}

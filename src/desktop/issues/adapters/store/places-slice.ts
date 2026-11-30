@@ -7,7 +7,12 @@ export type AgentsFilter = "all" | "needsYou"
 
 export type IssuesShown =
   | { readonly kind: "issues"; readonly scope: IssuesScope }
-  | { readonly kind: "page"; readonly project: string; readonly issueId: string }
+  | {
+      readonly kind: "page"
+      readonly project: string
+      readonly issueId: string
+      readonly from?: IssuesScope
+    }
   | { readonly kind: "agents"; readonly filter: AgentsFilter }
   | { readonly kind: "panes" }
 

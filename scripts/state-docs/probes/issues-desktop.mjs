@@ -1,6 +1,7 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
 const answer = "desktop-workspace-issue-decision-answer"
 
@@ -298,5 +299,68 @@ export const probes = [
         "/\\ ~Busy /\\ Shown(a) /\\ a \\notin unsure",
         "/\\ ~Busy /\\ Shown(a)",
       ),
+  },
+  {
+    document: counts,
+    name: "Count every project, not only those the person may read",
+    expectedRules: ["NoLeak"],
+    mutate: (spec) =>
+      spec.replace(
+        "Counted == [p \\in Projects |-> IF allowed[p] THEN open[p] ELSE Absent]",
+        "Counted == [p \\in Projects |-> open[p]]",
+      ),
+  },
+  {
+    document: counts,
+    name: "Keep the last list sent across a new subscription",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ told' = None /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
+        "/\\ told' = told /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
+      ),
+  },
+  {
+    document: counts,
+    name: "Let the timer run without a pass",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ dirty' = TRUE /\\ accessMoved' = FALSE",
+        "/\\ dirty' = dirty /\\ accessMoved' = FALSE",
+      ),
+  },
+  {
+    document: counts,
+    name: "Apply a list after the feed was refused",
+    expectedRules: ["EndedShowsNothing"],
+    mutate: (spec) => spec.replace('IF phase = "Live" /\\ m.s = mine', "IF m.s = mine"),
+  },
+  {
+    document: counts,
+    name: "Drop a list that arrives before its subscription is answered",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN held' = m.c /\\ UNCHANGED shown",
+        "THEN UNCHANGED <<shown, held>>",
+      ),
+  },
+  {
+    document: counts,
+    name: "Resume the owner-wide feed instead of opening a fresh snapshot",
+    expectedRules: ["CardsAgree"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ has' = allowed /\\ hidden' = {p \\in Projects : ~allowed[p]}",
+        "/\\ has' = has /\\ hidden' = {}",
+      ),
+  },
+  {
+    document: counts,
+    name: "Keep the feed open when a skipped project is readable again",
+    expectedRules: ["CardsAgree"],
+    mutate: (spec) =>
+      spec.replace("Regranted == \\E p \\in hidden : allowed[p]", "Regranted == FALSE"),
   },
 ]
