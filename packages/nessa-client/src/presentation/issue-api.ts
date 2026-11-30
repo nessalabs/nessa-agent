@@ -12,6 +12,8 @@ import {
   type IssueListResult,
   type IssuePageCursor,
   type IssuePageResult,
+  type IssueGithubRefresh,
+  type IssueReadGithubResult,
   type IssueReadResult,
   type IssueReadTextParams,
   type IssueReadTextResult,
@@ -28,6 +30,7 @@ import {
   issueList,
   issuePage,
   issueRead,
+  issueReadGithub,
   issueReadText,
   issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
@@ -55,6 +58,7 @@ export interface IssueApi {
   readSource(projectId: string): Promise<IssueSourceResult>
   setSource(params: IssueSetSourceParams): Promise<IssueSourceResult>
   sync(projectId: string): Promise<IssueSyncResult>
+  readGithub(issue: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
 }
 
 function sourceResult(value: unknown): IssueSourceResult {
@@ -103,5 +107,9 @@ export function createIssueApi(session: RpcRequester): IssueApi {
       sourceResult(await session.request(ProductMethod.IssueSetSource, params)),
     sync: async (projectId) =>
       (await session.request(ProductMethod.IssueSync, { projectId })) as IssueSyncResult,
+    readGithub: async (issue, refresh) =>
+      issueReadGithub(
+        await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
+      ),
   }
 }

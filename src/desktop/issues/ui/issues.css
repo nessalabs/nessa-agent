@@ -2,6 +2,7 @@
 .issues-panes,
 .issues-new,
 .issues-peek,
+.issues-gsheet,
 .issues-thread-dialog {
   --issues-todo: oklch(0.62 0.02 250);
   --issues-working: oklch(0.58 0.15 265);
@@ -25,6 +26,7 @@
 :root.dark .issues-panes,
 :root.dark .issues-new,
 :root.dark .issues-peek,
+:root.dark .issues-gsheet,
 :root.dark .issues-thread-dialog {
   --issues-todo: oklch(0.74 0.02 250);
   --issues-working: oklch(0.74 0.13 268);
@@ -1411,4 +1413,332 @@
 
 .issues-view[data-showing="page"]:focus {
   outline: none;
+}
+
+button.issue-git-chip {
+  gap: 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--desktop-fast) ease;
+}
+
+@media (hover: hover) {
+  button.issue-git-chip:hover {
+    background: var(--issues-surface);
+  }
+}
+
+button.issue-git-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.issue-git-number {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.issue-git-mark {
+  flex: none;
+}
+
+.issue-git-mark[data-mark="ok"] .issue-git-mark-fill {
+  fill: var(--issues-done);
+}
+
+.issue-git-mark[data-mark="fail"] .issue-git-mark-fill {
+  fill: var(--destructive);
+}
+
+.issue-git-mark-ink {
+  stroke: var(--issues-raised-fill);
+}
+
+.issue-git-mark-track {
+  stroke: var(--issues-line-2);
+}
+
+.issue-git-mark-arc {
+  stroke: var(--desktop-ink-2);
+}
+
+.issue-git-mark[data-mark="running"] {
+  animation: issue-git-spin 1s linear infinite;
+}
+
+@keyframes issue-git-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.issues-gsheet-overlay.issues-gsheet-overlay {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 8px;
+  background: rgb(8 8 10 / 0.35);
+  backdrop-filter: none;
+}
+
+.issues-gsheet.issues-gsheet {
+  width: min(440px, 100%);
+  max-width: 440px;
+  height: 100%;
+  border-radius: 14px;
+}
+
+.issues-gsheet [data-slot="dialog-surface"] {
+  border-color: var(--issues-line);
+  background: var(--issues-raised-fill);
+  animation: issue-git-slide 200ms var(--issues-ease);
+}
+
+@keyframes issue-git-slide {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+
+@keyframes issue-git-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.issues-gsheet [data-slot="dialog-header"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+}
+
+.issues-gsheet [data-slot="dialog-body"] {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.issue-git-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 10px 0 20px;
+  border-bottom: 1px solid var(--issues-line);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.issue-git-faint {
+  color: var(--desktop-faint);
+  font-weight: 400;
+}
+
+.issue-git-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 24px 28px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.issue-git-heading {
+  margin: 22px 0 4px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.issue-git-pull {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 0 18px;
+  border-bottom: 1px solid var(--issues-line);
+}
+
+.issue-git-pull:last-of-type {
+  border-bottom: 0;
+}
+
+.issue-git-pull-head {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: start;
+  gap: 10px;
+}
+
+.issue-git-pull-head > svg {
+  margin-top: 3px;
+}
+
+.issue-git-pull-title {
+  color: var(--foreground);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.issue-git-open {
+  padding: 0 2px;
+  color: var(--desktop-faint);
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+  transition: color var(--desktop-fast) ease;
+}
+
+@media (hover: hover) {
+  .issue-git-open:hover {
+    color: var(--foreground);
+  }
+}
+
+.issue-git-pull-meta,
+.issue-git-pull-foot {
+  padding-left: 26px;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issue-git-pull-foot {
+  color: var(--desktop-faint);
+}
+
+.issue-git-checks {
+  margin: 6px 0 2px 26px;
+}
+
+.issue-git-checks summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  color: var(--desktop-ink-2);
+  list-style: none;
+  cursor: pointer;
+}
+
+.issue-git-checks summary::-webkit-details-marker {
+  display: none;
+}
+
+.issue-git-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--desktop-faint);
+  transition: transform 160ms var(--issues-ease);
+}
+
+.issue-git-checks[open] .issue-git-chevron {
+  transform: rotate(180deg);
+}
+
+.issue-git-checks ul {
+  display: flex;
+  flex-direction: column;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-git-checks li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  color: var(--desktop-ink-2);
+  font-size: 12.5px;
+}
+
+.issue-git-check-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-git-issues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-git-issues li {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  color: var(--desktop-ink-2);
+}
+
+.issue-git-issues li > svg {
+  color: var(--desktop-muted);
+}
+
+.issue-git-issue-title {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  a.issue-git-issue-title:hover {
+    color: var(--foreground);
+  }
+}
+
+.issue-git-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: var(--desktop-muted);
+  font-size: 12.5px;
+}
+
+.issue-git-note > span {
+  flex: 1;
+}
+
+.issue-git-empty {
+  margin: 14px 0 0;
+  color: var(--desktop-faint);
+  font-size: 12.5px;
+}
+
+:root[data-motion="reduced"] .issues-gsheet [data-slot="dialog-surface"] {
+  animation: issue-git-fade 150ms ease;
+}
+
+:root[data-motion="reduced"] .issue-git-mark[data-mark="running"] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issues-gsheet [data-slot="dialog-surface"] {
+    animation: issue-git-fade 150ms ease;
+  }
+
+  .issue-git-mark[data-mark="running"] {
+    animation: none;
+  }
 }

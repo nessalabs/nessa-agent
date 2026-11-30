@@ -6,7 +6,10 @@ import type {
   IssueChangesFrame,
   IssueCursor,
   IssueEntryAck,
+  IssueGithubFrame,
+  IssueGithubRefresh,
   IssuePageResult,
+  IssueReadGithubResult,
   IssueReadResult,
   IssueSourceFrame,
   IssueSourceResult,
@@ -34,6 +37,7 @@ export interface IssueFeedEvents {
   changes(frame: IssueChangesFrame): void
   ended(end: SubscriptionEnd): void
   sourceChanged?(frame: IssueSourceFrame): void
+  githubChanged?(frame: IssueGithubFrame): void
 }
 
 export interface IssuesGateway {
@@ -79,6 +83,7 @@ export interface IssuesGateway {
   }): Promise<IssueSourceResult>
   sync(project: string): Promise<unknown>
   repositories(): Promise<GithubRepositoriesResult>
+  readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
 }
 
 export interface IssuesSource {
@@ -158,6 +163,7 @@ export interface IssuesEvents {
     moreEntries: boolean
   }): void
   detailReadFailed(at: { project: string; feed: number; issueId: string }): void
+  githubChanged(at: { project: string; issueId: string }): void
 }
 
 export class IssuesNotOffered extends Error {
