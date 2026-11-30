@@ -43,7 +43,39 @@ describe("what the Issues layout shows", () => {
       workspaceActions.openSession({ sessionId: "s1" }),
     )
     expect(opened.places.shown).toEqual({ kind: "agents", filter: "needsYou" })
-    expect(opened.places).toBe(agents.places)
+    expect(opened.places.shown).toBe(agents.places.shown)
+    expect(opened.places.agentsChat).toBe(true)
+  })
+
+  it("shows the Agents chat from the opening of a chat until it closes, Back, or the place opens again", () => {
+    const agents = issuesReducer(
+      start,
+      issuesActions.shown({ kind: "agents", filter: "all" }),
+    )
+    expect(agents.places.agentsChat).toBe(false)
+    const drafted = issuesReducer(
+      agents,
+      workspaceActions.draftCreated({ draftId: "d2", channelId: "p" }),
+    )
+    expect(drafted.places.agentsChat).toBe(true)
+    const closed = issuesReducer(
+      drafted,
+      workspaceActions.paneClosed({ pane: 1, draftId: "d3" }),
+    )
+    expect(closed.places.agentsChat).toBe(false)
+    expect(closed.places.shown).toBe(agents.places.shown)
+    const closedInFront = issuesReducer(
+      drafted,
+      workspaceActions.closeInFront({ draftId: "d4" }),
+    )
+    expect(closedInFront.places.agentsChat).toBe(false)
+    const back = issuesReducer(drafted, issuesActions.agentsBack())
+    expect(back.places.agentsChat).toBe(false)
+    const again = issuesReducer(
+      drafted,
+      issuesActions.shown({ kind: "agents", filter: "all" }),
+    )
+    expect(again.places.agentsChat).toBe(false)
   })
 
   it("stays in Agents when a row opens its coordinator, and leaves when a project is chosen", () => {
@@ -55,12 +87,14 @@ describe("what the Issues layout shows", () => {
       agents,
       workspaceActions.channelOpened({ channelId: "p", draftId: "d1", beside: false }),
     )
-    expect(coordinator.places).toBe(agents.places)
+    expect(coordinator.places.shown).toBe(agents.places.shown)
+    expect(coordinator.places.agentsChat).toBe(true)
     const left = issuesReducer(
       coordinator,
       workspaceActions.selectChannel({ channelId: "p" }),
     )
     expect(left.places.shown).toEqual({ kind: "issues", scope: "project" })
+    expect(left.places.agentsChat).toBe(false)
   })
 
   it("leaves the project copies alone when the place changes", () => {

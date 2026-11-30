@@ -204,18 +204,18 @@ export const probes = [
     expectedRules: ["ChooseStays"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ chosen' = TRUE\n  /\\ UNCHANGED <<shown, filter,",
-        "  /\\ chosen' = TRUE /\\ shown' = \"panes\"\n  /\\ UNCHANGED <<filter,",
+        "  /\\ chosen' = TRUE /\\ last' = \"open\"\n  /\\ UNCHANGED <<shown, filter,",
+        "  /\\ chosen' = TRUE /\\ last' = \"open\" /\\ shown' = \"panes\"\n  /\\ UNCHANGED <<filter,",
       ),
   },
   {
     document: agents,
-    name: "Start a new draft on every choice of a row",
+    name: "Keep the coordinator's draft after its first message starts it",
     expectedRules: ["OneStart"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ drafts' = IF Coord(p) \\in begun THEN drafts ELSE drafts \\cup {Coord(p)}",
-        "/\\ drafts' = drafts \\cup {Coord(p)}",
+        "/\\ drafts' = drafts \\ {c} /\\ last'",
+        "/\\ drafts' = drafts /\\ last'",
       ),
   },
   {
@@ -240,19 +240,28 @@ export const probes = [
   },
   {
     document: agents,
-    name: "Keep the narrow chat step after its chat closed",
-    expectedRules: ["NarrowChatHasFocus"],
+    name: "Keep the narrow chat step when its pane closes",
+    expectedRules: ["CloseShowsList"],
     mutate: (spec) =>
-      spec.replace("ShowsChat == chosen /\\ focus \\in Chats", "ShowsChat == chosen"),
+      spec.replace(
+        "  /\\ chosen' = FALSE /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live>>",
+        "  /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live, chosen>>",
+      ),
   },
   {
     document: agents,
-    name: "Keep the narrow chat while the fresh draft of a closed last pane has focus",
-    expectedRules: ["NarrowChatHasFocus"],
+    name: "Read the chat step from whether focus is a listed chat",
+    expectedRules: ["OpenShowsChat"],
     mutate: (spec) =>
       spec.replace(
-        "ShowsChat == chosen /\\ focus \\in Chats",
         "ShowsChat == chosen /\\ focus # None",
+        "ShowsChat == chosen /\\ focus \\in begun \\cup Coords",
       ),
+  },
+  {
+    document: agents,
+    name: "Read the chat step from focus alone",
+    expectedRules: ["CloseShowsList"],
+    mutate: (spec) => spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
   },
 ]

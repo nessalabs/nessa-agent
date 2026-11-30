@@ -5,9 +5,9 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: The Issues layout's Agents place lists one row per project coordinator
-  beside the real panes; the current row, the rows listed and the narrow chat
-  step are all read from the focused pane, the sessions and the place, so the
-  place keeps no copy of any of them.
+  beside the real panes; the current row and the rows listed are read from the
+  focused pane and the sessions, and the narrow chat step is owned by the
+  places slice and set by the open and close events themselves.
 sources:
   - docs/state/tla/services/desktop/workspace/IssuesAgents.tla
   - src/desktop/issues/model/agents-place.ts
@@ -20,10 +20,10 @@ model:
   config: tla/services/desktop/workspace/IssuesAgents.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T14:05:44.556Z
+  date: 2026-11-30T14:29:51.420Z
   config: tla/services/desktop/workspace/IssuesAgents.cfg
-  modelDigest: 65994480f7ac0a75bb4751f91290ed9346125abb5e196773f79ab8be70c6865b
-  states: 514
+  modelDigest: acce113d1961495722b7e9b11635002fa4f264dfce56e921c2dcc64e54d5eb53
+  states: 982
   held:
     - ChooseStays
     - OneCurrent
@@ -31,6 +31,8 @@ modelCheck:
     - RowsAreCoordinators
     - FilterHonest
     - NarrowChatHasFocus
+    - CloseShowsList
+    - OpenShowsChat
   broke: []
   unchecked: []
 ---
@@ -49,12 +51,14 @@ agents overview.
 
 ## Who owns what
 
-The place keeps nothing of its own except whether, in a narrow window, the
-person has chosen a row since the place opened. Everything else it reads.
+The place keeps nothing of its own. Its one fact that is not read from
+someone else, whether a narrow window shows the chat, belongs to the Issues
+places slice next to the place itself.
 
 | Fact | Owner | How the place reads it |
 | --- | --- | --- |
 | Which place shows (`agents {filter}`) | Issues places slice | `selectIssuesShown` |
+| Whether a narrow window shows the chat | Issues places slice | `selectAgentsChat` |
 | Which projects have a coordinator, and its id | the workspace's channels | `coordinatorConversationId`, `coordinatorOn` |
 | What the coordinator is doing | the coordinator's session summary | status, unread, preview, updatedAt |
 | Which row is current | the workspace's focused pane | the row whose coordinator id is focused |
@@ -78,8 +82,8 @@ stateDiagram-v2
     Panes --> Issues: choose a project
     state Agents {
         [*] --> List
-        List --> Chat: choose a row (narrow window)
-        Chat --> List: back, or the chat closes
+        List --> Chat: any chat opens (a row, a link, Command-N)
+        Chat --> List: back, or a pane closes
     }
 ```
 
@@ -93,10 +97,12 @@ stateDiagram-v2
 - **The filter.** `agents {filter: "needsYou"}` lists only coordinators
   that wait on the person.
 - **A narrow window** (under 760 px) shows the list, or the chat with a back
-  button. It shows the chat only once a row was chosen and a chat still has
-  focus: if that chat closes, the list comes back. A chat is a listed session
-  or a project's coordinator; closing the last pane leaves a fresh draft in
-  it, which is neither, so the list comes back then too.
+  button. The places slice decides which from the events, not from what has
+  focus: any chat opening while the place shows (a row, a link in the chat,
+  a new chat with Command-N) shows the chat; a pane closing, Back, and
+  showing the place again bring the list back. Focus alone cannot tell
+  these apart, because closing the last pane and Command-N both leave a
+  fresh draft focused.
 
 Nothing here waits on the gateway, so there is no answer that could come
 back late. Choosing a row is a synchronous change of the workspace, and the
@@ -119,9 +125,12 @@ choosing a row stays in the place (`ChooseStays`), that
 at most one row is current and it is the focused chat's (`OneCurrent`), that
 a coordinator is never started twice (`OneStart`), that rows are live
 projects only (`RowsAreCoordinators`), that the filter lists only what waits
-(`FilterHonest`), that a narrow window never shows an empty chat or the
-fresh draft a closed last pane leaves (`NarrowChatHasFocus`). Choosing a project leaves the place and forgets the
-narrow choice; the places slice's tests check that transition.
+(`FilterHonest`), that a narrow window never shows an empty chat
+(`NarrowChatHasFocus`), that closing a pane or Back always brings the list
+back whatever has focus after (`CloseShowsList`), and that a chat opened in
+the place is shown, a fresh draft included (`OpenShowsChat`). Choosing a
+project leaves the place and forgets the narrow choice; the places slice's
+tests check that transition.
 
 It leaves out how rows draw, their order (the overview's `readingOrder`
 rule, checked by its own tests), and the chat itself. The negative controls

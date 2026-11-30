@@ -37,6 +37,7 @@ import {
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import {
   issuesActions,
+  selectAgentsChat,
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
@@ -70,6 +71,7 @@ function useCopy(project: string): IssuesCopy {
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const project = useWorkspaceSelector(selectView).channelId
   const shown = useIssuesSelector(selectIssuesShown)
+  const agentsChat = useIssuesSelector(selectAgentsChat)
   const dispatch = useDispatch()
   const setShown = useCallback(
     (next: Parameters<typeof issuesActions.shown>[0]) =>
@@ -80,7 +82,8 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
     setShown({ kind: "issues", scope: "project" })
   }, [setShown])
   const openThread = useOpenThread(() => setShown({ kind: "panes" }))
-  if (shown.kind === "agents") return <AgentsPlace entry={shown} panes={panes} />
+  if (shown.kind === "agents")
+    return <AgentsPlace entry={shown} opened={agentsChat} panes={panes} />
   if (shown.kind === "panes" || !project) {
     return (
       <div className="issues-panes">

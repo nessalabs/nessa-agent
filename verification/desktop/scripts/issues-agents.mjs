@@ -22,8 +22,8 @@ Checks, per engine:
   start        the coordinator not yet begun opens its first message, twice
                without a second chat
   agents-virtual  10,000 sessions draw only a screenful of rows
-  agents-narrow   under 760px the list gives way to the chat; Back, or
-                  closing the chat, returns to the list
+  agents-narrow   under 760px any chat opening, ⌘N included, shows the chat;
+                  Back, or closing the chat, returns to the list
   console      no console.error / pageerror`,
 }
 
@@ -186,6 +186,15 @@ await main(meta, async ({ options, rep, url }) => {
       })
       await page.locator(css.issuesAgentRow).first().click()
       await until("chat")
+      await page.keyboard.press(keys.newSession)
+      await until("chat").catch(async () => {
+        throw new Error(`a new chat left the place showing ${await shows()}`)
+      })
+      await need(
+        page,
+        `${css.issuesAgents} ${css.focusedPane} ${css.paneHome}`,
+        "the new chat",
+      )
       await page.setViewportSize({ width: 1440, height: 900 })
       await until("both")
       return {}

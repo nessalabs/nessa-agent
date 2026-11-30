@@ -22,7 +22,8 @@ import {
   type AgentRow,
   type AgentsFilter,
 } from "../model/agents-place"
-import { chatOf, selectAgentRows } from "../adapters/store/agents-rows"
+import { selectAgentRows } from "../adapters/store/agents-rows"
+import { issuesActions } from "../adapters/store/issues-store"
 import { useAge } from "./issue-card"
 import { NeedsYouMark } from "./issue-glyphs"
 import { ThreadAvatar } from "./thread-avatar"
@@ -34,27 +35,23 @@ const overscan = 6
 
 export function AgentsPlace({
   entry,
+  opened,
   panes,
 }: {
   entry: { readonly filter: AgentsFilter }
+  opened: boolean
   panes: ReactNode
 }) {
   const filter = entry.filter
   const rows = useWorkspaceSelector((state) => selectAgentRows(state, filter))
   const focused = useWorkspaceSelector(selectFocusedSessionId)
-  const focusedChat = useWorkspaceSelector((state) =>
-    chatOf(state.workspace.channels, state.workspace.sessions, focused),
-  )
   const dispatch = useWorkspaceDispatch()
   const current = currentRow(rows, focused)
   const { ref, width } = useWidth()
   const narrow = width !== null && width < agentsNarrowWidth
-  const [chosen, setChosen] = useState(false)
-  useEffect(() => setChosen(false), [entry])
-  const chat = showsChat(narrow, chosen, focusedChat)
+  const chat = showsChat(narrow, opened, focused)
   const choose = (row: AgentRow, beside: boolean) => {
     dispatch(openChannel({ channelId: row.project, beside }))
-    setChosen(true)
   }
   return (
     <div
@@ -85,7 +82,11 @@ export function AgentsPlace({
         <section className="issues-agents-chat">
           {narrow ? (
             <div className="issues-back">
-              <Button variant="plain" size="28" onClick={() => setChosen(false)}>
+              <Button
+                variant="plain"
+                size="28"
+                onClick={() => dispatch(issuesActions.agentsBack())}
+              >
                 <DesktopIcon name="chevronLeft" />
                 Agents
               </Button>

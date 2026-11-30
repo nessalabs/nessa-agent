@@ -29,6 +29,7 @@ export {
   type KnownSource,
 } from "./issues-slice"
 export {
+  selectAgentsChat,
   selectIssuesShown,
   type AgentsFilter,
   type IssuesScope,
