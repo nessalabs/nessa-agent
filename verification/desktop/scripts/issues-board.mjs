@@ -26,6 +26,8 @@ Checks, per engine:
   move         Space, Left, Space moves that card to Backlog, and it settles there
   page         Open page shows the issue as a page; Back returns to the board
   settings     Settings › Workspace › Layout offers Issues third, chosen
+  source       the project's settings change its issues to a GitHub repository,
+               and the board stops offering New issue
   list         at 900px wide the board gives way to the list, which j/k move through
   console      no console.error / pageerror`,
 }
@@ -163,6 +165,43 @@ await main(meta, async ({ options, rep, url }) => {
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.waitForSelector(css.settings, { state: "detached" })
       return { labels }
+    })
+    await attempt(rep, { ...base, name: "source" }, async () => {
+      // The chosen project's settings: General › Issues, changed to a repository.
+      const project = await page.locator(".issues-view").getAttribute("data-project")
+      const open = page.locator(`[data-channel-settings-open="${project}"]`)
+      await open.hover({ force: true })
+      await open.click({ force: true })
+      const dialog = page.locator("[data-channel-settings]")
+      await dialog.locator('[data-channel-settings-tab="general"]').click()
+      const setting = dialog.locator("[data-channel-issues]")
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector("[data-channel-issues]")
+            ?.getAttribute("data-issue-source") === "nessa",
+      )
+      await setting.locator("[data-choice-trigger]").click()
+      await page
+        .getByRole("menuitemradio", { name: "GitHub · nessalabs/gateway" })
+        .click()
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector("[data-channel-issues]")
+            ?.getAttribute("data-issue-source") === "github",
+      )
+      if (shots) await dialog.screenshot({ path: `${shots}/issues-source-${engine}.png` })
+      await dialog.getByRole("button", { name: "Close" }).click()
+      await page.locator("[data-channel-settings]").waitFor({ state: "hidden" })
+      // A GitHub project opens its issues on GitHub: the board offers no New issue.
+      await page.waitForFunction(
+        () =>
+          ![...document.querySelectorAll(".issues-header button")].some(
+            (button) => button.textContent?.trim() === "New issue",
+          ),
+      )
+      return {}
     })
     await attempt(rep, { ...base, name: "list" }, async () => {
       await page.setViewportSize({ width: 900, height: 800 })

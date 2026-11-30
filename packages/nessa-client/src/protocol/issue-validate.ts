@@ -19,6 +19,7 @@ import {
   type IssuePageResult,
   type IssueReadResult,
   type IssueReadTextResult,
+  type IssueSourceChanged,
   type IssueSubscribeResult,
 } from "../generated/product.js"
 import { validSubscriptionId } from "./subscription-validate.js"
@@ -185,4 +186,31 @@ export function issueChangedFrame(value: unknown): Omit<IssueChanged, "subscript
   }
   if (last !== cursor.changeSeq) invalid("frame cursor")
   return { after, cursor, issues }
+}
+
+const syncStates = new Set(["off", "idle", "syncing"])
+
+/**
+ * An `issue.sourceChanged` frame: where the followed project takes its
+ * issues from now, and how its syncs stand. Each one replaces the last.
+ */
+export function issueSourceChangedFrame(
+  value: unknown,
+): Omit<IssueSourceChanged, "subscriptionId"> {
+  const item = record(value, "source frame")
+  const projectId = text(item.projectId, "source project")
+  const source = record(item.source, "source")
+  if (source.kind !== "nessa" && source.kind !== "github") invalid("source kind")
+  if (source.state !== "pending" && source.state !== "armed") invalid("source state")
+  if (source.repository !== undefined) text(source.repository, "source repository")
+  if (source.repositoryId !== undefined)
+    whole(source.repositoryId, "source repository id")
+  const sync = record(item.sync, "source sync")
+  if (typeof sync.state !== "string" || !syncStates.has(sync.state)) invalid("sync state")
+  whole(sync.sourceVersion, "sync source version")
+  return {
+    projectId,
+    source: source as unknown as IssueSourceChanged["source"],
+    sync: sync as unknown as IssueSourceChanged["sync"],
+  }
 }

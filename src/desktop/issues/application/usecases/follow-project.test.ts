@@ -308,7 +308,39 @@ describe("following a project's issues", () => {
     const { store } = harness(flaky)
     await settle()
     expect(reads).toBe(2)
-    expect(store.getState().issues.sources.default).toBe("nessa")
+    expect(store.getState().issues.sources.default).toEqual({ kind: "nessa", version: 0 })
+  })
+
+  it("follows a source change from the feed, and keeps the higher version over a late read", async () => {
+    const gateway = seeded(1)
+    let release: (() => void) | undefined
+    const slow = Object.create(gateway) as InMemoryIssues
+    let reads = 0
+    slow.readSource = (...args: Parameters<InMemoryIssues["readSource"]>) => {
+      reads += 1
+      // The first read answers only after the source has moved on twice.
+      if (reads > 1) return gateway.readSource(...args)
+      const stale = gateway.readSource(...args)
+      return new Promise((done) => {
+        release = () => void stale.then(done)
+      })
+    }
+    const { store } = harness(slow)
+    await settle()
+    await gateway.setSource({
+      projectId: "default",
+      source: { kind: "github", repository: "nessalabs/gateway" },
+    })
+    await settle()
+    expect(store.getState().issues.sources.default).toEqual({
+      kind: "github",
+      repository: "nessalabs/gateway",
+      version: 1,
+    })
+    release?.()
+    await settle()
+    // The read was answered at version 0; the feed's version 1 stays.
+    expect(store.getState().issues.sources.default).toMatchObject({ version: 1 })
   })
 
   it("leaves the copy on screen but not Live once nothing follows it", async () => {

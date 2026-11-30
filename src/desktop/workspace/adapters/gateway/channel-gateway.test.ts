@@ -71,6 +71,33 @@ describe("making a channel on the gateway", () => {
     })
   })
 
+  it("names a GitHub repository the issues come from, and says its refusals at that step", async () => {
+    const create = vi.fn().mockResolvedValue({ ...made, folderMade: true })
+    const source = channelGateway({ connected: async () => ({ channels: { create } }) })
+    expect(source.issueSources).toBe(true)
+    await source.create(
+      { ...emptyDraft(model), name: "x", issues: { kind: "github", repository: "o/r" } },
+      "r",
+    )
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      issues: { kind: "github", repository: "o/r" },
+    })
+    const refused = channelGateway({
+      connected: async () => ({
+        channels: {
+          create: vi
+            .fn()
+            .mockRejectedValue(
+              new NessaRpcError("channel_issues_source_not_found", "no"),
+            ),
+        },
+      }),
+    })
+    await expect(
+      refused.create({ ...emptyDraft(model), name: "x" }, "r"),
+    ).rejects.toEqual(new ChannelCreationError("issues-source-not-found"))
+  })
+
   it("says each refusal by kind, and anything else as unavailable", async () => {
     const refusing = (error: unknown) =>
       channelGateway({

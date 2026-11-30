@@ -12,7 +12,7 @@ import {
   issuesActions,
   issuesEvents,
   selectProjectCopy,
-  selectProjectSource,
+  selectSourceKind,
   type IssuesState,
 } from "../adapters/store/issues-slice"
 import type { IssuesGateway, IssuesSource, IssuesTimers } from "../application/ports"
@@ -31,6 +31,8 @@ export interface IssuesController {
   /** Whether this window has issues at all (a gateway, or the sample's). */
   readonly available: boolean
   gateway(project: string): IssuesGateway | undefined
+  /** A gateway by its own id, for what is asked before a project exists. */
+  gatewayById(gatewayId: string): IssuesGateway | undefined
   /** Follow a project while the returned release is not called. */
   follow(project: string): () => void
   /** Read every open detail of a project that is behind its card. */
@@ -44,6 +46,7 @@ export interface IssuesController {
 const unavailable: IssuesController = {
   available: false,
   gateway: () => undefined,
+  gatewayById: () => undefined,
   follow: () => () => undefined,
   look: () => undefined,
   move: async () => ({ made: "not-movable" }),
@@ -64,6 +67,7 @@ export function createIssuesController(
   return {
     available: true,
     gateway,
+    gatewayById: (gatewayId) => source.gateway(gatewayId),
     follow(project) {
       const held = followers.get(project)
       if (held) {
@@ -101,7 +105,7 @@ export function createIssuesController(
     async move(project, move) {
       const projectGateway = gateway(project)
       // Until its source is read, a project's mirrors are not told from its own issues.
-      const source = selectProjectSource(store.getState(), project)
+      const source = selectSourceKind(store.getState(), project)
       const made =
         !projectGateway || !source || source === "unreadable"
           ? ({ made: "not-movable" } as const)

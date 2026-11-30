@@ -17,6 +17,7 @@ import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
+  sourceSeen,
   type IssueFeed,
   type IssuesCopy,
   type IssuesEvents,
@@ -199,10 +200,7 @@ export function followProject(context: FollowContext): ProjectFollower {
         if (stopped) return
         source = "read"
         again.succeeded(sourceKey)
-        events.sourceRead({
-          project,
-          kind: answer.source.kind === "github" ? "github" : "nessa",
-        })
+        events.sourceRead({ project, source: sourceSeen(answer) })
       },
       (error: unknown) => {
         if (stopped) return
@@ -213,7 +211,8 @@ export function followProject(context: FollowContext): ProjectFollower {
           return
         }
         source = "read"
-        if (notOffered.has(failure.code)) events.sourceRead({ project, kind: "nessa" })
+        if (notOffered.has(failure.code))
+          events.sourceRead({ project, source: { kind: "nessa", version: 0 } })
         else events.sourceRefused({ project, code: failure.code })
       },
     )
@@ -328,6 +327,11 @@ export function followProject(context: FollowContext): ProjectFollower {
         {
           changes: (frame) => (ready ? apply(stamp, mine, frame) : early.push(frame)),
           ended: (end) => (ready ? ended(stamp, mine, end) : early.push(endMark(end))),
+          // The latest source only: the slice keeps the higher version.
+          sourceChanged: (frame) => {
+            if (!stopped && opening === mine)
+              events.sourceRead({ project, source: sourceSeen(frame) })
+          },
         },
         { ...(after ? { after } : {}), signal: controller.signal },
       )

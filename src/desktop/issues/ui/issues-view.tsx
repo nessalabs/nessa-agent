@@ -31,7 +31,7 @@ import {
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
-  selectProjectSource,
+  selectSourceKind,
   type IssuesCopy,
   type IssuesState,
 } from "../adapters/store/issues-slice"
@@ -139,7 +139,7 @@ export function IssuesView({
   const issues = useIssues()
   const dispatch = useDispatch()
   const copy = useCopy(project)
-  const source = useIssuesSelector((state) => selectProjectSource(state, project))
+  const source = useIssuesSelector((state) => selectSourceKind(state, project))
   const tracked = source === "github"
   const known = source === "nessa" || source === "github"
   const channel = useWorkspaceSelector((state) =>
@@ -209,7 +209,13 @@ export function IssuesView({
   }
 
   return (
-    <div className="issues-view" ref={ref} data-showing={showing} data-phase={copy.phase}>
+    <div
+      className="issues-view"
+      ref={ref}
+      data-project={project}
+      data-showing={showing}
+      data-phase={copy.phase}
+    >
       <PageHeader
         className="issues-header"
         title={channel?.name ?? "Issues"}

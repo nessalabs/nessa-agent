@@ -67,6 +67,12 @@ export interface InMemoryIssues extends IssuesGateway {
 
 const textBytes = (text: string) => new TextEncoder().encode(text).length
 
+/** The repositories the in-memory GitHub app reaches. */
+const repositories = [
+  { id: 101, fullName: "nessalabs/desktop-app", private: false, archived: false },
+  { id: 102, fullName: "nessalabs/gateway", private: true, archived: false },
+]
+
 export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIssues {
   const latency = options.latencyMs ?? 0
   const later =
@@ -86,6 +92,28 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   const live = new Map<string, Live>()
   const revoked = new Set<string>()
   const calls: string[] = []
+  // Each project's source and its version, which moves on with every change.
+  const sources = new Map<
+    string,
+    { kind: "nessa" | "github"; repository?: string; version: number }
+  >()
+  const sourceOf = (projectId: string) =>
+    sources.get(projectId) ?? { kind: "nessa" as const, version: 0 }
+  const sourceResult = (projectId: string): IssueSourceResult => {
+    const held = sourceOf(projectId)
+    return {
+      projectId,
+      source: {
+        kind: held.kind,
+        ...(held.repository ? { repository: held.repository } : {}),
+        state: "armed",
+      },
+      sync: {
+        state: held.kind === "github" ? "idle" : "off",
+        sourceVersion: held.version,
+      },
+    }
+  }
 
   const inc = () => `inc-${incarnation}`
   const deliver = (run: () => void) => {
@@ -472,11 +500,45 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     },
 
     readSource(projectId) {
-      return answer((): IssueSourceResult => ({ projectId, source: { kind: "nessa" } }))
+      calls.push("readSource")
+      return answer(() => sourceResult(projectId))
     },
 
-    setSource({ projectId, source }) {
-      return answer((): IssueSourceResult => ({ projectId, source, syncedAt: now() }))
+    setSource({ projectId, source, sourceVersion }) {
+      calls.push(`setSource:${source.kind}`)
+      return answer(() => {
+        const held = sourceOf(projectId)
+        if (sourceVersion !== undefined && sourceVersion !== held.version)
+          throw new NessaRpcError("issue_source_stale", "the source changed")
+        if (
+          source.kind === "github" &&
+          !repositories.some((r) => r.fullName === source.repository)
+        )
+          throw new NessaRpcError("issue_source_not_found", "no such repository")
+        sources.set(projectId, {
+          kind: source.kind,
+          ...(source.kind === "github" && source.repository
+            ? { repository: source.repository }
+            : {}),
+          version: held.version + 1,
+        })
+        const result = sourceResult(projectId)
+        for (const sub of live.values()) {
+          if (sub.projectId !== projectId || sub.closed) continue
+          const { projectId: _p, ...frame } = result
+          deliver(() => sub.events.sourceChanged?.({ projectId, ...frame }))
+        }
+        return result
+      })
+    },
+
+    repositories() {
+      calls.push("repositories")
+      return answer(() => ({
+        repositories: [...repositories],
+        complete: true,
+        installUrl: "https://github.com/apps/nessa/installations/new",
+      }))
     },
 
     sync() {

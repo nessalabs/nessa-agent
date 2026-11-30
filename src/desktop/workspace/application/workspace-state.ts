@@ -291,6 +291,8 @@ export interface WorkspaceState {
   readonly channelMaking: {
     readonly creatable: boolean
     readonly pickable: boolean
+    /** The channel source takes where a new channel's issues come from. */
+    readonly sources: boolean
     readonly home: string | null
   }
   /** The "New channel" flow, while it is open (`usecases/channel-creation.ts`). */
@@ -512,7 +514,7 @@ export const initialWorkspace: WorkspaceState = {
   },
   shareable: false,
   share: null,
-  channelMaking: { creatable: false, pickable: false, home: null },
+  channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
   renaming: null,
   deleteAsked: null,

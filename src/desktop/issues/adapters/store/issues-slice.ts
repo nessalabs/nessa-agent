@@ -26,7 +26,12 @@ import {
   type FeedCursor,
 } from "../../model/issue-copy"
 
-import type { IssueDetailData, IssuesCopy, IssuesEvents } from "../../application/ports"
+import type {
+  IssueDetailData,
+  IssuesCopy,
+  IssuesEvents,
+  SourceSeen,
+} from "../../application/ports"
 
 export type { IssueDetailData, IssuesCopy }
 
@@ -44,7 +49,7 @@ export interface IssuesNotice {
 export type IssueSourceKind = "nessa" | "github"
 
 /** A project's source as the board knows it: read, or refused for good. */
-export type KnownSource = IssueSourceKind | "unreadable"
+export type KnownSource = SourceSeen | "unreadable"
 
 /** What the Issues layout's content region shows. */
 export type IssuesShown =
@@ -186,11 +191,18 @@ const issuesSlice = createSlice({
         payload.project,
         feedDown(copyOf(state, payload.project), { ...payload, connectionLost: false }),
       ),
-    sourceRead: (state, { payload }: At<{ kind: IssueSourceKind }>) =>
-      Object.hasOwn(state.sources, payload.project) &&
-      state.sources[payload.project] === payload.kind
-        ? state
-        : { ...state, sources: { ...state.sources, [payload.project]: payload.kind } },
+    /** A read's answer or a feed frame: the higher source version wins, the same one changes nothing. */
+    sourceRead: (state, { payload }: At<{ source: SourceSeen }>) => {
+      const held = Object.hasOwn(state.sources, payload.project)
+        ? state.sources[payload.project]
+        : undefined
+      if (held && held !== "unreadable" && held.version >= payload.source.version)
+        return state
+      return {
+        ...state,
+        sources: { ...state.sources, [payload.project]: payload.source },
+      }
+    },
     sourceRefused: (state, { payload }: At<{ code: string }>) =>
       withNotice(
         { ...state, sources: { ...state.sources, [payload.project]: "unreadable" } },
@@ -355,6 +367,15 @@ export function selectProjectSource(
   return Object.hasOwn(state.issues.sources, project)
     ? state.issues.sources[project]
     : undefined
+}
+
+/** The kind of a project's source; undefined until read, `unreadable` when refused. */
+export function selectSourceKind(
+  state: { issues: IssuesState },
+  project: string,
+): IssueSourceKind | "unreadable" | undefined {
+  const source = selectProjectSource(state, project)
+  return source === undefined || source === "unreadable" ? source : source.kind
 }
 
 export function selectProjectNotice(

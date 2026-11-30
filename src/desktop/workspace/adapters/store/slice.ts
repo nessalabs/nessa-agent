@@ -569,6 +569,7 @@ export function initialWorkspaceFrom({
     channelMaking: {
       creatable: channels !== undefined,
       pickable: paths !== undefined,
+      sources: channels?.issueSources === true,
       home: null,
     },
   }

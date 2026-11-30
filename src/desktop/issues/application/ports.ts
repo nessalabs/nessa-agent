@@ -13,9 +13,36 @@ import type {
   IssueEntryAck,
   IssuePageResult,
   IssueReadResult,
+  IssueSourceFrame,
   IssueSourceResult,
+  GithubRepositoriesResult,
   SubscriptionEnd,
 } from "@nessa/client"
+
+/**
+ * Where a project takes its issues from, as the board holds it: the kind,
+ * the repository for GitHub, and the gateway's source version, which orders
+ * a read's answer against the feed's frames (the higher is kept).
+ */
+export interface SourceSeen {
+  readonly kind: "nessa" | "github"
+  readonly repository?: string
+  readonly version: number
+}
+
+/** The source as a gateway answer names it. */
+export function sourceSeen(answer: {
+  source: { kind: "nessa" | "github"; repository?: string }
+  sync: { sourceVersion: number }
+}): SourceSeen {
+  return {
+    kind: answer.source.kind,
+    ...(answer.source.kind === "github" && answer.source.repository
+      ? { repository: answer.source.repository }
+      : {}),
+    version: answer.sync.sourceVersion,
+  }
+}
 
 /** An open feed: where it started and how to stop it. */
 export interface IssueFeed {
@@ -28,6 +55,7 @@ export interface IssueFeed {
 export interface IssueFeedEvents {
   changes(frame: IssueChangesFrame): void
   ended(end: SubscriptionEnd): void
+  sourceChanged?(frame: IssueSourceFrame): void
 }
 
 /** One gateway's issues (`client.issues` and `client.subscriptions.issues`). */
@@ -69,8 +97,12 @@ export interface IssuesGateway {
   setSource(params: {
     projectId: string
     source: { kind: "nessa" | "github"; repository?: string }
+    /** Refused `issue_source_stale` when the source moved on since this version. */
+    sourceVersion?: number
   }): Promise<IssueSourceResult>
   sync(projectId: string): Promise<unknown>
+  /** The GitHub repositories a project can take its issues from (`github.repositories`). */
+  repositories(): Promise<GithubRepositoriesResult>
 }
 
 /** Finds the gateway that owns a project; undefined when the window has none for it. */
@@ -133,7 +165,7 @@ export interface IssuesEvents {
   feedRefused(at: { project: string; feed: number; code: string }): void
   /** The follower stopped following: the copy stays, no longer Live. */
   feedReleased(at: { project: string; feed: number }): void
-  sourceRead(at: { project: string; kind: "nessa" | "github" }): void
+  sourceRead(at: { project: string; source: SourceSeen }): void
   /** Where the project's issues come from could not be read, for good. */
   sourceRefused(at: { project: string; code: string }): void
   moveSent(at: { project: string; issueId: string; requestId: string; to: string }): void

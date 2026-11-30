@@ -5,13 +5,15 @@
  * opened on a connection ends `disconnected` with it, and the follower opens
  * it again.
  */
-import type { IssueApi, SubscriptionApi } from "@nessa/client"
+import type { GithubApi, IssueApi, SubscriptionApi } from "@nessa/client"
 import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
 
 /** What the port needs of a connected client. */
 export interface IssueClient {
   readonly issues: IssueApi
   readonly subscriptions: Pick<SubscriptionApi, "issues">
+  /** Lists the repositories a project can mirror; a client without it lists none. */
+  readonly github?: Pick<GithubApi, "repositories">
 }
 
 /** The gateway keeps text with \n line endings and refuses a \r; text pasted from elsewhere may carry one. */
@@ -39,6 +41,11 @@ export function issueGateway(connected: () => Promise<IssueClient>): IssuesGatew
     readSource: async (projectId) => (await issues()).readSource(projectId),
     setSource: async (params) => (await issues()).setSource(params),
     sync: async (projectId) => (await issues()).sync(projectId),
+    repositories: async () => {
+      const { github } = await connected()
+      if (!github) throw new IssuesNotOffered()
+      return github.repositories()
+    },
   }
 }
 

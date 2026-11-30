@@ -48,6 +48,7 @@ export {
   type IssueApi,
   type IssueChangesFrame,
   type IssueFeedHandlers,
+  type IssueSourceFrame,
   type IssueFeedSubscription,
 } from "./presentation/index.js"
 export { issueRefusal } from "./application/issue-error.js"
@@ -269,6 +270,7 @@ export {
   type GithubAccount,
   type GithubCode,
   type GithubConnection,
+  type GithubRepositoriesResult,
 } from "./generated/product.js"
 export { type CheckedAppPackage } from "./presentation/apps-api.js"
 export {

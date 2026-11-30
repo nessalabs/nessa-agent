@@ -207,4 +207,49 @@ describe("issue API", () => {
     const wire = port(() => ({ issues: [], complete: false }))
     await expect(createIssueApi(wire.session).page("7")).rejects.toThrow(TypeError)
   })
+
+  it("hands over source changes, the one that came with the answer last", async () => {
+    const source = (kind: "nessa" | "github", sourceVersion: number) => ({
+      subscriptionId: "7",
+      projectId: "default",
+      source: {
+        kind,
+        state: "armed",
+        ...(kind === "github" ? { repository: "o/r" } : {}),
+      },
+      sync: { state: "idle", sourceVersion },
+    })
+    const wire: ReturnType<typeof port> = port((method) => {
+      if (method === ProductMethod.IssueSubscribe) {
+        // Two source frames arrive before the answer: the later one is kept.
+        wire.emit(ProductEvent.IssueSourceChanged, source("nessa", 1))
+        wire.emit(ProductEvent.IssueSourceChanged, source("github", 2))
+      }
+      return subscribed
+    })
+    const handlers = { changes: vi.fn(), ended: vi.fn(), sourceChanged: vi.fn() }
+    await createSubscriptionApi(wire.session).issues("default", handlers)
+    expect(handlers.sourceChanged).toHaveBeenCalledExactlyOnceWith({
+      projectId: "default",
+      source: { kind: "github", state: "armed", repository: "o/r" },
+      sync: { state: "idle", sourceVersion: 2 },
+    })
+    wire.emit(ProductEvent.IssueSourceChanged, source("nessa", 3))
+    expect(handlers.sourceChanged).toHaveBeenCalledTimes(2)
+    expect(handlers.changes).not.toHaveBeenCalled()
+  })
+
+  it("ends a feed whose source frame is malformed", async () => {
+    const wire = port(() => subscribed)
+    const handlers = { changes: vi.fn(), ended: vi.fn(), sourceChanged: vi.fn() }
+    await createSubscriptionApi(wire.session).issues("default", handlers)
+    wire.emit(ProductEvent.IssueSourceChanged, {
+      subscriptionId: "7",
+      projectId: "default",
+      source: { kind: "linear", state: "armed" },
+      sync: { state: "idle", sourceVersion: 1 },
+    })
+    expect(handlers.sourceChanged).not.toHaveBeenCalled()
+    expect(handlers.ended).toHaveBeenCalledWith({ reason: "invalid_frame" })
+  })
 })
