@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "125ceb559a9c254074876a87289f533dd5e29c00"
+sourceRevision: "20487027098dd72abbefade4e71f9faa62530779"
 sources:
   - "src/desktop/browser/browser-view.tsx"
   - "src/desktop/browser/browser-surface.tsx"
@@ -16,6 +16,8 @@ sources:
   - "src-tauri/src/browser-favicon.js"
   - "src-tauri/src/preview_pane.rs"
   - "src-tauri/src/preview_pane/linux.rs"
+  - "src-tauri/src/preview_pane/lifecycle.rs"
+  - "src-tauri/src/composition.rs"
   - "src-tauri/src/platform/other/mod.rs"
   - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
@@ -89,7 +91,7 @@ stateDiagram-v2
     Hidden --> [*]: Close tab or remove its chat
 ```
 
-A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab disposes of its native webview. Reloading or destroying the desktop window disposes of the previous document’s native children.
+A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. Failed creation leaves the tab free to retry. Reloading or destroying the desktop window disposes of the previous document’s native children.
 
 ## Source review scope
 
