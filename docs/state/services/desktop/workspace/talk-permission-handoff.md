@@ -67,6 +67,7 @@ stateDiagram-v2
     Asking --> Retired: Abort or matching denial / retire without a track
     Handoff --> Capture: Continuation [same live attempt and track] / start peer setup
     Handoff --> Retired: Abort / attempt stop of adopted tracks
+    Handoff --> Retired: Track enumeration fails / report setup refusal, leave release unconfirmed
     Capture --> Capture: Connection returned [current attempt] / publish
     Capture --> Retired: Abort, setup failure or close / attempt stop of own tracks
     Retired --> Retired: Late grant / attempt stop of only that grant's tracks
