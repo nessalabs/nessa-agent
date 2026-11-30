@@ -12,6 +12,9 @@ impl ConversationService {
     /// it and of the names it was published under and, unless a message the
     /// person sent or a remaining record shows the same bytes, the hold on
     /// each removed file's bytes (`docs/state/services/gateway/output-unpublish.md`).
+    /// It waits for a message being sent to the chat, which checks the files
+    /// it names are held before it is accepted, so a message is never
+    /// accepted naming bytes this let go of.
     ///
     /// # Errors
     /// `NotFound` or `Deleted` for a conversation that is not the caller's
@@ -26,6 +29,7 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
         let _admission = self.admit().await?;
+        let _submissions = self.inner.records.mode_changes().lock(&id).await;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
             .ok_or(ConversationError::NotFound)?;

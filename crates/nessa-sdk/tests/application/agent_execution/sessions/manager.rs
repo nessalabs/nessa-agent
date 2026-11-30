@@ -2092,6 +2092,32 @@ mod artifact_records {
     }
 
     #[tokio::test]
+    async fn an_owed_release_finished_on_a_retry_is_a_success() {
+        let (manager, _lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("audit") })
+            .await
+            .is_err());
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::NotFound)
+        );
+    }
+
+    #[tokio::test]
     async fn a_refused_artifact_retains_nothing() {
         let (manager, lease) = leased().await;
         let saves = lease.changes.lock().unwrap().len();

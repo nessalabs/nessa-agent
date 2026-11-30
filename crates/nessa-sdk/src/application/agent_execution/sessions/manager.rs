@@ -1868,7 +1868,7 @@ impl SessionManager {
             }
             match release(candidate.clone()).await {
                 Ok(let_go) => {
-                    released |= let_go;
+                    released |= let_go || (is_owed && also == Some(&candidate));
                     if is_owed {
                         settled.push(SessionChange::ArtifactReleased(candidate));
                     }
