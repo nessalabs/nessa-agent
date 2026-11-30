@@ -37,6 +37,11 @@ class DecisionReads {
   private readonly latest = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private reads = 0
+  private readonly waiting = new Set<{
+    readonly sessionId: string
+    readonly from: number
+    readonly resolve: (decisions: readonly Decision[] | undefined) => void
+  }>()
 
   constructor(readonly source: DecisionSource) {}
 
@@ -67,6 +72,14 @@ class DecisionReads {
     this.read(sessionId, this.asked.get(sessionId))
   }
 
+  /** Read `sessionId`'s decisions now; what the first read started from here got, or undefined when it failed. */
+  readNow = (sessionId: string): Promise<readonly Decision[] | undefined> =>
+    new Promise((resolve) => {
+      const from = this.reads + 1
+      this.waiting.add({ sessionId, from, resolve })
+      this.read(sessionId, this.asked.get(sessionId))
+    })
+
   /** Read every chat something shows again: what the person's settings decide changed. */
   refresh = () => {
     for (const sessionId of this.watching.keys()) this.retry(sessionId)
@@ -83,16 +96,30 @@ class DecisionReads {
     })
     this.source.decisions(sessionId).then(
       (decisions) => {
-        if (this.latest.get(sessionId) === current)
-          this.set(sessionId, { state: "read", decisions })
+        if (this.latest.get(sessionId) !== current) return
+        this.set(sessionId, { state: "read", decisions })
+        this.answer(sessionId, current, decisions)
       },
       (error: unknown) => {
         console.error("Reading a chat's decisions failed", error)
         if (this.latest.get(sessionId) !== current) return
         const kept = this.held.get(sessionId)?.decisions
         this.set(sessionId, { state: "failed", ...(kept ? { decisions: kept } : {}) })
+        this.answer(sessionId, current, undefined)
       },
     )
+  }
+
+  private answer(
+    sessionId: string,
+    read: number,
+    decisions: readonly Decision[] | undefined,
+  ) {
+    for (const waiter of this.waiting) {
+      if (waiter.sessionId !== sessionId || waiter.from > read) continue
+      this.waiting.delete(waiter)
+      waiter.resolve(decisions)
+    }
   }
 
   private set(sessionId: string, held: Held) {
@@ -122,6 +149,15 @@ const nothingToRefresh = () => {}
  */
 export function useRefreshDecisions(): () => void {
   return useContext(DecisionsContext)?.refresh ?? nothingToRefresh
+}
+
+const noRead = () => Promise.resolve(undefined)
+
+/** Reads a chat's decisions now and gives what that read got: for an answer's sender to learn where its ask stands after the answer. */
+export function useReadDecisionsNow(): (
+  sessionId: string,
+) => Promise<readonly Decision[] | undefined> {
+  return useContext(DecisionsContext)?.readNow ?? noRead
 }
 
 /** The window's decisions source, for what a decision's controls change. */

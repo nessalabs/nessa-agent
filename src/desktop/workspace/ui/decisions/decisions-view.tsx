@@ -33,30 +33,18 @@ import {
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
-import {
-  resendMessage,
-  sendMessage,
-  type SendOutcome,
-} from "../../adapters/store/commands"
-import {
-  useWorkspaceDispatch,
-  useWorkspaceSelector,
-  useWorkspaceStore,
-} from "../../adapters/store/hooks"
-import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
+import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
+import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import { ago } from "../../model/decisions"
 import {
   canSend,
   fitsInline,
   inFront,
-  openViewer,
-  viewerReducer,
   type SendOutcomeWord,
   type ViewerDraft,
-  type ViewerEvent,
-  type ViewerState,
   type ViewerTarget,
 } from "../../model/decisions-viewer"
+import { failureWords, useDecisionAnswers } from "./decision-answers"
 import {
   acceptedByDefault,
   answerText,
@@ -121,55 +109,9 @@ export function DecisionsHost({
   title?: string
   issueLink?: IssueLink
 }) {
-  const store = useWorkspaceStore()
-  const [viewer, change, read] = useViewer(() =>
-    openViewer(selectWaitingDecisions(store.getState()), undefined),
-  )
   return open ? (
-    <DecisionsSurface
-      on={on}
-      onClose={onClose}
-      title={title}
-      issueLink={issueLink}
-      viewer={viewer}
-      change={change}
-      read={read}
-    />
+    <DecisionsSurface on={on} onClose={onClose} title={title} issueLink={issueLink} />
   ) : null
-}
-
-const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
-  "not-asked": "Not sent: this chat no longer asks it.",
-  failed: "Not sent. Send again, or answer in the chat.",
-  unknown: "Not known if it was sent. Check the chat before answering again.",
-}
-
-const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
-  sent: "sent",
-  "not-asked": "failed",
-  unknown: "unknown",
-  refused: "failed",
-}
-
-type ViewerChange = (event: ViewerEvent) => {
-  readonly before: ViewerState
-  readonly after: ViewerState
-}
-
-function useViewer(
-  open: () => ViewerState,
-): readonly [ViewerState, ViewerChange, () => ViewerState] {
-  const [viewer, setViewer] = useState(open)
-  const held = useRef(viewer)
-  const change = useCallback((event: ViewerEvent) => {
-    const before = held.current
-    const after = viewerReducer(before, event)
-    held.current = after
-    if (after !== before) setViewer(after)
-    return { before, after }
-  }, [])
-  const read = useCallback(() => held.current, [])
-  return [viewer, change, read] as const
 }
 
 function typing(event: KeyboardEvent) {
@@ -189,19 +131,13 @@ function DecisionsSurface({
   onClose,
   title,
   issueLink,
-  viewer,
-  change,
-  read,
 }: {
   on: DecisionTarget | undefined
   onClose: () => void
   title: string
   issueLink: IssueLink | undefined
-  viewer: ViewerState
-  change: ViewerChange
-  read: () => ViewerState
 }) {
-  const dispatch = useWorkspaceDispatch()
+  const { viewer, change, send } = useDecisionAnswers()
   const store = useWorkspaceStore()
   const now = useNow(60_000)
   const listed = useWorkspaceSelector(selectWaitingDecisions)
@@ -219,56 +155,6 @@ function DecisionsSurface({
   const failure = decision ? viewer.failures[decision.ask.askId] : undefined
   const ownField = useRef<HTMLInputElement>(null)
   const choicesRef = useRef<HTMLDivElement>(null)
-
-  const send = useCallback(
-    (each: WaitingDecision, text: string) => {
-      const askId = each.ask.askId
-      const sessionId = each.sessionId
-      const current = selectWaitingDecisions(store.getState())
-      const prior = read().messages[askId]
-      const retry =
-        prior !== undefined &&
-        prior.text === text &&
-        selectOutbox(store.getState(), sessionId).some(
-          (message) => message.id === prior.id && message.delivery?.state === "failed",
-        )
-      const message = retry ? prior : { id: crypto.randomUUID(), text }
-      const { before, after } = change({
-        type: "send",
-        sessionId,
-        askId,
-        message,
-        listed: current,
-      })
-      const admitted =
-        after.flights[sessionId] === askId && before.flights[sessionId] !== askId
-      if (!admitted) {
-        const asked = current.some(
-          (one) => one.sessionId === sessionId && one.ask.askId === askId,
-        )
-        if (!asked) change({ type: "refused", askId, outcome: "not-asked" })
-        return Promise.resolve(false)
-      }
-      const going = retry
-        ? resendMessage({ sessionId, messageId: message.id, initiator: "person" })
-        : sendMessage({ sessionId, text, messageId: message.id, initiator: "person" })
-      return dispatch(going).then((outcome) => {
-        const word = outcomeWords[outcome]
-        change({
-          type: "settled",
-          sessionId,
-          askId,
-          outcome: word,
-          listed: selectWaitingDecisions(store.getState()),
-        })
-        return word === "sent"
-      })
-    },
-    [change, dispatch, read, store],
-  )
-  useEffect(() => {
-    change({ type: "listed", listed })
-  }, [change, listed])
 
   const text = decision && draft ? answerText(decision.ask, draft) : undefined
   const ready =
@@ -450,9 +336,9 @@ function DecisionsSurface({
             <EmptyState
               className="decisions-view-empty"
               data-decisions-empty=""
-              title={viewer.decided.length ? "All caught up" : "Nothing waits on you"}
+              title={viewer.answered ? "All caught up" : "Nothing waits on you"}
               description={
-                viewer.decided.length
+                viewer.answered
                   ? "The agents carry on with your answers."
                   : "When an agent needs you to decide something, it shows up here."
               }

@@ -20,7 +20,11 @@ import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store
 import { useAge, useLead } from "./issue-card"
 import { PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { GithubChip } from "./sections/github-chip"
-import { QuestionEntry } from "./sections/question-entry"
+import {
+  IssueAnswering,
+  QuestionEntry,
+  useOwnWordsAnswer,
+} from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
@@ -180,62 +184,64 @@ export function IssueDetail({
         variant={variant}
         onOpenIssue={onOpenIssue}
       />
-      <section
-        className="issue-activity"
-        aria-label={view === "comments" ? "Comments" : "Activity"}
-      >
-        <header className="issue-activity-head">
-          <h3>
-            {view === "comments" ? "Comments" : "Activity"}
-            <span className="issues-count">
-              {view === "comments" ? comments.length : entries.length}
-            </span>
-          </h3>
-          <SegmentedControl
-            aria-label="Show"
-            value={view}
-            onValueChange={(value) => setView(value as "comments" | "activity")}
-          >
-            <SegmentedControlOption value="comments">Comments</SegmentedControlOption>
-            <SegmentedControlOption value="activity">Activity</SegmentedControlOption>
-          </SegmentedControl>
-        </header>
-        <div className="issue-timeline">
-          {more && variant === "page" ? (
-            <div className="issue-timeline-more">
-              <span className="issue-rail-dots" aria-hidden="true" />
-              <Button
-                variant="plain"
-                size="24"
-                disabled={reading}
-                onClick={() => void showEarlier()}
-              >
-                Show earlier
-              </Button>
-            </div>
-          ) : null}
-          {data === undefined ? (
-            <p className="issue-detail-quiet">Reading…</p>
-          ) : shown.length === 0 ? (
-            <p className="issue-detail-quiet issue-timeline-empty">
-              {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
-            </p>
-          ) : (
-            shown.map((entry) => (
-              <TimelineEntry
-                key={entry.entryId}
-                project={project}
-                issueId={issueId}
-                entry={entry}
-                sessions={sessions}
-                onOpenThread={onOpenThread}
-              />
-            ))
-          )}
-          <LiveLine project={project} card={card} />
-        </div>
-        <CommentBox project={project} issueId={issueId} />
-      </section>
+      <IssueAnswering>
+        <section
+          className="issue-activity"
+          aria-label={view === "comments" ? "Comments" : "Activity"}
+        >
+          <header className="issue-activity-head">
+            <h3>
+              {view === "comments" ? "Comments" : "Activity"}
+              <span className="issues-count">
+                {view === "comments" ? comments.length : entries.length}
+              </span>
+            </h3>
+            <SegmentedControl
+              aria-label="Show"
+              value={view}
+              onValueChange={(value) => setView(value as "comments" | "activity")}
+            >
+              <SegmentedControlOption value="comments">Comments</SegmentedControlOption>
+              <SegmentedControlOption value="activity">Activity</SegmentedControlOption>
+            </SegmentedControl>
+          </header>
+          <div className="issue-timeline">
+            {more && variant === "page" ? (
+              <div className="issue-timeline-more">
+                <span className="issue-rail-dots" aria-hidden="true" />
+                <Button
+                  variant="plain"
+                  size="24"
+                  disabled={reading}
+                  onClick={() => void showEarlier()}
+                >
+                  Show earlier
+                </Button>
+              </div>
+            ) : null}
+            {data === undefined ? (
+              <p className="issue-detail-quiet">Reading…</p>
+            ) : shown.length === 0 ? (
+              <p className="issue-detail-quiet issue-timeline-empty">
+                {view === "comments" ? "No comments yet." : "Nothing has happened yet."}
+              </p>
+            ) : (
+              shown.map((entry) => (
+                <TimelineEntry
+                  key={entry.entryId}
+                  project={project}
+                  issueId={issueId}
+                  entry={entry}
+                  sessions={sessions}
+                  onOpenThread={onOpenThread}
+                />
+              ))
+            )}
+            <LiveLine project={project} card={card} />
+          </div>
+          <CommentBox project={project} issueId={issueId} />
+        </section>
+      </IssueAnswering>
     </article>
   )
 }
@@ -513,7 +519,7 @@ function TimelineEntry({
     )
   }
   const intent = entry.intent && entry.intent !== "note" ? entry.intent : undefined
-  const comment = (
+  return (
     <div className="issue-comment">
       <RandomAvatar className="issue-comment-avatar" seed={who.seed} name={who.name} />
       <div className="issue-comment-box-body" data-intent={intent}>
@@ -550,20 +556,17 @@ function TimelineEntry({
             <ReplyMarkdown>{entry.body ?? ""}</ReplyMarkdown>
           )}
         </div>
+        {entry.decision ? (
+          <QuestionEntry
+            project={project}
+            issueId={issueId}
+            entry={entry}
+            decision={entry.decision}
+            onOpenThread={onOpenThread}
+          />
+        ) : null}
       </div>
     </div>
-  )
-  if (!entry.decision) return comment
-  return (
-    <QuestionEntry
-      project={project}
-      issueId={issueId}
-      entry={entry}
-      decision={entry.decision}
-      onOpenThread={onOpenThread}
-    >
-      {comment}
-    </QuestionEntry>
   )
 }
 
@@ -616,6 +619,77 @@ function WholeComment({
 }
 
 function CommentBox({ project, issueId }: { project: string; issueId: string }) {
+  const own = useOwnWordsAnswer()
+  return own ? (
+    <AnswerBox own={own} />
+  ) : (
+    <PlainCommentBox project={project} issueId={issueId} />
+  )
+}
+
+function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnswer>> }) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => field.current?.focus(), [])
+  const ready = own.text.trim().length > 0 && !own.sending && !own.unsure
+  const send = () => {
+    if (ready) void own.send()
+  }
+  return (
+    <form
+      className="issue-comment-box"
+      data-answering=""
+      onSubmit={(event) => {
+        event.preventDefault()
+        send()
+      }}
+    >
+      <p className="issue-comment-answering">
+        <span>
+          Answering <strong>{own.agent}</strong> in your own words
+        </span>
+        <Button variant="plain" size="24" disabled={own.sending} onClick={own.cancel}>
+          Cancel
+        </Button>
+      </p>
+      <textarea
+        ref={field}
+        aria-label={`Answer ${own.agent}`}
+        placeholder={`Tell ${own.agent} what to do…`}
+        value={own.text}
+        disabled={own.sending}
+        onChange={(event) => own.write(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault()
+            own.cancel()
+          }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            send()
+          }
+        }}
+      />
+      <div className="issue-comment-actions">
+        {own.failure ? (
+          <span className="issue-comment-problem">{own.failure}</span>
+        ) : null}
+        <Kbd className="issue-kbd">⌘↵</Kbd>
+        <Button
+          type="submit"
+          variant="inverse"
+          size="28"
+          press="scale"
+          disabled={!ready}
+          data-question-own-send=""
+        >
+          {own.sending ? "Sending" : "Send"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function PlainCommentBox({ project, issueId }: { project: string; issueId: string }) {
   const issues = useIssues()
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)

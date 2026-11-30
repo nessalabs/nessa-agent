@@ -71,6 +71,16 @@ export {
   type DecisionTarget,
   type IssueLink,
 } from "./ui/decisions/decisions-view"
+export {
+  DecisionAnswersProvider,
+  failureWords,
+  useDecisionAnswers,
+  type DecisionAnswers,
+} from "./ui/decisions/decision-answers"
+export { fitsInline, type ViewerDraft } from "./model/decisions-viewer"
+export { answerText, suggested, type WaitingDecision } from "./model/waiting-decisions"
+export { selectWaitingDecisions } from "./adapters/store/selectors"
+export type { Decision } from "./model/decisions"
 export { ThreeColumns } from "./ui/layouts/three-columns"
 export { WorkspaceShell, type SidebarRegion } from "./ui/layouts/workspace-shell"
 export { RailContentProvider } from "./ui/chrome/side-rail"
@@ -109,7 +119,7 @@ export {
   type DecisionsClient,
 } from "./adapters/gateway/decisions-gateway"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
-export { DecisionsProvider } from "./ui/chrome/decisions-source"
+export { DecisionsProvider, useDecisions } from "./ui/chrome/decisions-source"
 export type { DecisionSource } from "./application/ports"
 export {
   inMemoryChannels,
