@@ -60,6 +60,23 @@ fn a_long_comment_is_cut_to_fit_a_note_and_points_at_read_text() {
 }
 
 #[test]
+fn a_full_pending_queue_waits_and_only_a_conversation_out_of_notes_gives_up() {
+    assert_eq!(settled(&Err::<(), _>(HostNoteError::Busy)), Settled::Later);
+    assert_eq!(
+        settled(&Err::<(), _>(HostNoteError::RateLimited)),
+        Settled::Later
+    );
+    assert_eq!(settled(&Err::<(), _>(HostNoteError::Full)), Settled::Owed);
+    assert_eq!(
+        settled(&Err::<(), _>(HostNoteError::Conversation(
+            ConversationError::Deleted
+        ))),
+        Settled::Dead
+    );
+    assert_eq!(settled(&Ok::<(), HostNoteError>(())), Settled::Left);
+}
+
+#[test]
 fn backoff_doubles_and_stops_at_five_minutes() {
     assert_eq!(backoff(0), 5_000);
     assert_eq!(backoff(1), 10_000);
