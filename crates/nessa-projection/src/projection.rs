@@ -869,7 +869,11 @@ impl Projection {
                         .collect()
                 }),
                 artifacts_total: snapshot.map_or(0, |snapshot| {
-                    u32::try_from(snapshot.artifacts.len()).unwrap_or(u32::MAX)
+                    let published =
+                        nessa_sdk::application::agent_execution::sessions::published_files(
+                            &snapshot.artifacts,
+                        );
+                    u32::try_from(published.len()).unwrap_or(u32::MAX)
                 }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     snapshot.notes[snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES)..]

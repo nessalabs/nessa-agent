@@ -3657,6 +3657,20 @@ mod artifacts {
     }
 
     #[test]
+    fn the_artifact_total_counts_a_republished_name_once() {
+        let mut again = artifact(0, None);
+        again.file = PublishedFile::new(
+            Sha256Digest::from_bytes([2; 32]),
+            MediaType::parse("text/plain").unwrap(),
+            9,
+        )
+        .unwrap();
+        let view = shown_snapshot(&holding(vec![artifact(0, None), artifact(1, None), again]));
+        assert_eq!(names(&view), ["file-1.txt", "file-0.txt"]);
+        assert_eq!(view.artifacts_total, 2);
+    }
+
+    #[test]
     fn artifacts_yield_oldest_first_after_the_transcript_and_before_tools() {
         let view = bound_view(shown_snapshot(&holding(
             (0..MAX_VIEW_ARTIFACTS).map(|i| artifact(i, None)).collect(),

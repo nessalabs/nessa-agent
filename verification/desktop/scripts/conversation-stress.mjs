@@ -376,6 +376,13 @@ import {
  *               are forbidden; a second app holding only list cannot create.
  *               Uninstalling the first revokes its credential: its open
  *               session ends and it cannot sign in again
+ *   chatDetails a chat's details card, opened by its header button and by
+ *               ⌥⌘I, sits under the header and 12px above the composer;
+ *               Escape closes it and focus goes back to the button. Its one
+ *               Decisions row says a decision waits and opens Decisions in
+ *               the focus view: the card closes, ⌥⌘I does nothing there,
+ *               Show chat puts the chat beside it, and the decision is
+ *               answered there, which takes the host's notice back
  *   changes     change review against a real git repository in a channel's
  *               folder: the person's listing and ranged file reads, the
  *               agent's read_changes and set_change_guide, the guide read
@@ -385,13 +392,6 @@ import {
  *               line; Diff opens with its sidebar hidden, draws a side read
  *               in ranges and counts a Reviewed mark that holds until the
  *               file changes on disk
- *   chatDetails a chat's details card, opened by its header button and by
- *               ⌥⌘I, sits under the header and 12px above the composer;
- *               Escape closes it and focus goes back to the button. Its one
- *               Decisions row says a decision waits and opens Decisions in
- *               the focus view: the card closes, ⌥⌘I does nothing there,
- *               Show chat puts the chat beside it, and the decision is
- *               answered there, which takes the host's notice back
  *   dynamicApps a dynamic app made in Settings with a Node server: the
  *               Install dialog names its runtime, the gateway issues its
  *               credential once it is installed and the host is handed it.
@@ -13080,10 +13080,6 @@ const steps = {
     }
   },
 
-  async changes(run, step, failures) {
-    await changeReview(run, step, failures)
-  },
-
   async chatDetails(run, step, failures) {
     const conversationId = randomUUID()
     run.checked.push(conversationId)
@@ -13248,6 +13244,10 @@ const steps = {
     await page.keyboard.press("Escape")
     if (!(await until(view, "detached"))) failures.push("Escape did not close Decisions")
     await openStressConversation(page, run.main.id, run.main.title)
+  },
+
+  async changes(run, step, failures) {
+    await changeReview(run, step, failures)
   },
 
   async dynamicApps(run, step, failures) {

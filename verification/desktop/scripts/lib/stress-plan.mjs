@@ -507,9 +507,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.dynamicApps, () => ({ kind: "dynamicApps" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
-  add(knobs.changes, () => ({ kind: "changes" }))
-  // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
+  add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
