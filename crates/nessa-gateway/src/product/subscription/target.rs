@@ -149,9 +149,10 @@ pub(in crate::product) enum Target {
     Grants {
         after: Option<Cursor>,
     },
-    /// One project's issues (`issue.subscribe`), resumed after `after`.
+    /// One project's issues (`issue.subscribe`), or every project's when
+    /// `project` is `None`, resumed after `after`.
     Issues {
-        project: String,
+        project: Option<String>,
         after: Option<nessa_issues::application::IssueCursor>,
     },
 }

@@ -934,6 +934,7 @@
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
     "issue.changed": "IssueChanged",
     "issue.sourceChanged": "IssueSourceChanged",
+    "issue.counts": "IssueCounts",
     "issue.githubChanged": "IssueGithubChanged",
     "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",

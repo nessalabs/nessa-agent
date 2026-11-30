@@ -1,0 +1,81 @@
+.workspace-sidebar[data-variant="issues"] {
+  --issues-side-row: 30px;
+  --issues-side-pad: 8px;
+  --issues-side-gap: 10px;
+  --issues-side-radius: 8px;
+  --issues-side-icon: 15px;
+  --issues-side-text: 13.5px;
+  --issues-side-count: 11px;
+  --issues-ask: oklch(0.52 0.09 228);
+}
+
+:root.dark .workspace-sidebar[data-variant="issues"] {
+  --issues-ask: oklch(0.84 0.08 215);
+}
+
+.issues-side {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+}
+
+.issues-side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.workspace-sidebar
+  .issues-side
+  :where([data-slot="sidebar-menu-item-row"] > [data-size]).issues-side-row {
+  height: var(--issues-side-row);
+  gap: var(--issues-side-gap);
+  padding: 0
+    calc(
+      var(--issues-side-pad) + var(--issues-side-gap) + var(--issues-count-chars, 0) *
+        0.62 * var(--issues-side-count)
+    )
+    0 var(--issues-side-pad);
+  border-radius: var(--issues-side-radius);
+  font-size: var(--issues-side-text);
+  font-weight: 400;
+}
+
+.workspace-sidebar
+  .issues-side
+  :where(
+    [data-slot="sidebar-menu-item-row"] > [data-size]
+  ).issues-side-row[data-active="true"] {
+  font-weight: 400;
+}
+
+.workspace-sidebar .issues-side [data-slot="sidebar-menu-item-trailing"] {
+  right: var(--issues-side-pad);
+  height: var(--issues-side-row);
+  pointer-events: none;
+}
+
+.issues-place-glyph {
+  width: var(--issues-side-icon);
+  height: var(--issues-side-icon);
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.issues-side-count {
+  color: var(--desktop-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--issues-side-count);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.issues-side-count[data-tone="ask"] {
+  color: var(--issues-ask);
+}
+
+.issues-side-head {
+  padding: 16px var(--issues-side-pad) 6px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
