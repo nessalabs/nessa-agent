@@ -1358,3 +1358,29 @@ async fn a_decision_that_cannot_be_kept_refuses_the_read_and_writes_nothing() {
         issue.version
     );
 }
+
+#[tokio::test]
+async fn two_issues_never_become_each_others_parent() {
+    let (_directory, service) = service();
+    let a = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    let b = service
+        .create(owner(), person(), create(None))
+        .await
+        .unwrap();
+    // A under B, then B under A: the second edit is refused in the commit's
+    // own transaction, and B stays where it was.
+    reparent(&service, &a, Some(&b)).await.unwrap();
+    assert_eq!(
+        reparent(&service, &b, Some(&a)).await.unwrap_err(),
+        IssueError::ParentCycle
+    );
+    let b_now = service
+        .issue(owner(), IssueRef::Id(b.id.clone()))
+        .await
+        .unwrap();
+    assert_eq!(b_now.parent, None);
+    assert_eq!(b_now.version, b.version);
+}
