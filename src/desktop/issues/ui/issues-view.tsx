@@ -176,7 +176,11 @@ export function IssuesView({
 
   if (copy.phase === "ended") {
     return (
-      <div className="issues-view issues-view-empty">
+      <div
+        className="issues-view issues-view-empty"
+        data-phase="ended"
+        data-ended={copy.ended}
+      >
         <EmptyState title="This board is closed" description={refusalText(copy.ended)} />
       </div>
     )

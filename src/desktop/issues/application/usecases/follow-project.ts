@@ -298,7 +298,8 @@ export function followProject(context: FollowContext): ProjectFollower {
       try {
         answer = await gateway.page(subscriptionId, {
           ...(at === undefined ? {} : { cursor: { number: at } }),
-          closedSince: timers.now() - doneColumnDays * day,
+          // The gateway takes whole milliseconds, and a skew-corrected clock has fractions.
+          closedSince: Math.floor(timers.now()) - doneColumnDays * day,
         })
       } catch (error) {
         // The feed's pages stay valid: a reopen carries on where it stopped.

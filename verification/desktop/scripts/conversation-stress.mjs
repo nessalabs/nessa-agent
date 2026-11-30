@@ -9095,12 +9095,25 @@ const steps = {
     }
     await choose("Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-    // Live: every page read, so a card can be moved.
-    await page.waitForFunction(
-      () => document.querySelector(".issues-view")?.getAttribute("data-phase") === "live",
-      null,
-      { timeout: 15_000 },
-    )
+    // Live: every page read, so a card can be moved. If it never is, say
+    // what the board shows instead, so the run says why.
+    const board = () =>
+      page.evaluate(() => {
+        const view = document.querySelector(".issues-view")
+        return {
+          phase: view?.getAttribute("data-phase") ?? null,
+          ended: view?.getAttribute("data-ended") ?? null,
+          notice: view?.querySelector("[data-notice]")?.textContent ?? null,
+          noticeCode:
+            view?.querySelector("[data-notice]")?.getAttribute("data-notice") ?? null,
+          text: view?.textContent?.replace(/\s+/g, " ").slice(0, 200) ?? null,
+        }
+      })
+    const live = await waitFor(async () => (await board()).phase === "live", 30_000)
+    if (!live) {
+      failures.push(`the Issues board never went live: ${JSON.stringify(await board())}`)
+      return
+    }
     const title = `Stress issue ${step.index ?? 0} ${Date.now()}`
     await page.getByRole("button", { name: "New issue", exact: true }).click()
     await page

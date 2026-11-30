@@ -370,6 +370,9 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         const sub = live.get(subscriptionId)
         if (!sub) throw new NessaRpcError("unknown_subscription", "ended")
         check(sub.projectId)
+        // The schema's integer, as the gateway checks it.
+        if (closedSince !== undefined && !Number.isSafeInteger(closedSince))
+          throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
         const from = cursor?.number ?? 0
         const all = [...store.values()]
           .filter(

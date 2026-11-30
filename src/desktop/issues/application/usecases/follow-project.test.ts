@@ -104,6 +104,16 @@ describe("following a project's issues", () => {
     expect(gateway.calls.filter((c) => c === "page")).toHaveLength(2)
   })
 
+  it("pages with whole milliseconds when the clock has fractions", async () => {
+    const gateway = seeded(3)
+    const { copy } = harness(gateway, "default", {
+      ...timers,
+      now: () => 1_700_000_000_000.2,
+    })
+    await settle()
+    expect(copy().phase).toBe("live")
+  })
+
   it("resumes paging after lagging without starting over", async () => {
     const gateway = seeded(300)
     const { copy } = harness(gateway)
