@@ -58,6 +58,7 @@ export function PaneMenuItems({
   sessionId,
   moves: offerMoves,
   onChooseHeaderPicture,
+  openBrowser,
 }: {
   pane: PaneKey
   sessionId: string
@@ -65,6 +66,7 @@ export function PaneMenuItems({
   moves: boolean
   /** Asks for a header picture (`useChooseHeaderPicture`). */
   onChooseHeaderPicture: () => void
+  openBrowser?: () => void
 }) {
   const [picture, , clearPicture] = useHeaderImage()
   const [view, chooseView] = useTranscriptViewPreference()
@@ -110,6 +112,12 @@ export function PaneMenuItems({
         {besideFits ? "Open Beside…" : "Open Here…"}
         {besideFits ? shortcut("openBeside") : null}
       </MenuItem>
+      {openBrowser && (
+        <MenuItem onSelect={openBrowser}>
+          <DesktopIcon name="openBeside" />
+          Open Browser Tab
+        </MenuItem>
+      )}
       {multi && offerMoves ? (
         <>
           <MenuSeparator />

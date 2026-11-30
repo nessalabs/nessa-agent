@@ -100,6 +100,7 @@ export {
   newSession,
   nudgePane,
   openBeside,
+  openBrowserTab,
   openChannel,
   openWidget,
 } from "./pane-commands"

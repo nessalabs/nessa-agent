@@ -145,6 +145,10 @@ export const KNOBS = {
     default: 1,
     what: "replies streamed in over 512 small chunks and over 16 KB: the newest words are drawn live, still after the sidebar closes and opens, and a fresh read holds every word, nothing left out",
   },
+  browserTabs: {
+    default: 1,
+    what: "browser tabs opened in the focused conversation, hidden and restored with the right panel, then closed while the agent reads the same window",
+  },
   panels: {
     default: 1,
     what: "times the right panel is opened with ⌥⌘B beside a conversation, a message sent, expanded for that chat alone (its own tabs or note, no chat tabs; ⌘N docks it and the new session opens in sight), left with Escape, then closed",
@@ -540,6 +544,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
     kind: "issueDelivery",
     comments: Math.max(1, knobs.issueComments),
   }))
+  // Browser tabs share the window without changing what an existing seed replays.
+  add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

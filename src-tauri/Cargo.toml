@@ -43,6 +43,8 @@ tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = "0.3"
 tauri-plugin-clipboard-manager = "2"
+# Preview pages use a child webview without the desktop IPC bridge.
+wry = { version = "0.55", default-features = false, features = ["os-webview"] }
 
 # The frosted surface is a native NSVisualEffectView rather than a CSS
 # `backdrop-filter`: on a transparent, undecorated macOS window the CSS filter
@@ -64,6 +66,9 @@ nessa-types = { path = "../crates/nessa-types" }
 # An installed app's host holds its running lock (`app_launchers.rs`). Already
 # in the tree for the gateway's own locks; std's file locks need Rust 1.89.
 fs2 = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"

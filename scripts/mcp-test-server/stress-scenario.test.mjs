@@ -13,6 +13,21 @@ import {
   stressScenario,
 } from "./scenarios/stress.mjs"
 
+test("the browser-tab witness reads the conversation's actual window snapshot", () => {
+  const scenario = parseScenario(stressScenario())
+  assert.deepEqual(turnFor(scenario, STRESS.browserWindow).steps, [
+    {
+      do: "tool",
+      server: "nessa-agents",
+      tool: "read_window",
+      arguments: {},
+      save: "window",
+    },
+    { do: "text", chunks: [SAYS.window + "${window}"] },
+    { do: "end" },
+  ])
+})
+
 test("stress requests the actual harness's usage-limit frame", () => {
   const scenario = parseScenario(stressScenario())
   assert.deepEqual(turnFor(scenario, STRESS.limit).steps, [{ do: "usage-limit" }])

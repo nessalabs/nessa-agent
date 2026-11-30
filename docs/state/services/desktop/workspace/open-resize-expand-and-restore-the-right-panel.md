@@ -6,8 +6,20 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "c5432f75638030f8dfa3941db7a3c8626522be1a"
+sourceRevision: "20487027098dd72abbefade4e71f9faa62530779"
 sources:
+  - "src/desktop/browser/browser-view.tsx"
+  - "src/desktop/browser/browser-surface.tsx"
+  - "src/desktop/browser/browser-viewport.ts"
+  - "src/desktop/browser/browser-residency.ts"
+  - "src/desktop/browser/favicon-cache.ts"
+  - "src-tauri/src/browser-favicon.js"
+  - "src-tauri/src/preview_pane.rs"
+  - "src-tauri/src/preview_pane/linux.rs"
+  - "src-tauri/src/preview_pane/lifecycle.rs"
+  - "src-tauri/src/composition.rs"
+  - "src-tauri/src/platform/other/mod.rs"
+  - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
   - "src/desktop/workspace/ui/chrome/right-panel.css"
   - "src/desktop/workspace/ui/layouts/use-workspace-window.ts"
@@ -47,7 +59,7 @@ it, and dragging that edge far enough right folds it. Whether it is open and
 its width are remembered between launches; the panes and side columns fit
 the room left beside it.
 
-Each chat has its own panel contents: widgets open as tabs inside the panel,
+Each chat has its own panel contents. Widgets and browser pages open as tabs,
 or a note says that nothing is open. Chats themselves have no tabs, and a
 widget never replaces a chat pane. Changing a panel tab keeps the same chat
 in front.
@@ -60,6 +72,26 @@ over the window in front docks it too. Escape or Restore brings the columns
 back as they were. An Escape a dialog, menu or list takes first is theirs,
 and under Settings the window's Escape is Settings'. Expanded is not
 remembered. A side rail item's full view hides the panel.
+
+## Browser tabs
+
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **Open in browser** opens the current URL in the default browser.
+
+```mermaid
+stateDiagram-v2
+    [*] --> AddressBar: New browser tab
+    AddressBar --> Visible: Visit a website
+    Visible --> Hidden: Hide panel or select another tab or chat
+    Hidden --> Visible: Show panel with tab selected
+    Hidden --> Parked: Five minutes hidden or live-view budget exceeded
+    Parked --> Visible: Select tab and reload last URL
+    Parked --> [*]: Close tab
+    Visible --> Visible: Back, Forward, Reload or open externally
+    Visible --> [*]: Close tab
+    Hidden --> [*]: Close tab or remove its chat
+```
+
+A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. Failed creation leaves the tab free to retry. Reloading or destroying the desktop window disposes of the previous document’s native children.
 
 ## Source review scope
 

@@ -58,6 +58,7 @@ export const STRESS = {
   oversized: "stress oversized",
   stream: "stress stream",
   window: "stress window",
+  browserWindow: "stress browser tab witness",
   /**
    * Each window tool the agent calls on the person's window, by name, with
    * the arguments the prompt carries (`${prompt.arguments}`). Each phrase is
@@ -898,8 +899,8 @@ export function stressScenario({
           { do: "end" },
         ],
       },
-      {
-        when: STRESS.window,
+      ...[STRESS.window, STRESS.browserWindow].map((when) => ({
+        when,
         steps: [
           {
             do: "tool",
@@ -911,7 +912,7 @@ export function stressScenario({
           { do: "text", chunks: [SAYS.window + "${window}"] },
           { do: "end" },
         ],
-      },
+      })),
       // The window tools, one turn each, with the arguments the check sends.
       // `keepErrors`, so a refusal is said back, not a failed turn.
       ...[
