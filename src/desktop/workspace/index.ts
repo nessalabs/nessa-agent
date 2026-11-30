@@ -77,7 +77,7 @@ export {
   useDecisionAnswers,
   type DecisionAnswers,
 } from "./ui/decisions/decision-answers"
-export { fitsInline, type ViewerDraft } from "./model/decisions-viewer"
+export { entryOf, fitsInline, type ViewerDraft } from "./model/decisions-viewer"
 export { answerText, suggested, type WaitingDecision } from "./model/waiting-decisions"
 export { selectWaitingDecisions } from "./adapters/store/selectors"
 export type { Decision } from "./model/decisions"

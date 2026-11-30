@@ -132,7 +132,7 @@ export function canSend(
   askId: string,
 ): boolean {
   return (
-    state.flights[sessionId] === undefined &&
+    entryOf(state.flights, sessionId) === undefined &&
     !state.decided.includes(askId) &&
     !state.unsure.includes(askId) &&
     listed.some((each) => each.sessionId === sessionId && each.ask.askId === askId)
@@ -158,6 +158,13 @@ function heldWhileListed(
   return decided.length === state.decided.length ? state : { ...state, decided }
 }
 
+export function entryOf<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
 function without<T>(record: Readonly<Record<string, T>>, key: string) {
   if (!Object.hasOwn(record, key)) return record
   const { [key]: _, ...rest } = record
@@ -179,7 +186,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         ? state
         : { ...state, drafts: without(state.drafts, event.askId) }
     case "refused":
-      return state.failures[event.askId] === event.outcome
+      return entryOf(state.failures, event.askId) === event.outcome
         ? state
         : { ...state, failures: { ...state.failures, [event.askId]: event.outcome } }
     case "step": {
@@ -203,7 +210,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         failures: without(state.failures, event.askId),
       }
     case "settled": {
-      if (state.flights[event.sessionId] !== event.askId) return state
+      if (entryOf(state.flights, event.sessionId) !== event.askId) return state
       const at = pinned(state, event.listed)
       const shown = shownOf(at, event.listed)
       const index = frontIndex(at, shown)

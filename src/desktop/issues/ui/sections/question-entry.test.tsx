@@ -22,7 +22,12 @@ import {
 import { DecisionsProvider } from "../../../workspace/ui/chrome/decisions-source"
 import { DecisionAnswersProvider } from "../../../workspace/ui/decisions/decision-answers"
 import { DecisionsHost } from "../../../workspace/ui/decisions/decisions-view"
-import { IssueAnswering, QuestionEntry, useOwnWordsAnswer } from "./question-entry"
+import {
+  IssueAnswering,
+  QuestionEntry,
+  unbound,
+  useOwnWordsAnswer,
+} from "./question-entry"
 
 let root: Root
 let host: HTMLDivElement
@@ -279,4 +284,16 @@ it("lets a picked choice take the answer back from the composer", async () => {
   expect(find("[data-own-state]").getAttribute("data-own-state")).toBe("answering")
   await pick("Yes one")
   expect(find("[data-own-state]").getAttribute("data-own-state")).toBe("none")
+})
+
+it("lets go of the composer only for the ask whose answer went", () => {
+  const a = { sessionId: "a", askId: "one" }
+  const b = { sessionId: "b", askId: "two" }
+  expect(unbound(a, a)).toBeNull()
+  expect(unbound(b, a)).toBe(b)
+  expect(unbound({ sessionId: "a", askId: "two" }, a)).toEqual({
+    sessionId: "a",
+    askId: "two",
+  })
+  expect(unbound(null, a)).toBeNull()
 })

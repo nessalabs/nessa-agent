@@ -1,9 +1,18 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react"
 import { Button } from "@nessa-ui/react/button"
 import { QuestionnaireChoice, QuestionnaireChoices } from "@nessa-ui/react/questionnaire"
 import type { IssueEntry } from "@nessa/client"
 import {
   answerText,
+  entryOf,
   failureWords,
   fitsInline,
   openDecisions,
@@ -34,10 +43,16 @@ export interface BoundAsk {
 
 interface Answering {
   readonly bound: BoundAsk | null
-  readonly bind: (ask: BoundAsk | null) => void
+  readonly bind: Dispatch<SetStateAction<BoundAsk | null>>
 }
 
 const AnsweringContext = createContext<Answering>({ bound: null, bind: () => {} })
+
+export function unbound(current: BoundAsk | null, answered: BoundAsk): BoundAsk | null {
+  return current?.sessionId === answered.sessionId && current.askId === answered.askId
+    ? null
+    : current
+}
 
 export function IssueAnswering({ children }: { children: ReactNode }) {
   const [bound, bind] = useState<BoundAsk | null>(null)
@@ -64,12 +79,12 @@ export function useOwnWordsAnswer() {
   const { bound, bind } = useContext(AnsweringContext)
   const answers = useDecisionAnswers()
   const waiting = useWaitingAsk(bound?.sessionId, bound?.askId)
-  const draft = bound ? answers.viewer.drafts[bound.askId] : undefined
+  const draft = bound ? entryOf(answers.viewer.drafts, bound.askId) : undefined
   if (!bound || !waiting || !draft || !("own" in draft)) return null
   if (answers.viewer.decided.includes(waiting.ask.askId)) return null
   const askId = waiting.ask.askId
-  const sending = answers.viewer.flights[waiting.sessionId] !== undefined
-  const failure = answers.viewer.failures[askId]
+  const sending = entryOf(answers.viewer.flights, waiting.sessionId) !== undefined
+  const failure = entryOf(answers.viewer.failures, askId)
   return {
     agent: waiting.agent,
     text: draft.own,
@@ -85,7 +100,8 @@ export function useOwnWordsAnswer() {
       const text = answerText(waiting.ask, { own: draft.own })
       if (!text) return Promise.resolve(false)
       return answers.send(waiting, text).then((sent) => {
-        if (sent) bind(null)
+        if (sent)
+          bind((current) => unbound(current, { sessionId: waiting.sessionId, askId }))
         return sent
       })
     },
@@ -121,7 +137,7 @@ export function useDecidedRows(
           listed.sessionId === each.sessionId && listed.ask.askId === each.askId,
       ),
       held: answers.viewer.decided.includes(each.askId),
-      sent: answers.viewer.messages[each.askId]?.text,
+      sent: entryOf(answers.viewer.messages, each.askId)?.text,
       record: records.get(each.sessionId) ?? { state: "none" },
     })),
   )
@@ -141,7 +157,7 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
     askId,
     waiting,
     held: answers.viewer.decided.includes(askId),
-    sent: answers.viewer.messages[askId]?.text,
+    sent: entryOf(answers.viewer.messages, askId)?.text,
     record,
   })
   const when = useAge(view.kind === "decided" ? (view.atMs ?? 0) : 0)
@@ -197,7 +213,7 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
           waiting={view.waiting}
           writing={bound?.askId === askId}
           onWriteBelow={() => {
-            const draft = answers.viewer.drafts[askId]
+            const draft = entryOf(answers.viewer.drafts, askId)
             answers.change({
               type: "draft",
               askId,
@@ -222,11 +238,11 @@ function OpenQuestion({
   const answers = useDecisionAnswers()
   const { ask, sessionId } = waiting
   const askId = ask.askId
-  const draft = answers.viewer.drafts[askId]
-  const sending = answers.viewer.flights[sessionId] !== undefined
-  const answering = answers.viewer.flights[sessionId] === askId
+  const draft = entryOf(answers.viewer.drafts, askId)
+  const sending = entryOf(answers.viewer.flights, sessionId) !== undefined
+  const answering = entryOf(answers.viewer.flights, sessionId) === askId
   const unsure = answers.viewer.unsure.includes(askId)
-  const failure = answers.viewer.failures[askId]
+  const failure = entryOf(answers.viewer.failures, askId)
   const failed = failure && failure !== "sent" ? failureWords[failure] : undefined
 
   if (!fitsInline(ask)) {

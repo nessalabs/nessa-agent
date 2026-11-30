@@ -37,6 +37,7 @@ import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/ho
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import { ago } from "../../model/decisions"
 import {
+  entryOf,
   canSend,
   fitsInline,
   inFront,
@@ -147,12 +148,14 @@ function DecisionsSurface({
   const [accepting, setAccepting] = useState(false)
   const { shown, index } = inFront(viewer, listed)
   const decision = index >= 0 ? shown[index] : undefined
-  const draft = decision ? viewer.drafts[decision.ask.askId] : undefined
-  const sending = decision ? viewer.flights[decision.sessionId] !== undefined : false
-  const answering = decision
-    ? viewer.flights[decision.sessionId] === decision.ask.askId
+  const draft = decision ? entryOf(viewer.drafts, decision.ask.askId) : undefined
+  const sending = decision
+    ? entryOf(viewer.flights, decision.sessionId) !== undefined
     : false
-  const failure = decision ? viewer.failures[decision.ask.askId] : undefined
+  const answering = decision
+    ? entryOf(viewer.flights, decision.sessionId) === decision.ask.askId
+    : false
+  const failure = decision ? entryOf(viewer.failures, decision.ask.askId) : undefined
   const ownField = useRef<HTMLInputElement>(null)
   const choicesRef = useRef<HTMLDivElement>(null)
 

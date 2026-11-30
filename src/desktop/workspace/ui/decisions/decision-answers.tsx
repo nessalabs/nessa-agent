@@ -20,6 +20,7 @@ import {
 } from "../../adapters/store/hooks"
 import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
+  entryOf,
   openViewer,
   viewerReducer,
   type SendOutcomeWord,
@@ -82,7 +83,7 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
       const askId = each.ask.askId
       const sessionId = each.sessionId
       const current = selectWaitingDecisions(store.getState())
-      const prior = read().messages[askId]
+      const prior = entryOf(read().messages, askId)
       const retry =
         prior !== undefined &&
         prior.text === text &&
@@ -98,7 +99,8 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
         listed: current,
       })
       const admitted =
-        after.flights[sessionId] === askId && before.flights[sessionId] !== askId
+        entryOf(after.flights, sessionId) === askId &&
+        entryOf(before.flights, sessionId) !== askId
       if (!admitted) {
         const asked = current.some(
           (one) => one.sessionId === sessionId && one.ask.askId === askId,
