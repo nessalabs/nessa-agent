@@ -321,6 +321,10 @@ export const KNOBS = {
     default: 1,
     what: "chats whose details card is opened from the header button and with ⌥⌘I: it sits under the header and 12px above the composer, Escape closes it and gives focus back, its one Decisions row says a decision waits and opens Decisions in the focus view, where the card is gone, workspace shortcuts do nothing, the chat shows beside it, and the decision is answered there",
   },
+  publishes: {
+    default: 1,
+    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder",
+  },
   telemetries: {
     default: 1,
     what: "typed turns checked in the turn-origin audit (person, the window's client, not spoken) and as a turn span exported to a fake OpenTelemetry collector, with none of the message's words",
@@ -506,6 +510,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.changes, () => ({ kind: "changes" }))
   // After the shuffle, so the new knob does not reshuffle a seed.
   add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
+  add(knobs.publishes, () => ({ kind: "publish" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)

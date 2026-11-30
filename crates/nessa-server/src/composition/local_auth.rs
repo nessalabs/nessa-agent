@@ -49,10 +49,11 @@ use crate::{
             Environments, McpAppPorts,
         },
         infrastructure::{
-            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableConversationCreationAudit,
-            DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-            DurableConversationModeAudit, DurableConversationTurnOriginAudit,
-            DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
+            DurableConversationCreationAudit, DurableConversationDeletionAudit,
+            DurableConversationFileLinkAudit, DurableConversationModeAudit,
+            DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
+            DurableOwnershipAudit, DurableTrustedApps,
         },
     },
 };
@@ -1700,6 +1701,10 @@ async fn conversations(
         DurableAgentToolAudit::new(root.join("audit").join("agent-tools"), clock.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
+    service.bind_changes_audit(Arc::new(
+        DurableChangesAudit::new(root.join("audit").join("changes"), clock.clone())
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
     // Every change an agent or a CLI asks a desktop window to make is
     // recorded before the window is asked, and what came of it after.
     service.bind_window_control_audit(Arc::new(
@@ -1855,6 +1860,9 @@ async fn conversations(
         audit: Arc::new(drive_audit),
     });
     service.bind_permission_rules(permission_memory.clone());
+    service.bind_folder_files(Arc::new(
+        nessa_conversation::infrastructure::LocalFolderFiles,
+    ));
     service.bind_setup_steps(setup_steps);
     if warm_current_opencode {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));

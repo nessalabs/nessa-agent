@@ -13,6 +13,7 @@ mod owned_threads;
 use opening_resources::OpeningResources;
 mod parent_stop;
 mod principals;
+mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod records;
 mod reply_styles;
@@ -56,8 +57,8 @@ use crate::domain::{
     Conversation, ConversationDeletion, ProviderSessionErasure, ProviderSessionLink, ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
-    SET_CHANGE_GUIDE_TOOL,
+    AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -133,6 +134,7 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+pub use publish_file::{PublishFileError, PublishedFileAnswer};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{
@@ -1118,6 +1120,9 @@ struct Inner {
     /// What changed in each conversation's repository; unbound, every
     /// changes call is refused as unavailable.
     changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
+    /// Acknowledges each person's changes decision before it is served.
+    /// Unbound refuses every changes command.
+    changes_audit: OnceLock<Arc<dyn super::ChangesAudit>>,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
@@ -1236,6 +1241,7 @@ struct Inner {
     /// What checks a Drive grant's tools. Composition binds it; until then
     /// no Drive turn is admitted (`drive_policy_unenforceable`).
     drive: Arc<OnceLock<DriveTools>>,
+    folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
@@ -1706,6 +1712,7 @@ impl ConversationService {
                 workspace_windows: super::WorkspaceWindows::new(),
                 workplaces: Default::default(),
                 changes: OnceLock::new(),
+                changes_audit: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
                 thread_reports: Default::default(),
                 ownership: OnceLock::new(),
@@ -1750,6 +1757,7 @@ impl ConversationService {
                 failure_backoff: OnceLock::new(),
                 retry_scheduled: tokio::sync::Notify::new(),
                 drive: Arc::new(OnceLock::new()),
+                folder_files: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),

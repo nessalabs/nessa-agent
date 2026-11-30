@@ -163,6 +163,8 @@ pub use agent_tools::{
 };
 mod app_call_policy;
 mod catalogue_read;
+mod changes_audit;
+pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
 mod drive_tools;
 mod environment;
 mod error;
@@ -182,6 +184,11 @@ mod permission_rules;
 pub use passive_read::AdmittedCatalogueRead;
 mod placement;
 mod ports;
+mod publish_file;
+pub use publish_file::{
+    media_type_for, FileChunks, FolderFile, FolderFileRefusal, FolderFiles, PublishAsk,
+    PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+};
 mod provider_sessions;
 mod record_read;
 mod retries;
@@ -300,8 +307,8 @@ pub use service::{
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+    EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
+    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
@@ -326,6 +333,7 @@ pub use service::{
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use service::{PublishFileError, PublishedFileAnswer};
 pub use session_key::conversation_session;
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,

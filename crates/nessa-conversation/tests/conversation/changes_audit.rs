@@ -1,0 +1,51 @@
+use super::*;
+use nessa_protocol::conversation::domain::ConversationId;
+
+struct ClockAt(u64);
+impl Clock for ClockAt {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0
+    }
+}
+
+fn record() -> ChangesAuditRecord {
+    ChangesAuditRecord {
+        conversation: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
+        action: "changes.guide_write",
+        organization: "org".into(),
+        principal: "owner".into(),
+        surface: "desktop".into(),
+        action_id: "action-1".into(),
+        allowed: true,
+        policies: vec!["owner.changes".into()],
+        reason: None,
+    }
+}
+
+#[tokio::test]
+async fn a_changes_decision_keeps_its_caller_and_policies_and_is_immutable() {
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableChangesAudit::new(root.path().join("audit"), Arc::new(ClockAt(7))).unwrap();
+    audit.record(record()).await.unwrap();
+    audit.record(record()).await.unwrap();
+    let files: Vec<_> = std::fs::read_dir(root.path().join("audit"))
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&files[0]).unwrap()).unwrap();
+    assert_eq!(value["action"], "changes.guide_write");
+    assert_eq!(value["initiator"]["principalId"], "owner");
+    assert_eq!(value["initiator"]["actionId"], "action-1");
+    assert_eq!(value["decision"]["policies"], json!(["owner.changes"]));
+    let mut changed = record();
+    changed.allowed = false;
+    assert!(matches!(
+        audit.record(changed).await,
+        Err(ConversationError::Audit)
+    ));
+    let mut another = record();
+    another.action_id = "action-2".into();
+    audit.record(another).await.unwrap();
+}

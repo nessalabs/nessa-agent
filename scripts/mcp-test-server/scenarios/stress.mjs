@@ -9,6 +9,9 @@
  * window and the gateway's view can be read for exactly that round.
  */
 
+/** Where a publish turn writes the file it publishes, under its folder. */
+export const PUBLISHED_PATH = "stress-outputs/report.md"
+
 /** The phrase each kind of turn is asked by. */
 export const STRESS = {
   report: "[Thread report]",
@@ -38,6 +41,11 @@ export const STRESS = {
   limit: "stress usage limit",
   signIn: "stress sign in",
   delegate: "stress delegate",
+  /**
+   * Writes a file in its folder and publishes it to Outputs twice, with new
+   * bytes the second time, then asks for a file outside the folder.
+   */
+  publish: "stress publish file",
   parentStop: "stress parent stop",
   ownedChild: "stress owned child",
   ownedSeed: "stress owned seed",
@@ -254,6 +262,8 @@ export const SAYS = {
   beforeFailure: "Before the failure.",
   failure: "the stress scenario failed this turn",
   delegated: "Delegated to ",
+  /** The first and second digests, the second's `kept`, and the outside file's refusal. */
+  published: "Published: ",
   awaited: "Awaited ",
   closed: "Closing this thread: ",
   provenance: "Provenance: ",
@@ -1003,6 +1013,49 @@ export function stressScenario({
       {
         when: STRESS.limit,
         steps: [{ do: "usage-limit" }],
+      },
+      {
+        when: STRESS.publish,
+        steps: [
+          { do: "write", path: PUBLISHED_PATH, text: "first ${prompt.text}\n" },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: PUBLISHED_PATH },
+            save: "first",
+          },
+          { do: "write", path: PUBLISHED_PATH, text: "second ${prompt.text}\n" },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: PUBLISHED_PATH },
+            save: "second",
+          },
+          {
+            do: "tool",
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: "/etc/hosts" },
+            save: "outside",
+            keepErrors: true,
+          },
+          {
+            do: "text",
+            chunks: [
+              SAYS.published,
+              "${first.digest}",
+              " | ",
+              "${second.digest}",
+              " | ",
+              "${second.kept}",
+              " | ",
+              "${outside.error}",
+            ],
+          },
+          { do: "end" },
+        ],
       },
       {
         when: STRESS.delegate,

@@ -178,12 +178,119 @@ export function changesGuideSetResult(value: unknown): ChangesGuideSetResult {
   return { root: value.root, version: value.version }
 }
 
+/** The published `ChangeGuide` shape: every object closed, every required
+ * field present and typed, and the one-of rules the schema states. Text and
+ * array bounds are the gateway's to keep. */
 function guideShape(value: unknown): value is ChangeGuide {
   return (
     isRecord(value) &&
-    isRecord(value.overview) &&
+    onlyKeys(value, ["overview", "parts"], ["smaller"]) &&
+    overviewShape(value.overview) &&
     Array.isArray(value.parts) &&
-    (!Object.hasOwn(value, "smaller") || isRecord(value.smaller))
+    value.parts.every(partShape) &&
+    (!Object.hasOwn(value, "smaller") || smallerShape(value.smaller))
+  )
+}
+
+function overviewShape(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    onlyKeys(value, ["title", "summary", "points", "flow"]) &&
+    typeof value.title === "string" &&
+    typeof value.summary === "string" &&
+    Array.isArray(value.points) &&
+    value.points.every((point) => typeof point === "string") &&
+    flowShape(value.flow)
+  )
+}
+
+function flowShape(value: unknown): boolean {
+  if (!isRecord(value) || !onlyKeys(value, [], ["before", "after", "unchanged"]))
+    return false
+  if (Object.hasOwn(value, "unchanged"))
+    return Object.keys(value).length === 1 && typeof value.unchanged === "string"
+  return (
+    Object.hasOwn(value, "before") &&
+    Object.hasOwn(value, "after") &&
+    sequenceShape(value.before) &&
+    sequenceShape(value.after)
+  )
+}
+
+function sequenceShape(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    onlyKeys(value, ["actors", "steps"]) &&
+    Array.isArray(value.actors) &&
+    value.actors.every(
+      (actor) =>
+        isRecord(actor) &&
+        onlyKeys(actor, ["id", "label"], ["mark"]) &&
+        typeof actor.id === "string" &&
+        typeof actor.label === "string" &&
+        (!Object.hasOwn(actor, "mark") ||
+          actor.mark === "new" ||
+          actor.mark === "removed"),
+    ) &&
+    Array.isArray(value.steps) &&
+    value.steps.every(
+      (step) =>
+        isRecord(step) &&
+        onlyKeys(step, ["from", "to", "label"], ["reply"]) &&
+        typeof step.from === "string" &&
+        typeof step.to === "string" &&
+        typeof step.label === "string" &&
+        (!Object.hasOwn(step, "reply") || typeof step.reply === "boolean"),
+    )
+  )
+}
+
+function partShape(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    onlyKeys(value, ["title", "body", "files"]) &&
+    typeof value.title === "string" &&
+    typeof value.body === "string" &&
+    filesShape(value.files)
+  )
+}
+
+function smallerShape(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    onlyKeys(value, ["summary", "groups"], ["rest"]) &&
+    typeof value.summary === "string" &&
+    Array.isArray(value.groups) &&
+    value.groups.every(
+      (group) =>
+        isRecord(group) &&
+        onlyKeys(group, ["label", "files"]) &&
+        typeof group.label === "string" &&
+        filesShape(group.files),
+    ) &&
+    (Object.hasOwn(value, "rest")
+      ? isRecord(value.rest) &&
+        onlyKeys(value.rest, ["label"]) &&
+        typeof value.rest.label === "string"
+      : value.groups.length > 0)
+  )
+}
+
+function filesShape(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (file) =>
+        isRecord(file) &&
+        onlyKeys(file, ["path"], ["lines"]) &&
+        typeof file.path === "string" &&
+        (!Object.hasOwn(file, "lines") ||
+          (isRecord(file.lines) &&
+            onlyKeys(file.lines, ["start", "end"]) &&
+            count(file.lines.start) &&
+            count(file.lines.end) &&
+            file.lines.start >= 1)),
+    )
   )
 }
 
