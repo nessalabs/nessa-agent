@@ -8,6 +8,8 @@ parent: "desktop-workspace"
 sourceRevision: "26888ec3f0a14cabf293886e922d5ac6387aa53d"
 sources:
   - "src/desktop/workspace/application/usecases/sessions.ts"
+  - "src/desktop/workspace/application/usecases/panes.ts"
+  - "src/desktop/workspace/application/workspace-state.ts"
   - "src/desktop/workspace/model/session-lifecycle.ts"
   - "src/desktop/workspace/adapters/store/commands.ts"
   - "src/desktop/workspace/adapters/store/session-commands.ts"
@@ -83,9 +85,9 @@ of the ID. Spoken Send supplies no composer selection and preserves typed input.
 ## Start and retry in the current channel
 
 Sending or retrying a local session requires its channel to remain in the
-current index. If the source refused its first send, discarding that message
-removes the provisional session. Separate typed text and attachments remain a
-draft in the originating channel, even when that channel is absent or its
+current index. Discarding the last failed outbox message removes the
+provisional session if the source has not confirmed it. Separate typed text
+and attachments remain a draft in the originating channel, even when it is absent or its
 pane is no longer showing it. An off-pane draft opens again only when the
 originating channel is available and a new session is requested there.
 
@@ -106,9 +108,15 @@ established session is sent under its source-owned identity without a local
 
 | Discard the last failed message in a session the source never confirmed | Result |
 | --- | --- |
-| Separate composer text or attachments exist | Keep the input with the original channel. If off-pane, wait for the original channel to be available and a new session there; another gateway cannot reopen it. |
-| No separate input, still shown, and current home available | Restore the empty draft in the original channel or an available fallback from the same gateway. |
-| No separate input and unshown, or no home in the original gateway | Forget the provisional session and remove its pane if there is no home. |
+| Composer text or attachments existed before discard | Keep the draft with the original channel. If off-pane, wait for that channel to be available and a new session there; another gateway cannot reopen it. |
+| No separate input, still shown, and the original channel is listed or the window's chosen fallback is on the same gateway | Restore the draft in that channel. The failed message's attachments can return to its composer, along with their text if nothing is typed. |
+| No separate input and the session is unshown | Forget the provisional session rather than keep a draft from the discarded row. |
+| No separate input, still shown, original channel absent, and the chosen fallback is missing or on another gateway | Forget the provisional session and close its pane. The window does not search other channels for a fallback. |
+
+Attachments return from the failed row only if the composer does not already
+hold its own attachments. Returning them fills the message's words only if
+the composer has no non-whitespace text. These returned fields are distinct
+from the separate input present before discard that can keep an off-pane draft.
 
 The selected [connection mode](README.md#connection-modes) decides where the message goes. Gateway mode sends through the workspace client; sample mode produces scripted replies. A sample reply does not prove a provider ran.
 
@@ -119,14 +127,15 @@ stateDiagram-v2
     Sending --> AwaitingReplacement: Source accepted / clear sending mark
     Sending --> Failed: Typed refusal or unknown outcome
     Failed --> Sending: Retry [channel current] / same message identity
-    Failed --> Draft: Discard last failed message [never began, shown, separate input or current home]
-    Failed --> Kept: Discard last failed message [never began, unshown, separate input] / retain original channel
-    Failed --> Forgotten: Discard last failed message [never began, no separate input, unshown or no current home]
+    Failed --> Draft: Discard empties outbox [session not yet confirmed, shown, separate input or usable home] / restore eligible input
+    Failed --> Kept: Discard empties outbox [session not yet confirmed, unshown, separate input] / retain original channel
+    Failed --> Forgotten: Discard empties outbox [session not yet confirmed, no separate input, unshown or no usable home]
     Sending --> Confirmed: Replacement includes message identity
     AwaitingReplacement --> Confirmed: Replacement includes message identity
     Failed --> Confirmed: Replacement includes message identity
-    Draft --> Forgotten: No pane shows draft [nothing typed] or its pane closed
-    Draft --> Kept: No pane shows draft [typed in]
+    Draft --> Forgotten: Pane stops showing draft without explicit close [no text record or attachments]
+    Draft --> Forgotten: Its pane is explicitly closed
+    Draft --> Kept: Pane stops showing draft without explicit close [text record or attachments]
     Kept --> Draft: Originating channel available and new session asked for there
     note right of Sending
         One message's delivery projection.
