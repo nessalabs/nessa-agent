@@ -3727,6 +3727,7 @@ dependencies = [
  "tracing-subscriber",
  "webkit2gtk",
  "window-vibrancy",
+ "windows-sys 0.61.2",
  "wry",
  "zbus",
  "zeroize",

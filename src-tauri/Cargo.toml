@@ -67,6 +67,9 @@ nessa-types = { path = "../crates/nessa-types" }
 # in the tree for the gateway's own locks; std's file locks need Rust 1.89.
 fs2 = "0.4"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 window-vibrancy = "0.6"
