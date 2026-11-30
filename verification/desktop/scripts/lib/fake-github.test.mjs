@@ -76,9 +76,13 @@ test("the repository's issues are read by id, oldest created first, from since, 
     [1, 3],
     "since is inclusive, and the edited issue keeps its place by creation",
   )
-  assert.equal(
-    (await get(`/repositories/${FAKE_REPOSITORY.id}/issues/1`)).title,
-    "Export works again",
+  const edited = await get(`/repositories/${FAKE_REPOSITORY.id}/issues/1`)
+  assert.equal(edited.title, "Export works again")
+  // Stamped now, as GitHub does, so a sync reading from a watermark a few
+  // minutes back lists it.
+  assert.ok(
+    Date.parse(edited.updated_at) >= Date.now() - 5_000,
+    `an edit is stamped now, not ${edited.updated_at}`,
   )
   const missing = await fetch(
     `${app.apiUrl}/repositories/${FAKE_REPOSITORY.id}/issues/99`,
