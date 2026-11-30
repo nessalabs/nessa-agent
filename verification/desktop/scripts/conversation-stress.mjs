@@ -16930,7 +16930,7 @@ async function changeReview(run, step, failures) {
       name: `Changes r${step.index}`,
       folder: repository,
       agent: run.stack.agent,
-      model: "stress-model",
+      model: run.stack.profile.model,
       coordinator: false,
     })
   } catch (error) {
