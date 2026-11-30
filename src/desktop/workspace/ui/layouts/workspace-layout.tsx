@@ -48,10 +48,6 @@ export interface SidebarRegion {
     readonly variant: "channels" | "tree"
     readonly defaultWidth: number
     readonly limits: ColumnLimits
-    /**
-     * What fills the sidebar instead of the source list: a layout's own
-     * sidebar, drawn inside `SidebarFrame` so it peeks and folds the same way.
-     */
     readonly view?: ComponentType<{ open: boolean }>
   }
   readonly sessionList: boolean
@@ -63,10 +59,6 @@ export interface SidebarRegion {
    */
   readonly content?: ComponentType<{ panes: ReactNode }>
   readonly rightPanel?: boolean
-  /**
-   * Where ⇧⌘A goes instead of the Agents overview: a layout's own place for
-   * its agents (the Issues layout).
-   */
   readonly showAgents?: () => UnknownAction
 }
 

@@ -65,13 +65,11 @@ import "./decisions-view.css"
 
 const openEvent = "nessa:open-decisions"
 
-/** Which decision Decisions opens on: a chat's, or one ask by its id. */
 export interface DecisionTarget {
   readonly sessionId?: string
   readonly askId?: string
 }
 
-/** A way from a decision to the issue it was asked on, when the window knows one. */
 export type IssueLink = (
   sessionId: string,
   askId: string,

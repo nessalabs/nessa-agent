@@ -144,7 +144,10 @@ function DecisionPointer({
       </QuestionnaireHeader>
       <AutoPickLine sessionId={sessionId} askId={ask.askId} />
       <QuestionnaireActions>
-        <Button data-owner-ask-decide="" onClick={() => openDecisions({ sessionId, askId: ask.askId })}>
+        <Button
+          data-owner-ask-decide=""
+          onClick={() => openDecisions({ sessionId, askId: ask.askId })}
+        >
           Decide
         </Button>
       </QuestionnaireActions>

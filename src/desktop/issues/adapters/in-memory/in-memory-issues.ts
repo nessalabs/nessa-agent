@@ -159,21 +159,31 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       throw new NessaRpcError("issue_not_permitted", "not yours")
   }
 
-  const doneSeen = new Map<string, boolean>()
+  const seen = new Map<string, { readonly parentId?: string; readonly done: boolean }>()
+
+  function moveParent(parentId: string | undefined) {
+    const parent = parentId ? store.get(parentId) : undefined
+    if (!parent) return
+    seq += 1
+    parent.issue = { ...parent.issue, changeSeq: seq }
+  }
 
   function stamp(stored: Stored, entry?: Omit<IssueEntry, "entryId" | "at">) {
     seq += 1
     stored.issue = { ...stored.issue, changeSeq: seq, updatedAt: now() }
     if (entry)
       stored.entries.push({ ...entry, entryId: `e${++entries}`, at: now() } as IssueEntry)
-    const done = stored.issue.status === "done"
-    const before = doneSeen.get(stored.issue.issueId)
-    doneSeen.set(stored.issue.issueId, done)
-    const parent = stored.issue.parentId ? store.get(stored.issue.parentId) : undefined
-    if (parent && before !== undefined && before !== done) {
-      seq += 1
-      parent.issue = { ...parent.issue, changeSeq: seq }
+    const after = {
+      parentId: stored.issue.parentId,
+      done: stored.issue.status === "done",
     }
+    const before = seen.get(stored.issue.issueId)
+    seen.set(stored.issue.issueId, after)
+    if (before === undefined) moveParent(after.parentId)
+    else if (before.parentId !== after.parentId) {
+      moveParent(before.parentId)
+      moveParent(after.parentId)
+    } else if (before.done !== after.done) moveParent(after.parentId)
     wake(stored.issue.projectId)
   }
 
