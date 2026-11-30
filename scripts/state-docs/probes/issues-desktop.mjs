@@ -205,7 +205,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "  /\\ chosen' = TRUE /\\ last' = \"open\"\n  /\\ UNCHANGED <<shown, filter,",
-        "  /\\ chosen' = TRUE /\\ last' = \"open\" /\\ shown' = \"panes\"\n  /\\ UNCHANGED <<filter,",
+        '  /\\ chosen\' = TRUE /\\ last\' = "open" /\\ shown\' = "panes"\n  /\\ UNCHANGED <<filter,',
       ),
   },
   {
@@ -245,7 +245,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "  /\\ chosen' = FALSE /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live>>",
-        "  /\\ last' = \"close\"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live, chosen>>",
+        '  /\\ last\' = "close"\n  /\\ UNCHANGED <<shown, filter, begun, drafts, status, live, chosen>>',
       ),
   },
   {
@@ -262,6 +262,7 @@ export const probes = [
     document: agents,
     name: "Read the chat step from focus alone",
     expectedRules: ["CloseShowsList"],
-    mutate: (spec) => spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
+    mutate: (spec) =>
+      spec.replace("ShowsChat == chosen /\\ focus # None", "ShowsChat == focus # None"),
   },
 ]
