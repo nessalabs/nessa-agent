@@ -6,7 +6,7 @@ status: proposed
 summary: Stop adds finalized speech to the current draft; Cancel discards it
   without sending.
 parent: desktop-chat
-sourceRevision: "3c39f67c47581c5b2d1ed619441002607d8b989e"
+sourceRevision: "4506df1c267b71d338779ff1a61d6d6b8f15ea34"
 sources:
   - src/desktop/ui/composer.tsx
   - src/desktop/ui/home.tsx
@@ -46,9 +46,9 @@ work:
     anchor: { diagram: 0, node: Finalizing }
     dependsOn: [ capture-and-release ]
 modelCheck:
-  sourceRevision: "3c39f67c47581c5b2d1ed619441002607d8b989e"
+  sourceRevision: "4506df1c267b71d338779ff1a61d6d6b8f15ea34"
   checker: tlc-1.7.4
-  date: 2026-11-30T01:05:38.839Z
+  date: 2026-11-30T01:12:53.355Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
   modelDigest: 375038c1c0541e0f8536c46804a7a6044957fa2ea262135bf3e973456ac5d239
   states: 1582
@@ -116,9 +116,10 @@ The workspace **Send** owner consumes only the draft snapshot selected by the se
 | An attachment changes after the composer rendered and before local admission | The old selection is refused, even if its attachment list was empty. Unseen attachments never travel with the old Send. |
 | An admitted message's outbox entry disappears while its model is being applied | Do not send to a replacement conversation, even if it has the same ID. |
 | A model request settles after its admitted message is retired | The old result cannot clear the replacement's model pick, mark its access as stepped, or send the old message. |
+| A transcript confirms a retried message while its model request is pending | Retire the finished model request by request ID. Don't send again, clear a staged pick, or leave the chat waiting for a request that ended. |
 | The originating channel is absent when a refused Talk send is discarded | Keep separate unsent input with its own channel, not the currently viewed gateway. It can be reopened when its channel returns. |
 
-The workspace distinguishes a composer selection from who sent the message. Home and the dock submit the text revision and attachments from the render that handled Send, including explicitly empty fields; the Agents reply pill selects text only. A window-wide sequence makes each nonempty text version distinct even when a session key is reused or the text changes back. The [workspace Send owner](../../../../../src/desktop/workspace/application/usecases/sessions.ts) checks the entire selection before consuming its contents and enqueuing the message in the same transition. Send and retry carry the admitted outbox entry through model settlement and into delivery. A retired entry cannot clear a replacement's model pick or send to it. This does not undo a model request already issued to the source. Talk still records a person as the initiator but selects no composer input, so its first send promotes Home without clearing what was typed. Discarding that send after a refusal leaves separate unsent editor input available from New Session in the originating channel. The future dictation binding must also survive promotion and retire on genuine replacement. The live workspace decides that binding, not an editor that may still be painting remembered text during removal.
+The workspace distinguishes a composer selection from who sent the message. Home and the dock submit the text revision and ordered attachment IDs from the render that handled Send, including explicitly empty fields; the Agents reply pill selects text only. A window-wide sequence makes each nonempty text version distinct even when a session key is reused or the text changes back. The [workspace Send owner](../../../../../src/desktop/workspace/application/usecases/sessions.ts) checks the entire selection before enqueuing the message and transferring the matching workspace attachments in the same transition. Send and retry carry the admitted outbox entry through model settlement and into delivery. A retired entry cannot clear a replacement's model pick or send to it; its model request retires by request ID. This does not undo a model request already issued to the source. Talk still records a person as the initiator but selects no composer input, so its first send promotes Home without clearing what was typed. Discarding that send after a refusal leaves separate unsent editor input available from New Session in the originating channel. The future dictation binding must also survive promotion and retire on genuine replacement. The live workspace decides that binding, not an editor that may still be painting remembered text during removal.
 
 ## Release the microphone independently
 
