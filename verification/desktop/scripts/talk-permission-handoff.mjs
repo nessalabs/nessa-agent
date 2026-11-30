@@ -13,6 +13,7 @@ const cases = [
       retired: [1, 1],
       liveBeforeClose: [0, 0],
       liveAfterClose: [1, 1],
+      liveAttachments: [0, 1],
       peers: 1,
       closed: 1,
     },
@@ -62,15 +63,15 @@ async function exercise(name) {
     name === "abort-before-answer-finishes" ||
     name === "abort-before-open-answer-finishes"
   let peers = 0
-  let attached = 0
+  const attachments = []
   let closed = 0
   window.RTCPeerConnection = class extends EventTarget {
     constructor() {
       super()
       peers++
     }
-    addTrack() {
-      attached++
+    addTrack(track, source) {
+      attachments.push({ track, source })
     }
     createDataChannel() {
       return Object.assign(new EventTarget(), {
@@ -123,7 +124,11 @@ async function exercise(name) {
     requests[0].resolve(retired)
     queueMicrotask(() => first.abort.abort())
     await nextTask()
-    const atHandoff = { stopped: [...retired.stopped], peers, attached }
+    const atHandoff = {
+      stopped: [...retired.stopped],
+      peers,
+      attached: attachments.length,
+    }
     if (peers > 0) offer.reject(new Error("fixture releases the stale offer"))
     await first.result
     return { ...atHandoff, outcome: first.outcome() }
@@ -161,6 +166,9 @@ async function exercise(name) {
     retired: retired.stopped,
     liveBeforeClose,
     liveAfterClose: live.stopped,
+    liveAttachments: attachments.map(({ track, source }) =>
+      source === live ? live.getTracks().indexOf(track) : -1,
+    ),
     peers,
     closed,
   }
