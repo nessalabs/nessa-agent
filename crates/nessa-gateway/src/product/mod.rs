@@ -73,7 +73,8 @@ mod installed_apps;
 mod issue_source;
 mod issues;
 pub use issues::{
-    error_code as issue_error_code, wire_entry as issue_entry_wire, wire_issue as issue_wire,
+    entry_preview as issue_entry_preview, error_code as issue_error_code,
+    wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
 mod mcp_apps;
 pub mod mcp_servers;

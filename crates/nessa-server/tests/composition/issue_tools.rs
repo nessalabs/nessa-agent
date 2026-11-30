@@ -374,3 +374,62 @@ fn the_tools_list_names_each_tool_once_with_a_closed_schema() {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
     }
 }
+
+#[tokio::test]
+async fn a_large_description_edit_reads_cut_and_keeps_every_older_entry() {
+    let (_directory, service) = issues();
+    // Text JSON escapes to two bytes, at the largest size, on both sides.
+    let before = "\"".repeat(Description::MAX_BYTES);
+    let after = "\\".repeat(Description::MAX_BYTES);
+    let issue = service
+        .create(
+            owner(),
+            Actor::Person(PrincipalId::new("person").unwrap()),
+            CreateIssue {
+                project: ProjectId::new("default").unwrap(),
+                title: Title::new("Rewrite the spec").unwrap(),
+                description: Description::new(&before).unwrap(),
+                priority: Priority::High,
+                labels: Labels::default(),
+                parent: None,
+                external: Vec::new(),
+                lead: Some(thread("lead")),
+            },
+        )
+        .await
+        .unwrap();
+    service
+        .person_change(
+            owner(),
+            Actor::Person(PrincipalId::new("person").unwrap()),
+            nessa_issues::application::IssueRef::Id(issue.id.clone()),
+            issue.version,
+            PersonChange::Edit(nessa_issues::domain::IssueEdit {
+                description: Some(Description::new(&after).unwrap()),
+                ..nessa_issues::domain::IssueEdit::default()
+            }),
+        )
+        .await
+        .unwrap();
+    let read = run(
+        &service,
+        thread("lead"),
+        Request::Read {
+            issue: issue.id.clone(),
+        },
+    )
+    .await;
+    assert_eq!(read["isError"], false, "{}", read["structuredContent"]);
+    let entries = structured(&read)["entries"].as_array().unwrap();
+    let change = |entry: &Value| entry["event"]["change"].as_str().map(str::to_owned);
+    let changes: Vec<_> = entries.iter().filter_map(change).collect();
+    assert!(changes.contains(&"opened".to_owned()), "{changes:?}");
+    let edit = entries
+        .iter()
+        .find(|entry| change(entry).as_deref() == Some("descriptionChanged"))
+        .expect("the edit is shown");
+    assert_eq!(edit["event"]["fromCut"], true);
+    assert_eq!(edit["event"]["toCut"], true);
+    assert_eq!(edit["event"]["fromBytes"], Description::MAX_BYTES);
+    assert_eq!(structured(&read)["olderEntries"], false);
+}
