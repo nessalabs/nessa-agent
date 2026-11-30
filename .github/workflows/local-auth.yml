@@ -287,6 +287,9 @@ jobs:
       # before the aggregate runs.
       - uses: taiki-e/install-action@just
       - run: pnpm frontend:check
+      - name: Test cloud startup fixtures
+        if: ${{ !cancelled() }}
+        run: pnpm scripts:cloud:test
   # The conversation stress check (verification/desktop/scripts/conversation-stress.mjs):
   # one conversation talked to for many rounds through the real gateway and
   # the desktop window, with the scripted agent as the model, while other
