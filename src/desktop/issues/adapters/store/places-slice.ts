@@ -34,7 +34,10 @@ const goesToPanes = isAnyOf(
   workspaceActions.channelOpened,
 )
 const goesToIssues = isAnyOf(workspaceActions.selectChannel)
-const closesChat = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeInFront)
+export const closesChat = isAnyOf(
+  workspaceActions.paneClosed,
+  workspaceActions.closeInFront,
+)
 
 const placesSlice = createSlice({
   name: "issues/places",

@@ -58,7 +58,7 @@ places slice next to the place itself.
 | Fact | Owner | How the place reads it |
 | --- | --- | --- |
 | Which place shows (`agents {filter}`) | Issues places slice | `selectIssuesShown` |
-| Whether a narrow window shows the chat | Issues places slice | `selectAgentsChat` |
+| Whether a narrow window shows the chat | Issues places slice, set by `withAgentsChat` when anything new comes in front | `selectAgentsChat` |
 | Which projects have a coordinator, and its id | the workspace's channels | `coordinatorConversationId`, `coordinatorOn` |
 | What the coordinator is doing | the coordinator's session summary | status, unread, preview, updatedAt |
 | Which row is current | the workspace's focused pane | the row whose coordinator id is focused |
@@ -98,9 +98,12 @@ stateDiagram-v2
   that wait on the person.
 - **A narrow window** (under 760 px) shows the list, or the chat with a back
   button. The places slice decides which from the events, not from what has
-  focus: anything opening in the panes while the place shows (a row, a link
-  in the chat, a new chat with Command-N, a terminal with Command-J) shows
-  the panes, as long as a pane has focus, whatever it holds; a pane closing, Back, and
+  focus: anything coming in front while the place shows (a row, a link in
+  the chat, a new chat with Command-N, a terminal with Command-J, a new
+  project's coordinator) shows the panes, as long as a pane has focus,
+  whatever it holds. `withAgentsChat` reads that from the workspace's own
+  item in front before and after each action, so no list of opening actions
+  can miss one; a pane closing, Back, and
   showing the place again bring the list back. Focus alone cannot tell
   these apart, because closing the last pane and Command-N both leave a
   fresh draft focused.

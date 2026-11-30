@@ -1,4 +1,5 @@
 export { issuesReducer, issuesActions } from "./adapters/store/issues-store"
+export { withAgentsChat } from "./adapters/store/agents-chat"
 export type { IssuesSource } from "./application/ports"
 export { IssuesProvider } from "./ui/issues-context"
 export { IssuesLayout } from "./ui/issues-layout"
