@@ -175,6 +175,9 @@ pub enum NoteRecordError {
     /// The conversation already keeps [`NoteRecord::MAX_PER_CONVERSATION`]
     /// notes. Nothing was retained.
     Full,
+    /// The conversation already holds [`NoteRecord::MAX_PENDING`] pending
+    /// notes. Nothing was retained, and a turn that delivers some frees room.
+    Busy,
     /// The author already left [`NoteRecord::MAX_PER_AUTHOR_IN_WINDOW`] notes
     /// in the last [`NoteRecord::RATE_WINDOW_MS`]. Nothing was retained.
     RateLimited,
@@ -190,6 +193,7 @@ impl fmt::Display for NoteRecordError {
                 formatter.write_str("the request already left another note in the conversation")
             }
             Self::Full => formatter.write_str("the conversation keeps its most notes"),
+            Self::Busy => formatter.write_str("the conversation holds its most pending notes"),
             Self::RateLimited => formatter.write_str("the author left its most notes for now"),
             Self::Storage(error) => write!(formatter, "note not saved: {error}"),
         }
@@ -1656,25 +1660,23 @@ impl SessionManager {
     }
     /// Whether the conversation has room to record `record`: room for one
     /// more, or the same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]), which [`Self::record_artifact`]
+    /// ([`ArtifactRecord::is_recorded_in`]), which [`Self::record_artifact`]
     /// answers without a new one. `None` as for [`Self::artifact_room`], and
     /// like it, only what was seen.
     pub async fn has_artifact_room(&self, record: &ArtifactRecord) -> Option<bool> {
         let evidence = self.evidence.lock().await;
         evidence.observed().map(|snapshot| {
             snapshot.artifacts.len() < ArtifactRecord::MAX_PER_CONVERSATION
-                || snapshot
-                    .artifacts
-                    .iter()
-                    .any(|recorded| recorded.is_same_record(record))
+                || record.is_recorded_in(&snapshot.artifacts)
         })
     }
     /// Record that the conversation holds an artifact, under the same lock as
     /// [`Self::record_lease`], so a lease cannot end between the check and the
-    /// record (row L5). The same record already recorded
-    /// ([`ArtifactRecord::is_same_record`]: one person, one turn, whatever
-    /// request) is answered `Ok` and recorded once; the same file asked for
-    /// by another person, or in another turn, is recorded again, within
+    /// record (row L5). The same record already recorded as its name's
+    /// newest ([`ArtifactRecord::is_recorded_in`]: one person, one turn,
+    /// whatever request) is answered `Ok` and recorded once; the same file
+    /// asked for by another person, in another turn, or after other bytes
+    /// of its name, is recorded again, within
     /// [`ArtifactRecord::MAX_PER_CONVERSATION`].
     ///
     /// The record is checked against the conversation's current lease as
@@ -1705,13 +1707,11 @@ impl SessionManager {
                 .map(|invocation| invocation.actor.clone())
         };
         // The same record again, by the same person in the same turn under
-        // any request, is already recorded: nothing is added, so one turn
-        // publishing one file over and over never fills the conversation,
-        // and a full one still answers it.
-        let already = snapshot
-            .artifacts
-            .iter()
-            .any(|recorded| recorded.is_same_record(&record));
+        // any request, while it is still its name's newest, is already
+        // recorded: nothing is added, so one turn publishing one file over
+        // and over never fills the conversation, and a full one still
+        // answers it.
+        let already = record.is_recorded_in(&snapshot.artifacts);
         match record.admit(snapshot, accepted) {
             Ok(()) if already => return Ok(()),
             Err(ArtifactRefusal::Full) if already => return Ok(()),
@@ -1771,6 +1771,7 @@ impl SessionManager {
             }
             Err(NoteRefusal::Conflict) => return Err(NoteRecordError::Conflict),
             Err(NoteRefusal::Full) => return Err(NoteRecordError::Full),
+            Err(NoteRefusal::Busy) => return Err(NoteRecordError::Busy),
             Err(NoteRefusal::RateLimited) => return Err(NoteRecordError::RateLimited),
         };
         // A note already retained whose write failed is written now, so the

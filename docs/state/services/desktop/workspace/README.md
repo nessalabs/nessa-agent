@@ -133,6 +133,10 @@ flowchart TB
 - [Summon or dismiss the floating panel](summon-or-dismiss-the-floating-panel.md)
 - [Switch the floating panel's surface](switch-the-floating-panel-s-surface.md)
 - [Trace verified pull-request contributions](trace-verified-pull-request-contributions.md)
+- [Open the chat details card and a focus view](chat-details-card-and-focus-view.md)
+- [Follow a change and its files](change-versions.md)
+- [Follow the guide for a change](change-guide-view.md)
+- [Mark files of a change reviewed](change-review-marks.md)
 
 ## Model coverage
 

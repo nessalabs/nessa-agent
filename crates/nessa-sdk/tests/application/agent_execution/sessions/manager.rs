@@ -1833,18 +1833,25 @@ mod artifact_records {
     }
 
     #[tokio::test]
-    async fn a_file_recorded_again_under_its_lease_is_recorded_once() {
+    async fn a_file_recorded_again_under_its_lease_and_name_is_recorded_once() {
         let (manager, lease) = leased().await;
         manager
             .record_artifact(artifact("lease-1", Some("active")))
             .await
             .unwrap();
         let saves = lease.changes.lock().unwrap().len();
+        assert_eq!(
+            manager
+                .record_artifact(artifact("lease-1", Some("active")))
+                .await,
+            Ok(())
+        );
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert_eq!(observed_artifacts(&manager).await.len(), 1);
         let mut renamed = artifact("lease-1", Some("active"));
         renamed.name = ArtifactName::new("again.pdf").unwrap();
         assert_eq!(manager.record_artifact(renamed).await, Ok(()));
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert_eq!(observed_artifacts(&manager).await.len(), 1);
+        assert_eq!(observed_artifacts(&manager).await.len(), 2);
         // Still refused under a lease that is not this one.
         assert_eq!(
             manager.record_artifact(artifact("lease-2", None)).await,
@@ -2210,6 +2217,33 @@ mod note_records {
         assert_eq!(lease.changes.lock().unwrap().len(), saves);
         *clock.0.lock().unwrap() = std::time::Duration::from_millis(NoteRecord::RATE_WINDOW_MS);
         assert!(manager.record_note(request("late", "x")).await.is_ok());
+    }
+
+    /// Row J22: a conversation whose pending notes are full answers `Busy`,
+    /// which a caller can retry, not `Full`, which it cannot.
+    #[tokio::test]
+    async fn a_conversation_with_its_most_pending_notes_answers_busy() {
+        let (manager, _, clock) = at(0).await;
+        let waiting = |name: &str| NoteRequest {
+            delivery: NoteDelivery::NextTurn,
+            ..request(name, "x")
+        };
+        for index in 0..NoteRecord::MAX_PENDING {
+            let minute = (index / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64;
+            *clock.0.lock().unwrap() =
+                std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
+            manager
+                .record_note(waiting(&format!("note-{index}")))
+                .await
+                .unwrap();
+        }
+        let minute = (NoteRecord::MAX_PENDING / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64 + 1;
+        *clock.0.lock().unwrap() =
+            std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
+        assert_eq!(
+            manager.record_note(waiting("one-more")).await,
+            Err(NoteRecordError::Busy)
+        );
     }
 
     /// Row J19: a full conversation refuses a new note.
@@ -2582,6 +2616,7 @@ mod note_records {
             NoteRecordError::NotLoaded,
             NoteRecordError::Conflict,
             NoteRecordError::Full,
+            NoteRecordError::Busy,
             NoteRecordError::RateLimited,
             NoteRecordError::Storage(StorageError::Io("y".into())),
         ];
