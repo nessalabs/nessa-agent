@@ -1,7 +1,8 @@
 //! Put an accepted restore where the gateway's conversation service reads.
 //!
-//! The sealed tree stays the backup. Metadata rows and session streams are
-//! copied into the namespace the service opens, which is not that tree.
+//! The sealed tree stays the backup. Metadata rows, session streams, and the
+//! channel and issue databases are copied into the namespace the service
+//! opens, which is not that tree.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,7 +15,7 @@ use nessa_local_database::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
 
 use nessa_backup::domain::{
-    decode_deferred, decode_identity, deferred_session_name, Fingerprint, JOURNAL_HEADER,
+    decode_deferred, decode_identity, deferred_session_name, Fingerprint, StoreKind, JOURNAL_HEADER,
 };
 
 const METADATA_SCHEMA: &str =
@@ -57,6 +58,14 @@ pub(crate) fn install_serving_stores_audited(
         .join("records.sqlite3");
     if canonical.is_file() && !serving.exists() {
         publish_copy(&canonical, &serving, || Ok(None))?;
+    }
+    // Channels and issues are whole SQLite images in the cut. Issues name
+    // their project by channel, so the two are installed together.
+    for (store, name) in WHOLE_DATABASES {
+        let image = live.join("records").join(store.as_str()).join(name);
+        if image.is_file() {
+            publish_copy(&image, &conversations.join(name), || Ok(None))?;
+        }
     }
     for id in servable {
         let relative = deferred_session_name(id).map_err(|error| error.cause().to_owned())?;
@@ -236,6 +245,13 @@ fn publish_copy(
     }
     Ok(())
 }
+
+/// The stores the cut copies as one SQLite file, by their manifest name, and
+/// the file each is installed as in `conversations`.
+const WHOLE_DATABASES: [(StoreKind, &str); 2] = [
+    (StoreKind::Channels, "channels.sqlite3"),
+    (StoreKind::Issues, "issues.sqlite3"),
+];
 
 const INSTALL_HEADER: &str = "nessa-restore-install/1";
 
