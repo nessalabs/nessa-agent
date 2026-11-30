@@ -207,7 +207,7 @@ export function issueGithubChangedFrame(
 
 const pullStates = new Set(["open", "draft", "merged", "closed"])
 const rolls = new Set(["merged", "failed", "passed", "running", "noChecks"])
-const reviews = new Set(["none", "commented", "approved", "changesRequested"])
+const reviews = new Set(["none", "commented", "approved", "changesRequested", "unknown"])
 const checkStates = new Set(["passed", "failed", "running", "queued", "skipped"])
 
 function oneOf(value: unknown, known: ReadonlySet<string>, what: string): void {

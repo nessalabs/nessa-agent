@@ -5223,8 +5223,8 @@ export interface IssueGithubPull {
   conflicts?: boolean
   /** Who reviewed it, first review first. */
   reviewers: string[]
-  /** Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none. */
-  review: "none" | "commented" | "approved" | "changesRequested"
+  /** Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none. Unknown when the pull has more reviews than are read, so no decision is claimed. */
+  review: "none" | "commented" | "approved" | "changesRequested" | "unknown"
   /** Its head commit's check runs, at most 50. */
   checks: IssueGithubCheck[]
   /** It has more checks than shown. */

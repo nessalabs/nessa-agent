@@ -9,6 +9,25 @@ use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::watch;
 
+#[derive(Debug)]
+struct Listed {
+    entries: Vec<Value>,
+    whole: bool,
+}
+
+impl Listed {
+    fn take(&mut self, answer: Option<Value>) -> Result<bool, SourceError> {
+        let items = match answer {
+            None => Vec::new(),
+            Some(Value::Array(items)) => items,
+            Some(_) => return Err(SourceError::Unreachable),
+        };
+        self.whole = items.len() < GithubReadKind::LIST_PER_PAGE;
+        self.entries.extend(items);
+        Ok(self.whole)
+    }
+}
+
 pub(super) struct GithubLinkedWork {
     connections: Arc<GithubConnections>,
 }
@@ -44,6 +63,24 @@ impl GithubLinkedWork {
         }
     }
 
+    async fn every_page(
+        &self,
+        reference: &GithubIssueRef,
+        kind: impl Fn(u32) -> GithubReadKind,
+    ) -> Result<Listed, SourceError> {
+        let mut listed = Listed {
+            entries: Vec::new(),
+            whole: false,
+        };
+        for page in 1..=GithubReadKind::MAX_LIST_PAGES {
+            let answer = self.optional(reference, kind(page)).await?;
+            if listed.take(answer)? {
+                break;
+            }
+        }
+        Ok(listed)
+    }
+
     async fn pull(&self, reference: &GithubIssueRef) -> Result<Option<PullRequest>, SourceError> {
         let Some(answer) = self
             .optional(reference, GithubReadKind::PullRequest(reference.number()))
@@ -66,11 +103,14 @@ impl GithubLinkedWork {
                 pull.checks_truncated = truncated;
             }
         }
-        if let Some(Value::Array(reviews)) = self
-            .optional(reference, GithubReadKind::PullReviews(reference.number()))
-            .await?
-        {
-            let (reviewers, review) = review_of(reviews.iter().filter_map(|review| {
+        let reviews = self
+            .every_page(reference, |page| GithubReadKind::PullReviews {
+                number: reference.number(),
+                page,
+            })
+            .await?;
+        if reviews.whole {
+            let (reviewers, review) = review_of(reviews.entries.iter().filter_map(|review| {
                 Some((
                     review.pointer("/user/login")?.as_str()?,
                     review.get("state")?.as_str()?,
@@ -78,6 +118,8 @@ impl GithubLinkedWork {
             }));
             pull.reviewers = reviewers.into_iter().take(16).collect();
             pull.review = review;
+        } else {
+            pull.review = ReviewState::Unknown;
         }
         Ok(Some(pull))
     }
@@ -85,6 +127,7 @@ impl GithubLinkedWork {
     async fn read_links(&self, links: &[GithubIssueRef]) -> Result<LinkedWork, SourceError> {
         let mut pulls: Vec<GithubIssueRef> = Vec::new();
         let mut issues = Vec::new();
+        let mut unread = false;
         for link in links {
             let Some(item) = self
                 .optional(link, GithubReadKind::Issue(link.number()))
@@ -103,18 +146,20 @@ impl GithubLinkedWork {
                 title: text(&item, "title"),
                 closed: item.get("state").and_then(Value::as_str) == Some("closed"),
             });
-            if let Some(timeline) = self
-                .optional(link, GithubReadKind::IssueTimeline(link.number()))
-                .await?
-            {
-                for pull in cross_referencing_pulls(&timeline) {
-                    if !pulls.contains(&pull) {
-                        pulls.push(pull);
-                    }
+            let timeline = self
+                .every_page(link, |page| GithubReadKind::IssueTimeline {
+                    number: link.number(),
+                    page,
+                })
+                .await?;
+            unread |= !timeline.whole;
+            for pull in cross_referencing_pulls(&timeline.entries) {
+                if !pulls.contains(&pull) {
+                    pulls.push(pull);
                 }
             }
         }
-        let truncated = pulls.len() > MAX_PULLS;
+        let truncated = unread || pulls.len() > MAX_PULLS;
         let mut read = Vec::new();
         for reference in pulls.iter().take(MAX_PULLS) {
             if let Some(pull) = self.pull(reference).await? {
@@ -254,11 +299,8 @@ pub(super) fn checks_of(answer: &Value) -> (Vec<Check>, bool) {
     (checks, truncated)
 }
 
-pub(super) fn cross_referencing_pulls(timeline: &Value) -> Vec<GithubIssueRef> {
+pub(super) fn cross_referencing_pulls(timeline: &[Value]) -> Vec<GithubIssueRef> {
     timeline
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
         .iter()
         .filter(|event| event.get("event").and_then(Value::as_str) == Some("cross-referenced"))
         .filter_map(|event| {
@@ -328,8 +370,34 @@ mod tests {
     }
 
     #[test]
+    fn a_listing_is_whole_only_once_a_page_comes_back_short() {
+        let full = || Some(Value::Array(vec![json!({}); GithubReadKind::LIST_PER_PAGE]));
+        let mut listed = Listed {
+            entries: Vec::new(),
+            whole: false,
+        };
+        for _ in 0..GithubReadKind::MAX_LIST_PAGES {
+            assert!(!listed.take(full()).unwrap());
+        }
+        assert!(!listed.whole);
+        assert!(listed.take(Some(json!([{}]))).unwrap());
+        assert!(listed.whole);
+        assert_eq!(listed.entries.len(), 1001);
+        let mut missing = Listed {
+            entries: Vec::new(),
+            whole: false,
+        };
+        assert!(missing.take(None).unwrap());
+        assert!(missing.whole && missing.entries.is_empty());
+        assert!(matches!(
+            missing.take(Some(json!({}))),
+            Err(SourceError::Unreachable)
+        ));
+    }
+
+    #[test]
     fn only_pull_requests_that_cross_reference_the_issue_are_taken() {
-        let pulls = cross_referencing_pulls(&json!([
+        let timeline = json!([
             {"event": "cross-referenced", "source": {"issue": {
                 "number": 172, "pull_request": {}, "repository": {"full_name": "nessalabs/nessa_ui"}}}},
             {"event": "cross-referenced", "source": {"issue": {
@@ -337,7 +405,8 @@ mod tests {
             {"event": "labeled"},
             {"event": "cross-referenced", "source": {"issue": {
                 "number": 3, "pull_request": {}, "repository": {"full_name": "../x"}}}}
-        ]));
+        ]);
+        let pulls = cross_referencing_pulls(timeline.as_array().unwrap());
         assert_eq!(
             pulls,
             vec![GithubIssueRef::parse("nessalabs/nessa_ui#172").unwrap()]

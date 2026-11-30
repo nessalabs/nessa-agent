@@ -18,7 +18,7 @@ export interface GithubPull {
   readonly mergedBy?: string
   readonly conflicts?: boolean
   readonly reviewers: readonly string[]
-  readonly review: "none" | "commented" | "approved" | "changesRequested"
+  readonly review: "none" | "commented" | "approved" | "changesRequested" | "unknown"
   readonly checks: readonly GithubCheck[]
   readonly checksTruncated: boolean
 }

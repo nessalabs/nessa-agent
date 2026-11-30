@@ -57,7 +57,7 @@ function names(reviewers: readonly string[]): string {
   return `${reviewers[0]} and ${reviewers.length - 1} more`
 }
 
-function reviewWords(pull: GithubPull): string {
+function reviewWords(pull: GithubPull): string | null {
   switch (pull.review) {
     case "approved":
       return `${names(pull.reviewers)} approved`
@@ -67,16 +67,19 @@ function reviewWords(pull: GithubPull): string {
       return `${names(pull.reviewers)} reviewed`
     case "none":
       return "Waiting for review"
+    case "unknown":
+      return null
   }
 }
 
 export function pullFooter(pull: GithubPull): string {
   if (pull.state === "merged") {
     const by = pull.mergedBy ? `Merged by ${pull.mergedBy}` : "Merged"
-    return pull.review === "none" ? by : `${by} after review`
+    return pull.review === "none" || pull.review === "unknown" ? by : `${by} after review`
   }
   if (pull.state === "closed") return "Closed without merging"
-  const parts = [reviewWords(pull)]
+  const review = reviewWords(pull)
+  const parts = review === null ? [] : [review]
   if (pull.conflicts === false) parts.push(`No conflicts with ${pull.base}`)
   if (pull.conflicts === true) parts.push(`Conflicts with ${pull.base}`)
   return parts.join(" · ")

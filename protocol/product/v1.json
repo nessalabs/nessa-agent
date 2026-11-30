@@ -12933,8 +12933,8 @@
         },
         "review": {
           "type": "string",
-          "enum": ["none", "commented", "approved", "changesRequested"],
-          "description": "Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none."
+          "enum": ["none", "commented", "approved", "changesRequested", "unknown"],
+          "description": "Changes requested when any reviewer's latest review asks for them; else approved when any approved; else commented; else none. Unknown when the pull has more reviews than are read, so no decision is claimed."
         },
         "checks": {
           "type": "array",

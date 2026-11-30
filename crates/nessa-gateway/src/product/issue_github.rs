@@ -48,6 +48,7 @@ fn pull(pull: &PullRequest) -> wire::IssueGithubPull {
         reviewers: pull.reviewers.clone(),
         review: match pull.review {
             ReviewState::None => "none",
+            ReviewState::Unknown => "unknown",
             ReviewState::Commented => "commented",
             ReviewState::Approved => "approved",
             ReviewState::ChangesRequested => "changesRequested",

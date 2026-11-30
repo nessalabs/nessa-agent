@@ -67,6 +67,10 @@ describe("the words the GitHub sheet shows", () => {
       pullFooter(pull({ state: "merged", mergedBy: "Claude", review: "approved" })),
     ).toBe("Merged by Claude after review")
     expect(pullFooter(pull({ state: "closed" }))).toBe("Closed without merging")
+    expect(pullFooter(pull({ review: "unknown", conflicts: false }))).toBe(
+      "No conflicts with main",
+    )
+    expect(pullFooter(pull({ state: "merged", review: "unknown" }))).toBe("Merged")
   })
 
   it("counts passed and skipped checks as done and times each check", () => {

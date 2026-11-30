@@ -31,6 +31,7 @@ pub struct Check {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewState {
     None,
+    Unknown,
     Commented,
     Approved,
     ChangesRequested,
