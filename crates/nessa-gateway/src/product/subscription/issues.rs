@@ -2,7 +2,7 @@ use super::delivery::{Deadline, Outgoing, Owed, SubscriptionDeliveries};
 use super::target::{Run, Target, DELIVERY_TIMEOUT};
 use crate::product::{
     issue_source::{source_view, sync_status},
-    issues::{cursor_from, fit, project_allowed, wire_card, wire_cursor},
+    issues::{cursor_from, fit, project_allowed, wire_card, wire_cursor, BUDGET},
     socket::{admit_now, failure, success},
     state::note_limit,
 };
@@ -29,6 +29,27 @@ pub(super) struct PageAsk {
     pub closed_since: Option<i64>,
     pub parent: Option<IssueId>,
     pub owed: Owed,
+}
+
+pub(crate) const MAX_COUNTED: usize = 1024;
+const _: () = assert!(nessa_conversation::domain::MAX_CHANNELS_PER_OWNER < MAX_COUNTED);
+
+pub(crate) fn counts_payload(id: &str, projects: &[(String, u64)]) -> Option<serde_json::Value> {
+    if projects.len() > MAX_COUNTED {
+        return None;
+    }
+    let event = IssueCounts {
+        subscription_id: id.to_owned(),
+        projects: projects
+            .iter()
+            .map(|(project_id, open)| IssueProjectCount {
+                project_id: project_id.clone(),
+                open: *open,
+            })
+            .collect(),
+    };
+    let payload = serde_json::to_value(&event).ok()?;
+    (serde_json::to_vec(&payload).ok()?.len() <= BUDGET).then_some(payload)
 }
 
 enum Stop {
@@ -326,18 +347,7 @@ impl Feed {
         if self.told_counts.as_ref() == Some(&projects) {
             return Ok(());
         }
-        let mut event = IssueCounts {
-            subscription_id: self.id.clone(),
-            projects: Vec::new(),
-        };
-        let wire = |(project_id, open): &(String, u64)| IssueProjectCount {
-            project_id: project_id.clone(),
-            open: *open,
-        };
-        let mut list: Vec<IssueProjectCount> = projects.iter().map(wire).collect();
-        list.truncate(fit(&event, &list, |each| Some(each)));
-        event.projects = list;
-        let payload = serde_json::to_value(&event).map_err(|_| Stop::SourceClosed)?;
+        let payload = counts_payload(&self.id, &projects).ok_or(Stop::SourceClosed)?;
         self.offer(Outgoing::Event {
             name: product_event::ISSUE_COUNTS,
             payload,
@@ -584,3 +594,7 @@ pub(super) fn after(
 ) -> Option<IssueCursor> {
     wire.map(cursor_from)
 }
+
+#[cfg(test)]
+#[path = "../../../tests/product/issue_counts.rs"]
+mod tests;

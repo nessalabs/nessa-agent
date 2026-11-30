@@ -19,10 +19,10 @@ model:
   config: tla/services/desktop/workspace/IssuesCounts.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T11:27:39.128Z
+  date: 2026-11-30T13:54:56.793Z
   config: tla/services/desktop/workspace/IssuesCounts.cfg
-  modelDigest: 52f7d5c3509e01b703832c802a4b288056c0a83778a236d38f1f4290b827053f
-  states: 1820
+  modelDigest: c37974ab5c68d9c06f0928514ac0983deb75ec5cecdbc9653b15df3474e3926f
+  states: 737
   held:
     - TypeOK
     - NoLeak
@@ -57,23 +57,34 @@ what the feed sent:
 3. **One subscription's list.** The window keeps the list on the owner-wide
    copy, stamped with the copy's feed number. A list from any other
    subscription, or one that arrives once the copy is not live, is dropped.
-   While the feed reconnects the last list stays. A refused feed clears it.
+   While the feed reconnects the last list stays. The gateway can send on
+   a new subscription before the window has its answer, so the window holds
+   the newest list that arrives before the answer and applies it with the
+   answer; dropping it would leave the old list, since the gateway does not
+   send the same list twice. A refused feed clears it.
+4. **Whole or nothing.** A list is never cut to fit a frame. The schema
+   allows 1024 projects, more than the 1000 channels an owner can make plus
+   the default project, and 1024 of the widest entries fit one frame. A
+   list that would not fit ends the feed instead of hiding projects.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Live: subscribed / pass sends the first list
     Live --> Live: change or timer / pass, send if different
     Live --> Down: subscription ended or connection lost / keep the last list
-    Down --> Live: subscribed again / told forgotten, first pass sends
+    Down --> Opening: subscribe again / told forgotten, first pass may send
+    Opening --> Opening: list arrives / hold the newest
+    Opening --> Live: answered / apply the held list
     Live --> Ended: refused / clear the list
 ```
 
 ## Bounded rule model
 
-The model follows two projects, open counts up to one, one issue change,
+The model follows one project (every rule can break with one), open counts up to one, one issue change,
 one change of access, one drop and one refusal. The server's subscription
 number, the last list it sent, its wake and the frames on the wire are
-modeled; frames on the wire survive a drop. It checks that no list names a
+modeled; frames on the wire survive a drop, and the gateway opens a new
+subscription, and may send on it, before the window has its answer. It checks that no list names a
 project the person could not read when it was sent (`NoLeak`), that a
 refused feed shows nothing (`EndedShowsNothing`), and that with nothing on
 the way and nothing left to pass, the window shows the store's truth

@@ -1,6 +1,7 @@
 import {
   NessaRpcError,
   type IssueChangesFrame,
+  type IssueCountsFrame,
   type SubscriptionEnd,
 } from "@nessa/client"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
@@ -263,6 +264,7 @@ export function followProject(context: FollowContext): ProjectFollower {
     const after = before.staging ? undefined : before.cursor
     let ready = false
     const early: IssueChangesFrame[] = []
+    let earlyCounts: IssueCountsFrame | undefined
     controller = new AbortController()
     let opened: IssueFeed
     try {
@@ -276,7 +278,8 @@ export function followProject(context: FollowContext): ProjectFollower {
               events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
           },
           counts: (frame) => {
-            if (!stopped && opening === mine)
+            if (!ready) earlyCounts = frame
+            else if (!stopped && opening === mine)
               events.countsFrame({ project, feed: stamp, projects: frame.projects })
           },
         },
@@ -298,6 +301,8 @@ export function followProject(context: FollowContext): ProjectFollower {
       resumed: opened.resumed,
     })
     ready = true
+    if (earlyCounts)
+      events.countsFrame({ project, feed: stamp, projects: earlyCounts.projects })
     for (const item of early) {
       if (isEndMark(item)) ended(stamp, mine, item.end)
       else apply(stamp, mine, item)

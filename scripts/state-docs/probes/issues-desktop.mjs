@@ -214,8 +214,8 @@ export const probes = [
     expectedRules: ["QuietAgrees"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ told' = None /\\ dirty' = TRUE /\\ phase' = \"Live\"",
-        "/\\ told' = told /\\ dirty' = TRUE /\\ phase' = \"Live\"",
+        "/\\ told' = None /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
+        "/\\ told' = told /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
       ),
   },
   {
@@ -233,5 +233,15 @@ export const probes = [
     name: "Apply a list after the feed was refused",
     expectedRules: ["EndedShowsNothing"],
     mutate: (spec) => spec.replace('IF phase = "Live" /\\ m.s = mine', "IF m.s = mine"),
+  },
+  {
+    document: counts,
+    name: "Drop a list that arrives before its subscription is answered",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN held' = m.c /\\ UNCHANGED shown",
+        "THEN UNCHANGED <<shown, held>>",
+      ),
   },
 ]
