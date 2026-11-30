@@ -6,14 +6,17 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "5abd239a522601e443389d2d7257b69cadc25ab3"
+sourceRevision: "125ceb559a9c254074876a87289f533dd5e29c00"
 sources:
   - "src/desktop/browser/browser-view.tsx"
   - "src/desktop/browser/browser-surface.tsx"
+  - "src/desktop/browser/browser-viewport.ts"
   - "src/desktop/browser/browser-residency.ts"
   - "src/desktop/browser/favicon-cache.ts"
   - "src-tauri/src/browser-favicon.js"
   - "src-tauri/src/preview_pane.rs"
+  - "src-tauri/src/preview_pane/linux.rs"
+  - "src-tauri/src/platform/other/mod.rs"
   - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
   - "src/desktop/workspace/ui/chrome/right-panel.css"
@@ -70,7 +73,7 @@ remembered. A side rail item's full view hides the panel.
 
 ## Browser tabs
 
-Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. The address bar accepts HTTP and HTTPS addresses, including localhost. **Open in browser** opens the current URL in the default browser.
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **Open in browser** opens the current URL in the default browser.
 
 ```mermaid
 stateDiagram-v2
