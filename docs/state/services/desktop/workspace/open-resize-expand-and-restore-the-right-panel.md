@@ -6,9 +6,13 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "819f4d39add74f61a17780a598aceea66b42cc70"
+sourceRevision: "5abd239a522601e443389d2d7257b69cadc25ab3"
 sources:
-  - "src/desktop/workspace/ui/previews/browser-pane.tsx"
+  - "src/desktop/browser/browser-view.tsx"
+  - "src/desktop/browser/browser-surface.tsx"
+  - "src/desktop/browser/browser-residency.ts"
+  - "src/desktop/browser/favicon-cache.ts"
+  - "src-tauri/src/browser-favicon.js"
   - "src-tauri/src/preview_pane.rs"
   - "verification/desktop/scripts/native-browser-pane.mjs"
   - "src/desktop/workspace/ui/chrome/right-panel.tsx"
@@ -66,7 +70,7 @@ remembered. A side rail item's full view hides the panel.
 
 ## Browser tabs
 
-Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host. The address bar accepts HTTP and HTTPS addresses, including localhost. **Open in browser** opens the current URL in the default browser.
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. The address bar accepts HTTP and HTTPS addresses, including localhost. **Open in browser** opens the current URL in the default browser.
 
 ```mermaid
 stateDiagram-v2
@@ -74,12 +78,15 @@ stateDiagram-v2
     AddressBar --> Visible: Visit a website
     Visible --> Hidden: Hide panel or select another tab or chat
     Hidden --> Visible: Show panel with tab selected
+    Hidden --> Parked: Five minutes hidden or live-view budget exceeded
+    Parked --> Visible: Select tab and reload last URL
+    Parked --> [*]: Close tab
     Visible --> Visible: Back, Forward, Reload or open externally
     Visible --> [*]: Close tab
     Hidden --> [*]: Close tab or remove its chat
 ```
 
-The hidden tab retains its page and history. Closing the tab disposes of its native webview. Reloading or destroying the desktop window disposes of the previous document’s native children.
+A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab disposes of its native webview. Reloading or destroying the desktop window disposes of the previous document’s native children.
 
 ## Source review scope
 
