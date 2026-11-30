@@ -49,6 +49,7 @@ export {
   type IssueChangesFrame,
   type IssueFeedHandlers,
   type IssueSourceFrame,
+  type IssueCountsFrame,
   type IssueGithubFrame,
   type IssueFeedSubscription,
 } from "./presentation/index.js"

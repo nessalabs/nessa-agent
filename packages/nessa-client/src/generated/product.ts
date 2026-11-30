@@ -5392,10 +5392,10 @@ export interface IssueReadTextResult {
   /** Its size in bytes. */
   bytes: number
 }
-/** Follow one project's issues (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
+/** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
 export interface IssueSubscribeParams {
-  /** The project (channel): default for the default channel. */
-  projectId: string
+  /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
+  projectId?: string
   /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
   after?: IssueCursor
 }
@@ -5412,14 +5412,14 @@ export interface IssuePageCursor {
   /** The highest issue number the page before held. */
   number: number
 }
-/** Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
+/** Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
 export interface IssuePageParams {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the page before; without it, the first page. */
   cursor?: IssuePageCursor
   /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
   closedSince?: number
-  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open. */
+  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open. */
   parent?: string
 }
 /** One page of a project's issues. */
@@ -5431,15 +5431,29 @@ export interface IssuePageResult {
   /** Pass it to read the next page. Absent when complete. */
   cursor?: IssuePageCursor
 }
-/** Issues in the followed project changed. Apply each card whose changeSeq is above the one held. */
+/** Issues in the followed projects changed. Apply each card whose changeSeq is above the one held. */
 export interface IssueChanged {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the frame before, or the subscribe's after or head. */
   after: IssueCursor
   /** The highest changeSeq in this frame. Resume from it. */
   cursor: IssueCursor
-  /** The project's issues changed since after, lowest changeSeq first, each as it stands now. */
+  /** The followed issues changed since after, lowest changeSeq first, each as it stands now. */
   issues: IssueCard[]
+}
+/** One project the person may read that has issues. */
+export interface IssueProjectCount {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** Its issues not done or canceled. */
+  open: number
+}
+/** The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it. */
+export interface IssueCounts {
+  /** The owner-wide issue.subscribe feed this list belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown. */
+  projects: IssueProjectCount[]
 }
 /** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
 export interface IssueSourceChanged {
@@ -5539,6 +5553,7 @@ export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
+export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
@@ -6017,6 +6032,7 @@ export const ProductEvent = {
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
   IssueChanged: "issue.changed",
   IssueSourceChanged: "issue.sourceChanged",
+  IssueCounts: "issue.counts",
   IssueGithubChanged: "issue.githubChanged",
   IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",

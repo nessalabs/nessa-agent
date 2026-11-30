@@ -1,5 +1,6 @@
 import {
   IssuePriority,
+  maxIssueCountsProjects,
   IssueStatus,
   type Issue,
   type IssueCard,
@@ -14,6 +15,7 @@ import {
   type IssueReadResult,
   type IssueReadTextResult,
   type IssueSourceChanged,
+  type IssueCounts,
   type IssueSubscribeResult,
 } from "../generated/product.js"
 import { validSubscriptionId } from "./subscription-validate.js"
@@ -173,6 +175,21 @@ export function issueChangedFrame(value: unknown): Omit<IssueChanged, "subscript
   }
   if (last !== cursor.changeSeq) invalid("frame cursor")
   return { after, cursor, issues }
+}
+
+export function issueCountsFrame(value: unknown): Omit<IssueCounts, "subscriptionId"> {
+  const item = record(value, "counts frame")
+  const projects = list(item.projects, "counts projects").map((each) => {
+    const count = record(each, "project count")
+    return {
+      projectId: text(count.projectId, "count project"),
+      open: whole(count.open, "open count"),
+    }
+  })
+  if (projects.length > maxIssueCountsProjects) invalid("counts size")
+  if (new Set(projects.map((each) => each.projectId)).size !== projects.length)
+    invalid("counts project repeated")
+  return { projects }
 }
 
 const syncStates = new Set(["off", "idle", "syncing"])
