@@ -21,8 +21,8 @@ Checks, per engine, at 1440×900 and 1000×600 (fixtures/chat-details/):
            selected and its Markdown is drawn; a picture picked in the tree
            opens a second tab, in front, decoded at 640 × 400; Delete on that
            tab closes it and puts the first back in front; Save… is a focusable button;
-           focus stays in the view, which is inside the window; ⌥⌘I opens
-           no card while it is open
+           focus stays in the view, which is inside the window; the card
+           has left the page and ⌥⌘I opens no card while the view is open
   chat     Show chat puts the chat beside Outputs without overlap and both
            inside the window; Hide chat takes it away; Escape closes Outputs
   console  no console.error / pageerror`,
@@ -137,10 +137,28 @@ const checks = {
     const back = (await view.getByRole("tab", { selected: true }).textContent())?.trim()
     if (back !== "pane-layout-plan.md")
       failures.push(`closing the tab put ${back} in front`)
+    if (
+      !(await heading.waitFor({ timeout: 10_000 }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      failures.push("the Markdown preview did not come back with its tab")
     const save = view.locator("[data-output-save]")
     await save.focus()
-    if (!(await save.evaluate((element) => element === document.activeElement)))
-      failures.push("Save… cannot take focus")
+    const focused = await p
+      .waitForFunction(
+        () =>
+          document.activeElement?.matches("[data-outputs-view] [data-output-save]") ??
+          false,
+        null,
+        { timeout: 5_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      )
+    if (!focused) failures.push("Save… cannot take focus")
     if (!(await view.evaluate((element) => element.contains(document.activeElement))))
       failures.push("focus left the view")
     const viewBox = await box(view)
@@ -154,6 +172,16 @@ const checks = {
       })
     )
       failures.push(`the view runs out of the window: ${JSON.stringify(viewBox)}`)
+    if (
+      !(await p
+        .locator("[data-chat-details-card]")
+        .waitFor({ state: "detached", timeout: 2_000 })
+        .then(
+          () => true,
+          () => false,
+        ))
+    )
+      failures.push("the card stayed in the page after Outputs opened")
     await p.keyboard.press("Meta+Alt+KeyI")
     await p.waitForTimeout(300)
     if (await p.locator("[data-chat-details-card]").count())

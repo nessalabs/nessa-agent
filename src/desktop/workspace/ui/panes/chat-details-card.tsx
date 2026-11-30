@@ -90,6 +90,18 @@ export function ChatDetailsCard({
     }
   }, [open, dispatch])
 
+  useEffect(() => {
+    if (open) return
+    let live = true
+    const running = ref.current?.getAnimations?.() ?? []
+    void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
+      if (live) setShown(null)
+    })
+    return () => {
+      live = false
+    }
+  }, [open])
+
   if (!shown) return null
   return (
     <div
@@ -106,9 +118,6 @@ export function ChatDetailsCard({
       style={
         place ? { top: place.top, maxHeight: place.maxHeight } : { visibility: "hidden" }
       }
-      onTransitionEnd={(event) => {
-        if (!open && event.target === event.currentTarget) setShown(null)
-      }}
     >
       <div
         ref={scrollRef}
