@@ -40,6 +40,7 @@ export interface SourceSync {
     | "not_found"
     | "unreachable"
     | "rate_limited"
+    | "too_many_changes"
   readonly lastSyncedAt?: number
   readonly readSoFar?: number
 }

@@ -116,6 +116,8 @@ export function syncText(sync: {
       return "GitHub didn’t answer. Trying again."
     case "rate_limited":
       return "GitHub asked to wait. Trying again soon."
+    case "too_many_changes":
+      return "Too much changed on GitHub at once. Reading it again from the start."
     default:
       return undefined
   }
