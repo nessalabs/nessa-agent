@@ -1487,6 +1487,21 @@ async function channelShowsList(page, failures) {
 const MAIN_CHANNEL = "Conversations"
 
 /**
+ * Back to the main conversation, in its own channel: a step that opened a
+ * project of its own leaves the window where later steps expect it, or a
+ * later step's session list shows that project instead.
+ */
+async function backToMain(run) {
+  await run.page
+    .locator(`${css.sidebar} nav`)
+    .getByText(MAIN_CHANNEL, { exact: true })
+    .first()
+    .click({ timeout: 10_000 })
+    .catch(() => {})
+  await openStressConversation(run.page, run.main.id, run.main.title)
+}
+
+/**
  * A channel in the sidebar shows that something runs in it by its name
  * shimmering, with no glyph at its row's end, and its name says "Running" to
  * a reader. Its settings stay hidden until the row is pointed at. Without a
@@ -7100,6 +7115,7 @@ const steps = {
       for (const entry of expectedRefusals)
         harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
       await run.client.boat.disconnect().catch(() => {})
+      await run.exclusive(() => backToMain(run))
     }
   },
 
@@ -7329,6 +7345,7 @@ const steps = {
       for (const entry of expectedRefusals)
         harmlessConsole.splice(harmlessConsole.indexOf(entry), 1)
       await run.client.boat.disconnect().catch(() => {})
+      await run.exclusive(() => backToMain(run))
     }
   },
 
