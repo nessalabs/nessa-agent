@@ -17,6 +17,7 @@ fn row(description: &str, assignment: i64) -> BriefRow {
         title: Title::new("Spin up chat in Boat").unwrap(),
         description: Description::new(description).unwrap(),
         attempts: 0,
+        generation: 0,
     }
 }
 
@@ -44,16 +45,22 @@ fn one_assignment_keeps_one_request_and_turn_and_another_gets_its_own() {
     let first = send_key(&row("a", 1));
     let again = send_key(&row("edited since", 1));
     let other = send_key(&row("a", 2));
+    let renewed = send_key(&BriefRow {
+        generation: 1,
+        ..row("a", 1)
+    });
     assert_eq!(first.request, again.request);
     assert_eq!(first.execution, again.execution);
     assert_ne!(first.request, other.request);
     assert_ne!(first.execution, other.execution);
+    assert_ne!(first.request, renewed.request);
+    assert_ne!(first.execution, renewed.execution);
     assert!(first.request.len() <= 256);
     assert!(uuid::Uuid::parse_str(&first.execution).is_ok());
 }
 
 #[test]
-fn a_brief_is_never_sent_twice_and_a_gone_thread_ends_the_lead() {
+fn only_a_dispatch_counts_as_taken_and_a_spent_request_is_read_from_the_record() {
     let failed = |error| Err::<(), _>(MutationFailure::Target(error));
     assert_eq!(
         sent(&Ok::<(), MutationFailure<ConversationError>>(()), true),
@@ -61,15 +68,15 @@ fn a_brief_is_never_sent_twice_and_a_gone_thread_ends_the_lead() {
     );
     assert_eq!(
         sent(&Ok::<(), MutationFailure<ConversationError>>(()), false),
-        Settled::Later
+        Settled::Spent
     );
     assert_eq!(
         sent(&Err::<(), _>(MutationFailure::Conflict), false),
-        Settled::Taken
+        Settled::Spent
     );
     assert_eq!(
         sent(&failed(ConversationError::UnavailableAfterSave), false),
-        Settled::Taken
+        Settled::Spent
     );
     assert_eq!(
         sent(&failed(ConversationError::NotFound), false),

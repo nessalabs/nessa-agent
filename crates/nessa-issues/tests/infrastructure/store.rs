@@ -802,7 +802,7 @@ fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
         .unwrap();
     match LocalIssueStore::open(&path) {
         Err(nessa_local_database::OpenError::Version { found, expected }) => {
-            assert_eq!((found, expected), (2, 3));
+            assert_eq!((found, expected), (2, 4));
         }
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("an older file opened"),
@@ -1191,6 +1191,11 @@ async fn every_new_lead_is_owed_one_brief_and_an_ended_lead_drops_an_unsent_one(
     store.defer_brief(first, 50, 11).await.unwrap();
     assert!(store.due_briefs(49, 8).await.unwrap().is_empty());
     assert_eq!(store.due_briefs(50, 8).await.unwrap()[0].attempts, 1);
+    assert_eq!(store.due_briefs(50, 8).await.unwrap()[0].generation, 0);
+    assert!(store.renew_brief(first, 0, 60, 51).await.unwrap());
+    assert!(!store.renew_brief(first, 0, 70, 52).await.unwrap());
+    let renewed = &store.due_briefs(60, 8).await.unwrap()[0];
+    assert_eq!((renewed.generation, renewed.attempts), (1, 2));
 
     let helped = store
         .read(owner("a"), issue.id.clone())

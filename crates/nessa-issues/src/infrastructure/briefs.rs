@@ -14,11 +14,22 @@ type Raw = (
     String,
     String,
     i64,
+    i64,
 );
 
 fn decode(raw: Raw) -> Result<BriefRow, StoreError> {
-    let (assignment, organization, owner, issue, number, thread, title, description, attempts) =
-        raw;
+    let (
+        assignment,
+        organization,
+        owner,
+        issue,
+        number,
+        thread,
+        title,
+        description,
+        attempts,
+        generation,
+    ) = raw;
     Ok(BriefRow {
         assignment: AssignmentId(assignment),
         owner: Owner::new(
@@ -34,6 +45,7 @@ fn decode(raw: Raw) -> Result<BriefRow, StoreError> {
         title: Title::new(&title).map_err(|_| unreadable("brief title"))?,
         description: Description::new(&description).map_err(|_| unreadable("brief description"))?,
         attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
+        generation: u32::try_from(generation).map_err(|_| unreadable("brief generation"))?,
     })
 }
 
@@ -43,7 +55,7 @@ impl LeadBriefs for LocalIssueStore {
             let mut statement = connection
                 .prepare(
                     "SELECT b.assignment_id, b.organization_id, b.owner_id, b.issue, i.number, \
-                     b.thread, i.title, i.description, b.attempts \
+                     b.thread, i.title, i.description, b.attempts, b.generation \
                      FROM issue_lead_briefs b JOIN issues i ON i.id = b.issue \
                      WHERE b.state = 'owed' AND b.next_attempt_at <= ?1 \
                      ORDER BY b.next_attempt_at, b.assignment_id LIMIT ?2",
@@ -63,6 +75,7 @@ impl LeadBriefs for LocalIssueStore {
                             row.get(6)?,
                             row.get(7)?,
                             row.get(8)?,
+                            row.get(9)?,
                         ))
                     },
                 )
@@ -117,6 +130,26 @@ impl LeadBriefs for LocalIssueStore {
                 )
                 .map_err(failed)?;
             Ok(())
+        })
+    }
+
+    fn renew_brief(
+        &self,
+        assignment: AssignmentId,
+        generation: u32,
+        at: i64,
+        now: i64,
+    ) -> IssueFuture<'_, bool> {
+        self.run(move |connection| {
+            let changed = connection
+                .execute(
+                    "UPDATE issue_lead_briefs SET generation = generation + 1, \
+                     next_attempt_at = ?3, updated_at = ?4, attempts = attempts + 1 \
+                     WHERE assignment_id = ?1 AND state = 'owed' AND generation = ?2",
+                    params![assignment.0, generation, at, now],
+                )
+                .map_err(failed)?;
+            Ok(changed == 1)
         })
     }
 }

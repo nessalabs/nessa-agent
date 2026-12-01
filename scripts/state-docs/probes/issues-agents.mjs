@@ -167,12 +167,24 @@ export const probes = [
   },
   {
     document: "gateway-issue-lead-brief",
-    name: "Send the brief under a new request each try",
+    name: "Move a spent brief to a new request without reading the conversation's record",
     expectedRules: ["OneBriefEach"],
     mutate: (spec) =>
+      spec
+        .replace(`(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`, `answer = "taken"`)
+        .replace(
+          `answer = "spent" /\\ ~rec[a][g] /\\ g < MaxGen`,
+          `answer = "spent" /\\ g < MaxGen`,
+        ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Take an interrupted or spent request as proof the turn was taken",
+    expectedRules: ["SentMeansTaken"],
+    mutate: (spec) =>
       spec.replace(
-        "turns' = [turns EXCEPT ![a] = IF @ = 0 THEN 1 ELSE @]",
-        "turns' = [turns EXCEPT ![a] = IF @ < 2 THEN @ + 1 ELSE @]",
+        `(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`,
+        `(answer = "taken" \\/ answer = "spent")`,
       ),
   },
   {
@@ -181,8 +193,8 @@ export const probes = [
     expectedRules: ["SentMeansTaken"],
     mutate: (spec) =>
       spec.replace(
-        `       brief' = IF answer = "taken" /\\ brief[a] = "owed"`,
-        `       brief' = IF brief[a] = "owed"`,
+        `(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`,
+        `(answer \\in {"taken", "later"} \\/ (answer = "spent" /\\ rec[a][g]))`,
       ),
   },
   {

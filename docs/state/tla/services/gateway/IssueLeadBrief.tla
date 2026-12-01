@@ -7,28 +7,39 @@
 \*  - the issues store owns which assignment leads and whether its brief is
 \*    owed, sent or dropped (one row per assignment, written in the
 \*    transaction that opens the assignment, dropped in the one that ends it);
-\*  - the conversation's command store owns whether the brief's turn was
-\*    taken, keyed by a request id named by the assignment.
+\*  - the conversation owns whether the brief's turn is on record, and its
+\*    command store owns each request's answer, keyed by a request id named
+\*    by the assignment and the brief's generation.
+\* A request that settled or was cut off without a turn is spent: it answers
+\* the same forever. Only the conversation's record says whether a turn is
+\* there, so the relay reads it before it marks the brief sent or moves the
+\* brief to a new request.
 \* The relay carries the row to the conversation and its answer back.
 EXTENDS Naturals, FiniteSets, TLC
 CONSTANT Threads
-VARIABLES open, asgOf, nextAsg, brief, turns, live, inflight, answer, faults, goneSeen
-vars == <<open, asgOf, nextAsg, brief, turns, live, inflight, answer, faults, goneSeen>>
+VARIABLES open, asgOf, nextAsg, brief, gen, req, rec, live, inflight, answer, faults, goneSeen
+vars == <<open, asgOf, nextAsg, brief, gen, req, rec, live, inflight, answer, faults, goneSeen>>
 
 None == "none"
 MaxAsg == 2
-\* Crashes and busy answers, bounded so the relay gets through in the end.
+MaxGen == 1
+\* Busy answers and spent requests, bounded so the relay gets
+\* through in the end.
 MaxFaults == 1
 Asgs == 1..MaxAsg
+Gens == 0..MaxGen
 BriefStates == {"none", "owed", "sent", "dropped"}
-Answers == {"none", "taken", "gone", "later"}
+ReqStates == {"new", "taken", "spent"}
+Answers == {"none", "taken", "gone", "later", "spent"}
 
 Init ==
     /\ open = 0
     /\ asgOf = [a \in Asgs |-> None]
     /\ nextAsg = 1
     /\ brief = [a \in Asgs |-> "none"]
-    /\ turns = [a \in Asgs |-> 0]
+    /\ gen = [a \in Asgs |-> 0]
+    /\ req = [a \in Asgs |-> [g \in Gens |-> "new"]]
+    /\ rec = [a \in Asgs |-> [g \in Gens |-> FALSE]]
     /\ live = [t \in Threads |-> TRUE]
     /\ inflight = 0
     /\ answer = "none"
@@ -38,6 +49,8 @@ Init ==
 \* The transaction that ends assignment `old` drops its brief if unsent.
 Drop(b, old) ==
     IF old # 0 /\ b[old] = "owed" THEN [b EXCEPT ![old] = "dropped"] ELSE b
+
+Taken(a) == \E g \in Gens : rec[a][g]
 
 \* The person hands the lead to a thread (a new one started for the issue,
 \* or one already there): a new assignment opens and is owed its brief in
@@ -49,54 +62,81 @@ HandTo(t) ==
     /\ asgOf' = [asgOf EXCEPT ![nextAsg] = t]
     /\ nextAsg' = nextAsg + 1
     /\ brief' = [Drop(brief, open) EXCEPT ![nextAsg] = "owed"]
-    /\ UNCHANGED <<turns, live, inflight, answer, faults, goneSeen>>
+    /\ UNCHANGED <<gen, req, rec, live, inflight, answer, faults, goneSeen>>
 
-\* The person takes the lead back or closes the issue.
+\* The person takes the lead back or closes the issue. Ending a lead while the
+\* relay holds its brief is the same race as handing it on, which HandTo
+\* already takes mid-send, so this step waits for the relay to be idle.
 EndLead ==
-    /\ open # 0
+    /\ open # 0 /\ inflight = 0
     /\ open' = 0
     /\ brief' = Drop(brief, open)
-    /\ UNCHANGED <<asgOf, nextAsg, turns, live, inflight, answer, faults, goneSeen>>
+    /\ UNCHANGED <<asgOf, nextAsg, gen, req, rec, live, inflight, answer, faults, goneSeen>>
 
-\* A thread's conversation is deleted. One deletion is enough to show
-\* every path; a second only grows the state space.
+\* The lead's conversation is deleted while the relay is between briefs. One
+\* deletion is enough to show every path; deleting a thread that does not
+\* lead, or deleting it mid-send, reaches the same states and only grows the
+\* state space.
 Delete(t) ==
     /\ \A u \in Threads : live[u]
+    /\ inflight = 0 /\ open # 0 /\ asgOf[open] = t
     /\ live' = [live EXCEPT ![t] = FALSE]
-    /\ UNCHANGED <<open, asgOf, nextAsg, brief, turns, inflight, answer, faults, goneSeen>>
+    /\ UNCHANGED <<open, asgOf, nextAsg, brief, gen, req, rec, inflight, answer, faults, goneSeen>>
 
 \* The relay reads a due brief still owed.
 Pick(a) ==
     /\ inflight = 0 /\ brief[a] = "owed"
     /\ inflight' = a
     /\ answer' = "none"
-    /\ UNCHANGED <<open, asgOf, nextAsg, brief, turns, live, faults, goneSeen>>
+    /\ UNCHANGED <<open, asgOf, nextAsg, brief, gen, req, rec, live, faults, goneSeen>>
 
-\* The relay submits the brief under the assignment's request id. A request
-\* already taken answers from its record and queues no second turn. Between
-\* Pick and Submit the assignment may have ended: the conversation then takes
-\* a brief for a thread that no longer leads, which only tells it the issue.
+\* The relay submits the brief under the request named by the assignment and
+\* its generation. A request already answered answers the same again. A new
+\* one is taken; or is busy before anything is saved; or is spent with its
+\* turn on record (the gateway stopped after the save, before the answer);
+\* or is spent with no turn (the gateway stopped, or the effect failed,
+\* after the attempt was saved). A relay that stops with the brief in hand
+\* only reads it again, which is the busy path.
 Submit ==
     /\ inflight # 0 /\ answer = "none"
-    /\ LET a == inflight IN
+    /\ LET a == inflight
+           g == gen[a]
+       IN
        IF ~live[asgOf[a]]
-       THEN /\ answer' = "gone" /\ UNCHANGED <<turns, faults>>
+       THEN /\ answer' = "gone" /\ UNCHANGED <<req, rec, faults>>
+       ELSE IF req[a][g] = "taken" THEN /\ answer' = "taken" /\ UNCHANGED <<req, rec, faults>>
+       ELSE IF req[a][g] = "spent" THEN /\ answer' = "spent" /\ UNCHANGED <<req, rec, faults>>
        ELSE \/ /\ answer' = "taken"
-               /\ turns' = [turns EXCEPT ![a] = IF @ = 0 THEN 1 ELSE @]
+               /\ req' = [req EXCEPT ![a][g] = "taken"]
+               /\ rec' = [rec EXCEPT ![a][g] = TRUE]
                /\ UNCHANGED faults
-            \/ /\ answer' = "later" /\ UNCHANGED turns
+            \/ /\ answer' = "later" /\ UNCHANGED <<req, rec>>
                /\ faults < MaxFaults /\ faults' = faults + 1
-    /\ UNCHANGED <<open, asgOf, nextAsg, brief, live, inflight, goneSeen>>
+            \/ /\ answer' = "spent"
+               /\ req' = [req EXCEPT ![a][g] = "spent"]
+               /\ rec' = [rec EXCEPT ![a][g] = TRUE]
+               /\ faults < MaxFaults /\ faults' = faults + 1
+            \/ /\ answer' = "spent"
+               /\ req' = [req EXCEPT ![a][g] = "spent"]
+               /\ UNCHANGED rec
+               /\ faults < MaxFaults /\ faults' = faults + 1
+    /\ UNCHANGED <<open, asgOf, nextAsg, brief, gen, live, inflight, goneSeen>>
 
 \* Taken: the row moves on only while still owed. Later: it stays owed.
+\* Spent: the conversation's record decides. A turn on record marks it sent;
+\* none moves the owed brief to its next request.
 Settle ==
-    /\ inflight # 0 /\ answer \in {"taken", "later"}
-    /\ LET a == inflight IN
-       brief' = IF answer = "taken" /\ brief[a] = "owed"
-                THEN [brief EXCEPT ![a] = "sent"] ELSE brief
+    /\ inflight # 0 /\ answer \in {"taken", "later", "spent"}
+    /\ LET a == inflight
+           g == gen[a]
+       IN
+       /\ brief' = IF brief[a] = "owed" /\ (answer = "taken" \/ (answer = "spent" /\ rec[a][g]))
+                   THEN [brief EXCEPT ![a] = "sent"] ELSE brief
+       /\ gen' = IF brief[a] = "owed" /\ answer = "spent" /\ ~rec[a][g] /\ g < MaxGen
+                 THEN [gen EXCEPT ![a] = g + 1] ELSE gen
     /\ inflight' = 0
     /\ answer' = "none"
-    /\ UNCHANGED <<open, asgOf, nextAsg, turns, live, faults, goneSeen>>
+    /\ UNCHANGED <<open, asgOf, nextAsg, req, rec, live, faults, goneSeen>>
 
 \* Gone: the relay ends the lead if this assignment still leads; ending it
 \* drops the brief in the same transaction. A refused end leaves it owed.
@@ -108,20 +148,12 @@ EndDead ==
        /\ goneSeen' = goneSeen \cup {a}
     /\ inflight' = 0
     /\ answer' = "none"
-    /\ UNCHANGED <<asgOf, nextAsg, turns, live, faults>>
-
-\* The gateway stops; the relay forgets what it had in hand.
-Crash ==
-    /\ inflight # 0 /\ faults < MaxFaults
-    /\ inflight' = 0
-    /\ answer' = "none"
-    /\ faults' = faults + 1
-    /\ UNCHANGED <<open, asgOf, nextAsg, brief, turns, live, goneSeen>>
+    /\ UNCHANGED <<asgOf, nextAsg, gen, req, rec, live, faults>>
 
 Person == (\E t \in Threads : HandTo(t) \/ Delete(t)) \/ EndLead
 Relay == (\E a \in Asgs : Pick(a)) \/ Submit \/ Settle \/ EndDead
 
-Next == Person \/ Relay \/ Crash
+Next == Person \/ Relay
 
 Spec == Init /\ [][Next]_vars
 
@@ -132,7 +164,9 @@ TypeOK ==
     /\ asgOf \in [Asgs -> Threads \cup {None}]
     /\ nextAsg \in 1..(MaxAsg + 1)
     /\ brief \in [Asgs -> BriefStates]
-    /\ turns \in [Asgs -> 0..2]
+    /\ gen \in [Asgs -> Gens]
+    /\ req \in [Asgs -> [Gens -> ReqStates]]
+    /\ rec \in [Asgs -> [Gens -> BOOLEAN]]
     /\ live \in [Threads -> BOOLEAN]
     /\ inflight \in 0..MaxAsg
     /\ answer \in Answers
@@ -140,10 +174,10 @@ TypeOK ==
     /\ goneSeen \subseteq Asgs
 
 \* One assignment, at most one brief turn, however often it was tried.
-OneBriefEach == \A a \in Asgs : turns[a] <= 1
+OneBriefEach == \A a \in Asgs : Cardinality({g \in Gens : rec[a][g]}) <= 1
 
-\* The store says sent only after the conversation took the turn.
-SentMeansTaken == \A a \in Asgs : brief[a] = "sent" => turns[a] >= 1
+\* The store says sent only when the conversation has the turn on record.
+SentMeansTaken == \A a \in Asgs : brief[a] = "sent" => Taken(a)
 
 \* A brief is owed only to the assignment that leads now.
 OwedOnlyToTheLead == \A a \in Asgs : brief[a] = "owed" => open = a

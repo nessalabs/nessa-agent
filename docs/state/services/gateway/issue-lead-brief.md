@@ -6,9 +6,10 @@ status: implemented
 parent: gateway
 summary: Every lead assignment is owed one brief, written in the transaction
   that opens it. A relay sends it to the lead's conversation as a turn, under a
-  request id named by the assignment, so the thread starts work at most once per
-  assignment; ending the assignment drops an unsent brief, and a lead whose
-  conversation is gone is ended.
+  request id named by the assignment and the brief's generation, so the thread
+  starts work at most once per assignment; only the conversation's record of the
+  turn marks it sent; ending the assignment drops an unsent brief, and a lead
+  whose conversation is gone is ended.
 sources:
   - docs/state/tla/services/gateway/IssueLeadBrief.tla
   - crates/nessa-gateway/src/product/issues.rs
@@ -26,17 +27,19 @@ model:
       dropped.
     Delete: The lead's conversation is deleted.
     Pick: The relay reads a brief still owed.
-    Submit: The relay sends the brief as a turn under the assignment's request id.
-    Settle: A taken brief is marked sent; a busy answer leaves it owed for later.
+    Submit: The relay sends the brief as a turn under the request named by the
+      assignment and its generation; a request already answered answers the
+      same.
+    Settle: A taken brief is marked sent, a busy one stays owed, and a spent one is
+      sent if the turn is on record, otherwise moved to its next generation.
     EndDead: A conversation that is gone ends the lead, which drops the brief.
-    Crash: The gateway stops with a brief in the relay's hands.
 diagramLinks: {}
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-01T00:20:01.232Z
+  date: 2026-12-01T01:04:56.230Z
   config: tla/services/gateway/IssueLeadBrief.cfg
-  modelDigest: b1140283654c6723374422d121a3738fca23b993ce01e8cb57a67f4838365387
-  states: 1369
+  modelDigest: 535ece7df1f2947905f97cae2572fa1959a9ef79c635cbb7264f9738cd04f491
+  states: 1003
   held:
     - TypeOK
     - OneBriefEach
@@ -62,11 +65,19 @@ the lead thread runs.
   one row per lead assignment). The row is written in the transaction that
   opens the assignment; the transaction that ends the assignment drops it if
   still owed. Helpers get no brief.
-- **The lead's conversation** owns whether the brief's turn was taken. The
+- **The lead's conversation** owns whether the brief's turn is on record. The
   relay sends it through the conversation's durable command store under a
-  request id and turn id derived from the assignment, so a second send of
-  the same brief, after a crash or a lost answer, is answered from the first
-  and queues no second turn.
+  request id and turn id derived from the assignment and the brief's
+  `generation`, so a second send of the same brief, after a crash or a lost
+  answer, is answered from the first and queues no second turn.
+- A request can be **spent** without a turn: the gateway stopped after the
+  command saved its attempt but before the turn was queued, or the queueing
+  failed after that save. Such a request answers the same forever (interrupted,
+  or settled without a dispatch), so its answer is never taken as proof. The
+  relay reads the conversation's record for the request's turn id: a turn
+  there marks the brief sent; none moves the brief to the next generation, a
+  new request and turn id. Nothing else is sending under the old request, so
+  its turn cannot appear later.
 - **The relay** (`nessa-server` composition, `issue_briefs.rs`) carries the
   row to the conversation and the answer back.
 
@@ -82,7 +93,9 @@ creation path and checks as `conversation.create` (the conversation.create
 route grant, the owner-phone creation check, the project's default access),
 names it after the issue, and hands it the lead. The brief then starts it.
 A creation the agent refuses is `issue_thread_not_started` and nothing
-changes. Handing the lead to a thread already there sends that thread the
+changes. When the issue write itself is refused after the thread started (a
+parent that does not exist, a stale version), the gateway deletes the thread
+it started. Handing the lead to a thread already there sends that thread the
 brief the same way.
 
 ## The flow
@@ -121,7 +134,7 @@ stateDiagram-v2
 | Answer to the send | What the relay does |
 | --- | --- |
 | Dispatched | marks it sent |
-| Conflict, interrupted, unavailable after save | marks it sent: a turn under this request is on record, so it is never sent again |
+| Settled without a dispatch, interrupted, conflict, unavailable after save | reads the conversation's record: the turn there marks it sent, none moves the brief to its next generation |
 | Not found, deleted, revoked | ends the lead (`end_dead_lead`), which drops the brief in its transaction |
 | Anything else | leaves it owed, tries again after a backoff of 2 s doubling to 5 min |
 
@@ -129,15 +142,17 @@ stateDiagram-v2
 
 - `OneBriefEach`: one assignment, at most one brief turn, however often it
   was tried.
-- `SentMeansTaken`: the store says sent only after the conversation took it.
+- `SentMeansTaken`: the store says sent only when the conversation has the
+  turn on record.
 - `OwedOnlyToTheLead`: a brief is owed only to the assignment that leads now.
 - `GoneLeadEnds`: a lead whose conversation the relay found gone does not
   stay the lead, so the issue never says Working with nothing that can run.
 
-Four negative controls (`scripts/state-docs/probes/issues-agents.mjs`) break
+Five negative controls (`scripts/state-docs/probes/issues-agents.mjs`) break
 one guard each and are caught: not dropping the old lead's brief on a hand
-off, sending under a new request each try, marking a busy answer sent, and
-leaving a gone lead in place.
+off, moving a spent brief to a new request without reading the record,
+taking an interrupted or spent request as proof of a turn, marking a busy
+answer sent, and leaving a gone lead in place.
 
 Not modelled: between the relay's read and its send the assignment can end.
 The thread then hears an issue it no longer leads; the issue tools refuse

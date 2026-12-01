@@ -132,6 +132,7 @@ CREATE TABLE issue_lead_briefs (
     thread TEXT NOT NULL CHECK (length(thread) BETWEEN 1 AND 256),
     state TEXT NOT NULL CHECK (state IN ('owed', 'sent', 'dropped')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0),
     next_attempt_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 ) STRICT;

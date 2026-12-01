@@ -433,7 +433,8 @@ import {
  *               than the asking turn ran at (each turn says its own); the card stays to
  *               list the three lines of what was allowed, and the row's ask
  *               goes. The chat is set back to Ask after
- *   issue       an issue opened with a new lead thread (`startLead`), which the
+ *   issue       an issue refused (a parent that does not exist) leaves no thread
+ *               behind; an issue opened with a new lead thread (`startLead`), which the
  *               gateway names after the issue and sends its brief, a turn the
  *               lead runs once and finds the issue as led by; a turn sent from the
  *               window works it through the `nessa-issues` tools (find, read,
@@ -11108,6 +11109,30 @@ const steps = {
     const description = head + "d".repeat(ISSUE_DESCRIPTION_BYTES - head.length)
     const issueTitle = `Issue tools r${step.index} s${run.knobs.seed}`
     let created
+    const refusedTitle = `${issueTitle} under no parent`
+    const before = new Set(
+      (await run.client.conversation.list({})).conversations.map(
+        (each) => each.conversationId,
+      ),
+    )
+    const orphan = await issueCall(run, "issue.create", {
+      projectId: "default",
+      title: refusedTitle,
+      startLead: { agent: run.stack.agent },
+      parent: "iss_00000000000000000000000000000000",
+    }).then(
+      () => "opened",
+      () => "refused",
+    )
+    if (orphan !== "refused")
+      failures.push("an issue under a parent that does not exist was opened")
+    const left = (await run.client.conversation.list({})).conversations.filter(
+      (each) => !before.has(each.conversationId) && each.title === refusedTitle,
+    )
+    if (left.length)
+      failures.push(
+        `a refused issue left the thread it started: ${left.map((each) => each.conversationId).join(", ")}`,
+      )
     try {
       created = await issueCall(run, "issue.create", {
         projectId: "default",

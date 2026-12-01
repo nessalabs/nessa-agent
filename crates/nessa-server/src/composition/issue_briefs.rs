@@ -51,11 +51,12 @@ pub(super) struct SendKey {
 pub(super) fn send_key(row: &BriefRow) -> SendKey {
     let digest = Sha256::digest(
         format!(
-            "issue-brief\n{}\n{}\n{}\n{}",
+            "issue-brief\n{}\n{}\n{}\n{}\n{}",
             row.owner.organization().as_str(),
             row.owner.principal().as_str(),
             row.issue.as_str(),
-            row.assignment.0
+            row.assignment.0,
+            row.generation
         )
         .as_bytes(),
     );
@@ -77,6 +78,7 @@ pub(super) fn send_key(row: &BriefRow) -> SendKey {
 pub(super) enum Settled {
     Taken,
     Dead,
+    Spent,
     Later,
 }
 
@@ -86,11 +88,11 @@ pub(super) fn sent<T>(
 ) -> Settled {
     match answer {
         Ok(_) if dispatched => Settled::Taken,
-        Ok(_) => Settled::Later,
-        Err(MutationFailure::Conflict | MutationFailure::Interrupted(_)) => Settled::Taken,
+        Ok(_) => Settled::Spent,
+        Err(MutationFailure::Conflict | MutationFailure::Interrupted(_)) => Settled::Spent,
         Err(MutationFailure::Target(
             ConversationError::UnavailableAfterSave | ConversationError::IdempotencyConflict,
-        )) => Settled::Taken,
+        )) => Settled::Spent,
         Err(MutationFailure::Target(
             ConversationError::NotFound
             | ConversationError::Deleted
@@ -184,11 +186,11 @@ impl IssueBriefs {
         let answer = service
             .submit_command(
                 storage,
-                id,
+                id.clone(),
                 caller,
                 Initiation::owner(),
                 false,
-                key.execution,
+                key.execution.clone(),
                 SubmittedMessage {
                     text: brief_text(row),
                     ..SubmittedMessage::default()
@@ -200,7 +202,15 @@ impl IssueBriefs {
             submitted.progress.outcome() == Some(MutationOutcome::Dispatched)
         });
         let now = Self::now();
-        match sent(&answer, dispatched) {
+        let settled = match sent(&answer, dispatched) {
+            Settled::Spent => match service.execution_saved(&id, &key.execution).await {
+                Ok(true) => Settled::Taken,
+                Ok(false) => Settled::Spent,
+                Err(_) => Settled::Later,
+            },
+            other => other,
+        };
+        match settled {
             Settled::Taken => {
                 let _ = self
                     .briefs
@@ -208,6 +218,17 @@ impl IssueBriefs {
                     .await;
             }
             Settled::Dead => self.dead(row).await,
+            Settled::Spent => {
+                let _ = self
+                    .briefs
+                    .renew_brief(
+                        row.assignment,
+                        row.generation,
+                        now + backoff(row.attempts),
+                        now,
+                    )
+                    .await;
+            }
             Settled::Later => {
                 tracing::warn!(
                     issue = row.issue.as_str(),

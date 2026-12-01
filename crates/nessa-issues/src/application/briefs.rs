@@ -37,6 +37,7 @@ pub struct BriefRow {
     pub title: Title,
     pub description: Description,
     pub attempts: u32,
+    pub generation: u32,
 }
 
 pub trait LeadBriefs: Send + Sync {
@@ -52,4 +53,12 @@ pub trait LeadBriefs: Send + Sync {
     ) -> IssueFuture<'_, bool>;
 
     fn defer_brief(&self, assignment: AssignmentId, at: i64, now: i64) -> IssueFuture<'_, ()>;
+
+    fn renew_brief(
+        &self,
+        assignment: AssignmentId,
+        generation: u32,
+        at: i64,
+        now: i64,
+    ) -> IssueFuture<'_, bool>;
 }
