@@ -56,8 +56,8 @@
 }
 
 .issues-place-glyph {
-  width: var(--issues-side-icon);
-  height: var(--issues-side-icon);
+  width: var(--issues-side-icon, 16px);
+  height: var(--issues-side-icon, 16px);
   flex: none;
   color: var(--desktop-muted);
 }

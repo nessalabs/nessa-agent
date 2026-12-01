@@ -717,8 +717,7 @@
   white-space: nowrap;
 }
 
-.issue-owner-lead .issue-owner-text + button,
-.issue-owner-lead button {
+.issue-owner-lead:not(.issue-owner-none) > button {
   color: var(--desktop-muted);
 }
 
@@ -1064,6 +1063,11 @@
   margin: 36px 0 14px;
   padding-top: 20px;
   border-top: 1px solid var(--issues-line);
+}
+
+.issue-owner + .issue-activity > .issue-activity-head {
+  margin-top: 0;
+  border-top: 0;
 }
 
 .issue-activity-head h3 {

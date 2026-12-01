@@ -9398,6 +9398,7 @@ const steps = {
         failures.push(`a project opened on its ${await front()} tab, not its lead`)
       if ((await tab("lead").getAttribute("title")) !== `${made.name} lead`)
         failures.push(`the lead tab reads ${await tab("lead").getAttribute("title")}`)
+      await projectShot(run, "lead")
       const names = [
         `Tabs first ${step.index ?? 0} ${run.knobs.seed}`,
         `Tabs second ${step.index ?? 0} ${run.knobs.seed}`,
@@ -9415,6 +9416,7 @@ const steps = {
         10_000,
       )
       if (!behind) failures.push("a ⌘-clicked row opened no task tab")
+      await projectShot(run, "tasks-list")
       if ((await front()) !== "tasks")
         failures.push(`a ⌘-clicked row brought ${await front()} to the front`)
       if (await page.locator(".issues-page").count())
@@ -9427,6 +9429,7 @@ const steps = {
         .locator(".issues-page .issue-detail-title", { hasText: names[0] })
         .waitFor({ timeout: 10_000 })
         .catch(() => failures.push("the task tab does not show the task's page"))
+      await projectShot(run, "task-tab")
       await page.getByRole("button", { name: "Back to the tasks" }).click()
       if (!(await frontIs("tasks")))
         failures.push(`Back on a task tab fronted ${await front()}, not Tasks`)
@@ -9449,7 +9452,16 @@ const steps = {
         .first()
         .waitFor({ timeout: 10_000 })
         .catch(() => failures.push("the new chat tab shows no composer"))
+      await projectShot(run, "new-chat")
+      if (run.evidence) {
+        await page.getByRole("button", { name: "Open a tab", exact: true }).click()
+        await projectShot(run, "add-menu")
+        await page.keyboard.press("Escape")
+        await page.locator(".issues-side-head").hover()
+        await projectShot(run, "projects-head")
+      }
       await openProjectTab(page, "Browser")
+      await projectShot(run, "browser")
       if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
         failures.push(`Browser fronted ${await front()}, not a browser tab`)
       const kept = await front()
@@ -9482,6 +9494,7 @@ const steps = {
       await frontIs("tasks")
       await page.getByRole("button", { name: "Board", exact: true }).click()
       await page.locator(".issues-board .issue-card").first().waitFor({ timeout: 10_000 })
+      await projectShot(run, "board")
       const fits = await page.locator(".issues-column").evaluateAll((columns) =>
         columns.flatMap((column) => {
           const list = column.querySelector(".issues-column-list")
@@ -19672,6 +19685,12 @@ async function measureDecisions(page, askId, when, failures) {
     failures.push(
       `Needs you ${when}: Send is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
     )
+}
+
+async function projectShot(run, name) {
+  if (!run.evidence) return
+  await run.page.waitForTimeout(300)
+  await run.page.screenshot({ path: join(run.evidence, `project-tabs-${name}.png`) })
 }
 
 async function openProjectTab(page, item) {
