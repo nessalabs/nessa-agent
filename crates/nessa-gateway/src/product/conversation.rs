@@ -1992,7 +1992,7 @@ fn passive_approval_modes() -> Result<Value, ConversationError> {
 /// conversation already exists". Refusing it here made one stale remembered
 /// name fail every send, close, reorder and permission answer in every
 /// conversation on the machine, because the panel sends it on all of them.
-fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
+pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 

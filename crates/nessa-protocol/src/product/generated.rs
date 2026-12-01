@@ -5715,6 +5715,8 @@ pub enum IssueErrorCode {
     IssueSourcePending,
     #[serde(rename = "issue_source_rate_limited")]
     IssueSourceRateLimited,
+    #[serde(rename = "issue_thread_not_started")]
+    IssueThreadNotStarted,
 }
 impl IssueErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -5749,6 +5751,7 @@ impl IssueErrorCode {
             Self::IssueLinkFromSource => "issue_link_from_source",
             Self::IssueSourcePending => "issue_source_pending",
             Self::IssueSourceRateLimited => "issue_source_rate_limited",
+            Self::IssueThreadNotStarted => "issue_thread_not_started",
         }
     }
 }
@@ -5769,6 +5772,8 @@ pub struct IssueCreateParams {
     pub external: Option<Vec<IssueExternal>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead_thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_lead: Option<IssueStartLead>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5850,8 +5855,10 @@ pub struct IssueSetStatusResult {
 pub struct IssueHandOffParams {
     pub issue: String,
     pub version: u64,
-    #[serde(deserialize_with = "Option::deserialize")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_lead: Option<IssueStartLead>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6177,6 +6184,14 @@ pub struct IssueGithubChanged {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueUnsubscribeParams {
     pub subscription_id: ConversationSubscriptionId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueStartLead {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;

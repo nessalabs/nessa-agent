@@ -29,6 +29,7 @@ import {
 } from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
+import type { LeadPick } from "../application/ports"
 import { ThreadPicker } from "./thread-picker"
 import { ThreadAvatar } from "./thread-avatar"
 
@@ -301,14 +302,14 @@ function Owner({
     lead.threadId && Object.hasOwn(sessions, lead.threadId)
       ? sessions[lead.threadId]
       : undefined
-  const handOff = async (threadId: string) => {
+  const handOff = async (to: LeadPick) => {
     setPicking(false)
     setProblem(null)
     if (card.status === "todo" || card.status === "backlog") {
       const made = await issues.move(project, {
         issueId: card.issueId,
         to: "working",
-        threadId,
+        lead: to,
       })
       if (made.made === "refused") setProblem(made.reason)
       else if (made.made === "not-movable") setProblem(refusalText("not_movable"))
@@ -317,7 +318,7 @@ function Owner({
     const gateway = issues.gateway(project)
     if (!gateway) return
     try {
-      await gateway.handOff({ issue: card.issueId, version: card.version, threadId })
+      await gateway.handOff({ issue: card.issueId, version: card.version, ...to })
     } catch (error) {
       setProblem(refusalText(issueRefusal(error)))
     }
@@ -400,7 +401,7 @@ function Owner({
         <ThreadPicker
           project={project}
           onClose={() => setPicking(false)}
-          onPick={(threadId) => void handOff(threadId)}
+          onPick={(to) => void handOff(to)}
         />
       ) : null}
     </section>

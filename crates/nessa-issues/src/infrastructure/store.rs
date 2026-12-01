@@ -867,9 +867,13 @@ fn decided_holds(issue: &Issue, decided: &Decided) -> bool {
     ThreadFacts::of(decided.facts.action, issue, &decided.thread) == decided.facts
 }
 
-fn open_assignments(transaction: &Transaction<'_>, issue: &Issue) -> Result<(), StoreError> {
+fn open_assignments(
+    transaction: &Transaction<'_>,
+    owner: &Owner,
+    issue: &Issue,
+) -> Result<(), StoreError> {
     for assignment in issue.assigned() {
-        transaction
+        let opened = transaction
             .execute(
                 "INSERT INTO assignments (issue, thread, role, started_at) \
                  SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM assignments \
@@ -882,6 +886,22 @@ fn open_assignments(transaction: &Transaction<'_>, issue: &Issue) -> Result<(), 
                 ],
             )
             .map_err(failed)?;
+        if opened == 1 && assignment.role == Role::Lead {
+            transaction
+                .execute(
+                    "INSERT INTO issue_lead_briefs (assignment_id, organization_id, owner_id, \
+                     issue, thread, state, next_attempt_at, updated_at) \
+                     VALUES (last_insert_rowid(), ?1, ?2, ?3, ?4, 'owed', ?5, ?5)",
+                    params![
+                        owner.organization().as_str(),
+                        owner.principal().as_str(),
+                        issue.id.as_str(),
+                        assignment.thread.as_str(),
+                        assignment.started_at
+                    ],
+                )
+                .map_err(failed)?;
+        }
     }
     Ok(())
 }
@@ -947,7 +967,7 @@ pub(crate) fn insert_issue(
             ],
         )
         .map_err(failed)?;
-    open_assignments(transaction, &issue)?;
+    open_assignments(transaction, owner, &issue)?;
     add_entries(transaction, &issue.id, std::slice::from_ref(&opened))?;
     if let Some(parent) = &issue.parent {
         let noted = Entry {
@@ -997,6 +1017,13 @@ fn end_assignments(
                     params![id, now],
                 )
                 .map_err(failed)?;
+            transaction
+                .execute(
+                    "UPDATE issue_lead_briefs SET state = 'dropped', updated_at = ?2 \
+                     WHERE assignment_id = ?1 AND state = 'owed'",
+                    params![id, now],
+                )
+                .map_err(failed)?;
         }
     }
     Ok(())
@@ -1042,7 +1069,7 @@ pub(crate) fn commit_in(
     let tally_moved =
         moved.is_none() && (stored.status == Status::Done) != (change.issue.status == Status::Done);
     end_assignments(transaction, &change.issue.id, &change.ended, now)?;
-    open_assignments(transaction, &change.issue)?;
+    open_assignments(transaction, owner, &change.issue)?;
     add_entries(transaction, &change.issue.id, &entries)?;
     stamp(transaction, owner, &change.issue.id, now)?;
     if let Some((from, to)) = moved {

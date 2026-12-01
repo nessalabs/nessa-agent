@@ -1,3 +1,4 @@
+mod briefs;
 mod linked_work;
 mod outbox;
 mod ports;
@@ -5,6 +6,7 @@ mod service;
 mod source_ports;
 mod sync;
 
+pub use briefs::{BriefRow, BriefState, LeadBriefs};
 pub use linked_work::{
     LinkedError, LinkedRead, LinkedWorkNotifier, LinkedWorkReads, LinkedWorkSource, Refresh,
     SignInMark, FRESH_MS, FRESH_WHILE_RUNNING_MS, MAX_FETCHES, RATE_LIMIT_PAUSE_MS,

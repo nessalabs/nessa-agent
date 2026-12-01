@@ -10,7 +10,10 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
-import type { IssueCard } from "@nessa/client"
+import { issueRefusal, type IssueCard } from "@nessa/client"
+import { AgentMark } from "../../../onboarding/ui/agent-mark"
+import { composerModels } from "../../model/composer-options"
+import { agentName } from "../../workspace/model/workspace-index"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectView } from "../../workspace/adapters/store/selectors"
@@ -27,6 +30,7 @@ import {
   type IssueTab,
 } from "../model/issue-list"
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
+import { leadChoices } from "../model/lead-choice"
 import {
   issuesActions,
   selectAgentsChat,
@@ -44,7 +48,7 @@ import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
-import { ThreadPicker, useProjectThreads } from "./thread-picker"
+import { ThreadPicker } from "./thread-picker"
 import {
   IssueKeys,
   IssuePeek,
@@ -53,7 +57,6 @@ import {
   typedOutsideAField,
 } from "./issues-parts"
 import "./issues.css"
-import { ThreadAvatar } from "./thread-avatar"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
 
@@ -488,10 +491,10 @@ export function IssuesView({
         <ThreadPicker
           project={project}
           onClose={() => setPicking(null)}
-          onPick={(threadId) => {
+          onPick={(lead) => {
             const issueId = picking
             setPicking(null)
-            void issues.move(project, { issueId, to: "working", threadId })
+            void issues.move(project, { issueId, to: "working", lead })
           }}
         />
       ) : null}
@@ -506,8 +509,8 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const issues = useIssues()
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const [target, setTarget] = useState(project)
-  const threads = useProjectThreads(target)
-  const [lead, setLead] = useState("")
+  const choices = useMemo(() => leadChoices(composerModels), [])
+  const [lead, setLead] = useState<string>(choices[0]?.agent ?? "")
   const [prompt, setPrompt] = useState("")
   const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -516,7 +519,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const projects = channels.filter(
     (channel) => parseQualifiedId(channel.id).gatewayId === gatewayId,
   )
-  const chosen = threads.find((thread) => thread.id === lead)
+  const chosen = choices.find((choice) => choice.agent === lead)
   const create = async () => {
     const gateway = issues.gateway(target)
     if (!gateway || sending) return
@@ -533,11 +536,15 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
         project: target,
         title: issueTitle(asked.text, gateway.bounds),
         description: asked.text,
-        ...(chosen ? { leadThreadId: parseQualifiedId(chosen.id).rawId } : {}),
+        ...(chosen ? { startLead: chosen.start } : {}),
       })
       onClose()
-    } catch {
-      setProblem("It was not opened. Nothing was sent again.")
+    } catch (error) {
+      setProblem(
+        issueRefusal(error) === "issue_thread_not_started"
+          ? "Its agent could not start, so it was not opened."
+          : "It was not opened. Nothing was sent again.",
+      )
       setSending(false)
     }
   }
@@ -581,10 +588,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             <select
               aria-label="Project"
               value={target}
-              onChange={(event) => {
-                setTarget(event.target.value)
-                setLead("")
-              }}
+              onChange={(event) => setTarget(event.target.value)}
             >
               {projects.map((channel) => (
                 <option key={channel.id} value={channel.id}>
@@ -595,18 +599,20 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
           <label className="issues-chip">
-            {chosen ? <ThreadAvatar sessionId={chosen.id} name={chosen.title} /> : null}
+            {chosen ? (
+              <AgentMark id={chosen.agent} name={agentName(chosen.agent)} />
+            ) : null}
             <select
               aria-label="Hand to"
               value={lead}
               onChange={(event) => setLead(event.target.value)}
             >
-              <option value="">Nobody yet</option>
-              {threads.map((thread) => (
-                <option key={thread.id} value={thread.id}>
-                  {thread.title || "Untitled"}
+              {choices.map((choice) => (
+                <option key={choice.agent} value={choice.agent}>
+                  {agentName(choice.agent)}
                 </option>
               ))}
+              <option value="">Nobody yet</option>
             </select>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>

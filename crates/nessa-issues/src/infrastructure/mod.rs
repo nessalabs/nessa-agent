@@ -1,3 +1,4 @@
+mod briefs;
 pub mod cedar;
 mod clock;
 mod outbox;

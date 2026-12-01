@@ -16,6 +16,8 @@ pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
     #[cfg(unix)]
     pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
+    #[cfg(unix)]
+    pub(super) briefs: Arc<dyn nessa_issues::application::LeadBriefs>,
 }
 
 #[derive(Default)]
@@ -87,7 +89,9 @@ pub(super) fn compose(
     Some(ComposedIssues {
         service: Arc::new(service),
         #[cfg(unix)]
-        outbox: store,
+        outbox: store.clone(),
+        #[cfg(unix)]
+        briefs: store,
     })
 }
 

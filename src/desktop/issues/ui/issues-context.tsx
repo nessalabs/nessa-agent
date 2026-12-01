@@ -10,7 +10,12 @@ import {
   selectSourceKind,
   type IssuesState,
 } from "../adapters/store/issues-store"
-import type { IssuesGateway, IssuesSource, IssuesTimers } from "../application/ports"
+import type {
+  IssuesGateway,
+  IssuesSource,
+  IssuesTimers,
+  LeadPick,
+} from "../application/ports"
 import {
   followProject,
   type ProjectFollower,
@@ -34,7 +39,7 @@ export interface IssuesController {
   look(project: string): void
   move(
     project: string,
-    move: { issueId: string; to: IssueStatusId; threadId?: string },
+    move: { issueId: string; to: IssueStatusId; lead?: LeadPick },
   ): Promise<MoveMade>
   readonly github: GithubSheetReader
 }

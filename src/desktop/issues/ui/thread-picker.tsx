@@ -1,8 +1,13 @@
+import { useMemo } from "react"
 import { shallowEqual } from "react-redux"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { AgentMark } from "../../../onboarding/ui/agent-mark"
+import { composerModels } from "../../model/composer-options"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
+import type { LeadPick } from "../application/ports"
+import { leadChoices } from "../model/lead-choice"
 import { ThreadAvatar } from "./thread-avatar"
 
 export function useProjectThreads(project: string) {
@@ -23,43 +28,58 @@ export function ThreadPicker({
 }: {
   project: string
   onClose: () => void
-  onPick: (threadId: string) => void
+  onPick: (lead: LeadPick) => void
 }) {
   const sessions = useProjectThreads(project)
+  const choices = useMemo(() => leadChoices(composerModels), [])
   return (
     <Dialog
       open
       size="sm"
       className="issues-thread-dialog"
-      title="Hand it to which thread?"
-      description="The thread leads the work and posts its updates here."
+      title="Hand it to an agent"
+      description="It starts a new thread that leads the work and posts its updates here."
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
     >
-      {sessions.length === 0 ? (
-        <p className="issue-detail-quiet">
-          This project has no threads yet. Start one first.
-        </p>
-      ) : (
-        <ul className="issues-thread-choices">
-          {sessions.map((session) => (
-            <li key={session.id}>
-              <button
-                type="button"
-                className="issue-thread"
-                onClick={() => onPick(parseQualifiedId(session.id).rawId)}
-              >
-                <ThreadAvatar sessionId={session.id} name={session.title} />
-                <span className="issue-who-name">{session.title || "Untitled"}</span>
-                <span className="issue-thread-role">
-                  {agentName(agentOf(session.model))}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="issues-thread-choices" aria-label="Start a new thread">
+        {choices.map((choice) => (
+          <li key={choice.agent}>
+            <button
+              type="button"
+              className="issue-thread"
+              onClick={() => onPick({ startLead: choice.start })}
+            >
+              <AgentMark id={choice.agent} name={agentName(choice.agent)} />
+              <span className="issue-who-name">{agentName(choice.agent)}</span>
+              <span className="issue-thread-role">New thread</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {sessions.length > 0 ? (
+        <>
+          <p className="issues-thread-heading">Or a thread already in this project</p>
+          <ul className="issues-thread-choices" aria-label="Threads in this project">
+            {sessions.map((session) => (
+              <li key={session.id}>
+                <button
+                  type="button"
+                  className="issue-thread"
+                  onClick={() => onPick({ threadId: parseQualifiedId(session.id).rawId })}
+                >
+                  <ThreadAvatar sessionId={session.id} name={session.title} />
+                  <span className="issue-who-name">{session.title || "Untitled"}</span>
+                  <span className="issue-thread-role">
+                    {agentName(agentOf(session.model))}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </Dialog>
   )
 }

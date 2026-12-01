@@ -5034,7 +5034,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -5066,6 +5066,7 @@ export const IssueErrorCode = {
   IssueLinkFromSource: "issue_link_from_source",
   IssueSourcePending: "issue_source_pending",
   IssueSourceRateLimited: "issue_source_rate_limited",
+  IssueThreadNotStarted: "issue_thread_not_started",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -5084,8 +5085,10 @@ export interface IssueCreateParams {
   parent?: string
   /** Outside issues to link. */
   external?: IssueExternal[]
-  /** Hand the lead to this conversation as the issue opens; it then starts in working. */
+  /** Hand the lead to this existing conversation as the issue opens; it is sent the issue and the issue starts in working. Not with startLead. */
   leadThreadId?: string
+  /** Start a new lead thread for the issue as it opens. Not with leadThreadId. */
+  startLead?: IssueStartLead
 }
 /** The issue opened. */
 export interface IssueCreateResult {
@@ -5174,8 +5177,10 @@ export interface IssueHandOffParams {
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
   version: number
-  /** The conversation to lead the issue, or null to take the lead back (work in progress then waits in todo). */
-  threadId: string | null
+  /** The existing conversation to lead the issue (it is sent the issue), or null to take the lead back (work in progress then waits in todo). Exactly one of threadId and startLead. */
+  threadId?: string | null
+  /** Start a new thread to lead the issue. Exactly one of threadId and startLead. */
+  startLead?: IssueStartLead
 }
 /** The issue as handed. */
 export interface IssueHandOffResult {
@@ -5566,6 +5571,13 @@ export interface IssueGithubChanged {
 /** Stop following a project's issues (issue.unsubscribe). */
 export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
+}
+/** Start a new thread in the issue's project, named after the issue, and hand it the lead. The thread is sent the issue as its first message and starts work. */
+export interface IssueStartLead {
+  /** Coding agent the new thread runs on. Omitted takes the gateway's configured default. */
+  agent?: string
+  /** Initial catalog model identifier for the new thread. Omitted takes the agent's default. */
+  model?: string
 }
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const

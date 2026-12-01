@@ -1321,6 +1321,9 @@ async fn conversations(
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });
+    let issue_briefs = issues.as_ref().map(|issues| {
+        super::issue_briefs::IssueBriefs::new(issues.briefs.clone(), issues.service.clone())
+    });
     let issue_tools = issues.map(|issues| super::issue_tools::IssueTools::new(issues.service));
     if let Some(tools) = &issue_tools {
         built_in.push(tools.clone());
@@ -1839,6 +1842,9 @@ async fn conversations(
     }
     if let Some(notes) = issue_notes {
         notes.attach(service.clone());
+    }
+    if let Some(briefs) = issue_briefs {
+        briefs.attach(service.clone());
     }
     if let Some(tools) = github_tools {
         tools.attach(service.clone());

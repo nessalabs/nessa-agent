@@ -155,4 +155,44 @@ export const probes = [
         `    /\\ call = "sent" /\\ kind = "ask"\n`,
       ),
   },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Hand the lead on and leave the old lead's brief owed",
+    expectedRules: ["OwedOnlyToTheLead"],
+    mutate: (spec) =>
+      spec.replace(
+        `    IF old # 0 /\\ b[old] = "owed" THEN [b EXCEPT ![old] = "dropped"] ELSE b`,
+        "    b",
+      ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Send the brief under a new request each try",
+    expectedRules: ["OneBriefEach"],
+    mutate: (spec) =>
+      spec.replace(
+        "turns' = [turns EXCEPT ![a] = IF @ = 0 THEN 1 ELSE @]",
+        "turns' = [turns EXCEPT ![a] = IF @ < 2 THEN @ + 1 ELSE @]",
+      ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Mark a busy answer sent",
+    expectedRules: ["SentMeansTaken"],
+    mutate: (spec) =>
+      spec.replace(
+        `       brief' = IF answer = "taken" /\\ brief[a] = "owed"`,
+        `       brief' = IF brief[a] = "owed"`,
+      ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Leave a lead whose conversation is gone in place",
+    expectedRules: ["GoneLeadEnds"],
+    mutate: (spec) =>
+      spec.replace(
+        "       /\\ open' = IF open = a THEN 0 ELSE open\n       /\\ brief' = IF open = a THEN Drop(brief, a) ELSE brief\n",
+        "       /\\ UNCHANGED <<open, brief>>\n",
+      ),
+  },
 ]
