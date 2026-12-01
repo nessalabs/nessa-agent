@@ -258,7 +258,12 @@ impl IssueBriefs {
         }
     }
 
-    async fn name_thread(&self, service: &ConversationService, id: &ConversationId, row: &BriefRow) {
+    async fn name_thread(
+        &self,
+        service: &ConversationService,
+        id: &ConversationId,
+        row: &BriefRow,
+    ) {
         let Ok(name) = ConversationTitle::new(&lead_title(&row.title)) else {
             return;
         };
