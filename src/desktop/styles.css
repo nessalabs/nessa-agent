@@ -239,6 +239,18 @@ html:not(.dark) [data-surface] {
 }
 
 /*
+ * A switch between two live views (`ui/surface-switch.ts`): one crossfade of
+ * two pictures of the window, never two live layers drawn through each other.
+ * The pseudo-elements hang off the root, outside every surface, so the time
+ * is the base token's value here; with reduced motion no switch animates.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
  * Light themes (src/desktop/model/theme.ts lists them). Each sets only three
  * colours: the light from above, the light from below, and the edge used by
  * the resize glow, focus halo, and menu swatch. Adding a theme is a block here

@@ -114,6 +114,8 @@ review does not advance unrelated pages.
   reviewer is given.
 - [Agreement across fields and layers](CODING_STANDARDS.md#agreement-across-fields-and-layers)
   — applied by every review.
+- [Covers](CODING_STANDARDS.md#covers) — every desktop UI review checks that
+  nothing drawn over the window lets what it hides show through.
 - [Evidence and closure](CODING_STANDARDS.md#evidence-and-closure) — what every
   review reports against, and how its findings are closed; also when an
   external reviewer (Codex) cannot review, and what replaces it.

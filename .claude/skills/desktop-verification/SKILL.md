@@ -22,6 +22,7 @@ This skill is how to use them; it restates neither.
 | `ui/icon-button.*`, or any icon-only control | `icon-buttons.mjs` (`--layout classic` for the classic shell) |
 | a key cap (`<kbd>`), a list row (`ui/list-row.*`, the kit's sidebar rows), the identity at a sidebar's foot (`ui/identity.*`) or another repeated pattern | `shared-controls.mjs` |
 | titlebar, column heads, side columns, Settings chrome, the picture band, anything that slides | `safe-area.mjs` |
+| a cover — anything drawn over part of the window that stays mounted under it (`ui/cover.ts`: Settings, the Agents overview, the New channel flow, a full view, the splash) — its entrance, or the motion setting | `covers.mjs` |
 | the side rail, its toggle or a full view (`workspace/ui/chrome/side-rail.*`), the window frame (`.workspace-window`), anything that places a column from the workspace's edge | `columns.mjs` |
 | drag and drop, `drop.ts`, `drag.ts`, pane headers | `drag.mjs` |
 | keys, `focus.ts`, panes being added/closed/focused, dialogs, the overview | `focus.mjs` |

@@ -172,3 +172,13 @@ test("the entry point is nobody's caller and is spared", () => {
   const sources = crate({}, `\nfn main() {}\n`)
   assert.deepEqual(unreachableOffMacos(sources, ROOT), [])
 })
+
+test("Windows paths walk the same modules", () => {
+  const sources = crate({
+    "src/gateway/macos.rs": `pub fn register() {}\n\npub fn helper() {}\n`,
+  })
+  const windows = new Map(
+    [...sources].map(([path, source]) => [path.replaceAll("/", "\\"), source]),
+  )
+  assert.deepEqual(unreachableOffMacos(windows, ROOT.replaceAll("/", "\\")), [])
+})

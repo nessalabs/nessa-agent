@@ -989,6 +989,7 @@ export function useSplitPanesDrag(
       const ghost = document.createElement("div")
       ghost.className = classes.ghost
       ghost.setAttribute("aria-hidden", "true")
+      // eslint-disable-next-line nessa/one-surface -- a picture made here, not a region a cover hides
       ghost.inert = true
       Object.assign(ghost.style, {
         width: `${size.width}px`,

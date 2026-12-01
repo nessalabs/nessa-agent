@@ -1657,6 +1657,25 @@ _ADR 238 › Decision_, last paragraph ("Motion animates transform and opacity o
   with the system's reduced motion on. The reduced-motion landing recorder
   retains every frame through the expected committed order, within the existing
   3 s settlement budget; intermediate geometry and final residue still fail.
+- [ ] **A motion change starts no motion**: switching Settings › Appearance ›
+  Motion between Reduced, Full and System replays no entrance on anything
+  already shown (CODING_STANDARDS.md › Covers). _Check:_ `covers.mjs --only
+  motion-switch`; the stress check's `seeThrough` step.
+
+## Covers
+
+_CODING_STANDARDS.md › Covers; `src/desktop/ui/cover.ts`._
+
+- [ ] **A cover is opaque from its first frame**: Settings, the Agents overview,
+  the New channel flow, an item's full view and the connecting splash never
+  fade or slide themselves in over what they hide. _Check:_ `covers.mjs --only
+  settings-open,motion-switch` samples the cover's drawn opacity every frame;
+  `styles.test.ts` refuses an animation or a faded opacity on a cover's root.
+- [ ] **What a cover hides moves with it**: with the Agents overview or the New
+  channel flow up, ⌘B folds and unfolds the sidebar and every moving part of
+  the covered session list and panes starts inside the cover on every frame.
+  _Check:_ `covers.mjs --only overview-fold,new-channel`; the stress check's
+  `seeThrough` step; `nessa/one-surface` refuses hiding a region by hand.
 
 ## Themes, zoom and sizes
 

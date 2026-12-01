@@ -69,7 +69,7 @@ await main(
                   "expected one frontend install request",
                 )
                 await page
-                  .getByRole("button", { name: "Check downloads", exact: true })
+                  .getByRole("button", { name: "Check again", exact: true })
                   .click()
                 await page.locator(ui.download).waitFor()
                 return {

@@ -180,6 +180,7 @@ fn published_when_start_fails(allowed: bool) -> ProviderOperationCapabilities {
         event_budget: EventQueueBudget::new(),
         operation_capabilities,
         permission_authority: PermissionAuthoritySource::default(),
+        preview_group: ControlMutex::new(None),
         process,
         config: config(),
         capabilities: capabilities().into(),
@@ -190,6 +191,7 @@ fn published_when_start_fails(allowed: bool) -> ProviderOperationCapabilities {
         question_sequence: Arc::new(AtomicU64::new(0)),
         hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         traces: LocalTraceStore::new(),
+        preview_group: ControlMutex::new(None),
         _stand_in_grant: None,
     };
     let Err(error) = factory.start(

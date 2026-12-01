@@ -51,7 +51,27 @@ fn every_refusal_has_its_own_code() {
         code(&Refused::ThreadNotFound).as_str(),
         "issue_thread_not_found"
     );
+    assert_eq!(
+        code(&Refused::ThreadNotStarted).as_str(),
+        "issue_thread_not_started"
+    );
     assert_eq!(code(&Refused::Invalid).as_str(), "invalid_request");
+}
+
+#[test]
+fn a_new_lead_thread_is_named_after_its_issue_on_one_line_within_a_title() {
+    let short = Title::new("Spin up chat in Boat").unwrap();
+    assert_eq!(lead_title(&short), "Spin up chat in Boat");
+    let long = Title::new(
+        "Lets check what the current setup is to spin up chat in boat and how simple it is",
+    )
+    .unwrap();
+    let named = lead_title(&long);
+    assert_eq!(named.chars().count(), ConversationTitle::MAX_CHARS);
+    assert!(named.ends_with('…'));
+    assert!(ConversationTitle::new(&named).is_ok());
+    let spaced = Title::new("Two   spaces\tand a tab").unwrap();
+    assert_eq!(lead_title(&spaced), "Two spaces and a tab");
 }
 
 fn issue() -> Issue {

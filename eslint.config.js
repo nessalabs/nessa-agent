@@ -8,6 +8,7 @@ import { inheritedLookups } from "./scripts/eslint/inherited-lookups.mjs"
 import { noProseComments } from "./scripts/eslint/no-prose-comments.mjs"
 import { eslintFiles } from "./scripts/source-comments.mjs"
 import { oneClock } from "./scripts/eslint/one-clock.mjs"
+import { oneSurface } from "./scripts/eslint/one-surface.mjs"
 
 /** This repository's own rules. Each one is documented where it is written. */
 const nessa = {
@@ -15,6 +16,7 @@ const nessa = {
     "composer-notices": composerNotices,
     "inherited-lookups": inheritedLookups,
     "one-clock": oneClock,
+    "one-surface": oneSurface,
     "no-prose-comments": noProseComments,
   },
 }
@@ -102,6 +104,18 @@ export default tseslint.config(
       "@typescript-eslint/no-non-null-assertion": "error",
       ...tauriSeam,
     },
+  },
+  {
+    // What a cover hides is hidden through `coverRegion`, and a view switch
+    // animates through `switchSurface` (CODING_STANDARDS.md, "Covers"); those
+    // two helpers and tests are where the platform is used directly.
+    files: ["src/desktop/**/*.{ts,tsx}"],
+    ignores: [
+      "src/desktop/ui/cover.ts",
+      "src/desktop/ui/surface-switch.ts",
+      "src/**/*.{test,stories}.{ts,tsx}",
+    ],
+    rules: { "nessa/one-surface": "error" },
   },
   {
     // The clock: the adapters that wrap the platform's clock, the composition

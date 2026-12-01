@@ -28,6 +28,7 @@ import {
 } from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
 import { useIssues } from "./issues-context"
+import type { LeadPick } from "../application/ports"
 import { ThreadPicker } from "./thread-picker"
 import { ThreadAvatar } from "./thread-avatar"
 
@@ -295,19 +296,20 @@ function Owner({
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
     Record<string, { now?: string; status: string }>
   const [picking, setPicking] = useState(false)
+  const handOffButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const session =
     lead.threadId && Object.hasOwn(sessions, lead.threadId)
       ? sessions[lead.threadId]
       : undefined
-  const handOff = async (threadId: string) => {
+  const handOff = async (to: LeadPick) => {
     setPicking(false)
     setProblem(null)
     if (card.status === "todo" || card.status === "backlog") {
       const made = await issues.move(project, {
         issueId: card.issueId,
         to: "working",
-        threadId,
+        lead: to,
       })
       if (made.made === "refused") setProblem(made.reason)
       else if (made.made === "not-movable") setProblem(refusalText("not_movable"))
@@ -316,7 +318,7 @@ function Owner({
     const gateway = issues.gateway(project)
     if (!gateway) return
     try {
-      await gateway.handOff({ issue: card.issueId, version: card.version, threadId })
+      await gateway.handOff({ issue: card.issueId, version: card.version, ...to })
     } catch (error) {
       setProblem(refusalText(issueRefusal(error)))
     }
@@ -361,14 +363,24 @@ function Owner({
           >
             Open thread
           </Button>
-          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
+          <Button
+            ref={handOffButton}
+            variant="plain"
+            size="28"
+            onClick={() => setPicking(true)}
+          >
             Hand off
           </Button>
         </div>
       ) : (
         <div className="issue-owner-lead issue-owner-none">
           <span>No one is on this yet.</span>
-          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
+          <Button
+            ref={handOffButton}
+            variant="plain"
+            size="28"
+            onClick={() => setPicking(true)}
+          >
             Hand off
           </Button>
         </div>
@@ -398,8 +410,11 @@ function Owner({
       {picking ? (
         <ThreadPicker
           project={project}
-          onClose={() => setPicking(false)}
-          onPick={(threadId) => void handOff(threadId)}
+          onClose={() => {
+            setPicking(false)
+            requestAnimationFrame(() => handOffButton.current?.focus())
+          }}
+          onPick={(to) => void handOff(to)}
         />
       ) : null}
     </section>

@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
 import type { IssueCard } from "@nessa/client"
 import { groupLabels, type ListRow } from "../model/issue-list"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { selectGateway } from "../../workspace/adapters/store/selectors"
+import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
+import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { LeadName, useAge, useLead } from "./issue-card"
 import { NeedsYouMark, StatusRing } from "./issue-glyphs"
 
@@ -169,18 +173,38 @@ function ListRowView({
         <span className="issue-title">{card.title}</span>
         <span className="issues-list-labels">
           {card.childCount > 0 ? (
-            <span className="issues-list-subs">
-              {card.doneChildren}/{card.childCount} sub-issues
+            <span
+              className="issues-list-subs"
+              aria-label={`${card.doneChildren} of ${card.childCount} sub-issues done`}
+            >
+              {card.doneChildren}/{card.childCount}
             </span>
           ) : null}
-          {card.labels.map((label) => (
-            <span key={label}>{label}</span>
-          ))}
         </span>
         <span className="issue-decide">{lead.state === "waiting" ? "Decide" : ""}</span>
         <LeadName project={project} card={card} />
+        {card.lead ? <RunsOn project={project} /> : <span />}
         <span className="issue-age">{age}</span>
       </div>
     </div>
+  )
+}
+
+function RunsOn({ project }: { project: string }) {
+  const cloud = useWorkspaceSelector(
+    (state) =>
+      selectGateway(state, parseQualifiedId(project).gatewayId)?.cloudBox !== undefined,
+  )
+  return (
+    <span
+      className="issues-list-place"
+      data-place={cloud ? "cloud" : "local"}
+      title={cloud ? "Runs in the cloud" : "Runs on this computer"}
+    >
+      <DesktopIcon name={cloud ? "cloudDevice" : "device"} size={14} />
+      <span className="sr-only">
+        {cloud ? "Runs in the cloud" : "Runs on this computer"}
+      </span>
+    </span>
   )
 }
