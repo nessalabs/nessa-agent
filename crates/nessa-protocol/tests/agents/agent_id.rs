@@ -29,13 +29,13 @@ fn no_two_agents_answer_to_the_same_name() {
 /// change to make by editing a single constant — the server would simply go on
 /// working, about fewer agents.
 #[test]
-fn nessa_drives_claude_codex_and_opencode() {
+fn nessa_drives_claude_codex_opencode_and_kiro() {
     assert_eq!(
         AgentId::ALL
             .iter()
             .map(|agent| agent.name())
             .collect::<Vec<_>>(),
-        ["claude", "codex", "opencode"]
+        ["claude", "codex", "opencode", "kiro"]
     );
 }
 
