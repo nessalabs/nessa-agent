@@ -82,19 +82,14 @@ export function pickPlace({
 }): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { cloudPlaces }) => {
     const state = getState().workspace
-    if (to === placeOf(state, channelId)) {
-      dispatch(placeEvent(channelId, { kind: "stay" }))
-      return
-    }
-    const working = workingElsewhere(
-      Object.values(state.sessions),
-      channelId,
-      to,
-      placeName(state),
-    )
-    const ready = to === "here" || (await signedIn(cloudPlaces?.boat))
+    const home = placeOf(state, channelId)
+    const working =
+      to === home
+        ? []
+        : workingElsewhere(Object.values(state.sessions), channelId, to, placeName(state))
+    const ready = to === "here" || to === home || (await signedIn(cloudPlaces?.boat))
     dispatch(
-      placeEvent(channelId, { kind: "pick", target: to, working, signedIn: ready }),
+      placeEvent(channelId, { kind: "pick", target: to, home, working, signedIn: ready }),
     )
   }
 }
@@ -166,6 +161,7 @@ function runStep(
           kind: "committed",
           v,
           outcome,
+          home: placeOf(getState().workspace, channelId),
           signedIn: await signedIn(cloudPlaces?.boat),
         }),
       )

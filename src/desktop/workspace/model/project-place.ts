@@ -63,16 +63,19 @@ export interface PlaceEffect {
 }
 
 export type PlaceEvent =
-  /** The person picks a place other than the home. */
+  /**
+   * The person picks a place. The reducer alone decides what that means
+   * against the home as the window last read it: the home itself lets any
+   * switch go, unless a commit is out, which can still change the home.
+   */
   | {
       readonly kind: "pick"
       readonly target: Place
+      readonly home: Place
       readonly working: readonly WorkingElsewhere[]
       /** Boat is signed in on the Mac's gateway; the sign-in step is skipped. */
       readonly signedIn: boolean
     }
-  /** The person picks the place the project already starts in. */
-  | { readonly kind: "stay" }
   | { readonly kind: "confirm"; readonly signedIn: boolean }
   | { readonly kind: "cancel" }
   | { readonly kind: "retry"; readonly signedIn: boolean }
@@ -93,6 +96,8 @@ export type PlaceEvent =
       readonly kind: "committed"
       readonly v: number
       readonly outcome: "ok" | "changed" | "refused" | "lost"
+      /** The home as the gateway has it once the commit answered. */
+      readonly home: Place
       readonly signedIn: boolean
     }
 
@@ -127,8 +132,16 @@ const unchanged = (state: PlaceSwitch): PlaceTransition => ({ state })
 export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTransition {
   switch (event.kind) {
     case "pick": {
+      // A commit is out: the last pick waits for its answer, whatever it is.
       if (state.phase === "committing")
-        return unchanged({ ...state, queued: event.target })
+        return unchanged({
+          ...state,
+          queued: event.target === state.target ? undefined : event.target,
+        })
+      // The home itself: a switch not yet committed is let go; its late
+      // answers are dropped by version.
+      if (event.target === event.home)
+        return unchanged({ phase: "settled", v: state.v + 1 })
       if (event.working.length > 0)
         return unchanged({
           phase: "confirming",
@@ -138,11 +151,6 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
         })
       return begin(event.target, state.v + 1, event.signedIn)
     }
-    case "stay":
-      // The home itself: a switch not yet committed is let go; its late
-      // answers are dropped by version.
-      if (state.phase === "committing") return unchanged({ ...state, queued: undefined })
-      return unchanged({ phase: "settled", v: state.v + 1 })
     case "confirm":
       return state.phase === "confirming"
         ? begin(state.target, state.v, event.signedIn)
@@ -179,7 +187,9 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
     case "committed": {
       if (state.phase !== "committing") return unchanged(state)
       if (state.queued !== undefined)
-        return begin(state.queued, state.v + 1, event.signedIn)
+        return state.queued === event.home
+          ? unchanged({ phase: "settled", v: state.v + 1 })
+          : begin(state.queued, state.v + 1, event.signedIn)
       if (event.v !== state.v) return unchanged(state)
       if (event.outcome === "ok") return unchanged({ phase: "settled", v: state.v })
       return unchanged({

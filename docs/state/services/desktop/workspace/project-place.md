@@ -112,7 +112,10 @@ stateDiagram-v2
   find or make the same box and twin, so nothing is undone.
 - **One commit out per surface.** A pick made while a commit is out waits for
   its answer and then starts. Two commits from one surface could otherwise
-  land in either order.
+  land in either order. That holds for a pick of the place the window still
+  reads as the home too: the commit out can change the home, so the pick is
+  kept and compared with the home the answer leaves. Only the reducer decides
+  what a pick means; the command hands it the home it read.
 - **The gateway decides.** A commit from an old read is refused
   (`place_changed`), and the surface reads the root again. A commit whose reply
   was lost is a failure to the surface; if it landed, the next read shows it.
