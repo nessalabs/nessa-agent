@@ -172,7 +172,12 @@ impl Copies {
             return Err(CopyRefusal::Mismatch);
         }
         whole.seek(SeekFrom::Start(0)).map_err(unavailable)?;
-        unpack(whole, folder)?;
+        if let Err(refusal) = unpack(whole, folder) {
+            if refusal == CopyRefusal::TooLarge {
+                let _ = fs::remove_file(&part);
+            }
+            return Err(refusal);
+        }
         fs::write(seeds.join(SEEDED), chunk.digest.as_bytes()).map_err(unavailable)?;
         clear_parts(&seeds);
         Ok(SeedState::Seeded)
@@ -378,9 +383,42 @@ fn walk_all(folder: &Path, at: &Path, files: &mut Vec<PathBuf>) -> io::Result<()
 
 /// Every regular file and folder of the pack into `folder`, never over a
 /// file the folder holds already, and never outside it.
-fn unpack(file: File, folder: &Path) -> Result<(), CopyRefusal> {
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(io::BufReader::new(file)));
-    for entry in archive.entries().map_err(|_| CopyRefusal::Mismatch)? {
+/// The most bytes a copy may unpack to: a small pack of very compressible
+/// files must not fill the box's disk.
+#[cfg(not(test))]
+const MAX_UNPACKED_BYTES: u64 = 16 * MAX_COPY_BYTES;
+#[cfg(test)]
+const MAX_UNPACKED_BYTES: u64 = 1 << 20;
+
+fn archive(file: &File) -> Result<tar::Archive<impl Read>, CopyRefusal> {
+    let file = file.try_clone().map_err(unavailable)?;
+    Ok(tar::Archive::new(flate2::read::GzDecoder::new(
+        io::BufReader::new(file),
+    )))
+}
+
+/// Unpacks `file` into `folder`, never over what is there and never through
+/// a link already in it. The sizes the pack declares are added up before
+/// anything is written: past `MAX_UNPACKED_BYTES` nothing is.
+fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
+    let mut declared: u64 = 0;
+    for entry in archive(&file)?
+        .entries()
+        .map_err(|_| CopyRefusal::Mismatch)?
+    {
+        let entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
+        if entry.header().entry_type().is_file() {
+            declared = declared.saturating_add(entry.size());
+            if declared > MAX_UNPACKED_BYTES {
+                return Err(CopyRefusal::TooLarge);
+            }
+        }
+    }
+    file.seek(SeekFrom::Start(0)).map_err(unavailable)?;
+    for entry in archive(&file)?
+        .entries()
+        .map_err(|_| CopyRefusal::Mismatch)?
+    {
         let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
         let kind = entry.header().entry_type();
         if !(kind.is_file() || kind.is_dir()) {
@@ -393,22 +431,30 @@ fn unpack(file: File, folder: &Path) -> Result<(), CopyRefusal> {
         if !plain(&path) {
             continue;
         }
-        let target = folder.join(&path);
-        if kind.is_dir() {
-            fs::create_dir_all(&target).map_err(unavailable)?;
+        let (dirs, name) = if kind.is_dir() {
+            (path.as_path(), None)
+        } else {
+            (
+                path.parent().unwrap_or(Path::new("")),
+                path.file_name().map(PathBuf::from),
+            )
+        };
+        let Some(parent) = dir_beneath(folder, dirs)? else {
+            continue;
+        };
+        let Some(name) = name else {
+            continue;
+        };
+        let target = parent.join(name);
+        if fs::symlink_metadata(&target).is_ok() {
             continue;
         }
-        if target.exists() {
-            continue;
-        }
-        let parent = target.parent().ok_or(CopyRefusal::Unavailable)?;
-        fs::create_dir_all(parent).map_err(unavailable)?;
         // Written whole beside it, then put in place only if nothing is
         // there: a copy cut off part way leaves no half file under the
         // file's own name for a later copy to take as the twin's own.
         let mut staged = tempfile::Builder::new()
             .prefix(".nessa-copy-")
-            .tempfile_in(parent)
+            .tempfile_in(&parent)
             .map_err(unavailable)?;
         io::copy(&mut entry, &mut staged).map_err(|_| CopyRefusal::Mismatch)?;
         #[cfg(unix)]
@@ -424,6 +470,26 @@ fn unpack(file: File, folder: &Path) -> Result<(), CopyRefusal> {
         }
     }
     Ok(())
+}
+
+/// `folder/relative`, made one folder at a time, when every step of it is a
+/// folder of its own: `None` when one is a link or a file, so nothing is
+/// written through a link the twin's folder already holds.
+fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRefusal> {
+    let mut at = folder.to_path_buf();
+    for part in relative.components() {
+        at.push(part);
+        match fs::create_dir(&at) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(unavailable(error)),
+        }
+        let meta = fs::symlink_metadata(&at).map_err(unavailable)?;
+        if !meta.file_type().is_dir() {
+            return Ok(None);
+        }
+    }
+    Ok(Some(at))
 }
 
 /// Lets go of every staged copy: one copy is staged at a time.

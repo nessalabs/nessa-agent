@@ -128,8 +128,10 @@ gateway talks to the other.
    the box unpacks them into the twin's folder, never over a file it holds,
    and marks the copy landed. Each file is written whole beside its place and
    only then put there, so a copy cut off part way never leaves a half file
-   that a later copy would take as the twin's own. Bytes with another digest
-   are let go.
+   that a later copy would take as the twin's own. Nothing is written
+   through a link the twin's folder holds, and a pack that would unpack past
+   1 GiB (sixteen times the most a pack takes) writes nothing and is refused
+   as too big. Bytes with another digest are let go.
 
 A pack is kept under its own digest and never changes once written, so a
 read checks it names the last pack by its name, without reading it all.

@@ -277,3 +277,62 @@ fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
     assert!(twin.path().join(".git/HEAD").is_file());
     assert!(!twin.path().join("target").exists());
 }
+
+#[test]
+fn a_copy_never_writes_through_a_link_the_twin_holds() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::create_dir_all(folder.path().join("src")).unwrap();
+    fs::write(folder.path().join("src/new.txt"), "new").unwrap();
+    fs::write(folder.path().join("kept.txt"), "kept").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(outside.path(), twin.path().join("src")).unwrap();
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", folder.path()).unwrap();
+    assert_eq!(
+        copy_all(&copies, "root", &pack, twin.path()),
+        SeedState::Seeded
+    );
+    assert_eq!(
+        fs::read_to_string(twin.path().join("kept.txt")).unwrap(),
+        "kept"
+    );
+    assert!(
+        !outside.path().join("new.txt").exists(),
+        "written through the link"
+    );
+}
+
+#[test]
+fn a_pack_that_would_unpack_past_the_bound_writes_nothing() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    fs::write(folder.path().join("small.txt"), "small").unwrap();
+    // Zeros pack to almost nothing and unpack past the bound.
+    fs::write(
+        folder.path().join("zeros.bin"),
+        vec![0u8; (MAX_UNPACKED_BYTES + 1) as usize],
+    )
+    .unwrap();
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", folder.path()).unwrap();
+    assert!(pack.size < COPY_CHUNK_BYTES as u64);
+    let piece = copies.read("root", &pack.digest, 0).unwrap();
+    let chunk = SeedChunk {
+        digest: pack.digest.clone(),
+        size: pack.size,
+        offset: 0,
+        data: piece,
+    };
+    assert_eq!(
+        copies.receive("twin", twin.path(), &chunk),
+        Err(CopyRefusal::TooLarge)
+    );
+    assert!(
+        fs::read_dir(twin.path()).unwrap().next().is_none(),
+        "nothing written"
+    );
+}
