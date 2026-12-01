@@ -8,6 +8,7 @@ import { hasNativeHost, replayOnboarding } from "../../../host"
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
 import { useThemePreference } from "../../adapters/theme-preference"
+import { useSwitchSurface } from "../../ui/surface-switch"
 import { iconFamilies } from "../../model/icon-family"
 import { chordLabel } from "../../model/keyboard"
 import { isMac } from "../../adapters/platform"
@@ -125,13 +126,16 @@ const iconPreview: readonly DesktopIconRole[] = [
 function ThemeTab() {
   const [theme, setTheme] = useThemePreference()
   const [family, setFamily] = useIconFamilyPreference()
+  // Every colour changes at once: one crossfade of the window, not each
+  // surface's own transition on its own clock.
+  const switchSurface = useSwitchSurface()
   return (
     <>
       <SettingGroup id="theme-colour">
         <Choices
           options={desktopThemes}
           value={theme}
-          onChange={setTheme}
+          onChange={(next) => void switchSurface(() => setTheme(next))}
           art={(id) => (
             <span
               className="settings-choice-art settings-theme-preview"

@@ -55,13 +55,6 @@
   line-height: 1.4;
   letter-spacing: -0.005em;
   outline: none;
-  animation: settings-in 180ms var(--desktop-out);
-}
-
-@keyframes settings-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /*
@@ -1453,7 +1446,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 
 /* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
-:root[data-motion="reduced"] .settings,
 :root[data-motion="reduced"] .settings-masthead,
 :root[data-motion="reduced"] .settings-panel,
 :root[data-motion="reduced"] .settings-row[data-found],
