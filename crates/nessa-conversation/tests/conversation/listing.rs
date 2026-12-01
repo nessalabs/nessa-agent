@@ -756,6 +756,46 @@ async fn a_running_turn_lists_its_start_and_its_plan_and_a_new_turn_starts_witho
     listing.service.shutdown().await.unwrap();
 }
 
+/// Docs: sdk-turn-progress (an empty plan clears the plan).
+#[tokio::test]
+async fn an_empty_plan_clears_the_turns_plan_instead_of_listing_zero_steps() {
+    let listing = listing(ConversationLimits::default());
+    let conversation = id();
+    listing
+        .service
+        .create(
+            conversation.clone(),
+            owner(),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    *listing.provider.execution_updates.lock().unwrap() = vec![
+        ExecutionUpdate::Plan(PlanProgress::new(1, 1, 4).unwrap()),
+        ExecutionUpdate::Plan(PlanProgress::new(0, 0, 0).unwrap()),
+    ];
+    let (release, gate) = oneshot::channel();
+    *listing.provider.after_updates_gate.lock().unwrap() = Some(gate);
+    listing
+        .service
+        .submit(
+            conversation.clone(),
+            caller("org", "person"),
+            "first".into(),
+            message("Plan the trip"),
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let listed = listed_when(&listing.service, |listed| listed[0].running).await;
+    assert_eq!(
+        listed[0].plan, None,
+        "an empty plan is no plan, not the one before it and not zero steps"
+    );
+    release.send(()).unwrap();
+    listing.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn sending_titles_a_conversation_once_and_previews_what_was_said_last() {
     let listing = listing(ConversationLimits::default());

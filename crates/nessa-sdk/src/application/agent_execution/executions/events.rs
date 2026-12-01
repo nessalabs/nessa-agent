@@ -360,4 +360,9 @@ impl PlanProgress {
     pub fn total(&self) -> u16 {
         self.total
     }
+    /// A plan with no steps: the agent has cleared its plan, so the turn
+    /// has none to show, not an earlier one.
+    pub fn is_empty(&self) -> bool {
+        self.total == 0
+    }
 }

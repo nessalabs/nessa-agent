@@ -8337,13 +8337,15 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
                 .iter()
                 .rev()
                 .find_map(|event| match event.update() {
-                    ExecutionUpdate::Plan(plan) => Some(ListedPlan {
-                        completed: plan.completed(),
-                        in_progress: plan.in_progress(),
-                        total: plan.total(),
-                    }),
+                    ExecutionUpdate::Plan(plan) => Some(*plan),
                     _ => None,
                 })
+        })
+        .filter(|plan| !plan.is_empty())
+        .map(|plan| ListedPlan {
+            completed: plan.completed(),
+            in_progress: plan.in_progress(),
+            total: plan.total(),
         });
     LiveTurn {
         running: running_edge.is_some(),

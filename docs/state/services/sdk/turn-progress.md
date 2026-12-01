@@ -86,6 +86,8 @@ admit, apply a late plan) and each is caught.
 
 ## Scale
 
-A plan is held as three counts, capped at 256 steps, not the steps' text. The
+A plan is held as three counts, capped at 256 steps, not the steps' text. An
+empty plan is the agent clearing its plan: the row then has no plan, never a
+zero-step one and never the plan before it. The
 row changes only when a count changes, and the list subscription sends a frame
 only when a row changes; `serverNowMs` is left out of that comparison.
