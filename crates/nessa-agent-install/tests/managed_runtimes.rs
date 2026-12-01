@@ -1159,12 +1159,10 @@ fn reclamation_encoder_refuses_the_first_byte_past_its_fixed_capacity() {
     );
 }
 
-/// Root, or any process with `CAP_DAC_OVERRIDE`, writes into a `0o500`
-/// directory anyway, so asking the filesystem is the only honest test.
 #[cfg(unix)]
-fn mode_bits_refuse_writes(directory: &std::path::Path) -> bool {
+fn mode_bits_refuse_writes(directory: &Path) -> bool {
     let probe = directory.join(".mode-probe");
-    match std::fs::File::create(&probe) {
+    match File::create(&probe) {
         Ok(_) => {
             std::fs::remove_file(&probe).unwrap();
             false
