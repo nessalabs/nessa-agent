@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from "react"
+import { inNewTab, type OpenIssue } from "./open-issue"
 import {
   KanbanBoard,
   KanbanCard,
@@ -46,7 +47,7 @@ export function IssuesBoard({
   tracked: boolean
   known: boolean
   onMove: (move: { issueId: string; to: IssueStatusId }) => void
-  onOpen: (issueId: string) => void
+  onOpen: OpenIssue
 }) {
   const columns = useMemo(() => cardsByColumn(copy), [copy])
   const shown = boardColumns.filter((column) => inTab(tab, column.id))
@@ -88,7 +89,7 @@ export function IssuesBoard({
               <span className="issues-column-count">{cards.length}</span>
             </div>
             <KanbanColumnList
-              aria-label={`${column.label} issues`}
+              aria-label={`${column.label} tasks`}
               className="issues-column-list"
               accepts={accepts}
               virtualize={{ itemHeight: boardCardHeight, overscan: 6 }}
@@ -106,7 +107,7 @@ export function IssuesBoard({
                     aria-label={`#${card.number} ${card.title}`}
                     disabled={!canMove(copy, cardId)}
                     data-issue={card.number}
-                    onDoubleClick={() => onOpen(cardId)}
+                    onClick={(event) => onOpen(cardId, inNewTab(event))}
                     onKeyDown={(event) => {
                       if (
                         event.key === "Enter" &&

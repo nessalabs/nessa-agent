@@ -102,3 +102,20 @@ fn backoff_doubles_and_stops_at_five_minutes() {
     assert_eq!(backoff(1), 4_000);
     assert_eq!(backoff(30), MAX_BACKOFF_MS);
 }
+
+#[test]
+fn a_lead_thread_is_named_after_its_issue_on_one_line_within_a_title() {
+    let short = Title::new("Spin up chat in Boat").unwrap();
+    assert_eq!(lead_title(&short), "Spin up chat in Boat");
+    let long = Title::new(
+        "Lets check what the current setup is to spin up chat in boat and how simple it is",
+    )
+    .unwrap();
+    let named = lead_title(&long);
+    assert_eq!(named.chars().count(), ConversationTitle::MAX_CHARS);
+    assert!(named.ends_with('…'));
+    assert!(ConversationTitle::new(&named).is_ok());
+    let spaced = Title::new("Two   spaces\tand a tab").unwrap();
+    assert_eq!(lead_title(&spaced), "Two spaces and a tab");
+    assert!(!lead_title(&short).contains("iss_"));
+}

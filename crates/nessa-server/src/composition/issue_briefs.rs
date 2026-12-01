@@ -2,7 +2,8 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
 };
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_issues::domain::Title;
+use nessa_protocol::conversation::domain::{ConversationId, ConversationTitle};
 use nessa_sdk::application::agent_execution::commands::{MutationFailure, MutationOutcome};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use sha2::{Digest, Sha256};
@@ -41,6 +42,19 @@ pub(super) fn brief_text(row: &BriefRow) -> String {
         cut -= 1;
     }
     format!("{head}{}{CUT_NOTE}{foot}", &body[..cut])
+}
+
+pub(super) fn lead_title(title: &Title) -> String {
+    let text = title
+        .as_str()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let keep = ConversationTitle::MAX_CHARS - 1;
+    match text.char_indices().nth(keep) {
+        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
+        None => text,
+    }
 }
 
 pub(super) struct SendKey {
@@ -212,6 +226,7 @@ impl IssueBriefs {
         };
         match settled {
             Settled::Taken => {
+                self.name_thread(&service, &id, row).await;
                 let _ = self
                     .briefs
                     .settle_brief(row.assignment, BriefState::Sent, now)
@@ -240,6 +255,25 @@ impl IssueBriefs {
                     .defer_brief(row.assignment, now + backoff(row.attempts), now)
                     .await;
             }
+        }
+    }
+
+    async fn name_thread(&self, service: &ConversationService, id: &ConversationId, row: &BriefRow) {
+        let Ok(name) = ConversationTitle::new(&lead_title(&row.title)) else {
+            return;
+        };
+        let caller = ConversationCaller {
+            organization_id: row.owner.organization().clone(),
+            principal_id: row.owner.principal().clone(),
+            surface_id: SURFACE.into(),
+            action_id: format!("{}-name", send_key(row).request),
+        };
+        if let Err(error) = service.rename(id.clone(), caller, name).await {
+            tracing::warn!(
+                issue = row.issue.as_str(),
+                %error,
+                "an issue's lead thread kept the title of its brief"
+            );
         }
     }
 

@@ -136,8 +136,8 @@ export function ageWords(at: number, now: number): string {
 const refusalWords: Readonly<Record<string, string>> = {
   issue_source_not_connected: "GitHub is not connected on this gateway.",
   issue_source_unauthorized: "GitHub refused the sign-in. Connect it again.",
-  issue_not_permitted: "You can't read GitHub for this issue.",
-  issue_not_found: "This issue is gone.",
+  issue_not_permitted: "You can't read GitHub for this task.",
+  issue_not_found: "This task is gone.",
 }
 
 export interface SheetNote {

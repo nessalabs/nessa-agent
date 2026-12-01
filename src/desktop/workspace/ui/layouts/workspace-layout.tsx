@@ -61,6 +61,7 @@ export interface SidebarRegion {
   readonly content?: ComponentType<{ panes: ReactNode }>
   readonly rightPanel?: boolean
   readonly showAgents?: () => UnknownAction
+  readonly titlebarNewSession?: boolean
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {
@@ -172,7 +173,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             aria-expanded={listOpen}
                             onClick={onToggleSessionList}
                           />
-                        ) : (
+                        ) : region.titlebarNewSession === false ? null : (
                           <IconButton
                             icon="newSession"
                             label="New Session"

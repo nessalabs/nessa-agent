@@ -1,0 +1,153 @@
+import { isAnyOf, type Action } from "@reduxjs/toolkit"
+import type { WorkspaceState } from "../../../workspace/application/workspace-state"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import { selectInFront } from "../../../workspace/adapters/store/selectors"
+import { frontTab, leadTab } from "../../model/project-tabs"
+import type { IssuesState } from "./issues-store"
+import {
+  followed,
+  placesActions,
+  projectsGone,
+  sessionsGone,
+  tabsOf,
+  type PlacesState,
+} from "./places-slice"
+
+type Root = { workspace: WorkspaceState; issues: IssuesState }
+type RootReducer = (state: Root | undefined, action: Action) => Root
+
+const movesTabs = isAnyOf(
+  placesActions.projectShown,
+  placesActions.leadShown,
+  placesActions.tabSelected,
+  placesActions.tabClosed,
+)
+
+const opens = isAnyOf(
+  workspaceActions.focusPane,
+  workspaceActions.openSession,
+  workspaceActions.openTerminal,
+  workspaceActions.openedBeside,
+  workspaceActions.openedTerminalBeside,
+  workspaceActions.draftCreated,
+  workspaceActions.widgetOpened,
+  workspaceActions.channelOpened,
+  workspaceActions.revealSession,
+)
+
+type Drawn =
+  | { readonly kind: "lead"; readonly project: string }
+  | { readonly kind: "chat"; readonly project: string; readonly sessionId: string }
+
+export function drawnConversation(places: PlacesState): Drawn | null {
+  if (places.shown.kind !== "project") return null
+  const project = places.shown.project
+  const tabs = tabsOf(places, project)
+  if (tabs.front === leadTab) return { kind: "lead", project }
+  const tab = frontTab(tabs)
+  return tab?.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
+}
+
+function channelOfItem(workspace: WorkspaceState, item: string): string | undefined {
+  if (Object.hasOwn(workspace.sessions, item)) return workspace.sessions[item]?.channelId
+  if (Object.hasOwn(workspace.drafts, item)) return workspace.drafts[item]?.channelId
+  return undefined
+}
+
+export function leadOf(workspace: WorkspaceState, project: string): string | undefined {
+  const channel = workspace.channels.find((each) => each.id === project)
+  return channel?.coordinatorOn === false ? undefined : channel?.coordinatorConversationId
+}
+
+function whereIs(workspace: WorkspaceState, item: string) {
+  const project = channelOfItem(workspace, item)
+  if (project === undefined || !workspace.channels.some((each) => each.id === project))
+    return null
+  return { project, lead: leadOf(workspace, project) === item, sessionId: item }
+}
+
+function withPlaces(root: Root, places: PlacesState): Root {
+  return places === root.issues.places
+    ? root
+    : { ...root, issues: { ...root.issues, places } }
+}
+
+function showsIt(root: Root, drawn: Drawn): boolean {
+  const inFront = selectInFront(root)
+  return drawn.kind === "lead"
+    ? inFront !== "" && inFront === leadOf(root.workspace, drawn.project)
+    : inFront === drawn.sessionId
+}
+
+function openDrawn(
+  reducer: RootReducer,
+  root: Root,
+  drawn: Drawn,
+  draftId: string | undefined,
+): Root {
+  if (showsIt(root, drawn)) return root
+  if (drawn.kind === "lead")
+    return reducer(
+      root,
+      workspaceActions.channelOpened({ channelId: drawn.project, draftId }),
+    )
+  const listed =
+    Object.hasOwn(root.workspace.sessions, drawn.sessionId) ||
+    Object.hasOwn(root.workspace.drafts, drawn.sessionId)
+  return reducer(
+    root,
+    listed
+      ? workspaceActions.openSession({ sessionId: drawn.sessionId })
+      : workspaceActions.draftCreated({
+          draftId: drawn.sessionId,
+          channelId: drawn.project,
+          restore: false,
+        }),
+  )
+}
+
+function forgetGone(before: Root, after: Root): Root {
+  let places = after.issues.places
+  const workspace = after.workspace
+  if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
+    places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
+  if (workspace.sessions !== before.workspace.sessions) {
+    const gone = new Set(
+      Object.keys(before.workspace.sessions).filter(
+        (id) =>
+          !Object.hasOwn(workspace.sessions, id) && !Object.hasOwn(workspace.drafts, id),
+      ),
+    )
+    if (gone.size > 0) places = sessionsGone(places, gone)
+  }
+  return withPlaces(after, places)
+}
+
+function draftOf(action: Action): string | undefined {
+  const payload = (action as { payload?: { draftId?: unknown } }).payload
+  return typeof payload?.draftId === "string" ? payload.draftId : undefined
+}
+
+function projectTabs(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    const reduced = reducer(state, action)
+    if (state?.issues === undefined) return reduced
+    const next = forgetGone(state, reduced)
+    const drawnBefore = drawnConversation(state.issues.places)
+    const drawn = drawnConversation(next.issues.places)
+    if (movesTabs(action) || next !== reduced) {
+      return drawn ? openDrawn(reducer, next, drawn, draftOf(action)) : next
+    }
+    const inFront = selectInFront(next)
+    if (inFront === selectInFront(state)) return next
+    if (!opens(action) && drawnBefore === null) return next
+    return withPlaces(
+      next,
+      followed(next.issues.places, inFront ? whereIs(next.workspace, inFront) : null),
+    )
+  }
+}
+
+export function withProjectTabs<R>(reducer: R): R {
+  return projectTabs(reducer as unknown as RootReducer) as unknown as R
+}

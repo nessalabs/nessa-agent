@@ -32,11 +32,10 @@ export function useNeedsYouLink(): IssueLink {
       const issue = issueOfThread(store.getState(), sessionId)
       return issue
         ? {
-            label: `Open issue #${issue.number}`,
+            label: `Open task #${issue.number}`,
             open: () =>
               dispatch(
-                issuesActions.shown({
-                  kind: "page",
+                issuesActions.taskOpened({
                   project: issue.project,
                   issueId: issue.issueId,
                 }),
