@@ -9,8 +9,8 @@ export const probes = [
     expectedRules: ["CloseToNeighbour"],
     mutate: (spec) =>
       spec.replace(
-        `IF i < Len(s) THEN s[i + 1] ELSE IF i > 1 THEN s[i - 1] ELSE "lead"`,
-        `IF i > 1 THEN s[i - 1] ELSE IF i < Len(s) THEN s[i + 1] ELSE "lead"`,
+        `  /\\ LET fr == IF front = k THEN Neighbour(tabs, k) ELSE front IN\n       /\\ tabs' = Remove(tabs, k)`,
+        `  /\\ LET fr == IF front = k /\\ Index(tabs, k) > 1 THEN tabs[Index(tabs, k) - 1] ELSE IF front = k THEN Neighbour(tabs, k) ELSE front IN\n       /\\ tabs' = Remove(tabs, k)`,
       ),
   },
   {
@@ -30,7 +30,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         `  /\\ tabs' = Ensure(tabs, "task") /\\ ev' = "taskTab"`,
-        `  /\\ Len(tabs) < 3 /\\ tabs' = Append(tabs, "task") /\\ ev' = "taskTab"`,
+        `  /\\ tabs' = (IF tabs = <<"task">> THEN Append(tabs, "task") ELSE Ensure(tabs, "task")) /\\ ev' = "taskTab"`,
       ),
   },
   {

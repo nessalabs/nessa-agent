@@ -6,8 +6,8 @@ status: implemented
 parent: desktop-workspace
 summary: A project in the Tasks layout opens on its lead's chat and keeps a row
   of tabs (Tasks, a task, a chat, a browser). The places slice owns every
-  project's tabs; the workspace's focused pane owns which conversation is
-  drawn; the root reducer keeps the two in step inside one reduction.
+  project's tabs; the workspace's focused pane owns which conversation is drawn;
+  the root reducer keeps the two in step inside one reduction.
 sources:
   - docs/state/tla/services/desktop/workspace/ProjectTabs.tla
   - src/desktop/issues/model/project-tabs.ts
@@ -19,6 +19,27 @@ diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProjectTabs.tla
   config: tla/services/desktop/workspace/ProjectTabs.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-01T05:34:24.244Z
+  config: tla/services/desktop/workspace/ProjectTabs.cfg
+  modelDigest: 88154e073422c807f398cc2a51c1cdb977928d84cac91b3d250417c06086cb7b
+  states: 1218
+  held:
+    - TypeOK
+    - FrontIsOpen
+    - NoTwice
+    - DrawnIsInFront
+    - NoDeletedDrawn
+    - PageInTasks
+    - DoubleClickLead
+    - BackShowsList
+    - ClickKeeps
+    - TaskTabBehind
+    - CloseToNeighbour
+    - OtherProjectKept
+  broke: []
+  unchecked: []
 ---
 # Keep each project's tabs in the Tasks layout
 
@@ -112,11 +133,12 @@ whose front tab is a conversation shows that conversation in the workspace
 (`DrawnIsInFront`), that a deleted thread is never drawn (`NoDeletedDrawn`),
 that a task page is held only inside an open Tasks tab (`PageInTasks`), that
 a double click lands on the lead (`DoubleClickLead`), and that Back shows the
-list (`BackShowsList`). Its action properties check that a single click keeps
-the front tab (`ClickKeeps`), that Command-click opens behind
-(`TaskTabBehind`), that closing the front tab hands it to the neighbour
-(`CloseToNeighbour`), and that moving between other places keeps a project's
-tabs (`OtherProjectKept`).
+list (`BackShowsList`). Four rules are about a single step, so every step records
+each in a flag of its own and the checker reads the flag as an invariant: a
+single click keeps the front tab (`ClickKeeps`), Command-click opens behind
+(`TaskTabBehind`), closing the front tab hands it to the neighbour
+(`CloseToNeighbour`), and moving between other places keeps a project's tabs
+(`OtherProjectKept`).
 
 A browser tab moves like a task tab, so the model leaves it out; Command-N in
 a project is the + Tasks move. Tab labels, drawing and keyboard focus are left

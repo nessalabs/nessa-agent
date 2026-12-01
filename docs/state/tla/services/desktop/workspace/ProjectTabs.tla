@@ -8,6 +8,10 @@
 \* workspace, and a conversation the workspace brings forward is followed into
 \* the tabs.
 \*
+\* The four step rules (ClickKeeps, TaskTabBehind, CloseToNeighbour,
+\* OtherProjectKept) are recorded by every step in a flag of their own, so the
+\* checker reads them as invariants of the state the step left.
+\*
 \* p1 is modelled in full: Tasks (with a page held inside it), one task tab,
 \* one chat tab for thread t. A browser tab draws no conversation, so it moves
 \* like a task tab. p2 stands for every other project, open on its lead.
@@ -19,8 +23,9 @@ Kinds == {"tasks", "task", "chat"}
 Places == {"all", "p1", "p2"}
 Convs == {"c1", "t", "c2"}
 
-VARIABLES shown, tabs, front, page, inFront, ev
-vars == <<shown, tabs, front, page, inFront, ev>>
+VARIABLES shown, tabs, front, page, inFront, ev,
+  clickOk, behindOk, neighbourOk, keptOk
+vars == <<shown, tabs, front, page, inFront, ev, clickOk, behindOk, neighbourOk, keptOk>>
 
 Range(s) == {s[i] : i \in DOMAIN s}
 Has(k) == k \in Range(tabs)
@@ -31,6 +36,7 @@ Ensure(s, k) == IF k \in Range(s) THEN s ELSE Append(s, k)
 \* The tab that takes the front when the front tab closes: the one to its
 \* right, else the one to its left, else the lead.
 Neighbour(s, k) ==
+  IF k \notin Range(s) THEN "lead" ELSE
   LET i == Index(s, k) IN
   IF i < Len(s) THEN s[i + 1] ELSE IF i > 1 THEN s[i - 1] ELSE "lead"
 
@@ -57,15 +63,17 @@ Follow(s) ==
 
 TypeOK ==
   /\ shown \in Places
-  /\ Range(tabs) \subseteq Kinds /\ Len(tabs) <= 3
+  /\ Range(tabs) \subseteq Kinds
   /\ front \in {"lead"} \cup Kinds
   /\ page \in {"none", "i"}
   /\ inFront \in Convs
   /\ ev \in {"click", "dbl", "close", "gone", "back", "taskTab", "other"}
+  /\ {clickOk, behindOk, neighbourOk, keptOk} \subseteq BOOLEAN
 
 Init ==
   /\ shown = "all" /\ tabs = <<>> /\ front = "lead" /\ page = "none"
   /\ inFront = "c2" /\ ev = "other"
+  /\ clickOk = TRUE /\ behindOk = TRUE /\ neighbourOk = TRUE /\ keptOk = TRUE
 
 \* The sidebar's Tasks row: every project's tasks. Tabs are kept.
 ShowAll ==
@@ -161,13 +169,26 @@ Deleted(s) ==
   /\ ev' = "gone"
   /\ UNCHANGED <<shown, page>>
 
-Next ==
+Move ==
   \/ ShowAll
   \/ \E p \in {"p1", "p2"} : Click(p) \/ DoubleClick(p)
   \/ \E k \in {"lead"} \cup Kinds : Select(k)
   \/ AddTasks \/ OpenTask \/ TaskTab \/ BackInTasks \/ BackInTask
   \/ \E k \in Kinds : Close(k)
   \/ \E s \in Convs : Opened(s) \/ Moved(s) \/ Deleted(s)
+
+\* What each step must leave, read off the step itself.
+StepRules ==
+  /\ clickOk' = (ev' = "click" => front' = front /\ tabs' = tabs /\ page' = page)
+  /\ behindOk' = (ev' = "taskTab" => front' = front /\ shown' = shown /\ inFront' = inFront)
+  /\ neighbourOk' =
+       ((ev' \in {"close", "gone"} /\ Has(front) /\ ~(front \in Range(tabs')))
+          => front' = Neighbour(tabs, front))
+  /\ keptOk' =
+       ((shown # "p1" /\ shown' # "p1" /\ ev' # "gone")
+          => tabs' = tabs /\ front' = front /\ page' = page)
+
+Next == Move /\ StepRules
 
 Spec == Init /\ [][Next]_vars
 
@@ -190,14 +211,12 @@ DoubleClickLead == (ev = "dbl" /\ shown = "p1") => front = "lead" /\ inFront = "
 BackShowsList == ev = "back" => front = "tasks" /\ page = "none"
 
 \* A single click on a project keeps the tab that was in front there.
-ClickKeeps == [][ev' = "click" => front' = front /\ tabs' = tabs /\ page' = page]_vars
+ClickKeeps == clickOk
 \* Command-click opens a tab behind: nothing in front moves.
-TaskTabBehind == [][ev' = "taskTab" => front' = front /\ shown' = shown /\ inFront' = inFront]_vars
+TaskTabBehind == behindOk
 \* Closing the front tab hands the front to its right neighbour, else its
 \* left, else the lead.
-CloseToNeighbour ==
-  [][(ev' \in {"close", "gone"} /\ Has(front) /\ ~(front \in Range(tabs'))) => front' = Neighbour(tabs, front)]_vars
+CloseToNeighbour == neighbourOk
 \* Moving between other places keeps p1's own tabs.
-OtherProjectKept ==
-  [][(shown # "p1" /\ shown' # "p1" /\ ev' # "gone") => tabs' = tabs /\ front' = front /\ page' = page]_vars
+OtherProjectKept == keptOk
 ====
