@@ -158,6 +158,11 @@ export function showInPane(layout: PaneLayout, key: PaneKey, item: string): Pane
   return focusPane(shown, key)
 }
 
+export function replaceItem(layout: PaneLayout, from: string, to: string): PaneLayout {
+  if (from === to || !paneShowing(layout, from) || paneShowing(layout, to)) return layout
+  return mapPanes(layout, (pane) => (pane.item === from ? { ...pane, item: to } : pane))
+}
+
 /**
  * Takes a pane out; the neighbour beside it takes its room, and focus moves
  * to the next pane in reading order, or the previous one. The last pane is

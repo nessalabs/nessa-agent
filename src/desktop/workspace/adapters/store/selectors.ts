@@ -32,6 +32,7 @@ import {
   groupByStatus,
   inView,
   matchesSearch,
+  runningCount,
   statusCounts,
   type ChannelActivity,
   type SessionView,
@@ -419,6 +420,9 @@ export const selectPanePresent = (state: Root, pane: PaneKey): boolean =>
 /** The sessions the panes show, in reading order. */
 export const selectShownSessionIds = createSelector([selectPanes], paneIds)
 
+/** How many sessions are running now. */
+export const selectRunningCount = createSelector([listed], runningCount)
+
 export const selectStatusCounts = createSelector(
   [listed, listedTerminals],
   (sessions, terminals) => {
@@ -617,3 +621,6 @@ export const selectFailedMessage = (state: Root, sessionId: string) => {
   }
   return undefined
 }
+
+export const selectOutputPins = (state: Root) => state.workspace.outputPins
+export const selectOutputsDeletable = (state: Root) => state.workspace.outputsDeletable

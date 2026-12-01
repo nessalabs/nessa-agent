@@ -33,9 +33,9 @@ export {
   type KnownSource,
 } from "./issues-slice"
 export {
+  selectCreating,
   selectIssuesShown,
-  type AgentsFilter,
-  type IssuesScope,
+  selectProjectTabs,
   type IssuesShown,
 } from "./places-slice"
 export { selectGithubSheet } from "./github-sheet-slice"

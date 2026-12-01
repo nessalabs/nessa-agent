@@ -467,6 +467,19 @@ export interface ArtifactReadParams {
   /** Most bytes to answer with. The answer carries fewer only at the end of the file. */
   maxBytes: number
 }
+/** Delete one file a conversation's agent published, for the conversation's owner: every record of it leaves the conversation's view, and its held bytes are erased unless a message the person sent shows the same bytes. Name the file exactly as the view does. A file nothing records or holds is refused attachment_not_found; when the records are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+export interface ArtifactUnpublishParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** SHA-256 of the held file, as the view names it. */
+  digest: string
+  /** Media type the file is held as, as the view names it. The same bytes held as another type are another file. */
+  mimeType: string
+  /** Exact length of the held file in bytes. */
+  size: number
+}
 /** One range of the held file. Nothing in it is verified: assemble the ranges, then check the whole against the file's size and digest before showing or keeping it. */
 export interface ArtifactReadResult {
   /** First byte of this range, as asked. */
@@ -1251,6 +1264,15 @@ export interface OwnerDecisionOutcome {
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
+/** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
+export interface ConversationPlanProgress {
+  /** Steps the agent has finished. */
+  completed: number
+  /** Steps the agent is working on now. */
+  inProgress: number
+  /** Every step in the plan; at least `completed` plus `inProgress`. */
+  total: number
+}
 /** One conversation as a list row: what it is called, the last thing said in it, and when. Read from stored summaries and live state; listing never opens or resumes a provider. */
 export interface ConversationSummary {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
@@ -1265,6 +1287,10 @@ export interface ConversationSummary {
   updatedAtMs: number
   /** The conversation is open on this gateway and an invocation is in progress. */
   running: boolean
+  /** When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`. */
+  runningSinceMs?: number
+  /** How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway. */
+  plan?: ConversationPlanProgress
   /** Somebody archived the conversation and nothing has been said in it since. */
   archived: boolean
   /** The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel. */
@@ -1278,6 +1304,8 @@ export interface ConversationListResult {
   conversations: ConversationSummary[]
   /** True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written). */
   complete: boolean
+  /** The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock. */
+  serverNowMs: number
   /** The shared chats this filter includes, when the peer cache was read. It names every one of them, including when `conversations` is an incomplete page of the local catalogue. Absent when the cache was not read or could not be read: a shared chat missing from `conversations` is not then a withdrawal. */
   sharedConversationIds?: string[]
 }
@@ -2044,7 +2072,7 @@ export interface AppPackageAsset {
   /** The file's bytes, standard base64 with padding. */
   bytes: string
 }
-/** A small static app package held inline: its manifest and every file it declares. Up to 16 KiB of decoded bytes and 8 files. Holding a package grants nothing. */
+/** A small static app package held inline: its manifest and every file it declares. Up to 44 KiB of decoded bytes and 8 files, so an install fits one socket frame. Holding a package grants nothing. */
 export interface AppPackage {
   /** The manifest's exact JSON bytes, standard base64 with padding. */
   manifest: string
@@ -2096,6 +2124,8 @@ export interface AppsStarterParams {
   packageVersion: string
   /** Make a dynamic app whose program this runtime runs: a page, and a server that starts chats through @nessa/client and asks for list, read, create and send. Absent: a static app. */
   server?: AppServerRuntime
+  /** The HTML page the static app opens on, standard base64 with padding, in place of the starter's own: one HTML file made into an app. The whole package, icon and manifest included, must fit the inline profile, or it is refused app_package_too_large. Not with server. */
+  page?: string
 }
 /** A verified package and its review (apps.starter, apps.read). */
 export interface AppsPackageResult {
@@ -2715,6 +2745,7 @@ export const InstallableAgent = {
   Claude: "claude",
   Codex: "codex",
   Opencode: "opencode",
+  Kiro: "kiro",
 } as const
 export type InstallableAgent = (typeof InstallableAgent)[keyof typeof InstallableAgent]
 /** Exact receiver authority and physical stream identity. */
@@ -3998,7 +4029,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -4015,9 +4046,14 @@ export const ChannelErrorCode = {
   ChannelIssuesSourceNotConnected: "channel_issues_source_not_connected",
   ChannelIssuesSourceUnauthorized: "channel_issues_source_unauthorized",
   ChannelIssuesSourceUnreachable: "channel_issues_source_unreachable",
+  PlaceChanged: "place_changed",
+  BoxNotFound: "box_not_found",
+  ChannelFolderTooLarge: "channel_folder_too_large",
+  ChannelCopyGone: "channel_copy_gone",
+  ChannelCopyMismatch: "channel_copy_mismatch",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
-/** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed. */
+/** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
 export interface Channel {
   /** The channel's id: default for the default channel, else ch_ and ten base32 characters the gateway chose. */
   channelId: string
@@ -4033,12 +4069,43 @@ export interface Channel {
   model: string | null
   /** The preset a new conversation in the channel starts with; ask for the default channel. */
   approvalMode: ApprovalMode
+  /** The person's notes, told to every agent in the channel; empty for none and for the default channel. They never change after the channel is made, so a twin made with them says the same. */
+  notes: string
   /** When the channel was made, in Unix milliseconds; 0 for the default channel. */
   createdAtMs: number
   /** Stable main-agent conversation identity. The default channel's is the caller's own, chosen the first time their channels are read; null only when the gateway keeps no channels. Opening a channel uses this conversation while coordinatorOn; New thread uses another identity. */
   coordinatorConversationId: string | null
   /** Whether the channel's coordinator is on; a made channel and the default one start with it on, and the default one is also false when it has no coordinatorConversationId. Off keeps coordinatorConversationId and its threads, but the channel is not opened at that conversation; on again, the same conversation is its coordinator (channel.setCoordinator). */
   coordinatorOn: boolean
+  /** Where the channel's new sessions start, and its twins on Cloud Boxes. Only channel.setHome changes it. */
+  place: ChannelPlace
+  /** The root channel this one is a twin of, as channel.create was told; null for any other channel, and always for the default one. */
+  twinOf: ChannelTwinOf | null
+}
+/** A project's channel on one Cloud Box: the box, by its id in this gateway's Cloud Box store, and the channel that box's gateway made. */
+export interface ChannelTwin {
+  /** The Cloud Box's id: a lowercase hyphenated UUID. */
+  box: string
+  /** The channel on that box's gateway. */
+  channel: string
+}
+/** Where a channel's new sessions start. A channel with no recorded place is here, at version 0, with no twins. */
+export interface ChannelPlace {
+  /** Raised by one each time channel.setHome changes the place; channel.setHome takes it as expectedVersion. */
+  version: number
+  /** The Cloud Box new sessions start on, one of twins; null starts them on this gateway. */
+  homeBox: string | null
+  /** The channel's twins, at most one a box, in box order. A twin stays listed when new sessions move away from its box. At most x-channelRules.maxTwins. */
+  twins: ChannelTwin[]
+}
+/** The root a twin channel was made for: the gateway that holds it and its channel there. */
+export interface ChannelTwinOf {
+  /** The root gateway's id, as the caller knows it; no control characters. At most x-channelRules.maxTwinGatewayBytes. */
+  gateway: string
+  /** The root channel on that gateway. */
+  channel: string
+  /** The root's coordinatorConversationId, which the twin takes as its own: a project's coordinator chat is one conversation id on every place. Omitted, the twin has a coordinator id of its own. */
+  coordinator?: string
 }
 /** Make a channel (channel.create). Repeating the same requestId with the same channel answers the channel it made; with another, channel_request_conflict. The folder is the one path a request may name, and only here: a conversation names its channel, never a folder. */
 export interface ChannelCreateParams {
@@ -4062,6 +4129,8 @@ export interface ChannelCreateParams {
   coordinator?: boolean
   /** Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored. */
   issues?: IssueSource
+  /** The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root. */
+  twinOf?: ChannelTwinOf
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -4081,6 +4150,77 @@ export interface ChannelSetCoordinatorParams {
 /** The channel as channel.setCoordinator left it. */
 export interface ChannelSetCoordinatorResult {
   channel: Channel
+}
+/** Choose where a channel's new sessions start (channel.setHome): here, or the channel's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from expectedVersion (place_changed otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some channel's home cannot be deleted. The default channel can be changed too. A channel the caller may not change is refused forbidden. */
+export interface ChannelSetHomeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The channel to change: default, or a made one. */
+  channelId: string
+  /** The place version the caller last read. */
+  expectedVersion: number
+  /** The twin new sessions start on, which becomes one of the channel's twins, replacing any earlier twin on the same box; null starts them here. */
+  home: ChannelTwin | null
+}
+/** The channel as channel.setHome left it. */
+export interface ChannelSetHomeResult {
+  channel: Channel
+}
+/** Pack a channel's folder to copy it into the channel's twin on a Cloud Box (channel.folderPack). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored) and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the channel's last one. Taken only from the channel's owner, as channel.setHome is. */
+export interface ChannelFolderPackParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The channel whose folder to pack: default, or a made one. */
+  channelId: string
+}
+/** A packed folder: a gzipped tar of its files. */
+export interface ChannelFolderPack {
+  /** Its bytes, at most x-channelRules.maxCopyBytes. */
+  size: number
+  /** sha256: and the lowercase hexadecimal SHA-256 of its bytes. channel.folderRead and channel.folderSeed name the pack by it. */
+  digest: string
+  /** Whether it holds the folder's .git. */
+  history: boolean
+}
+/** The pack channel.folderPack made. */
+export interface ChannelFolderPackResult {
+  pack: ChannelFolderPack
+}
+/** Read one piece of a channel's last pack (channel.folderRead): at most x-channelRules.copyChunkBytes from offset. Refused channel_copy_gone when the digest is not the last pack's. */
+export interface ChannelFolderReadParams {
+  /** The channel that was packed. */
+  channelId: string
+  /** The pack's digest, as channel.folderPack answered it. */
+  digest: string
+  /** Where the piece starts, at most the pack's size. */
+  offset: number
+}
+/** One piece of a pack; empty at its end. */
+export interface ChannelFolderReadResult {
+  /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. */
+  data: string
+}
+/** Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner. */
+export interface ChannelFolderSeedParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The twin. */
+  channelId: string
+  /** The whole pack's digest. */
+  digest: string
+  /** The whole pack's bytes. */
+  size: number
+  /** Where this piece starts in the pack. */
+  offset: number
+  /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. Empty asks only where the copy stands. */
+  data: string
+}
+/** Where the twin's copy stands after channel.folderSeed. */
+export interface ChannelFolderSeedResult {
+  /** The bytes of this pack staged so far: the next piece starts here. The pack's size once seeded. */
+  received: number
+  /** Whether the twin's folder holds its copy. Once it does, nothing more is taken. */
+  seeded: boolean
 }
 /** Which page of the caller's channels to list (channel.list). Empty for the first. */
 export interface ChannelListParams {
@@ -4425,6 +4565,11 @@ export interface CloudBoxCreateParams {
   /** Connected cloud provider on which to create the VM. */
   cloud: Cloud
 }
+/** Answer the person's box on a cloud (cloud.boxes.ensure): the newest one this gateway holds being made or made is created again under its own id, resuming it or enrolling it again; with none, a new one named Cloud box is made. Nothing is deleted. Answered as cloud.boxes.create answers. */
+export interface CloudBoxEnsureParams {
+  /** The cloud whose box to find or make. */
+  cloud: Cloud
+}
 /** Identify a persistent cloud gateway VM by its box ID. */
 export interface CloudBoxIdParams {
   /** UUID identifying the target cloud box. */
@@ -4468,7 +4613,7 @@ export interface CloudBoxDeleteResult {
   /** True once the cloud box VM has been destroyed and marked deleted. */
   deleted: boolean
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. */
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -4477,6 +4622,7 @@ export const CloudBoxErrorCode = {
   CloudBoxAlreadyExists: "cloud_box_already_exists",
   CloudBoxNotActive: "cloud_box_not_active",
   CloudBoxActiveWork: "cloud_box_active_work",
+  CloudBoxInUse: "cloud_box_in_use",
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
   CloudBoxProviderFailed: "cloud_box_provider_failed",
@@ -5019,7 +5165,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -5051,6 +5197,7 @@ export const IssueErrorCode = {
   IssueLinkFromSource: "issue_link_from_source",
   IssueSourcePending: "issue_source_pending",
   IssueSourceRateLimited: "issue_source_rate_limited",
+  IssueThreadNotStarted: "issue_thread_not_started",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -5069,8 +5216,10 @@ export interface IssueCreateParams {
   parent?: string
   /** Outside issues to link. */
   external?: IssueExternal[]
-  /** Hand the lead to this conversation as the issue opens; it then starts in working. */
+  /** Hand the lead to this existing conversation as the issue opens; it is sent the issue and the issue starts in working. Not with startLead. */
   leadThreadId?: string
+  /** Start a new lead thread for the issue as it opens. Not with leadThreadId. */
+  startLead?: IssueStartLead
 }
 /** The issue opened. */
 export interface IssueCreateResult {
@@ -5159,8 +5308,10 @@ export interface IssueHandOffParams {
   issue: string
   /** The issue's version this write is based on, as last read. Refused issue_stale when the issue has moved on since. */
   version: number
-  /** The conversation to lead the issue, or null to take the lead back (work in progress then waits in todo). */
-  threadId: string | null
+  /** The existing conversation to lead the issue (it is sent the issue), or null to take the lead back (work in progress then waits in todo). Exactly one of threadId and startLead. */
+  threadId?: string | null
+  /** Start a new thread to lead the issue. Exactly one of threadId and startLead. */
+  startLead?: IssueStartLead
 }
 /** The issue as handed. */
 export interface IssueHandOffResult {
@@ -5392,10 +5543,10 @@ export interface IssueReadTextResult {
   /** Its size in bytes. */
   bytes: number
 }
-/** Follow one project's issues (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
+/** Follow one project's issues, or every project's (issue.subscribe). The reply comes after the first read, then issue.changed until issue.subscriptionEnded or issue.unsubscribe. */
 export interface IssueSubscribeParams {
-  /** The project (channel): default for the default channel. */
-  projectId: string
+  /** The project (channel): default for the default channel. Without it the feed follows every project the person may read, and also sends issue.counts. */
+  projectId?: string
   /** The cursor of the last issue.changed (or of the head) this client applied. Without it, or when it no longer resumes, the reply says resumed false. */
   after?: IssueCursor
 }
@@ -5412,14 +5563,14 @@ export interface IssuePageCursor {
   /** The highest issue number the page before held. */
   number: number
 }
-/** Read one page of the subscription's project as it stands now (issue.page): its issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
+/** Read one page of the subscription's project, or of every project it follows, as it stands now (issue.page): issues by number, or one issue's sub-issues. Changes while paging arrive as issue.changed. */
 export interface IssuePageParams {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the page before; without it, the first page. */
   cursor?: IssuePageCursor
   /** Also hold done and canceled issues changed at or after this time, in Unix milliseconds. Without it, only open issues. */
   closedSince?: number
-  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project is issue_not_found, and the subscription stays open. */
+  /** Read the issues directly under this one instead, closed ones included, by number. Not with closedSince. An issue that is not in the subscription's project, or on a feed of every project not in one the person may read, is issue_not_found, and the subscription stays open. */
   parent?: string
 }
 /** One page of a project's issues. */
@@ -5431,15 +5582,29 @@ export interface IssuePageResult {
   /** Pass it to read the next page. Absent when complete. */
   cursor?: IssuePageCursor
 }
-/** Issues in the followed project changed. Apply each card whose changeSeq is above the one held. */
+/** Issues in the followed projects changed. Apply each card whose changeSeq is above the one held. */
 export interface IssueChanged {
   subscriptionId: ConversationSubscriptionId
   /** The cursor of the frame before, or the subscribe's after or head. */
   after: IssueCursor
   /** The highest changeSeq in this frame. Resume from it. */
   cursor: IssueCursor
-  /** The project's issues changed since after, lowest changeSeq first, each as it stands now. */
+  /** The followed issues changed since after, lowest changeSeq first, each as it stands now. */
   issues: IssueCard[]
+}
+/** One project the person may read that has issues. */
+export interface IssueProjectCount {
+  /** The project (channel): default for the default channel. */
+  projectId: string
+  /** Its issues not done or canceled. */
+  open: number
+}
+/** The open count of every project, on a feed without a project: after it opens, then whenever a pass finds the list changed. Replace the list held with it. */
+export interface IssueCounts {
+  /** The owner-wide issue.subscribe feed this list belongs to. */
+  subscriptionId: ConversationSubscriptionId
+  /** Every project the person may read that has issues, by projectId (an owner has at most x-channelRules.maxChannels projects). A project not named is not shown. */
+  projects: IssueProjectCount[]
 }
 /** The followed project's source as it stands when the feed opens, after its first frames; then each time it changes, or a sync of it starts, reads a page or ends. */
 export interface IssueSourceChanged {
@@ -5538,7 +5703,21 @@ export interface IssueGithubChanged {
 export interface IssueUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
+/** Start a new thread in the issue's project, named after the issue, and hand it the lead. The thread is sent the issue as its first message and starts work. */
+export interface IssueStartLead {
+  /** Coding agent the new thread runs on. Omitted takes the gateway's configured default. */
+  agent?: string
+  /** Initial catalog model identifier for the new thread. Omitted takes the agent's default. */
+  model?: string
+}
+/** Open an HTTP preview for a service in the active conversation process group. */
+export interface PreviewOpenParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  port: number
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
+export const maxIssueCountsProjects = 1024 as const
 export const subscriptionLimits = {
   conversationTargets: 8,
   listTargets: 2,
@@ -5596,12 +5775,17 @@ export const channelRules = {
   maxResources: 32,
   maxResourceBytes: 16384,
   maxPathBytes: 4096,
+  maxTwins: 32,
+  maxTwinGatewayBytes: 200,
+  maxCopyBytes: 67108864,
+  copyChunkBytes: 32768,
 } as const
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
+  maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 182,
+  maxReadyMethods: 189,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5613,7 +5797,7 @@ export const bounds = {
   maxAgentInstallRequestIdBytes: 256,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
-  maxConfiguredAgents: 3,
+  maxConfiguredAgents: 4,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,
@@ -5859,6 +6043,7 @@ export const ProductMethod = {
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
+  ArtifactUnpublish: "artifact.unpublish",
   AttachmentBegin: "attachment.begin",
   AttachmentWrite: "attachment.write",
   AgentsList: "agents.list",
@@ -5936,6 +6121,10 @@ export const ProductMethod = {
   ChannelCreate: "channel.create",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
+  ChannelSetHome: "channel.setHome",
+  ChannelFolderPack: "channel.folderPack",
+  ChannelFolderRead: "channel.folderRead",
+  ChannelFolderSeed: "channel.folderSeed",
   ReplyStyleRead: "replyStyle.read",
   ReplyStyleSet: "replyStyle.set",
   ConversationSubscribeEvents: "conversation.subscribeEvents",
@@ -5959,8 +6148,10 @@ export const ProductMethod = {
   Agent37Disconnect: "agent37.disconnect",
   CloudRead: "cloud.read",
   CloudChoose: "cloud.choose",
+  PreviewOpen: "preview.open",
   CloudBoxesList: "cloud.boxes.list",
   CloudBoxesCreate: "cloud.boxes.create",
+  CloudBoxesEnsure: "cloud.boxes.ensure",
   CloudBoxesWake: "cloud.boxes.wake",
   CloudBoxesSleep: "cloud.boxes.sleep",
   CloudBoxesRename: "cloud.boxes.rename",
@@ -6017,6 +6208,7 @@ export const ProductEvent = {
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
   IssueChanged: "issue.changed",
   IssueSourceChanged: "issue.sourceChanged",
+  IssueCounts: "issue.counts",
   IssueGithubChanged: "issue.githubChanged",
   IssueSubscriptionEnded: "issue.subscriptionEnded",
   PermissionReviewWaiting: "permission.reviewWaiting",
@@ -6063,6 +6255,7 @@ export const productReadyMethods = [
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
+  "artifact.unpublish",
   "attachment.begin",
   "attachment.write",
   "agents.list",
@@ -6140,6 +6333,10 @@ export const productReadyMethods = [
   "channel.create",
   "channel.list",
   "channel.setCoordinator",
+  "channel.setHome",
+  "channel.folderPack",
+  "channel.folderRead",
+  "channel.folderSeed",
   "replyStyle.read",
   "replyStyle.set",
   "conversation.subscribeEvents",
@@ -6163,8 +6360,10 @@ export const productReadyMethods = [
   "agent37.disconnect",
   "cloud.read",
   "cloud.choose",
+  "preview.open",
   "cloud.boxes.list",
   "cloud.boxes.create",
+  "cloud.boxes.ensure",
   "cloud.boxes.wake",
   "cloud.boxes.sleep",
   "cloud.boxes.rename",
@@ -6249,6 +6448,7 @@ export const productMethodGrants = {
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",
+  "artifact.unpublish": "conversation.write",
   "attachment.begin": "conversation.write",
   "attachment.write": "conversation.write",
   "agents.list": "server.read",
@@ -6326,6 +6526,10 @@ export const productMethodGrants = {
   "channel.create": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
+  "channel.setHome": "conversation.write",
+  "channel.folderPack": "conversation.write",
+  "channel.folderRead": "conversation.write",
+  "channel.folderSeed": "conversation.write",
   "replyStyle.read": "conversation.write",
   "replyStyle.set": "conversation.write",
   "conversation.subscribeEvents": "conversation.write",
@@ -6349,8 +6553,10 @@ export const productMethodGrants = {
   "agent37.disconnect": "credential.manage",
   "cloud.read": "credential.manage",
   "cloud.choose": "credential.manage",
+  "preview.open": "credential.manage",
   "cloud.boxes.list": "credential.manage",
   "cloud.boxes.create": "credential.manage",
+  "cloud.boxes.ensure": "credential.manage",
   "cloud.boxes.wake": "credential.manage",
   "cloud.boxes.sleep": "credential.manage",
   "cloud.boxes.rename": "credential.manage",

@@ -2253,6 +2253,7 @@ async fn dispatch_authorized(
     let (frame, initiation) = authorized.into_parts();
     let window = places.window;
     match method {
+        ProductMethod::PreviewOpen => super::preview::open(state, session, frame).await,
         ProductMethod::TerminalOpen
         | ProductMethod::TerminalList
         | ProductMethod::TerminalAttach
@@ -2296,9 +2297,11 @@ async fn dispatch_authorized(
         }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
-        | ProductMethod::ChannelSetCoordinator => {
-            super::channel::dispatch(state, session, frame).await
-        }
+        | ProductMethod::ChannelSetCoordinator
+        | ProductMethod::ChannelSetHome
+        | ProductMethod::ChannelFolderPack
+        | ProductMethod::ChannelFolderRead
+        | ProductMethod::ChannelFolderSeed => super::channel::dispatch(state, session, frame).await,
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             super::trusted_apps::dispatch(state, session, frame).await
         }
@@ -2356,7 +2359,8 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationPeek
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
-        | ProductMethod::ConversationFork => {
+        | ProductMethod::ConversationFork
+        | ProductMethod::ArtifactUnpublish => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
@@ -2392,6 +2396,7 @@ async fn dispatch_authorized(
         }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
+        | ProductMethod::CloudBoxesEnsure
         | ProductMethod::CloudBoxesWake
         | ProductMethod::CloudBoxesSleep
         | ProductMethod::CloudBoxesRename

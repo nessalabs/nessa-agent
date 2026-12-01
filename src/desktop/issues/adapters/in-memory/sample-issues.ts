@@ -9,8 +9,41 @@ const samples: readonly {
   labels?: string[]
   description?: string
   comment?: string
+  question?: { readonly body: string; readonly decisionId: string }
   github?: string[]
 }[] = [
+  {
+    title: "Decide whether the intro sound plays on first launch",
+    status: "working",
+    lead: "intro-sound",
+    labels: ["onboarding"],
+    description: "The first launch plays a short sound today, even in an office.",
+    question: {
+      body: "Should the intro sound play on first launch? It is quiet and plays once, but most first launches happen at work.",
+      decisionId: "sample-intro-sound",
+    },
+  },
+  {
+    title: "Send RateLimit headers with every 429",
+    status: "working",
+    lead: "rate-limit",
+    labels: ["gateway"],
+    description: "Clients get 429s with no hint of when to retry.",
+    question: {
+      body: "Three places could own the count. I compared them; which one should?",
+      decisionId: "sample-rate-limit",
+    },
+  },
+  {
+    title: "Cap how many panes a window splits into",
+    status: "review",
+    lead: "split-panes",
+    labels: ["desktop"],
+    question: {
+      body: "How many panes should one window allow before splitting stops?",
+      decisionId: "panes-cap",
+    },
+  },
   {
     title: "Retry flaky gateway tests until the cause is known",
     status: "working",
@@ -85,6 +118,7 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
         : {}),
     })
     if (sample.comment) gateway.touch(issue.issueId, { comment: sample.comment })
+    if (sample.question) gateway.touch(issue.issueId, { question: sample.question })
   }
   for (let i = 0; i < count; i += 1) {
     gateway.seed({
@@ -95,12 +129,90 @@ export function seedIssues(gateway: InMemoryIssues, projectId: string, count = 0
   }
 }
 
+const family = {
+  parent: {
+    title:
+      "Gateways everywhere: headless nessa-server on remote and cloud VMs, and multi-gateway Desktop",
+    lead: "gateways-everywhere",
+    labels: ["gateways", "cloud box", "desktop"],
+    description:
+      'Desktop should be a client that connects to any number of gateways: the local one, a Boat Cloud Box, an Agent37 box, or a headless `nessa-server` on any VM. "Run on both" means the client is connected to several gateways at once, the way a mail app holds several accounts.',
+  },
+  children: [
+    {
+      title: "Adopt Sync Engine’s persistent LAN/relay session for paired-device reads",
+      status: "working",
+      lead: "lan-relay",
+    },
+    {
+      title: "Make each Desktop gateway entry one state machine that owns its status",
+      status: "working",
+      lead: "entry-machine",
+    },
+    {
+      title: "Cloud Box gateway VM image: ship nessa-server and its bootstrap helper",
+      status: "working",
+      lead: "box-image",
+    },
+    { title: "Offer Agent37 as a Cloud Box beside Boat", status: "todo" },
+  ],
+  closedLongAgo: {
+    title: "Declare two gateways the same person at pairing",
+    lead: "same-person",
+  },
+} as const
+
+const lead = (threadId: string) => ({
+  lead: { threadId, startedAt: 1_700_000_000_000 },
+})
+
+export function seedFamily(
+  gateway: InMemoryIssues,
+  projectId: string,
+  past: (run: () => void) => void,
+): void {
+  const parent = gateway.seed({
+    projectId,
+    title: family.parent.title,
+    status: "working",
+    priority: "high",
+    labels: [...family.parent.labels],
+    description: family.parent.description,
+    ...lead(family.parent.lead),
+  })
+  past(() =>
+    gateway.seed({
+      projectId,
+      title: family.closedLongAgo.title,
+      status: "done",
+      parentId: parent.issueId,
+      ...lead(family.closedLongAgo.lead),
+    }),
+  )
+  for (const child of family.children)
+    gateway.seed({
+      projectId,
+      title: child.title,
+      status: child.status,
+      parentId: parent.issueId,
+      ...("lead" in child ? lead(child.lead) : {}),
+    })
+}
+
 export function sampleIssues(
   now: () => number,
   options: { projectIds?: readonly string[]; count?: number } = {},
 ): IssuesSource & { readonly store: InMemoryIssues } {
-  const store = inMemoryIssues({ now })
-  for (const projectId of options.projectIds ?? ["gateway", "desktop-app"])
+  let back = 0
+  const store = inMemoryIssues({ now: () => now() - back })
+  const past = (run: () => void) => {
+    back = 40 * 24 * 60 * 60 * 1000
+    run()
+    back = 0
+  }
+  for (const projectId of options.projectIds ?? ["gateway", "desktop-app"]) {
     seedIssues(store, projectId, options.count)
+    seedFamily(store, projectId, past)
+  }
   return { store, gateway: (gatewayId) => (gatewayId === "local" ? store : undefined) }
 }

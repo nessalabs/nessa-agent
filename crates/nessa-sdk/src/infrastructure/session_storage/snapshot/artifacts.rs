@@ -10,6 +10,7 @@
 //! before artifacts existed.
 use super::{permissions::Actor, tools::corrupt};
 use crate::{
+    application::agent_execution::permissions::ActionContext,
     application::agent_execution::sessions::{
         ArtifactName, ArtifactRecord, PublishedFile, StorageError,
     },
@@ -62,6 +63,61 @@ impl WireArtifact {
             .map_err(corrupt)?,
             actor: self.actor.decode()?,
         })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WireArtifactFile {
+    digest: String,
+    media_type: String,
+    size: u64,
+}
+impl From<&PublishedFile> for WireArtifactFile {
+    fn from(value: &PublishedFile) -> Self {
+        Self {
+            digest: value.digest().to_string(),
+            media_type: value.media_type().as_str().into(),
+            size: value.size(),
+        }
+    }
+}
+impl WireArtifactFile {
+    pub(super) fn decode(self) -> Result<PublishedFile, StorageError> {
+        PublishedFile::new(
+            Sha256Digest::parse(&self.digest).map_err(corrupt)?,
+            MediaType::parse(&self.media_type).map_err(corrupt)?,
+            self.size,
+        )
+        .map_err(corrupt)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WireArtifactRemoval {
+    digest: String,
+    media_type: String,
+    size: u64,
+    actor: Actor,
+}
+impl WireArtifactRemoval {
+    pub(super) fn new(file: &PublishedFile, actor: &ActionContext) -> Self {
+        Self {
+            digest: file.digest().to_string(),
+            media_type: file.media_type().as_str().into(),
+            size: file.size(),
+            actor: actor.into(),
+        }
+    }
+    pub(super) fn decode(self) -> Result<(PublishedFile, ActionContext), StorageError> {
+        let file = WireArtifactFile {
+            digest: self.digest,
+            media_type: self.media_type,
+            size: self.size,
+        }
+        .decode()?;
+        Ok((file, self.actor.decode()?))
     }
 }
 
@@ -248,6 +304,42 @@ mod tests {
         assert!(matches!(
             decode(&checkpoint(&snapshot)),
             Err(StorageError::Corrupt(_))
+        ));
+    }
+
+    #[test]
+    fn a_removal_and_a_release_round_trip_through_the_semantic_stream() {
+        let file = artifact("report.pdf", None).file;
+        let changes = vec![
+            SessionChange::ArtifactRemoved {
+                file: file.clone(),
+                actor: actor(),
+            },
+            SessionChange::ArtifactReleased(file),
+        ];
+        let encoded = encode_batch(&changes).unwrap();
+        assert_eq!(
+            decode_batch(&encoded, &ProviderContext::Absent).unwrap(),
+            changes
+        );
+    }
+
+    #[test]
+    fn a_checkpoint_keeps_the_files_still_owed_a_release() {
+        let mut snapshot = with_artifacts(Vec::new());
+        assert!(!checkpoint(&snapshot).contains("unreleased"));
+        snapshot.unreleased = vec![artifact("a.txt", None).file];
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.unreleased.push(artifact("a.txt", None).file);
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(_))
+        ));
+        snapshot.unreleased =
+            vec![artifact("a.txt", None).file; ArtifactRecord::MAX_PER_CONVERSATION + 1];
+        assert!(matches!(
+            decode(&checkpoint(&snapshot)),
+            Err(StorageError::Corrupt(message)) if message.contains("collection exceeds decoding limit")
         ));
     }
 }

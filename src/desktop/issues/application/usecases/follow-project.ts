@@ -1,9 +1,12 @@
 import {
   NessaRpcError,
   type IssueChangesFrame,
+  type IssueCountsFrame,
   type SubscriptionEnd,
 } from "@nessa/client"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
+import { childRowsNeedRead } from "../../model/sub-issues"
+import { isEveryProject } from "../../model/feed-key"
 import { doneColumnDays } from "../../model/board"
 import {
   IssuesNotOffered,
@@ -93,6 +96,7 @@ function retrier(timers: IssuesTimers) {
 const feedKey = "feed"
 const sourceKey = "source"
 const detailKey = (issueId: string) => `detail:${issueId}`
+const childrenKey = (parent: string) => `children:${parent}`
 
 export function followProject(context: FollowContext): ProjectFollower {
   const { project, gateway, timers, copy, events } = context
@@ -104,6 +108,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   const again = retrier(timers)
   const refused = new Set<string>()
   const asked = new Set<string>()
+  const childrenAsked = new Set<string>()
 
   const alive = (stamp: number, mine: number) =>
     !stopped && opening === mine && copy().feed === stamp
@@ -117,7 +122,13 @@ export function followProject(context: FollowContext): ProjectFollower {
       refused.delete(issueId)
       again.forget(detailKey(issueId))
     }
+    for (const parent of childrenAsked) {
+      if (Object.hasOwn(now.children, parent)) continue
+      childrenAsked.delete(parent)
+      again.forget(childrenKey(parent))
+    }
     if (now.phase === "replacing" || now.phase === "ended") return
+    readChildren()
     for (const issueId of Object.keys(now.details)) {
       if (refused.has(issueId) || again.waiting(detailKey(issueId))) continue
       const at = detailNeedsRead(now, issueId)
@@ -146,8 +157,52 @@ export function followProject(context: FollowContext): ProjectFollower {
     }
   }
 
+  function readChildren() {
+    const now = copy()
+    const subscription = feed
+    if (!subscription) return
+    for (const parent of Object.keys(now.children)) {
+      if (again.waiting(childrenKey(parent))) continue
+      const want = childRowsNeedRead(now, parent)
+      if (!want) continue
+      const stamp = now.feed
+      const { epoch } = want
+      const bound = opening
+      const mine = () => alive(stamp, bound) && copy().children[parent]?.epoch === epoch
+      childrenAsked.add(parent)
+      events.childRowsSent({ project, parent, epoch })
+      gateway
+        .page(subscription.id, {
+          parent,
+          ...(want.cursor === undefined ? {} : { cursor: { number: want.cursor } }),
+        })
+        .then(
+          (answer) => {
+            if (!mine()) return
+            again.succeeded(childrenKey(parent))
+            events.childRowsPage({
+              project,
+              feed: stamp,
+              parent,
+              epoch,
+              issues: answer.issues,
+              complete: answer.complete,
+              ...(answer.cursor ? { cursor: answer.cursor.number } : {}),
+            })
+            look()
+          },
+          (error: unknown) => {
+            if (!mine()) return
+            const final = failureOf(error).kind === "final"
+            events.childRowsFailed({ project, feed: stamp, parent, epoch, final })
+            if (!final) again.later(childrenKey(parent), look)
+          },
+        )
+    }
+  }
+
   function readSource(stamp: number, mine: number) {
-    if (!alive(stamp, mine)) return
+    if (!alive(stamp, mine) || isEveryProject(project)) return
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
@@ -179,6 +234,7 @@ export function followProject(context: FollowContext): ProjectFollower {
   function closeFeed() {
     opening += 1
     again.forget(sourceKey)
+    for (const parent of childrenAsked) again.forget(childrenKey(parent))
     cancelSettled?.()
     cancelSettled = undefined
     controller?.abort()
@@ -262,6 +318,7 @@ export function followProject(context: FollowContext): ProjectFollower {
     const after = before.staging ? undefined : before.cursor
     let ready = false
     const early: IssueChangesFrame[] = []
+    let earlyCounts: IssueCountsFrame | undefined
     controller = new AbortController()
     let opened: IssueFeed
     try {
@@ -273,6 +330,11 @@ export function followProject(context: FollowContext): ProjectFollower {
           sourceChanged: (frame) => {
             if (!stopped && opening === mine)
               events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
+          },
+          counts: (frame) => {
+            if (!ready) earlyCounts = frame
+            else if (!stopped && opening === mine)
+              events.countsFrame({ project, feed: stamp, projects: frame.projects })
           },
           githubChanged: (frame) => {
             if (!stopped && opening === mine)
@@ -297,6 +359,8 @@ export function followProject(context: FollowContext): ProjectFollower {
       resumed: opened.resumed,
     })
     ready = true
+    if (earlyCounts)
+      events.countsFrame({ project, feed: stamp, projects: earlyCounts.projects })
     for (const item of early) {
       if (isEndMark(item)) ended(stamp, mine, item.end)
       else apply(stamp, mine, item)

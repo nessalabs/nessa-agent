@@ -158,6 +158,7 @@ fn a_result_saved_before_final_scheduling_does_not_hide_pending_work() {
         stage: InvocationStage::Running,
         cause: SchedulingCause::Dispatched,
         actor: None,
+        at_ms: None,
     });
     assert!(settling.result.is_some());
     assert_eq!(terminal_prefix(&[settling]), 0);
@@ -206,6 +207,7 @@ fn queued_admission_prevents_context_clear_without_provider_observations() {
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(queued.actor.clone()),
+        at_ms: None,
     });
     let saved = snapshot(vec![queued]);
     assert_eq!(validate(&saved), Ok(()));

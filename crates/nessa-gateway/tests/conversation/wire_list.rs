@@ -20,12 +20,17 @@ fn a_cut_list_says_so_on_the_wire() {
         archived: true,
         channel_id: None,
         ask: None,
+        running_since_ms: None,
+        plan: None,
     };
     for complete in [true, false] {
-        let wire = serde_json::to_value(list_result(ConversationList {
-            conversations: vec![entry.clone()],
-            complete,
-        }))
+        let wire = serde_json::to_value(list_result(
+            ConversationList {
+                conversations: vec![entry.clone()],
+                complete,
+            },
+            0,
+        ))
         .unwrap();
         assert_eq!(wire["complete"], complete);
         assert_eq!(wire["conversations"][0]["archived"], true);
@@ -45,6 +50,8 @@ fn an_observation_page_keeps_complete_and_its_cursor_on_the_wire() {
         archived: false,
         channel_id: None,
         ask: None,
+        running_since_ms: None,
+        plan: None,
     };
     let unfinished = serde_json::to_value(observe_result(ConversationObservation {
         conversations: vec![entry.clone()],
@@ -82,11 +89,16 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
         archived: false,
         channel_id: None,
         ask: None,
+        running_since_ms: None,
+        plan: None,
     };
-    let long = list_result(ConversationList {
-        conversations: (0..10_000).map(entry).collect(),
-        complete: true,
-    });
+    let long = list_result(
+        ConversationList {
+            conversations: (0..10_000).map(entry).collect(),
+            complete: true,
+        },
+        0,
+    );
     let cut = fitted_list(long, "request");
     assert!(!cut.complete, "a cut list says it is incomplete");
     assert!(cut.conversations.len() < 10_000);
@@ -103,18 +115,24 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
     );
 
     // One more row would not have fit.
-    let more = list_result(ConversationList {
-        conversations: (0..=cut.conversations.len()).map(entry).collect(),
-        complete: false,
-    });
+    let more = list_result(
+        ConversationList {
+            conversations: (0..=cut.conversations.len()).map(entry).collect(),
+            complete: false,
+        },
+        0,
+    );
     let wire = success("request", &more).to_wire_text().unwrap();
     assert!(wire.len() > MAX_PAYLOAD_BYTES as usize);
 
     // A list that fits is left whole.
-    let short = list_result(ConversationList {
-        conversations: (0..3).map(entry).collect(),
-        complete: true,
-    });
+    let short = list_result(
+        ConversationList {
+            conversations: (0..3).map(entry).collect(),
+            complete: true,
+        },
+        0,
+    );
     let kept = fitted_list(short, "request");
     assert!(kept.complete);
     assert_eq!(kept.conversations.len(), 3);

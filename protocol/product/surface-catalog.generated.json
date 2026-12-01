@@ -41,6 +41,10 @@
       "reason": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it."
     },
     {
+      "method": "preview.open",
+      "reason": "The desktop opens a browser preview for the person."
+    },
+    {
       "method": "terminal.open",
       "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
     },
@@ -377,6 +381,13 @@
       "grant": "conversation.read",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "artifact.unpublish",
+      "params": "ArtifactUnpublishParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
     },
     {
       "name": "attachment.begin",
@@ -827,6 +838,34 @@
       "destructive": false
     },
     {
+      "name": "channel.setHome",
+      "params": "ChannelSetHomeParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "channel.folderPack",
+      "params": "ChannelFolderPackParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "channel.folderRead",
+      "params": "ChannelFolderReadParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "channel.folderSeed",
+      "params": "ChannelFolderSeedParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "replyStyle.read",
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",
@@ -990,6 +1029,13 @@
     {
       "name": "cloud.boxes.create",
       "params": "CloudBoxCreateParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.ensure",
+      "params": "CloudBoxEnsureParams",
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false

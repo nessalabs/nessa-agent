@@ -149,9 +149,10 @@ pub(in crate::product) enum Target {
     Grants {
         after: Option<Cursor>,
     },
-    /// One project's issues (`issue.subscribe`), resumed after `after`.
+    /// One project's issues (`issue.subscribe`), or every project's when
+    /// `project` is `None`, resumed after `after`.
     Issues {
-        project: String,
+        project: Option<String>,
         after: Option<nessa_issues::application::IssueCursor>,
     },
 }
@@ -771,7 +772,10 @@ impl Sent {
                 // a commit alone (no catalogue change) is still a change. A
                 // complete list is the frame's own, uncut. One more
                 // serialization of a list the service bounds, per read.
-                let read = serde_json::to_value(&list).expect("generated list serializes");
+                let mut read = serde_json::to_value(&list).expect("generated list serializes");
+                if let Some(fields) = read.as_object_mut() {
+                    fields.remove("serverNowMs");
+                }
                 let payload = serde_json::to_value(ConversationListed {
                     subscription_id: self.id.clone(),
                     list: fitted(list, &self.id),
@@ -905,6 +909,7 @@ fn fitted(mut list: ConversationListResult, id: &str) -> ConversationListResult 
             conversations: Vec::new(),
             complete: false,
             shared_conversation_ids: list.shared_conversation_ids.clone(),
+            server_now_ms: list.server_now_ms,
         },
     })
     .expect("generated payload serializes")
@@ -1101,6 +1106,8 @@ mod tests {
             archived: false,
             channel_id: None,
             ask: None,
+            running_since_ms: None,
+            plan: None,
         }
     }
 
@@ -1111,6 +1118,7 @@ mod tests {
             conversations: (0..3).map(|n| row(n, 10)).collect(),
             complete: true,
             shared_conversation_ids: None,
+            server_now_ms: 0,
         };
         let kept = fitted(small, "1");
         assert!(kept.complete);
@@ -1119,6 +1127,7 @@ mod tests {
             conversations: (0..500).map(|n| row(n, 400)).collect(),
             complete: true,
             shared_conversation_ids: None,
+            server_now_ms: 0,
         };
         let cut = fitted(large, "1");
         assert!(!cut.complete);
@@ -1150,6 +1159,7 @@ mod tests {
                     conversations: rows,
                     complete: true,
                     shared_conversation_ids: None,
+                    server_now_ms: 0,
                 },
                 None,
             )
@@ -1177,6 +1187,7 @@ mod tests {
                     conversations: vec![row(1, 10)],
                     complete: false,
                     shared_conversation_ids: None,
+                    server_now_ms: 0,
                 },
                 Some(CatalogueHead {
                     incarnation: "metadata".into(),

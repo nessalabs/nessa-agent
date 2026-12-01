@@ -1,5 +1,5 @@
 //! Product WebSocket dispatcher for persistent cloud gateway VM orchestration
-//! (`cloud.boxes.{list,create,wake,sleep,rename,delete}`).
+//! (`cloud.boxes.{list,create,ensure,wake,sleep,rename,delete}`).
 
 #[cfg(unix)]
 use super::socket::success;
@@ -12,8 +12,9 @@ use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
     Cloud as WireCloud, CloudBoxCreateParams, CloudBoxCreateResult, CloudBoxDeleteResult,
-    CloudBoxIdParams, CloudBoxRenameParams, CloudBoxResult, CloudBoxState as WireCloudBoxState,
-    CloudBoxSummary as WireCloudBoxSummary, CloudBoxWakeResult, CloudBoxesListResult,
+    CloudBoxEnsureParams, CloudBoxIdParams, CloudBoxRenameParams, CloudBoxResult,
+    CloudBoxState as WireCloudBoxState, CloudBoxSummary as WireCloudBoxSummary, CloudBoxWakeResult,
+    CloudBoxesListResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
@@ -60,6 +61,25 @@ pub(super) async fn dispatch(
                 };
                 let cloud = from_wire_cloud(params.cloud);
                 match service.create(box_id, name, cloud, initiator).await {
+                    Ok(enrolled) => success(
+                        &frame.id,
+                        &CloudBoxCreateResult {
+                            cloud_box: wire_summary(enrolled.summary),
+                            credential: enrolled.credential.as_str().to_owned(),
+                        },
+                    ),
+                    Err(error) => failure(&frame.id, code(&error)),
+                }
+            }
+            "cloud.boxes.ensure" => {
+                let Ok(params) = serde_json::from_value::<CloudBoxEnsureParams>(frame.params)
+                else {
+                    return failure(&frame.id, "invalid_request");
+                };
+                match service
+                    .ensure(from_wire_cloud(params.cloud), initiator)
+                    .await
+                {
                     Ok(enrolled) => success(
                         &frame.id,
                         &CloudBoxCreateResult {
@@ -202,6 +222,7 @@ fn code(error: &CloudBoxError) -> &'static str {
         CloudBoxError::AlreadyExists => "cloud_box_already_exists",
         CloudBoxError::NotActive | CloudBoxError::BoxRefused => "cloud_box_not_active",
         CloudBoxError::ActiveWorkInFlight => "cloud_box_active_work",
+        CloudBoxError::InUse => "cloud_box_in_use",
         CloudBoxError::AdmissionRefused(_) => "cloud_box_admission_refused",
         CloudBoxError::BootstrapFailed(_) => "cloud_box_bootstrap_failed",
         CloudBoxError::ProviderFailed(_) | CloudBoxError::CleanupUncertain(_) => {
@@ -231,6 +252,7 @@ mod tests {
             CloudBoxError::NotActive,
             CloudBoxError::BoxRefused,
             CloudBoxError::ActiveWorkInFlight,
+            CloudBoxError::InUse,
             CloudBoxError::AccountDisconnected,
             CloudBoxError::VaultLocked,
             CloudBoxError::AdmissionRefused("wrong version".into()),

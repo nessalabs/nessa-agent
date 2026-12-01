@@ -1734,6 +1734,32 @@ impl ConversationAttachments for MemoryAttachments {
             Ok(())
         })
     }
+    fn release_file<'a>(
+        &'a self,
+        release: AttachmentRelease,
+        file: &'a nessa_sdk::application::agent_execution::sessions::PublishedFile,
+    ) -> ConversationFuture<'a, bool> {
+        Box::pin(async move {
+            if self.release_fails.load(Ordering::SeqCst) {
+                return Err(ConversationError::AttachmentCleanup {
+                    storage_failures: 1,
+                    audit_failures: 0,
+                });
+            }
+            let digest = file.digest().to_hex();
+            let mut files = self.files.lock().unwrap();
+            let before = files.len();
+            files.retain(|(conversation, held, bytes)| {
+                *conversation != release.conversation_id
+                    || *held != digest
+                    || bytes.len() as u64 != file.size()
+            });
+            let released = files.len() != before;
+            drop(files);
+            self.releases.lock().unwrap().push(release);
+            Ok(released)
+        })
+    }
 }
 
 /// The in-process environment a service fixture runs commands in.

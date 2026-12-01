@@ -7,6 +7,7 @@ import {
   detailRead,
   detailReadFailed,
   detailReadSent,
+  countsArrived,
   emptyCopy,
   feedDown,
   feedRefused,
@@ -18,6 +19,7 @@ import {
   subscribing,
   type FeedCursor,
 } from "../../model/issue-copy"
+import { childRowsFailed, childRowsPage, childRowsSent } from "../../model/sub-issues"
 import {
   currentSource,
   sourceAnswered,
@@ -180,6 +182,17 @@ const copiesSlice = createSlice({
           seen: payload.source,
         }),
       ),
+    countsFrame: (
+      state,
+      {
+        payload,
+      }: At<{ feed: number; projects: readonly { projectId: string; open: number }[] }>,
+    ) =>
+      update(
+        state,
+        payload.project,
+        countsArrived(copyOf(state, payload.project), payload),
+      ),
     sourceRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
       const before = copyOf(state, payload.project)
       const after = sourceRefused(before, payload)
@@ -281,6 +294,39 @@ const copiesSlice = createSlice({
         payload.project,
         detailReadFailed(copyOf(state, payload.project), payload),
       ),
+    childRowsSent: (state, { payload }: At<{ parent: string; epoch: number }>) =>
+      update(
+        state,
+        payload.project,
+        childRowsSent(copyOf(state, payload.project), payload),
+      ),
+    childRowsPage: (
+      state,
+      {
+        payload,
+      }: At<{
+        feed: number
+        parent: string
+        epoch: number
+        issues: readonly IssueCard[]
+        complete: boolean
+        cursor?: number
+      }>,
+    ) =>
+      update(
+        state,
+        payload.project,
+        childRowsPage(copyOf(state, payload.project), payload),
+      ),
+    childRowsFailed: (
+      state,
+      { payload }: At<{ feed: number; parent: string; epoch: number; final: boolean }>,
+    ) =>
+      update(
+        state,
+        payload.project,
+        childRowsFailed(copyOf(state, payload.project), payload),
+      ),
     noticeSeen: (state, { payload }: At<{ id: number }>) => {
       const held = Object.hasOwn(state.notices, payload.project)
         ? state.notices[payload.project]
@@ -312,12 +358,16 @@ export function issuesEvents(
     sourceAsked: (at) => void dispatch(a.sourceAsked(at)),
     sourceAnswered: (at) => void dispatch(a.sourceAnswered(at)),
     sourceFrame: (at) => void dispatch(a.sourceFrame(at)),
+    countsFrame: (at) => void dispatch(a.countsFrame(at)),
     sourceRefused: (at) => void dispatch(a.sourceRefused(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
     detailReadSent: (at) => void dispatch(a.detailReadSent(at)),
     detailRead: (at) => void dispatch(a.detailRead(at)),
     detailReadFailed: (at) => void dispatch(a.detailReadFailed(at)),
+    childRowsSent: (at) => void dispatch(a.childRowsSent(at)),
+    childRowsPage: (at) => void dispatch(a.childRowsPage(at)),
+    childRowsFailed: (at) => void dispatch(a.childRowsFailed(at)),
     githubChanged: (at) =>
       void dispatch(
         githubSheetActions.githubSheetStepped({ kind: "changed", target: at }),

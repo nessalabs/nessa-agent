@@ -1,54 +1,19 @@
 import { describe, expect, it } from "vitest"
-import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { issuesActions, issuesReducer } from "./issues-store"
 
 const start = issuesReducer(undefined, { type: "init" })
-const project = { kind: "issues", scope: "project" } as const
-
 describe("what the Issues layout shows", () => {
-  it("starts on the chosen project's issues", () => {
-    expect(start.places.shown).toEqual(project)
-  })
-
-  it("shows the panes whenever a chat is brought to the front, even the one already there", () => {
-    const panes = issuesReducer(start, workspaceActions.openSession({ sessionId: "s1" }))
-    expect(panes.places.shown).toEqual({ kind: "panes" })
-    const back = issuesReducer(panes, issuesActions.shown(project))
-    const again = issuesReducer(back, workspaceActions.openSession({ sessionId: "s1" }))
-    expect(again.places.shown).toEqual({ kind: "panes" })
-  })
-
-  it("shows a chosen project's issues, from every project's or from a chat", () => {
-    const all = issuesReducer(
-      start,
-      issuesActions.shown({ kind: "issues", scope: "all" }),
-    )
-    const panes = issuesReducer(all, workspaceActions.openSession({ sessionId: "s1" }))
-    for (const before of [all, panes]) {
-      const chosen = issuesReducer(
-        before,
-        workspaceActions.selectChannel({ channelId: "p" }),
-      )
-      expect(chosen.places.shown).toEqual(project)
-    }
-  })
-
-  it("stays in Agents when a chat opens there, since Agents draws the chat beside its list", () => {
-    const agents = issuesReducer(
-      start,
-      issuesActions.shown({ kind: "agents", filter: "needsYou" }),
-    )
-    const opened = issuesReducer(
-      agents,
-      workspaceActions.openSession({ sessionId: "s1" }),
-    )
-    expect(opened.places.shown).toEqual({ kind: "agents", filter: "needsYou" })
-    expect(opened.places).toBe(agents.places)
+  it("starts on every project's tasks", () => {
+    expect(start.places.shown).toEqual({ kind: "all" })
   })
 
   it("leaves the project copies alone when the place changes", () => {
-    const panes = issuesReducer(start, workspaceActions.openSession({ sessionId: "s1" }))
-    expect(panes.copies).toBe(start.copies)
+    const shown = issuesReducer(
+      start,
+      issuesActions.projectShown({ project: "p", draftId: "d1" }),
+    )
+    expect(shown.places.shown).toEqual({ kind: "project", project: "p" })
+    expect(shown.copies).toBe(start.copies)
   })
 })
 

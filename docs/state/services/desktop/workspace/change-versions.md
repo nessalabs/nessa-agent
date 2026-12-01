@@ -2,12 +2,15 @@
 id: desktop-workspace-change-versions
 title: Follow a change and its files
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: One changes store per conversation shows the listing from the latest
   changes.read it issued, drops file answers for any other version, never leaves
   anything loading with nothing on its way, and cannot loop through changed.
 sources:
+  - src/desktop/workspace/model/changes.ts
+  - src/desktop/workspace/model/changes.test.ts
+  - src/desktop/workspace/ui/chrome/changes-source.tsx
   - docs/state/tla/services/desktop/workspace/ChangeVersions.tla
   - protocol/product/v1.json
   - docs/design/change-review.md
@@ -17,10 +20,10 @@ model:
   config: tla/services/desktop/workspace/ChangeVersions.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-30T13:02:53.422Z
+  date: 2026-11-30T13:06:58.749Z
   config: tla/services/desktop/workspace/ChangeVersions.cfg
-  modelDigest: 18a71eea00603888ae232fd89ba9aaf4cb4646051f317ac47bf5864c06528156
-  states: 1816
+  modelDigest: 86fa3f5fbb960835585876fe0850435473151618e49ec851eb6fbe8360022ab7
+  states: 1749
   held:
     - DiffIsShownVersion
     - NoStuckLoading
@@ -38,7 +41,8 @@ from `changes.read` and each file's sides from `changes.file`. The methods
 are described in [change review](../../../../design/change-review.md).
 Tracking issue [#1566](https://github.com/nessalabs/nessa-agent/issues/1566);
 [#1570](https://github.com/nessalabs/nessa-agent/issues/1570) builds the
-store. Status is proposed: no code implements it yet.
+store. The store is [`model/changes.ts`](../../../../../src/desktop/workspace/model/changes.ts), driven by
+[`changes-source.tsx`](../../../../../src/desktop/workspace/ui/chrome/changes-source.tsx).
 
 ## One owner
 
@@ -75,7 +79,10 @@ cannot keep the view loading.
 When an applied listing has a new version, the store drops every file side it
 holds: they belong to the old version. A `changes.file` answer is applied only
 when its version is the shown listing's. A side is read in ranges from offset
-0 and shown when its last range is in.
+0 and shown when its last range is in. The store reads at most two sides at
+a time for each gateway, below the gateway's four concurrent change reads, so
+a listing or guide read always has room; a side still waiting when the shown
+version changes is not read.
 
 ## Nothing is left loading
 
@@ -86,7 +93,8 @@ the old one, so a file can show its new side while its old side is missing.
 The view asks for a side only when it has nothing for that side.
 
 - A `changed` answer marks the side stale, which shows as loading, and calls
-  `changes.read`. The next applied listing clears every stale file, **even
+  `changes.read`, unless a read is already on its way, whose answer settles
+  the side. The next applied listing clears every stale file, **even
   when its version is the one shown before**: an edit that was undone, or a
   save read halfway, gives the same version back, and keeping the stale entry
   would leave the side loading with nothing asking for it. The other side of
@@ -99,7 +107,9 @@ The view asks for a side only when it has nothing for that side.
 - A `changes.file` answer `moved` (the gateway no longer keeps the shown
   listing, or restarted) marks the side stale and reads the listing again,
   like `changed`, and counts toward the same at-most-twice bound as a
-  `moved` page.
+  `moved` page. While a read is already on its way it only marks the side
+  stale and is not counted, so several sides answering `moved` at once, as
+  after a gateway restart, send one read, not one each.
 - A `missing` answer (the base side's blob is no longer in the repository)
   shows that the base side is not there. It asks nothing and is kept while the
   version stays, so the file is never asked again for that version. Only a
@@ -197,5 +207,6 @@ real store does not need. The gateway's guide check is
 
 ## Model coverage
 
-Disposition: direct model, proposed. #1570 adds a random-order property test
-that replays these actions against the store's reducer.
+Disposition: direct model, implemented. [`changes.test.ts`](../../../../../src/desktop/workspace/model/changes.test.ts)
+replays these actions against the store's reducer in random order, with each
+side of a file on its own, and runs the controls against mutated reducers.

@@ -120,7 +120,10 @@ async fn paired_lists_filter_before_the_bound() {
     );
     let mut client = fixture.connect();
     let (_, first) = open_list(&mut client).await;
-    assert_eq!(first["payload"]["list"], listed["payload"]);
+    assert_eq!(
+        without_clock(&first["payload"]["list"]),
+        without_clock(&listed["payload"])
+    );
     client.close().await;
 }
 
@@ -134,7 +137,7 @@ async fn paired_lists_start_empty_without_grants() {
     let mut client = fixture.connect();
     let (id, first) = open_list(&mut client).await;
     assert_eq!(
-        first["payload"]["list"],
+        without_clock(&first["payload"]["list"]),
         json!({"conversations": [], "complete": true})
     );
     stored_row(&fixture, 2, false).await;

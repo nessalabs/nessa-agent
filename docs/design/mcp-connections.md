@@ -122,10 +122,20 @@ end of input (Nessa's own shell server) still does.
 
 - **Handshake.** The gateway sends `initialize` with protocol `2025-06-18`
   and `capabilities.extensions: { "io.modelcontextprotocol/ui": { mimeTypes:
-  ["text/html;profile=mcp-app"] } }`, accepts a server answering `2025-06-18`,
-  `2025-03-26` or `2024-11-05`, then sends `notifications/initialized`; the
-  session is open then, and its tools are listed in the background. It
-  declares no `roots`, `sampling` or `elicitation`.
+  ["text/html;profile=mcp-app"] } }`, accepts a server answering any revision in
+  `PROTOCOL_VERSIONS` (`nessa_sdk::infrastructure::mcp::versions`), then sends
+  `notifications/initialized`; the session is open then, and its tools are
+  listed in the background. It declares no `roots`, `sampling` or
+  `elicitation`.
+- **Answering a harness.** Every MCP server Nessa serves (the built-in
+  servers behind the relay, `nessa mcp`) answers `initialize` through
+  `answered_protocol_version`: the revision asked when Nessa speaks it, else
+  the newest revision that still opens with `initialize` (`2025-11-25`),
+  never `2026-07-28`, which a client using that handshake cannot accept. What
+  each pinned agent asks and accepts is recorded from its real binary in
+  `scripts/agents/mcp-clients.json` (`record-mcp-clients.mjs`); Rust tests
+  check every server against it, and the stress suite's scripted agent opens
+  its servers the same way.
 - **What the harness is given.** In `session/new`, each configured server is
   replaced by a stand-in under the same name: the gateway's own executable,
   `mcp-relay`, the relay socket, the server's name, and a digest of the

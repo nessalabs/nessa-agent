@@ -36,7 +36,7 @@ use nessa_protocol::product::generated::{
     ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
     ConversationPermissionReviewResult, ConversationPermissionRulesParams,
     ConversationPermissionRulesResult, ConversationPermissionSelectionState,
-    ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+    ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
     ConversationReorderParams, ConversationRevokePermissionRuleParams,
@@ -50,9 +50,9 @@ use nessa_protocol::product::generated::{
     PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ConversationMessageDelivery, ConversationMessageParams, ConversationMessageReceipt,
-    ConversationMessageRetiredReason, ConversationMessageState, ConversationMessageStatusParams,
-    ConversationMessageStatusResult,
+    ArtifactUnpublishParams, ConversationMessageDelivery, ConversationMessageParams,
+    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
+    ConversationMessageStatusParams, ConversationMessageStatusResult,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -63,6 +63,7 @@ use nessa_protocol::{
         ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
     },
 };
+use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
     commands::{
@@ -74,6 +75,7 @@ use nessa_sdk::application::agent_execution::{
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -974,6 +976,31 @@ async fn answer(
                     },
                 ))
             }
+            "artifact.unpublish" => {
+                let params = target_params!(ArtifactUnpublishParams);
+                let file = PublishedFile::new(
+                    Sha256Digest::parse(&params.digest)
+                        .map_err(|_| ConversationError::InvalidInput)?,
+                    MediaType::parse(&params.mime_type)
+                        .map_err(|_| ConversationError::InvalidInput)?,
+                    params.size,
+                )
+                .map_err(|_| ConversationError::InvalidInput)?;
+                service
+                    .unpublish(
+                        conversation_id(&params.conversation_id)?,
+                        session_caller(params.request_id.clone()),
+                        file,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationMutationResult {
+                        request_id: params.request_id,
+                        applied: true,
+                    },
+                ))
+            }
             "conversation.rename" => {
                 let params = target_params!(ConversationRenameParams);
                 // The domain owns what a title may be; the schema only bounds it.
@@ -1358,7 +1385,7 @@ pub(super) async fn read_list(
     // as conversation.observe. The subject tells a list from a read.
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
-    let mut listed = list_result(listed);
+    let mut listed = list_result(listed, state.view_clock.unix_milliseconds());
     super::read_access::admit_index_rows(state, session, &listed.conversations).await?;
     if let Some(appended) = append_shared(
         state,
@@ -1965,7 +1992,7 @@ fn passive_approval_modes() -> Result<Value, ConversationError> {
 /// conversation already exists". Refusing it here made one stale remembered
 /// name fail every send, close, reorder and permission answer in every
 /// conversation on the machine, because the panel sends it on all of them.
-fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
+pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
 
@@ -1982,6 +2009,7 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
         conversations: Vec::new(),
         complete: false,
         shared_conversation_ids: list.shared_conversation_ids.clone(),
+        server_now_ms: list.server_now_ms,
     };
     let Ok(empty) = success(request_id, &empty).to_wire_text() else {
         return list;
@@ -2009,7 +2037,7 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
 
 /// A list as the wire carries it, saying whether the bound left any out
 /// (`a_cut_list_says_so_on_the_wire`).
-fn list_result(listed: ConversationList) -> ConversationListResult {
+fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationListResult {
     ConversationListResult {
         conversations: listed
             .conversations
@@ -2021,6 +2049,8 @@ fn list_result(listed: ConversationList) -> ConversationListResult {
                 created_at_ms: entry.created_at_ms,
                 updated_at_ms: entry.updated_at_ms,
                 running: entry.running,
+                running_since_ms: entry.running_since_ms,
+                plan: entry.plan.map(wire_plan),
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),
@@ -2028,6 +2058,15 @@ fn list_result(listed: ConversationList) -> ConversationListResult {
             .collect(),
         complete: listed.complete,
         shared_conversation_ids: None,
+        server_now_ms,
+    }
+}
+
+fn wire_plan(plan: nessa_protocol::conversation::view::ListedPlan) -> ConversationPlanProgress {
+    ConversationPlanProgress {
+        completed: plan.completed.into(),
+        in_progress: plan.in_progress.into(),
+        total: plan.total.into(),
     }
 }
 
@@ -2135,6 +2174,8 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
                 created_at_ms: entry.created_at_ms,
                 updated_at_ms: entry.updated_at_ms,
                 running: entry.running,
+                running_since_ms: entry.running_since_ms,
+                plan: entry.plan.map(wire_plan),
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),

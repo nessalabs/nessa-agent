@@ -143,6 +143,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "artifact.unpublish": {
+    "readOnly": false,
+    "destructive": true
+  },
   "attachment.begin": {
     "readOnly": false,
     "destructive": false
@@ -399,6 +403,22 @@
     "readOnly": false,
     "destructive": false
   },
+  "channel.setHome": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.folderPack": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.folderRead": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "channel.folderSeed": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.readEarlier": {
     "readOnly": true,
     "destructive": false
@@ -484,6 +504,10 @@
     "destructive": false
   },
   "cloud.boxes.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.boxes.ensure": {
     "readOnly": false,
     "destructive": false
   },

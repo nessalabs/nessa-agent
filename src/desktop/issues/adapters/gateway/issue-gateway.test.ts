@@ -25,7 +25,7 @@ describe("the issue port on a gateway client", () => {
       issues,
       subscriptions: { issues: subscribe },
     } as unknown as IssueClient
-    const port = issueGateway(async () => client)
+    const port = issueGateway(async () => client, "local")
     const project = gatewayChannel.id
     await port.follow(project, { changes: () => undefined, ended: () => undefined }, {})
     await port.create({ project, title: "T" })

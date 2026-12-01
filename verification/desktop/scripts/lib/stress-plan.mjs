@@ -145,6 +145,10 @@ export const KNOBS = {
     default: 1,
     what: "replies streamed in over 512 small chunks and over 16 KB: the newest words are drawn live, still after the sidebar closes and opens, and a fresh read holds every word, nothing left out",
   },
+  browserTabs: {
+    default: 1,
+    what: "browser tabs opened in the focused conversation, hidden and restored with the right panel, then closed while the agent reads the same window",
+  },
   panels: {
     default: 1,
     what: "times the right panel is opened with ⌥⌘B beside a conversation, a message sent, expanded for that chat alone (its own tabs or note, no chat tabs; ⌘N docks it and the new session opens in sight), left with Escape, then closed",
@@ -191,11 +195,27 @@ export const KNOBS = {
   },
   issueBoards: {
     default: 1,
-    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, and the window goes back to three columns",
+    what: "times the Issues layout is chosen in Settings, a new task is opened on a project's board, moved from Todo to Backlog, opened, given two sub-tasks on the gateway whose rows and done tally follow the feed in the peek, and the window goes back to three columns",
+  },
+  projectTabs: {
+    default: 1,
+    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, the + menu opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief",
+  },
+  turnProgresses: {
+    default: 1,
+    what: "times a task's lead and helper run a turn whose agent publishes a plan: the owner row counts the lead's run time up on the window's clock, the helper row shows its plan as a bar and 1/3, and once both are stopped the run time is gone",
   },
   needsYous: {
     default: 1,
-    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open task #n shows the task's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+  },
+  issueAnswers: {
+    default: 1,
+    what: "times a lead thread asks on its issue and the person answers on the issue's page: the question entry lists its choices, a pick shows in Needs you too, Send there and ⌘↵ in Needs you race and the lead gets the label once, and the entry then reads Decided with it",
+  },
+  issueSidebars: {
+    default: 1,
+    what: "times the Issues layout's sidebar opens on Tasks with no Agents row, counts a task made in a project's Tasks tab in Tasks and in its project from the owner-wide feed, opens the task's page from Tasks, and goes back to the project on the tab it left in front",
   },
   tunnels: {
     default: 1,
@@ -243,7 +263,7 @@ export const KNOBS = {
   },
   menuPanels: {
     default: 1,
-    what: "times the menu-bar panel is opened over the run: its tabs are page dots after the chat's name, a message sent there wears the chat accent and its rim, the model's name shows only after a 2 s hover, the + tray grows out of + and its Agent downloads page is rows of a name and one word, the chat's Details sheet has no Approvals group, and a chat archived from Messages leaves a row card whose Undo brings it back",
+    what: "times the menu-bar panel is opened over the run: its tabs are page dots after the chat's name, a message sent there wears the chat accent and its rim, the model's name shows only after a 2 s hover, the + tray grows out of + and its Agent downloads page is rows of a name and one word, the chat's Details sheet has no Approvals group, a Messages row takes no sideways swipe, and a chat archived from its row's menu (Shift+F10) leaves a row card whose Undo brings it back",
   },
   passphrases: {
     default: 1,
@@ -259,7 +279,11 @@ export const KNOBS = {
   },
   cloudBoxes: {
     default: 1,
-    what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, the box found again by itself when its tunnel dies, the cloud's own address kept across a sleep and a wake, and Delete VM",
+    what: "Cloud Boxes made by picking Cloud box for a project, on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, the box found again by itself when its tunnel dies, the cloud's own address kept across a sleep and a wake, and Delete VM once the project is back on this Mac",
+  },
+  projectPlaces: {
+    default: 1,
+    what: "projects switched to the cloud while one of their sessions works: the dialog says it works on this Mac and stays there, Switch signs in to Boat and finds or makes the person's box on its own, the working session stays on this Mac, a new chat in the project runs on the box, Delete VM is refused while the project starts there, and switching back asks nothing",
   },
   voices: {
     default: 1,
@@ -299,7 +323,7 @@ export const KNOBS = {
   },
   styles: {
     default: 1,
-    what: "times the default channel's settings sheet is walked, one fixed size on every page: Where it runs ticks this machine and ticking Cloud box opens Provider and Boat's account or Agent37's key; then Threads are given the person's own words in the writer Your own opens (Cancel keeps nothing, saved only on Save, View shows them again): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
+    what: "times Threads in the default channel's settings are given the person's own words in the writer Your own opens (Cancel keeps nothing, saved only on Save, View shows them again): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
   },
   coordinators: {
     default: 1,
@@ -325,9 +349,13 @@ export const KNOBS = {
     default: 1,
     what: "chats whose details card is opened from the header button and with ⌥⌘I: it sits under the header and 12px above the composer, Escape closes it and gives focus back, its one Decisions row says a decision waits and opens Decisions in the focus view, where the card is gone, workspace shortcuts do nothing, the chat shows beside it, and the decision is answered there",
   },
+  seeThroughs: {
+    default: 1,
+    what: "times nothing a cover hides shows through it, sampled on every frame: Settings › Appearance › Motion switched from Reduced to Full, Reduced, System and Full keeps Settings opaque and replays no entrance on what is shown, and ⌘B folding and unfolding the sidebar under the Agents overview keeps what the overview covers under it",
+  },
   publishes: {
     default: 1,
-    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder",
+    what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder; then Delete in the Outputs ⋯ menu takes it out of Outputs, the gateway's view and the chat",
   },
   telemetries: {
     default: 1,
@@ -359,7 +387,7 @@ export const KNOBS = {
   },
   changes: {
     default: 1,
-    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after",
+    what: "change review against a real git repository in a channel's folder: the person reads the listing and a file's two sides in ranges, the agent reads the same change with read_changes and writes a guide with set_change_guide at that version, the guide reads back for the root, an edit makes that version stale, and .git is byte-identical after; in the window the card's Changes row opens Changes on Overview with the stale-guide line, Diff opens with its sidebar hidden and draws a side read in ranges, and a Reviewed mark holds until the file changes on disk",
   },
   long: {
     default: 30,
@@ -453,7 +481,11 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
+  add(knobs.projectTabs, () => ({ kind: "projectTabs" }))
+  add(knobs.turnProgresses, () => ({ kind: "turnProgress" }))
+  add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
+  add(knobs.issueAnswers, () => ({ kind: "issueAnswer" }))
   add(knobs.tunnels, () => ({ kind: "tunnel" }))
   add(knobs.drifts, () => ({ kind: "drift" }))
   add(knobs.upgrades, () => ({ kind: "upgrade" }))
@@ -466,6 +498,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.githubs, () => ({ kind: "github" }))
   add(knobs.boatSignIns, () => ({ kind: "boatSignIn" }))
   add(knobs.cloudBoxes, () => ({ kind: "cloudbox" }))
+  add(knobs.projectPlaces, () => ({ kind: "projectPlace" }))
   add(knobs.voices, () => ({ kind: "voice" }))
   add(knobs.passphrases, () => ({ kind: "passphrase" }))
   add(knobs.channels, () => ({ kind: "channel" }))
@@ -515,6 +548,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
   add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.seeThroughs, () => ({ kind: "seeThrough" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)
@@ -525,6 +560,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
     kind: "issueDelivery",
     comments: Math.max(1, knobs.issueComments),
   }))
+  // Browser tabs share the window without changing what an existing seed replays.
+  add(knobs.browserTabs, () => ({ kind: "browserTab" }))
   // Preset checks keep their original model. Positive model changes (a
   // `model` step, a `picker` step's bar, and the model an `appMode` step picks
   // under Simple's +) follow that work, using Ask before their review; chaos

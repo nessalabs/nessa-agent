@@ -142,6 +142,10 @@ export function channelActivity(sessions: readonly SessionSummary[]): ChannelAct
   }
 }
 
+export function runningCount(sessions: readonly SessionSummary[]): number {
+  return sessions.filter((session) => session.status === "running").length
+}
+
 export function statusCounts(sessions: readonly SessionSummary[]): {
   needsYou: number
 } {

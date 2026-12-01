@@ -75,6 +75,7 @@ import {
 import type { ModelRef } from "../../model/workspace-index"
 import { NewProjectIssueSource } from "../../../issues"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { coverRegion } from "../../../ui/cover"
 import "./new-channel.css"
 
 /** The question each step asks. */
@@ -183,6 +184,9 @@ function NewChannel({ flow }: { flow: ChannelCreation }) {
       ref={layer}
       className="new-channel"
       aria-label="New channel"
+      data-cover="new-channel"
+      data-flip="slide"
+      data-flip-id="new-channel"
       data-dropping={dropping || undefined}
     >
       <div className="new-channel-scroll">
@@ -337,16 +341,17 @@ function useDrops(watching: boolean): boolean {
 
 /**
  * Covers the session list and the panes while the flow is open: they stay
- * laid out beneath it, out of reach (`inert`), as under the Agents overview.
+ * laid out beneath it, out of reach, and move with it (`ui/cover.ts`), as
+ * under the Agents overview.
  */
 function useCovers(layer: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const content = layer.current
       ?.closest(".workspace")
       ?.querySelector<HTMLElement>(".workspace-content")
-    if (!content || content.hasAttribute("inert")) return
-    content.setAttribute("inert", "")
-    return () => content.removeAttribute("inert")
+    if (!content) return
+    const covering = coverRegion(content)
+    return () => covering.release()
   }, [layer])
 }
 

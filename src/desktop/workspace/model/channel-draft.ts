@@ -78,6 +78,15 @@ export interface ChannelDraft {
   /** Absolute files and folders, in the order they were added, none twice. */
   readonly resources: readonly string[]
   /** Owning gateway ID when creating a channel in a multi-gateway workspace. */
+  /**
+   * The project this channel is the twin of on a box: the Mac gateway's
+   * identity and the root's index id there (project-place.md).
+   */
+  readonly twinOf?: {
+    readonly gateway: string
+    readonly channel: string
+    readonly coordinator?: string
+  }
   readonly gatewayId?: string
   /** Absent: the channel keeps its own issues. */
   readonly issues?: ChannelIssues
@@ -190,6 +199,12 @@ export type ChannelFailure =
   | "invalid"
   | "forbidden"
   | "unavailable"
+  /** Where it runs changed since the window read it (`channel.setHome`). */
+  | "place-changed"
+  /** The box it would start on is not the person's any more. */
+  | "box-not-found"
+  | "folder-too-large"
+  | "copy-lost"
 
 /** The step a failure sends the person back to; null when it is no one step's. */
 export function failureStep(failure: ChannelFailure): ChannelStep | null {
@@ -210,6 +225,10 @@ export function failureStep(failure: ChannelFailure): ChannelStep | null {
     case "conflict":
     case "forbidden":
     case "unavailable":
+    case "place-changed":
+    case "box-not-found":
+    case "folder-too-large":
+    case "copy-lost":
       return null
   }
 }
@@ -243,5 +262,13 @@ export function failureText(failure: ChannelFailure): string {
       return "This window can’t make channels."
     case "unavailable":
       return "Nessa didn’t answer. Try again."
+    case "place-changed":
+      return "Where it runs changed elsewhere. Look again and pick."
+    case "box-not-found":
+      return "That cloud box isn’t yours any more."
+    case "folder-too-large":
+      return "This project’s folder is too big to copy to the cloud box."
+    case "copy-lost":
+      return "The project’s files didn’t arrive whole. Try again."
   }
 }

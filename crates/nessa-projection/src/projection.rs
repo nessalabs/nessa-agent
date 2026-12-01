@@ -1677,7 +1677,9 @@ impl Projection {
             ExecutionUpdate::QuestionAsked { .. } | ExecutionUpdate::PermissionRequested { .. } => {
                 self.view.messages[index].status = ConversationMessageStatus::Running;
             }
-            ExecutionUpdate::PermissionCancelled(_) | ExecutionUpdate::QuestionClosed { .. } => {}
+            ExecutionUpdate::PermissionCancelled(_)
+            | ExecutionUpdate::QuestionClosed { .. }
+            | ExecutionUpdate::Plan(_) => {}
             ExecutionUpdate::DeadlineAnswered { .. } => {
                 if deadline_notice_shown {
                     self.view.messages[index].status = ConversationMessageStatus::Running;

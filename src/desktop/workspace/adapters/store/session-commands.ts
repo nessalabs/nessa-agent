@@ -3,6 +3,8 @@
  * answer, stop, pin, archive, rename, delete — and whether this host can
  * open a provider's login. Re-exported by `commands.ts`, the one list.
  */
+import { parseQualifiedId } from "../../model/gateway-id"
+import { channelOnGateway } from "../../model/project-join"
 import { applyStagedModel, modelChanging } from "./model-commands"
 import {
   atWork,
@@ -76,6 +78,17 @@ function hasCurrentHome(state: WorkspaceState, sessionId: string): boolean {
 }
 
 /**
+ * The channel a session of `project` starts in: the project's own channel on
+ * the gateway the session was minted on, which is its root or a twin on a box
+ * (project-join.ts). A project the index has no places for starts in itself.
+ */
+function startsIn(state: WorkspaceState, project: string, sessionId: string): string {
+  const channel = channelOf(state, project)
+  if (!channel) return project
+  return channelOnGateway(channel, parseQualifiedId(sessionId).gatewayId) ?? project
+}
+
+/**
  * Asks the source to take a message already in the outbox. While the source
  * has not spoken of the session — it began here, at revision 0 — the message
  * carries what the session starts with, which the source takes once however
@@ -123,7 +136,7 @@ function deliver(
         start: knownToSource(session)
           ? undefined
           : {
-              channelId: session.channelId,
+              channelId: startsIn(state, session.channelId, sessionId),
               title: session.title,
               ...(access ? { access } : {}),
             },

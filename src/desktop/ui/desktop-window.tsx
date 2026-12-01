@@ -10,6 +10,7 @@ import { SettingsHost, useSettingsOpening } from "../settings"
 import { DevicesView } from "../devices"
 import { IssuesLayout, useNeedsYouLink } from "../issues"
 import {
+  DecisionAnswersProvider,
   DecisionsHost,
   RailContentProvider,
   SessionsInSidebar,
@@ -60,7 +61,7 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   return (
-    <>
+    <DecisionAnswersProvider>
       {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
           A startup screen, or the splash while the gateway connects, covers
           both and takes the pointer itself. */}
@@ -95,6 +96,6 @@ export function DesktopWindow({
       />
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
-    </>
+    </DecisionAnswersProvider>
   )
 }

@@ -133,3 +133,8 @@
   font-weight: 500;
   white-space: nowrap;
 }
+
+.chat-context-counts {
+  flex: none;
+  font-weight: 500;
+}

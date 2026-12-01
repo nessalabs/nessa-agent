@@ -31,7 +31,7 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
    fails. A Rust rule every crate holds goes in the `[workspace.lints]` table of
    the root [Cargo.toml](Cargo.toml), with one line on why.
 7. **Degrade honestly.** Survivable edge failures stay survivable (log and
-   continue). Missing capabilities stay explicit no-ops — no fake success.
+   continue). Apply [feature failure isolation](#feature-failure-isolation) at the owning boundary. Missing capabilities stay explicit no-ops — no fake success.
 8. **Organization is reviewed.** Put changes in the owning feature and layer;
    keep source, tests, and documentation navigable by the same vocabulary.
    Follow the [repository-wide organization checks](#organization-across-the-repository).
@@ -127,6 +127,23 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     [conversation stress](#conversation-stress).
 
 If a gate fails, fix it in the same PR.
+
+## Feature failure isolation
+
+A noncritical feature may fail while the rest of Nessa keeps working. Its owner
+handles errors from rendering, asynchronous operations and native adapters,
+including startup and teardown. Keep cleanup scoped to that instance. Discard
+late callbacks from failed instances and preserve unrelated work. When a
+visible feature becomes unusable, show the failure in its own view and provide
+a safe way to retry or close it. Record enough diagnostic context to identify the
+failed operation without recording sensitive input.
+
+Identify which failures the boundary can actually contain. A UI error boundary
+cannot intercept a native process exit. Use process isolation when a dependency
+can terminate the host, or eliminate the fatal path at its source. Reserve
+intentional app termination for critical failures where continued operation could
+violate a named safety or data-integrity invariant. Document that invariant and
+why stopping the affected operation alone is insufficient.
 
 ## Local code review gate
 
@@ -352,6 +369,7 @@ that their combination describes a possible execution.
 
 | Dimension | Required questions and evidence |
 | --- | --- |
+| Feature failure isolation | For each changed failure boundary, inject a representative failure and exercise the [isolation contract](#feature-failure-isolation). Can a user still complete an independent action, retry or dismiss the failed feature, and keep working after a stale callback or cleanup failure? Identify the process that survived and any fatal paths the test did not exercise. For intentional termination, challenge the stated critical invariant. |
 | Authority and identity | Can Clone, restoration, a detached handle, or a public constructor create another mutable dispatch/decision authority? Does every delayed command identify its intended execution, including bulk operations? Can an old callback affect a reused identity in a later run? Read-only evidence may be shared; mutable authority must have one owner — see gate 13, which holds for any rule, not only for authority objects. |
 | Domain invariants | Are legal transitions, sequence continuity, and stable correlation validated by their owning domain? Are cause/initiator combinations validated at the boundary that owns attribution? A valid individual record does not make a valid history. Enumerate accepted causes for each operation separately (permission cancellation, execution finish, session close); one valid cause enum is not valid at every lifecycle boundary. Execution-specific causes require execution correlation; idle attachment failures need their own meaning. Retain the first transition evidence needed to validate later settlement; a boolean closed flag loses the original cause. Keep a local closure distinct from a later independent execution failure: preserve both causes rather than requiring equality or leaving active state stranded. Check state after settlement as well as before it. Invalid input must leave authoritative state and prior evidence unchanged. |
 | Admission and concurrency | Identify the point at which the SDK owns a submitted command and the point at which close excludes new work. Exercise accepted commands overtaken by close, dropped waiters, queued work, native steering, preparation, hooks, and cleanup. Check incoming observations after close as well as outgoing commands; retaining an active execution for settlement does not authorize new state mutation. Inspect async lock waiters across select branches: handling one branch must not wait behind a suspended sibling future that only this task can poll. Cancellation between authority changes and their effects must not leave stale authority. Error publication belongs to that boundary too: a delayed old-generation failure must not revoke confirmed recovery of a new generation. Separate admission, delivery, and confirmed external effects. Trace every explicit and automatic shutdown caller through the same coordinator; test already-admitted controls as well as late arrivals. A control awaiting teardown must not prevent teardown from starting. Dropping a waiter must not release dispatch authority while provider work can continue; test both caller cancellation and task panic. |
@@ -360,6 +378,7 @@ that their combination describes a possible execution.
 | Audit | Apply the [audit gate](#audit-evidence-is-part-of-the-behavior) to idle and active paths, empty collections, bulk cleanup, deadlines, provider loss, and dropped handles. Verify exact target, before/after meaning, cause, and known initiator. Test sink rejection/timeout and combined transport/cleanup failure; a returned object or UI event is not delivery to the required sink. |
 | Representation boundaries | Exercise external input before side effects: malformed or unsupported variants, non-UTF-8 OS paths, serialization failures, and platform differences. Filesystem names must preserve domain identity equality on case-insensitive filesystems and respect component limits; test distinct IDs concurrently and after reopen. Validate before spawning or dispatching; a panic or dropped task must not replace a typed configuration error. Reject duplicate or contradictory policy-bearing keys before selecting their values, including nested JSON keys before map decoding can collapse them; test both entry orders and repeated equal values. Round trips alone do not cover hostile input. Inspect notifications during startup and restoration RPCs, not only the steady-state reader: ordering must not bypass negotiated model or permission policy. |
 | Resource bounds | Include retained identity text, collection elements, spare capacity where retained, and repeated copies (including collection keys separately from entity IDs) in budget analysis. Compare initial admission with sparse updates, replacement, and release. Validate or account for every retained identity at its owning boundary, including session identities copied into evidence; a text-length limit must not retain unbounded spare allocation capacity. Keep bounded pending capacity distinct from intentionally retained identity/history growth. Treat caller-supplied size/token estimates as untrusted: enforce actual retained-byte bounds before cloning, saving, or queueing external input, and test exact limits with multibyte text. Inspect constructor complexity before any later budget gate: avoid quadratic duplicate scans over untrusted collections. Compact immutable collections as well as their element text, and cover provider metadata and streamed output alongside input. Include recursive error diagnostics before their first clone or persistence; bounding diagnostics must preserve typed cleanup and failure meaning. |
+| Covers and layers (UI) | Apply [Covers](#covers) to anything drawn over something that stays painted beneath it. Is it opaque from its first frame, with only its contents arriving? Does what it hides move with it on every motion (a fold, a resize, a panel), or is it left where it lands while the cover slides? Does a setting change (motion, theme, layout) restart an animation on what is already shown? A crossfade between two stacked surfaces, a translucent cover, or a hidden layer kept painted under a moving one is a finding unless the change shows the sampler run over it. |
 | Public surface and organization | Follow the naming, DDD, imports, module maps, and [SDK documentation gate](#sdk-api-documentation). Check every exported type, field, variant, method, and port, not just entry points. Public enum payloads are public mutable fields too: a value object must not expose owned String/Vec data that callers can grow through a mutable pattern match. Prefer private immutable storage with borrowed inspection; replacement remains explicit. Use scoped missing_docs enforcement. Remove unused dependencies and speculative abstractions; test real adapter substitution. |
 
 ### Evidence and closure
@@ -1037,6 +1056,52 @@ WKWebView, so Chrome alone is not evidence.
   the checks already record (`recordFailedRequest` in
   `verification/desktop/scripts/lib/browser.mjs`). Live provider checks that
   need an owner credential stay separate (`pnpm agent:e2e`).
+
+## Covers
+
+A cover is a surface drawn over part of the window while what it hides stays
+mounted and painted underneath: Settings, the Agents overview, the New channel
+flow, an item's full view beside the rail, the connecting splash. Keeping the
+hidden part alive is right (its scroll, caret and layout survive, and leaving
+the cover costs nothing), but it means two surfaces are painted in one place,
+and any motion of the cover can show the one beneath. A fade-in shows it
+through the cover; a slide shows it beside the cover. Settings replaying its
+fade over the workspace when the motion setting changed, and the session list
+standing uncovered beside the sliding Agents overview on ⌘B, were both this.
+
+- **A cover is opaque from its first painted frame.** Never animate a cover's
+  own opacity or position in; let what is inside it arrive. It may fade out
+  only as it hands over to what it covers, which is then what stays
+  (`[data-leaving]`). Mark its root `data-cover="<name>"` and add the name to
+  `styles.test.ts`, which refuses an animation or a faded opacity on it.
+- **What a cover hides moves with it.** Cover a region with `coverRegion`
+  (`src/desktop/ui/cover.ts`): it makes the region inert and marks it
+  `data-under-cover`, and a FLIP slides it with its cover. `inert` alone means a
+  column that folded away, which a FLIP leaves where it lands. The
+  `nessa/one-surface` lint refuses setting `inert` by hand.
+- **Changing how much the window moves starts no motion.** Reduced motion
+  takes animations away and Full gives them back, and the browser treats an
+  animation given back as new. The motion setting is applied through
+  `withoutStartingMotion` (`adapters/motion-preference.ts`), which finishes
+  what the change started before it is painted.
+- **A switch between two live views is one transition.** When one view
+  stands in for another in the same place and the change should animate (a
+  theme repainting every colour, a view replacing another), go through
+  `switchSurface` (`src/desktop/ui/surface-switch.ts`): the browser
+  photographs the window, makes the change, and crossfades the two pictures,
+  so no live layer is drawn through another. Never crossfade two live layers
+  on their own animations. With reduced motion, or no view transitions in the
+  webview, the change lands at once; `nessa/one-surface` refuses a
+  `startViewTransition` anywhere else.
+- **The check is per frame, in a real browser.** `covers.mjs` and the stress
+  check's `seeThrough` step run the see-through sampler
+  (`verification/desktop/scripts/lib/see-through.mjs`) over each action that
+  moves a cover. A new cover, or a new way to move one, adds its action there.
+
+Review asks, of any change that draws something over something else or moves
+it: is it a cover; is it opaque on its first frame; does anything under it
+move differently from it, or stay painted where its motion uncovers it; and
+does a settings change replay an entrance.
 
 ## Conversation stress
 

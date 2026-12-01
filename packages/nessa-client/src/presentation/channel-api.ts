@@ -1,12 +1,22 @@
 import { NessaRpcError } from "../application/rpc-error.js"
+import { canonicalBase64 } from "../protocol/passive-read-validate.js"
 import type { RpcRequester } from "../application/session-port.js"
 import { ChannelErrorCode, ProductMethod, channelRules } from "../generated/product.js"
 import type {
   ApprovalMode,
   Channel,
   ChannelCreateParams,
+  ChannelFolderPack,
+  ChannelFolderPackParams,
+  ChannelFolderReadParams,
+  ChannelFolderSeedParams,
+  ChannelFolderSeedResult,
   ChannelListResult,
+  ChannelPlace,
   ChannelSetCoordinatorParams,
+  ChannelSetHomeParams,
+  ChannelTwin,
+  ChannelTwinOf,
 } from "../generated/product.js"
 
 /**
@@ -37,6 +47,19 @@ export type ChannelApi = {
    * is its coordinator.
    */
   setCoordinator(params: ChannelSetCoordinatorParams): Promise<Channel>
+  /**
+   * Choose where a channel's new sessions start: here (`home: null`) or its
+   * twin on one of this gateway's Cloud Boxes. Taken only from
+   * `expectedVersion`, the `place.version` last read; otherwise refused
+   * `place_changed`. A box this gateway does not hold, or holds refused or
+   * deleted, is refused `box_not_found`. Sessions already started stay put.
+   */
+  setHome(params: ChannelSetHomeParams): Promise<Channel>
+  folderPack(params: ChannelFolderPackParams): Promise<ChannelFolderPack>
+  folderRead(params: ChannelFolderReadParams): Promise<Uint8Array>
+  folderSeed(
+    params: Omit<ChannelFolderSeedParams, "data"> & { readonly data: Uint8Array },
+  ): Promise<ChannelFolderSeedResult>
 }
 
 export function createChannelApi(session: RpcRequester): ChannelApi {
@@ -58,6 +81,61 @@ export function createChannelApi(session: RpcRequester): ChannelApi {
       if (!isRecord(answer) || !onlyKeys(answer, ["channel"]))
         throw new Error("Invalid channel coordinator response")
       return channel(answer.channel, "Invalid channel coordinator response")
+    },
+    setHome: async (params) => {
+      const answer = await session.request(ProductMethod.ChannelSetHome, params)
+      if (!isRecord(answer) || !onlyKeys(answer, ["channel"]))
+        throw new Error("Invalid channel home response")
+      return channel(answer.channel, "Invalid channel home response")
+    },
+    folderPack: async (params) => {
+      const answer = await session.request(ProductMethod.ChannelFolderPack, params)
+      if (
+        !isRecord(answer) ||
+        !onlyKeys(answer, ["pack"]) ||
+        !isRecord(answer.pack) ||
+        !onlyKeys(answer.pack, ["size", "digest", "history"]) ||
+        !Number.isSafeInteger(answer.pack.size) ||
+        (answer.pack.size as number) < 1 ||
+        (answer.pack.size as number) > channelRules.maxCopyBytes ||
+        typeof answer.pack.digest !== "string" ||
+        !DIGEST.test(answer.pack.digest) ||
+        typeof answer.pack.history !== "boolean"
+      )
+        throw new Error("Invalid channel pack response")
+      return {
+        size: answer.pack.size as number,
+        digest: answer.pack.digest,
+        history: answer.pack.history,
+      }
+    },
+    folderRead: async (params) => {
+      const answer = await session.request(ProductMethod.ChannelFolderRead, params)
+      if (!isRecord(answer) || !onlyKeys(answer, ["data"]))
+        throw new Error("Invalid channel read response")
+      try {
+        return canonicalBase64(answer.data, channelRules.copyChunkBytes, true)
+      } catch {
+        throw new Error("Invalid channel read response")
+      }
+    },
+    folderSeed: async (params) => {
+      if (params.data.length > channelRules.copyChunkBytes)
+        throw new Error("A copy piece is too big")
+      const answer = await session.request(ProductMethod.ChannelFolderSeed, {
+        ...params,
+        data: toBase64(params.data),
+      })
+      if (
+        !isRecord(answer) ||
+        !onlyKeys(answer, ["received", "seeded"]) ||
+        !Number.isSafeInteger(answer.received) ||
+        (answer.received as number) < 0 ||
+        (answer.received as number) > params.size ||
+        typeof answer.seeded !== "boolean"
+      )
+        throw new Error("Invalid channel seed response")
+      return { received: answer.received as number, seeded: answer.seeded }
     },
     list: async () => {
       const channels: Channel[] = []
@@ -127,13 +205,28 @@ const CHANNEL_KEYS = [
   "agent",
   "model",
   "approvalMode",
+  "notes",
   "createdAtMs",
   "coordinatorConversationId",
   "coordinatorOn",
+  "place",
+  "twinOf",
 ] as const
+const PLACE_KEYS = ["version", "homeBox", "twins"] as const
+const TWIN_KEYS = ["box", "channel"] as const
+const TWIN_OF_KEYS = ["gateway", "channel"] as const
+const BOX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const UUID = BOX_ID
 const MODES = new Set<string>(["ask", "auto", "full"])
 const CHANNEL_ID = /^(default|ch_[a-z2-7]{10})$/
 const MADE_CHANNEL_ID = /^ch_[a-z2-7]{10}$/
+const DIGEST = /^sha256:[0-9a-f]{64}$/
+function toBase64(bytes: Uint8Array): string {
+  let binary = ""
+  for (let index = 0; index < bytes.length; index += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  return btoa(binary)
+}
 
 function channel(value: unknown, invalid: string): Channel {
   if (!isRecord(value) || !onlyKeys(value, CHANNEL_KEYS)) throw new Error(invalid)
@@ -150,10 +243,13 @@ function channel(value: unknown, invalid: string): Channel {
     !nullableText(value.model) ||
     typeof value.approvalMode !== "string" ||
     !MODES.has(value.approvalMode) ||
+    typeof value.notes !== "string" ||
     !Number.isSafeInteger(value.createdAtMs) ||
     (value.createdAtMs as number) < 0
   )
     throw new Error(invalid)
+  const place = channelPlace(value.place, invalid)
+  const twinOf = value.twinOf === null ? null : channelTwinOf(value.twinOf, invalid)
   return {
     channelId: value.channelId,
     name: value.name,
@@ -162,9 +258,73 @@ function channel(value: unknown, invalid: string): Channel {
     agent: value.agent as string | null,
     model: value.model as string | null,
     approvalMode: value.approvalMode as ApprovalMode,
+    notes: value.notes,
     createdAtMs: value.createdAtMs as number,
     coordinatorConversationId: value.coordinatorConversationId as string | null,
     coordinatorOn: value.coordinatorOn,
+    place,
+    twinOf,
+  }
+}
+
+function channelPlace(value: unknown, invalid: string): ChannelPlace {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(value, PLACE_KEYS) ||
+    !Number.isSafeInteger(value.version) ||
+    (value.version as number) < 0 ||
+    !(
+      value.homeBox === null ||
+      (typeof value.homeBox === "string" && BOX_ID.test(value.homeBox))
+    ) ||
+    !Array.isArray(value.twins) ||
+    value.twins.length > channelRules.maxTwins
+  )
+    throw new Error(invalid)
+  const twins = value.twins.map((twin) => channelTwin(twin, invalid))
+  if (
+    twins.some((twin, index) => index > 0 && (twins[index - 1]?.box ?? "") >= twin.box) ||
+    (value.homeBox !== null && !twins.some((twin) => twin.box === value.homeBox))
+  )
+    throw new Error(invalid)
+  return { version: value.version as number, homeBox: value.homeBox, twins }
+}
+
+function channelTwin(value: unknown, invalid: string): ChannelTwin {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(value, TWIN_KEYS) ||
+    typeof value.box !== "string" ||
+    !BOX_ID.test(value.box) ||
+    typeof value.channel !== "string" ||
+    !MADE_CHANNEL_ID.test(value.channel)
+  )
+    throw new Error(invalid)
+  return { box: value.box, channel: value.channel }
+}
+
+function channelTwinOf(value: unknown, invalid: string): ChannelTwinOf {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(
+      value,
+      Object.hasOwn(value, "coordinator")
+        ? [...TWIN_OF_KEYS, "coordinator"]
+        : TWIN_OF_KEYS,
+    ) ||
+    typeof value.gateway !== "string" ||
+    value.gateway.length === 0 ||
+    new TextEncoder().encode(value.gateway).length > channelRules.maxTwinGatewayBytes ||
+    typeof value.channel !== "string" ||
+    !CHANNEL_ID.test(value.channel) ||
+    (Object.hasOwn(value, "coordinator") &&
+      (typeof value.coordinator !== "string" || !UUID.test(value.coordinator)))
+  )
+    throw new Error(invalid)
+  return {
+    gateway: value.gateway,
+    channel: value.channel,
+    ...(typeof value.coordinator === "string" ? { coordinator: value.coordinator } : {}),
   }
 }
 

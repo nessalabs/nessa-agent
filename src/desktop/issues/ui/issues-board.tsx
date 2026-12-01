@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from "react"
+import { inNewTab, type OpenIssue } from "./open-issue"
 import {
   KanbanBoard,
   KanbanCard,
@@ -14,15 +15,16 @@ import {
   boardMove,
   type IssueStatusId,
 } from "../model/board"
-import { canMove, shownStatus } from "../model/issue-copy"
+import { boardCards, canMove, shownStatus } from "../model/issue-copy"
 import { inTab, type IssueTab } from "../model/issue-list"
 import type { IssuesCopy } from "../adapters/store/issues-store"
 import { IssueCardFace } from "./issue-card"
+import { StatusRing } from "./issue-glyphs"
 
 export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
   const columns: Record<string, IssueCard[]> = {}
   for (const column of boardColumns) columns[column.id] = []
-  for (const card of Object.values(copy.held)) {
+  for (const card of boardCards(copy)) {
     const status = shownStatus(copy, card)
     if (Object.hasOwn(columns, status)) columns[status]?.push(card)
   }
@@ -45,7 +47,7 @@ export function IssuesBoard({
   tracked: boolean
   known: boolean
   onMove: (move: { issueId: string; to: IssueStatusId }) => void
-  onOpen: (issueId: string) => void
+  onOpen: OpenIssue
 }) {
   const columns = useMemo(() => cardsByColumn(copy), [copy])
   const shown = boardColumns.filter((column) => inTab(tab, column.id))
@@ -82,16 +84,12 @@ export function IssuesBoard({
             data-status={column.id}
           >
             <div className="issues-column-head">
-              <span
-                className="issues-column-ring"
-                data-status={column.id}
-                aria-hidden="true"
-              />
+              <StatusRing status={column.id} />
               <span className="issues-column-name">{column.label}</span>
-              <span className="issues-column-count">{cards.length}</span>
+              <span className="issues-column-count nessa-count">{cards.length}</span>
             </div>
             <KanbanColumnList
-              aria-label={`${column.label} issues`}
+              aria-label={`${column.label} tasks`}
               className="issues-column-list"
               accepts={accepts}
               virtualize={{ itemHeight: boardCardHeight, overscan: 6 }}
@@ -109,7 +107,7 @@ export function IssuesBoard({
                     aria-label={`#${card.number} ${card.title}`}
                     disabled={!canMove(copy, cardId)}
                     data-issue={card.number}
-                    onDoubleClick={() => onOpen(cardId)}
+                    onClick={(event) => onOpen(cardId, inNewTab(event))}
                     onKeyDown={(event) => {
                       if (
                         event.key === "Enter" &&

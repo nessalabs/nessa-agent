@@ -140,6 +140,10 @@ sequenceDiagram
    taken as current, and nothing orders two separate requests by version.
    The project settings row holds the feed and shows this source; it reads
    nothing of its own.
+8. **The board shows what the feed brought.** Cards read only for an open
+   issue's sub-issue rows or its own page are held off the board
+   (`offBoard`) until the project page or a frame brings them
+   ([sub-issues](issues-sub-issues.md)).
 
 ## States of one project's feed
 

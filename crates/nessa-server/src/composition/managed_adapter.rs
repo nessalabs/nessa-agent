@@ -31,8 +31,11 @@ impl ManagedAdapter {
         let variable = match agent {
             AgentId::Claude => "CLAUDE_CODE_EXECUTABLE",
             AgentId::Codex => "CODEX_PATH",
-            AgentId::Opencode => {
-                return Err(RunError::Agent("OpenCode has no Node adapter".into()))
+            AgentId::Opencode | AgentId::Kiro => {
+                return Err(RunError::Agent(format!(
+                    "{} has no Node adapter",
+                    agent.name()
+                )))
             }
         };
         let environment = BTreeMap::from([(

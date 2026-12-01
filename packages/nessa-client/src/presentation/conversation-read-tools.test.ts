@@ -12,7 +12,11 @@ import {
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 
 const conversationId = "00000000-0000-4000-8000-000000000001"
-const listed: ConversationListResult = { conversations: [], complete: false }
+const listed: ConversationListResult = {
+  conversations: [],
+  complete: false,
+  serverNowMs: 0,
+}
 
 function setup() {
   const list = vi.fn<ConversationApi["list"]>().mockResolvedValue(listed)

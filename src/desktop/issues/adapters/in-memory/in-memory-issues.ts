@@ -8,8 +8,14 @@ import type {
   IssueReadGithubResult,
   IssueSourceResult,
 } from "@nessa/client"
-import type { IssueFeed, IssueFeedEvents, IssuesGateway } from "../../application/ports"
+import type {
+  IssueFeed,
+  IssueFeedEvents,
+  IssuesGateway,
+  StartLead,
+} from "../../application/ports"
 import { gatewayText, utf8Bytes } from "../../model/issue-text"
+import { isEveryProject } from "../../model/feed-key"
 import { sampleGithubRead } from "./sample-github"
 
 interface Stored {
@@ -20,10 +26,13 @@ interface Stored {
 interface Live {
   id: string
   projectId: string
+  every: boolean
   cursor: number
   events: IssueFeedEvents
   incarnation: string
   closed: boolean
+  told?: string
+  hidden: Set<string>
 }
 
 export interface InMemoryIssuesOptions {
@@ -34,12 +43,19 @@ export interface InMemoryIssuesOptions {
 
 export interface InMemoryIssues extends IssuesGateway {
   seed(issue: Partial<Issue> & { projectId: string; title: string }): Issue
-  touch(issueId: string, change: Partial<Issue> & { comment?: string }): Issue
+  touch(
+    issueId: string,
+    change: Partial<Issue> & {
+      comment?: string
+      question?: { readonly body: string; readonly decisionId: string }
+    },
+  ): Issue
   elsewhere(): void
   drop(): void
   lag(projectId: string): void
   restore(keep?: (issue: Issue) => boolean): void
   revoke(projectId: string): void
+  grant(projectId: string): void
   githubRead(issueId: string): void
   githubRefuse(code: string | null): void
   hold(): void
@@ -74,6 +90,11 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
   const live = new Map<string, Live>()
   const revoked = new Set<string>()
   const calls: string[] = []
+  let started = 0
+  const startedThread = (start: StartLead | undefined) => {
+    started += 1
+    return `started-${start?.agent ?? "default"}-${started}`
+  }
   const githubHeld = new Map<string, IssueReadGithubResult>()
   let githubRefusal: string | null = null
   const sources = new Map<
@@ -195,28 +216,50 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
   function wake(projectId: string) {
     for (const sub of live.values()) {
-      if (sub.projectId !== projectId || sub.closed) continue
+      if ((!sub.every && sub.projectId !== projectId) || sub.closed) continue
       deliver(() => send(sub))
     }
   }
 
+  const follows = (sub: Live, projectId: string) =>
+    sub.every ? !revoked.has(projectId) : projectId === sub.projectId
+
   function send(sub: Live) {
     if (sub.closed || sub.incarnation !== inc()) return
+    for (const s of store.values())
+      if (s.issue.changeSeq > sub.cursor && !follows(sub, s.issue.projectId))
+        sub.hidden.add(s.issue.projectId)
     const past = [...store.values()]
-      .filter(
-        (s) => s.issue.projectId === sub.projectId && s.issue.changeSeq > sub.cursor,
-      )
+      .filter((s) => follows(sub, s.issue.projectId) && s.issue.changeSeq > sub.cursor)
       .sort((a, b) => a.issue.changeSeq - b.issue.changeSeq)
       .slice(0, 64)
     const last = past.at(-1)
-    if (!last) return
-    const frame: IssueChangesFrame = {
-      after: { incarnation: sub.incarnation, changeSeq: sub.cursor },
-      cursor: { incarnation: sub.incarnation, changeSeq: last.issue.changeSeq },
-      issues: past.map(card),
+    if (last) {
+      const frame: IssueChangesFrame = {
+        after: { incarnation: sub.incarnation, changeSeq: sub.cursor },
+        cursor: { incarnation: sub.incarnation, changeSeq: last.issue.changeSeq },
+        issues: past.map(card),
+      }
+      sub.cursor = frame.cursor.changeSeq
+      sub.events.changes(frame)
     }
-    sub.cursor = frame.cursor.changeSeq
-    sub.events.changes(frame)
+    if (sub.every) sendCounts(sub)
+  }
+
+  function sendCounts(sub: Live) {
+    const open = new Map<string, number>()
+    for (const { issue } of store.values()) {
+      if (!follows(sub, issue.projectId)) continue
+      const closed = issue.status === "done" || issue.status === "canceled"
+      open.set(issue.projectId, (open.get(issue.projectId) ?? 0) + (closed ? 0 : 1))
+    }
+    const projects = [...open]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([projectId, count]) => ({ projectId, open: count }))
+    const told = JSON.stringify(projects)
+    if (sub.told === told) return
+    sub.told = told
+    sub.events.counts?.({ projects })
   }
 
   function end(sub: Live, end: Parameters<IssueFeedEvents["ended"]>[0]) {
@@ -247,6 +290,7 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
   const gateway: InMemoryIssues = {
     bounds: issueBounds,
+    projectOf: (projectId) => projectId,
     get calls() {
       return calls
     },
@@ -287,19 +331,28 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
 
     touch(issueId, change) {
       const stored = find(issueId)
-      const { comment, ...fields } = change
+      const { comment, question, ...fields } = change
       stored.issue = { ...stored.issue, ...fields }
       if (Object.keys(fields).length > 0)
         stored.issue = { ...stored.issue, version: stored.issue.version + 1 }
+      const threadId = stored.issue.lead?.threadId ?? "thread"
       stamp(
         stored,
-        comment === undefined
-          ? undefined
-          : ({
-              author: { kind: "thread", id: stored.issue.lead?.threadId ?? "thread" },
+        question !== undefined
+          ? ({
+              author: { kind: "thread", id: threadId },
               kind: "comment",
-              body: comment,
-            } as Omit<IssueEntry, "entryId" | "at">),
+              body: question.body,
+              intent: "question",
+              decision: { threadId, decisionId: question.decisionId },
+            } as Omit<IssueEntry, "entryId" | "at">)
+          : comment === undefined
+            ? undefined
+            : ({
+                author: { kind: "thread", id: threadId },
+                kind: "comment",
+                body: comment,
+              } as Omit<IssueEntry, "entryId" | "at">),
       )
       return full(stored)
     },
@@ -331,11 +384,18 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       for (const sub of [...live.values()]) end(sub, { reason: "disconnected" })
     },
 
+    grant(projectId) {
+      revoked.delete(projectId)
+      for (const sub of [...live.values()])
+        if (sub.every && sub.hidden.has(projectId)) end(sub, { reason: "source_closed" })
+    },
+
     revoke(projectId) {
       revoked.add(projectId)
       for (const sub of [...live.values()])
         if (sub.projectId === projectId)
           end(sub, { reason: "refused", code: "issue_not_permitted" })
+      wake(projectId)
     },
 
     hold() {
@@ -351,16 +411,22 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
     follow(projectId, events, { after }) {
       calls.push("subscribe")
       return answer((): IssueFeed => {
-        check(projectId)
+        const every = isEveryProject(projectId)
+        if (!every) check(projectId)
         const resumed =
-          after !== undefined && after.incarnation === inc() && after.changeSeq <= seq
+          !every &&
+          after !== undefined &&
+          after.incarnation === inc() &&
+          after.changeSeq <= seq
         const sub: Live = {
           id: String(++subscriptions),
           projectId,
+          every,
           cursor: resumed ? after.changeSeq : seq,
           events,
           incarnation: inc(),
           closed: false,
+          hidden: new Set(revoked),
         }
         live.set(sub.id, sub)
         const head: IssueCursor = { incarnation: inc(), changeSeq: seq }
@@ -382,18 +448,23 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       return answer(() => {
         const sub = live.get(subscriptionId)
         if (!sub) throw new NessaRpcError("unknown_subscription", "ended")
-        check(sub.projectId)
+        if (!sub.every) check(sub.projectId)
         if (closedSince !== undefined && !Number.isSafeInteger(closedSince))
           throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
         if (parent !== undefined && closedSince !== undefined)
           throw new NessaRpcError("invalid_request", "parent is not with closedSince")
-        if (parent !== undefined && store.get(parent)?.issue.projectId !== sub.projectId)
+        const parentProject =
+          parent === undefined ? undefined : store.get(parent)?.issue.projectId
+        if (
+          parent !== undefined &&
+          (parentProject === undefined || !follows(sub, parentProject))
+        )
           throw new NessaRpcError("issue_not_found", "no such issue")
         const from = cursor?.number ?? 0
         const all = [...store.values()]
           .filter(
             (s) =>
-              s.issue.projectId === sub.projectId &&
+              follows(sub, s.issue.projectId) &&
               s.issue.number > from &&
               (parent === undefined || s.issue.parentId === parent) &&
               (parent !== undefined ||
@@ -448,10 +519,13 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
               ? ""
               : text(params.description, issueBounds.textBytes),
           ...(params.parent ? { parentId: params.parent } : {}),
-          ...(params.leadThreadId
+          ...(params.leadThreadId || params.startLead
             ? {
                 status: "working",
-                lead: { threadId: params.leadThreadId, startedAt: now() },
+                lead: {
+                  threadId: params.leadThreadId ?? startedThread(params.startLead),
+                  startedAt: now(),
+                },
               }
             : {}),
         })
@@ -494,8 +568,9 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
       )
     },
 
-    handOff({ issue, version, threadId }) {
-      calls.push(`handOff:${threadId ?? "back"}`)
+    handOff({ issue, version, threadId: named, startLead }) {
+      const threadId = startLead ? startedThread(startLead) : (named ?? null)
+      calls.push(`handOff:${startLead ? "new" : (threadId ?? "back")}`)
       return answer(() =>
         write(issue, version, (stored) => {
           if (threadId === null) {

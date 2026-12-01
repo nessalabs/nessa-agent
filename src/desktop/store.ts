@@ -10,7 +10,7 @@
  * store.dispatch(openBeside({ sessionId: "retry" }))
  * ```
  */
-import { configureStore } from "@reduxjs/toolkit"
+import { combineReducers, configureStore } from "@reduxjs/toolkit"
 import {
   carryOutWindowChange,
   initialWorkspaceFrom,
@@ -21,12 +21,14 @@ import {
   workspaceReducer,
   type WorkspaceDependencies,
 } from "./workspace"
-import { issuesReducer } from "./issues"
+import { issuesReducer, withProjectTabs } from "./issues"
 
 export function makeDesktopStore(dependencies: WorkspaceDependencies) {
   const effects = workspaceEffects(dependencies)
   const store = configureStore({
-    reducer: { workspace: workspaceReducer, issues: issuesReducer },
+    reducer: withProjectTabs(
+      combineReducers({ workspace: workspaceReducer, issues: issuesReducer }),
+    ),
     // What the window kept between launches, read once.
     preloadedState: { workspace: initialWorkspaceFrom(dependencies) },
     middleware: (getDefaultMiddleware) =>

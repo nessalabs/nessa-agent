@@ -130,9 +130,24 @@ impl ConversationService {
         };
         let refused: Arc<Mutex<Option<ArtifactRecordError>>> = Arc::default();
         let refusal = refused.clone();
+        let holder = attachments.clone();
+        let organization = caller.organization_id.clone();
+        let conversation = source.source.clone();
+        let held_file = published.clone();
         let recorded: PublishRecorded = Box::new(move || {
             Box::pin(async move {
-                match live.agent.session_manager().record_artifact(record).await {
+                let held = async {
+                    holder
+                        .publish_holds(&organization, &conversation, &held_file)
+                        .await
+                        .unwrap_or(false)
+                };
+                match live
+                    .agent
+                    .session_manager()
+                    .record_artifact(record, held)
+                    .await
+                {
                     Ok(()) => true,
                     Err(error @ ArtifactRecordError::Storage(_)) => {
                         if let Ok(mut slot) = refusal.lock() {

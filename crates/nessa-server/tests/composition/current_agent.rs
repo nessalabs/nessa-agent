@@ -299,12 +299,18 @@ fn resolver_from(root: &Path, input: ResolverTestInput) -> CurrentAgentResolver 
         credentials,
         fixed,
     } = input;
-    let opencode = EffectiveOpenCodeProfile::decide(&config, packaged, &host, captured_environment);
+    let opencode = EffectiveKeyedProfile::decide(
+        AgentId::Opencode,
+        &config,
+        packaged,
+        &host,
+        captured_environment,
+    );
     CurrentAgentResolver::new(CurrentAgentResolverInput {
         managed_adapters: HashSet::new(),
         fixed,
         fixed_probe: LocalAgentProbe::from_environment(HashMap::new(), credentials.clone()),
-        opencode,
+        keyed: vec![(AgentId::Opencode, opencode)],
         config,
         store,
         host,
@@ -402,14 +408,14 @@ async fn packaged_explicit_policy_preserves_every_static_field_but_not_its_comma
 
     assert_eq!(resolver.configured(), HashSet::from([AgentId::Opencode]));
     assert_eq!(resolver.default_agent().unwrap(), AgentId::Opencode);
-    let profile = resolver.opencode.configured().unwrap();
+    let profile = resolver.keyed_profile(AgentId::Opencode).unwrap();
     let launch = profile
         .managed_runtime(ExecutableUseSnapshot::unmanaged(managed_path.clone()))
         .unwrap();
     assert_eq!(launch.command.executable(), managed_path);
     assert_eq!(launch.args, ["acp"]);
     assert_eq!(
-        agent::image_limits(&config, Some(profile.validated().model())).unwrap(),
+        agent::image_limits(&config, &[profile.validated().model()]).unwrap(),
         None
     );
     let resolved = resolver.resolve(AgentId::Opencode).await.unwrap().unwrap();
@@ -1271,7 +1277,11 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {
     // Observe the actual configured provider without starting preparation.
     // The completion port owns equality and the successful-preparation fact.
-    let agent = resolver.observe_opencode().provider.unwrap().unwrap();
+    let agent = resolver
+        .observe_keyed(AgentId::Opencode, None)
+        .provider
+        .unwrap()
+        .unwrap();
     super::super::warm_up::runtime_fingerprint_for(agent.provider.as_ref()).unwrap()
 }
 

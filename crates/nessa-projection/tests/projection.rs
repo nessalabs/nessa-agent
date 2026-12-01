@@ -30,7 +30,7 @@ use nessa_sdk::application::agent_execution::agents::{
     AgentError, ProviderDiagnostic, UsageLimitKind, UsageLimitProvider,
 };
 use nessa_sdk::application::agent_execution::executions::{
-    ExecutionController, ExecutionEvent, ExecutionRequest, ExecutionUpdate,
+    ExecutionController, ExecutionEvent, ExecutionRequest, ExecutionUpdate, PlanProgress,
     SubmissionMode as InvocationSubmissionMode,
 };
 use nessa_sdk::application::agent_execution::permissions::{
@@ -420,6 +420,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -1425,6 +1426,7 @@ fn scheduled(id: &str, stage: InvocationStage, target: Option<&str>) -> Invocati
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            at_ms: None,
         },
         InvocationSchedulingEvent {
             kind,
@@ -1437,6 +1439,7 @@ fn scheduled(id: &str, stage: InvocationStage, target: Option<&str>) -> Invocati
                 SchedulingCause::Withdrawn
             },
             actor: (stage != InvocationStage::Injected).then_some(actor),
+            at_ms: None,
         },
     ];
     record
@@ -2069,6 +2072,7 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            at_ms: None,
         }];
         snapshot.queue_history.push(QueueHistoryRecord {
             mutation: QueueMutation::Admitted {
@@ -3469,6 +3473,30 @@ fn streamed_text_joins_until_a_steering_message_falls_between() {
             "{stage:?}"
         );
     }
+}
+
+/// A plan update shows nothing, but it is still one of the turn's events:
+/// a steering point counted after it splits the text at the same place.
+#[test]
+fn a_plan_update_keeps_the_steering_split_where_the_message_was_sent() {
+    let mut snapshot = review_snapshot(vec![
+        event(ExecutionUpdate::Message(MessageChunk::text("before"))),
+        event(ExecutionUpdate::Plan(PlanProgress::new(0, 1, 2).unwrap())),
+        event(ExecutionUpdate::Message(MessageChunk::text("after"))),
+        event(ExecutionUpdate::Message(MessageChunk::text(" and on"))),
+    ]);
+    let target = snapshot.invocations[0].request.execution_id.clone();
+    let mut steering = scheduled("steering", InvocationStage::Injected, Some(target.as_str()));
+    steering.scheduling.truncate(2);
+    steering.target_event_offset = Some(2);
+    snapshot.invocations.push(steering);
+    let view = shown_snapshot(&snapshot);
+    let parts: Vec<_> = view.messages[0]
+        .parts
+        .iter()
+        .map(|part| (part.offset, part.text.as_str()))
+        .collect();
+    assert_eq!(parts, vec![(0, "before"), (2, "after and on")]);
 }
 
 fn shown_snapshot(snapshot: &SessionSnapshot) -> ConversationView {

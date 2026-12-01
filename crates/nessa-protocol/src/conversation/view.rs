@@ -806,6 +806,19 @@ pub struct ConversationListEntry {
     /// The question an agent in it asked its owner with `ask_owner`, while
     /// no person has written in it since.
     pub ask: Option<OwnerAsk>,
+    /// When the running turn started, on the gateway's clock. Present
+    /// exactly while `running`, and read from the same scheduling edge.
+    pub running_since_ms: Option<u64>,
+    /// The running agent's own plan for its newest turn, as step counts.
+    pub plan: Option<ListedPlan>,
+}
+
+/// How far an agent is through the plan it published for its newest turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListedPlan {
+    pub completed: u16,
+    pub in_progress: u16,
+    pub total: u16,
 }
 
 /// Most words an [`OwnerAsk`] question holds: it is read at a glance, in a

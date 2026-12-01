@@ -187,6 +187,11 @@
       "grant": "conversation.read",
       "lane": "artifactReads"
     },
+    "artifact.unpublish": {
+      "params": "ArtifactUnpublishParams",
+      "grant": "conversation.write",
+      "lane": "controls"
+    },
     "attachment.begin": {
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",
@@ -572,6 +577,26 @@
       "grant": "conversation.write",
       "lane": "requests"
     },
+    "channel.setHome": {
+      "params": "ChannelSetHomeParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "channel.folderPack": {
+      "params": "ChannelFolderPackParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "channel.folderRead": {
+      "params": "ChannelFolderReadParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "channel.folderSeed": {
+      "params": "ChannelFolderSeedParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
     "replyStyle.read": {
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",
@@ -687,6 +712,11 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "preview.open": {
+      "params": "PreviewOpenParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",
@@ -694,6 +724,11 @@
     },
     "cloud.boxes.create": {
       "params": "CloudBoxCreateParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "cloud.boxes.ensure": {
+      "params": "CloudBoxEnsureParams",
       "grant": "credential.manage",
       "lane": "requests"
     },
@@ -929,6 +964,7 @@
     "grants.subscriptionEnded": "ConversationSubscriptionEnded",
     "issue.changed": "IssueChanged",
     "issue.sourceChanged": "IssueSourceChanged",
+    "issue.counts": "IssueCounts",
     "issue.githubChanged": "IssueGithubChanged",
     "issue.subscriptionEnded": "ConversationSubscriptionEnded",
     "permission.reviewWaiting": "PermissionReviewWaiting",

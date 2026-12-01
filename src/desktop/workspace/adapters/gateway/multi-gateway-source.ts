@@ -7,6 +7,7 @@
  * every mutation strictly to its owning gateway without cross-gateway fallback
  * (G2, G9).
  */
+import { joinProjects, type JoinContext } from "../../model/project-join"
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -37,6 +38,8 @@ export interface ManagedWorkspaceGateway {
   readonly label: string
   readonly status: GatewayConnectionState
   readonly workspace: WorkspaceSource
+  /** The Cloud Box this gateway runs on, when it is one. */
+  readonly boxId?: string
 }
 
 export interface MultiGatewayWorkspaceBacking {
@@ -46,6 +49,18 @@ export interface MultiGatewayWorkspaceBacking {
   entry(gatewayId: string): ManagedWorkspaceGateway | undefined
   /** Notified whenever the set of gateways, labels, or connection states changes. */
   onTopologyChange(listener: () => void): () => void
+  /** The Mac gateway's own identity, once its handshake said it. */
+  localIdentity?(): Promise<string | undefined>
+  /** Wakes a sleeping Cloud Box gateway; resolves once it answers. */
+  wake?(gatewayId: string): Promise<void>
+}
+
+async function joinContext(backing: MultiGatewayWorkspaceBacking): Promise<JoinContext> {
+  const boxGateways = new Map<string, string>()
+  for (const entry of backing.entries())
+    if (entry.boxId !== undefined) boxGateways.set(entry.boxId, entry.gatewayId)
+  const localIdentity = await backing.localIdentity?.().catch(() => undefined)
+  return { localIdentity, boxGateways }
 }
 
 function qualifySection(
@@ -161,6 +176,20 @@ export function multiGatewaySource(
     return { gateway, rawId }
   }
 
+  // A box asleep is woken for a message to it, once, rather than refused:
+  // a project's new sessions start there and never fall back to the Mac.
+  async function reachable(qualifiedId: string) {
+    try {
+      return resolveOwner(qualifiedId)
+    } catch (error) {
+      const { gatewayId } = parseQualifiedId(qualifiedId)
+      const entry = backing.entry(gatewayId)
+      if (!entry?.boxId || !backing.wake || entry.status === "auth-refused") throw error
+      await backing.wake(gatewayId)
+      return resolveOwner(qualifiedId)
+    }
+  }
+
   return {
     async index(): Promise<WorkspaceIndex> {
       const entries = backing.entries()
@@ -236,7 +265,8 @@ export function multiGatewaySource(
       if (succeeded === 0 && firstError !== null) {
         throw firstError
       }
-      return { sections, channels, sessions }
+      const joined = joinProjects(channels, sessions, await joinContext(backing))
+      return { sections, channels: [...joined.channels], sessions: [...joined.sessions] }
     },
 
     async transcript(sessionId: string): Promise<Transcript> {
@@ -303,7 +333,7 @@ export function multiGatewaySource(
       // A brand-new draft uses a local UUID for `sessionId`, so route by
       // `start.channelId` when starting a session in a remote channel.
       const routingId = message.start ? message.start.channelId : message.sessionId
-      const { gateway } = resolveOwner(routingId)
+      const { gateway } = await reachable(routingId)
       const parsedSession = parseQualifiedId(message.sessionId)
       const rawSessionId =
         parsedSession.gatewayId === gateway.gatewayId

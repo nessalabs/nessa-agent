@@ -35,6 +35,8 @@ export const STRESS = {
   raise: "stress raise access",
   large: "stress large review",
   wait: "stress wait",
+  /** Publishes a plan of three steps, one done and one under way, then waits to be stopped. */
+  planned: "stress planned",
   pause: "stress pause",
   cut: "stress cut",
   fail: "stress fail",
@@ -58,6 +60,7 @@ export const STRESS = {
   oversized: "stress oversized",
   stream: "stress stream",
   window: "stress window",
+  browserWindow: "stress browser tab witness",
   /**
    * Each window tool the agent calls on the person's window, by name, with
    * the arguments the prompt carries (`${prompt.arguments}`). Each phrase is
@@ -206,6 +209,13 @@ export function issueSaid(text, says) {
   return out
 }
 
+/**
+ * How the gateway's brief to a new lead thread begins
+ * (crates/nessa-server/src/composition/issue_briefs.rs): the turn that
+ * starts the lead's work, sent by the gateway, not by the stress run.
+ */
+export const ISSUE_BRIEF = "You lead issue #"
+
 /** What the `requestAccess` turn asks for, and why. */
 export const ACCESS = {
   access: "auto",
@@ -306,6 +316,8 @@ export const SAYS = {
   /** Then {@link issueSaid}'s lines. */
   issueWorked: "Issue tools: ",
   issueMine: "Issues mine: ",
+  /** Then a `mine=` line: the lead's `my_issues` as the brief's turn found it. */
+  issueBriefed: "Issue briefed: ",
   issueLate: "Issue late: ",
   /** Fixed: it never echoes the prompt or the notes. */
   issueNoted: "Issue notes read.",
@@ -461,6 +473,9 @@ export const GITHUB_FINGERPRINTS = `node -e '${[
   'process.stdout.write("token="+p(process.env.GH_TOKEN)+" git="+p(g))',
 ].join(";")}'`
 
+/** Why the `githubShell` turn runs its command, as the shell tool asks every call to say. */
+export const SHELL_REASON = "Print the GitHub sign-in fingerprints"
+
 /** How many reviews the `raise` turn asks in a row. */
 export const RAISE_REVIEWS = 3
 
@@ -499,7 +514,7 @@ export function stressScenario({
   longChunkBytes = 300,
   oversizedChunks = 240,
 } = {}) {
-  if (!["claude", "codex", "opencode"].includes(agent))
+  if (!["claude", "codex", "opencode", "kiro"].includes(agent))
     throw new Error("unsupported stress fixture agent")
   const many = Array.from({ length: Math.max(1, reviews) }, (_, index) =>
     review(`Review ${index + 1} of ${reviews}`, { index }, `Allowed ${index + 1}.`),
@@ -516,6 +531,21 @@ export function stressScenario({
             do: "text",
             chunks: [SAYS.carried, "${configuration.model}", ": ", "${prompt.text}"],
           },
+          { do: "end" },
+        ],
+      },
+      // Before any prompt an issue's text could quote: the brief carries it.
+      {
+        when: ISSUE_BRIEF,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "my_issues",
+            arguments: {},
+            save: "mine",
+          },
+          { do: "text", chunks: [SAYS.issueBriefed, "\nmine=${mine}"] },
           { do: "end" },
         ],
       },
@@ -777,7 +807,7 @@ export function stressScenario({
             do: "tool",
             server: "nessa",
             tool: "shell",
-            arguments: { command: GITHUB_FINGERPRINTS },
+            arguments: { command: GITHUB_FINGERPRINTS, reason: SHELL_REASON },
             save: "shell",
           },
           { do: "text", chunks: [SAYS.githubShell, "${shell.stdout}"] },
@@ -858,6 +888,14 @@ export function stressScenario({
         ],
       },
       {
+        when: STRESS.planned,
+        steps: [
+          { do: "plan", steps: ["completed", "in_progress", "pending"] },
+          { do: "text", chunks: [SAYS.waiting] },
+          { do: "wait-cancel" },
+        ],
+      },
+      {
         when: STRESS.wait,
         steps: [{ do: "text", chunks: [SAYS.waiting] }, { do: "wait-cancel" }],
       },
@@ -904,8 +942,8 @@ export function stressScenario({
           { do: "end" },
         ],
       },
-      {
-        when: STRESS.window,
+      ...[STRESS.window, STRESS.browserWindow].map((when) => ({
+        when,
         steps: [
           {
             do: "tool",
@@ -917,7 +955,7 @@ export function stressScenario({
           { do: "text", chunks: [SAYS.window + "${window}"] },
           { do: "end" },
         ],
-      },
+      })),
       // The window tools, one turn each, with the arguments the check sends.
       // `keepErrors`, so a refusal is said back, not a failed turn.
       ...[

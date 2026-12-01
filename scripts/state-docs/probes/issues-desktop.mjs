@@ -1,7 +1,10 @@
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
+const children = "desktop-workspace-issues-sub-issues"
+const counts = "desktop-workspace-issues-counts"
 const viewer = "desktop-workspace-needs-you-viewer"
+const answer = "desktop-workspace-issue-decision-answer"
 
 export const probes = [
   {
@@ -199,6 +202,53 @@ export const probes = [
       ),
   },
   {
+    document: children,
+    name: "Apply a child page answer from an earlier epoch",
+    expectedRules: ["CompleteIsComplete"],
+    mutate: (spec) =>
+      spec.replace('IF answer.e # epoch \\/ list # "Reading"', 'IF list # "Reading"'),
+  },
+  {
+    document: children,
+    name: "Put a card read only by a child page on the board",
+    expectedRules: ["NoBoardLeak"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ off' = IF held[i] = 0 THEN [off EXCEPT ![i] = TRUE] ELSE off",
+        "/\\ off' = off",
+      ),
+  },
+  {
+    document: children,
+    name: "Write a child page answer without the version check",
+    expectedRules: ["ListNeverBackwards"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ Kept([held EXCEPT ![i] = Max(held[i], answer.s)])",
+        "/\\ Kept([held EXCEPT ![i] = answer.s])",
+      ),
+  },
+  {
+    document: children,
+    name: "Keep complete rows when the copy reloads",
+    expectedRules: ["CompleteIsComplete"],
+    mutate: (spec) =>
+      spec.replace(
+        'IF list = "Closed" THEN UNCHANGED <<list, epoch, lc>>',
+        'IF list # "Reading" THEN UNCHANGED <<list, epoch, lc>>',
+      ),
+  },
+  {
+    document: children,
+    name: "Keep the old parent when a frame moves a child",
+    expectedRules: ["MembershipTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ heldPar' = IF stamp[i] > held[i] THEN [heldPar EXCEPT ![i] = par[i]]\n                     ELSE heldPar",
+        "/\\ heldPar' = heldPar",
+      ),
+  },
+  {
     document: viewer,
     name: "Send while an answer to the same chat is still going",
     expectedRules: ["OneFlightPerChat"],
@@ -237,5 +287,128 @@ export const probes = [
     name: "Send again an ask whose answer may have landed",
     expectedRules: ["AnsweredOnce"],
     mutate: (spec) => spec.replace("  /\\ listed[front] \\notin unsure\n", ""),
+  },
+  {
+    document: answer,
+    name: "Hold nothing after a sent answer",
+    expectedRules: ["AtMostOneAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = (IF listed = x.a THEN held \\cup {x.a} ELSE held)",
+        "/\\ held' = held",
+      ),
+  },
+  {
+    document: answer,
+    name: "Hold a sent answer even when a later read says it waits again",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ held\' = {a \\in held: rec[a] # "waiting"}',
+        "  /\\ held' = held",
+      ),
+  },
+  {
+    document: answer,
+    name: "Hold an answer the list had already dropped",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ held' = (IF listed = x.a THEN held \\cup {x.a} ELSE held)",
+        "/\\ held' = held \\cup {x.a}",
+      ),
+  },
+  {
+    document: answer,
+    name: "Send from the read record instead of the list",
+    expectedRules: ["NoStaleAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "Shown(a) == listed = a /\\ a \\notin held",
+        'Shown(a) == known[a] = "waiting" /\\ a \\notin held',
+      ),
+  },
+  {
+    document: answer,
+    name: "Show the read record over the list",
+    expectedRules: ["TimelineIsAView"],
+    mutate: (spec) =>
+      spec.replace(
+        '  ELSE IF listed = a THEN "open"\n  ELSE CASE known[a] = "decided" -> "decided"',
+        '  ELSE CASE known[a] = "decided" -> "decided"\n         [] listed = a -> "open"',
+      ),
+  },
+  {
+    document: answer,
+    name: "Send again an answer whose fate is unknown",
+    expectedRules: ["AtMostOneAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ ~Busy /\\ Shown(a) /\\ a \\notin unsure",
+        "/\\ ~Busy /\\ Shown(a)",
+      ),
+  },
+  {
+    document: counts,
+    name: "Count every project, not only those the person may read",
+    expectedRules: ["NoLeak"],
+    mutate: (spec) =>
+      spec.replace(
+        "Counted == [p \\in Projects |-> IF allowed[p] THEN open[p] ELSE Absent]",
+        "Counted == [p \\in Projects |-> open[p]]",
+      ),
+  },
+  {
+    document: counts,
+    name: "Keep the last list sent across a new subscription",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ told' = None /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
+        "/\\ told' = told /\\ dirty' = TRUE /\\ phase' = \"Opening\"",
+      ),
+  },
+  {
+    document: counts,
+    name: "Let the timer run without a pass",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ dirty' = TRUE /\\ accessMoved' = FALSE",
+        "/\\ dirty' = dirty /\\ accessMoved' = FALSE",
+      ),
+  },
+  {
+    document: counts,
+    name: "Apply a list after the feed was refused",
+    expectedRules: ["EndedShowsNothing"],
+    mutate: (spec) => spec.replace('IF phase = "Live" /\\ m.s = mine', "IF m.s = mine"),
+  },
+  {
+    document: counts,
+    name: "Drop a list that arrives before its subscription is answered",
+    expectedRules: ["QuietAgrees"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN held' = m.c /\\ UNCHANGED shown",
+        "THEN UNCHANGED <<shown, held>>",
+      ),
+  },
+  {
+    document: counts,
+    name: "Resume the owner-wide feed instead of opening a fresh snapshot",
+    expectedRules: ["CardsAgree"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ has' = allowed /\\ hidden' = {p \\in Projects : ~allowed[p]}",
+        "/\\ has' = has /\\ hidden' = {}",
+      ),
+  },
+  {
+    document: counts,
+    name: "Keep the feed open when a skipped project is readable again",
+    expectedRules: ["CardsAgree"],
+    mutate: (spec) =>
+      spec.replace("Regranted == \\E p \\in hidden : allowed[p]", "Regranted == FALSE"),
   },
 ]

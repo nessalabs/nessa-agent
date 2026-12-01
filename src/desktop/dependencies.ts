@@ -1,3 +1,4 @@
+import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { NessaClient } from "@nessa/client"
 import type { Stage } from "@nessa/client"
@@ -140,11 +141,17 @@ import {
   paintedRoom,
   type InMemorySource,
   rememberedFilter,
+  rememberedPins,
+  outputsGateway,
   inMemorySharing,
   sharingGateway,
   decisionsGateway,
   sampleDecisions,
+  sampleChanges,
+  changesGateway,
+  asChangesClient,
   type DecisionSource,
+  type ChangesSource,
   type DecisionsClient,
   channelGateway,
   terminalGateway,
@@ -227,6 +234,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * Provided by `main.tsx`.
    */
   readonly decisions: DecisionSource | undefined
+  readonly changes: ChangesSource | undefined
   /**
    * Each gateway's issues, for the Issues layout: the gateway's own client,
    * a remote gateway's through the registry, and an in-memory store beside
@@ -261,6 +269,8 @@ export function createDesktopDependencies(
      */
     paintedRoom?: WorkspaceDependencies["paintedRoom"]
     overviewFilter?: WorkspaceDependencies["overviewFilter"]
+    outputPins?: WorkspaceDependencies["outputPins"]
+    outputs?: WorkspaceDependencies["outputs"]
     /**
      * Where a session is shared with linked devices, beside a given
      * `workspace`; the gateway's own and the sample's are composed here.
@@ -340,6 +350,7 @@ export function createDesktopDependencies(
             workspace: source,
             terminals: localTerminals,
             channels: localChannels,
+            identity: async () => (await source.connected()).productSession?.gatewayId,
           },
           store: options.gatewayStore ?? remoteGatewayStore(),
           now,
@@ -351,15 +362,15 @@ export function createDesktopDependencies(
           },
           connectRemote: options.connectRemote,
           cloudBoxes: {
-            create: async (input) => {
+            ensure: async (cloud) => {
               const client = await source.connected()
-              const created = await client.cloud.boxes.create(input)
+              const found = await client.cloud.boxes.ensure(cloud)
               return {
-                boxId: created.cloudBox.boxId,
-                name: created.cloudBox.name,
-                cloud: created.cloudBox.cloud,
-                url: created.cloudBox.url,
-                credential: created.credential,
+                boxId: found.cloudBox.boxId,
+                name: found.cloudBox.name,
+                cloud: found.cloudBox.cloud,
+                url: found.cloudBox.url,
+                credential: found.credential,
               }
             },
             wake: async (boxId) => {
@@ -450,6 +461,16 @@ export function createDesktopDependencies(
         )
       : undefined,
     replyStyle: source ? replyStyleGateway(() => source.connected()) : undefined,
+    cloudPlaces:
+      source && gatewayRegistry
+        ? cloudPlaces({
+            connected: () => source.connected(),
+            registry: gatewayRegistry,
+            open: options.openInBrowser ?? openInBrowser(false),
+            after,
+            now,
+          })
+        : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(() => source.connected()) : undefined,
     github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
@@ -488,6 +509,7 @@ export function createDesktopDependencies(
     paintedRoom: options.paintedRoom ?? (options.measure ? undefined : paintedRoom),
     // The webview's storage, where the overview's filter is kept between launches.
     overviewFilter: options.overviewFilter ?? rememberedFilter(),
+    outputPins: options.outputPins ?? rememberedPins(),
     questionFlights: createQuestionFlights(),
     widgets,
     subagents,
@@ -498,10 +520,15 @@ export function createDesktopDependencies(
         ? {
             gateway: (gatewayId) =>
               gatewayId === LOCAL_GATEWAY_ID
-                ? issueGateway(async () => asIssueClient(await source.connected()))
+                ? issueGateway(
+                    async () => asIssueClient(await source.connected()),
+                    gatewayId,
+                  )
                 : gatewayRegistry
-                  ? issueGateway(async () =>
-                      asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                  ? issueGateway(
+                      async () =>
+                        asIssueClient(await gatewayRegistry.remoteClient(gatewayId)),
+                      gatewayId,
                     )
                   : undefined,
           }
@@ -511,7 +538,27 @@ export function createDesktopDependencies(
     decisions: source
       ? decisionsGateway({ connected: () => source.connected() })
       : samples
-        ? sampleDecisions({ now })
+        ? sampleDecisions({ now, live: samples?.ownerDecisions })
+        : undefined,
+    outputs:
+      options.outputs ??
+      (source
+        ? outputsGateway({
+            local: () => source.connected(),
+            remote: gatewayRegistry
+              ? (gatewayId) => gatewayRegistry.remoteClient(gatewayId)
+              : undefined,
+          })
+        : undefined),
+    changes: source
+      ? changesGateway(async (gatewayId) => {
+          if (gatewayId === LOCAL_GATEWAY_ID)
+            return asChangesClient(await source.connected())
+          if (!gatewayRegistry) throw new Error("This chat's gateway is not connected.")
+          return asChangesClient(await gatewayRegistry.remoteClient(gatewayId))
+        })
+      : samples
+        ? sampleChanges()
         : undefined,
     heldFiles: source
       ? (sessionId, file, signal) => {
@@ -532,7 +579,10 @@ export function createDesktopDependencies(
 }
 
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
-type WindowGatewayClient = { readonly sessionUrl?: string } & GatewayClient &
+type WindowGatewayClient = {
+  readonly sessionUrl?: string
+  readonly productSession?: { readonly gatewayId: string }
+} & GatewayClient &
   DevicesClient &
   VoiceClient &
   GithubClient & {

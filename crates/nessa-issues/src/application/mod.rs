@@ -1,3 +1,4 @@
+mod briefs;
 mod linked_work;
 mod outbox;
 mod ports;
@@ -5,6 +6,7 @@ mod service;
 mod source_ports;
 mod sync;
 
+pub use briefs::{BriefRow, BriefState, LeadBriefs};
 pub use linked_work::{
     LinkedError, LinkedRead, LinkedWorkNotifier, LinkedWorkReads, LinkedWorkSource, Refresh,
     SignInMark, FRESH_MS, FRESH_WHILE_RUNNING_MS, MAX_FETCHES, RATE_LIMIT_PAUSE_MS,
@@ -14,7 +16,8 @@ pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{
     Appender, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader, IssueCursor,
     IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
-    Opening, PolicyAnswer, PolicyUnavailable, StoreError, ThreadAction, ThreadFacts, WallClock,
+    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    WallClock,
 };
 pub use service::{
     CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService, PersonChange,

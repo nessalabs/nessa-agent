@@ -271,3 +271,52 @@ async fn a_publish_with_no_running_turn_is_not_admitted() {
     assert!(outputs(&fixture).await.is_empty());
     assert!(fixture.attachments.store.held().is_empty());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("page.html"), b"<p>one</p>").unwrap();
+    let first = tools
+        .call("publish_file", json!({"path": "page.html"}))
+        .await;
+    assert_eq!(first["isError"], false, "{first}");
+    let file = nessa_sdk::application::agent_execution::sessions::PublishedFile::new(
+        nessa_sdk::domain::common::value_objects::Sha256Digest::from_bytes(
+            Sha256::digest(b"<p>one</p>").into(),
+        ),
+        nessa_sdk::domain::common::value_objects::MediaType::parse("text/html").unwrap(),
+        10,
+    )
+    .unwrap();
+    let held = |fixture: &Published| {
+        fixture
+            .attachments
+            .store
+            .held()
+            .into_iter()
+            .any(|hold| hold.stored().digest().to_string() == digest(b"<p>one</p>"))
+    };
+    assert!(held(&fixture));
+
+    fixture
+        .service
+        .unpublish(fixture.source.clone(), caller("write"), file)
+        .await
+        .unwrap();
+    assert!(outputs(&fixture).await.is_empty());
+    assert!(!held(&fixture));
+
+    let again = tools
+        .call("publish_file", json!({"path": "page.html"}))
+        .await;
+    assert_eq!(again["structuredContent"]["kept"], "held", "{again}");
+    assert_eq!(
+        outputs(&fixture).await,
+        [("page.html".to_owned(), digest(b"<p>one</p>"))]
+    );
+    assert!(held(&fixture));
+    let _ = release.send(());
+}
