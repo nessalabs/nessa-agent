@@ -891,3 +891,78 @@ it("beside a closed sidebar the rail stands on the window's ground, not the side
   expect(at).toBeGreaterThan(rail.indexOf("\n.side-rail {"))
   expect(rail.slice(at).split("}")[0]).toMatch(/background-color: transparent;/)
 })
+
+/**
+ * Covers (`ui/cover.ts`, CODING_STANDARDS.md "Covers"): a surface standing
+ * over part of the window that stays painted under it. Each is opaque from
+ * its first frame — a cover that fades or slides itself in shows what it
+ * covers through it, as Settings once replayed its fade over the workspace
+ * when the motion setting changed. Only what is inside a cover may arrive.
+ * A cover may fade out only as it hands over to what it covers
+ * (`[data-leaving]`), which is then what stays.
+ */
+const covers: Record<string, string> = {
+  settings: "settings",
+  overview: "workspace-overview-layer",
+  "new-channel": "new-channel",
+  "rail-view": "rail-view",
+  connecting: "connecting-splash",
+}
+
+it("names every cover the window draws, so each is held to the rule below", () => {
+  const desktop = fileURLToPath(new URL(".", import.meta.url))
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return walk(path)
+      return /(?<!\.test)\.tsx$/.test(name) ? [path] : []
+    })
+  const drawn = walk(desktop).flatMap((path) => {
+    const source = readFileSync(path, "utf8")
+    return [
+      ...[...source.matchAll(/data-cover="([^"]+)"/g)].map((match) => match[1]),
+      ...[...source.matchAll(/\[coverAttribute\]:[^"]*"([^"]+)"/g)].map(
+        (match) => match[1],
+      ),
+    ]
+  })
+  expect(new Set(drawn)).toEqual(new Set(Object.keys(covers)))
+})
+
+it("draws every cover opaque from its first frame: nothing on the cover itself fades or slides it in", () => {
+  const desktop = fileURLToPath(new URL(".", import.meta.url))
+  const sheets = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return sheets(path)
+      return name.endsWith(".css") ? [path] : []
+    })
+  const comments = /\/\*[\s\S]*?\*\//g
+  const broken: string[] = []
+  for (const path of sheets(desktop)) {
+    const source = readFileSync(path, "utf8").replace(comments, "")
+    for (const [, selectors, body] of source.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+      for (const cover of Object.values(covers)) {
+        // A rule whose subject is the cover itself: its class in the last compound.
+        const subject = selectors
+          .split(",")
+          .map(
+            (selector) =>
+              selector
+                .trim()
+                .split(/\s+|>|~|\+/)
+                .at(-1) ?? "",
+          )
+          .find((last) => new RegExp(`\\.${cover}(?![\\w-])`).test(last))
+        if (!subject) continue
+        const leaving = subject.includes("[data-leaving]")
+        const animates = /(?<![-\w])animation(?:-name)?\s*:(?!\s*none\b)/.test(body)
+        const faded = /(?<![-\w])opacity\s*:\s*(0(?:\.\d+)?|\.\d+)\s*[;}]?/.exec(body)
+        const at = `${relative(desktop, path)}: ${subject}`
+        if (animates) broken.push(`${at} animates the cover itself`)
+        if (faded && !leaving) broken.push(`${at} draws the cover at opacity ${faded[1]}`)
+      }
+    }
+  }
+  expect(broken).toEqual([])
+})

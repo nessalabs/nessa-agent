@@ -89,6 +89,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       <div
         ref={rootRef}
         className="settings"
+        data-cover="settings"
         data-host={hostKind}
         data-surface={browserSurface ? "browser" : "window"}
         data-desktop-theme={theme}

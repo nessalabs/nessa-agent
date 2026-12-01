@@ -341,6 +341,10 @@ export const KNOBS = {
     default: 1,
     what: "chats whose details card is opened from the header button and with ⌥⌘I: it sits under the header and 12px above the composer, Escape closes it and gives focus back, its one Decisions row says a decision waits and opens Decisions in the focus view, where the card is gone, workspace shortcuts do nothing, the chat shows beside it, and the decision is answered there",
   },
+  seeThroughs: {
+    default: 1,
+    what: "times nothing a cover hides shows through it, sampled on every frame: Settings › Appearance › Motion switched from Reduced to Full, Reduced, System and Full keeps Settings opaque and replays no entrance on what is shown, and ⌘B folding and unfolding the sidebar under the Agents overview keeps what the overview covers under it",
+  },
   publishes: {
     default: 1,
     what: "turns where the agent writes a file in its folder and publishes it twice with publish_file: the gateway's view keeps one entry under its name with the second bytes' digest, the window shows that one file's card, and a file outside the folder is refused outside_folder; then Delete in the Outputs ⋯ menu takes it out of Outputs, the gateway's view and the chat",
@@ -534,6 +538,8 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.chatDetails, () => ({ kind: "chatDetails" }))
   add(knobs.changes, () => ({ kind: "changes" }))
   add(knobs.publishes, () => ({ kind: "publish" }))
+  // After the shuffle, so the new knob does not reshuffle a seed.
+  add(knobs.seeThroughs, () => ({ kind: "seeThrough" }))
   if (knobs.pairedCatalogues > 0)
     steps.push({ kind: "pairedCatalogue", cycles: knobs.pairedCatalogues })
   for (let slot = 0; slot < knobs.sharedChats; slot += 1)

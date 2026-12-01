@@ -219,7 +219,10 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     // transition. A host marks it hidden from assistive tech as it folds,
     // and may make it inert only once it has slid away. What a pane holds
     // is on screen with its pane, said aloud or not (a pane's unshown name).
-    if (!inPane && element.closest('[inert], [aria-hidden="true"]')) return
+    // What a cover hides is inert too, but on screen under it: it slides with
+    // its cover, or the cover's slide would show it (`ui/cover.ts`).
+    if (!inPane && element.closest('[inert]:not([data-covered]), [aria-hidden="true"]'))
+      return
     const carried = (outer && shifted.get(outer)) ?? 0
     const dx = before.left - after.left
     shifted.set(element, dx)
@@ -258,10 +261,15 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
             easing: "linear",
             composite: "add",
           })
-        : element.animate(
-            [{ transform: `translateX(${own}px)` }, { transform: "none" }],
-            { duration, easing: ease, id: slideAnimation },
-          ),
+        : // On the panes' sampled curve too, so a column, a cover and the
+          // panes it covers keep one place to each other on every frame: on
+          // the browser's own easing a column ran up to 8px ahead of a pane
+          // beside it mid-drawer, and a cover's edge showed the pane under it.
+          element.animate(sampled(own, curve), {
+            duration,
+            easing: "linear",
+            id: slideAnimation,
+          }),
     )
   })
   panes.forEach(({ landed, before }) => {

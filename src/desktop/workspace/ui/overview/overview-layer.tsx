@@ -10,6 +10,7 @@ import {
 import { flushSync } from "react-dom"
 import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
+import { coverAttribute, coverRegion } from "../../../ui/cover"
 import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
 import { useAtLeastWide } from "../../adapters/dom/width"
 import { showContent, showOverviewGroup } from "../../adapters/store/commands"
@@ -111,21 +112,25 @@ export const OverviewLayer = memo(function OverviewLayer({
   // `visibility`, which would restyle every descendant as the cover comes
   // and goes. Lifting it waits a frame: doing it in the leave's commit lays
   // the panes out on that key (`overview.test.tsx`).
+  // The region is covered through `ui/cover.ts`, which also has a FLIP move
+  // it with the layer, so a fold under the overview never shows it.
+  const lift = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     const node = root.current
     if (!node) return
     const content = node.querySelector<HTMLElement>(".workspace-content")
     if (covered) {
       node.setAttribute("data-overview-covered", "")
-      content?.setAttribute("inert", "")
+      lift.current = content ? coverRegion(content) : () => {}
       return
     }
     node.removeAttribute("data-overview-covered")
     const frame = requestAnimationFrame(() => {
-      content?.removeAttribute("inert")
+      lift.current()
     })
     return () => cancelAnimationFrame(frame)
   }, [covered, root])
+  useLayoutEffect(() => () => lift.current(), [])
   const stop = useRef<() => void>(() => {})
   const leave = useCallback(() => {
     dispatch(showContent({ content: "panes" }))
@@ -168,6 +173,7 @@ export const OverviewLayer = memo(function OverviewLayer({
       ref={layer}
       data-open={open || undefined}
       data-covered={covered || undefined}
+      {...{ [coverAttribute]: covered ? "overview" : undefined }}
       data-flip="slide"
       data-flip-id="overview"
     >

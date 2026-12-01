@@ -18,6 +18,10 @@ sources:
   - "verification/desktop/scripts/responsive.mjs"
   - src/desktop/model/side-column.ts
   - src/desktop/model/side-column.test.ts
+  - src/desktop/ui/cover.ts
+  - src/desktop/split-panes/adapters/dom/flip.tsx
+  - src/desktop/adapters/motion-preference.ts
+  - verification/desktop/scripts/lib/see-through.mjs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/fold-reveal-and-resize-side-columns.tla
@@ -65,6 +69,40 @@ stateDiagram-v2
         Stale timer events are ignored.
     end note
 ```
+
+## A fold under a cover
+
+The Agents overview and the New channel flow are covers (`ui/cover.ts`): drawn
+over the session list and the panes, which stay laid out and painted under
+them. A fold slides the cover with the sidebar's edge, so what it covers must
+slide with it. Before, the FLIP left anything inert where it landed, and the
+covered list stood uncovered beside the sliding cover for the whole fold.
+Now a region a cover hides is marked `data-covered` as well as inert, and
+only an inert region that is not covered (a column folded away) is left
+where it lands. Columns and panes also play one sampled curve, so a column's
+edge and a pane's edge agree on every frame.
+
+```mermaid
+sequenceDiagram
+    participant Person
+    participant Layout as Workspace layout
+    participant Flip as FlipScope
+    participant Cover as Overview layer (data-cover)
+    participant Hidden as List and panes (data-covered)
+    Person->>Layout: ⌘B
+    Layout->>Flip: shape changes (drawer)
+    Flip->>Flip: measure before and after
+    Flip->>Cover: slide from the old edge
+    Flip->>Hidden: slide by the same shift, on the same sampled curve
+    Note over Cover,Hidden: every frame: each moving part starts inside the cover
+```
+
+The see-through sampler (`verification/desktop/scripts/lib/see-through.mjs`)
+checks this on every frame in `covers.mjs` and the stress step `seeThrough`.
+The same sampler holds the motion setting to starting no motion: the setting
+is applied through `withoutStartingMotion`, which finishes the entrances the
+change itself restarted. Its every arrangement of four animations is checked
+in `motion-preference.test.ts`.
 
 ## No sideways swipe
 

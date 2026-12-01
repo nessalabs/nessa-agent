@@ -360,6 +360,7 @@ that their combination describes a possible execution.
 | Audit | Apply the [audit gate](#audit-evidence-is-part-of-the-behavior) to idle and active paths, empty collections, bulk cleanup, deadlines, provider loss, and dropped handles. Verify exact target, before/after meaning, cause, and known initiator. Test sink rejection/timeout and combined transport/cleanup failure; a returned object or UI event is not delivery to the required sink. |
 | Representation boundaries | Exercise external input before side effects: malformed or unsupported variants, non-UTF-8 OS paths, serialization failures, and platform differences. Filesystem names must preserve domain identity equality on case-insensitive filesystems and respect component limits; test distinct IDs concurrently and after reopen. Validate before spawning or dispatching; a panic or dropped task must not replace a typed configuration error. Reject duplicate or contradictory policy-bearing keys before selecting their values, including nested JSON keys before map decoding can collapse them; test both entry orders and repeated equal values. Round trips alone do not cover hostile input. Inspect notifications during startup and restoration RPCs, not only the steady-state reader: ordering must not bypass negotiated model or permission policy. |
 | Resource bounds | Include retained identity text, collection elements, spare capacity where retained, and repeated copies (including collection keys separately from entity IDs) in budget analysis. Compare initial admission with sparse updates, replacement, and release. Validate or account for every retained identity at its owning boundary, including session identities copied into evidence; a text-length limit must not retain unbounded spare allocation capacity. Keep bounded pending capacity distinct from intentionally retained identity/history growth. Treat caller-supplied size/token estimates as untrusted: enforce actual retained-byte bounds before cloning, saving, or queueing external input, and test exact limits with multibyte text. Inspect constructor complexity before any later budget gate: avoid quadratic duplicate scans over untrusted collections. Compact immutable collections as well as their element text, and cover provider metadata and streamed output alongside input. Include recursive error diagnostics before their first clone or persistence; bounding diagnostics must preserve typed cleanup and failure meaning. |
+| Covers and layers (UI) | Apply [Covers](#covers) to anything drawn over something that stays painted beneath it. Is it opaque from its first frame, with only its contents arriving? Does what it hides move with it on every motion (a fold, a resize, a panel), or is it left where it lands while the cover slides? Does a setting change (motion, theme, layout) restart an animation on what is already shown? A crossfade between two stacked surfaces, a translucent cover, or a hidden layer kept painted under a moving one is a finding unless the change shows the sampler run over it. |
 | Public surface and organization | Follow the naming, DDD, imports, module maps, and [SDK documentation gate](#sdk-api-documentation). Check every exported type, field, variant, method, and port, not just entry points. Public enum payloads are public mutable fields too: a value object must not expose owned String/Vec data that callers can grow through a mutable pattern match. Prefer private immutable storage with borrowed inspection; replacement remains explicit. Use scoped missing_docs enforcement. Remove unused dependencies and speculative abstractions; test real adapter substitution. |
 
 ### Evidence and closure
@@ -1037,6 +1038,43 @@ WKWebView, so Chrome alone is not evidence.
   the checks already record (`recordFailedRequest` in
   `verification/desktop/scripts/lib/browser.mjs`). Live provider checks that
   need an owner credential stay separate (`pnpm agent:e2e`).
+
+## Covers
+
+A cover is a surface drawn over part of the window while what it hides stays
+mounted and painted underneath: Settings, the Agents overview, the New channel
+flow, an item's full view beside the rail, the connecting splash. Keeping the
+hidden part alive is right (its scroll, caret and layout survive, and leaving
+the cover costs nothing), but it means two surfaces are painted in one place,
+and any motion of the cover can show the one beneath. A fade-in shows it
+through the cover; a slide shows it beside the cover. Settings replaying its
+fade over the workspace when the motion setting changed, and the session list
+standing uncovered beside the sliding Agents overview on ⌘B, were both this.
+
+- **A cover is opaque from its first painted frame.** Never animate a cover's
+  own opacity or position in; let what is inside it arrive. It may fade out
+  only as it hands over to what it covers, which is then what stays
+  (`[data-leaving]`). Mark its root `data-cover="<name>"` and add the name to
+  `styles.test.ts`, which refuses an animation or a faded opacity on it.
+- **What a cover hides moves with it.** Cover a region with `coverRegion`
+  (`src/desktop/ui/cover.ts`): it makes the region inert and marks it
+  `data-covered`, and a FLIP slides it with its cover. `inert` alone means a
+  column that folded away, which a FLIP leaves where it lands. The
+  `nessa/one-cover` lint refuses setting `inert` by hand.
+- **Changing how much the window moves starts no motion.** Reduced motion
+  takes animations away and Full gives them back, and the browser treats an
+  animation given back as new. The motion setting is applied through
+  `withoutStartingMotion` (`adapters/motion-preference.ts`), which finishes
+  what the change started before it is painted.
+- **The check is per frame, in a real browser.** `covers.mjs` and the stress
+  check's `seeThrough` step run the see-through sampler
+  (`verification/desktop/scripts/lib/see-through.mjs`) over each action that
+  moves a cover. A new cover, or a new way to move one, adds its action there.
+
+Review asks, of any change that draws something over something else or moves
+it: is it a cover; is it opaque on its first frame; does anything under it
+move differently from it, or stay painted where its motion uncovers it; and
+does a settings change replay an entrance.
 
 ## Conversation stress
 

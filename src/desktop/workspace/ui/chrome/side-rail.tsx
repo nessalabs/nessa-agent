@@ -193,6 +193,7 @@ export function RailView({ item }: { item: RailItem }) {
     <section
       key={item.id}
       className="rail-view"
+      data-cover="rail-view"
       aria-label={item.name}
       data-rail-view-item={item.id}
     >
