@@ -204,7 +204,17 @@ await main(meta, async ({ options, rep, url }) => {
     await attempt(rep, { ...base, name: "sub-issues" }, async () => {
       const parent = page.locator(".issues-list-row", { hasText: "Gateways everywhere" })
       const tally = await parent.first().locator(".issues-list-subs").textContent()
-      if (tally !== "1/5 sub-issues") throw new Error(`the list row says ${tally}`)
+      if (tally !== "1/5") throw new Error(`the list row says ${tally}`)
+      const chips = await parent
+        .first()
+        .locator(".issues-list-labels > span:not([class])")
+        .count()
+      if (chips) throw new Error(`the list row still shows ${chips} label chips`)
+      const place = await parent
+        .first()
+        .locator(".issues-list-place")
+        .getAttribute("data-place")
+      if (place !== "local") throw new Error(`the list row's lead runs on ${place}`)
       await parent.first().click()
       const section = page.locator(".issues-page .issue-subs")
       await section.waitFor()

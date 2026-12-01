@@ -352,7 +352,7 @@
 
 .issues-list-row {
   display: grid;
-  grid-template-columns: 16px 36px minmax(0, 1fr) auto auto fit-content(180px) 34px;
+  grid-template-columns: 16px 36px minmax(0, 1fr) auto auto fit-content(180px) 14px 34px;
   align-items: center;
   column-gap: 12px;
   height: 100%;
@@ -396,6 +396,7 @@
 
 .issues-list-labels {
   display: flex;
+  align-items: center;
   gap: 10px;
   color: var(--desktop-faint);
   font-size: 12px;
@@ -871,6 +872,12 @@
 
 .issue-sub .issues-column-ring {
   justify-self: center;
+}
+
+.issues-list-place {
+  display: inline-flex;
+  justify-self: end;
+  color: var(--desktop-faint);
 }
 
 .issues-list-subs {
