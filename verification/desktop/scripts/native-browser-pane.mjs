@@ -64,7 +64,7 @@ const driver = `
       if(result) return result
       await new Promise(r=>setTimeout(r,50))
     }
-    throw Error("Timed out waiting for "+label+"; "+JSON.stringify([...document.querySelectorAll(".workspace-browser-page,.workspace-conversation,#workspace-panel,[role=dialog]")].map(e=>[e.className,e.getBoundingClientRect().toJSON()])))
+    throw Error("Timed out waiting for "+label+"; "+JSON.stringify([...document.querySelectorAll(".workspace-browser-page,.workspace-conversation,#workspace-panel,[role=dialog],.workspace-titlebar-navigation,.workspace-panel-tabs,#workspace-panel [role=tab],#workspace-panel [data-slot=chat-tabs]")].map(e=>[e.className,e.getBoundingClientRect().toJSON()])))
   }
   const button = name => document.querySelector('[aria-label="'+name+'"]')
   const active=()=>document.querySelector('#workspace-panel .workspace-browser:not([hidden])')
@@ -99,6 +99,17 @@ const driver = `
         (sidebar && chat && chat.clientWidth>=280 && chat.getBoundingClientRect().right<=rect.left+1) &&
         document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===slot
     },"readable browser layout")
+    // A widget gutter around a native page is visible as a frame along the rail.
+    const fitsPanel=()=>{
+      const panel=slot.closest("#workspace-panel").getBoundingClientRect()
+      const page=slot.getBoundingClientRect()
+      const toolbar=active().querySelector(".workspace-browser-toolbar").getBoundingClientRect()
+      const tabs=document.querySelector("#workspace-panel .workspace-panel-tabs").getBoundingClientRect()
+      return Math.abs(panel.left-page.left)<1 && Math.abs(panel.right-page.right)<1 &&
+        Math.abs(panel.bottom-page.bottom)<1 && Math.abs(tabs.bottom-toolbar.top)<1 &&
+        Math.abs(toolbar.bottom-page.top)<1
+    }
+    await until(fitsPanel,"browser flush with docked panel")
     // Read the same native child that the address bar polls, before WebKit
     // has a document. This used to panic on the desktop event-loop thread.
     const { previewPane } = await import("/src/host/window.ts")
@@ -122,6 +133,18 @@ const driver = `
     await until(()=>icon()?.naturalWidth===32,"page favicon in sidebar tab")
     const paint=await fetch("/_browser_paint",{method:"POST"})
     if (!paint.ok) throw Error("The fixture was not visible in the Nessa window")
+    button("Expand Panel").click()
+    await until(()=>{
+      const tabs=document.querySelector("#workspace-panel [role=tab]")
+      const hostControls=document.querySelector(".workspace-titlebar-navigation")
+      if (!button("Restore Panel (Esc)") || !fitsPanel() || !tabs || !hostControls) return false
+      const start=tabs.getBoundingClientRect().left
+      const edge=Math.max(hostControls.getBoundingClientRect().right,slot.getBoundingClientRect().left)
+      return start>=edge-1 && start-edge<=16
+    },"expanded browser aligned beside window controls")
+    await until(async()=>(await fetch("/_browser_expanded",{method:"POST"})).ok,"native page painted after expansion")
+    button("Restore Panel (Esc)").click()
+    await until(()=>button("Expand Panel") && fitsPanel(),"browser flush after restoring panel")
     const absent=async(path="/_browser_absent")=>{
       const check=await fetch(path,{method:"POST"})
       if (!check.ok) throw Error("The closed or background browser is still painted")
@@ -221,22 +244,30 @@ try {
           server.middlewares.use(async (request, response, next) => {
             if (
               request.method === "POST" &&
-              ["/_browser_paint", "/_browser_absent", "/_browser_failure"].includes(
-                request.url,
-              )
+              [
+                "/_browser_paint",
+                "/_browser_expanded",
+                "/_browser_absent",
+                "/_browser_failure",
+              ].includes(request.url)
             ) {
               try {
                 const id = execFileSync(inspector, ["window", String(app.pid)], {
                   encoding: "utf8",
                 }).trim()
-                const absent = request.url !== "/_browser_paint"
+                const absent = ["/_browser_absent", "/_browser_failure"].includes(
+                  request.url,
+                )
                 const file =
                   request.url === "/_browser_failure" &&
                   process.env.NESSA_BROWSER_FAILURE_SCREENSHOT
                     ? process.env.NESSA_BROWSER_FAILURE_SCREENSHOT
                     : absent
                       ? join(scratch, "absent.png")
-                      : capture
+                      : request.url === "/_browser_expanded"
+                        ? process.env.NESSA_BROWSER_EXPANDED_SCREENSHOT ||
+                          join(scratch, "expanded.png")
+                        : capture
                 execFileSync("screencapture", ["-ox", "-l", id, file])
                 execFileSync(inspector, [absent ? "absent" : "paint", file])
                 response.end()
