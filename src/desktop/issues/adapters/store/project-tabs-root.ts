@@ -146,12 +146,14 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const session = selectFocusedSessionId(next)
-    if (opens(action) && !movesTabs(action)) {
+    const paneMoved = selectInFront(next) !== selectInFront(state)
+    const opened =
+      opens(action) || (workspaceActions.channelMade.match(action) && paneMoved)
+    if (opened && !movesTabs(action)) {
       if (drawn !== null && showsIt(next, drawn)) return next
     } else if (movesTabs(action) || next !== reduced) {
       return drawn ? openDrawn(reducer, next, drawn, draftOf(action)) : next
-    } else if (selectInFront(next) === selectInFront(state) || drawnBefore === null)
-      return next
+    } else if (!paneMoved || drawnBefore === null) return next
     return withPlaces(
       next,
       followed(next.issues.places, session ? whereIs(next.workspace, session) : null),

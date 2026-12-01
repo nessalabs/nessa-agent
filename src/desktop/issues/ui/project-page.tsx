@@ -28,6 +28,7 @@ import {
 import { PlaceGlyph, StatusRing } from "./issue-glyphs"
 import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
+import { useFollowProject } from "./issues-context"
 import { ThreadAvatar } from "./thread-avatar"
 import "./project-page.css"
 
@@ -40,6 +41,7 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
 const openStatuses = new Set(["backlog", "todo", "working", "review"])
 
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
+  useFollowProject(project)
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
   const dispatch = useDispatch()
   const front = state.tabs.find((tab) => tab.id === state.front) ?? null
