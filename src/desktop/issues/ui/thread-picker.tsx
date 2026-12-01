@@ -7,7 +7,7 @@ import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { agentName, agentOf } from "../../workspace/model/workspace-index"
 import type { LeadPick } from "../application/ports"
-import { leadChoices } from "../model/lead-choice"
+import { leadChoices } from "./lead-choice"
 import { ThreadAvatar } from "./thread-avatar"
 
 export function useProjectThreads(project: string) {

@@ -30,7 +30,7 @@ import {
   type IssueTab,
 } from "../model/issue-list"
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
-import { leadChoices } from "../model/lead-choice"
+import { leadChoices } from "./lead-choice"
 import {
   issuesActions,
   selectAgentsChat,
