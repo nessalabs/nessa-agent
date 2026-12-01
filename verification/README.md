@@ -54,13 +54,15 @@ The counted `voice` step uses a disposable gateway and fake realtime provider.
 The first step starts with the empty fixture vault; a later step starts with
 what the preceding step left in that same vault and window. Keep the reset
 after the positive call and audit checks so it cannot satisfy or interrupt
-them. Check the log and audit for the key after the reset:
+them. The fixture checks the captured log and audit on exit from both engine
+preparation and the browser step, including a skipped or failed reset:
 
 | When | Harness action | Evidence |
 | --- | --- | --- |
 | An engine is about to open its window | Check the disposable vault after unlock; if a prior engine left a key, remove it before opening the renderer | No prior call is still open and the gateway reports no key |
 | Talk starts with no key | Press Talk, then save the fake key from its prompt | The prompt precedes any call UI or provider connection |
 | The last call ends and the voice checks hold | Remove the key in the same window's Settings | The step has its own provider and audit evidence; Settings offers Connect again and the gateway reports no key |
+| A step or reset fails | Preserve its original failure and inspect both evidence sources before reporting | A leak or unreadable evidence is reported alongside the original failure |
 | The next Talk starts | Press Talk without replacing the window or vault | The original no-key prompt checks still hold |
 
 A large-workspace measurement is specified in

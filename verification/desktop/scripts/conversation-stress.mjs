@@ -542,6 +542,7 @@ import {
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
+import { voiceAuditFiles, voiceFixtureEvidence } from "./lib/voice-fixture-evidence.mjs"
 import { appFrame } from "./lib/apps.mjs"
 import { browse } from "./lib/mdns-probe.mjs"
 import { noteLiveMountResourceAbort, openPage, withEngines } from "./lib/browser.mjs"
@@ -7964,9 +7965,7 @@ const steps = {
       failures.push("the stack was started without the fake realtime provider")
       return
     }
-    const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
-    const audit = join(namespace, "conversations", "audit", "voice")
-    const auditFiles = () => (existsSync(audit) ? readdirSync(audit) : [])
+    const auditFiles = () => voiceAuditFiles(run.stack.gateway.directory, INSTANCE)
     const priorRecords = new Set(auditFiles())
     const priorEvents = realtime.received.length
     const priorMints = realtime.minted.length
@@ -8893,7 +8892,7 @@ const steps = {
 
     const current = auditFiles()
       .filter((name) => !priorRecords.has(name))
-      .map((name) => JSON.parse(readFileSync(join(audit, name), "utf8")))
+      .map((file) => JSON.parse(readFileSync(file, "utf8")))
     for (const kind of ["voice_key_save", "voice_call"])
       if (!current.some((record) => record.kind === kind))
         failures.push(`the voice audit has no ${kind} record`)
@@ -8911,14 +8910,6 @@ const steps = {
           failures.push("the gateway still reports the fake voice key after removal")
         await closeSettings(run.page)
       })
-    if (run.stack.gateway.log().includes(realtime.key))
-      failures.push("the gateway logged the voice key")
-    if (
-      auditFiles().some((name) =>
-        readFileSync(join(audit, name), "utf8").includes(realtime.key),
-      )
-    )
-      failures.push("a voice audit record holds the key")
   },
 
   async upgrade(run, step, failures) {
@@ -20949,16 +20940,25 @@ await main(
       const layout = options.layouts[0]
       // Each engine opens a fresh simulated app. Re-establish its owned
       // disposable vault session after the prior engine's gateway restarts.
-      await stack.vault.unlock()
-      if (stack.realtime) {
-        if (!(await waitFor(() => !stack.realtime.open(), 10_000)))
-          throw new Error("the prior engine left a fake voice call open")
-        if (
-          (await stack.client.voice.status()).keySaved &&
-          (await stack.client.voice.forgetKey()).keySaved
+      if (stack.realtime && planned.some((step) => step.kind === "voice")) {
+        const fixture = await reportStressStep(
+          rep,
+          { name: "voice fixture", engine, layout },
+          { kind: "voice fixture" },
+          (failures) =>
+            voiceFixtureEvidence(stack, INSTANCE, failures, async () => {
+              await stack.vault.unlock()
+              if (!(await waitFor(() => !stack.realtime.open(), 10_000)))
+                throw new Error("the prior engine left a fake voice call open")
+              if (
+                (await stack.client.voice.status()).keySaved &&
+                (await stack.client.voice.forgetKey()).keySaved
+              )
+                throw new Error("the prior engine left a fake voice key saved")
+            }),
         )
-          throw new Error("the prior engine left a fake voice key saved")
-      }
+        if (!fixture.ok) return
+      } else await stack.vault.unlock()
       let restartConsole
       let reviewAnswers
       let accessRefusals
@@ -21065,8 +21065,16 @@ await main(
             continue
           }
           run.failureConversationId = null
-          const entry = await reportStressStep(rep, { name, ...base }, step, (failures) =>
-            steps[step.kind](run, step, failures),
+          const entry = await reportStressStep(
+            rep,
+            { name, ...base },
+            step,
+            (failures) => {
+              const action = () => steps[step.kind](run, step, failures)
+              return step.kind === "voice" && stack.realtime
+                ? voiceFixtureEvidence(stack, INSTANCE, failures, action)
+                : action()
+            },
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`
