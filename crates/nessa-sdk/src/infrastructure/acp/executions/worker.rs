@@ -1337,9 +1337,10 @@ impl<P: AcpProfile> Worker<P> {
         // from it once every selection has been applied.
         let mut settled = result;
         for (step, params) in configuration.into_iter().enumerate() {
+            self.profile.selection_sent();
             let result = self
                 .rpc(
-                    "session/set_config_option",
+                    self.profile.configuration_method(),
                     params,
                     deadline,
                     Some(execution),
@@ -1890,7 +1891,7 @@ impl<P: AcpProfile> Worker<P> {
         let deadline = self.config.clock.now() + super::steering::RESPONSE_TIMEOUT;
         let confirmed = self
             .rpc(
-                "session/set_config_option",
+                self.profile.configuration_method(),
                 params,
                 deadline,
                 Some(execution),
@@ -2879,7 +2880,7 @@ impl<P: AcpProfile> Worker<P> {
         let kind = fields::string(update, "sessionUpdate")?;
         match kind {
             "config_option_update" | "current_mode_update" => {
-                return self.profile.verify_update(
+                return self.profile.observe_update(
                     kind,
                     update,
                     &self.capabilities,

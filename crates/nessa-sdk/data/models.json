@@ -299,6 +299,93 @@
       "maxOutputTokens": 32000,
       "knowledgeCutoff": "2024-12",
       "documentationUrl": "https://opencode.ai/docs/zen"
+    },
+    {
+      "provider": "kiro",
+      "modelId": "kiro_default",
+      "displayName": "Kiro Default",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "imageInput": {
+        "mediaTypes": ["image/jpeg", "image/png", "image/gif", "image/webp"],
+        "maxEncodedBytes": 5000000,
+        "maxEdgePx": 8000,
+        "manyImagesMaxEdgePx": 2000,
+        "nativeLongEdgePx": 1568
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": { "effortLevels": [] },
+      "fastMode": false,
+      "maxContextWindowTokens": 200000,
+      "maxOutputTokens": 32000,
+      "knowledgeCutoff": "2025-01",
+      "documentationUrl": "https://kiro.dev/docs/cli/"
+    },
+    {
+      "provider": "kiro",
+      "modelId": "kiro_planner",
+      "displayName": "Kiro Planner",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "imageInput": {
+        "mediaTypes": ["image/jpeg", "image/png", "image/gif", "image/webp"],
+        "maxEncodedBytes": 5000000,
+        "maxEdgePx": 8000,
+        "manyImagesMaxEdgePx": 2000,
+        "nativeLongEdgePx": 1568
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": { "effortLevels": [] },
+      "fastMode": false,
+      "maxContextWindowTokens": 200000,
+      "maxOutputTokens": 32000,
+      "knowledgeCutoff": "2025-01",
+      "documentationUrl": "https://kiro.dev/docs/cli/"
+    },
+    {
+      "provider": "kiro",
+      "modelId": "kiro_guide",
+      "displayName": "Kiro Guide",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "imageInput": {
+        "mediaTypes": ["image/jpeg", "image/png", "image/gif", "image/webp"],
+        "maxEncodedBytes": 5000000,
+        "maxEdgePx": 8000,
+        "manyImagesMaxEdgePx": 2000,
+        "nativeLongEdgePx": 1568
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": { "effortLevels": [] },
+      "fastMode": false,
+      "maxContextWindowTokens": 200000,
+      "maxOutputTokens": 32000,
+      "knowledgeCutoff": "2025-01",
+      "documentationUrl": "https://kiro.dev/docs/cli/"
     }
   ]
 }

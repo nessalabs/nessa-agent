@@ -6957,7 +6957,7 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
-          "maxItems": 3,
+          "maxItems": 4,
           "description": "Configured agents."
         },
         "nativeHooks": {
@@ -7119,7 +7119,7 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentInstallOffer" },
-          "maxItems": 3,
+          "maxItems": 4,
           "description": "Supported native downloads; unsupported agents are absent."
         }
       },
@@ -7153,7 +7153,7 @@
     },
     "InstallableAgent": {
       "type": "string",
-      "enum": ["claude", "codex", "opencode"],
+      "enum": ["claude", "codex", "opencode", "kiro"],
       "description": "Native runtimes the authenticated installer can offer."
     },
     "RecordScope": {

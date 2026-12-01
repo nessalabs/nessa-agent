@@ -131,6 +131,52 @@ const OPENERS = {
     )
     await run(binary, ["mcp", "list"], { env, cwd: home })
   },
+  async kiro(binary, home, server) {
+    await run(
+      binary,
+      ["acp", "--agent-engine", "v2"],
+      {
+        env: {
+          ...process.env,
+          HOME: home,
+          KIRO_HOME: join(home, ".kiro"),
+          KIRO_NO_AUTO_UPDATE: "1",
+          KIRO_API_KEY: process.env.KIRO_API_KEY ?? "recorder",
+        },
+        cwd: home,
+      },
+      {
+        lines: [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: { protocolVersion: 1, clientCapabilities: {} },
+          }),
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "session/new",
+            params: {
+              cwd: home,
+              mcpServers: [
+                {
+                  name: "probe",
+                  command: server.command[0],
+                  args: server.command.slice(1),
+                  env: Object.entries(server.env).map(([name, value]) => ({
+                    name,
+                    value,
+                  })),
+                },
+              ],
+            },
+          }),
+        ],
+        done: (stdout) => stdout.split("\n").some((line) => /"id":2[,}]/.test(line)),
+      },
+    )
+  },
   async codex(binary, home, server) {
     const codexHome = join(home, ".codex")
     mkdirSync(codexHome, { recursive: true })

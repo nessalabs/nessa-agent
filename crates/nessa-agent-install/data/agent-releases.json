@@ -213,6 +213,104 @@
         ]
       }
     ],
+    "kiro": [
+      {
+        "operatingSystem": "macos",
+        "architecture": "aarch64",
+        "libc": null,
+        "requiresAvx2": false,
+        "version": "3.8.0",
+        "archiveUrl": "https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-universal-darwin.tar.gz",
+        "archiveBytes": 272965946,
+        "archiveDigest": "f606bbb90b9ecc8729f9914bbc85e177d6efe478f8098c5031252755c3b2eb87",
+        "files": [
+          {
+            "path": "kirocli/bin/kiro-cli",
+            "role": "launch"
+          }
+        ]
+      },
+      {
+        "operatingSystem": "macos",
+        "architecture": "x86_64",
+        "libc": null,
+        "requiresAvx2": false,
+        "version": "3.8.0",
+        "archiveUrl": "https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-universal-darwin.tar.gz",
+        "archiveBytes": 272965946,
+        "archiveDigest": "f606bbb90b9ecc8729f9914bbc85e177d6efe478f8098c5031252755c3b2eb87",
+        "files": [
+          {
+            "path": "kirocli/bin/kiro-cli",
+            "role": "launch"
+          }
+        ]
+      },
+      {
+        "operatingSystem": "linux",
+        "architecture": "aarch64",
+        "libc": "gnu",
+        "requiresAvx2": false,
+        "version": "3.8.0",
+        "archiveUrl": "https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-aarch64-linux.tar.gz",
+        "archiveBytes": 138425424,
+        "archiveDigest": "550f7c1558a2c07746e77d2a979434431c3e63cf1240e69efd6a22251503301b",
+        "files": [
+          {
+            "path": "kirocli/bin/kiro-cli",
+            "role": "launch"
+          }
+        ]
+      },
+      {
+        "operatingSystem": "linux",
+        "architecture": "aarch64",
+        "libc": "musl",
+        "requiresAvx2": false,
+        "version": "3.8.0",
+        "archiveUrl": "https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-aarch64-linux-musl.tar.gz",
+        "archiveBytes": 140779890,
+        "archiveDigest": "e83e9e93b456f0e80cb7e7c0def7f6ef80bdb6687faa0fed0988577e6e90c353",
+        "files": [
+          {
+            "path": "kirocli/bin/kiro-cli",
+            "role": "launch"
+          }
+        ]
+      },
+      {
+        "operatingSystem": "linux",
+        "architecture": "x86_64",
+        "libc": "gnu",
+        "requiresAvx2": false,
+        "version": "3.8.0",
+        "archiveUrl": "https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-x86_64-linux.tar.gz",
+        "archiveBytes": 142294678,
+        "archiveDigest": "cc29d30feb327c05b87f92abdc71396125936e97a00c36f734e26252a3a5178c",
+        "files": [
+          {
+            "path": "kirocli/bin/kiro-cli",
+            "role": "launch"
+          }
+        ]
+      },
+      {
+        "operatingSystem": "linux",
+        "architecture": "x86_64",
+        "libc": "musl",
+        "requiresAvx2": false,
+        "version": "3.8.0",
+        "archiveUrl": "https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-x86_64-linux-musl.tar.gz",
+        "archiveBytes": 146233791,
+        "archiveDigest": "0031e5dbbbe44aa222d8795ae67323e292e3a4e3ed82a3652d3a24268931f3e4",
+        "files": [
+          {
+            "path": "kirocli/bin/kiro-cli",
+            "role": "launch"
+          }
+        ]
+      }
+    ],
     "opencode": [
       {
         "operatingSystem": "macos",

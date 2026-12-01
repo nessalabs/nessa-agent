@@ -32,6 +32,7 @@ struct CredentialItems {
 struct CredentialAccounts {
     claude: String,
     opencode: String,
+    kiro: String,
 }
 
 static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
@@ -77,6 +78,7 @@ impl LocalAgentCredentials {
         let item = match agent {
             CredentialAgent::Claude => &ITEMS.accounts.claude,
             CredentialAgent::Opencode => &ITEMS.accounts.opencode,
+            CredentialAgent::Kiro => &ITEMS.accounts.kiro,
         };
         self.namespace
             .account(item)
@@ -89,6 +91,7 @@ impl AgentCredentialSource for LocalAgentCredentials {
         let agent = match agent {
             AgentId::Claude => CredentialAgent::Claude,
             AgentId::Opencode => CredentialAgent::Opencode,
+            AgentId::Kiro => CredentialAgent::Kiro,
             AgentId::Codex => return Ok(None),
         };
         if let Some((kind, value)) = self.environment.get(&agent) {

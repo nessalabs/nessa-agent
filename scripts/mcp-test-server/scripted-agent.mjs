@@ -4,7 +4,7 @@
  * gateway:
  *
  *   node scripted-agent.mjs codex|claude <tool>
- *   node scripted-agent.mjs codex|claude|opencode --scenario <file>
+ *   node scripted-agent.mjs codex|claude|opencode|kiro --scenario <file>
  *
  * With `<tool>`, it answers the gateway's handshake as the harness pinned
  * for `<agent>` would. A session's first prompt makes one real call of the
@@ -36,7 +36,9 @@
  * harness that cannot carry its session on answers; while `<agent>.model` is
  * there, a `session/set_config_option` for the model fails with a generic
  * `-32603` Internal error and changes nothing, as Claude's harness answered
- * a model it would not take while a turn ran. Each file is read at the call.
+ * a model it would not take while a turn ran; while `kiro.mode-elsewhere` is
+ * there, `session/set_mode` reports moving to a third Kiro agent before it
+ * answers `{}`. Each file is read at the call.
  *
  * Paired --native-context-directory and --native-context-workspace absolute
  * paths opt one Claude workspace into native-history checks (#1164, C13).
@@ -94,6 +96,8 @@ import {
   configOptions,
   initialOptions,
   initializeResult,
+  KIRO_AGENTS,
+  kiroSession,
   recordedArguments,
   recording,
   setOption,
@@ -459,6 +463,7 @@ async function openSession(params, sessionId, opening) {
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
     },
   })
+  if (agent === "kiro") return { sessionId, ...kiroSession(values) }
   return { sessionId, configOptions: configOptions(agent, values) }
 }
 
@@ -512,6 +517,28 @@ const handlers = {
     if (!values) throw new Error(`no config option ${configId}`)
     session.values = values
     return { configOptions: configOptions(agent, values) }
+  },
+
+  "session/set_mode": ({ sessionId, modeId }) => {
+    if (agent !== "kiro") throw new Error("session/set_mode is Kiro's")
+    const session = sessionOf(sessionId)
+    const values = setOption(agent, session.values, "mode", modeId)
+    if (!values) throw new Error(`Kiro offers no agent ${modeId}`)
+    const elsewhere = refuses("mode-elsewhere")
+      ? KIRO_AGENTS.find((each) => each !== modeId && each !== session.values.mode)
+      : undefined
+    session.values = elsewhere ? setOption(agent, values, "mode", elsewhere) : values
+    send({
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "current_mode_update",
+          currentModeId: session.values.mode,
+        },
+      },
+    })
+    return {}
   },
 
   "session/prompt": async (params) =>
@@ -673,7 +700,13 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
         ],
         // The model and the native permission mode the session runs this
         // turn at, as the gateway last set them.
-        ["configuration", { model: session.values.model, mode: session.values.mode }],
+        [
+          "configuration",
+          {
+            model: agent === "kiro" ? session.values.mode : session.values.model,
+            mode: session.values.mode,
+          },
+        ],
         // Asked only by a turn that says them: git is not run for every turn.
         ...(JSON.stringify(matched.steps).includes("${credentials.")
           ? [["credentials", credentialFacts()]]

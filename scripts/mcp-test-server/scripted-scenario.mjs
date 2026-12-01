@@ -499,7 +499,9 @@ export function permissionCall(
   const meta =
     agent === "claude"
       ? { claudeCode: { toolName: `mcp__${server}__${tool}` } }
-      : { is_mcp_tool_call: true }
+      : agent === "kiro"
+        ? { kiro: { toolName: tool, mcpServerName: server } }
+        : { is_mcp_tool_call: true }
   const toolCall = {
     toolCallId: id,
     title,

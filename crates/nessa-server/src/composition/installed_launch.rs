@@ -180,6 +180,10 @@ fn managed_launch(
 pub(super) fn installed_arguments(agent: AgentId) -> Vec<String> {
     match agent {
         AgentId::Opencode => vec![OPENCODE_ACP_SUBCOMMAND.to_owned()],
+        AgentId::Kiro => ["acp", "--agent-engine", "v2"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
         AgentId::Claude | AgentId::Codex => Vec::new(),
     }
 }

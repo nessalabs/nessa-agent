@@ -18,6 +18,8 @@ import {
   harnessInfo,
   initialOptions,
   initializeResult,
+  KIRO_AGENTS,
+  kiroSession,
   PLACES,
   RECORDED_TOOL,
   at,
@@ -368,6 +370,26 @@ describe("the handshake", () => {
       initializeResult("claude").agentInfo.name,
       "@agentclientprotocol/claude-agent-acp",
     )
+  })
+
+  it("kiro names the pinned Kiro CLI and offers its agents as session modes", () => {
+    assert.deepEqual(initializeResult("kiro").agentInfo, {
+      name: "Kiro CLI Agent",
+      version: "3.8.0",
+    })
+    const values = initialOptions("kiro", {}, {})
+    assert.deepEqual(values, { mode: "kiro_default" })
+    const opened = kiroSession(values)
+    assert.equal(opened.modes.currentModeId, "kiro_default")
+    assert.deepEqual(
+      opened.modes.availableModes.map(({ id }) => id),
+      KIRO_AGENTS,
+    )
+    assert.deepEqual(setOption("kiro", values, "mode", "kiro_planner"), {
+      mode: "kiro_planner",
+    })
+    assert.equal(setOption("kiro", values, "mode", "kiro_help"), null)
+    assert.equal(setOption("kiro", values, "model", "auto"), null)
   })
 
   it("codex starts at CODEX_CONFIG's model and INITIAL_AGENT_MODE", () => {

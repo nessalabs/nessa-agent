@@ -26,7 +26,7 @@ use crate::{
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 #[cfg(unix)]
-use super::opencode_profile::{EffectiveOpenCodeProfile, OpenCodeProfile};
+use super::keyed_profile::{is_keyed, keyed, EffectiveKeyedProfile, KeyedProfile};
 #[cfg(unix)]
 use super::warm_up::{CurrentOpenCodeWarmUp, PreparedRuntime};
 #[cfg(unix)]
@@ -125,7 +125,8 @@ use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice},
     infrastructure::{
         claude_acp::sessions::ClaudeAcpProvider, codex_acp::sessions::CodexAcpProvider,
-        model_metadata_json::load_catalog, opencode_acp::sessions::OpencodeAcpProvider,
+        kiro_acp::sessions::KiroAcpProvider, model_metadata_json::load_catalog,
+        opencode_acp::sessions::OpencodeAcpProvider,
     },
 };
 use nessa_sync::replication::domain::Id as RecordId;
@@ -1413,16 +1414,11 @@ async fn conversations(
     let setup_steps = crate::conversation::application::SetupSteps::new(Arc::new(SystemClock));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let host = nessa_agent_install::infrastructure::host_platform();
-    let opencode = EffectiveOpenCodeProfile::decide(
-        agents,
-        packaged_agents,
-        &host,
-        (!packaged_agents)
-            .then(|| std::env::var_os("OPENCODE_API_KEY"))
-            .flatten(),
-    );
-    if let Some(reason) = opencode.invalid_reason() {
-        tracing::error!(%reason, "configured OpenCode policy is invalid");
+    let keyed_profiles = EffectiveKeyedProfile::decide_all(agents, packaged_agents, &host);
+    for (agent, profile) in &keyed_profiles {
+        if let Some(reason) = profile.invalid_reason() {
+            tracing::error!(agent = agent.name(), %reason, "configured keyed agent policy is invalid");
+        }
     }
     // Ownership records come first. A binding needs somewhere to read image
     // bytes, reading them needs the attachment store, and beginning an
@@ -1451,9 +1447,11 @@ async fn conversations(
             .with_access_policy(access_policy.clone()),
     );
     let receivers: Arc<dyn ReceiverAuthority> = receivers;
-    let current_opencode_model = opencode
-        .configured()
-        .map(|profile| profile.validated().model());
+    let current_keyed_models: Vec<_> = keyed_profiles
+        .iter()
+        .filter_map(|(_, profile)| profile.configured())
+        .map(|profile| profile.validated().model())
+        .collect();
     let attachments = super::attachments::attachments(
         &directory
             .parent()
@@ -1469,7 +1467,7 @@ async fn conversations(
         // image library does not read itself.
         Arc::new(
             ModelImageNormalizer::new(
-                super::agent::image_limits(agents, current_opencode_model)?.as_ref(),
+                super::agent::image_limits(agents, &current_keyed_models)?.as_ref(),
                 nessa_images::platform_decoder(),
             )
             .map_err(|error| RunError::Agent(format!("model image limits: {error}")))?,
@@ -1481,11 +1479,12 @@ async fn conversations(
     } else {
         HashSet::new()
     };
-    let mut deferred = if opencode.configured().is_some() {
-        HashSet::from([AgentId::Opencode])
-    } else {
-        HashSet::new()
-    };
+    let configured_keyed: HashSet<AgentId> = keyed_profiles
+        .iter()
+        .filter(|(_, profile)| profile.configured().is_some())
+        .map(|(agent, _)| *agent)
+        .collect();
+    let mut deferred = configured_keyed.clone();
     if packaged_agents {
         deferred.extend([AgentId::Claude, AgentId::Codex]);
     }
@@ -1598,20 +1597,21 @@ async fn conversations(
     let fixed_probe = LocalAgentProbe::from_environment(
         launch_files(Some(agents), &built.unavailable)
             .into_iter()
-            .filter(|(agent, _)| *agent != AgentId::Opencode)
+            .filter(|(agent, _)| !is_keyed(*agent))
             .collect(),
         credentials.clone(),
     );
-    let warm_current_opencode = opencode.configured().is_some();
+    let warm_current_opencode = configured_keyed.contains(&AgentId::Opencode);
     let mut configured: HashSet<AgentId> = built.providers.keys().copied().collect();
-    if warm_current_opencode {
-        configured.insert(AgentId::Opencode);
-    }
+    configured.extend(configured_keyed.iter().copied());
     configured.extend(managed_adapters.iter().copied());
     let agents_catalog = agent_catalog(
         agents,
         &configured,
-        opencode.configured(),
+        &keyed_profiles
+            .iter()
+            .filter_map(|(_, profile)| profile.configured())
+            .collect::<Vec<_>>(),
         attachments.service.offers_images(),
     )?;
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
@@ -1619,7 +1619,7 @@ async fn conversations(
         managed_adapters,
         fixed_probe,
         config: agents.clone(),
-        opencode,
+        keyed: keyed_profiles,
         store: Arc::new(nessa_agent_install::infrastructure::ManagedRuntimes::new(
             directory
                 .parent()
@@ -1929,7 +1929,7 @@ fn environments(root: &Path) -> Environments {
 fn agent_catalog(
     config: &AgentsConfig,
     configured: &HashSet<AgentId>,
-    opencode: Option<&OpenCodeProfile>,
+    keyed_profiles: &[&KeyedProfile],
     uploads_offer_images: bool,
 ) -> Result<AgentsListResult, RunError> {
     let models = load_catalog(
@@ -1943,29 +1943,34 @@ fn agent_catalog(
         .copied()
         .filter(|agent| configured.contains(agent))
         .map(|agent| {
-            let default_model = match agent {
-                AgentId::Opencode => opencode
-                    .map(OpenCodeProfile::model_id)
-                    .ok_or_else(|| RunError::Agent("OpenCode profile missing".into()))?,
-                _ => config
+            let keyed_profile = keyed_profiles
+                .iter()
+                .find(|profile| profile.spec().agent == agent);
+            let default_model = match keyed(agent) {
+                Some(spec) => keyed_profile
+                    .map(|profile| profile.model_id())
+                    .ok_or_else(|| RunError::Agent(format!("{} profile missing", spec.name)))?,
+                None => config
                     .runtime(agent)
                     .map(|runtime| runtime.model.as_str())
                     .ok_or_else(|| RunError::Agent("agent runtime missing".into()))?,
             };
             let provider = super::agent::catalog_provider(agent);
-            // OpenCode still launches its one validated static profile. Do not
-            // advertise catalog entries its current resolver cannot compose.
+            // A keyed agent that runs one model launches its one validated
+            // static profile. Do not advertise catalog entries its current
+            // resolver cannot compose.
+            let one_model = keyed(agent).is_some_and(|spec| !spec.model_per_conversation);
             let options = models
                 .iter()
                 .filter(|model| {
-                    model.provider == provider
-                        && (agent != AgentId::Opencode || model.model_id == default_model)
+                    model.provider == provider && (!one_model || model.model_id == default_model)
                 })
                 .map(|model| {
                     let modes = match agent {
                         AgentId::Claude => ClaudeAcpProvider::approval_modes(&model.model_id),
                         AgentId::Codex => CodexAcpProvider::approval_modes(&model.model_id),
                         AgentId::Opencode => OpencodeAcpProvider::approval_modes(),
+                        AgentId::Kiro => KiroAcpProvider::approval_modes(),
                     };
                     AgentModelOption {
                         model_id: model.model_id.clone(),

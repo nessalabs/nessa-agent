@@ -512,7 +512,7 @@ export function stressScenario({
   longChunkBytes = 300,
   oversizedChunks = 240,
 } = {}) {
-  if (!["claude", "codex", "opencode"].includes(agent))
+  if (!["claude", "codex", "opencode", "kiro"].includes(agent))
     throw new Error("unsupported stress fixture agent")
   const many = Array.from({ length: Math.max(1, reviews) }, (_, index) =>
     review(`Review ${index + 1} of ${reviews}`, { index }, `Allowed ${index + 1}.`),

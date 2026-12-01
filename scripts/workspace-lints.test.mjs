@@ -90,6 +90,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-sdk/src/infrastructure/claude_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/codex_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/harness_process.rs",
+  "crates/nessa-sdk/src/infrastructure/kiro_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/mcp/process.rs",
   "crates/nessa-sdk/src/infrastructure/opencode_acp/sessions/binding.rs",
   "crates/nessa-sdk/src/infrastructure/process.rs",

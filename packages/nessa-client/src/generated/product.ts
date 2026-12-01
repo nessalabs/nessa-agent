@@ -2745,6 +2745,7 @@ export const InstallableAgent = {
   Claude: "claude",
   Codex: "codex",
   Opencode: "opencode",
+  Kiro: "kiro",
 } as const
 export type InstallableAgent = (typeof InstallableAgent)[keyof typeof InstallableAgent]
 /** Exact receiver authority and physical stream identity. */
@@ -5796,7 +5797,7 @@ export const bounds = {
   maxAgentInstallRequestIdBytes: 256,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,
-  maxConfiguredAgents: 3,
+  maxConfiguredAgents: 4,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,
