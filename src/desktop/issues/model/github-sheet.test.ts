@@ -1,3 +1,4 @@
+import assert from "node:assert/strict"
 import { describe, expect, it } from "vitest"
 import {
   closedSheet,
@@ -216,16 +217,27 @@ describe("every sequence of sheet events, to depth 7", () => {
         for (const event of alphabet(sheet)) {
           const after = stepGithubSheet(sheet, event)
           checked += 1
-          if (after.phase === "refused") expect(after.read).toBeNull()
-          if (after.target === null) expect(after.read).toBeNull()
-          expect(after.seq).toBeGreaterThanOrEqual(sheet.seq)
+          if (after.phase === "refused")
+            assert.equal(after.read, null, "a refused sheet must not hold a read")
+          if (after.target === null)
+            assert.equal(after.read, null, "a closed sheet must not hold a read")
+          assert(after.seq >= sheet.seq, "the ask sequence must not go backwards")
           if (event.kind === "answered" && event.seq !== sheet.seq)
-            expect(after.read).toBe(sheet.read)
+            assert.equal(
+              after.read,
+              sheet.read,
+              "a mismatched answer must not replace the read",
+            )
           const restarted = event.kind === "opened" || event.kind === "closed"
           const base = restarted || after.read === null ? 0 : peak
-          if (after.read) expect(after.read.readAt).toBeGreaterThanOrEqual(base)
+          if (after.read)
+            assert(after.read.readAt >= base, "the shown read time must not go backwards")
           if (event.kind === "changed" && sheet.target !== null)
-            expect(after.inflight || after.again).toBe(true)
+            assert.equal(
+              after.inflight || after.again,
+              true,
+              "an open sheet must not lose a change",
+            )
           next.push({ sheet: after, peak: after.read ? after.read.readAt : 0 })
         }
       }
