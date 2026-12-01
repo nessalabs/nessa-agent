@@ -457,6 +457,8 @@ ${sibling}`
     ["commented build", "run: |\n          # pnpm app:build\n          echo ok"],
     ["substitution with a separator", 'run: echo "$(pnpm app:build; echo done)"'],
     ["substitution with an and-list", 'run: echo "$(pnpm app:build&&true)"'],
+    ["escaped word", "run: pn\\pm app\\:build"],
+    ["quoted pieces of a word", "run: pn''pm app:bu\"\"ild"],
     [
       "expanding heredoc",
       "run: |\n          cat <<EOF\n          $(pnpm app:build)\n          EOF",

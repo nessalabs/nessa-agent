@@ -95,7 +95,7 @@ function scalar(field, indent) {
 function classifyRun(command) {
   const script = command.replace(/\\\n/g, "")
   return {
-    builds: hostCommand.test(script.replace(/["']/g, "")),
+    builds: hostCommand.test(script.replace(/["'\\]/g, "")),
     installs: sharedInstaller.test(script.trim()),
   }
 }
