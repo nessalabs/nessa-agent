@@ -54,6 +54,7 @@ flowchart TB
 
 - [Chat](chat/README.md)
 - [Desktop workspace](workspace/README.md)
+- [Shared microphone capture proposal](capture-lease.md)
 
 ## Model coverage
 

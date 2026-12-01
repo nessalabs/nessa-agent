@@ -4,10 +4,11 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const traceStates = (report) =>
-  [...report.matchAll(/^\d+: <[^>]+>\n([\s\S]*?)\n@!@!@ENDMSG/gm)]
-    .map((match) => match[1].replace(/\s+/g, " ").trim())
+  [...report.matchAll(/^\d+: <[^>]+>\n([\s\S]*?)\n@!@!@ENDMSG/gm)].map((match) =>
+    match[1].replace(/\s+/g, " ").trim(),
+  )
 
-export async function verifyControls(model, controls) {
+export async function verifyControls(model, controls, describeState = (state) => state) {
   const [renderer, java, jar] = process.argv.slice(2)
   assert(renderer && java && jar, "Supply RENDERER JAVA TLC_JAR")
   const { checkSpec, nodeCommandRunner } = await import(
@@ -17,13 +18,17 @@ export async function verifyControls(model, controls) {
     ["tla", "cfg"].map((ext) => readFile(new URL(model.href + "." + ext), "utf8")),
   )
 
-  for (const [name, claim, from, to, required] of controls) {
+  for (const [name, claim, from, to, required, extraInvariant] of controls) {
     const expected = Array.isArray(claim) ? claim : [claim]
-    assert.equal(spec.split(from).length, 2, "Expected exactly one mutation site for " + name)
+    assert.equal(
+      spec.split(from).length,
+      2,
+      "Expected exactly one mutation site for " + name,
+    )
     const runs = []
     const result = await checkSpec({
       spec: spec.replace(from, to),
-      config,
+      config: extraInvariant ? config + "\nINVARIANT " + extraInvariant + "\n" : config,
       java: resolve(java),
       jar: resolve(jar),
       steps: {},
@@ -38,14 +43,20 @@ export async function verifyControls(model, controls) {
       },
     })
     assert.equal(result.state, "broke", JSON.stringify({ name, result }))
-    assert.deepEqual(result.findings.broke.map(({ rule }) => rule).sort(), [...expected].sort(), name)
+    assert.deepEqual(
+      result.findings.broke.map(({ rule }) => rule).sort(),
+      [...expected].sort(),
+      name,
+    )
     assert.deepEqual(result.findings.unchecked, [], name)
     assert.equal(result.findings.stop, undefined, name)
-    const trace = runs.find((output) => output.includes("Invariant " + expected[0] + " is violated"))
+    const trace = runs.find((output) =>
+      output.includes("Invariant " + expected[0] + " is violated"),
+    )
     assert(trace, name)
     const states = traceStates(trace)
     let cursor = 0
-    for (const state of states) if (required[cursor]?.test(state)) cursor++
+    for (const state of states) if (required[cursor]?.test(describeState(state))) cursor++
     assert.equal(cursor, required.length, JSON.stringify({ name, states }))
     console.log(JSON.stringify({ name, expected, states }))
   }

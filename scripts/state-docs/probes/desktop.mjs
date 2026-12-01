@@ -1,7 +1,15 @@
 // Finite negative controls for desktop owners and the two local attachment UI owners.
 // Each mutation removes one load-bearing identity, admission, publication or evidence rule.
 // Expected invariant names come from pinned TLC counterexamples; the harness checks them again.
+import { uncertainStop } from "./desktop-capture.mjs"
+
 export const probes = [
+  {
+    document: uncertainStop.document,
+    name: uncertainStop.name,
+    expectedRules: uncertainStop.expectedRules,
+    mutate: (spec) => spec.replace(uncertainStop.before, uncertainStop.after),
+  },
   {
     document: "desktop-gateway-entry",
     name: "Show an older mount's connection that opened again on its own",

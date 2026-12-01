@@ -19,14 +19,23 @@ The app ships in WKWebView; Chrome alone is not evidence.
 
 - [ ] **An aborted Talk attempt releases only its own microphone tracks.**
   Abort between permission grant and the capture continuation stops both granted
-  tracks before peer setup. A late grant for the old attempt leaves the
-  reconnected attempt's tracks running until its own close. Abort during an
+  tracks before peer setup. Abort while the granted tracks are being read keeps
+  the lease busy until the returning list can be stopped. A late grant for the
+  old attempt leaves the reconnected attempt's tracks running until its own close. Abort during an
   outstanding answer stops the tracks immediately and refuses the connection
   when the answer returns, whether or not its data channel is already open.
   _Check:_ [`talk-permission-handoff.mjs`](scripts/talk-permission-handoff.mjs),
   with deterministic media and peer fixtures, and the `voice` step of
   `conversation-stress.mjs` for Talk, Pause, Resume and End through the window
   with a scripted provider. Contract: [Talk permission handoff](../../docs/state/services/desktop/workspace/talk-permission-handoff.md).
+
+- [ ] **Real Talk refuses a busy desktop capture before browser effects.**
+  A synthetic holder prevents audio construction, permission and peer creation.
+  Talk keeps its own lease throughout both track stops, permits a fresh request
+  after both are confirmed, and keeps the lease busy when a track throws or is
+  still live. _Check:_ the capture cases in
+  [`talk-permission-handoff.mjs`](scripts/talk-permission-handoff.mjs).
+  Contract: [Desktop capture lease](../../docs/state/services/desktop/capture-lease.md).
 
 ## Seeded workspace load
 
