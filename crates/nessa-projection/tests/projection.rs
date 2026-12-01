@@ -3486,11 +3486,7 @@ fn a_plan_update_keeps_the_steering_split_where_the_message_was_sent() {
         event(ExecutionUpdate::Message(MessageChunk::text(" and on"))),
     ]);
     let target = snapshot.invocations[0].request.execution_id.clone();
-    let mut steering = scheduled(
-        "steering",
-        InvocationStage::Injected,
-        Some(target.as_str()),
-    );
+    let mut steering = scheduled("steering", InvocationStage::Injected, Some(target.as_str()));
     steering.scheduling.truncate(2);
     steering.target_event_offset = Some(2);
     snapshot.invocations.push(steering);

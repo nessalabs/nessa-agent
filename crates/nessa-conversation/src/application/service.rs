@@ -110,8 +110,8 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, LeaseRecordError, MessageCommitClock, InvocationRecord, SessionManager, SessionSnapshot,
-        SessionStorage, SessionStorageLease, StorageError,
+        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, SessionManager,
+        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
