@@ -3,6 +3,7 @@ import { previewPane, type BrowserPage } from "../../host/window"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes } from "react"
+import { browserFailureMessage } from "./browser-failure"
 import { browserViewport } from "./browser-viewport"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
@@ -28,12 +29,32 @@ function address(text: string): string {
   return url.href
 }
 
+async function closeSurface(key: string) {
+  try {
+    await previewPane(key, { kind: "close" })
+  } catch (cause) {
+    console.warn("Browser view close failed; hiding before retry", key, cause)
+    try {
+      await previewPane(key, { kind: "place", bounds: null })
+    } catch (hideError) {
+      console.warn("Browser view could not be hidden", key, hideError)
+    }
+    try {
+      await previewPane(key, { kind: "close" })
+    } catch (closeError) {
+      console.error("Browser view cleanup failed", key, closeError)
+    }
+  }
+}
+
 /** The mounted native child and its trusted navigation controls. */
 export function BrowserSurface({
   active,
   initialUrl,
   onLocationChange,
   onAttach,
+  onFailure,
+  onDetach,
   resolveAddress,
   cloud,
   initialError,
@@ -45,8 +66,10 @@ export function BrowserSurface({
   onLocationChange: (location: BrowserLocation) => void
   cloud: boolean
   initialError: string
-  resolveAddress: (url: string) => Promise<string>
+  resolveAddress: (url: string, stillMounted: () => boolean) => Promise<string>
   onAttach: (visible: boolean) => void
+  onDetach: () => void
+  onFailure: (cause: unknown) => void
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
@@ -69,16 +92,32 @@ export function BrowserSurface({
     return () => {
       owner.current = null
       native.current = false
-      void previewPane(key, { kind: "close" }).catch(() => {})
+      onDetach()
+      void closeSurface(key)
     }
-  }, [])
+  }, [onDetach])
+  const fail = useCallback(
+    (key: string, cause: unknown) => {
+      if (owner.current !== key) return
+      owner.current = null
+      onFailure(cause)
+    },
+    [onFailure],
+  )
   const visit = useCallback(
     async (text: string) => {
       const key = owner.current
       if (!key || !slot.current || opening.current) return
       opening.current = true
+      let url: string
       try {
-        const url = await resolveAddress(address(text))
+        url = await resolveAddress(address(text), () => owner.current === key)
+      } catch (cause) {
+        if (owner.current === key) setError(browserFailureMessage(cause))
+        opening.current = false
+        return
+      }
+      try {
         if (owner.current !== key) return
         navigation.current++
         setError("")
@@ -89,7 +128,7 @@ export function BrowserSurface({
           await previewPane(key, { kind: "show", url, bounds })
         }
         if (owner.current !== key) {
-          await previewPane(key, { kind: "close" })
+          await closeSurface(key)
           return
         }
         native.current = true
@@ -102,13 +141,12 @@ export function BrowserSurface({
         input.current?.blur()
         setReady(true)
       } catch (cause) {
-        if (owner.current === key)
-          setError(cause instanceof Error ? cause.message : String(cause))
+        fail(key, cause)
       } finally {
         opening.current = false
       }
     },
-    [onAttach, onLocationChange, resolveAddress],
+    [fail, onAttach, onLocationChange, resolveAddress],
   )
   useLayoutEffect(() => {
     visible.current = active
@@ -116,7 +154,9 @@ export function BrowserSurface({
     if (!key) return
     if (!active) {
       if (native.current)
-        void previewPane(key, { kind: "place", bounds: null }).catch(() => {})
+        void previewPane(key, { kind: "place", bounds: null }).catch((cause) => {
+          if (!visible.current) fail(key, cause)
+        })
       return
     }
     if (!native.current) {
@@ -137,6 +177,7 @@ export function BrowserSurface({
     const tick = async () => {
       if (stopped || owner.current !== key) return
       if (native.current && slot.current) {
+        const generation = navigation.current
         try {
           const bounds = visible.current ? browserViewport(slot.current) : null
           const geometry = JSON.stringify(bounds)
@@ -146,7 +187,6 @@ export function BrowserSurface({
           }
           if (visible.current && ticksUntilRead-- <= 0 && owner.current === key) {
             ticksUntilRead = 7
-            const generation = navigation.current
             const observed = await previewPane(key, { kind: "read" })
             if (
               observed &&
@@ -181,8 +221,7 @@ export function BrowserSurface({
             }
           }
         } catch (cause) {
-          if (owner.current === key)
-            setError(cause instanceof Error ? cause.message : String(cause))
+          if (!stopped && navigation.current === generation) fail(key, cause)
         }
       }
       if (!stopped && owner.current === key) timer = setTimeout(tick, 100)
@@ -192,13 +231,14 @@ export function BrowserSurface({
       stopped = true
       clearTimeout(timer)
     }
-  }, [active, ready, onLocationChange, visit])
+  }, [active, fail, ready, onLocationChange, visit])
   function command(kind: "back" | "forward" | "reload" | "openInBrowser") {
     const key = owner.current
     if (key)
       void previewPane(key, { kind }).catch((cause) => {
-        if (owner.current === key)
-          setError(cause instanceof Error ? cause.message : String(cause))
+        if (owner.current !== key) return
+        if (kind === "openInBrowser") setError(browserFailureMessage(cause))
+        else fail(key, cause)
       })
   }
   return (

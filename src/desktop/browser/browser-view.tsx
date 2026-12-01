@@ -6,6 +6,7 @@ import {
   type HTMLAttributes,
 } from "react"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
+import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency } from "./browser-residency"
 import { BrowserSurface } from "./browser-surface"
 
@@ -19,15 +20,33 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   active?: boolean
   forwardSource?: BrowserForwardSource
   initialUrl?: string
-  onLocationChange?: (location: BrowserLocation) => void
+  onLocationChange?: (location: BrowserLocation | null) => void
 }
 
-export function BrowserView(props: BrowserProps) {
-  const [owner, setOwner] = useState({ source: props.forwardSource, generation: 0 })
-  if (owner.source !== props.forwardSource) {
-    setOwner({ source: props.forwardSource, generation: owner.generation + 1 })
+export function BrowserView({
+  forwardSource,
+  initialUrl,
+  onLocationChange,
+  active = true,
+  ...region
+}: BrowserProps) {
+  const [owner, setOwner] = useState({ source: forwardSource, generation: 0 })
+  if (owner.source !== forwardSource) {
+    setOwner({ source: forwardSource, generation: owner.generation + 1 })
   }
-  return <OwnedBrowser key={owner.generation} {...props} />
+  return (
+    <BrowserBoundary key={owner.generation} {...region} hidden={!active}>
+      {() => (
+        <OwnedBrowser
+          {...region}
+          forwardSource={forwardSource}
+          initialUrl={initialUrl}
+          onLocationChange={onLocationChange}
+          active={active}
+        />
+      )}
+    </BrowserBoundary>
+  )
 }
 
 function OwnedBrowser({
@@ -39,17 +58,19 @@ function OwnedBrowser({
 }: BrowserProps) {
   const [disconnect, setDisconnect] = useState(0)
   const address = useRef(initialUrl)
+  const generation = useRef(0)
   const forwards = useRef<BrowserForwards | null>(null)
   useLayoutEffect(() => {
     const owner = forwardSource
       ? new BrowserForwards(forwardSource, (port) => {
-          if (!address.current) return
+          if (!URL.canParse(address.current)) return
           const location = new URL(address.current)
           if (location.hostname !== "127.0.0.1" || Number(location.port || 80) !== port)
             return
           address.current = ""
-          listener.current?.({ url: "", favicon: null })
-          setDisconnect((n) => n + 1)
+          listener.current?.(null)
+          generation.current++
+          setDisconnect(generation.current)
         })
       : null
     forwards.current = owner
@@ -59,8 +80,22 @@ function OwnedBrowser({
     }
   }, [forwardSource])
   const resolveAddress = useCallback(
-    async (url: string) => (forwards.current ? forwards.current.resolve(url) : url),
-    [],
+    async (url: string, stillMounted: () => boolean) => {
+      const owner = forwards.current
+      const resolved = owner ? await owner.resolve(url) : url
+      if (!stillMounted()) throw Error("Browser view closed")
+      if (
+        generation.current !== disconnect ||
+        forwards.current !== owner ||
+        owner?.isDisconnected(resolved)
+      )
+        throw Error(
+          "Cloud connection closed. Enter the cloud localhost address to reconnect.",
+        )
+      address.current = resolved
+      return resolved
+    },
+    [disconnect],
   )
   const listener = useRef(onLocationChange)
   useLayoutEffect(() => {
@@ -76,31 +111,40 @@ function OwnedBrowser({
     (visible: boolean) => residency.attach(park, visible),
     [park],
   )
-  const remember = useCallback((location: BrowserLocation) => {
-    address.current = location.url
-    listener.current?.(location)
-  }, [])
-  useLayoutEffect(() => () => residency.release(park), [park])
+  const remember = useCallback(
+    (location: BrowserLocation) => {
+      if (disconnect !== generation.current) return
+      address.current = location.url
+      listener.current?.(location)
+    },
+    [disconnect],
+  )
+  const detach = useCallback(() => residency.release(park), [park])
   useLayoutEffect(() => {
     residency.visibility(park, active)
     if (active) setParked(false)
   }, [active, park])
   if (parked) return null
   return (
-    <BrowserSurface
-      {...region}
-      key={disconnect}
-      cloud={!!forwardSource}
-      initialError={
-        disconnect && !address.current
-          ? "Cloud connection closed. Enter the cloud localhost address to reconnect."
-          : ""
-      }
-      active={active}
-      initialUrl={address.current}
-      onLocationChange={remember}
-      resolveAddress={resolveAddress}
-      onAttach={attach}
-    />
+    <BrowserBoundary {...region} hidden={!active} key={disconnect}>
+      {(fail) => (
+        <BrowserSurface
+          {...region}
+          cloud={!!forwardSource}
+          initialError={
+            disconnect && !address.current
+              ? "Cloud connection closed. Enter the cloud localhost address to reconnect."
+              : ""
+          }
+          active={active}
+          initialUrl={address.current}
+          onLocationChange={remember}
+          resolveAddress={resolveAddress}
+          onAttach={attach}
+          onDetach={detach}
+          onFailure={fail}
+        />
+      )}
+    </BrowserBoundary>
   )
 }
