@@ -7966,10 +7966,12 @@ const steps = {
     }
     const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
     const audit = join(namespace, "conversations", "audit", "voice")
-    const priorRecords = new Set(existsSync(audit) ? readdirSync(audit) : [])
+    const auditFiles = () => (existsSync(audit) ? readdirSync(audit) : [])
+    const priorRecords = new Set(auditFiles())
     const priorEvents = realtime.received.length
     const priorMints = realtime.minted.length
     const priorMessages = realtime.told().length
+    const messages = () => realtime.told().slice(priorMessages)
     const shot = (name) =>
       run.evidence
         ? run.page
@@ -8172,11 +8174,7 @@ const steps = {
     if (
       (run.sent.get(run.main.id) ?? 0) > 0 &&
       !(await waitFor(
-        () =>
-          realtime
-            .told()
-            .slice(priorMessages)
-            .some((text) => text.startsWith("Chat so far:\n")),
+        () => messages().some((text) => text.startsWith("Chat so far:\n")),
         5_000,
       ))
     )
@@ -8208,7 +8206,7 @@ const steps = {
     }
     await expectShown(run.page, `${SAYS.echo}${text}`, failures)
     const handed = await waitFor(
-      () => realtime.told().some((told) => told === `Agent reply:\n${SAYS.echo}${text}`),
+      () => messages().includes(`Agent reply:\n${SAYS.echo}${text}`),
       15_000,
     )
     if (!handed) failures.push("the agent's reply was not handed to the voice")
@@ -8450,7 +8448,7 @@ const steps = {
         failures.push(
           "the composer does not offer Resume for the call paused on the pill",
         )
-      const toldBeforeResume = realtime.told().length
+      const toldBeforeResume = messages().length
       await face.getByRole("button", { name: "Resume call", exact: true }).click()
       if (
         !(await waitFor(
@@ -8465,8 +8463,7 @@ const steps = {
         failures.push("the resumed call's pill does not say Listening")
       const recapped = await waitFor(
         () =>
-          realtime
-            .told()
+          messages()
             .slice(toldBeforeResume)
             .some(
               (told) =>
@@ -8527,7 +8524,7 @@ const steps = {
         )
       const away = prompt(run, `Again ${STRESS.reply}`, step, " voice away")
       const awaySeen = await seenTurns(run, run.main.id)
-      const awayTold = realtime.told().length
+      const awayTold = messages().length
       const awayOutputs = realtime.outputs().length
       realtime.say(away)
       run.sent.set(run.main.id, (run.sent.get(run.main.id) ?? 0) + 1)
@@ -8535,8 +8532,7 @@ const steps = {
       if (
         !(await waitFor(
           () =>
-            realtime
-              .told()
+            messages()
               .slice(awayTold)
               .some((told) => told === `Agent reply:\n${SAYS.echo}${away}`),
           15_000,
@@ -8742,7 +8738,7 @@ const steps = {
     // A follow-up said while the agent works goes as a second message,
     // queued behind the running turn: the call works on until both end.
     const follow = prompt(run, `Also ${STRESS.reply}`, step, " voice")
-    const told = realtime.told().length
+    const told = messages().length
     // Outputs since a point, so an earlier "sent" never stands for this one.
     const since = (from) => realtime.outputs().slice(from)
     const beforeFollow = realtime.outputs().length
@@ -8759,8 +8755,7 @@ const steps = {
     // handed over once, and the call listens again.
     const handedOnce = await waitFor(
       async () =>
-        realtime
-          .told()
+        messages()
           .slice(told)
           .filter((text) => text.startsWith("Agent reply:")).length === 1 &&
         (await phase()) === "listening",
@@ -8768,7 +8763,7 @@ const steps = {
     )
     if (!handedOnce)
       failures.push(
-        `after the stop the call is ${await phase()} and was told ${JSON.stringify(realtime.told().slice(told))}`,
+        `after the stop the call is ${await phase()} and was told ${JSON.stringify(messages().slice(told))}`,
       )
 
     // End on the pill ends the call, as End in the composer does, and with
@@ -8877,7 +8872,7 @@ const steps = {
           )
         if (
           !(await waitFor(
-            () => realtime.told().includes(`Agent reply:\n${SAYS.echo}${first}`),
+            () => messages().includes(`Agent reply:\n${SAYS.echo}${first}`),
             15_000,
           ))
         )
@@ -8896,34 +8891,34 @@ const steps = {
     }
     await openStressConversation(run.page, run.main.id, run.main.title)
 
-    // The key never left the gateway's vault: not in its log, nor its audit.
+    const current = auditFiles()
+      .filter((name) => !priorRecords.has(name))
+      .map((name) => JSON.parse(readFileSync(join(audit, name), "utf8")))
+    for (const kind of ["voice_key_save", "voice_call"])
+      if (!current.some((record) => record.kind === kind))
+        failures.push(`the voice audit has no ${kind} record`)
+    if (!failures.length)
+      await run.exclusive(async () => {
+        await openAccounts(run.page)
+        await unlockRequestedVault(run.client, run.page)
+        await row.getByRole("button", { name: "Remove", exact: true }).click({
+          timeout: 15_000,
+        })
+        await row.getByRole("button", { name: "Connect…", exact: true }).waitFor({
+          timeout: 15_000,
+        })
+        if ((await run.client.voice.status()).keySaved)
+          failures.push("the gateway still reports the fake voice key after removal")
+        await closeSettings(run.page)
+      })
     if (run.stack.gateway.log().includes(realtime.key))
       failures.push("the gateway logged the voice key")
-    const records = existsSync(audit) ? readdirSync(audit) : []
-    const contents = new Map(
-      records.map((name) => [name, readFileSync(join(audit, name), "utf8")]),
+    if (
+      auditFiles().some((name) =>
+        readFileSync(join(audit, name), "utf8").includes(realtime.key),
+      )
     )
-    const current = records.filter((name) => !priorRecords.has(name))
-    for (const kind of ["voice_key_save", "voice_call"])
-      if (!current.some((name) => contents.get(name).includes(`"${kind}"`)))
-        failures.push(`the voice audit has no ${kind} record`)
-    if ([...contents.values()].some((record) => record.includes(realtime.key)))
       failures.push("a voice audit record holds the key")
-    if (failures.length) return
-
-    await run.exclusive(async () => {
-      await openAccounts(run.page)
-      await unlockRequestedVault(run.client, run.page)
-      await row.getByRole("button", { name: "Remove", exact: true }).click({
-        timeout: 15_000,
-      })
-      await row.getByRole("button", { name: "Connect…", exact: true }).waitFor({
-        timeout: 15_000,
-      })
-      if ((await run.client.voice.status()).keySaved)
-        failures.push("the gateway still reports the fake voice key after removal")
-      await closeSettings(run.page)
-    })
   },
 
   async upgrade(run, step, failures) {

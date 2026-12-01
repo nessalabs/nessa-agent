@@ -53,7 +53,8 @@ comes from the product; these examples do not enable additional presets.
 The counted `voice` step uses a disposable gateway and fake realtime provider.
 The first step starts with the empty fixture vault; a later step starts with
 what the preceding step left in that same vault and window. Keep the reset
-after the call and audit checks so it cannot satisfy or interrupt them:
+after the positive call and audit checks so it cannot satisfy or interrupt
+them. Check the log and audit for the key after the reset:
 
 | When | Harness action | Evidence |
 | --- | --- | --- |
