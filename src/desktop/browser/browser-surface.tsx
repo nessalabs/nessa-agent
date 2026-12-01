@@ -34,17 +34,23 @@ export function BrowserSurface({
   initialUrl,
   onLocationChange,
   onAttach,
+  resolveAddress,
+  cloud,
+  initialError,
   className,
   ...region
 }: HTMLAttributes<HTMLElement> & {
   active: boolean
   initialUrl: string
   onLocationChange: (location: BrowserLocation) => void
+  cloud: boolean
+  initialError: string
+  resolveAddress: (url: string) => Promise<string>
   onAttach: (visible: boolean) => void
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
-  const [error, setError] = useState("")
+  const [error, setError] = useState(initialError)
   const [ready, setReady] = useState(false)
   const slot = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -72,7 +78,8 @@ export function BrowserSurface({
       if (!key || !slot.current || opening.current) return
       opening.current = true
       try {
-        const url = address(text)
+        const url = await resolveAddress(address(text))
+        if (owner.current !== key) return
         navigation.current++
         setError("")
         const creating = !native.current
@@ -101,7 +108,7 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [onAttach, onLocationChange],
+    [onAttach, onLocationChange, resolveAddress],
   )
   useLayoutEffect(() => {
     visible.current = active
@@ -228,7 +235,9 @@ export function BrowserSurface({
           <input
             ref={input}
             aria-label="Web address"
-            placeholder="Enter a web address"
+            placeholder={
+              cloud ? "Web address or cloud localhost URL" : "Enter a web address"
+            }
             type="text"
             inputMode="url"
             autoCapitalize="none"

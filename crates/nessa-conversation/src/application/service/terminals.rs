@@ -173,6 +173,24 @@ impl ConversationService {
         }
     }
 
+    /// Use the conversation owner's existing run permission for access to
+    /// services started by its attached harness. An idle record cannot
+    /// create a new agent just by asking to preview its port.
+    pub async fn preview_group(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+    ) -> Result<tokio::sync::watch::Receiver<u32>, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.admit_terminal(caller, AccessResource::of(&record))?;
+        self.live_now(id, caller)
+            .await?
+            .and_then(|live| live.agent.preview_group())
+            .ok_or(ConversationError::Unavailable)
+    }
+
     fn admit_terminal(
         &self,
         caller: &ConversationCaller,

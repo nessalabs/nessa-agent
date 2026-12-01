@@ -6178,6 +6178,12 @@ pub struct IssueGithubChanged {
 pub struct IssueUnsubscribeParams {
     pub subscription_id: ConversationSubscriptionId,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewOpenParams {
+    pub conversation_id: String,
+    pub port: u64,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -6395,6 +6401,7 @@ pub mod product_method {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const CLOUD_READ: &str = "cloud.read";
     pub const CLOUD_CHOOSE: &str = "cloud.choose";
+    pub const PREVIEW_OPEN: &str = "preview.open";
     pub const CLOUD_BOXES_LIST: &str = "cloud.boxes.list";
     pub const CLOUD_BOXES_CREATE: &str = "cloud.boxes.create";
     pub const CLOUD_BOXES_WAKE: &str = "cloud.boxes.wake";
@@ -6641,7 +6648,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 183
+                items.len() <= 184
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6803,6 +6810,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agent37.disconnect",
     "cloud.read",
     "cloud.choose",
+    "preview.open",
     "cloud.boxes.list",
     "cloud.boxes.create",
     "cloud.boxes.wake",
@@ -7192,6 +7200,8 @@ pub enum ProductMethod {
     CloudRead,
     /// `cloud.choose`
     CloudChoose,
+    /// `preview.open`
+    PreviewOpen,
     /// `cloud.boxes.list`
     CloudBoxesList,
     /// `cloud.boxes.create`
@@ -7427,6 +7437,7 @@ impl ProductMethod {
         ProductMethod::Agent37Disconnect,
         ProductMethod::CloudRead,
         ProductMethod::CloudChoose,
+        ProductMethod::PreviewOpen,
         ProductMethod::CloudBoxesList,
         ProductMethod::CloudBoxesCreate,
         ProductMethod::CloudBoxesWake,
@@ -7623,6 +7634,7 @@ impl ProductMethod {
             "agent37.disconnect" => Some(ProductMethod::Agent37Disconnect),
             "cloud.read" => Some(ProductMethod::CloudRead),
             "cloud.choose" => Some(ProductMethod::CloudChoose),
+            "preview.open" => Some(ProductMethod::PreviewOpen),
             "cloud.boxes.list" => Some(ProductMethod::CloudBoxesList),
             "cloud.boxes.create" => Some(ProductMethod::CloudBoxesCreate),
             "cloud.boxes.wake" => Some(ProductMethod::CloudBoxesWake),
@@ -7816,6 +7828,7 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => "agent37.disconnect",
             ProductMethod::CloudRead => "cloud.read",
             ProductMethod::CloudChoose => "cloud.choose",
+            ProductMethod::PreviewOpen => "preview.open",
             ProductMethod::CloudBoxesList => "cloud.boxes.list",
             ProductMethod::CloudBoxesCreate => "cloud.boxes.create",
             ProductMethod::CloudBoxesWake => "cloud.boxes.wake",
@@ -8007,6 +8020,7 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => Some("credential.manage"),
             ProductMethod::CloudRead => Some("credential.manage"),
             ProductMethod::CloudChoose => Some("credential.manage"),
+            ProductMethod::PreviewOpen => Some("credential.manage"),
             ProductMethod::CloudBoxesList => Some("credential.manage"),
             ProductMethod::CloudBoxesCreate => Some("credential.manage"),
             ProductMethod::CloudBoxesWake => Some("credential.manage"),
@@ -8197,6 +8211,7 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => ProductLane::Requests,
             ProductMethod::CloudRead => ProductLane::Requests,
             ProductMethod::CloudChoose => ProductLane::Requests,
+            ProductMethod::PreviewOpen => ProductLane::Requests,
             ProductMethod::CloudBoxesList => ProductLane::Requests,
             ProductMethod::CloudBoxesCreate => ProductLane::Requests,
             ProductMethod::CloudBoxesWake => ProductLane::Requests,
@@ -8713,6 +8728,9 @@ impl ProductMethod {
             ProductMethod::CloudChoose => ProductParams::CloudChoose(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::PreviewOpen => ProductParams::PreviewOpen(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CloudBoxesList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::CloudBoxesList,
                 _ => return Err(ParamsRefused),
@@ -9004,6 +9022,7 @@ pub enum ProductParams {
     Agent37Disconnect,
     CloudRead,
     CloudChoose(CloudChooseParams),
+    PreviewOpen(PreviewOpenParams),
     CloudBoxesList,
     CloudBoxesCreate(CloudBoxCreateParams),
     CloudBoxesWake(CloudBoxIdParams),
@@ -9218,6 +9237,7 @@ impl ProductParams {
             ProductParams::Agent37Disconnect => ProductMethod::Agent37Disconnect,
             ProductParams::CloudRead => ProductMethod::CloudRead,
             ProductParams::CloudChoose(_) => ProductMethod::CloudChoose,
+            ProductParams::PreviewOpen(_) => ProductMethod::PreviewOpen,
             ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
             ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
             ProductParams::CloudBoxesWake(_) => ProductMethod::CloudBoxesWake,

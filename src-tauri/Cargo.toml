@@ -36,12 +36,17 @@ libc = "0.2"
 # second, weaker way to be unguessable.
 getrandom = "0.3"
 # Tauri's own runtime drives the host's timeouts and retained observations.
-tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net", "io-util"] }
 # Startup lines have to outlive a Finder launch, which keeps no stderr.
 # `tracing` is the record; `tracing-appender` is the file it lands in.
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = "0.3"
+futures-util = "0.3"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tauri-plugin-clipboard-manager = "2"
 # Preview pages use a child webview without the desktop IPC bridge.
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
