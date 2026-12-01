@@ -433,6 +433,7 @@ pub(crate) fn run() -> Result<()> {
             },
             old_reply: None,
             old_marker: None,
+            old_receipt_refused: false,
             failure: None,
             deadline: clock::os::now() + Duration::from_secs(12),
         }));
