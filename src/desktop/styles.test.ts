@@ -427,12 +427,12 @@ it("shows a conversation at full strength the moment it appears: no entry fade o
   }
 })
 
-it("keeps the list and the panes under the Agents overview laid out", () => {
+it("keeps the list and the panes under the Agents overview laid out, and only what they hold unpainted", () => {
   // A pane command asked while the overview is open measures the panes' room:
-  // it must be the room they have, so nothing under the overview may leave the
-  // layout (display, content-visibility) or change its size. visibility would
-  // restyle every descendant as the cover comes and goes; the layer marks
-  // them inert instead (`overview-layer.tsx`).
+  // it must be the room they have, so no box under the overview may leave the
+  // layout or change its size. What the boxes hold — a pane's body, the
+  // list's rows — is skipped (`content-visibility`), which keeps its layout to
+  // come back to and restyles no descendant, as visibility would.
   const sheet = readFileSync(
     new URL("./workspace/ui/layouts/layouts.css", import.meta.url),
     "utf8",
@@ -461,10 +461,21 @@ it("keeps the list and the panes under the Agents overview laid out", () => {
     .split("}")[0]
   expect(coveredLayer).toMatch(/background:\s*var\(--background\)/)
   expect(coveredLayer).not.toMatch(/desktop-pane-fill/)
-  // No rule on what is covered: visibility, display, and content-visibility
-  // would restyle or resize it as the cover comes and goes.
+  // No rule on the workspace's covered mark, and one on a covered region's
+  // contents: skipped, never a box hidden, removed or resized.
   const everyCoveredRule = sheet.match(/\[data-overview-covered\][^{]*\{[^}]*\}/g) ?? []
   expect(everyCoveredRule).toEqual([])
+  const underCover = [
+    ...sheet
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]*\[data-under-cover\][^{]*)\{([^}]*)\}/g),
+  ]
+  expect(
+    underCover.map(([, selectors]) => selectors.replace(/\s+/g, " ").trim()),
+  ).toEqual([
+    "[data-under-cover] .workspace-pane-body, [data-under-cover] .workspace-list-scroll",
+  ])
+  expect(underCover[0]?.[2].trim()).toBe("content-visibility: hidden;")
   // The overview's own sheet sets nothing on what is under it.
   expect(overview).not.toMatch(/\.workspace-(?:list|chat)\b/)
 })

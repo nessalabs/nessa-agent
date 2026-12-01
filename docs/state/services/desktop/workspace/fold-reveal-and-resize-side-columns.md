@@ -77,7 +77,7 @@ over the session list and the panes, which stay laid out and painted under
 them. A fold slides the cover with the sidebar's edge, so what it covers must
 slide with it. Before, the FLIP left anything inert where it landed, and the
 covered list stood uncovered beside the sliding cover for the whole fold.
-Now a region a cover hides is marked `data-covered` as well as inert, and
+Now a region a cover hides is marked `data-under-cover` as well as inert, and
 only an inert region that is not covered (a column folded away) is left
 where it lands. Columns and panes also play one sampled curve, so a column's
 edge and a pane's edge agree on every frame.
@@ -88,7 +88,7 @@ sequenceDiagram
     participant Layout as Workspace layout
     participant Flip as FlipScope
     participant Cover as Overview layer (data-cover)
-    participant Hidden as List and panes (data-covered)
+    participant Hidden as List and panes (data-under-cover)
     Person->>Layout: ⌘B
     Layout->>Flip: shape changes (drawer)
     Flip->>Flip: measure before and after

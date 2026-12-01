@@ -308,11 +308,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
  */
 function Covered({ by, children }: { by: boolean; children: ReactNode }) {
   return (
-    <div
-      className="workspace-covered"
-      inert={by || undefined}
-      data-covered={by || undefined}
-    >
+    <div className="workspace-covered" inert={by || undefined}>
       {children}
     </div>
   )

@@ -10,7 +10,7 @@ import {
 import { flushSync } from "react-dom"
 import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
-import { coverAttribute, coverRegion } from "../../../ui/cover"
+import { coverAttribute, coverRegion, type Covering } from "../../../ui/cover"
 import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
 import { useAtLeastWide } from "../../adapters/dom/width"
 import { showContent, showOverviewGroup } from "../../adapters/store/commands"
@@ -114,23 +114,32 @@ export const OverviewLayer = memo(function OverviewLayer({
   // the panes out on that key (`overview.test.tsx`).
   // The region is covered through `ui/cover.ts`, which also has a FLIP move
   // it with the layer, so a fold under the overview never shows it.
-  const lift = useRef<() => void>(() => {})
+  // Shown again in the leave's commit, as the cover lifts; its keys come
+  // back a frame later.
+  const covering = useRef<Covering | null>(null)
   useLayoutEffect(() => {
     const node = root.current
     if (!node) return
     const content = node.querySelector<HTMLElement>(".workspace-content")
     if (covered) {
       node.setAttribute("data-overview-covered", "")
-      lift.current = content ? coverRegion(content) : () => {}
+      covering.current = content ? coverRegion(content) : null
       return
     }
     node.removeAttribute("data-overview-covered")
+    const held = covering.current
+    held?.reveal()
     const frame = requestAnimationFrame(() => {
-      lift.current()
+      held?.release()
     })
-    return () => cancelAnimationFrame(frame)
+    // Covered again before that frame: this hold is let go first, so the
+    // next one is the only one left.
+    return () => {
+      cancelAnimationFrame(frame)
+      held?.release()
+    }
   }, [covered, root])
-  useLayoutEffect(() => () => lift.current(), [])
+  useLayoutEffect(() => () => covering.current?.release(), [])
   const stop = useRef<() => void>(() => {})
   const leave = useCallback(() => {
     dispatch(showContent({ content: "panes" }))

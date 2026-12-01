@@ -103,7 +103,7 @@ it("slides what a cover hides with the cover, and leaves a folded column where i
       <FlipScope shape={String(open)} root={root}>
         <div ref={root}>
           <div data-flip="slide" data-flip-id="overview" data-left={open ? 216 : 0} />
-          <div inert data-covered="">
+          <div inert data-under-cover="">
             <div data-flip="slide" data-flip-id="list" data-left={open ? 216 : 0} />
           </div>
           <div inert>

@@ -1675,7 +1675,7 @@ _CODING_STANDARDS.md › Covers; `src/desktop/ui/cover.ts`._
   channel flow up, ⌘B folds and unfolds the sidebar and every moving part of
   the covered session list and panes starts inside the cover on every frame.
   _Check:_ `covers.mjs --only overview-fold,new-channel`; the stress check's
-  `seeThrough` step; `nessa/one-cover` refuses hiding a region by hand.
+  `seeThrough` step; `nessa/one-surface` refuses hiding a region by hand.
 
 ## Themes, zoom and sizes
 

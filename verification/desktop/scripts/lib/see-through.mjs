@@ -7,10 +7,14 @@
  *            own or an ancestor's, as the frame paints it, mid-animation
  *            included — other than one handing over as it leaves
  *            (`[data-leaving]`);
- *   exposed  a moving part of a covered region (`[data-covered]`, each
+ *   exposed  a moving part of a covered region (`[data-under-cover]`, each
  *            `[data-flip-id]` in it) starting before every cover's left
  *            edge, give or take the gutter a column keeps empty there: a
  *            cover sliding without what it covers, which then shows beside it.
+ *
+ *   blank    a region still hidden (`[data-under-cover]`, its contents not
+ *            painted) on a frame with no cover drawn: the cover lifted a
+ *            frame before what it hid came back.
  *
  * And one more, read around a single action rather than per frame:
  *
@@ -66,8 +70,14 @@ export async function startSeeThrough(page) {
         ).getPropertyValue("--desktop-gutter"),
       )
       const slack = (Number.isFinite(gutter) ? gutter : 0) + 1
+      // What a cover hides is not painted while it is up (`layouts.css`): a
+      // region still marked once no cover is drawn shows its panes empty.
+      if (covers.length === 0 && document.querySelector("[data-under-cover]"))
+        keep(
+          `blank: a region is still hidden with no cover drawn over it (frame ${frame})`,
+        )
       if (covers.length > 0)
-        for (const region of document.querySelectorAll("[data-covered]"))
+        for (const region of document.querySelectorAll("[data-under-cover]"))
           for (const part of region.querySelectorAll("[data-flip][data-flip-id]")) {
             const box = rect(part)
             if (!drawn(box)) continue
@@ -233,8 +243,14 @@ export async function overviewFold(page) {
     .waitFor({ timeout: 10_000 })
   await settle(page)
   const failures = await foldAndUnfold(page)
-  await page.keyboard.press("Escape")
-  await settle(page, 300)
+  failures.push(
+    ...(
+      await sampled(page, async () => {
+        await page.keyboard.press("Escape")
+        await settle(page)
+      })
+    ).map((line) => `leave: ${line}`),
+  )
   return failures
 }
 
@@ -246,6 +262,13 @@ export async function newChannelFold(page) {
   await page.locator(css.newChannel).waitFor({ timeout: 10_000 })
   await settle(page)
   const failures = await foldAndUnfold(page)
-  await page.keyboard.press("Escape")
+  failures.push(
+    ...(
+      await sampled(page, async () => {
+        await page.keyboard.press("Escape")
+        await settle(page)
+      })
+    ).map((line) => `leave: ${line}`),
+  )
   return failures
 }

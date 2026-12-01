@@ -1058,14 +1058,23 @@ standing uncovered beside the sliding Agents overview on ⌘B, were both this.
   `styles.test.ts`, which refuses an animation or a faded opacity on it.
 - **What a cover hides moves with it.** Cover a region with `coverRegion`
   (`src/desktop/ui/cover.ts`): it makes the region inert and marks it
-  `data-covered`, and a FLIP slides it with its cover. `inert` alone means a
+  `data-under-cover`, and a FLIP slides it with its cover. `inert` alone means a
   column that folded away, which a FLIP leaves where it lands. The
-  `nessa/one-cover` lint refuses setting `inert` by hand.
+  `nessa/one-surface` lint refuses setting `inert` by hand.
 - **Changing how much the window moves starts no motion.** Reduced motion
   takes animations away and Full gives them back, and the browser treats an
   animation given back as new. The motion setting is applied through
   `withoutStartingMotion` (`adapters/motion-preference.ts`), which finishes
   what the change started before it is painted.
+- **A switch between two live views is one transition.** When one view
+  stands in for another in the same place and the change should animate (a
+  theme repainting every colour, a view replacing another), go through
+  `switchSurface` (`src/desktop/ui/surface-switch.ts`): the browser
+  photographs the window, makes the change, and crossfades the two pictures,
+  so no live layer is drawn through another. Never crossfade two live layers
+  on their own animations. With reduced motion, or no view transitions in the
+  webview, the change lands at once; `nessa/one-surface` refuses a
+  `startViewTransition` anywhere else.
 - **The check is per frame, in a real browser.** `covers.mjs` and the stress
   check's `seeThrough` step run the see-through sampler
   (`verification/desktop/scripts/lib/see-through.mjs`) over each action that

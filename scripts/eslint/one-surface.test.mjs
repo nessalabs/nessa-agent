@@ -6,7 +6,7 @@ import test from "node:test"
 import { RuleTester } from "eslint"
 import tseslint from "typescript-eslint"
 
-import { oneCover } from "./one-cover.mjs"
+import { oneSurface } from "./one-surface.mjs"
 
 const tester = new RuleTester({
   languageOptions: {
@@ -17,7 +17,7 @@ const tester = new RuleTester({
   },
 })
 
-const run = (cases) => tester.run("one-cover", oneCover, cases)
+const run = (cases) => tester.run("one-surface", oneSurface, cases)
 
 test("a region hidden by hand is refused", () => {
   run({
@@ -28,7 +28,7 @@ test("a region hidden by hand is refused", () => {
       { code: `content.toggleAttribute("inert", on)`, errors: [{ messageId: "direct" }] },
       { code: `content.inert = true`, errors: [{ messageId: "direct" }] },
       {
-        code: `content.setAttribute("data-covered", "")`,
+        code: `content.setAttribute("data-under-cover", "")`,
         errors: [{ messageId: "direct" }],
       },
     ],
@@ -44,5 +44,21 @@ test("covering through coverRegion, and a folded column's inert prop, pass", () 
       { code: `const on = content.inert` },
     ],
     invalid: [],
+  })
+})
+
+test("a view transition of its own is refused", () => {
+  run({
+    valid: [{ code: `switchSurface(() => setTheme(next))` }],
+    invalid: [
+      {
+        code: `document.startViewTransition(() => update())`,
+        errors: [{ messageId: "transition" }],
+      },
+      {
+        code: `page.startViewTransition?.(change)`,
+        errors: [{ messageId: "transition" }],
+      },
+    ],
   })
 })

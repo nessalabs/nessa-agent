@@ -221,7 +221,10 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     // is on screen with its pane, said aloud or not (a pane's unshown name).
     // What a cover hides is inert too, but on screen under it: it slides with
     // its cover, or the cover's slide would show it (`ui/cover.ts`).
-    if (!inPane && element.closest('[inert]:not([data-covered]), [aria-hidden="true"]'))
+    if (
+      !inPane &&
+      element.closest('[inert]:not([data-under-cover]), [aria-hidden="true"]')
+    )
       return
     const carried = (outer && shifted.get(outer)) ?? 0
     const dx = before.left - after.left

@@ -350,7 +350,8 @@ function useCovers(layer: RefObject<HTMLElement | null>) {
       ?.closest(".workspace")
       ?.querySelector<HTMLElement>(".workspace-content")
     if (!content) return
-    return coverRegion(content)
+    const covering = coverRegion(content)
+    return () => covering.release()
   }, [layer])
 }
 
