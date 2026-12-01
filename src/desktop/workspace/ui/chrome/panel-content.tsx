@@ -100,10 +100,13 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
   }
   // Keep each live tab's history while the panel is folded or another chat is
   // in front. Removing its tab (or its chat) unmounts and destroys the child.
-  const browsers = [
-    ...Object.values(panels),
-    ...(standalone ? [standalone] : []),
-  ].flatMap((owned) => owned.tabs.filter((tab) => tab.plugin === browserTabPlugin))
+  const owners: [string | null, ChatPanel][] = Object.entries(panels)
+  if (standalone) owners.push([null, standalone])
+  const browsers = owners.flatMap(([owner, owned]) =>
+    owned.tabs
+      .filter((tab) => tab.plugin === browserTabPlugin)
+      .map((tab) => ({ owner, tab })),
+  )
   return (
     <>
       {(panel || hasNativeHost()) && (
@@ -159,14 +162,14 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
           widget={panel.front}
         />
       )}
-      {browsers.map((tab) => {
+      {browsers.map(({ owner, tab }) => {
         const id = tabId(tab)
         return (
           <BrowserTab
             key={id}
-            sessionId={sessionId}
+            sessionId={owner}
             id={id}
-            active={open && !!panel && tabId(panel.front) === id}
+            active={open && owner === sessionId && !!panel && tabId(panel.front) === id}
             rename={rename}
           />
         )

@@ -2,9 +2,11 @@
 //! control connection and accepted streams are children of the listener's
 //! task. Aborting it drops every connection, including in-flight upgrades.
 mod http;
+mod transport;
+pub(crate) use transport::{GatewayPreviewTransport, PreviewTransport};
 
 use futures_util::{SinkExt, StreamExt};
-use std::{collections::HashMap, net::Ipv4Addr, sync::Mutex, time::Duration};
+use std::{collections::HashMap, io, sync::Mutex, time::Duration};
 use tauri::{Emitter, State, Url, WebviewWindow};
 use tokio::{
     net::{TcpListener, TcpStream},
@@ -80,6 +82,7 @@ async fn channel(endpoint: &Url, ticket: &str, kind: &str) -> Result<Socket, Str
 pub async fn start_forward(
     window: WebviewWindow,
     state: State<'_, Forwards>,
+    dependencies: State<'_, crate::composition::HostDependencies>,
     key: String,
     endpoint: Url,
     ticket: String,
@@ -97,25 +100,52 @@ pub async fn start_forward(
     {
         return Err("Invalid preview target".into());
     }
+    let closed = key.clone();
+    start(
+        &state,
+        dependencies.preview_transport.as_ref(),
+        key,
+        endpoint,
+        ticket,
+        port,
+        move || {
+            let _ = window.emit("nessa://preview-closed", closed);
+        },
+    )
+    .await
+}
+
+/// Bind a loopback port, authorize with the gateway, then publish only if the
+/// requesting desktop still owns this generation. Dropping either pending
+/// resource before publication releases it without starting a serving task.
+async fn start(
+    state: &Forwards,
+    transport: &dyn PreviewTransport,
+    key: String,
+    endpoint: Url,
+    ticket: String,
+    port: u16,
+    on_closed: impl FnOnce() + Send + 'static,
+) -> Result<u16, String> {
     let generation = state
         .0
         .lock()
         .map_err(|_| "Forward registry unavailable")?
         .generation;
-    let control = channel(&endpoint, &ticket, "control").await?;
-    let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await {
-        Ok(listener) => listener,
+    let bound = match transport.bind(port).await {
+        Ok(bound) => bound,
         Err(e)
-            if e.kind() == std::io::ErrorKind::AddrInUse
-                || e.kind() == std::io::ErrorKind::PermissionDenied =>
+            if matches!(
+                e.kind(),
+                io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
+            ) =>
         {
-            TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                .await
-                .map_err(|e| e.to_string())?
+            transport.bind(0).await.map_err(|e| e.to_string())?
         }
         Err(e) => return Err(e.to_string()),
     };
-    let local = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let local = bound.port();
+    let serving = bound.connect(endpoint, ticket).await?;
     let mut registry = state.0.lock().map_err(|_| "Forward registry unavailable")?;
     if registry.generation != generation {
         return Err("Desktop page reloaded".into());
@@ -126,10 +156,9 @@ pub async fn start_forward(
     if registry.running.len() >= 12 || registry.running.contains_key(&key) {
         return Err("Close an open preview first".into());
     }
-    let closed = key.clone();
     let task = tokio::spawn(async move {
-        serve(listener, control, endpoint, ticket, local).await;
-        let _ = window.emit("nessa://preview-closed", closed);
+        serving.await;
+        on_closed();
     });
     registry.running.insert(key, Forward(task));
     Ok(local)
@@ -185,8 +214,13 @@ async fn serve(
 }
 
 #[cfg(test)]
+#[path = "preview_forward/opening_tests.rs"]
+mod opening_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv4Addr;
 
     #[test]
     fn preview_siblings_keep_the_configured_route() {

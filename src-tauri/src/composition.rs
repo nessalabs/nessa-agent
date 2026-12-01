@@ -80,6 +80,8 @@ use crate::updater::{self, ReleaseSource};
 /// `&dyn SettingsStore`, which is also what makes it testable.
 #[derive(Clone)]
 pub struct HostDependencies {
+    /// Gateway transport for locally bound cloud previews.
+    pub preview_transport: Arc<dyn crate::preview_forward::PreviewTransport>,
     /// Sender for native browser commands serviced on the app event loop.
     pub browser_commands: crate::preview_pane::BrowserCommands,
     /// One app-lifetime anonymous-pipe vault connection, shared by all windows.
@@ -381,6 +383,7 @@ impl HostDependencies {
             biometrics,
         ));
         Ok(Self {
+            preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
             browser_commands,
             vault,
             biometrics,
