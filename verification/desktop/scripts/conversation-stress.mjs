@@ -541,7 +541,7 @@ import {
   ISSUE_BRIEF,
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
-import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
+import { appConnectPolicy, assertPolicyHolds, POLICY_PROBE } from "./lib/app-policy.mjs"
 import { voiceAuditFiles, voiceFixtureEvidence } from "./lib/voice-fixture-evidence.mjs"
 import { appFrame } from "./lib/apps.mjs"
 import { browse } from "./lib/mdns-probe.mjs"
@@ -21004,7 +21004,7 @@ await main(
         ],
       })
       // The probe's own refusal is the console line it is expected to leave.
-      opened.noteHarmless(/127\.0\.0\.1:9\/policy-probe/)
+      opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
       await assertPolicyHolds(opened.page, contentPolicy)
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
       run.reviewAnswers = reviewAnswers

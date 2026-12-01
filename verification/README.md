@@ -33,6 +33,12 @@ controls are mapped in [stress review answer evidence](../docs/design/stress-rev
 A review disappearing does not confirm an answer, and a control ACK does not
 confirm provider tool completion.
 
+The packaged stress harness qualifies `connect-src` before running any steps.
+Its disposable Cloud Box fixture adds a WebSocket wildcard on `127.0.0.1`;
+bundled WebKit also matches HTTP on that address. The witness uses an unlisted
+loopback address instead and requires a native violation for that address as
+well as the refused fetch. A port rejection without that event is not evidence.
+
 Stress access scenarios name their fixture requirements explicitly. `full`
 (the default) requires the selected model to advertise Ask, Auto and Full;
 its existing success assertions are unchanged. `ask-only` requires only Ask
