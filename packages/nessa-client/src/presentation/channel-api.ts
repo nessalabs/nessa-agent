@@ -6,7 +6,11 @@ import type {
   Channel,
   ChannelCreateParams,
   ChannelListResult,
+  ChannelPlace,
   ChannelSetCoordinatorParams,
+  ChannelSetHomeParams,
+  ChannelTwin,
+  ChannelTwinOf,
 } from "../generated/product.js"
 
 /**
@@ -37,6 +41,14 @@ export type ChannelApi = {
    * is its coordinator.
    */
   setCoordinator(params: ChannelSetCoordinatorParams): Promise<Channel>
+  /**
+   * Choose where a channel's new sessions start: here (`home: null`) or its
+   * twin on one of this gateway's Cloud Boxes. Taken only from
+   * `expectedVersion`, the `place.version` last read; otherwise refused
+   * `place_changed`. A box this gateway does not hold, or holds refused or
+   * deleted, is refused `box_not_found`. Sessions already started stay put.
+   */
+  setHome(params: ChannelSetHomeParams): Promise<Channel>
 }
 
 export function createChannelApi(session: RpcRequester): ChannelApi {
@@ -58,6 +70,12 @@ export function createChannelApi(session: RpcRequester): ChannelApi {
       if (!isRecord(answer) || !onlyKeys(answer, ["channel"]))
         throw new Error("Invalid channel coordinator response")
       return channel(answer.channel, "Invalid channel coordinator response")
+    },
+    setHome: async (params) => {
+      const answer = await session.request(ProductMethod.ChannelSetHome, params)
+      if (!isRecord(answer) || !onlyKeys(answer, ["channel"]))
+        throw new Error("Invalid channel home response")
+      return channel(answer.channel, "Invalid channel home response")
     },
     list: async () => {
       const channels: Channel[] = []
@@ -127,10 +145,17 @@ const CHANNEL_KEYS = [
   "agent",
   "model",
   "approvalMode",
+  "notes",
   "createdAtMs",
   "coordinatorConversationId",
   "coordinatorOn",
+  "place",
+  "twinOf",
 ] as const
+const PLACE_KEYS = ["version", "homeBox", "twins"] as const
+const TWIN_KEYS = ["box", "channel"] as const
+const TWIN_OF_KEYS = ["gateway", "channel"] as const
+const BOX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MODES = new Set<string>(["ask", "auto", "full"])
 const CHANNEL_ID = /^(default|ch_[a-z2-7]{10})$/
 const MADE_CHANNEL_ID = /^ch_[a-z2-7]{10}$/
@@ -150,10 +175,13 @@ function channel(value: unknown, invalid: string): Channel {
     !nullableText(value.model) ||
     typeof value.approvalMode !== "string" ||
     !MODES.has(value.approvalMode) ||
+    typeof value.notes !== "string" ||
     !Number.isSafeInteger(value.createdAtMs) ||
     (value.createdAtMs as number) < 0
   )
     throw new Error(invalid)
+  const place = channelPlace(value.place, invalid)
+  const twinOf = value.twinOf === null ? null : channelTwinOf(value.twinOf, invalid)
   return {
     channelId: value.channelId,
     name: value.name,
@@ -162,10 +190,63 @@ function channel(value: unknown, invalid: string): Channel {
     agent: value.agent as string | null,
     model: value.model as string | null,
     approvalMode: value.approvalMode as ApprovalMode,
+    notes: value.notes,
     createdAtMs: value.createdAtMs as number,
     coordinatorConversationId: value.coordinatorConversationId as string | null,
     coordinatorOn: value.coordinatorOn,
+    place,
+    twinOf,
   }
+}
+
+function channelPlace(value: unknown, invalid: string): ChannelPlace {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(value, PLACE_KEYS) ||
+    !Number.isSafeInteger(value.version) ||
+    (value.version as number) < 0 ||
+    !(
+      value.homeBox === null ||
+      (typeof value.homeBox === "string" && BOX_ID.test(value.homeBox))
+    ) ||
+    !Array.isArray(value.twins) ||
+    value.twins.length > channelRules.maxTwins
+  )
+    throw new Error(invalid)
+  const twins = value.twins.map((twin) => channelTwin(twin, invalid))
+  if (
+    twins.some((twin, index) => index > 0 && (twins[index - 1]?.box ?? "") >= twin.box) ||
+    (value.homeBox !== null && !twins.some((twin) => twin.box === value.homeBox))
+  )
+    throw new Error(invalid)
+  return { version: value.version as number, homeBox: value.homeBox, twins }
+}
+
+function channelTwin(value: unknown, invalid: string): ChannelTwin {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(value, TWIN_KEYS) ||
+    typeof value.box !== "string" ||
+    !BOX_ID.test(value.box) ||
+    typeof value.channel !== "string" ||
+    !MADE_CHANNEL_ID.test(value.channel)
+  )
+    throw new Error(invalid)
+  return { box: value.box, channel: value.channel }
+}
+
+function channelTwinOf(value: unknown, invalid: string): ChannelTwinOf {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(value, TWIN_OF_KEYS) ||
+    typeof value.gateway !== "string" ||
+    value.gateway.length === 0 ||
+    new TextEncoder().encode(value.gateway).length > channelRules.maxTwinGatewayBytes ||
+    typeof value.channel !== "string" ||
+    !CHANNEL_ID.test(value.channel)
+  )
+    throw new Error(invalid)
+  return { gateway: value.gateway, channel: value.channel }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

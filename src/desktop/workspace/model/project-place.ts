@@ -1,0 +1,238 @@
+/**
+ * Switching where a project's new sessions start, as one reducer per project
+ * (docs/state/services/desktop/workspace/project-place.md, ProjectPlace.tla).
+ *
+ * The root channel's `place` on the Mac's gateway owns the home; this reducer
+ * owns only a switch in progress. Every pick has a version and every answer
+ * carries the version of the pick that sent it: an older one changes nothing,
+ * except a commit's answer, which always ends the commit it waited on. A pick
+ * made while a commit is out waits for that answer and then starts.
+ */
+
+import { LOCAL_GATEWAY_ID } from "./gateway-id"
+
+export type Place = "here" | "cloud"
+
+/** The steps of a switch, in order. The Mac needs only the commit. */
+export type PlaceStep = "signIn" | "box" | "reach" | "twin" | "commit"
+
+/** Sessions of the project working somewhere other than the picked place. */
+export interface WorkingElsewhere {
+  /** Where they run, as the window names it ("This Mac", "Cloud box"). */
+  readonly place: string
+  readonly count: number
+}
+
+export type PlaceFailure =
+  "signIn" | "locked" | "box" | "unreachable" | "twin" | "changed" | "refused" | "lost"
+
+export type PlaceSwitch =
+  | { readonly phase: "settled"; readonly v: number }
+  | {
+      readonly phase: "confirming"
+      readonly v: number
+      readonly target: Place
+      readonly working: readonly WorkingElsewhere[]
+    }
+  | {
+      readonly phase: "moving"
+      readonly v: number
+      readonly target: Place
+      readonly step: Exclude<PlaceStep, "commit">
+    }
+  | {
+      readonly phase: "committing"
+      readonly v: number
+      readonly target: Place
+      readonly queued?: Place
+    }
+  | {
+      readonly phase: "failed"
+      readonly v: number
+      readonly target: Place
+      readonly cause: PlaceFailure
+    }
+
+export const settledPlace: PlaceSwitch = { phase: "settled", v: 0 }
+
+/** What the store asks of the gateways next, for the pick at version `v`. */
+export interface PlaceEffect {
+  readonly step: PlaceStep
+  readonly v: number
+  readonly target: Place
+}
+
+export type PlaceEvent =
+  /**
+   * The person picks a place. The reducer alone decides what that means
+   * against the home as the window last read it: the home itself lets any
+   * switch go, unless a commit is out, which can still change the home.
+   */
+  | {
+      readonly kind: "pick"
+      readonly target: Place
+      readonly home: Place
+      readonly working: readonly WorkingElsewhere[]
+    }
+  | { readonly kind: "confirm" }
+  | { readonly kind: "cancel" }
+  | { readonly kind: "retry" }
+  /** A step before the commit answered. */
+  | {
+      readonly kind: "done"
+      readonly v: number
+      readonly step: Exclude<PlaceStep, "commit">
+    }
+  | {
+      readonly kind: "failed"
+      readonly v: number
+      readonly step: Exclude<PlaceStep, "commit">
+      readonly cause: PlaceFailure
+    }
+  /** The commit answered, or its answer was lost. */
+  | {
+      readonly kind: "committed"
+      readonly v: number
+      readonly outcome: "ok" | "changed" | "refused" | "lost"
+      /**
+       * The home the gateway said it took: the target on a yes; unknown
+       * otherwise, when a queued pick starts rather than being compared.
+       */
+      readonly home: Place | undefined
+    }
+
+export interface PlaceTransition {
+  readonly state: PlaceSwitch
+  readonly effect?: PlaceEffect
+}
+
+/**
+ * The Mac needs only the commit. The cloud starts at the sign-in step, which
+ * answers at once when Boat is already signed in: nothing is asked before a
+ * pick is recorded, so no answer can arrive after a newer pick.
+ */
+const firstStep = (target: Place): PlaceStep => (target === "here" ? "commit" : "signIn")
+
+const nextStep: Record<Exclude<PlaceStep, "commit">, PlaceStep> = {
+  signIn: "box",
+  box: "reach",
+  reach: "twin",
+  twin: "commit",
+}
+
+function begin(target: Place, v: number): PlaceTransition {
+  const step = firstStep(target)
+  return {
+    state:
+      step === "commit"
+        ? { phase: "committing", v, target }
+        : { phase: "moving", v, target, step },
+    effect: { step, v, target },
+  }
+}
+
+const unchanged = (state: PlaceSwitch): PlaceTransition => ({ state })
+
+export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTransition {
+  switch (event.kind) {
+    case "pick": {
+      // A commit is out: the last pick waits for its answer, whatever it is.
+      if (state.phase === "committing")
+        return unchanged({
+          ...state,
+          queued: event.target === state.target ? undefined : event.target,
+        })
+      // The home itself: a switch not yet committed is let go; its late
+      // answers are dropped by version.
+      if (event.target === event.home)
+        return unchanged({ phase: "settled", v: state.v + 1 })
+      if (event.working.length > 0)
+        return unchanged({
+          phase: "confirming",
+          v: state.v + 1,
+          target: event.target,
+          working: event.working,
+        })
+      return begin(event.target, state.v + 1)
+    }
+    case "confirm":
+      return state.phase === "confirming"
+        ? begin(state.target, state.v)
+        : unchanged(state)
+    case "cancel":
+      return state.phase === "confirming"
+        ? unchanged({ phase: "settled", v: state.v + 1 })
+        : unchanged(state)
+    case "retry":
+      return state.phase === "failed"
+        ? begin(state.target, state.v + 1)
+        : unchanged(state)
+    case "done": {
+      if (state.phase !== "moving" || state.v !== event.v || state.step !== event.step)
+        return unchanged(state)
+      const step = nextStep[event.step]
+      return {
+        state:
+          step === "commit"
+            ? { phase: "committing", v: state.v, target: state.target }
+            : { ...state, step },
+        effect: { step, v: state.v, target: state.target },
+      }
+    }
+    case "failed":
+      if (state.phase !== "moving" || state.v !== event.v || state.step !== event.step)
+        return unchanged(state)
+      return unchanged({
+        phase: "failed",
+        v: state.v,
+        target: state.target,
+        cause: event.cause,
+      })
+    case "committed": {
+      if (state.phase !== "committing") return unchanged(state)
+      if (state.queued !== undefined)
+        return state.queued === event.home
+          ? unchanged({ phase: "settled", v: state.v + 1 })
+          : begin(state.queued, state.v + 1)
+      if (event.v !== state.v) return unchanged(state)
+      if (event.outcome === "ok") return unchanged({ phase: "settled", v: state.v })
+      return unchanged({
+        phase: "failed",
+        v: state.v,
+        target: state.target,
+        cause: event.outcome,
+      })
+    }
+  }
+}
+
+/** The place a project's switch shows as ticked: where it is going, else its home. */
+export function shownPlace(state: PlaceSwitch, home: Place): Place {
+  return state.phase === "moving" || state.phase === "committing" ? state.target : home
+}
+
+/**
+ * The project's sessions working somewhere other than `target`, counted by
+ * where they run: they stay there. A session waiting on the person is
+ * working too; an idle one is not.
+ */
+export function workingElsewhere(
+  sessions: Iterable<{
+    readonly channelId: string
+    readonly status: string
+    readonly gatewayId?: string
+  }>,
+  project: string,
+  target: Place,
+  nameOf: (gatewayId: string) => string,
+): readonly WorkingElsewhere[] {
+  const counts = new Map<string, number>()
+  for (const session of sessions) {
+    if (session.channelId !== project || session.status === "idle") continue
+    const gatewayId = session.gatewayId ?? LOCAL_GATEWAY_ID
+    if ((gatewayId === LOCAL_GATEWAY_ID) === (target === "here")) continue
+    const place = nameOf(gatewayId)
+    counts.set(place, (counts.get(place) ?? 0) + 1)
+  }
+  return [...counts].map(([place, count]) => ({ place, count }))
+}

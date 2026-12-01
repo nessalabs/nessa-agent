@@ -6,6 +6,7 @@
 //! [`WorkspaceWindow`]. A named place conversations live in, with the folder
 //! their agents work in, is a [`Channel`].
 mod channel;
+mod channel_place;
 mod cloud;
 pub use cloud::Cloud;
 mod conversation_deletion;
@@ -22,8 +23,9 @@ pub use channel::{
     ChannelPath, ChannelRefusal, ChannelRequest, ChannelResources, DefaultCoordinator,
     MAX_CHANNELS_PER_OWNER, MAX_CHANNEL_NAME_CHARS, MAX_CHANNEL_NOTES_BYTES,
     MAX_CHANNEL_PATH_BYTES, MAX_CHANNEL_REQUEST_ID_BYTES, MAX_CHANNEL_RESOURCES,
-    MAX_CHANNEL_RESOURCE_BYTES,
+    MAX_CHANNEL_RESOURCE_BYTES, MAX_CHANNEL_TWINS, MAX_TWIN_GATEWAY_BYTES,
 };
+pub use channel_place::{ChannelPlace, ChannelTwin, PlaceBox, TwinOf, MAX_PLACE_VERSION};
 pub use conversation_deletion::{
     ConversationDeletion, DeletionContradiction, ProviderSessionErasure, ProviderSessionLink,
 };

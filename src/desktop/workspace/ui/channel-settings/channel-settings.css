@@ -4,7 +4,7 @@
  * (the kit Dialog's `aside`, which also holds the title), and the page
  * beside it: a title, then rows split by hairlines. No cards, tiles or
  * badges; one ink. The only motion confirms what the person just did: a page
- * fades in, a check settles, the cloud's rows open under Cloud box.
+ * fades in, a check settles, a switch's one line opens under the places.
  */
 .channel-settings[data-size="full"] {
   --nessa-dialog-aside-width: 11.5rem;
@@ -153,9 +153,9 @@
 }
 
 /*
- * The cloud's rows, under Cloud box: they open by growing from nothing to
- * their own height (a grid row from 0fr to 1fr), and fade in as they do.
- * Closed, they are inert and take no room.
+ * What a switch is doing, under the places: one quiet line that grows open
+ * from nothing to its own height (a grid row from 0fr to 1fr) and fades in.
+ * With nothing to say it takes no room.
  */
 .channel-settings-cloud {
   display: grid;
@@ -171,41 +171,27 @@
   overflow: hidden;
 }
 
-.channel-settings-cloud-rows {
-  padding-inline-start: 16px;
-  opacity: 0;
-  transition: opacity var(--desktop-base) ease;
-}
-
-.channel-settings-cloud[data-open] .channel-settings-cloud-rows {
-  opacity: 1;
-}
-
-/* A new provider's row crossfades in place. */
-.channel-settings-swap {
+.channel-settings-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 0 8px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
   transition: opacity var(--desktop-fast) ease;
 }
 
 @starting-style {
-  .channel-settings-swap {
+  .channel-settings-status {
     opacity: 0;
   }
 }
 
-.channel-settings-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-}
-
-.channel-settings-value {
+.channel-settings-place[aria-disabled="true"] {
   color: var(--desktop-muted);
-}
-
-.channel-settings-key {
-  inline-size: 12rem;
-  font-family: var(--nessa-font-mono);
 }
 
 @media (prefers-reduced-motion: reduce) {

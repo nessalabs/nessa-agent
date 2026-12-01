@@ -85,8 +85,11 @@ const defaultChannel: WireChannel = {
   agent: null,
   model: null,
   approvalMode: "ask",
+  notes: "",
   coordinatorConversationId: null,
   coordinatorOn: false,
+  place: { version: 0, homeBox: null, twins: [] },
+  twinOf: null,
   createdAtMs: 0,
 }
 
@@ -729,6 +732,9 @@ export function fakeGateway(
         create: async () => {
           throw new Error("Cloud boxes are unavailable in this fixture")
         },
+        ensure: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
         wake: async () => {
           throw new Error("Cloud boxes are unavailable in this fixture")
         },
@@ -1057,8 +1063,11 @@ export function fakeGateway(
             agent: params.agent,
             model: params.model,
             approvalMode: params.approvalMode ?? "ask",
+            notes: params.notes ?? "",
             coordinatorConversationId: null,
             coordinatorOn: params.coordinator ?? true,
+            place: { version: 0, homeBox: null, twins: [] },
+            twinOf: null,
             createdAtMs: channels.length + 1,
           }
           channels.push({ requestId: params.requestId, params, channel })

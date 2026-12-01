@@ -2,12 +2,12 @@
 //! folder is checked before agents may work in it.
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
-    PinnedStart, ReplyStyleStore,
+    PinnedStart, PlaceWrite, ReplyStyleStore,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
-    ChannelPath, ChannelResources, DefaultCoordinator, ReplyStyle, RoleStyles, StyleRole,
-    StyleText,
+    ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox,
+    ReplyStyle, RoleStyles, StyleRole, StyleText, TwinOf,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::{
@@ -35,11 +35,12 @@ const UPGRADES: &[nessa_local_database::Upgrade] = &[
     nessa_local_database::Upgrade::new(7, include_str!("channels-coordinator-switch.sql")),
     nessa_local_database::Upgrade::new(8, include_str!("channels-default-coordinator.sql")),
     nessa_local_database::Upgrade::new(9, include_str!("channels-change-guides.sql")),
+    nessa_local_database::Upgrade::new(10, include_str!("channels-places.sql")),
 ];
-const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on";
+const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of";
 const COLUMNS: &str = "channel, organization_id, owner_id, request_id, name, folder, \
                        folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, \
-                       (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1)";
+                       (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of";
 
 /// Channels and their conversations, in one private SQLite file.
 pub struct LocalChannelStore {
@@ -102,6 +103,7 @@ type Stored = (
     String,
     bool,
     Option<String>,
+    Option<String>,
 );
 
 fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
@@ -123,6 +125,7 @@ fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
         row.get(14)?,
         row.get(15)?,
         row.get(16)?,
+        row.get(17)?,
     ))
 }
 
@@ -145,6 +148,7 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         _thread_placement,
         coordinator_on,
         coordinator,
+        twin_of,
     ) = row;
     let invalid = || unreadable(&id);
     let path = |text: String| ChannelPath::new(PathBuf::from(text)).map_err(|_| invalid());
@@ -174,11 +178,111 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         u64::try_from(created_at).map_err(|_| invalid())?,
     )
     .map_err(|_| invalid())?
-    .with_coordinator_on(coordinator_on);
+    .with_coordinator_on(coordinator_on)
+    .with_twin_of(
+        twin_of
+            .map(|text| twin_of_read(&text))
+            .transpose()
+            .map_err(|_| invalid())?,
+    );
     match coordinator {
         Some(id) => Ok(channel.with_coordinator(ConversationId::new(&id).map_err(|_| invalid())?)),
         None => Ok(channel),
     }
+}
+
+fn twin_of_text(twin_of: &TwinOf) -> String {
+    serde_json::json!({ "gateway": twin_of.gateway(), "channel": twin_of.channel().as_str() })
+        .to_string()
+}
+
+fn twin_of_read(text: &str) -> Result<TwinOf, ()> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Kept {
+        gateway: String,
+        channel: String,
+    }
+    let kept: Kept = serde_json::from_str(text).map_err(|_| ())?;
+    TwinOf::new(
+        &kept.gateway,
+        ChannelId::new(&kept.channel).map_err(|_| ())?,
+    )
+    .map_err(|_| ())
+}
+
+fn twins_text(place: &ChannelPlace) -> String {
+    serde_json::Value::Array(
+        place
+            .twins()
+            .iter()
+            .map(|twin| {
+                serde_json::json!({ "box": twin.box_id().as_str(), "channel": twin.channel().as_str() })
+            })
+            .collect(),
+    )
+    .to_string()
+}
+
+fn place_read(
+    channel: &str,
+    version: i64,
+    home: Option<String>,
+    twins: &str,
+) -> Result<ChannelPlace, ConversationError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Kept {
+        #[serde(rename = "box")]
+        box_id: String,
+        channel: String,
+    }
+    let invalid = || unreadable(channel);
+    let twins: Vec<Kept> = serde_json::from_str(twins).map_err(|_| invalid())?;
+    let twins = twins
+        .into_iter()
+        .map(|kept| {
+            ChannelTwin::new(
+                PlaceBox::new(&kept.box_id).map_err(|_| invalid())?,
+                ChannelId::new(&kept.channel).map_err(|_| invalid())?,
+            )
+            .map_err(|_| invalid())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    ChannelPlace::new(
+        u64::try_from(version).map_err(|_| invalid())?,
+        home.map(|home| PlaceBox::new(&home).map_err(|_| invalid()))
+            .transpose()?,
+        twins,
+    )
+    .map_err(|_| invalid())
+}
+
+fn channel_place(
+    connection: &Connection,
+    organization: &str,
+    owner: &str,
+    channel: &str,
+) -> Result<ChannelPlace, ConversationError> {
+    connection
+        .query_row(
+            "SELECT version, home_box, twins FROM channel_places \
+             WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3",
+            params![organization, owner, channel],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(failed)?
+        .map_or_else(
+            || Ok(ChannelPlace::here()),
+            |(version, home, twins)| place_read(channel, version, home, &twins),
+        )
 }
 
 fn by_request(
@@ -218,7 +322,7 @@ impl ChannelStore for LocalChannelStore {
                 .execute(
                     &format!(
                         "INSERT INTO channels ({WRITTEN_COLUMNS}) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
                          ON CONFLICT DO NOTHING"
                     ),
                     params![
@@ -241,6 +345,7 @@ impl ChannelStore for LocalChannelStore {
                         "local",
                         "local",
                         made.coordinator_on(),
+                        made.twin_of().map(twin_of_text),
                     ],
                 )
                 .map_err(failed)?;
@@ -529,6 +634,112 @@ impl ChannelStore for LocalChannelStore {
                     ))
                 })
                 .transpose()
+        })
+    }
+
+    fn channel_place(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        channel: &ChannelId,
+    ) -> ConversationFuture<'_, ChannelPlace> {
+        let key = (
+            organization.as_str().to_owned(),
+            owner.as_str().to_owned(),
+            channel.as_str().to_owned(),
+        );
+        self.run(move |connection| channel_place(connection, &key.0, &key.1, &key.2))
+    }
+
+    fn channel_places(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, HashMap<ChannelId, ChannelPlace>> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare(
+                    "SELECT channel, version, home_box, twins FROM channel_places \
+                     WHERE organization_id = ?1 AND owner_id = ?2",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![organization, owner], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                })
+                .map_err(failed)?;
+            let mut places = HashMap::new();
+            for row in rows {
+                let (channel, version, home, twins) = row.map_err(failed)?;
+                let place = place_read(&channel, version, home, &twins)?;
+                places.insert(
+                    ChannelId::new(&channel).map_err(|_| unreadable(&channel))?,
+                    place,
+                );
+            }
+            Ok(places)
+        })
+    }
+
+    fn set_channel_place(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        channel: &ChannelId,
+        expected_version: u64,
+        home: Option<ChannelTwin>,
+    ) -> ConversationFuture<'_, PlaceWrite> {
+        let key = (
+            organization.as_str().to_owned(),
+            owner.as_str().to_owned(),
+            channel.as_str().to_owned(),
+        );
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            let current = channel_place(&transaction, &key.0, &key.1, &key.2)?;
+            if current.version() != expected_version {
+                return Ok(PlaceWrite::Changed(current));
+            }
+            let next = current
+                .homed(home.as_ref())
+                .map_err(|_| ConversationError::InvalidInput)?;
+            transaction
+                .execute(
+                    "INSERT INTO channel_places (organization_id, owner_id, channel, version, home_box, twins) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                     ON CONFLICT (organization_id, owner_id, channel) DO UPDATE SET \
+                     version = excluded.version, home_box = excluded.home_box, twins = excluded.twins",
+                    params![
+                        key.0,
+                        key.1,
+                        key.2,
+                        i64::try_from(next.version()).map_err(|_| ConversationError::InvalidInput)?,
+                        next.home().map(PlaceBox::as_str),
+                        twins_text(&next),
+                    ],
+                )
+                .map_err(failed)?;
+            transaction.commit().map_err(failed)?;
+            Ok(PlaceWrite::Written(next))
+        })
+    }
+
+    fn is_home_box(&self, box_id: &PlaceBox) -> ConversationFuture<'_, bool> {
+        let box_id = box_id.as_str().to_owned();
+        self.run(move |connection| {
+            connection
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM channel_places WHERE home_box = ?1)",
+                    [box_id],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(failed)
         })
     }
 }

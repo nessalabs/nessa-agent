@@ -35,10 +35,8 @@ export interface AddGatewayInput {
   readonly cloudBox?: CloudBoxMetadata
 }
 
-export interface CreateCloudBoxInput {
-  readonly name: string
-  readonly cloud: "boat" | "agent37"
-}
+/** A cloud a Cloud Box can run in. */
+export type CloudKind = "boat" | "agent37"
 
 /**
  * Multi-gateway connection registry exposed to Settings and the workspace store.
@@ -67,8 +65,12 @@ export interface GatewayRegistryPort {
   updateEndpoint?(gatewayId: string, url: string): void
   /** Single-flight wake hook for sleeping cloud VM gateways (Phase 3, G3–G5). */
   wake?(gatewayId: string): Promise<void>
-  /** Provision, bootstrap, and enroll a persistent Cloud Box gateway VM (#1420). */
-  createCloudBox?(input: CreateCloudBoxInput): Promise<GatewaySnapshot>
+  /**
+   * The person's Cloud Box of `cloud`, enrolled: the entry the window already
+   * has, else the box the Mac's gateway holds (resumed) or makes. Never
+   * enrolls a box it has a working entry for again, and never deletes one.
+   */
+  ensureCloudBox?(cloud: CloudKind): Promise<GatewaySnapshot>
   /** Stop an idle persistent Cloud Box VM while keeping its gateway entry (#1420, G5). */
   sleepCloudBox?(gatewayId: string): Promise<void>
   /** Destroy a persistent Cloud Box VM and remove its gateway entry (#1420, G11). */

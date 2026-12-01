@@ -341,9 +341,10 @@ async fn older_channel_schemas_upgrade_without_relocating_existing_work() {
             .lines()
             .filter(|line| {
                 let line = line.trim_start();
-                version >= 8
-                    || (!line.starts_with("coordinator_on ")
-                        && !line.starts_with("-- Whether its coordinator is on"))
+                !line.starts_with("twin_of ")
+                    && (version >= 8
+                        || (!line.starts_with("coordinator_on ")
+                            && !line.starts_with("-- Whether its coordinator is on")))
             })
             .map(|line| format!("{line}\n"))
             .collect::<String>();
@@ -751,4 +752,106 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
     assert_eq!(reopened.pinned(&started).await.unwrap(), Some(first));
     reopened.forget(&started).await.unwrap();
     assert_eq!(reopened.pinned(&started).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_version_10_file_gains_places_and_its_channels_read_back_here() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("conversations");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("channels.sqlite3");
+    let old = DEFINITION[..DEFINITION.find("CREATE TABLE channel_places").unwrap()]
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("twin_of "))
+        .map(|line| format!("{line}\n"))
+        .collect::<String>();
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(&format!("{old}\nPRAGMA user_version = 10;"))
+        .unwrap();
+    let kept = made("v10", "old channel", 1);
+    connection.execute("INSERT INTO channels (channel, organization_id, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at) VALUES (?1, 'org', 'owner', 'v10', 'old channel', ?2, 0, 'codex', 'gpt-5.6-terra', 'full', '', '[]', 1)", params![kept.id().as_str(), absolute("/work/repo")]).unwrap();
+    drop(connection);
+    let store = LocalChannelStore::open(&path).unwrap();
+    let restored = store.get(kept.id()).await.unwrap().unwrap();
+    assert_eq!(restored.twin_of(), None);
+    assert_eq!(
+        store
+            .channel_place(kept.organization(), kept.owner(), kept.id())
+            .await
+            .unwrap(),
+        ChannelPlace::here()
+    );
+    let version: i64 = Connection::open(&path)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 11);
+}
+
+#[tokio::test]
+async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let (org, owner) = (
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+    );
+    let first = PlaceBox::new("0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40").unwrap();
+    let second = PlaceBox::new("7a1e4c2d-9b3f-4e8a-b6c5-1d2f3a4b5c60").unwrap();
+    let twin = |box_id: &PlaceBox, seed| {
+        ChannelTwin::new(box_id.clone(), ChannelId::from_random([seed; 10])).unwrap()
+    };
+    let channel = ChannelId::default_channel();
+    {
+        let store = store(directory.path());
+        assert_eq!(
+            store
+                .set_channel_place(&org, &owner, &channel, 1, Some(twin(&first, 1)))
+                .await
+                .unwrap(),
+            PlaceWrite::Changed(ChannelPlace::here())
+        );
+        let PlaceWrite::Written(one) = store
+            .set_channel_place(&org, &owner, &channel, 0, Some(twin(&second, 2)))
+            .await
+            .unwrap()
+        else {
+            panic!("version 0 is the place read")
+        };
+        assert_eq!(one.version(), 1);
+        store
+            .set_channel_place(&org, &owner, &channel, 1, Some(twin(&first, 1)))
+            .await
+            .unwrap();
+        assert!(store.is_home_box(&first).await.unwrap());
+        assert!(!store.is_home_box(&second).await.unwrap());
+    }
+    let store = store(directory.path());
+    let read = store.channel_place(&org, &owner, &channel).await.unwrap();
+    assert_eq!(read.version(), 2);
+    assert_eq!(read.home(), Some(&first));
+    assert_eq!(read.twins(), [twin(&first, 1), twin(&second, 2)]);
+    let all = store.channel_places(&org, &owner).await.unwrap();
+    assert_eq!(all.get(&channel), Some(&read));
+    assert!(store
+        .channel_places(&org, &PrincipalId::new("other").unwrap())
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn a_twin_names_its_root_after_a_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap();
+    let twin = made("twin", "twin channel", 1).with_twin_of(Some(root.clone()));
+    store(directory.path()).create(twin.clone()).await.unwrap();
+    let read = store(directory.path())
+        .get(twin.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(read.twin_of(), Some(&root));
+    assert_eq!(read, twin);
 }

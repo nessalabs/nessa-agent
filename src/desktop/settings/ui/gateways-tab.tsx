@@ -1,11 +1,11 @@
 /**
  * Settings › Connections › Gateways (ADR 1417, #1419, #1420).
  *
- * Lists the local host gateway alongside every registered remote `nessa-server`
- * gateway (both self-hosted and managed Cloud Box VMs) with live connection
- * status, wake/sleep/reconnect/delete/remove actions, an "Add remote gateway"
- * form (G7), and a "Create Cloud Box" form (#1420): a VM made from the
- * gateway image `release.rs` pins (#1427).
+ * The machines this window reaches, as a list: this computer and any cloud
+ * box, with wake, sleep, delete and remove. Nobody makes a box or types an
+ * address here: picking Cloud box for a project signs in to Boat and makes
+ * the box (project-place.md). Connecting a gateway by address stays as an
+ * escape hatch, folded away under Advanced.
  */
 import {
   createContext,
@@ -15,7 +15,6 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react"
-import { CloudBoxErrorCode } from "@nessa/client"
 import {
   gatewayStatusLabel,
   type GatewayRegistryPort,
@@ -55,10 +54,7 @@ export function GatewaysTab() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
-  const [boxName, setBoxName] = useState("")
-  const [boxCloud, setBoxCloud] = useState<"agent37" | "boat">("boat")
-  const [creatingBox, setCreatingBox] = useState(false)
-  const [boxError, setBoxError] = useState<string | null>(null)
+  const [advanced, setAdvanced] = useState(false)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
 
   useEffect(() => {
@@ -86,7 +82,9 @@ export function GatewaysTab() {
     try {
       await action()
     } catch (err) {
-      setRowError(err instanceof Error ? err.message : fallbackError)
+      // A cloud's refusal is said on the box's own row; anything else here.
+      if (!(typeof err === "object" && err !== null && "refusal" in err))
+        setRowError(err instanceof Error ? err.message : fallbackError)
     } finally {
       setPendingIds((prev) => {
         const next = new Set(prev)
@@ -118,35 +116,9 @@ export function GatewaysTab() {
     void submitAdd()
   }
 
-  const submitCreateBox = async () => {
-    if (!registry.createCloudBox || creatingBox) return
-    if (boxName.trim() === "") return
-    setBoxError(null)
-    setCreatingBox(true)
-    try {
-      await registry.createCloudBox({ name: boxName.trim(), cloud: boxCloud })
-      setBoxName("")
-    } catch (err) {
-      setBoxError(err instanceof Error ? err.message : "Could not create Cloud Box.")
-    } finally {
-      setCreatingBox(false)
-    }
-  }
-
-  const handleCreateBoxSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    void submitCreateBox()
-  }
-
   return (
     <>
-      <Group
-        title="Connected gateways"
-        note={
-          rowError ??
-          "Each gateway runs its own channels, agents, and terminals. Disconnecting one never disturbs the others."
-        }
-      >
+      <Group title="Gateways" note={rowError ?? undefined}>
         {gateways.map((gateway) => {
           const isPending = pendingIds.has(gateway.gatewayId)
           const cloudBox = gateway.cloudBox
@@ -159,11 +131,12 @@ export function GatewaysTab() {
               data-gateway-row={gateway.gatewayId}
               data-gateway-status={gateway.status}
               data-cloud-box={cloudBox?.boxId}
+              data-gateway-url={gateway.isLocal ? undefined : gateway.url}
               label={gateway.label}
               detail={
                 gateway.isLocal
                   ? `Local host · ${gatewayStatusLabel(gateway.status)}`
-                  : `${cloudBox ? `Cloud Box (${cloudBox.cloud}) · ` : ""}${gateway.url} · ${gatewayStatusLabel(gateway.status)}${
+                  : `${cloudBox ? (cloudBox.cloud === "boat" ? "Boat" : "Agent37") : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
                       gateway.detail ? ` — ${gateway.detail}` : ""
                     }`
               }
@@ -193,8 +166,7 @@ export function GatewaysTab() {
                       onClick={() =>
                         void runRowAction(
                           gateway.gatewayId,
-                          () =>
-                            sleepCloudBox(gateway.gatewayId).catch(explainSleepRefusal),
+                          () => sleepCloudBox(gateway.gatewayId),
                           "Could not sleep Cloud Box.",
                         )
                       }
@@ -245,141 +217,73 @@ export function GatewaysTab() {
         })}
       </Group>
 
-      {registry.createCloudBox && (
-        <Group
-          title="Create Cloud Box"
-          note={
-            boxError ??
-            "Provision a persistent cloud VM running nessa-server. Your channels, files, and terminals stay on its disk across sleep and wake."
-          }
-        >
-          <form onSubmit={handleCreateBoxSubmit}>
+      {!advanced ? (
+        <div className="settings-advanced">
+          <RowAction onClick={() => setAdvanced(true)} data-gateway-advanced="">
+            Connect a gateway by address…
+          </RowAction>
+        </div>
+      ) : (
+        <Group title="Connect by address" note={error ?? undefined}>
+          <form onSubmit={handleSubmit} data-gateway-add="">
             <ItemRow
               label="Name"
               control={
                 <input
                   type="text"
-                  aria-label="Cloud Box name"
-                  placeholder="Cloud Box"
-                  value={boxName}
-                  onChange={(event) => setBoxName(event.target.value)}
-                  disabled={creatingBox}
+                  aria-label="Gateway name"
+                  placeholder="Work Devbox"
+                  value={label}
+                  onChange={(event) => setLabel(event.target.value)}
+                  disabled={busy}
                 />
               }
             />
             <ItemRow
-              label="Cloud"
+              label="Address"
               control={
-                <select
-                  aria-label="Cloud provider"
-                  value={boxCloud}
-                  onChange={(event) =>
-                    setBoxCloud(event.target.value === "boat" ? "boat" : "agent37")
-                  }
-                  disabled={creatingBox}
-                >
-                  <option value="boat">Boat</option>
-                  {/* No Agent37 image carries a Cloud Box gateway yet. */}
-                  <option value="agent37" disabled>
-                    Agent37 (coming later)
-                  </option>
-                </select>
+                <input
+                  type="url"
+                  aria-label="Gateway address"
+                  placeholder="wss://box.example.com"
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  disabled={busy}
+                />
+              }
+            />
+            <ItemRow
+              label="Credential"
+              control={
+                <input
+                  type="password"
+                  aria-label="Gateway credential"
+                  placeholder="Device or owner token"
+                  value={credential}
+                  onChange={(event) => setCredential(event.target.value)}
+                  disabled={busy}
+                />
               }
             />
             <ItemRow
               label=""
               control={
                 <RowAction
-                  disabled={creatingBox || boxName.trim() === ""}
-                  onClick={() => void submitCreateBox()}
+                  disabled={
+                    busy ||
+                    label.trim() === "" ||
+                    url.trim() === "" ||
+                    credential.trim() === ""
+                  }
+                  onClick={() => void submitAdd()}
                 >
-                  {creatingBox ? "Creating…" : "Create Cloud Box"}
+                  {busy ? "Connecting…" : "Connect"}
                 </RowAction>
               }
             />
           </form>
         </Group>
       )}
-
-      <Group
-        title="Add remote gateway"
-        note={
-          error ??
-          "Connect a headless Linux nessa-server over wss:// (or ws://127.0.0.1 for local testing). The handshake is verified before saving."
-        }
-      >
-        <form onSubmit={handleSubmit}>
-          <ItemRow
-            label="Name"
-            control={
-              <input
-                type="text"
-                aria-label="Gateway name"
-                placeholder="Work Devbox"
-                value={label}
-                onChange={(event) => setLabel(event.target.value)}
-                disabled={busy}
-              />
-            }
-          />
-          <ItemRow
-            label="Address"
-            control={
-              <input
-                type="url"
-                aria-label="Gateway address"
-                placeholder="wss://box.example.com"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                disabled={busy}
-              />
-            }
-          />
-          <ItemRow
-            label="Credential"
-            control={
-              <input
-                type="password"
-                aria-label="Gateway credential"
-                placeholder="Device or owner token"
-                value={credential}
-                onChange={(event) => setCredential(event.target.value)}
-                disabled={busy}
-              />
-            }
-          />
-          <ItemRow
-            label=""
-            control={
-              <RowAction
-                disabled={
-                  busy ||
-                  label.trim() === "" ||
-                  url.trim() === "" ||
-                  credential.trim() === ""
-                }
-                onClick={() => void submitAdd()}
-              >
-                {busy ? "Connecting…" : "Connect"}
-              </RowAction>
-            }
-          />
-        </form>
-      </Group>
     </>
   )
-}
-
-/** Said when Sleep is refused because something still runs on the box. */
-const CLOUD_BOX_AT_WORK =
-  "This Cloud Box is still at work: a chat, command or terminal is running there. Put it to sleep once that finishes."
-
-/** A refused Sleep in words a person can act on; any other failure as it came. */
-function explainSleepRefusal(error: unknown): never {
-  const refusal =
-    typeof error === "object" && error !== null && "refusal" in error
-      ? (error as { refusal?: unknown }).refusal
-      : undefined
-  if (refusal === CloudBoxErrorCode.CloudBoxActiveWork) throw new Error(CLOUD_BOX_AT_WORK)
-  throw error
 }

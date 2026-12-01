@@ -7,6 +7,7 @@
  * holds each pane's item as its key (`model/pane-item.ts`). What a pane can
  * show, and what opening it does, is decided here per kind of item.
  */
+import { homeGateway } from "../../model/project-join"
 import { fitted as fittedColumn } from "../../../model/side-column"
 import {
   parseQualifiedId,
@@ -356,10 +357,16 @@ export function createDraft(
   const side = state.panes ? beside : undefined
   const home = draftHome(state, { channelId, model })
   if (!home) return state
+  // A new session is minted on the gateway its project starts new sessions
+  // on (project-place.md); one minted before a switch keeps its place.
+  const project = channelOf(state, home.channelId)
   const qualifiedDraftId =
     parseRemoteQualifiedId(draftId) !== null
       ? draftId
-      : qualifyEntityId(parseQualifiedId(home.channelId).gatewayId, draftId)
+      : qualifyEntityId(
+          project ? homeGateway(project) : parseQualifiedId(home.channelId).gatewayId,
+          draftId,
+        )
   if (showable(state, sessionItem(qualifiedDraftId))) return state
   const kept = restore ? keptDraftIn(state, home.channelId) : undefined
   if (kept)

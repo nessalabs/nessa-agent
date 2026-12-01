@@ -19,8 +19,11 @@ const made: WireChannel = {
   agent: "codex",
   model: "gpt-5.6-terra",
   approvalMode: "auto",
+  notes: "",
   coordinatorConversationId: null,
   coordinatorOn: false,
+  place: { version: 0, homeBox: null, twins: [] },
+  twinOf: null,
   createdAtMs: 1,
 }
 
@@ -119,7 +122,12 @@ describe("making a channel on the gateway", () => {
 
 describe("the flow's bounds", () => {
   it("are the ones the client publishes from the protocol", () => {
-    const { maxChannels: _, ...asked } = publishedRules
+    const {
+      maxChannels: _,
+      maxTwins: _t,
+      maxTwinGatewayBytes: _g,
+      ...asked
+    } = publishedRules
     expect(channelRules).toEqual(asked)
   })
 
@@ -130,11 +138,15 @@ describe("the flow's bounds", () => {
         ...made,
         coordinatorConversationId: "main",
         coordinatorOn: false,
+        place: { version: 0, homeBox: null, twins: [] },
+        twinOf: null,
       })
       .mockResolvedValueOnce({
         ...made,
         coordinatorConversationId: "main",
         coordinatorOn: true,
+        place: { version: 0, homeBox: null, twins: [] },
+        twinOf: null,
       })
     const source = channelGateway({
       connected: async () => ({ channels: { create: vi.fn(), setCoordinator } }),
@@ -163,6 +175,8 @@ describe("the flow's bounds", () => {
       approvalMode: "ask",
       coordinatorConversationId: "main",
       coordinatorOn: false,
+      place: { version: 0, homeBox: null, twins: [] },
+      twinOf: null,
       createdAtMs: 0,
     })
     const source = channelGateway({
@@ -181,6 +195,7 @@ describe("the flow's bounds", () => {
       folder: "/work",
       coordinatorConversationId: "main",
       coordinatorOn: false,
+      place: { version: 0, homeBox: null, twins: [] },
     })
   })
 })

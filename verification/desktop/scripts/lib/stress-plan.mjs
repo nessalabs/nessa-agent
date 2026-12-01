@@ -277,6 +277,10 @@ export const KNOBS = {
     default: 1,
     what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, the box found again by itself when its tunnel dies, the cloud's own address kept across a sleep and a wake, and Delete VM",
   },
+  projectPlaces: {
+    default: 1,
+    what: "projects switched to the cloud while one of their sessions works: the dialog says it works on this Mac and stays there, Switch signs in to Boat and finds or makes the person's box on its own, the working session stays on this Mac, a new chat in the project runs on the box, Delete VM is refused while the project starts there, and switching back asks nothing",
+  },
   voices: {
     default: 1,
     what: "voice calls through a fake realtime provider: a key saved in Settings, Talk, spoken words sent tidied and the reply handed back, the microphone muted, a turn stopped by voice, and away from the window the floating pill: its mute and speaker switches, gone when the window is back in front, and End on it",
@@ -489,6 +493,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.githubs, () => ({ kind: "github" }))
   add(knobs.boatSignIns, () => ({ kind: "boatSignIn" }))
   add(knobs.cloudBoxes, () => ({ kind: "cloudbox" }))
+  add(knobs.projectPlaces, () => ({ kind: "projectPlace" }))
   add(knobs.voices, () => ({ kind: "voice" }))
   add(knobs.passphrases, () => ({ kind: "passphrase" }))
   add(knobs.channels, () => ({ kind: "channel" }))
