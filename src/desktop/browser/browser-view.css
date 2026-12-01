@@ -53,3 +53,19 @@
   height: 16px;
   object-fit: contain;
 }
+
+.workspace-browser-failure {
+  margin: auto;
+  padding: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.workspace-browser-failure h3 {
+  margin: 0;
+}
+.workspace-browser-failure button {
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}

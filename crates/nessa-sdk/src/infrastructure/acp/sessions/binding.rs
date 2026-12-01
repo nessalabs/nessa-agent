@@ -109,6 +109,7 @@ pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
         event_budget: EventQueueBudget::with_clock(arrival_clock),
         operation_capabilities,
         permission_authority: PermissionAuthoritySource::default(),
+        preview_group: ControlMutex::new(None),
         process,
         config,
         capabilities: ControlMutex::new(capabilities.clone()),
@@ -191,6 +192,7 @@ struct WorkerFactory<P> {
     event_budget: EventQueueBudget,
     operation_capabilities: watch::Sender<ProviderOperationCapabilities>,
     permission_authority: PermissionAuthoritySource,
+    preview_group: ControlMutex<Option<watch::Receiver<u32>>>,
     process: ProcessFactory,
     config: AcpConfig,
     capabilities: ControlMutex<EffectiveCapabilities>,
@@ -267,7 +269,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                 });
             }
         };
-        let scope = match (self.process)() {
+        let mut scope = match (self.process)() {
             Ok(scope) => scope,
             Err(failure) => {
                 tracing::info!(target: "nessa_sdk::timing", phase = "process_start", outcome = "error",
@@ -299,6 +301,10 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
         tracing::info!(target: "nessa_sdk::timing", phase = "process_start",
             elapsed_ms = self.config.clock.now().saturating_duration_since(started).as_secs_f64() * 1000.0,
             "agent process started");
+        *self
+            .preview_group
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = scope.preview_group();
         self.operation_capabilities
             .send_modify(|published| published.native_hooks_allowed = native_hooks_allowed);
         let (commands, receiver) = mpsc::channel(COMMAND_QUEUE_CAPACITY);
@@ -951,6 +957,9 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 ProviderSessionState::CleanupRequired,
             )))
         })
+    }
+    fn preview_group(&self) -> Option<watch::Receiver<u32>> {
+        self.factory.preview_group.lock().ok()?.clone()
     }
     fn permission_authority(
         &self,

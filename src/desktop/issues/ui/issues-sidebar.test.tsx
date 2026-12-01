@@ -133,7 +133,7 @@ describe("the Issues sidebar", () => {
     await act(async () => root.unmount())
   })
 
-  it("shows Needs you only while a decision waits and opens the Needs you viewer from it, and Agents opens the overview until a list leaves it", async () => {
+  it("shows Needs you only while a decision waits and opens the Needs you viewer from it, and Agents opens the Agents place, never the workspace overview", async () => {
     const { root, store } = await render({ waiting: true })
     expect(rows()).toContain("Needs you, 1 waits on you")
     const opened: unknown[] = []
@@ -145,8 +145,8 @@ describe("the Issues sidebar", () => {
     expect(store.getState().workspace.content).toBe("panes")
     expect(current()).toEqual(["desktop, 2 open"])
     await act(async () => row("Agents")?.click())
-    expect(store.getState().workspace.content).toBe("agents")
-    expect(store.getState().workspace.overview.group).toBeNull()
+    expect(store.getState().workspace.content).toBe("panes")
+    expect(store.getState().issues.places.shown.kind).toBe("agents")
     expect(current()).toEqual([expect.stringMatching(/^Agents/)])
     await act(async () => row("Issues")?.click())
     expect(store.getState().workspace.content).toBe("panes")

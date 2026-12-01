@@ -67,6 +67,9 @@ impl ProviderSession {
         }
         Ok(authority)
     }
+    pub(crate) fn preview_group(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
+        self.backend.preview_group()
+    }
     pub(crate) fn supports_turn_cancel(&self) -> bool {
         self.backend.supports_turn_cancel()
     }

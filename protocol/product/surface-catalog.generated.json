@@ -41,6 +41,10 @@
       "reason": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it."
     },
     {
+      "method": "preview.open",
+      "reason": "The desktop opens a browser preview for the person."
+    },
+    {
       "method": "terminal.open",
       "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
     },
