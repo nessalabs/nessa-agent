@@ -2008,13 +2008,18 @@ says why where the conversations would be.
   the same checks measure its height and bottom against the viewport (within
   1 px), keeping the tray at its foot without scanning test utilities into the
   production CSS (#929).
-- [ ] **A channel's Where it runs offers Create a box… once Boat is signed
-  in, and it leads to Settings › Gateways.** _Check:_
-  `conversation-stress.mjs` (`boatSignIn`) signs in to Boat, opens the main
-  channel's sheet, picks Cloud box and waits for the Box row; pressing Create
-  a box… must close the sheet and leave Settings open with its Gateways tab
-  selected, where Create Cloud Box lives. Before sign-in, or with Agent37
-  chosen, there is no Box row.
+- [ ] **Switching where a project runs keeps working sessions where they
+  are, and makes the cloud box by itself.** _Check:_
+  `conversation-stress.mjs` (`projectPlace`) holds a session working in a
+  project on this Mac and ticks Cloud box in its Where it runs: a dialog says
+  one session works on this Mac and stays there; Switch signs in through
+  Boat's page and, with no box made by hand and no address typed, finds or
+  makes the person's box on the stand-in cloud and the project's twin there.
+  The held session still works on this Mac, a new chat in the project runs on
+  the box in the twin, Delete VM is refused while the project starts there,
+  and switching back asks nothing. `cloudbox` makes its box the same way,
+  and Settings › Gateways offers no Create Cloud Box. The switch itself is
+  modelled in [project place](../../docs/state/services/desktop/workspace/project-place.md).
 
 ## Restored local tab lifetimes
 

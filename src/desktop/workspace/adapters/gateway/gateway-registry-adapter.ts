@@ -42,7 +42,7 @@ import {
 import {
   GatewayRegistryError,
   type AddGatewayInput,
-  type CreateCloudBoxInput,
+  type CloudKind,
   type GatewayRegistryPort,
 } from "../../application/gateway-registry"
 import type {
@@ -104,13 +104,12 @@ export type RemoteClientConnector = (params: {
 /** Process-boundary port for persistent Cloud Box VM lifecycle orchestration (#1420). */
 export interface CloudBoxesLifecyclePort {
   /**
-   * Create, or finish creating, the box the caller named by `boxId`. The same
-   * `boxId` asked again resumes that creation on the gateway, so a lost answer
-   * or a failed enrollment is retried, never answered with a second VM.
-   * Rejects with an error whose `refusal` names a gateway refusal code, or
-   * none for a transport failure or a timeout.
+   * The person's box of `cloud`, as the Mac's gateway holds it: the one it
+   * already has, resumed, or a new one when it has none (`cloud.boxes.ensure`).
+   * Asked again, it is the same box. Rejects with an error whose `refusal`
+   * names a gateway refusal code, or none for a transport failure or a timeout.
    */
-  create(input: CreateCloudBoxInput & { readonly boxId: string }): Promise<{
+  ensure(cloud: CloudKind): Promise<{
     readonly boxId: string
     readonly name: string
     readonly cloud: "boat" | "agent37"
@@ -134,6 +133,8 @@ export interface GatewayRegistryOptions {
     readonly workspace: WorkspaceSource
     readonly terminals: TerminalSource
     readonly channels: ChannelSource
+    /** The local gateway's own identity, from its handshake. */
+    readonly identity?: () => Promise<string | undefined>
   }
   readonly store: RemoteGatewayStore
   /** Process-boundary credential store seam (defaults to in-memory, never localStorage). */
@@ -192,8 +193,8 @@ function defaultConnectRemote(params: {
   }) as unknown as Promise<RemoteClient>
 }
 
-/** How many times `createCloudBox` asks for the same box before giving up. */
-export const CLOUD_BOX_CREATE_ATTEMPTS = 3
+/** How many times `ensureCloudBox` asks for the person's box before giving up. */
+export const CLOUD_BOX_ENSURE_ATTEMPTS = 3
 /**
  * How long a wake, sleep or delete may hold its entry. One with no answer
  * by then is taken as failed: the box may or may not have changed, which a
@@ -227,6 +228,25 @@ function isAuthError(error: unknown): boolean {
 
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message !== "" ? error.message : fallback
+}
+
+/** Refusals a person can act on, in their words, as the row says them. */
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+  cloud_box_active_work:
+    "Still at work: a chat, command or terminal runs here. Sleep it once that finishes.",
+  cloud_box_in_use:
+    "A project starts its new sessions here. Switch it to This Mac in its Where it runs first.",
+}
+
+function failureWords(error: unknown, kind: "wake" | "sleep" | "delete"): string {
+  const refusal =
+    typeof error === "object" && error !== null && "refusal" in error
+      ? (error as { refusal?: unknown }).refusal
+      : undefined
+  return (
+    (typeof refusal === "string" && REFUSAL_WORDS[refusal]) ||
+    messageOf(error, FAILED[kind])
+  )
 }
 
 const CREDENTIALS_REJECTED = "Credentials were rejected — re-pair this gateway."
@@ -264,6 +284,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   /** The connected client of a remote gateway, for the vertical that calls it directly (Issues). */
   remoteClient(gatewayId: string): Promise<object>
   onTopologyChange(listener: () => void): () => void
+  localIdentity(): Promise<string | undefined>
 }
 
 /**
@@ -289,6 +310,16 @@ export function createGatewayRegistry(
     workspace: options.local.workspace,
     terminals: options.local.terminals,
     channels: options.local.channels,
+  })
+
+  const managed = (entry: ManagedRemoteEntry): ManagedDesktopGateway => ({
+    gatewayId: entry.record.gatewayId,
+    label: entry.record.label,
+    status: gatewayEntryView(entry.machine).status,
+    workspace: entry.mount.source,
+    terminals: entry.mount.terminals,
+    channels: entry.mount.channels,
+    ...(entry.record.cloudBox ? { boxId: entry.record.cloudBox.boxId } : {}),
   })
 
   function snapshotOf(entry: ManagedRemoteEntry): GatewaySnapshot {
@@ -456,7 +487,7 @@ export function createGatewayRegistry(
     const ours = () => !flight.done && live(entry)
     void perform(entry, kind, ours).then(
       (event) => finish(event),
-      (error: unknown) => finish(failed(kind, messageOf(error, FAILED[kind])), error),
+      (error: unknown) => finish(failed(kind, failureWords(error, kind)), error),
     )
   }
 
@@ -897,58 +928,59 @@ export function createGatewayRegistry(
     ...(options.cloudBoxes
       ? (() => {
           const cloudBoxes = options.cloudBoxes
-          return {
-            async createCloudBox(input: CreateCloudBoxInput): Promise<GatewaySnapshot> {
-              if (registryDisposed) {
-                throw new GatewayRegistryError(
-                  "offline",
-                  "Gateway registry was disposed.",
-                )
-              }
-              const name = input.name.trim()
-              if (name === "") {
-                throw new GatewayRegistryError(
-                  "invalid-label",
-                  "Cloud Box name is required.",
-                )
-              }
-              // The box is named here, so every attempt below is the same
-              // creation on the gateway: a lost answer, a failed audit or a
-              // failed enrollment is finished by asking again, and only a box
-              // that still cannot be enrolled is deleted.
-              const boxId = newId()
-              let lastError: unknown
-              for (let attempt = 0; attempt < CLOUD_BOX_CREATE_ATTEMPTS; attempt++) {
-                if (registryDisposed) break
-                let created: Awaited<ReturnType<CloudBoxesLifecyclePort["create"]>>
-                try {
-                  created = await cloudBoxes.create({ boxId, name, cloud: input.cloud })
-                } catch (error) {
-                  if (isFinalCloudBoxRefusal(error)) throw error
-                  lastError = error
-                  continue
-                }
-                try {
-                  return await registry.add({
-                    label: created.name,
-                    url: created.url,
-                    credential: created.credential,
-                    cloudBox: { boxId, cloud: created.cloud },
-                  })
-                } catch (enrollError) {
-                  lastError = enrollError
-                }
+          // One enrollment per cloud: a second project switching while the
+          // first is still finding the box waits for that one, as a second
+          // Wake press does. Two would each add the box, and the second add
+          // replaces the first's connection under whatever runs on it.
+          const enrolling = new Map<CloudKind, Promise<GatewaySnapshot>>()
+          const ensureCloudBox = (cloud: CloudKind): Promise<GatewaySnapshot> => {
+            const flying = enrolling.get(cloud)
+            if (flying) return flying
+            const flight = enroll(cloud).finally(() => {
+              if (enrolling.get(cloud) === flight) enrolling.delete(cloud)
+            })
+            enrolling.set(cloud, flight)
+            return flight
+          }
+          async function enroll(cloud: CloudKind): Promise<GatewaySnapshot> {
+            if (registryDisposed) {
+              throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
+            }
+            // An entry the window already has is the box: enrolling it
+            // again would replace its connection and cut what works there.
+            const held = [...remotes.values()].find(
+              (entry) => !entry.disposed && entry.record.cloudBox?.cloud === cloud,
+            )
+            if (held && gatewayEntryView(held.machine).status !== "auth-refused")
+              return snapshotOf(held)
+            // Nothing here deletes a box: it is the person's, and other
+            // projects may run on it. A failure is finished by asking again.
+            let lastError: unknown
+            for (let attempt = 0; attempt < CLOUD_BOX_ENSURE_ATTEMPTS; attempt++) {
+              if (registryDisposed) break
+              let found: Awaited<ReturnType<CloudBoxesLifecyclePort["ensure"]>>
+              try {
+                found = await cloudBoxes.ensure(cloud)
+              } catch (error) {
+                if (isFinalCloudBoxRefusal(error)) throw error
+                lastError = error
+                continue
               }
               try {
-                await cloudBoxes.delete(boxId)
-              } catch {
-                throw new GatewayRegistryError(
-                  "offline",
-                  `Cloud Box ${boxId} could not be enrolled and rollback deletion failed; remove it manually.`,
-                )
+                return await registry.add({
+                  label: found.name,
+                  url: found.url,
+                  credential: found.credential,
+                  cloudBox: { boxId: found.boxId, cloud: found.cloud },
+                })
+              } catch (enrollError) {
+                lastError = enrollError
               }
-              throw lastError
-            },
+            }
+            throw lastError
+          }
+          return {
+            ensureCloudBox,
 
             async sleepCloudBox(gatewayId: string): Promise<void> {
               const entry = remotes.get(gatewayId)
@@ -981,33 +1013,18 @@ export function createGatewayRegistry(
       topologyListeners.clear()
     },
 
+    localIdentity: () => options.local.identity?.() ?? Promise.resolve(undefined),
+
     entries() {
       const list: ManagedDesktopGateway[] = [localEntry()]
-      for (const entry of remotes.values()) {
-        list.push({
-          gatewayId: entry.record.gatewayId,
-          label: entry.record.label,
-          status: gatewayEntryView(entry.machine).status,
-          workspace: entry.mount.source,
-          terminals: entry.mount.terminals,
-          channels: entry.mount.channels,
-        })
-      }
+      for (const entry of remotes.values()) list.push(managed(entry))
       return list
     },
 
     entry(gatewayId: string) {
       if (gatewayId === LOCAL_GATEWAY_ID) return localEntry()
       const entry = remotes.get(gatewayId)
-      if (!entry) return undefined
-      return {
-        gatewayId: entry.record.gatewayId,
-        label: entry.record.label,
-        status: gatewayEntryView(entry.machine).status,
-        workspace: entry.mount.source,
-        terminals: entry.mount.terminals,
-        channels: entry.mount.channels,
-      }
+      return entry ? managed(entry) : undefined
     },
 
     async openPreview(gatewayId, conversationId, port) {

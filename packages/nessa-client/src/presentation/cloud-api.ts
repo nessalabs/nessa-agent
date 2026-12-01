@@ -24,6 +24,11 @@ export type CloudBoxesApi = {
    * whose answer was lost, or whose enrollment failed, asks again. Returns
    * the box summary and an enrollment credential its gateway issued. */
   create(params: CloudBoxCreateParams): Promise<CloudBoxCreateResult>
+  /** Find or make the person's box on `cloud`: the newest one the gateway
+   * holds being made or made is created again under its own id (resumed, or
+   * enrolled again); with none, a new one named Cloud box is made. Nothing is
+   * deleted. Answers as `create` does. */
+  ensure(cloud: Cloud): Promise<CloudBoxCreateResult>
   /** Wake a sleeping cloud gateway VM and return its current endpoint URL.
    * Which gateway answers there is checked from its own handshake. */
   wake(boxId: string): Promise<CloudBoxWakeResult>
@@ -98,6 +103,18 @@ function parseCloudBoxSummary(value: unknown): CloudBoxSummary {
     createdAtMs: readOwnNumber(obj, "createdAtMs"),
     updatedAtMs: readOwnNumber(obj, "updatedAtMs"),
   }
+}
+
+function parseCreateResult(raw: unknown): CloudBoxCreateResult {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new TypeError("Invalid cloud box create result")
+  }
+  const obj = raw as Record<string, unknown>
+  const cloudBox = parseCloudBoxSummary(
+    Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null,
+  )
+  const credential = readOwnString(obj, "credential")
+  return { cloudBox, credential }
 }
 
 /** Redacted cloud choice failure. */
@@ -175,17 +192,14 @@ export function createCloudApi(session: RpcRequester): CloudApi {
       callBox(
         ProductMethod.CloudBoxesCreate,
         { ...params },
-        (raw) => {
-          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-            throw new TypeError("Invalid cloud box create result")
-          }
-          const obj = raw as Record<string, unknown>
-          const cloudBox = parseCloudBoxSummary(
-            Object.hasOwn(obj, "cloudBox") ? obj.cloudBox : null,
-          )
-          const credential = readOwnString(obj, "credential")
-          return { cloudBox, credential }
-        },
+        parseCreateResult,
+        CLOUD_BOX_CREATE_TIMEOUT_MS,
+      ),
+    ensure: (cloud) =>
+      callBox(
+        ProductMethod.CloudBoxesEnsure,
+        { cloud },
+        parseCreateResult,
         CLOUD_BOX_CREATE_TIMEOUT_MS,
       ),
     wake: (boxId) =>

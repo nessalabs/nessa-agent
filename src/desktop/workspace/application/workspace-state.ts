@@ -1,3 +1,4 @@
+import type { PlaceSwitch } from "../model/project-place"
 import type { ModelChoice } from "../model/model-choice"
 /**
  * The workspace as the window holds it: the source's index and the
@@ -305,6 +306,11 @@ export interface WorkspaceState {
   /** The "New channel" flow, while it is open (`usecases/channel-creation.ts`). */
   readonly channelCreation: ChannelCreation | null
   /**
+   * Each project's switch of where it runs, while one is under way or has
+   * failed (`model/project-place.ts`); a project with none is settled.
+   */
+  readonly places: Readonly<Record<string, PlaceSwitch>>
+  /**
    * The title being renamed where it stands, and what is typed so far
    * (`usecases/row-editing.ts`). The window's, not the row's: a row is drawn
    * afresh when its session moves group, and the edit outlives that.
@@ -526,6 +532,7 @@ export const initialWorkspace: WorkspaceState = {
   share: null,
   channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
+  places: {},
   renaming: null,
   deleteAsked: null,
   shareChange: null,

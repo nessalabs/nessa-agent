@@ -577,6 +577,11 @@
       "grant": "conversation.write",
       "lane": "requests"
     },
+    "channel.setHome": {
+      "params": "ChannelSetHomeParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
     "replyStyle.read": {
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",
@@ -704,6 +709,11 @@
     },
     "cloud.boxes.create": {
       "params": "CloudBoxCreateParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
+    "cloud.boxes.ensure": {
+      "params": "CloudBoxEnsureParams",
       "grant": "credential.manage",
       "lane": "requests"
     },

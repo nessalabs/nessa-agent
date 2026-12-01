@@ -1,0 +1,123 @@
+import { LOCAL_GATEWAY_ID, parseQualifiedId, qualifyEntityId } from "./gateway-id"
+import type { Channel, SessionSummary } from "./workspace-index"
+
+/** What the window knows of the gateways when it joins a project's channels. */
+export interface JoinContext {
+  /** The Mac gateway's own identity, once its handshake said it. */
+  readonly localIdentity: string | undefined
+  /** The registry gateway id of each box the window has an entry for, by box id. */
+  readonly boxGateways: ReadonlyMap<string, string>
+}
+
+export interface Joined {
+  readonly channels: readonly Channel[]
+  readonly sessions: readonly SessionSummary[]
+  /** Each twin's index id, to its root's: for sessions that arrive later. */
+  readonly roots: ReadonlyMap<string, string>
+}
+
+/**
+ * One project, wherever its sessions run. A channel on a box that says it is
+ * the twin of a root on this Mac is not listed; its sessions are listed under
+ * the root. The root gets `places`: its channel on each gateway and the one
+ * new sessions start in. A twin whose root is not this Mac's stays a channel
+ * of its own. A twin is the home even while its box is asleep or not read
+ * yet: a new session wakes the box rather than starting on the Mac. Only a
+ * box this window has no entry for at all leaves the root as the home.
+ */
+export function joinProjects(
+  channels: readonly Channel[],
+  sessions: readonly SessionSummary[],
+  context: JoinContext,
+): Joined {
+  const roots = new Map<string, string>()
+  const twinsOf = new Map<string, Channel[]>()
+  const kept: Channel[] = []
+  const rootIds = new Set(
+    channels.filter((channel) => channel.gatewayId === LOCAL_GATEWAY_ID).map((c) => c.id),
+  )
+  for (const channel of channels) {
+    const twinOf = channel.twinOf
+    if (
+      twinOf &&
+      channel.gatewayId !== LOCAL_GATEWAY_ID &&
+      context.localIdentity !== undefined &&
+      twinOf.gateway === context.localIdentity &&
+      rootIds.has(twinOf.channel)
+    ) {
+      roots.set(channel.id, twinOf.channel)
+      twinsOf.set(twinOf.channel, [...(twinsOf.get(twinOf.channel) ?? []), channel])
+      continue
+    }
+    kept.push(channel)
+  }
+  const joined = kept.map((channel) => {
+    if (channel.gatewayId !== LOCAL_GATEWAY_ID || !channel.place) return channel
+    const on: Record<string, string> = { [LOCAL_GATEWAY_ID]: channel.id }
+    for (const twin of channel.place.twins) {
+      const gatewayId = context.boxGateways.get(twin.box)
+      if (gatewayId === undefined) continue
+      on[gatewayId] = qualifyEntityId(gatewayId, twin.channel)
+    }
+    // A twin hidden under this root is always among its places, so the one
+    // map of a project's channels (`rootsOf`) holds every twin hidden here.
+    for (const twin of twinsOf.get(channel.id) ?? [])
+      on[parseQualifiedId(twin.id).gatewayId] ??= twin.id
+    const homeGateway =
+      channel.place.homeBox === null
+        ? undefined
+        : context.boxGateways.get(channel.place.homeBox)
+    const home = (homeGateway !== undefined && on[homeGateway]) || channel.id
+    return { ...channel, places: { home, on } }
+  })
+  return {
+    channels: joined,
+    sessions: sessions.map((session) => rooted(session, roots)),
+    roots,
+  }
+}
+
+const rootsByChannels = new WeakMap<readonly Channel[], ReadonlyMap<string, string>>()
+
+/**
+ * Each twin's index id, to its root's, as the listed roots' places say. The
+ * window's channels are the one record of which channel is a project's
+ * twin, so a session is filed under its project by the same rule whichever
+ * path brought it and whenever the twin became known.
+ */
+export function rootsOf(channels: readonly Channel[]): ReadonlyMap<string, string> {
+  const held = rootsByChannels.get(channels)
+  if (held) return held
+  const roots = new Map<string, string>()
+  for (const channel of channels)
+    for (const id of Object.values(channel.places?.on ?? {}))
+      if (id !== channel.id) roots.set(id, channel.id)
+  rootsByChannels.set(channels, roots)
+  return roots
+}
+
+/** A session in a twin, listed under its root. */
+export function rooted(
+  session: SessionSummary,
+  roots: ReadonlyMap<string, string>,
+): SessionSummary {
+  const root = roots.get(session.channelId)
+  return root === undefined ? session : { ...session, channelId: root }
+}
+
+/**
+ * The channel a new session in `project` starts in on `gatewayId`: the
+ * project's own channel there. None when the project has none there.
+ */
+export function channelOnGateway(
+  project: Channel,
+  gatewayId: string,
+): string | undefined {
+  if (project.places) return project.places.on[gatewayId]
+  return parseQualifiedId(project.id).gatewayId === gatewayId ? project.id : undefined
+}
+
+/** The gateway a new session in `project` starts on. */
+export function homeGateway(project: Channel): string {
+  return parseQualifiedId(project.places?.home ?? project.id).gatewayId
+}

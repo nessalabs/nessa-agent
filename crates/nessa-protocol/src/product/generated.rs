@@ -4324,6 +4324,10 @@ pub enum ChannelErrorCode {
     ChannelIssuesSourceUnauthorized,
     #[serde(rename = "channel_issues_source_unreachable")]
     ChannelIssuesSourceUnreachable,
+    #[serde(rename = "place_changed")]
+    PlaceChanged,
+    #[serde(rename = "box_not_found")]
+    BoxNotFound,
 }
 impl ChannelErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4343,6 +4347,8 @@ impl ChannelErrorCode {
             Self::ChannelIssuesSourceNotConnected => "channel_issues_source_not_connected",
             Self::ChannelIssuesSourceUnauthorized => "channel_issues_source_unauthorized",
             Self::ChannelIssuesSourceUnreachable => "channel_issues_source_unreachable",
+            Self::PlaceChanged => "place_changed",
+            Self::BoxNotFound => "box_not_found",
         }
     }
 }
@@ -4358,10 +4364,34 @@ pub struct Channel {
     #[serde(deserialize_with = "Option::deserialize")]
     pub model: Option<String>,
     pub approval_mode: ApprovalMode,
+    pub notes: String,
     pub created_at_ms: u64,
     #[serde(deserialize_with = "Option::deserialize")]
     pub coordinator_conversation_id: Option<String>,
     pub coordinator_on: bool,
+    pub place: ChannelPlace,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub twin_of: Option<ChannelTwinOf>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelTwin {
+    pub r#box: String,
+    pub channel: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelPlace {
+    pub version: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub home_box: Option<String>,
+    pub twins: Vec<ChannelTwin>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelTwinOf {
+    pub gateway: String,
+    pub channel: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4382,6 +4412,8 @@ pub struct ChannelCreateParams {
     pub coordinator: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issues: Option<IssueSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin_of: Option<ChannelTwinOf>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4400,6 +4432,20 @@ pub struct ChannelSetCoordinatorParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelSetCoordinatorResult {
+    pub channel: Channel,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetHomeParams {
+    pub request_id: String,
+    pub channel_id: String,
+    pub expected_version: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub home: Option<ChannelTwin>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetHomeResult {
     pub channel: Channel,
 }
 #[derive(Deserialize, Serialize)]
@@ -4975,6 +5021,11 @@ pub struct CloudBoxCreateParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxEnsureParams {
+    pub cloud: Cloud,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudBoxIdParams {
     pub box_id: String,
 }
@@ -5028,6 +5079,8 @@ pub enum CloudBoxErrorCode {
     CloudBoxNotActive,
     #[serde(rename = "cloud_box_active_work")]
     CloudBoxActiveWork,
+    #[serde(rename = "cloud_box_in_use")]
+    CloudBoxInUse,
     #[serde(rename = "cloud_box_admission_refused")]
     CloudBoxAdmissionRefused,
     #[serde(rename = "cloud_box_bootstrap_failed")]
@@ -5047,6 +5100,7 @@ impl CloudBoxErrorCode {
             Self::CloudBoxAlreadyExists => "cloud_box_already_exists",
             Self::CloudBoxNotActive => "cloud_box_not_active",
             Self::CloudBoxActiveWork => "cloud_box_active_work",
+            Self::CloudBoxInUse => "cloud_box_in_use",
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
             Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
@@ -6393,6 +6447,7 @@ pub mod product_method {
     pub const CHANNEL_CREATE: &str = "channel.create";
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
+    pub const CHANNEL_SET_HOME: &str = "channel.setHome";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
     pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
@@ -6419,6 +6474,7 @@ pub mod product_method {
     pub const PREVIEW_OPEN: &str = "preview.open";
     pub const CLOUD_BOXES_LIST: &str = "cloud.boxes.list";
     pub const CLOUD_BOXES_CREATE: &str = "cloud.boxes.create";
+    pub const CLOUD_BOXES_ENSURE: &str = "cloud.boxes.ensure";
     pub const CLOUD_BOXES_WAKE: &str = "cloud.boxes.wake";
     pub const CLOUD_BOXES_SLEEP: &str = "cloud.boxes.sleep";
     pub const CLOUD_BOXES_RENAME: &str = "cloud.boxes.rename";
@@ -6663,7 +6719,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 184
+                items.len() <= 186
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -6802,6 +6858,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "channel.create",
     "channel.list",
     "channel.setCoordinator",
+    "channel.setHome",
     "replyStyle.read",
     "replyStyle.set",
     "conversation.subscribeEvents",
@@ -6828,6 +6885,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "preview.open",
     "cloud.boxes.list",
     "cloud.boxes.create",
+    "cloud.boxes.ensure",
     "cloud.boxes.wake",
     "cloud.boxes.sleep",
     "cloud.boxes.rename",
@@ -7169,6 +7227,8 @@ pub enum ProductMethod {
     ChannelList,
     /// `channel.setCoordinator`
     ChannelSetCoordinator,
+    /// `channel.setHome`
+    ChannelSetHome,
     /// `replyStyle.read`
     ReplyStyleRead,
     /// `replyStyle.set`
@@ -7221,6 +7281,8 @@ pub enum ProductMethod {
     CloudBoxesList,
     /// `cloud.boxes.create`
     CloudBoxesCreate,
+    /// `cloud.boxes.ensure`
+    CloudBoxesEnsure,
     /// `cloud.boxes.wake`
     CloudBoxesWake,
     /// `cloud.boxes.sleep`
@@ -7429,6 +7491,7 @@ impl ProductMethod {
         ProductMethod::ChannelCreate,
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
+        ProductMethod::ChannelSetHome,
         ProductMethod::ReplyStyleRead,
         ProductMethod::ReplyStyleSet,
         ProductMethod::ConversationSubscribeEvents,
@@ -7455,6 +7518,7 @@ impl ProductMethod {
         ProductMethod::PreviewOpen,
         ProductMethod::CloudBoxesList,
         ProductMethod::CloudBoxesCreate,
+        ProductMethod::CloudBoxesEnsure,
         ProductMethod::CloudBoxesWake,
         ProductMethod::CloudBoxesSleep,
         ProductMethod::CloudBoxesRename,
@@ -7626,6 +7690,7 @@ impl ProductMethod {
             "channel.create" => Some(ProductMethod::ChannelCreate),
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
+            "channel.setHome" => Some(ProductMethod::ChannelSetHome),
             "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
             "conversation.subscribeEvents" => Some(ProductMethod::ConversationSubscribeEvents),
@@ -7652,6 +7717,7 @@ impl ProductMethod {
             "preview.open" => Some(ProductMethod::PreviewOpen),
             "cloud.boxes.list" => Some(ProductMethod::CloudBoxesList),
             "cloud.boxes.create" => Some(ProductMethod::CloudBoxesCreate),
+            "cloud.boxes.ensure" => Some(ProductMethod::CloudBoxesEnsure),
             "cloud.boxes.wake" => Some(ProductMethod::CloudBoxesWake),
             "cloud.boxes.sleep" => Some(ProductMethod::CloudBoxesSleep),
             "cloud.boxes.rename" => Some(ProductMethod::CloudBoxesRename),
@@ -7820,6 +7886,7 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => "channel.create",
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
+            ProductMethod::ChannelSetHome => "channel.setHome",
             ProductMethod::ReplyStyleRead => "replyStyle.read",
             ProductMethod::ReplyStyleSet => "replyStyle.set",
             ProductMethod::ConversationSubscribeEvents => "conversation.subscribeEvents",
@@ -7846,6 +7913,7 @@ impl ProductMethod {
             ProductMethod::PreviewOpen => "preview.open",
             ProductMethod::CloudBoxesList => "cloud.boxes.list",
             ProductMethod::CloudBoxesCreate => "cloud.boxes.create",
+            ProductMethod::CloudBoxesEnsure => "cloud.boxes.ensure",
             ProductMethod::CloudBoxesWake => "cloud.boxes.wake",
             ProductMethod::CloudBoxesSleep => "cloud.boxes.sleep",
             ProductMethod::CloudBoxesRename => "cloud.boxes.rename",
@@ -8012,6 +8080,7 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
+            ProductMethod::ChannelSetHome => Some("conversation.write"),
             ProductMethod::ReplyStyleRead => Some("conversation.write"),
             ProductMethod::ReplyStyleSet => Some("conversation.write"),
             ProductMethod::ConversationSubscribeEvents => Some("conversation.write"),
@@ -8038,6 +8107,7 @@ impl ProductMethod {
             ProductMethod::PreviewOpen => Some("credential.manage"),
             ProductMethod::CloudBoxesList => Some("credential.manage"),
             ProductMethod::CloudBoxesCreate => Some("credential.manage"),
+            ProductMethod::CloudBoxesEnsure => Some("credential.manage"),
             ProductMethod::CloudBoxesWake => Some("credential.manage"),
             ProductMethod::CloudBoxesSleep => Some("credential.manage"),
             ProductMethod::CloudBoxesRename => Some("credential.manage"),
@@ -8203,6 +8273,7 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
+            ProductMethod::ChannelSetHome => ProductLane::Requests,
             ProductMethod::ReplyStyleRead => ProductLane::Requests,
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
             ProductMethod::ConversationSubscribeEvents => ProductLane::Requests,
@@ -8229,6 +8300,7 @@ impl ProductMethod {
             ProductMethod::PreviewOpen => ProductLane::Requests,
             ProductMethod::CloudBoxesList => ProductLane::Requests,
             ProductMethod::CloudBoxesCreate => ProductLane::Requests,
+            ProductMethod::CloudBoxesEnsure => ProductLane::Requests,
             ProductMethod::CloudBoxesWake => ProductLane::Requests,
             ProductMethod::CloudBoxesSleep => ProductLane::Requests,
             ProductMethod::CloudBoxesRename => ProductLane::Requests,
@@ -8663,6 +8735,9 @@ impl ProductMethod {
             ProductMethod::ChannelSetCoordinator => ProductParams::ChannelSetCoordinator(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ReplyStyleRead => ProductParams::ReplyStyleRead(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -8751,6 +8826,9 @@ impl ProductMethod {
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CloudBoxesCreate => ProductParams::CloudBoxesCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudBoxesEnsure => ProductParams::CloudBoxesEnsure(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::CloudBoxesWake => ProductParams::CloudBoxesWake(
@@ -9014,6 +9092,7 @@ pub enum ProductParams {
     ChannelCreate(ChannelCreateParams),
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
+    ChannelSetHome(ChannelSetHomeParams),
     ReplyStyleRead(ReplyStyleReadParams),
     ReplyStyleSet(ReplyStyleSetParams),
     ConversationSubscribeEvents(ConversationSubscribeEventsParams),
@@ -9040,6 +9119,7 @@ pub enum ProductParams {
     PreviewOpen(PreviewOpenParams),
     CloudBoxesList,
     CloudBoxesCreate(CloudBoxCreateParams),
+    CloudBoxesEnsure(CloudBoxEnsureParams),
     CloudBoxesWake(CloudBoxIdParams),
     CloudBoxesSleep(CloudBoxIdParams),
     CloudBoxesRename(CloudBoxRenameParams),
@@ -9227,6 +9307,7 @@ impl ProductParams {
             ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
+            ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
             ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
             ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,
             ProductParams::ConversationSubscribeEvents(_) => {
@@ -9255,6 +9336,7 @@ impl ProductParams {
             ProductParams::PreviewOpen(_) => ProductMethod::PreviewOpen,
             ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
             ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
+            ProductParams::CloudBoxesEnsure(_) => ProductMethod::CloudBoxesEnsure,
             ProductParams::CloudBoxesWake(_) => ProductMethod::CloudBoxesWake,
             ProductParams::CloudBoxesSleep(_) => ProductMethod::CloudBoxesSleep,
             ProductParams::CloudBoxesRename(_) => ProductMethod::CloudBoxesRename,

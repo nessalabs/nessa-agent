@@ -461,6 +461,35 @@ export interface ChannelSource {
    * channels cannot be changed.
    */
   setCoordinator?(channelId: string, on: boolean, requestId: string): Promise<Channel>
+  /**
+   * Where a project's new sessions start, from the version the window read:
+   * its own gateway (`null`), or its twin on a box. Refused `place-changed`
+   * when the version moved, `box-not-found` for a box not the person's.
+   */
+  setHome?(
+    channelId: string,
+    expectedVersion: number,
+    home: { readonly box: string; readonly channel: string } | null,
+    requestId: string,
+  ): Promise<Channel>
+}
+
+/**
+ * What switching a project to the cloud needs besides its channels
+ * (project-place.md): Boat's sign-in on the Mac's gateway, the person's box
+ * and its gateway, and the Mac gateway's own identity for a twin's root.
+ */
+export interface CloudPlaces {
+  /** Whether Boat is signed in on the Mac's gateway. */
+  boat(): Promise<"connected" | "signed-out" | "locked">
+  /** Opens Boat's sign-in in the browser and waits for how it ended. */
+  signIn(): Promise<"connected" | "failed" | "locked">
+  /** The person's Boat box, enrolled: never enrolled again while it works. */
+  box(): Promise<{ readonly gatewayId: string; readonly boxId: string }>
+  /** Resolves once the box's gateway answers, waking it when it sleeps. */
+  reach(gatewayId: string): Promise<void>
+  /** The Mac gateway's own identity. */
+  identity(): Promise<string>
 }
 
 /** Why a channel was not made, by kind (`model/channel-draft.ts`), never a sentence. */
@@ -589,6 +618,8 @@ export interface WorkspaceDependencies {
    * the sidebar's add button then says so.
    */
   readonly channels?: ChannelSource
+  /** Where it runs, for a project switched to the cloud; absent, it is not offered. */
+  readonly cloudPlaces?: CloudPlaces
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
   /**

@@ -63,7 +63,7 @@ pub use agent_tools::{
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
-    DefaultChannel, FolderRefusal,
+    DefaultChannel, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite, PlacedChannel,
 };
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;

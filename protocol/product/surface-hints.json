@@ -403,6 +403,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "channel.setHome": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.readEarlier": {
     "readOnly": true,
     "destructive": false
@@ -488,6 +492,10 @@
     "destructive": false
   },
   "cloud.boxes.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.boxes.ensure": {
     "readOnly": false,
     "destructive": false
   },

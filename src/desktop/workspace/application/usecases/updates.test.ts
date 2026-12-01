@@ -122,6 +122,48 @@ describe("updates from the source", () => {
     expect(Object.keys(added.sessions)).toContain("z")
   })
 
+  it("files a twin's session under its project, whether heard before or after the twin was known", () => {
+    const twin = "gw:box:ch_twin"
+    // Heard before the index knew the twin: it stays in the twin's channel.
+    const early = summary("cloudy", twin, 900, "idle", { revision: 3 })
+    const before = updateReceived(loaded(), {
+      update: { kind: "session", session: early },
+    })
+    expect(before.sessions.cloudy?.channelId).toBe(twin)
+    // The index now lists the project with its twin, and the same summary at
+    // the same revision: the session is filed under the project.
+    const index = testIndex()
+    const withTwin = {
+      ...index,
+      channels: index.channels.map((channel) =>
+        channel.id === "desktop"
+          ? {
+              ...channel,
+              places: { home: twin, on: { local: "desktop", "gw:box": twin } },
+            }
+          : channel,
+      ),
+    }
+    const known = indexLoaded(before, {
+      index: {
+        ...withTwin,
+        sessions: [...withTwin.sessions, { ...early, channelId: "desktop" }],
+      },
+      draftId: "unused",
+      read: "r2",
+    })
+    expect(known.sessions.cloudy?.channelId).toBe("desktop")
+    expect(known.sessions.cloudy?.revision).toBe(3)
+    // Heard after: filed under the project as it arrives.
+    const later = updateReceived(known, {
+      update: {
+        kind: "session",
+        session: summary("later", twin, 950, "idle", { revision: 1 }),
+      },
+    })
+    expect(later.sessions.later?.channelId).toBe("desktop")
+  })
+
   it("holds a conversation's update whether or not it was read yet", () => {
     const update = {
       ...emptyTranscript("a"),

@@ -33,16 +33,18 @@ pub use scheduled_message::{
 };
 pub use value_objects::{
     Capabilities, Capability, Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName,
-    ChannelNotes, ChannelParts, ChannelPath, ChannelRefusal, ChannelRequest, ChannelResources,
-    Cloud, ConversationDeletion, DefaultCoordinator, DeletionContradiction, OpenPlace, PaneContent,
-    PanePlace, ProviderSessionErasure, ProviderSessionLink, ReplyStyle, ReplyStyleSettings,
-    RestCause, RoleStyles, Setting, SettingLevel, SettingsScope, ShareAccess, ShareAccessError,
-    StyleRole, StyleText, ToolCall, ToolChoice, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules,
-    ToolSource, VmLifetime, VmLifetimeSettings, WidgetRef, WindowAction, WindowActionSeverity,
-    WindowArrangement, WindowColumn, WindowPane, WindowPanel, WindowRefusal, WindowShowing,
-    WindowSide, WindowView, WorkspaceWindow, MAX_CHANNELS_PER_OWNER, MAX_CHANNEL_NAME_CHARS,
-    MAX_CHANNEL_NOTES_BYTES, MAX_CHANNEL_PATH_BYTES, MAX_CHANNEL_REQUEST_ID_BYTES,
-    MAX_CHANNEL_RESOURCES, MAX_CHANNEL_RESOURCE_BYTES, MAX_PANEL_TABS, MAX_REPLY_STYLE_BYTES,
+    ChannelNotes, ChannelParts, ChannelPath, ChannelPlace, ChannelRefusal, ChannelRequest,
+    ChannelResources, ChannelTwin, Cloud, ConversationDeletion, DefaultCoordinator,
+    DeletionContradiction, OpenPlace, PaneContent, PanePlace, PlaceBox, ProviderSessionErasure,
+    ProviderSessionLink, ReplyStyle, ReplyStyleSettings, RestCause, RoleStyles, Setting,
+    SettingLevel, SettingsScope, ShareAccess, ShareAccessError, StyleRole, StyleText, ToolCall,
+    ToolChoice, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules, ToolSource, TwinOf, VmLifetime,
+    VmLifetimeSettings, WidgetRef, WindowAction, WindowActionSeverity, WindowArrangement,
+    WindowColumn, WindowPane, WindowPanel, WindowRefusal, WindowShowing, WindowSide, WindowView,
+    WorkspaceWindow, MAX_CHANNELS_PER_OWNER, MAX_CHANNEL_NAME_CHARS, MAX_CHANNEL_NOTES_BYTES,
+    MAX_CHANNEL_PATH_BYTES, MAX_CHANNEL_REQUEST_ID_BYTES, MAX_CHANNEL_RESOURCES,
+    MAX_CHANNEL_RESOURCE_BYTES, MAX_CHANNEL_TWINS, MAX_PANEL_TABS, MAX_PLACE_VERSION,
+    MAX_REPLY_STYLE_BYTES, MAX_TWIN_GATEWAY_BYTES,
 };
 
 #[cfg(test)]

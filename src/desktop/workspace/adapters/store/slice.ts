@@ -1,3 +1,4 @@
+import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
 import type { FailureDiagnostic } from "../../model/failure"
@@ -131,6 +132,10 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ terminals: Readonly<Record<string, TerminalEntry>> }>,
     ) => panes.terminalsListed(state, payload.terminals),
+    placeChanged: (
+      state,
+      { payload }: Payload<{ channelId: string; place: PlaceSwitch }>,
+    ) => ({ ...state, places: { ...state.places, [payload.channelId]: payload.place } }),
     gatewaysUpdated: (
       state,
       {

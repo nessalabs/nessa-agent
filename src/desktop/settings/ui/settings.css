@@ -1761,3 +1761,10 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   min-block-size: 10rem;
   resize: none;
 }
+
+/* An escape hatch under a list: one quiet link, folded until asked for. */
+.settings-advanced {
+  display: flex;
+  justify-content: flex-start;
+  padding: 4px 0 16px;
+}

@@ -5,8 +5,8 @@
 //! id; between changes the only order is `observedAtMs`, on the wall clock.
 use super::mode_audit::write_once;
 use crate::application::{
-    ConversationError, ConversationFuture, SettingsAudit, SettingsAuditRecord, SettingsChange,
-    SettingsOutcome,
+    ConversationError, ConversationFuture, HomeAt, SettingsAudit, SettingsAuditRecord,
+    SettingsChange, SettingsOutcome,
 };
 use crate::domain::ReplyStyle;
 use nessa_auth::application::ports::Clock;
@@ -35,6 +35,14 @@ fn style(choice: Option<&ReplyStyle>) -> Value {
         Some(ReplyStyle::Off) => json!({ "style": "off" }),
         Some(ReplyStyle::Custom(text)) => json!({ "style": "custom", "text": text.as_str() }),
     }
+}
+
+fn home(at: &HomeAt) -> Value {
+    json!({
+        "version": at.version,
+        "homeBox": at.home.as_ref().map(|twin| twin.box_id().as_str()),
+        "twinChannelId": at.home.as_ref().map(|twin| twin.channel().as_str()),
+    })
 }
 
 /// The record as kept, without its id and observation time.
@@ -70,6 +78,15 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
                 "role": role.as_str(),
             }),
             json!({ "before": style(before.as_ref()), "requested": style(requested.as_ref()) }),
+        ),
+        SettingsChange::ChannelHome {
+            channel,
+            before,
+            after,
+        } => (
+            "channel_home",
+            json!({ "channelId": channel.as_str() }),
+            json!({ "before": home(before), "requested": home(after) }),
         ),
     };
     let (step, outcome) = match &record.outcome {

@@ -520,6 +520,11 @@ pub(super) async fn product_state(
             store.bind_person_links(links).map_err(|error| {
                 RunError::Authentication(format!("person attribution reconciliation: {error:?}"))
             })?;
+            #[cfg(unix)]
+            nessa_gateway::cloud_boxes::infrastructure::bind_box_homes(
+                &built.service,
+                &cloud_boxes_service,
+            );
             built
                 .service
                 .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
