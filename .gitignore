@@ -57,3 +57,6 @@ src-tauri/runtime/
 
 # Python bytecode from spec-test verification.
 __pycache__/
+
+# TLC writes its state queue next to the spec it checks.
+docs/state/tla/**/states/
