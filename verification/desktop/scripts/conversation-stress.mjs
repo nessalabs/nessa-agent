@@ -20936,6 +20936,9 @@ await main(
       `conversation-stress ${JSON.stringify({ ...knobs, profile: stack.profile })}\n${describe(planned)}`,
     )
     const origin = new URL(stack.url).origin
+    const voiceReport = stack.realtime
+      ? { redact: (text) => text.replaceAll(stack.realtime.key, "[fake key omitted]") }
+      : undefined
     await withEngines(options, rep, async (engine, browser) => {
       const layout = options.layouts[0]
       // Each engine opens a fresh simulated app. Re-establish its owned
@@ -20956,6 +20959,7 @@ await main(
               )
                 throw new Error("the prior engine left a fake voice key saved")
             }),
+          voiceReport,
         )
         if (!fixture.ok) return
       } else await stack.vault.unlock()
@@ -21075,6 +21079,7 @@ await main(
                 ? voiceFixtureEvidence(stack, INSTANCE, failures, action)
                 : action()
             },
+            step.kind === "voice" ? voiceReport : undefined,
           )
           if (!entry.ok) {
             stopped = `${name} did not hold`

@@ -36,7 +36,13 @@ export async function withStepFailureEvidence(action, { failures, capture, clean
 }
 
 /** Report one step through the CLI's failure owner, including falsy throws. */
-export async function reportStressStep(rep, base, step, action) {
+export async function reportStressStep(
+  rep,
+  base,
+  step,
+  action,
+  { redact = (text) => text } = {},
+) {
   const at = Date.now()
   const failures = []
   let outcome
@@ -51,7 +57,7 @@ export async function reportStressStep(rep, base, step, action) {
     ...base,
     ms,
     seen: step,
-    failures,
-    ...(outcome.kind === "threw" ? resultOfThrown({}, outcome.error) : {}),
+    failures: failures.map(redact),
+    ...(outcome.kind === "threw" ? resultOfThrown({}, outcome.error, { redact }) : {}),
   })
 }

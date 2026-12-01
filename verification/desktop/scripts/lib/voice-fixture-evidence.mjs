@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 
 export function voiceAuditFiles(directory, instance) {
@@ -11,7 +11,12 @@ export function voiceAuditFiles(directory, instance) {
     "audit",
     "voice",
   )
-  return existsSync(audit) ? readdirSync(audit).map((name) => join(audit, name)) : []
+  try {
+    return readdirSync(audit).map((name) => join(audit, name))
+  } catch (error) {
+    if (error?.code === "ENOENT") return []
+    throw error
+  }
 }
 
 export async function withVoiceFixtureEvidence(
@@ -21,15 +26,26 @@ export async function withVoiceFixtureEvidence(
   try {
     return await action()
   } finally {
-    for (const [source, read, leak] of [
+    for (const [source, list, leak] of [
       ["gateway log", readLog, "the gateway logged the voice key"],
       ["voice audit", readAudit, "a voice audit record holds the key"],
     ]) {
+      let leaked = false
+      let unreadable = false
       try {
-        if (read().some((text) => text.includes(key))) failures.push(leak)
+        for (const read of list()) {
+          try {
+            if (read().includes(key)) leaked = true
+          } catch {
+            unreadable = true
+          }
+        }
       } catch {
-        failures.push(`could not inspect the ${source} for the fake voice key`)
+        unreadable = true
       }
+      if (unreadable)
+        failures.push(`could not inspect the ${source} for the fake voice key`)
+      if (leaked) failures.push(leak)
     }
   }
 }
@@ -38,10 +54,10 @@ export function voiceFixtureEvidence(stack, instance, failures, action) {
   return withVoiceFixtureEvidence(action, {
     failures,
     key: stack.realtime.key,
-    readLog: () => [stack.gateway.log()],
+    readLog: () => [() => stack.gateway.log()],
     readAudit: () =>
-      voiceAuditFiles(stack.gateway.directory, instance).map((file) =>
-        readFileSync(file, "utf8"),
+      voiceAuditFiles(stack.gateway.directory, instance).map(
+        (file) => () => readFileSync(file, "utf8"),
       ),
   })
 }

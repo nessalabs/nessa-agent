@@ -423,17 +423,17 @@ const thrownDescription = (error) => {
  * also retain their original cause in the result and stderr diagnostics, since
  * the cause is otherwise absent from the stack.
  */
-export function resultOfThrown(base, error) {
+export function resultOfThrown(base, error, { redact = (text) => text } = {}) {
   const cannotRun = error instanceof CannotRun
   const contained = error instanceof AggregateError ? error.errors : []
   const cause = recoveryCause(error)
   if (!cannotRun) {
-    log(thrownDiagnostic(error))
-    if (cause !== undefined) log("caused by:", thrownDiagnostic(error.cause))
+    log(redact(thrownDiagnostic(error)))
+    if (cause !== undefined) log("caused by:", redact(thrownDiagnostic(error.cause)))
     for (const failure of contained) {
-      log("contained failure:", thrownDiagnostic(failure))
+      log("contained failure:", redact(thrownDiagnostic(failure)))
       if (recoveryCause(failure) !== undefined)
-        log("caused by:", thrownDiagnostic(failure.cause))
+        log("caused by:", redact(thrownDiagnostic(failure.cause)))
     }
   }
   const description = [
@@ -443,7 +443,7 @@ export function resultOfThrown(base, error) {
   return {
     ...base,
     cannotRun,
-    error: `${cannotRun ? "could not run: " : ""}${description}`,
+    error: `${cannotRun ? "could not run: " : ""}${redact(description)}`,
   }
 }
 
