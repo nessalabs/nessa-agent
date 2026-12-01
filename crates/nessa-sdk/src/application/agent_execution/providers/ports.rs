@@ -52,6 +52,11 @@ pub struct CloseOutcome {
 /// context before executing again, and fails explicitly if it cannot be restored.
 /// Dropping all handles requests shutdown; hosts must await close before exit.
 pub trait ProviderSessionBackend: Send + Sync {
+    /// The current local process group for preview admission. Its sender
+    /// closes on teardown; cloning the receiver never retains the worker.
+    fn preview_group(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
+        None
+    }
     /// Read a domain-issued weak handle without I/O, audit or command-queue waits.
     /// Explicit absence means this backend exposes no current review authority;
     /// a committed pending review alone must not enable a live answer.

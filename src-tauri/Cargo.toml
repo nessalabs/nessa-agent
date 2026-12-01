@@ -36,12 +36,17 @@ libc = "0.2"
 # second, weaker way to be unguessable.
 getrandom = "0.3"
 # Tauri's own runtime drives the host's timeouts and retained observations.
-tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net", "io-util"] }
 # Startup lines have to outlive a Finder launch, which keeps no stderr.
 # `tracing` is the record; `tracing-appender` is the file it lands in.
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = "0.3"
+futures-util = "0.3"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tauri-plugin-clipboard-manager = "2"
 # Preview pages use a child webview without the desktop IPC bridge.
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
@@ -68,6 +73,7 @@ nessa-types = { path = "../crates/nessa-types" }
 fs2 = "0.4"
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.38"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -140,7 +146,7 @@ objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "block2"] }
 # pins WKWebView, and so the pin can put the webview's transparent background
 # back after reparenting — GtkFixed would otherwise paint the panel opaque.
 gtk = "0.18"
-webkit2gtk = "2.0"
+webkit2gtk = { version = "2.0", features = ["v2_20"] }
 # Typed blocking access to the user systemd and system logind D-Bus APIs. The
 # adapter keeps native DTOs at this infrastructure boundary.
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }

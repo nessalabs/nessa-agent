@@ -29,6 +29,7 @@ mod local_data;
 mod page_load;
 mod panel;
 mod platform;
+mod preview_forward;
 mod preview_pane;
 mod provider_authentication;
 mod review_notices;
@@ -114,6 +115,9 @@ fn main() {
                     let app = webview.app_handle();
                     if let Some(deps) = app.try_state::<HostDependencies>() {
                         deps.browser_commands.clear();
+                        if let Some(forwards) = app.try_state::<preview_forward::Forwards>() {
+                            forwards.clear();
+                        }
                         deps.call_pill.desktop_page_reloading();
                     }
                 }
@@ -128,12 +132,15 @@ fn main() {
                 );
             }
         })
+        .manage(preview_forward::Forwards::default())
         .invoke_handler(tauri::generate_handler![
             platform::set_frosted,
             platform::panel_size,
             platform::flush_compositor,
             desktop_window::desktop_zoom,
             preview_pane::preview_pane,
+            preview_forward::start_forward,
+            preview_forward::stop_forward,
             panel::finish_setup,
             panel::retry_setup_record,
             panel::chosen_agent,
@@ -443,6 +450,9 @@ fn main() {
             {
                 if let Some(deps) = window.try_state::<HostDependencies>() {
                     deps.browser_commands.clear();
+                    if let Some(forwards) = window.try_state::<preview_forward::Forwards>() {
+                        forwards.clear();
+                    }
                 }
             }
             platform::current().on_window_event(window, event);
