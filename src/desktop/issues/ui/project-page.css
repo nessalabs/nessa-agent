@@ -32,7 +32,6 @@
   height: 46px;
   padding: 0 10px 0 16px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--issues-line);
   scrollbar-width: none;
 }
 
@@ -193,6 +192,7 @@
 
 .project-tab-body {
   position: relative;
+  margin: 0 var(--desktop-gutter) var(--desktop-gutter) 0;
   display: flex;
   flex: 1;
   flex-direction: column;

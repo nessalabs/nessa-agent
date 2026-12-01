@@ -548,6 +548,15 @@
   flex: 1;
 }
 
+.issues-inset {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--desktop-gutter) var(--desktop-gutter) var(--desktop-gutter) 0;
+}
+
 .issues-panes {
   display: flex;
   flex: 1;

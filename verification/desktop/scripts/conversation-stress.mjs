@@ -9642,6 +9642,29 @@ const steps = {
         failures.push(`a project opened on its ${await front()} tab, not its lead`)
       if ((await tab("lead").getAttribute("title")) !== `${made.name} lead`)
         failures.push(`the lead tab reads ${await tab("lead").getAttribute("title")}`)
+      const sheet = await page.evaluate(() => {
+        const body = document.querySelector(".project-tab-body")
+        const strip = document.querySelector(".project-tabs")
+        if (!body || !strip) return null
+        const panel = getComputedStyle(body)
+        const frame = body.getBoundingClientRect()
+        return {
+          radius: parseFloat(panel.borderTopLeftRadius),
+          rim: parseFloat(panel.borderTopWidth),
+          stripRule: parseFloat(getComputedStyle(strip).borderBottomWidth),
+          right: window.innerWidth - frame.right,
+          bottom: window.innerHeight - frame.bottom,
+        }
+      })
+      if (
+        !sheet ||
+        sheet.radius < 6 ||
+        sheet.rim !== 1 ||
+        sheet.stripRule !== 0 ||
+        sheet.right < 4 ||
+        sheet.bottom < 4
+      )
+        failures.push(`the tab body is not one inset rounded sheet: ${JSON.stringify(sheet)}`)
       await projectShot(run, "lead")
       const names = [
         `Tabs first ${step.index ?? 0} ${run.knobs.seed}`,
@@ -9969,7 +9992,16 @@ const steps = {
       if (said !== "1 of 3 steps done")
         failures.push(`the helper's plan bar says ${JSON.stringify(said)}`)
       await projectShot(run, "turn-progress")
-      for (const id of [lead, helper]) await run.client.conversation.stop(id)
+      const { executionTargets } = await import("@nessa/client")
+      for (const id of [lead, helper]) {
+        const view = await run.client.conversation.read(id)
+        const running = view.messages.find((turn) => turn.status === "running")
+        const target = executionTargets(view).find(
+          (candidate) => candidate.executionId === running?.executionId,
+        )
+        if (target) await run.client.conversation.stop(target)
+        else failures.push(`${id} had no running turn to stop`)
+      }
       const stopped = await waitFor(async () => {
         const text = (await clock.first().innerText().catch(() => "")).trim()
         return shown.test(text) ? null : true
