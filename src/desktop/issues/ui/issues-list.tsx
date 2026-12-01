@@ -110,7 +110,7 @@ export function IssuesList({
                 <StatusRing status={row.group} />
               )}
               <span>{groupLabels[row.group]}</span>
-              <span className="issues-count">{row.count}</span>
+              <span className="issues-count nessa-count">{row.count}</span>
             </div>
           ) : (
             <ListRowView

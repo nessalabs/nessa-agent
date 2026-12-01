@@ -9445,7 +9445,17 @@ const steps = {
         failures.push(
           `closing the front task tab left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
         )
-      await tab("tasks").focus()
+      const refocused = await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("role") === "tab" &&
+              document.activeElement.getAttribute("aria-selected") === "true",
+          ),
+        5_000,
+      )
+      if (!refocused)
+        failures.push("closing a tab with Delete left focus off the new front tab")
       await page.keyboard.press("Home")
       const homed = await waitFor(
         () =>

@@ -64,9 +64,6 @@
 
 .issues-side-count {
   color: var(--desktop-muted);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--issues-side-count);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

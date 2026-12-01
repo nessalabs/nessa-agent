@@ -5,7 +5,7 @@ import {
   selectFocusedSessionId,
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
-import { frontTab, leadTab } from "../../model/project-tabs"
+import { chatSessions, frontTab, leadTab } from "../../model/project-tabs"
 import type { IssuesState } from "./issues-store"
 import {
   followed,
@@ -117,18 +117,16 @@ function forgetGone(before: Root, after: Root): Root {
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
     places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
-  if (
-    workspace.sessions !== before.workspace.sessions ||
-    workspace.drafts !== before.workspace.drafts
-  ) {
+  if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
-      [
-        ...Object.keys(before.workspace.sessions),
-        ...Object.keys(before.workspace.drafts),
-      ].filter(
-        (id) =>
-          !Object.hasOwn(workspace.sessions, id) && !Object.hasOwn(workspace.drafts, id),
-      ),
+      Object.values(places.projects)
+        .flatMap(chatSessions)
+        .filter(
+          (id) =>
+            Object.hasOwn(before.workspace.sessions, id) &&
+            !Object.hasOwn(workspace.sessions, id) &&
+            !Object.hasOwn(workspace.drafts, id),
+        ),
     )
     if (gone.size > 0) places = sessionsGone(places, gone)
   }

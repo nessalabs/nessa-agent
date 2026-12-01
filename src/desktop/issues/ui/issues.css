@@ -72,10 +72,6 @@
 .issues-count {
   margin-left: 6px;
   color: var(--desktop-faint);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 
 .issues-bar {
@@ -483,10 +479,6 @@
 
 .issues-column-count {
   color: var(--desktop-faint);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 
 .issues-column-list {

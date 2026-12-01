@@ -12,13 +12,13 @@ import { everyCards, everyPhase } from "../model/every-project"
 import { shownStatus } from "../model/issue-copy"
 import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
-import { issuesActions, selectCreating } from "../adapters/store/issues-store"
+import { issuesActions } from "../adapters/store/issues-store"
 import { leadWaits } from "./issue-card"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
 import { useFollowProject } from "./issues-context"
 import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
-import { NewIssue, useCanCreate } from "./issues-view"
+import { NewIssue, useCanCreate, useNewTask } from "./issues-view"
 
 export function AllIssuesView({
   onOpenPage,
@@ -36,9 +36,6 @@ export function AllIssuesView({
   const [query, setQuery] = useState("")
   const [peek, setPeek] = useState<string | null>(null)
   const dispatch = useDispatch()
-  const creating = useWorkspaceSelector((state) =>
-    selectCreating(state as unknown as Parameters<typeof selectCreating>[0]),
-  )
   const setCreating = (open: boolean) =>
     dispatch(open ? issuesActions.newTaskAsked() : issuesActions.newTaskClosed())
   const search = useRef<HTMLInputElement>(null)
@@ -78,6 +75,7 @@ export function AllIssuesView({
       : (channels[0]?.id ?? null)
   useFollowProject(chosenTarget)
   const target = useCanCreate(chosenTarget) ? chosenTarget : null
+  const asking = useNewTask(chosenTarget)
   const projectFor = (card: IssueCard) => byId.get(card.issueId)?.project ?? ""
   const open = (issueId: string, inTab?: boolean) => {
     const at = byId.get(issueId)
@@ -122,7 +120,7 @@ export function AllIssuesView({
             {issueTabs.map((each) => (
               <TabsTrigger key={each.id} value={each.id} className="issues-tab">
                 {each.label}
-                <span className="issues-count">{counts[each.id]}</span>
+                <span className="issues-count nessa-count">{counts[each.id]}</span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -185,7 +183,7 @@ export function AllIssuesView({
           }
         />
       ) : null}
-      {creating && target ? (
+      {asking && target ? (
         <NewIssue project={target} onClose={() => setCreating(false)} />
       ) : null}
     </div>

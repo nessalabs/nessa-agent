@@ -1,4 +1,4 @@
-import { useCallback, type KeyboardEvent, type ReactNode } from "react"
+import { useCallback, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { useDispatch } from "react-redux"
 import type { IssueCard } from "@nessa/client"
 import { BrowserView, type BrowserLocation } from "../../browser/browser-view"
@@ -182,7 +182,17 @@ function TabStrip({
     openStatuses.has(shownStatus(copy, card)),
   ).length
   const choose = (tab: string) => dispatch(selectTab(project, tab))
-  const shut = (tab: string) => dispatch(closeTab(project, tab))
+  const list = useRef<HTMLDivElement>(null)
+  const shut = (tab: string) => {
+    const held = list.current?.contains(document.activeElement) ?? false
+    dispatch(closeTab(project, tab))
+    if (held)
+      requestAnimationFrame(() =>
+        list.current
+          ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+          ?.focus(),
+      )
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const ids = [leadTab, ...tabs.map((tab) => tab.id)]
     const at = ids.indexOf(front)
@@ -211,6 +221,7 @@ function TabStrip({
         <b>{name}</b>
       </span>
       <div
+        ref={list}
         className="project-tabs-list"
         role="tablist"
         aria-label={name}
@@ -367,6 +378,7 @@ function TabButton({
       tabIndex={selected ? 0 : -1}
       aria-selected={selected}
       aria-controls={selected ? panelId(project) : undefined}
+      aria-keyshortcuts={onClose ? "Delete" : undefined}
       className="project-tab"
       data-tab={id}
       title={label}
@@ -392,7 +404,6 @@ function TabButton({
           type="button"
           className="project-tab-close"
           aria-label={`Close ${label}`}
-          aria-hidden="true"
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation()

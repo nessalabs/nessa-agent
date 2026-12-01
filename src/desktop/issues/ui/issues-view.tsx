@@ -61,6 +61,19 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
 
 export type { OpenIssue }
 
+export function useNewTask(project: string | null): boolean {
+  const dispatch = useDispatch()
+  const creating = useIssuesSelector(selectCreating)
+  const source = useIssuesSelector((state) =>
+    project === null ? null : selectSourceKind(state, project),
+  )
+  const refused = creating && source !== undefined && source !== "nessa"
+  useEffect(() => {
+    if (refused) dispatch(issuesActions.newTaskClosed())
+  }, [refused, dispatch])
+  return creating && source === "nessa"
+}
+
 export function useCanCreate(project: string | null): boolean {
   return useIssuesSelector(
     (state) => project !== null && selectSourceKind(state, project) === "nessa",
@@ -142,7 +155,6 @@ export function IssuesView({
   const [query, setQuery] = useState("")
   const [peek, setPeek] = useState<string | null>(null)
   const [picking, setPicking] = useState<string | null>(null)
-  const creating = useIssuesSelector(selectCreating)
   const setCreating = (open: boolean) =>
     dispatch(open ? issuesActions.newTaskAsked() : issuesActions.newTaskClosed())
   const search = useRef<HTMLInputElement>(null)
@@ -171,10 +183,7 @@ export function IssuesView({
     ? "Tasks are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
   const canCreate = useCanCreate(project)
-  const refused = creating && (!issues.available || (source !== undefined && !canCreate))
-  useEffect(() => {
-    if (refused) dispatch(issuesActions.newTaskClosed())
-  }, [refused, dispatch])
+  const asking = useNewTask(issues.available ? project : null)
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -342,7 +351,7 @@ export function IssuesView({
             {issueTabs.map((each) => (
               <TabsTrigger key={each.id} value={each.id} className="issues-tab">
                 {each.label}
-                <span className="issues-count">{counts[each.id]}</span>
+                <span className="issues-count nessa-count">{counts[each.id]}</span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -461,9 +470,7 @@ export function IssuesView({
           }}
         />
       ) : null}
-      {creating && canCreate ? (
-        <NewIssue project={project} onClose={() => setCreating(false)} />
-      ) : null}
+      {asking ? <NewIssue project={project} onClose={() => setCreating(false)} /> : null}
     </div>
   )
 }

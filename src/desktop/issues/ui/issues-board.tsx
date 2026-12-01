@@ -86,7 +86,7 @@ export function IssuesBoard({
             <div className="issues-column-head">
               <StatusRing status={column.id} />
               <span className="issues-column-name">{column.label}</span>
-              <span className="issues-column-count">{cards.length}</span>
+              <span className="issues-column-count nessa-count">{cards.length}</span>
             </div>
             <KanbanColumnList
               aria-label={`${column.label} tasks`}

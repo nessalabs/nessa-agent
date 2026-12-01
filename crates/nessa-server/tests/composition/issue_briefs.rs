@@ -118,4 +118,6 @@ fn a_lead_thread_is_named_after_its_issue_on_one_line_within_a_title() {
     let spaced = Title::new("Two   spaces\tand a tab").unwrap();
     assert_eq!(lead_title(&spaced), "Two spaces and a tab");
     assert!(!lead_title(&short).contains("iss_"));
+    let exact = Title::new(&"a".repeat(ConversationTitle::MAX_CHARS)).unwrap();
+    assert_eq!(lead_title(&exact), "a".repeat(ConversationTitle::MAX_CHARS));
 }

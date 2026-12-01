@@ -188,4 +188,17 @@ describe("project tabs against random runs", () => {
     expect(tasks.front).toBe("tasks")
     expect(tasks.tabs.find((tab) => tab.kind === "tasks")).toMatchObject({ page: null })
   })
+
+  it("keeps an unsent chat's tab, and opens its chat again when chosen", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(newChatTab("desktop"))
+    const chat = tabsOf(store.getState().issues.places, "desktop").front
+    store.dispatch(selectTab("desktop", leadTab))
+    expect(
+      tabsOf(store.getState().issues.places, "desktop").tabs.map((tab) => tab.id),
+    ).toContain(chat)
+    store.dispatch(selectTab("desktop", chat))
+    expect(`chat:${selectFocusedSessionId(store.getState())}`).toBe(chat)
+  })
 })

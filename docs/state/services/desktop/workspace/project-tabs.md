@@ -107,7 +107,9 @@ stateDiagram-v2
   the workspace moves by itself is followed only while a conversation is
   drawn; behind Tasks, a task or a browser the tabs stay as they are.
 - **Gone.** A deleted session's chat tab closes as if closed by hand, and a
-  project that goes away drops its tabs.
+  project that goes away drops its tabs. A chat not sent yet keeps its tab
+  when the workspace lets go of its empty draft; choosing the tab opens an
+  empty chat under the same id again.
 - **Command-N.** In this layout it asks for a new task: in a project it
   opens or selects the Tasks tab (the same move as + Tasks) and the dialog
   opens there.

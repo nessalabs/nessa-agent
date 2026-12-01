@@ -207,7 +207,7 @@ export function IssueDetail({
           <header className="issue-activity-head">
             <h3>
               {view === "comments" ? "Comments" : "Activity"}
-              <span className="issues-count">
+              <span className="issues-count nessa-count">
                 {view === "comments" ? comments.length : activity.length}
               </span>
             </h3>

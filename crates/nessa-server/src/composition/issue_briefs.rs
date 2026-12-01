@@ -50,11 +50,14 @@ pub(super) fn lead_title(title: &Title) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let keep = ConversationTitle::MAX_CHARS - 1;
-    match text.char_indices().nth(keep) {
-        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
-        None => text,
+    if text.chars().count() <= ConversationTitle::MAX_CHARS {
+        return text;
     }
+    let cut = text
+        .char_indices()
+        .nth(ConversationTitle::MAX_CHARS - 1)
+        .map_or(text.len(), |(at, _)| at);
+    format!("{}…", text[..cut].trim_end())
 }
 
 pub(super) struct SendKey {

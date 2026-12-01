@@ -187,7 +187,11 @@ function PlaceRow({
       icon={<PlaceGlyph name={glyph} />}
       badge={
         count ? (
-          <span className="issues-side-count" data-tone={tone} aria-hidden="true">
+          <span
+            className="issues-side-count nessa-count"
+            data-tone={tone}
+            aria-hidden="true"
+          >
             {count}
           </span>
         ) : undefined
