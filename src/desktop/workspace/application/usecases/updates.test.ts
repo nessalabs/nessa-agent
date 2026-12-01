@@ -169,7 +169,10 @@ describe("updates from the source", () => {
     const twin = qualifyEntityId("box", "ch_twin")
     const drafted = createDraft(loaded(), { draftId: "d1", channelId: "desktop" })
     expect(drafted.drafts.d1).toBeDefined()
-    const typed: WorkspaceState = { ...drafted, composerText: { d1: "half a thought" } }
+    const typed: WorkspaceState = {
+      ...drafted,
+      composerText: { d1: { text: "half a thought", revision: 1 } },
+    }
     const index = testIndex()
     const switched = (home: string) => ({
       ...index,
@@ -187,7 +190,9 @@ describe("updates from the source", () => {
     const onBox = qualifyEntityId("box", "d1")
     expect(Object.keys(moved.drafts)).toEqual([onBox])
     expect(moved.drafts[onBox]).toMatchObject({ id: onBox, channelId: "desktop" })
-    expect(moved.composerText).toEqual({ [onBox]: "half a thought" })
+    expect(moved.composerText).toEqual({
+      [onBox]: { text: "half a thought", revision: 1 },
+    })
     expect(paneShowingSession(moved.panes!, onBox)).toBeDefined()
     expect(moved.panes?.focused).toBe(typed.panes?.focused)
     const back = indexLoaded(moved, {
@@ -196,7 +201,7 @@ describe("updates from the source", () => {
       read: "r3",
     })
     expect(Object.keys(back.drafts)).toEqual(["d1"])
-    expect(back.composerText).toEqual({ d1: "half a thought" })
+    expect(back.composerText).toEqual({ d1: { text: "half a thought", revision: 1 } })
   })
 
   it("holds a conversation's update whether or not it was read yet", () => {

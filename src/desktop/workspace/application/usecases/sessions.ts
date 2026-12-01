@@ -12,6 +12,7 @@ import type { FailureDiagnostic } from "../../model/failure"
 import type { Initiator } from "../ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import { knownToSource } from "../../model/revision"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import { startSession } from "../../model/session-lifecycle"
 import { messageText, type TurnMessage } from "../../model/transcript"
@@ -28,6 +29,7 @@ import {
   without,
   withPanes,
   withSession,
+  type ComposerSelection,
   type WorkspaceState,
 } from "../workspace-state"
 import { draftHome } from "./panes"
@@ -56,10 +58,35 @@ export function messageSent(
     sessionId,
     message,
     initiator,
-  }: { sessionId: string; message: TurnMessage; initiator: Initiator },
+    selection,
+  }: {
+    sessionId: string
+    message: TurnMessage
+    initiator: Initiator
+    selection?: ComposerSelection
+  },
 ): WorkspaceState {
   const draft = draftOf(state, sessionId)
   if (!draft && !sessionOf(state, sessionId)) return state
+  if (message.role !== "user") return state
+  const outbox = entry(state.outbox, sessionId) ?? []
+  if (outbox.some((row) => row.id === message.id)) return state
+  const liveDraft = entry(state.composerText, sessionId)
+  const liveImages = entry(state.composerImages, sessionId) ?? []
+  if (
+    selection &&
+    (initiator !== "person" ||
+      message.spoken ||
+      liveDraft?.revision !== selection.draft?.revision ||
+      liveDraft?.text !== selection.draft?.text ||
+      messageText(message) !== (selection.draft?.text.trim() ?? "") ||
+      (selection.imageIds &&
+        (liveImages.length !== selection.imageIds.length ||
+          selection.imageIds.some((id, index) => liveImages[index].id !== id))))
+  )
+    return state
+  const attached = selection?.imageIds ? liveImages : []
+  const { localImages: _ignored, ...sent } = message
   // The model chosen in the home is the person's, and stays theirs: no summary
   // the source sends of the new session speaks for it.
   const started = draft
@@ -70,31 +97,25 @@ export function messageSent(
           chosenModels: { ...state.chosenModels, [sessionId]: draft.model },
         },
         // Images alone name it by what they are: there are no words to title it.
-        startSession(
-          draft,
-          messageText(message) || imagesLine(message.localImages),
-          message.at,
-        ),
+        startSession(draft, messageText(message) || imagesLine(attached), message.at),
       )
     : startingRun(state, sessionId)
   return {
     ...started,
-    // What the person typed goes when the person sent it — it is what was
-    // sent. An agent's message is its own: what the person is typing stays.
-    composerText:
-      initiator === "person"
-        ? without(started.composerText, sessionId)
-        : started.composerText,
+    composerText: selection?.draft
+      ? without(started.composerText, sessionId)
+      : started.composerText,
     // The composer's images go only with a message that took them.
-    composerImages: message.localImages?.length
+    composerImages: attached.length
       ? without(started.composerImages, sessionId)
       : started.composerImages,
     outbox: {
       ...started.outbox,
       [sessionId]: [
-        ...(entry(started.outbox, sessionId) ?? []),
+        ...outbox,
         {
-          ...message,
+          ...sent,
+          ...(attached.length ? { localImages: attached } : {}),
           observedInput: entry(state.transcripts, sessionId)?.latestInputId ?? null,
         },
       ],
@@ -213,15 +234,13 @@ function imagesReturned(
   const images = message?.localImages
   if (!message || !images?.length || entry(state.composerImages, sessionId)?.length)
     return state
-  const typed = entry(state.composerText, sessionId) ?? ""
+  const typed = entry(state.composerText, sessionId)?.text ?? ""
   const words = messageText(message)
   return {
-    ...state,
+    ...(typed.trim() === "" && words !== ""
+      ? composerTextChanged(state, { sessionId, text: words })
+      : state),
     composerImages: { ...state.composerImages, [sessionId]: images },
-    composerText:
-      typed.trim() === "" && words !== ""
-        ? { ...state.composerText, [sessionId]: words }
-        : state.composerText,
   }
 }
 
@@ -254,13 +273,22 @@ export function unsentDiscarded(
     entry(discarded.outbox, sessionId)
   )
     return discarded
+  const hasSeparateInput =
+    Object.hasOwn(state.composerText, sessionId) ||
+    Object.hasOwn(state.composerImages, sessionId)
   const model = modelForNextTurn(discarded, sessionId) ?? session.model
-  const home = channelOf(discarded, session.channelId)
-    ? { channelId: session.channelId, model }
-    : draftHome(discarded, {})
+  const fallback = draftHome(discarded, {})
+  const home =
+    hasSeparateInput || channelOf(discarded, session.channelId)
+      ? { channelId: session.channelId, model }
+      : fallback &&
+          parseQualifiedId(fallback.channelId).gatewayId ===
+            parseQualifiedId(sessionId).gatewayId
+        ? fallback
+        : undefined
   // The access chosen for it goes back with the home, as its model does.
   const access = entry(discarded.accessChoices, sessionId)
-  const text = entry(discarded.composerText, sessionId)
+  const text = entry(discarded.composerText, sessionId)?.text
   const images = entry(discarded.composerImages, sessionId)
   const unlisted = forgetSession(discarded, sessionId)
   if (!home) {
@@ -272,26 +300,26 @@ export function unsentDiscarded(
       paneCount(panes) > 1 ? removePane(panes, showing.key) : null,
     )
   }
-  return discarded.panes && paneShowingSession(discarded.panes, sessionId)
-    ? {
-        ...unlisted,
-        drafts: {
-          ...unlisted.drafts,
-          [sessionId]: { id: sessionId, ...home },
+  const stillShown = discarded.panes && paneShowingSession(discarded.panes, sessionId)
+  return stillShown || hasSeparateInput
+    ? composerTextChanged(
+        {
+          ...unlisted,
+          drafts: {
+            ...unlisted.drafts,
+            [sessionId]: { id: sessionId, ...home },
+          },
+          composerImages:
+            images === undefined
+              ? unlisted.composerImages
+              : { ...unlisted.composerImages, [sessionId]: images },
+          accessChoices:
+            access?.state === "chosen"
+              ? { ...unlisted.accessChoices, [sessionId]: access }
+              : unlisted.accessChoices,
         },
-        composerText:
-          text === undefined
-            ? unlisted.composerText
-            : { ...unlisted.composerText, [sessionId]: text },
-        composerImages:
-          images === undefined
-            ? unlisted.composerImages
-            : { ...unlisted.composerImages, [sessionId]: images },
-        accessChoices:
-          access?.state === "chosen"
-            ? { ...unlisted.accessChoices, [sessionId]: access }
-            : unlisted.accessChoices,
-      }
+        { sessionId, text: text ?? "" },
+      )
     : unlisted
 }
 
@@ -320,7 +348,7 @@ export function chooseModel(
   // only the send decides. A send whose pick the chat settled on asks nothing.
   return {
     ...state,
-    stagedModels: { ...state.stagedModels, [sessionId]: model },
+    stagedModels: { ...state.stagedModels, [sessionId]: { ...model } },
     modelChoices: refused ? without(state.modelChoices, sessionId) : state.modelChoices,
   }
 }
@@ -419,8 +447,13 @@ export function composerTextChanged(
     const composerText = without(state.composerText, sessionId)
     return composerText === state.composerText ? state : { ...state, composerText }
   }
-  if (entry(state.composerText, sessionId) === text) return state
-  return { ...state, composerText: { ...state.composerText, [sessionId]: text } }
+  if (entry(state.composerText, sessionId)?.text === text) return state
+  const revision = state.composerRevision + 1
+  return {
+    ...state,
+    composerRevision: revision,
+    composerText: { ...state.composerText, [sessionId]: { text, revision } },
+  }
 }
 
 /**

@@ -179,7 +179,10 @@ prompt the turn answers. Under full access (`bypassPermissions` for Claude,
 `agent-full-access` for Codex) a permission step asks nothing and follows its
 allow branch, as a harness does. The agent advertises `session/resume`, so a
 restarted gateway resumes its turns. `scenarios/stress.mjs` builds the scenario
-the conversation stress check runs, from that check's numbers.
+the conversation stress check runs, from that check's numbers. A turn can match
+text with `when` or match part of a resource link's file name with `whenFile`.
+Use the file selector for attachment-only input so unrelated prompts do not
+receive a fallback response.
 
 `pnpm test:e2e:stress` is that check: one conversation talked to for many
 rounds through the real gateway and the desktop window, with sends, stops,

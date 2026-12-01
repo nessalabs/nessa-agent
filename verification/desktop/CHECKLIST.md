@@ -1067,6 +1067,13 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   opened and on Starred) and the stress `picker` step; its look by eye in each
   theme, with Claude's colour on its tile and lit bars.
 - [ ] **Send from a new session arrives in its transcript.** _Check:_ `smoke.mjs` (`send`).
+- [ ] **Attachment-only Send clears the selected whitespace draft.** Three spaces
+  alone leave Send disabled. After attaching one file and sending, the field
+  has zero characters, the composer has zero files, and Home becomes a
+  conversation titled by that file. The existing stress `attach` step also
+  sends an attachment-only turn, then checks the empty field, the gateway's
+  completed input and the file drawn in the transcript.
+  _Check:_ `smoke.mjs` (`send-attachment`) and `conversation-stress.mjs` (`attach`).
 - [ ] **A new session's home takes its pane's shape.** In a pane under 640px
   wide, or whose room below the title row is under 640px tall, its composer
   docks at the foot as the conversation's beside it

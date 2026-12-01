@@ -299,7 +299,67 @@ describe("a pane's composer shows the model the next message is sent with", () =
     await act(async () => send?.click())
     await settle()
     expect(source.calls.filter((call) => call[0] === "send")).toHaveLength(1)
+    expect(store.getState().workspace.composerText.a).toBeUndefined()
   })
+
+  it("does not send an older render after a same-task edit", async () => {
+    const { store, source } = await conversation()
+    await act(async () => {
+      store.dispatch(setComposerText({ sessionId: "a", text: "Rendered text" }))
+    })
+    const send = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
+    expect(send?.disabled).toBe(false)
+    await act(async () => {
+      store.dispatch(setComposerText({ sessionId: "a", text: "Newer text" }))
+      send?.click()
+    })
+    expect(source.calls.filter(([name]) => name === "send")).toEqual([])
+    expect(store.getState().workspace.outbox.a).toBeUndefined()
+    expect(store.getState().workspace.composerText.a?.text).toBe("Newer text")
+    expect((field() as HTMLTextAreaElement | null)?.value).toBe("Newer text")
+  })
+
+  it.each(["text", "attachment"])(
+    "refuses a stale %s Send when a new attachment was not rendered",
+    async (kind) => {
+      const { store, source } = await conversation()
+      const image = (id: string) => ({
+        id,
+        kind: "image" as const,
+        name: `${id}.png`,
+        mimeType: "image/png",
+        size: 1,
+        url: `blob:${id}`,
+      })
+      await act(async () => {
+        if (kind === "text")
+          store.dispatch(setComposerText({ sessionId: "a", text: "Visible text" }))
+        else
+          store.dispatch(
+            workspaceActions.composerImagesAdded({
+              sessionId: "a",
+              images: [image("visible")],
+            }),
+          )
+      })
+      const send = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
+      expect(send?.disabled).toBe(false)
+      await act(async () => {
+        store.dispatch(
+          workspaceActions.composerImagesAdded({
+            sessionId: "a",
+            images: [image("new")],
+          }),
+        )
+        send?.click()
+      })
+      expect(source.calls.filter(([name]) => name === "send")).toEqual([])
+      expect(store.getState().workspace.outbox.a).toBeUndefined()
+      expect(store.getState().workspace.composerImages.a).toEqual(
+        kind === "text" ? [image("new")] : [image("visible"), image("new")],
+      )
+    },
+  )
 })
 
 describe("a new session's home in a pane", () => {

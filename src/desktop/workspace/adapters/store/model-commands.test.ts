@@ -227,6 +227,97 @@ describe("model choices", () => {
     })
   })
 
+  it.each(["refusal", "receipt"])(
+    "retires a model %s after the transcript confirms a pending retry",
+    async (outcome) => {
+      const { source, store } = await ready()
+      source.refuse("send", "unavailable")
+      expect(await send(store, "original")).toBe("unknown")
+      const [original] = store.getState().workspace.outbox.a
+      source.refuse("send", undefined)
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      let release: () => void = () => {
+        throw new Error("no held model request")
+      }
+      source.setModel = async (_sessionId, model, requestId) => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        if (outcome === "refusal") throw new WorkspaceModelError("not-supported", false)
+        return { ...receipt(requestId), model: model.modelId, sourceReconciled: true }
+      }
+      const pending = store.dispatch(
+        resendMessage({
+          sessionId: "a",
+          messageId: original.id,
+          initiator: "person",
+        }),
+      )
+      expect(store.getState().workspace.modelChoices.a?.state).toBe("asking")
+      store.dispatch(
+        workspaceActions.transcriptLoaded({
+          transcript: {
+            ...emptyTranscript("a"),
+            revision: 7,
+            messages: [{ ...original, delivery: undefined }],
+          },
+        }),
+      )
+      expect(store.getState().workspace.outbox.a).toBeUndefined()
+      release()
+      expect(await pending).toBe("not-asked")
+      expect(store.getState().workspace.modelChoices.a).toBeUndefined()
+      expect(store.getState().workspace.stagedModels.a).toEqual(astra)
+      expect(asked(source, "send")).toHaveLength(1)
+      source.setModel = reconciles(source)
+      expect(await send(store, "next message")).toBe("sent")
+      expect(asked(source, "send")).toHaveLength(2)
+    },
+  )
+
+  it.each(["refusal", "receipt"])(
+    "does not settle an old model %s into a replacement",
+    async (outcome) => {
+      const { source, store } = await ready()
+      let release: () => void = () => {
+        throw new Error("no held model request")
+      }
+      source.setModel = vi.fn(async (_sessionId, model, requestId) => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        if (outcome === "refusal") throw new WorkspaceModelError("not-supported", false)
+        return { ...receipt(requestId), model: model.modelId, sourceReconciled: true }
+      })
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      const pending = send(store, "old send")
+      expect(source.setModel).toHaveBeenCalledTimes(1)
+      store.dispatch(
+        workspaceActions.sessionRemoved({
+          sessionId: "a",
+          revision: 2,
+          draftId: "replacement",
+        }),
+      )
+      store.dispatch(
+        workspaceActions.updateReceived({
+          update: {
+            kind: "session",
+            session: summary("a", "desktop", 800, "idle", { revision: 3, model: astra }),
+          },
+        }),
+      )
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      const replacementPick = store.getState().workspace.stagedModels.a
+      expect(replacementPick).toEqual(astra)
+      release()
+      expect(await pending).toBe("not-asked")
+      expect(store.getState().workspace.stagedModels.a).toBe(replacementPick)
+      expect(store.getState().workspace.modelChoices.a).toBeUndefined()
+      expect(asked(source, "send")).toHaveLength(0)
+    },
+  )
+
   it("clears what an earlier pick came to once another is made", async () => {
     const { source, store } = await ready()
     source.refuse("setModel", "not-supported")
@@ -248,7 +339,7 @@ describe("model choices", () => {
     expect(modelRequesting(store.getState().workspace, "a")).toBe(true)
     store.dispatch(setComposerText({ sessionId: "a", text: "unsent draft" }))
     expect(await send(store, "unsent draft")).toBe("not-asked")
-    expect(store.getState().workspace.composerText.a).toBe("unsent draft")
+    expect(store.getState().workspace.composerText.a?.text).toBe("unsent draft")
     expect(asked(source, "send")).toHaveLength(0)
     await source.release("setModel")
     expect(await first).toBe("sent")
@@ -353,7 +444,7 @@ describe("model choices", () => {
     store.dispatch(setComposerText({ sessionId: "a", text: "waits" }))
     expect(modelChanging(store.getState().workspace, "a")).toBe(true)
     expect(await send(store, "waits")).toBe("not-asked")
-    expect(store.getState().workspace.composerText.a).toBe("waits")
+    expect(store.getState().workspace.composerText.a?.text).toBe("waits")
     expect(store.getState().workspace.outbox.a ?? []).toEqual([])
     expect(asked(source, "setModel")).toHaveLength(0)
   })

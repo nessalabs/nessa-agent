@@ -9,7 +9,14 @@
 import { attempt } from "./lib/cli.mjs"
 import { need, openPage, withEngines } from "./lib/browser.mjs"
 import { main } from "./lib/run.mjs"
-import { content, css, keys, names, selectorFor } from "./lib/selectors.mjs"
+import {
+  composerControls,
+  content,
+  css,
+  keys,
+  names,
+  selectorFor,
+} from "./lib/selectors.mjs"
 import { settingsTabFailures } from "./lib/settings-tabs.mjs"
 import {
   contentIs,
@@ -34,6 +41,7 @@ Checks, per engine and layout:
   ambient-grain    a decoded 160px PNG tile, repeated at 0.06 opacity with normal blend
   draft-unlisted   ⌘N adds no row to the lists until something is sent
   send             a message typed in a new session appears in its transcript
+  send-attachment  an attachment-only Send clears whitespace from the selected draft
   split            ⇧⌘N (new session beside) adds a pane
   settings         ⌘, opens Settings; Advanced shows its catalogue's tabs and preview
                    switches; its Back button closes it and the panes return
@@ -126,6 +134,54 @@ await main(meta, async ({ options, rep, url }) => {
         )
         return {
           failures: shown ? [] : [`"${words}" did not appear in any pane after Enter`],
+        }
+      })
+
+      await attempt(rep, { ...base, name: "send-attachment" }, async () => {
+        await page.keyboard.press(keys.newSession)
+        const pane = page.locator(css.focusedPane)
+        const field = pane.locator(css.field)
+        const send = pane.getByRole(...composerControls.send)
+        const tiles = pane.locator(composerControls.attachment)
+        const file = "smoke-attachment.txt"
+        await field.fill("   ")
+        const before = (await field.inputValue()).length
+        const emptyDisabled = await send.isDisabled()
+        const [chooser] = await Promise.all([
+          page.waitForEvent("filechooser", { timeout: 5000 }),
+          pane.getByRole(...composerControls.attachFiles).click(),
+        ])
+        await chooser.setFiles({
+          name: file,
+          mimeType: "text/plain",
+          buffer: Buffer.from(file),
+        })
+        await tiles.getByText(file, { exact: true }).waitFor()
+        await send.click()
+        const title = pane.locator(css.conversationTitle).filter({ hasText: file })
+        await title.waitFor({ timeout: 5000 })
+        const after = (await field.inputValue()).length
+        const remaining = await tiles.count()
+        const started = await title.count()
+        return {
+          before,
+          after,
+          emptyDisabled,
+          remaining,
+          started,
+          failures: [
+            ...(before === 3 && emptyDisabled
+              ? []
+              : ["whitespace alone was not an unsendable draft"]),
+            ...(after === 0
+              ? []
+              : [`Send kept ${after} whitespace characters in the draft`]),
+            ...(remaining === 0 && started === 1
+              ? []
+              : [
+                  `attachment count in composer: ${remaining}, new conversation titles: ${started}`,
+                ]),
+          ],
         }
       })
 

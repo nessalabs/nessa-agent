@@ -150,29 +150,32 @@ export function parseScenario(value) {
     throw new Error("a scenario has a non-empty turns array")
   const extra = Object.keys(value).filter((key) => key !== "turns")
   if (extra.length > 0) throw new Error(`unknown scenario field ${extra[0]}`)
-  const seen = new Set()
+  const seen = { when: new Set(), whenFile: new Set() }
   let fallback = false
   const turns = value.turns.map((turn, index) => {
     if (!plain(turn) || !Array.isArray(turn.steps))
       throw new Error(`turn ${index + 1} has no steps`)
-    const when = Object.hasOwn(turn, "when") ? turn.when : undefined
-    if (when !== undefined && (typeof when !== "string" || when === ""))
-      throw new Error(`turn ${index + 1} has an empty when`)
-    if (when === undefined) {
+    if (Object.hasOwn(turn, "when") && Object.hasOwn(turn, "whenFile"))
+      throw new Error(`turn ${index + 1} has both when and whenFile`)
+    const selector = Object.hasOwn(turn, "whenFile") ? "whenFile" : "when"
+    const value = Object.hasOwn(turn, selector) ? turn[selector] : undefined
+    if (value !== undefined && (typeof value !== "string" || value === ""))
+      throw new Error(`turn ${index + 1} has an empty ${selector}`)
+    if (value === undefined) {
       if (fallback) throw new Error("two turns match any prompt")
       fallback = true
-    } else if (seen.has(when)) {
-      throw new Error(`two turns match ${when}`)
+    } else if (seen[selector].has(value)) {
+      throw new Error(`two turns match ${value}`)
     } else {
-      for (const earlier of seen)
-        if (when.includes(earlier))
-          throw new Error(`a turn matching ${when} already matches ${earlier}`)
-      seen.add(when)
+      for (const earlier of seen[selector])
+        if (value.includes(earlier))
+          throw new Error(`a turn matching ${value} already matches ${earlier}`)
+      seen[selector].add(value)
     }
-    const unknown = Object.keys(turn).filter((key) => key !== "when" && key !== "steps")
+    const unknown = Object.keys(turn).filter((key) => key !== selector && key !== "steps")
     if (unknown.length > 0) throw new Error(`unknown turn field ${unknown[0]}`)
     return {
-      ...(when === undefined ? {} : { when }),
+      ...(value === undefined ? {} : { [selector]: value }),
       steps: parseSteps(turn.steps, false),
     }
   })
@@ -450,13 +453,28 @@ export function scenarioScript(scenario) {
 }
 
 /**
- * The turn that answers `text`: the first whose `when` is a substring, else
- * the turn that names no prompt. `null` when nothing answers it.
+ * The first turn whose `when` matches the prompt or whose `whenFile` matches
+ * a resource link name by substring. Otherwise use the unqualified turn, or
+ * `null` if none is declared.
  */
-export function turnFor(scenario, text) {
+export function turnFor(scenario, text, blocks = []) {
   return (
-    scenario.turns.find((turn) => turn.when !== undefined && text.includes(turn.when)) ??
-    scenario.turns.find((turn) => turn.when === undefined) ??
+    scenario.turns.find(({ when, whenFile }) =>
+      when !== undefined
+        ? text.includes(when)
+        : whenFile !== undefined &&
+          Array.isArray(blocks) &&
+          blocks.some(
+            (block) =>
+              plain(block) &&
+              block.type === "resource_link" &&
+              typeof block.name === "string" &&
+              block.name.includes(whenFile),
+          ),
+    ) ??
+    scenario.turns.find(
+      ({ when, whenFile }) => when === undefined && whenFile === undefined,
+    ) ??
     null
   )
 }
