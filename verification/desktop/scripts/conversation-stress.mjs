@@ -9518,11 +9518,12 @@ const steps = {
       .getByRole("dialog")
       .getByRole("button", { name: "Create issue", exact: true })
       .click()
-    // The list is the layout's first view: the new issue is a row under Todo.
+    // The dialog picks the default agent, which starts a lead: the new issue is Working.
     const row = page.locator(".issues-list-row", { hasText: title })
     await row.waitFor({ timeout: 15_000 })
-    const ring = await row.locator(".issues-column-ring").getAttribute("data-status")
-    if (ring !== "todo") failures.push(`a new issue stood in ${ring}`)
+    const ring = () => row.locator(".issues-column-ring").getAttribute("data-status")
+    if (!(await waitFor(async () => (await ring()) === "working", 15_000)))
+      failures.push(`a new issue stood in ${await ring()}`)
     await page.getByRole("tab", { name: /^All/ }).click()
     await page.getByRole("button", { name: "Board", exact: true }).click()
     const card = page.locator(".issue-card", { hasText: title })
@@ -9531,7 +9532,7 @@ const steps = {
       card.evaluate((element) =>
         element.closest("[data-status]")?.getAttribute("data-status"),
       )
-    if ((await column()) !== "todo")
+    if ((await column()) !== "working")
       failures.push(`a new card stood in ${await column()}`)
     await card.focus()
     await page.keyboard.press("Space")
@@ -9544,14 +9545,14 @@ const steps = {
             each.textContent?.includes(text),
           )
           return (
-            found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
+            found?.closest("[data-status]")?.getAttribute("data-status") === "todo" &&
             !found.querySelector("[data-pending]")
           )
         },
         title,
         { timeout: 15_000 },
       )
-      .catch(() => failures.push("the moved issue did not settle in Backlog"))
+      .catch(() => failures.push("the moved issue did not settle in Todo"))
     await card.focus()
     await page.keyboard.press("Enter")
     await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
@@ -9716,6 +9717,8 @@ const steps = {
       return
     }
     const { issueId, number } = created.issue
+    const brief = await briefed(run, lead, created.issue, failures)
+    if (!brief) return
     await chooseLayout(page, "Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
     const asking = prompt(
@@ -9728,7 +9731,7 @@ const steps = {
     const { view: askView, turn } = await settled(
       run,
       lead,
-      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      new Set([...(named?.messages.map((each) => each.executionId) ?? []), ...brief]),
       asking,
       "completed",
       failures,
@@ -9886,6 +9889,8 @@ const steps = {
       return
     }
     const { issueId, number } = created.issue
+    const brief = await briefed(run, lead, created.issue, failures)
+    if (!brief) return
     await chooseLayout(page, "Issues")
     await page.locator(".issues-view").waitFor({ timeout: 15_000 })
     const asking = prompt(
@@ -9898,7 +9903,7 @@ const steps = {
     const { view: askView, turn } = await settled(
       run,
       lead,
-      new Set(named?.messages.map((each) => each.executionId) ?? []),
+      new Set([...(named?.messages.map((each) => each.executionId) ?? []), ...brief]),
       asking,
       "completed",
       failures,
@@ -11743,6 +11748,7 @@ const steps = {
       return
     }
     const issueId = created.issue.issueId
+    if (!(await briefed(run, old, created.issue, failures))) return
     const markers = Array.from({ length: step.comments }, (_, n) => `ic-${tag}-${n}`)
     const bodies = markers.map((marker, n) =>
       n === 0
@@ -19742,7 +19748,7 @@ async function briefed(run, conversationId, issue, failures) {
   let view
   const turn = await waitFor(async () => {
     view = await readWithReviews(run.client, conversationId).catch(() => undefined)
-    const found = view?.messages.find((each) => each.userText.startsWith(head))
+    const found = view?.messages.find((each) => each.userText.includes(head))
     return found && ended(found) ? found : undefined
   }, 60_000)
   if (!turn) {
@@ -19751,7 +19757,7 @@ async function briefed(run, conversationId, issue, failures) {
     )
     return null
   }
-  const copies = view.messages.filter((each) => each.userText.startsWith(ISSUE_BRIEF))
+  const copies = view.messages.filter((each) => each.userText.includes(ISSUE_BRIEF))
   if (copies.length !== 1)
     failures.push(`the lead thread was sent ${copies.length} briefs, not one`)
   if (turn.status !== "completed")

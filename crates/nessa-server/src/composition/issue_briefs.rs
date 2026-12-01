@@ -19,10 +19,10 @@ const CUT_NOTE: &str = "\n\n[Cut. read_issue has the whole description.]";
 
 pub(super) fn brief_text(row: &BriefRow) -> String {
     let head = format!(
-        "You lead issue #{} ({}). Work on it until it is done.\n\n# {}\n\n",
+        "# {}\n\nYou lead issue #{} ({}). Work on it until it is done.\n\n",
+        row.title.as_str(),
         row.number.get(),
-        row.issue.as_str(),
-        row.title.as_str()
+        row.issue.as_str()
     );
     let foot = format!(
         "\n\nUse the nessa-issues tools: read_issue {{\"issueId\": \"{}\"}} reads the issue and \

@@ -3,6 +3,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_issues::domain::{
     AssignmentId, Description, IssueId, IssueNumber, Owner, ThreadId, Title,
 };
+use nessa_protocol::conversation::domain::ConversationTitle;
 
 fn row(description: &str, assignment: i64) -> BriefRow {
     BriefRow {
@@ -24,10 +25,21 @@ fn row(description: &str, assignment: i64) -> BriefRow {
 #[test]
 fn a_brief_names_the_issue_carries_its_text_and_the_tools() {
     let text = brief_text(&row("Check the current setup.", 1));
-    assert!(text.starts_with("You lead issue #7 (iss_0123456789abcdef0123456789abcdef)."));
-    assert!(text.contains("# Spin up chat in Boat\n\nCheck the current setup."));
+    assert!(text.starts_with(
+        "# Spin up chat in Boat\n\nYou lead issue #7 (iss_0123456789abcdef0123456789abcdef)."
+    ));
+    assert!(text.contains("it is done.\n\nCheck the current setup."));
     assert!(text.contains("read_issue"));
     assert!(!text.contains("[Cut."));
+}
+
+#[test]
+fn a_new_lead_thread_takes_the_issue_title_from_its_brief() {
+    let text = brief_text(&row("Check the current setup.", 1));
+    assert_eq!(
+        ConversationTitle::for_message(&text, None).as_str(),
+        "Spin up chat in Boat"
+    );
 }
 
 #[test]

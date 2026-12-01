@@ -58,22 +58,6 @@ fn every_refusal_has_its_own_code() {
     assert_eq!(code(&Refused::Invalid).as_str(), "invalid_request");
 }
 
-#[test]
-fn a_new_lead_thread_is_named_after_its_issue_on_one_line_within_a_title() {
-    let short = Title::new("Spin up chat in Boat").unwrap();
-    assert_eq!(lead_title(&short), "Spin up chat in Boat");
-    let long = Title::new(
-        "Lets check what the current setup is to spin up chat in boat and how simple it is",
-    )
-    .unwrap();
-    let named = lead_title(&long);
-    assert_eq!(named.chars().count(), ConversationTitle::MAX_CHARS);
-    assert!(named.ends_with('…'));
-    assert!(ConversationTitle::new(&named).is_ok());
-    let spaced = Title::new("Two   spaces\tand a tab").unwrap();
-    assert_eq!(lead_title(&spaced), "Two spaces and a tab");
-}
-
 fn issue() -> Issue {
     let lead = ThreadId::new("6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41").unwrap();
     Issue {
