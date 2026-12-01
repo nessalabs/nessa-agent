@@ -99,3 +99,42 @@ describe("one project wherever its sessions run", () => {
     expect(channelOnGateway(made, "local")).toBeUndefined()
   })
 })
+
+describe("the project's coordinator chat follows the home until it begins", () => {
+  const COORD = "5f0c2b8e-3a1d-4c7e-9b2f-6d4a8e1c0b73"
+  const onBox = qualifyEntityId(BOX_GW, COORD)
+  const withCoordinator = (homeBox: string | null) => ({
+    ...root(homeBox),
+    coordinatorConversationId: COORD,
+  })
+  const sharing = { ...twin, coordinatorConversationId: onBox }
+  const coordinatorOf = (channels: Channel[], sessions: SessionSummary[] = []) =>
+    joinProjects(channels, sessions, context).channels[0]?.coordinatorConversationId
+
+  it("is the box's while the project runs there and it has begun nowhere", () => {
+    expect(coordinatorOf([withCoordinator(BOX), sharing])).toBe(onBox)
+    expect(coordinatorOf([withCoordinator(BOX)])).toBe(onBox)
+  })
+
+  it("is the Mac's while the project runs there", () => {
+    expect(coordinatorOf([withCoordinator(null), sharing])).toBe(COORD)
+  })
+
+  it("stays where it began when the home moves", () => {
+    expect(
+      coordinatorOf([withCoordinator(BOX), sharing], [session(COORD, "proj", "local")]),
+    ).toBe(COORD)
+    expect(
+      coordinatorOf([withCoordinator(null), sharing], [session(onBox, twinId, BOX_GW)]),
+    ).toBe(onBox)
+  })
+
+  it("shows the Mac's when both began, so every surface shows the same one", () => {
+    expect(
+      coordinatorOf(
+        [withCoordinator(BOX), sharing],
+        [session(onBox, twinId, BOX_GW), session(COORD, "proj", "local")],
+      ),
+    ).toBe(COORD)
+  })
+})

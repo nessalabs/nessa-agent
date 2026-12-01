@@ -222,6 +222,8 @@ const channelRules = {}
     maxPathBytes: "MAX_CHANNEL_PATH_BYTES",
     maxTwins: "MAX_CHANNEL_TWINS",
     maxTwinGatewayBytes: "MAX_TWIN_GATEWAY_BYTES",
+    maxCopyBytes: "MAX_COPY_BYTES",
+    copyChunkBytes: "COPY_CHUNK_BYTES",
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("Channel rules must name exactly the gateway's bounds")

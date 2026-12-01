@@ -6,7 +6,8 @@
  * twin, and the root's home. Each step asks them again rather than keeping
  * an answer here, which is safe because every one of them is idempotent.
  */
-import { ChannelCreationError } from "../../application/ports"
+import { channelRules } from "@nessa/client"
+import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelOf } from "../../application/workspace-state"
 import { defaultModel, type Channel } from "../../model/workspace-index"
 import { homeGateway } from "../../model/project-join"
@@ -132,7 +133,10 @@ function runStep(
         if (target === "cloud") {
           if (!cloudPlaces) throw new ChannelCreationError("unavailable")
           const box = await cloudPlaces.box()
-          home = { box: box.boxId, channel: await twinOn(box.gatewayId) }
+          home = {
+            box: box.boxId,
+            channel: parseQualifiedId(await twinOn(box.gatewayId)).rawId,
+          }
         }
         await channels.setHome(channelId, version, home, newId())
         outcome = "ok"
@@ -188,18 +192,14 @@ function runStep(
           : step === "reach"
             ? "unreachable"
             : step === "twin"
-              ? "twin"
+              ? error instanceof ChannelCreationError &&
+                error.reason === "folder-too-large"
+                ? "tooLarge"
+                : "twin"
               : "signIn"
       dispatch(placeEvent(channelId, { kind: "failed", v, step, cause }))
     }
 
-    /**
-     * The project's twin on the box: made once, under a request id named by
-     * the root, so asking again answers the same channel. It carries the
-     * root's notes, which never change, so a session on the box hears what
-     * one on the Mac does. The root's files stay behind: they are paths on
-     * the Mac, which the box cannot read.
-     */
     async function twinOn(gatewayId: string): Promise<string> {
       const root = channelOf(getState().workspace, channelId)
       if (!root || !channels || !cloudPlaces)
@@ -217,11 +217,62 @@ function runStep(
           notes: root.notes ?? "",
           resources: [],
           gatewayId,
-          twinOf: { gateway: identity, channel: channelId },
+          twinOf: {
+            gateway: identity,
+            channel: channelId,
+            ...(root.coordinatorConversationId === undefined
+              ? {}
+              : {
+                  coordinator: parseQualifiedId(root.coordinatorConversationId).rawId,
+                }),
+          },
         },
         `home-${identity}-${channelId}`,
       )
-      return parseQualifiedId(twin.id).rawId
+      await copyFolder(channels, channelId, twin.id, newId)
+      return twin.id
     }
   }
 }
+
+export async function copyFolder(
+  channels: ChannelSource,
+  rootId: string,
+  twinId: string,
+  newId: () => string,
+): Promise<void> {
+  const { packFolder, readPack, seedFolder } = channels
+  if (!packFolder || !readPack || !seedFolder)
+    throw new ChannelCreationError("unavailable")
+  const asked = await seedFolder.call(
+    channels,
+    twinId,
+    { size: 1, digest: NO_PACK, offset: 0, data: new Uint8Array() },
+    newId(),
+  )
+  if (asked.seeded) return
+  const pack = await packFolder.call(channels, rootId, newId())
+  let offset = 0
+  for (
+    let pieces = 0;
+    pieces <= Math.ceil(pack.size / PIECE) + MAX_RESTARTS;
+    pieces += 1
+  ) {
+    const data = await readPack.call(channels, rootId, pack.digest, offset)
+    const answer = await seedFolder.call(
+      channels,
+      twinId,
+      { ...pack, offset, data },
+      newId(),
+    )
+    if (answer.seeded) return
+    if (answer.received === offset && data.length === 0)
+      throw new ChannelCreationError("copy-lost")
+    offset = answer.received
+  }
+  throw new ChannelCreationError("copy-lost")
+}
+
+const PIECE = channelRules.copyChunkBytes
+const NO_PACK = `sha256:${"0".repeat(64)}`
+const MAX_RESTARTS = 2

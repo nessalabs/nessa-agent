@@ -65,7 +65,24 @@ async function storeWith(
   // The root as the gateway has it now; immer freezes what the store read.
   const root = { get: () => listed[at]! }
   const created: unknown[][] = []
+  const twinFolder = { staged: [] as number[], seeded: false, packs: 0 }
+  const folder = [1, 2, 3, 4, 5]
+  const DIGEST = `sha256:${"a".repeat(64)}`
   const channels: ChannelSource = {
+    packFolder: vi.fn(async () => {
+      twinFolder.packs += 1
+      return { size: folder.length, digest: DIGEST }
+    }),
+    readPack: vi.fn(async (_id, _digest, offset) =>
+      Uint8Array.from(folder.slice(offset, offset + 2)),
+    ),
+    seedFolder: vi.fn(async (_id, piece) => {
+      if (twinFolder.seeded) return { received: piece.size, seeded: true }
+      if (piece.digest === DIGEST && piece.offset === twinFolder.staged.length)
+        twinFolder.staged.push(...piece.data)
+      if (twinFolder.staged.length === folder.length) twinFolder.seeded = true
+      return { received: twinFolder.staged.length, seeded: twinFolder.seeded }
+    }),
     create: vi.fn(async (draft, requestId) => {
       created.push([draft, requestId])
       return { ...root.get(), id: qualifyEntityId(BOX_GW, "ch_twin") }
@@ -107,7 +124,7 @@ async function storeWith(
   await store.dispatch(loadWorkspace())
   await settle()
   const phase = () => store.getState().workspace.places.desktop
-  return { store, channels, created, phase, root, source }
+  return { store, channels, created, phase, root, source, twinFolder }
 }
 
 describe("switching where a project runs", () => {
@@ -152,6 +169,38 @@ describe("switching where a project runs", () => {
       expect.any(String),
     )
     expect(placeOf(store.getState().workspace, "desktop")).toBe("cloud")
+  })
+
+  it("copies the project's folder into the twin before the twin step answers, once", async () => {
+    const { places } = cloud()
+    const { store, channels, phase, twinFolder } = await storeWith(places)
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
+    expect(twinFolder).toMatchObject({ staged: [1, 2, 3, 4, 5], seeded: true })
+    expect(twinFolder.packs).toBe(1)
+    expect(vi.mocked(channels.readPack!).mock.calls.map((call) => call[2])).toEqual([
+      0, 2, 4,
+    ])
+    expect(vi.mocked(channels.seedFolder!).mock.calls[0]?.[0]).toBe(
+      qualifyEntityId(BOX_GW, "ch_twin"),
+    )
+  })
+
+  it("stops at the twin step when the folder is too big to copy", async () => {
+    const { places } = cloud()
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { store, channels, phase } = await storeWith(places)
+    vi.mocked(channels.packFolder!).mockRejectedValueOnce(
+      new ChannelCreationError("folder-too-large"),
+    )
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() =>
+      expect(phase()).toMatchObject({ phase: "failed", cause: "tooLarge" }),
+    )
+    expect(channels.setHome).not.toHaveBeenCalled()
+    error.mockRestore()
   })
 
   it("signs in to Boat first when it is not, and goes back to the Mac with the commit alone", async () => {

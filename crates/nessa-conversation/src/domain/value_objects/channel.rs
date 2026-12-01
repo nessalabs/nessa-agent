@@ -41,6 +41,8 @@ pub const MAX_CHANNELS_PER_OWNER: usize = 1000;
 pub const MAX_CHANNEL_REQUEST_ID_BYTES: usize = 256;
 pub const MAX_CHANNEL_TWINS: usize = 32;
 pub const MAX_TWIN_GATEWAY_BYTES: usize = 200;
+pub const MAX_COPY_BYTES: usize = 67_108_864;
+pub const COPY_CHUNK_BYTES: usize = 32_768;
 
 /// Why a value is not one a channel holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -377,8 +379,14 @@ impl Channel {
     }
     #[must_use]
     pub fn with_twin_of(&self, twin_of: Option<TwinOf>) -> Self {
+        let coordinator = twin_of
+            .as_ref()
+            .and_then(TwinOf::coordinator)
+            .cloned()
+            .unwrap_or_else(|| self.coordinator.clone());
         Self {
             twin_of,
+            coordinator,
             ..self.clone()
         }
     }
@@ -410,7 +418,11 @@ impl Channel {
             && self.defaults == parts.defaults
             && self.notes == parts.notes
             && self.resources == parts.resources
-            && self.twin_of == parts.twin_of
+            && match (&self.twin_of, &parts.twin_of) {
+                (None, None) => true,
+                (Some(made), Some(asked)) => made.same_root(asked),
+                _ => false,
+            }
             && match &parts.folder {
                 None => self.folder.made,
                 Some(chosen) => !self.folder.made && &self.folder.path == chosen,

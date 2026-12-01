@@ -407,6 +407,18 @@
     "readOnly": false,
     "destructive": false
   },
+  "channel.folderPack": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.folderRead": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "channel.folderSeed": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.readEarlier": {
     "readOnly": true,
     "destructive": false

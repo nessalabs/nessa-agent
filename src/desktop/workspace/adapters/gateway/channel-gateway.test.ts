@@ -126,6 +126,8 @@ describe("the flow's bounds", () => {
       maxChannels: _,
       maxTwins: _t,
       maxTwinGatewayBytes: _g,
+      maxCopyBytes: _c,
+      copyChunkBytes: _p,
       ...asked
     } = publishedRules
     expect(channelRules).toEqual(asked)

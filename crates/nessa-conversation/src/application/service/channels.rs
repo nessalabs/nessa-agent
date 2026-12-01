@@ -173,6 +173,50 @@ pub trait ChannelFolders: Send + Sync {
     /// Make the folder of a channel no folder was chosen for, under the
     /// gateway's channels folder, and answer it. Making it again is no error.
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal>;
+    fn pack(&self, _key: &str, _folder: &ChannelPath) -> Result<FolderPack, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+    fn read_pack(&self, _key: &str, _digest: &str, _offset: u64) -> Result<Vec<u8>, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+    fn receive(
+        &self,
+        _key: &str,
+        _folder: &ChannelPath,
+        _chunk: &SeedChunk,
+    ) -> Result<SeedState, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPack {
+    pub size: u64,
+    pub digest: String,
+    pub history: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeedChunk {
+    pub digest: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeedState {
+    Receiving { received: u64 },
+    Seeded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyRefusal {
+    TooLarge,
+    Gone,
+    Mismatch,
+    Invalid,
+    Unavailable,
 }
 
 /// Why a channel command was refused.
@@ -189,6 +233,7 @@ pub enum ChannelError {
     Unavailable,
     PlaceChanged,
     BoxNotFound,
+    Copy(CopyRefusal),
 }
 
 impl From<ConversationError> for ChannelError {
@@ -356,12 +401,16 @@ impl ConversationService {
         audit.record(record).await
     }
 
-    fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
+    pub(super) fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
         self.inner.channels.store.get()
     }
 
+    pub(super) fn channel_folders(&self) -> Option<Arc<dyn ChannelFolders>> {
+        self.inner.channels.folders.get().cloned()
+    }
+
     /// Whether the policy lets `caller` take `action` on `resource`.
-    fn admit_channel(
+    pub(super) fn admit_channel(
         &self,
         caller: &ConversationCaller,
         action: AccessAction,

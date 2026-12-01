@@ -140,6 +140,26 @@ export function followed(
   )
 }
 
+export function sessionsRenamed(
+  state: PlacesState,
+  renamed: ReadonlyMap<string, string>,
+): PlacesState {
+  let projects = state.projects
+  for (const [project, tabs] of Object.entries(state.projects)) {
+    const kept = tabsModel
+      .chatSessions(tabs)
+      .reduce(
+        (current, id) =>
+          renamed.has(id)
+            ? tabsModel.renameSession(current, id, renamed.get(id) ?? id)
+            : current,
+        tabs,
+      )
+    if (kept !== tabs) projects = { ...projects, [project]: kept }
+  }
+  return projects === state.projects ? state : { ...state, projects }
+}
+
 export function sessionsGone(state: PlacesState, gone: ReadonlySet<string>): PlacesState {
   let projects = state.projects
   for (const [project, tabs] of Object.entries(state.projects)) {

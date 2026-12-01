@@ -228,6 +228,97 @@ describe("the person's channels", () => {
     ).toEqual(ordered)
   })
 
+  it("shares the root's coordinator with its twin", async () => {
+    const coordinator = "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f"
+    const twin: Channel = {
+      ...made,
+      twinOf: { gateway: "gw_mac", channel: "default", coordinator },
+    }
+    const api = createChannelApi({
+      request: vi.fn().mockResolvedValue({ channel: twin }),
+    })
+    expect(
+      await api.create({ requestId: "r", name: "n", agent: "codex", model: "m" }),
+    ).toEqual(twin)
+    const wrong = createChannelApi({
+      request: vi.fn().mockResolvedValue({
+        channel: { ...twin, twinOf: { ...twin.twinOf, coordinator: "nope" } },
+      }),
+    })
+    await expect(
+      wrong.create({ requestId: "r", name: "n", agent: "codex", model: "m" }),
+    ).rejects.toThrow("Invalid channel create response")
+  })
+
+  it("copies a folder in pieces: packs it, reads it, and seeds the twin", async () => {
+    const digest = `sha256:${"a".repeat(64)}`
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ pack: { size: 3, digest, history: true } })
+      .mockResolvedValueOnce({ data: "AQID" })
+      .mockResolvedValueOnce({ received: 3, seeded: true })
+    const api = createChannelApi({ request })
+    expect(await api.folderPack({ requestId: "r", channelId: "default" })).toEqual({
+      size: 3,
+      digest,
+      history: true,
+    })
+    const piece = await api.folderRead({ channelId: "default", digest, offset: 0 })
+    expect([...piece]).toEqual([1, 2, 3])
+    expect(
+      await api.folderSeed({
+        requestId: "s",
+        channelId: "ch_abcdefgh27",
+        digest,
+        size: 3,
+        offset: 0,
+        data: piece,
+      }),
+    ).toEqual({ received: 3, seeded: true })
+    expect(request).toHaveBeenLastCalledWith("channel.folderSeed", {
+      requestId: "s",
+      channelId: "ch_abcdefgh27",
+      digest,
+      size: 3,
+      offset: 0,
+      data: "AQID",
+    })
+  })
+
+  it("refuses a copy answer that is not the protocol's", async () => {
+    const digest = `sha256:${"a".repeat(64)}`
+    for (const pack of [
+      { size: 0, digest, history: false },
+      { size: 3, digest: "sha256:XYZ", history: false },
+      { size: 3, digest, history: "yes" },
+      { size: 3, digest },
+    ]) {
+      const api = createChannelApi({ request: vi.fn().mockResolvedValue({ pack }) })
+      await expect(
+        api.folderPack({ requestId: "r", channelId: "default" }),
+      ).rejects.toThrow("Invalid channel pack response")
+    }
+    for (const data of ["AQI", "AQID=", 3]) {
+      const api = createChannelApi({ request: vi.fn().mockResolvedValue({ data }) })
+      await expect(
+        api.folderRead({ channelId: "default", digest, offset: 0 }),
+      ).rejects.toThrow("Invalid channel read response")
+    }
+    const past = createChannelApi({
+      request: vi.fn().mockResolvedValue({ received: 4, seeded: false }),
+    })
+    await expect(
+      past.folderSeed({
+        requestId: "s",
+        channelId: "ch_abcdefgh27",
+        digest,
+        size: 3,
+        offset: 0,
+        data: new Uint8Array(),
+      }),
+    ).rejects.toThrow("Invalid channel seed response")
+  })
+
   it("reads a refusal's code when this build knows it", () => {
     expect(channelRefusal(new NessaRpcError("channel_folder_refused", "refused"))).toBe(
       "channel_folder_refused",

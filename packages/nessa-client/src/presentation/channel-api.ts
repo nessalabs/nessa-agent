@@ -1,10 +1,16 @@
 import { NessaRpcError } from "../application/rpc-error.js"
+import { canonicalBase64 } from "../protocol/passive-read-validate.js"
 import type { RpcRequester } from "../application/session-port.js"
 import { ChannelErrorCode, ProductMethod, channelRules } from "../generated/product.js"
 import type {
   ApprovalMode,
   Channel,
   ChannelCreateParams,
+  ChannelFolderPack,
+  ChannelFolderPackParams,
+  ChannelFolderReadParams,
+  ChannelFolderSeedParams,
+  ChannelFolderSeedResult,
   ChannelListResult,
   ChannelPlace,
   ChannelSetCoordinatorParams,
@@ -49,6 +55,11 @@ export type ChannelApi = {
    * deleted, is refused `box_not_found`. Sessions already started stay put.
    */
   setHome(params: ChannelSetHomeParams): Promise<Channel>
+  folderPack(params: ChannelFolderPackParams): Promise<ChannelFolderPack>
+  folderRead(params: ChannelFolderReadParams): Promise<Uint8Array>
+  folderSeed(
+    params: Omit<ChannelFolderSeedParams, "data"> & { readonly data: Uint8Array },
+  ): Promise<ChannelFolderSeedResult>
 }
 
 export function createChannelApi(session: RpcRequester): ChannelApi {
@@ -76,6 +87,55 @@ export function createChannelApi(session: RpcRequester): ChannelApi {
       if (!isRecord(answer) || !onlyKeys(answer, ["channel"]))
         throw new Error("Invalid channel home response")
       return channel(answer.channel, "Invalid channel home response")
+    },
+    folderPack: async (params) => {
+      const answer = await session.request(ProductMethod.ChannelFolderPack, params)
+      if (
+        !isRecord(answer) ||
+        !onlyKeys(answer, ["pack"]) ||
+        !isRecord(answer.pack) ||
+        !onlyKeys(answer.pack, ["size", "digest", "history"]) ||
+        !Number.isSafeInteger(answer.pack.size) ||
+        (answer.pack.size as number) < 1 ||
+        (answer.pack.size as number) > channelRules.maxCopyBytes ||
+        typeof answer.pack.digest !== "string" ||
+        !DIGEST.test(answer.pack.digest) ||
+        typeof answer.pack.history !== "boolean"
+      )
+        throw new Error("Invalid channel pack response")
+      return {
+        size: answer.pack.size as number,
+        digest: answer.pack.digest,
+        history: answer.pack.history,
+      }
+    },
+    folderRead: async (params) => {
+      const answer = await session.request(ProductMethod.ChannelFolderRead, params)
+      if (!isRecord(answer) || !onlyKeys(answer, ["data"]))
+        throw new Error("Invalid channel read response")
+      try {
+        return canonicalBase64(answer.data, channelRules.copyChunkBytes, true)
+      } catch {
+        throw new Error("Invalid channel read response")
+      }
+    },
+    folderSeed: async (params) => {
+      if (params.data.length > channelRules.copyChunkBytes)
+        throw new Error("A copy piece is too big")
+      const answer = await session.request(ProductMethod.ChannelFolderSeed, {
+        ...params,
+        data: toBase64(params.data),
+      })
+      if (
+        !isRecord(answer) ||
+        !onlyKeys(answer, ["received", "seeded"]) ||
+        !Number.isSafeInteger(answer.received) ||
+        (answer.received as number) < 0 ||
+        (answer.received as number) > params.size ||
+        typeof answer.seeded !== "boolean"
+      )
+        throw new Error("Invalid channel seed response")
+      return { received: answer.received as number, seeded: answer.seeded }
     },
     list: async () => {
       const channels: Channel[] = []
@@ -156,9 +216,17 @@ const PLACE_KEYS = ["version", "homeBox", "twins"] as const
 const TWIN_KEYS = ["box", "channel"] as const
 const TWIN_OF_KEYS = ["gateway", "channel"] as const
 const BOX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const UUID = BOX_ID
 const MODES = new Set<string>(["ask", "auto", "full"])
 const CHANNEL_ID = /^(default|ch_[a-z2-7]{10})$/
 const MADE_CHANNEL_ID = /^ch_[a-z2-7]{10}$/
+const DIGEST = /^sha256:[0-9a-f]{64}$/
+function toBase64(bytes: Uint8Array): string {
+  let binary = ""
+  for (let index = 0; index < bytes.length; index += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  return btoa(binary)
+}
 
 function channel(value: unknown, invalid: string): Channel {
   if (!isRecord(value) || !onlyKeys(value, CHANNEL_KEYS)) throw new Error(invalid)
@@ -238,15 +306,26 @@ function channelTwin(value: unknown, invalid: string): ChannelTwin {
 function channelTwinOf(value: unknown, invalid: string): ChannelTwinOf {
   if (
     !isRecord(value) ||
-    !onlyKeys(value, TWIN_OF_KEYS) ||
+    !onlyKeys(
+      value,
+      Object.hasOwn(value, "coordinator")
+        ? [...TWIN_OF_KEYS, "coordinator"]
+        : TWIN_OF_KEYS,
+    ) ||
     typeof value.gateway !== "string" ||
     value.gateway.length === 0 ||
     new TextEncoder().encode(value.gateway).length > channelRules.maxTwinGatewayBytes ||
     typeof value.channel !== "string" ||
-    !CHANNEL_ID.test(value.channel)
+    !CHANNEL_ID.test(value.channel) ||
+    (Object.hasOwn(value, "coordinator") &&
+      (typeof value.coordinator !== "string" || !UUID.test(value.coordinator)))
   )
     throw new Error(invalid)
-  return { gateway: value.gateway, channel: value.channel }
+  return {
+    gateway: value.gateway,
+    channel: value.channel,
+    ...(typeof value.coordinator === "string" ? { coordinator: value.coordinator } : {}),
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

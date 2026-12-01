@@ -121,6 +121,7 @@ impl ChannelPlace {
 pub struct TwinOf {
     gateway: String,
     channel: ChannelId,
+    coordinator: Option<nessa_protocol::conversation::domain::ConversationId>,
 }
 
 impl TwinOf {
@@ -134,7 +135,27 @@ impl TwinOf {
         Ok(Self {
             gateway: gateway.to_owned(),
             channel,
+            coordinator: None,
         })
+    }
+
+    #[must_use]
+    pub fn sharing(
+        self,
+        coordinator: Option<nessa_protocol::conversation::domain::ConversationId>,
+    ) -> Self {
+        Self {
+            coordinator,
+            ..self
+        }
+    }
+
+    pub fn same_root(&self, other: &Self) -> bool {
+        self.gateway == other.gateway && self.channel == other.channel
+    }
+
+    pub fn coordinator(&self) -> Option<&nessa_protocol::conversation::domain::ConversationId> {
+        self.coordinator.as_ref()
     }
 
     pub fn gateway(&self) -> &str {

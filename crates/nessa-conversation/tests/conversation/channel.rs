@@ -171,7 +171,23 @@ fn a_retry_is_the_same_channel_only_when_it_asks_for_the_same_folder() {
     asked.twin_of =
         Some(crate::domain::TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap());
     assert!(!made.made_of(&asked), "a twin is another channel");
-    assert!(made.with_twin_of(asked.twin_of.clone()).made_of(&asked));
+    let twin = made.with_twin_of(asked.twin_of.clone());
+    assert!(twin.made_of(&asked));
+    asked.twin_of = asked.twin_of.map(|root| {
+        root.sharing(Some(
+            nessa_protocol::conversation::domain::ConversationId::new(
+                "00000000-0000-4000-8000-000000000002",
+            )
+            .unwrap(),
+        ))
+    });
+    assert!(
+        twin.made_of(&asked),
+        "a rotated coordinator is the same twin"
+    );
+    asked.twin_of =
+        Some(crate::domain::TwinOf::new("gw_other", ChannelId::default_channel()).unwrap());
+    assert!(!twin.made_of(&asked), "another root is another twin");
     asked.twin_of = None;
     asked.defaults.mode = ConversationApprovalMode::Ask;
     assert!(
