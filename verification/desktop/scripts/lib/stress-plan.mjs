@@ -279,7 +279,7 @@ export const KNOBS = {
   },
   cloudBoxes: {
     default: 1,
-    what: "Cloud Boxes made from Settings › Gateways on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, the box found again by itself when its tunnel dies, the cloud's own address kept across a sleep and a wake, and Delete VM",
+    what: "Cloud Boxes made by picking Cloud box for a project, on a stand-in cloud on this machine: the first answer lost and the same box asked for again, the box's own gateway connected over its app tunnel, Sleep refused while a terminal runs there, Sleep once idle, Wake at the tunnel's new address, the box found again by itself when its tunnel dies, the cloud's own address kept across a sleep and a wake, and Delete VM once the project is back on this Mac",
   },
   projectPlaces: {
     default: 1,
@@ -323,7 +323,7 @@ export const KNOBS = {
   },
   styles: {
     default: 1,
-    what: "times the default channel's settings sheet is walked, one fixed size on every page: Where it runs ticks this machine and ticking Cloud box opens Provider and Boat's account or Agent37's key; then Threads are given the person's own words in the writer Your own opens (Cancel keeps nothing, saved only on Save, View shows them again): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
+    what: "times Threads in the default channel's settings are given the person's own words in the writer Your own opens (Cancel keeps nothing, saved only on Save, View shows them again): a new chat is told them, the main chat keeps the plain style it began with, and the choice is cleared after",
   },
   coordinators: {
     default: 1,
