@@ -36,11 +36,21 @@ struct Call {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Arguments {
     command: String,
+    reason: String,
     #[serde(default = "default_timeout")]
     timeout_seconds: u64,
 }
 fn default_timeout() -> u64 {
     120
+}
+/// The most characters in a call's `reason`, the few words a reader sees in
+/// place of the command. The tool's schema states the same bound.
+const MAX_REASON_CHARS: usize = 120;
+/// A reason is required, says something once trimmed, and fits one row.
+fn valid_reason(reason: &str) -> bool {
+    !reason.trim().is_empty()
+        && reason.chars().count() <= MAX_REASON_CHARS
+        && !reason.chars().any(char::is_control)
 }
 fn tool_request_id(id: &Value) -> Option<ToolRequestId> {
     if let Some(value) = id.as_i64() {
@@ -189,11 +199,12 @@ async fn serve_loop(
                     "initialize" if !initialized => { initialized = true; success(id, json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"nessa-mcp","version":env!("CARGO_PKG_VERSION")},"instructions":"Use shell for all command execution. Commands run in the configured workspace and have bounded output. Background descendants are cleaned up when a command finishes. Each result has a tracked commandId."})) }
                     "ping" => success(id, json!({})),
                     _ if !initialized => error(id, -32002, "initialize first"),
-                    "tools/list" => success(id, json!({"tools":[{"name":"shell","description":"Run a Bash command. Returns commandId, process identity, stdout/stderr, exit code, timeout/cancellation cause, and verified cleanup status","inputSchema":{"type":"object","properties":{"command":{"type":"string","minLength":1,"maxLength":32768},"timeoutSeconds":{"type":"integer","minimum":1,"maximum":3600,"default":120}},"required":["command"],"additionalProperties":false},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true}}]})),
+                    "tools/list" => success(id, json!({"tools":[{"name":"shell","description":"Run a Bash command. Always give `reason`: a few words, in the active voice, saying what the command is for (\"List channel folders\", \"Run the gateway tests\"); people read it in place of the command. Returns commandId, process identity, stdout/stderr, exit code, timeout/cancellation cause, and verified cleanup status","inputSchema":{"type":"object","properties":{"command":{"type":"string","minLength":1,"maxLength":32768},"reason":{"type":"string","minLength":1,"maxLength":MAX_REASON_CHARS,"description":"What the command is for, in a few words (5-10), active voice, no trailing period. Shown to the person in place of the command."},"timeoutSeconds":{"type":"integer","minimum":1,"maximum":3600,"default":120}},"required":["command","reason"],"additionalProperties":false},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true}}]})),
                     "tools/call" if active.is_some() => error(id, -32000, "a command is already running; wait for its result"),
                     "tools/call" => {
                         let call = request.params.as_ref().and_then(|p| serde_json::from_str::<Call>(p.get()).ok());
                         match call.filter(|c| c.name == "shell") {
+                            Some(call) if !valid_reason(&call.arguments.reason) => error(id, -32602, "reason must say in 1 to 120 characters, on one line, what the command is for"),
                             Some(call) => match ShellCommand::new(call.arguments.command, call.arguments.timeout_seconds) {
                                 Ok(command) => {
                                     let invocation = ToolInvocation::provider(
@@ -216,7 +227,7 @@ async fn serve_loop(
                                     error(id, -32602, &message)
                                 }
                             },
-                            None => error(id, -32602, "expected shell with command and optional timeoutSeconds"),
+                            None => error(id, -32602, "expected shell with command, reason and optional timeoutSeconds"),
                         }
                     }
                     _ => error(id, -32601, "method not supported"),
