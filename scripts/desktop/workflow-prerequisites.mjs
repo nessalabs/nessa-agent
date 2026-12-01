@@ -13,7 +13,7 @@ const hostedNonLinux = new Set([
   "xcode-27",
 ])
 const hostCommand =
-  /(?:^|[^\w/.-])(?:pnpm[ \t]+(?:run[ \t]+)?(?:app:build|desktop:smoke)|node[ \t]+(?:\.\/)?scripts\/check-desktop\.mjs)(?=[\s><()]|$)/
+  /(?:^|[^\w/.-])pnpm(?=[ \t])[^\n]*?[ \t(](?:app:build|desktop:smoke)(?=[\s><()]|$)|(?:^|[^\w/.-])(?:\.\/)?scripts\/check-desktop\.mjs(?=[\s><()]|$)/
 const sharedInstaller =
   /^bash[ \t]+scripts\/desktop\/install-linux-build-deps\.sh(?:[ \t]+[\w-]+)*$/
 
@@ -79,7 +79,17 @@ function scalar(field, indent) {
   }
   if (!value || field.value.startsWith("'") || /^(?:[|>&*!{\[])/.test(value))
     return undefined
-  return [value, ...continuation.map((line) => line.trim())].join(" ")
+  const lines = field.body.split("\n").slice(1)
+  while (lines.at(-1)?.trim() === "") lines.pop()
+  return lines
+    .filter((line) => !/^\s*#/.test(line))
+    .reduce(
+      (text, line) =>
+        line.trim() === ""
+          ? text + "\n"
+          : text + (text.endsWith("\n") ? "" : " ") + line.trim(),
+      value,
+    )
 }
 
 function classifyRun(command) {
@@ -94,10 +104,12 @@ function classifyRun(command) {
         return false
       }
       const tokens = line.matchAll(
-        /"(?:\\.|[^"\\])*"|'[^']*'|(?:^|[^<])<<(-?)[ \t]*(["']?)([A-Za-z_][\w-]*)\2(?=[ \t;|&]|$)/g,
+        /"(?:\\.|[^"\\])*"|'[^']*'|(?:^|[ \t])(#)|(?:^|[^<])<<(-?)[ \t]*(["']?)([A-Za-z_][\w-]*)\3(?=[ \t;|&<>()]|$)/g,
       )
-      for (const [, tabs, , delimiter] of tokens)
+      for (const [, comment, tabs, , delimiter] of tokens) {
+        if (comment) break
         if (delimiter) heredocs.push({ delimiter, stripTabs: tabs === "-" })
+      }
       return true
     })
     .join("\n")

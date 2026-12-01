@@ -357,6 +357,20 @@ ${sibling}`
       "quoted Linux build with a continued word",
       workflow(linux, ['run: "pnpm app:\\\n          build"']),
     ],
+    [
+      "heredoc opener inside a comment",
+      workflow(linux, ["run: |\n          # Example: <<EOF\n          pnpm app:build"]),
+    ],
+    ["node end of options", workflow(linux, ["run: node -- scripts/check-desktop.mjs"])],
+    [
+      "node options before the check",
+      workflow(linux, ["run: node --enable-source-maps scripts/check-desktop.mjs"]),
+    ],
+    ["pnpm options before the build", workflow(linux, ["run: pnpm --silent app:build"])],
+    [
+      "plain scalar broken by a blank line",
+      workflow(linux, ["run: echo setup\n\n          pnpm app:build"]),
+    ],
     ["mixed", workflow(mixed, [build])],
     ["unresolved runner", workflow("    runs-on: \${{ inputs.runner }}", [build])],
     ["ambiguous labels", workflow("    runs-on: [self-hosted, macos-latest]", [build])],
@@ -440,6 +454,12 @@ ${sibling}`
   assertLinuxBuildPrerequisites(
     workflow(linux, [
       "run: |\n          cat <<'EOF'\n          pnpm app:build\n          EOF",
+    ]),
+    "fixture.yml",
+  )
+  assertLinuxBuildPrerequisites(
+    workflow(linux, [
+      "run: |\n          cat <<EOF>/dev/null\n          pnpm app:build\n          EOF",
     ]),
     "fixture.yml",
   )
