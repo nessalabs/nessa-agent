@@ -7965,6 +7965,11 @@ const steps = {
       return
     }
     const namespace = join(run.stack.gateway.directory, "ci", "instances", INSTANCE)
+    const audit = join(namespace, "conversations", "audit", "voice")
+    const priorRecords = new Set(existsSync(audit) ? readdirSync(audit) : [])
+    const priorEvents = realtime.received.length
+    const priorMints = realtime.minted.length
+    const priorMessages = realtime.told().length
     const shot = (name) =>
       run.evidence
         ? run.page
@@ -8158,7 +8163,7 @@ const steps = {
     }
     await shot("listening")
     // The gateway asked for the call as the coordinator, with both tools.
-    const session = realtime.minted.at(-1)?.session
+    const session = realtime.minted[priorMints]?.session
     const tools = (session?.tools ?? []).map((tool) => tool.name).sort()
     if (JSON.stringify(tools) !== JSON.stringify(["send_to_agent", "stop_agent"]))
       failures.push(`the call was minted with tools ${JSON.stringify(tools)}`)
@@ -8167,7 +8172,11 @@ const steps = {
     if (
       (run.sent.get(run.main.id) ?? 0) > 0 &&
       !(await waitFor(
-        () => realtime.told().some((text) => text.startsWith("Chat so far:\n")),
+        () =>
+          realtime
+            .told()
+            .slice(priorMessages)
+            .some((text) => text.startsWith("Chat so far:\n")),
         5_000,
       ))
     )
@@ -8176,6 +8185,7 @@ const steps = {
     // Said with a filler and a word twice: sent as the person said it, tidied.
     const text = prompt(run, `Please ${STRESS.reply}`, step, " voice")
     const seen = await seenTurns(run, run.main.id)
+    const priorOutputs = realtime.outputs().length
     realtime.say(
       `Um, please ${STRESS.reply} reply r${step.index} voice s${run.knobs.seed}`,
     )
@@ -8202,8 +8212,9 @@ const steps = {
       15_000,
     )
     if (!handed) failures.push("the agent's reply was not handed to the voice")
-    if (!realtime.outputs().includes("sent"))
-      failures.push(`send_to_agent answered ${JSON.stringify(realtime.outputs())}`)
+    const outputs = realtime.outputs().slice(priorOutputs)
+    if (!outputs.includes("sent"))
+      failures.push(`send_to_agent answered ${JSON.stringify(outputs)}`)
     // The voice's spoken line is the bubble's while it speaks; then it listens.
     if (!(await waitFor(async () => (await phase()) === "listening", 10_000)))
       failures.push(
@@ -8787,7 +8798,11 @@ const steps = {
       failures.push("Talk is not offered again after End call")
     if ((await run.page.locator(".voice-dock").count()) > 0)
       failures.push("the call's line and glow stay after End call")
-    if (!realtime.received.some((event) => event.type === "response.create"))
+    if (
+      !realtime.received
+        .slice(priorEvents)
+        .some((event) => event.type === "response.create")
+    )
       failures.push("the voice was never asked to speak")
 
     // A new chat's home offers Talk: the first thing said starts the chat,
@@ -8884,14 +8899,31 @@ const steps = {
     // The key never left the gateway's vault: not in its log, nor its audit.
     if (run.stack.gateway.log().includes(realtime.key))
       failures.push("the gateway logged the voice key")
-    const audit = join(namespace, "conversations", "audit", "voice")
     const records = existsSync(audit) ? readdirSync(audit) : []
-    const kinds = records.map((name) => readFileSync(join(audit, name), "utf8"))
+    const contents = new Map(
+      records.map((name) => [name, readFileSync(join(audit, name), "utf8")]),
+    )
+    const current = records.filter((name) => !priorRecords.has(name))
     for (const kind of ["voice_key_save", "voice_call"])
-      if (!kinds.some((record) => record.includes(`"${kind}"`)))
+      if (!current.some((name) => contents.get(name).includes(`"${kind}"`)))
         failures.push(`the voice audit has no ${kind} record`)
-    if (kinds.some((record) => record.includes(realtime.key)))
+    if ([...contents.values()].some((record) => record.includes(realtime.key)))
       failures.push("a voice audit record holds the key")
+    if (failures.length) return
+
+    await run.exclusive(async () => {
+      await openAccounts(run.page)
+      await unlockRequestedVault(run.client, run.page)
+      await row.getByRole("button", { name: "Remove", exact: true }).click({
+        timeout: 15_000,
+      })
+      await row.getByRole("button", { name: "Connect…", exact: true }).waitFor({
+        timeout: 15_000,
+      })
+      if ((await run.client.voice.status()).keySaved)
+        failures.push("the gateway still reports the fake voice key after removal")
+      await closeSettings(run.page)
+    })
   },
 
   async upgrade(run, step, failures) {
@@ -20923,6 +20955,15 @@ await main(
       // Each engine opens a fresh simulated app. Re-establish its owned
       // disposable vault session after the prior engine's gateway restarts.
       await stack.vault.unlock()
+      if (stack.realtime) {
+        if (!(await waitFor(() => !stack.realtime.open(), 10_000)))
+          throw new Error("the prior engine left a fake voice call open")
+        if (
+          (await stack.client.voice.status()).keySaved &&
+          (await stack.client.voice.forgetKey()).keySaved
+        )
+          throw new Error("the prior engine left a fake voice key saved")
+      }
       let restartConsole
       let reviewAnswers
       let accessRefusals

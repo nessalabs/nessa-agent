@@ -50,6 +50,18 @@ Raise the same scenario with `--rounds 66 --reviews 30 --switches 9
 profile, requirements, review ACKs and typed access refusals. Availability
 comes from the product; these examples do not enable additional presets.
 
+The counted `voice` step uses a disposable gateway and fake realtime provider.
+The first step starts with the empty fixture vault; a later step starts with
+what the preceding step left in that same vault and window. Keep the reset
+after the call and audit checks so it cannot satisfy or interrupt them:
+
+| When | Harness action | Evidence |
+| --- | --- | --- |
+| An engine is about to open its window | Check the disposable vault after unlock; if a prior engine left a key, remove it before opening the renderer | No prior call is still open and the gateway reports no key |
+| Talk starts with no key | Press Talk, then save the fake key from its prompt | The prompt precedes any call UI or provider connection |
+| The last call ends and the voice checks hold | Remove the key in the same window's Settings | The step has its own provider and audit evidence; Settings offers Connect again and the gateway reports no key |
+| The next Talk starts | Press Talk without replacing the window or vault | The original no-key prompt checks still hold |
+
 A large-workspace measurement is specified in
 [UI workspace load](../docs/design/ui-workspace-load.md). The seeded page is
 opt-in (`workspace-load.mjs`). Startup, the pane cap, and one long transcript
