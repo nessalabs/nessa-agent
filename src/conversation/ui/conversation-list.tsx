@@ -23,11 +23,10 @@ import {
 } from "../application/queries/roster"
 
 /**
- * What a row offers when it is swiped open, or opened from the keyboard.
- * Archive first, so a full swipe archives, as Mail's does; Delete is
- * destructive, so the row itself asks to confirm it and a swipe never commits
- * it. Defined once: the list keeps a row as it was while its actions are the
- * same objects.
+ * What a row's menu offers: right-click, or Shift+F10 or the context-menu key
+ * on a focused row. Rows never swipe. Delete is destructive, so the menu asks
+ * again before it runs. Defined once: the list keeps a row as it was while its
+ * actions are the same objects.
  */
 const rowActionList: readonly ConversationHistoryAction[] = [
   { id: "archive", label: "Archive", icon: <Archive aria-hidden="true" /> },
@@ -177,7 +176,7 @@ export function ConversationList({
         {shownStatus}
       </p>
       {/* The panel lists no archived conversations, so undoing the last
-          archive is the way back to one, as Mail offers after a swipe. A row
+          archive is the way back to one, as Mail offers after one. A row
           card with the conversation's own avatar, so it reads as the row that
           just left. Not offered again while that undo is out: pressing twice
           would ask twice. */}
