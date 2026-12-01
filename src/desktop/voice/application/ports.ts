@@ -41,17 +41,16 @@ export interface CallCheck {
 
 /** Why a transport could not open a call, said to the person. */
 export class TransportRefused extends Error {
-  constructor(readonly sentence: string) {
+  constructor(
+    readonly sentence: string,
+    readonly reason: "connection" | "microphone-busy" = "connection",
+  ) {
     super(sentence)
     this.name = "TransportRefused"
   }
 }
 
-/**
- * Opens a call the gateway minted. Throws `TransportRefused` when it cannot.
- * Once `signal` aborts — the call ended while it connected — it lets go of
- * everything it took (the microphone above all) and throws.
- */
+/** Opens a call the gateway minted. Throws `TransportRefused` when it cannot. */
 export interface RealtimeTransport {
   connect(call: VoiceCall, signal: AbortSignal): Promise<RealtimeConnection>
 }

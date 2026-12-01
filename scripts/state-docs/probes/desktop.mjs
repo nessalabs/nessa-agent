@@ -1,7 +1,15 @@
 // Finite negative controls for desktop owners and the two local attachment UI owners.
 // Each mutation removes one load-bearing identity, admission, publication or evidence rule.
 // Expected invariant names come from pinned TLC counterexamples; the harness checks them again.
+import { uncertainStop } from "./desktop-capture.mjs"
+
 export const probes = [
+  {
+    document: uncertainStop.document,
+    name: uncertainStop.name,
+    expectedRules: uncertainStop.expectedRules,
+    mutate: (spec) => spec.replace(uncertainStop.before, uncertainStop.after),
+  },
   {
     document: "desktop-workspace-start-a-workspace-session-send-and-retry",
     name: "Admit a second row with the first row's ID",

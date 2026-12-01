@@ -31,16 +31,13 @@ diagramDetails:
   - diagram: 0
     node: Finalizing
     section: Commit to the draft, not to Send
-  - diagram: 1
-    node: Releasing
-    section: Release the microphone independently
 model:
   spec: tla/services/desktop/chat/ComposerDictation.tla
   config: tla/services/desktop/chat/ComposerDictation.cfg
 work:
   - id: capture-and-release
-    title: Qualify local capture and shared microphone ownership
-    anchor: { diagram: 1, node: Releasing }
+    title: Qualify a local adapter against the shared capture lease
+    anchor: { diagram: 0, node: Asking }
   - id: commit-to-the-draft
     title: Insert a current result without sending or replacing edits
     anchor: { diagram: 0, node: Finalizing }
@@ -79,7 +76,7 @@ The workspace binds a new attempt to the starting composer surface and its curre
 ```mermaid card=lifecycle title="Dictation attempt"
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Asking: Dictate [available and microphone free] / bind attempt and ask
+    Idle --> Asking: Dictate [available and lease admitted] / bind attempt and ask
     Idle --> Idle: Dictate [unavailable or busy] / no request
     Asking --> Recording: Grant [exact current reservation and binding] / start local capture
     Asking --> Idle: Matching denial, Cancel, timeout, or target retirement
@@ -123,34 +120,17 @@ The workspace distinguishes a composer selection from who sent the message. Home
 
 ## Release the microphone independently
 
-One desktop-app-local admission boundary covers both the dictation capture adapter and the existing Talk capture path, including Talk's reconnect/resume. It admits at most one owner/reservation. Neither action cancels, pauses, steals from, or queues behind the other: a competing action gets a busy outcome before capture or a permission prompt. A paused call that has released capture does not reserve it; resume competes normally. Existing transport cleanup remains the owner of its own resources. An in-app claim is not a promise of exclusive use across other applications.
-
-```mermaid card=lifecycle title="Microphone reservation and cleanup"
-stateDiagram-v2
-    [*] --> Free
-    Free --> Reserved: Explicit live capture request accepted
-    Reserved --> Owned: Matching grant / pass handle to owner
-    Reserved --> Free: Matching denial, expiry, or retirement / invalidate request
-    Owned --> Releasing: Stop, cancel, owner retirement, or failure / stop capture
-    Releasing --> Free: Matching physical release confirmed / settle lease only
-    Releasing --> Releasing: Competing request or uncertain release / keep unavailable
-    Free --> Free: Late grant / dispose its handle
-    Reserved --> Reserved: Late grant for another request / dispose its handle
-    Owned --> Owned: Late grant for another request / dispose its handle
-    Releasing --> Releasing: Late grant for another request / dispose its handle
-    class Free start
-    class Reserved waiting
-    class Owned working
-    class Releasing waiting
-```
-
-At Stop, the adapter seals input and starts closing its capture handle. Cancel retires the result independently: **Stop → Cancel → Released → Final** must free the confirmed lease, request no finalization, and ignore the final. Neither Cancel nor a release timeout acknowledges physical cleanup. The slot stays busy until the exact closing handle has stopped; a stale or duplicate acknowledgment cannot release its replacement. A denial for a retired reservation must not retire a newer request.
-
-A permission request may outlive cancellation. The adapter must stop the exact handle from a late grant without affecting a newer dictation lease or Talk. The model assumes each platform request settles once with at most one granted resource; the adapter must deduplicate delivery by request and resource before the workspace sees it. Replayed acknowledgments are allowed, and re-observing the same admitted handle is not permission to stop the live resource. A platform can briefly create a handle before callback delivery; native qualification must verify cleanup and indicators. The separately modeled [Talk permission handoff repair](../workspace/talk-permission-handoff.md) is a prerequisite to sharing the admission boundary, not an implementation in this change.
+The [desktop capture lease](../capture-lease.md) owns admission and exact
+release for real Talk and Dictate. The dictation adapter uses that contract;
+the draft owner does not make its own microphone decision. At Stop the
+adapter seals input. Cancel retires the result independently:
+**Stop → Cancel → Released → Final** frees the confirmed lease but requests
+no finalization and makes no draft write. A new owner need not wait for a
+former dictation's final result.
 
 ## Current boundaries and first-slice limits
 
-This checkpoint covers workspace Send selection, outbox admission and draft consumption. It does not add dictation, a capture lease or speech recognition. An append must still be a draft-owner operation, not a delayed whole-text change from an editor render. [Talk](../workspace/voice-call.md) starts a gateway-backed call and has no shared dictation lease today. The [floating panel's send flow](compose-and-send-the-first-message.md) is a separate owner.
+This checkpoint covers workspace Send selection, outbox admission and draft consumption. It does not add dictation, a capture lease or speech recognition. An append must still be a draft-owner operation, not a delayed whole-text change from an editor render. [Talk](../workspace/voice-call.md) starts a gateway-backed call and has no shared dictation lease today. The [Talk permission handoff repair](../workspace/talk-permission-handoff.md) landed separately. The [floating panel's send flow](compose-and-send-the-first-message.md) is a separate owner.
 
 This slice is for desktop workspace home and conversation composers only where a local adapter is qualified. Preserve the [macOS 13.5 application minimum](../../../../../src-tauri/tauri.conf.json), existing installations and Talk support. Capability is checked before a reservation or prompt, without probing the microphone. Unsupported operating systems, hardware or locales keep the normal composer and receive no dictation request. Browser fakes do not imply browser or native support. No first-launch permission prompt or model download, audio upload or retained audio, cloud fallback, spoken replies, global shortcut, or new shipped Python runtime. Local capture and recognition may hold only transient data for the attempt and must discard it after finalization or retirement. This design neither chooses an engine nor promises feature coverage on every supported installation.
 
@@ -166,7 +146,7 @@ The [verification and reproduction record](#verification-and-reproduction) cover
 | Draft | One attempt; a captured render selection and one Send; edits, final insertion, refusal, Talk's unselected Send, or replacement | One view; Talk Send is an external workspace event, not a second capture |
 | Microphone | Two dictation requests and one competing Talk request or resume; permission denial, cancellation, late grants in both directions, and duplicate release acknowledgments | One view; no final text is delivered and no draft changes |
 
-The finite schedules do not explore every combination of these dimensions. The model assumes capability eligibility, abstracts preview rendering, whitespace normalization, attachments and release timeouts, and tracks physical release as an obligation independent of the current result. It treats late-handle disposal as a required adapter boundary step; the Talk transport handshake and two Talk attempts are modeled separately. Conflicting starts are disabled, so busy feedback and absence of a queued retry are not separately checked. Deadlock checking is off because the environment can quiesce, including without answering a request or confirming cleanup. There is no fairness or liveness claim. Existing Talk and Send models retain their checkpoints and were not rerun.
+The finite schedules do not explore every combination of these dimensions. The model assumes capability eligibility, abstracts preview rendering, whitespace normalization, attachments and release timeouts, and tracks physical release as an obligation independent of the current result. It treats late-handle disposal as a required adapter boundary step; the Talk transport handshake and two Talk attempts are modeled separately. The Microphone schedule remains a coarse constraint on dictation; the [capture lease model](../capture-lease.md#bounded-rule-model) owns Busy feedback, absence of queued retries and the adapter's exact release protocol. Deadlock checking is off because the environment can quiesce, including without answering a request or confirming cleanup. There is no fairness or liveness claim. The Talk call and Send models are unchanged.
 
 ## Verification and reproduction
 
