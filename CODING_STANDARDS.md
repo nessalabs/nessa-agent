@@ -31,7 +31,7 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
    fails. A Rust rule every crate holds goes in the `[workspace.lints]` table of
    the root [Cargo.toml](Cargo.toml), with one line on why.
 7. **Degrade honestly.** Survivable edge failures stay survivable (log and
-   continue). Missing capabilities stay explicit no-ops — no fake success.
+   continue). Apply [feature failure isolation](#feature-failure-isolation) at the owning boundary. Missing capabilities stay explicit no-ops — no fake success.
 8. **Organization is reviewed.** Put changes in the owning feature and layer;
    keep source, tests, and documentation navigable by the same vocabulary.
    Follow the [repository-wide organization checks](#organization-across-the-repository).
@@ -127,6 +127,23 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
     [conversation stress](#conversation-stress).
 
 If a gate fails, fix it in the same PR.
+
+## Feature failure isolation
+
+A noncritical feature may fail while the rest of Nessa keeps working. Its owner
+handles errors from rendering, asynchronous operations and native adapters,
+including startup and teardown. Keep cleanup scoped to that instance. Discard
+late callbacks from failed instances and preserve unrelated work. When a
+visible feature becomes unusable, show the failure in its own view and provide
+a safe way to retry or close it. Record enough diagnostic context to identify the
+failed operation without recording sensitive input.
+
+Identify which failures the boundary can actually contain. A UI error boundary
+cannot intercept a native process exit. Use process isolation when a dependency
+can terminate the host, or eliminate the fatal path at its source. Reserve
+intentional app termination for critical failures where continued operation could
+violate a named safety or data-integrity invariant. Document that invariant and
+why stopping the affected operation alone is insufficient.
 
 ## Local code review gate
 
@@ -352,6 +369,7 @@ that their combination describes a possible execution.
 
 | Dimension | Required questions and evidence |
 | --- | --- |
+| Feature failure isolation | For each changed failure boundary, inject a representative failure and exercise the [isolation contract](#feature-failure-isolation). Can a user still complete an independent action, retry or dismiss the failed feature, and keep working after a stale callback or cleanup failure? Identify the process that survived and any fatal paths the test did not exercise. For intentional termination, challenge the stated critical invariant. |
 | Authority and identity | Can Clone, restoration, a detached handle, or a public constructor create another mutable dispatch/decision authority? Does every delayed command identify its intended execution, including bulk operations? Can an old callback affect a reused identity in a later run? Read-only evidence may be shared; mutable authority must have one owner — see gate 13, which holds for any rule, not only for authority objects. |
 | Domain invariants | Are legal transitions, sequence continuity, and stable correlation validated by their owning domain? Are cause/initiator combinations validated at the boundary that owns attribution? A valid individual record does not make a valid history. Enumerate accepted causes for each operation separately (permission cancellation, execution finish, session close); one valid cause enum is not valid at every lifecycle boundary. Execution-specific causes require execution correlation; idle attachment failures need their own meaning. Retain the first transition evidence needed to validate later settlement; a boolean closed flag loses the original cause. Keep a local closure distinct from a later independent execution failure: preserve both causes rather than requiring equality or leaving active state stranded. Check state after settlement as well as before it. Invalid input must leave authoritative state and prior evidence unchanged. |
 | Admission and concurrency | Identify the point at which the SDK owns a submitted command and the point at which close excludes new work. Exercise accepted commands overtaken by close, dropped waiters, queued work, native steering, preparation, hooks, and cleanup. Check incoming observations after close as well as outgoing commands; retaining an active execution for settlement does not authorize new state mutation. Inspect async lock waiters across select branches: handling one branch must not wait behind a suspended sibling future that only this task can poll. Cancellation between authority changes and their effects must not leave stale authority. Error publication belongs to that boundary too: a delayed old-generation failure must not revoke confirmed recovery of a new generation. Separate admission, delivery, and confirmed external effects. Trace every explicit and automatic shutdown caller through the same coordinator; test already-admitted controls as well as late arrivals. A control awaiting teardown must not prevent teardown from starting. Dropping a waiter must not release dispatch authority while provider work can continue; test both caller cancellation and task panic. |

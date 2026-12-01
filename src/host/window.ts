@@ -1843,3 +1843,23 @@ export async function previewPane(
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("preview_pane", { key, action })
 }
+
+/** The desktop receives a gateway ticket only after the conversation admits its port. */
+export async function startBrowserForward(
+  key: string,
+  port: number,
+  grant: { endpoint: string; ticket: string },
+): Promise<number> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("start_forward", { key, port, ...grant })
+}
+
+export async function stopBrowserForward(key: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("stop_forward", { key })
+}
+
+export async function onBrowserForwardClosed(closed: (key: string) => void) {
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<string>("nessa://preview-closed", (event) => closed(event.payload))
+}

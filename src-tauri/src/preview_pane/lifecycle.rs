@@ -1,7 +1,10 @@
 //! Ownership of live native children. A failed create never reserves a key;
 //! a failed close returns the still-owned handle so cleanup can be retried.
 use super::{website, Action, Bounds, Reply};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    panic::{catch_unwind, AssertUnwindSafe},
+};
 use tauri::Url;
 
 pub(super) trait NativeBrowser {
@@ -42,16 +45,28 @@ impl<B: NativeBrowser> Children<B> {
                 if self.live.contains_key(&key) {
                     return Err("Browser view already exists".into());
                 }
-                let child = self.backend.create(parent, &website(&url)?, bounds)?;
+                let url = website(&url)?;
+                let child = native_call(&key, || self.backend.create(parent, &url, bounds))??;
                 self.live.insert(key, child);
             }
             Action::Close => self.close(&key)?,
             action => {
                 let child = self.live.get(&key).ok_or("Browser pane closed")?;
-                if let Action::Navigate { url } = action {
-                    self.backend.navigate(child, &website(&url)?)?;
-                } else {
-                    return self.backend.perform(child, action);
+                let result = match action {
+                    Action::Navigate { url } => {
+                        let url = website(&url)?;
+                        native_call(&key, || {
+                            self.backend.navigate(child, &url).map(|()| (None, None))
+                        })
+                    }
+                    other => native_call(&key, || self.backend.perform(child, other)),
+                };
+                match result {
+                    Ok(reply) => return reply,
+                    Err(failure) => {
+                        self.close(&key)?;
+                        return Err(failure);
+                    }
                 }
             }
         }
@@ -60,7 +75,7 @@ impl<B: NativeBrowser> Children<B> {
 
     fn close(&mut self, key: &str) -> Result<(), String> {
         if let Some(child) = self.live.remove(key) {
-            if let Err((child, error)) = self.backend.close(child) {
+            if let Err((child, error)) = native_call(key, || self.backend.close(child))? {
                 self.live.insert(key.to_owned(), child);
                 return Err(error);
             }
@@ -77,6 +92,13 @@ impl<B: NativeBrowser> Children<B> {
         }
         failure.map_or(Ok(()), Err)
     }
+}
+
+fn native_call<T>(key: &str, operation: impl FnOnce() -> T) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(operation)).map_err(|_| {
+        tracing::error!(browser_key = %key, "native browser operation panicked");
+        "The native browser operation failed".to_owned()
+    })
 }
 
 #[cfg(test)]
@@ -103,10 +125,16 @@ mod tests {
                 Ok(())
             }
         }
-        fn perform(&self, _: &String, _: Action) -> Result<Reply, String> {
+        fn perform(&self, view: &String, _: Action) -> Result<Reply, String> {
+            if self.fail.get() == "panic-read" && view == "/a" {
+                panic!("simulated native failure");
+            }
             Ok((None, None))
         }
         fn close(&self, view: String) -> Result<(), (String, String)> {
+            if self.fail.get() == "panic-close" && view == "/a" {
+                panic!("simulated close failure");
+            }
             if self.fail.get() == view {
                 return Err((view, "close failed".into()));
             }
@@ -154,6 +182,25 @@ mod tests {
         assert!(children.apply(&(), "a".into(), Action::Close).is_ok());
         assert!(children.apply(&(), "a".into(), Action::Close).is_ok());
         assert_eq!(fake.closes.get(), 1);
+    }
+
+    #[test]
+    fn a_native_panic_retires_only_its_child_and_cleanup_survives_a_close_panic() {
+        let fake = Fake {
+            fail: Cell::new("panic-read"),
+            closes: Cell::new(0),
+        };
+        let mut children = Children::new(&fake);
+        for key in ["a", "b"] {
+            assert!(children.apply(&(), key.into(), show(key)).is_ok());
+        }
+        assert!(children.apply(&(), "a".into(), Action::Read).is_err());
+        assert!(children.apply(&(), "b".into(), Action::Read).is_ok());
+        assert!(children.apply(&(), "a".into(), show("a")).is_ok());
+        fake.fail.set("panic-close");
+        assert!(children.close_all().is_err());
+        assert!(children.live.is_empty());
+        assert_eq!(fake.closes.get(), 2);
     }
 
     #[test]
