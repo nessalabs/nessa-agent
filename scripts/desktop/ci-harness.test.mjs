@@ -439,10 +439,34 @@ ${sibling}`
 
   assertLinuxBuildPrerequisites(workflow(linux, [installer, build]), "fixture.yml")
   assertLinuxBuildPrerequisites(
-    "name: Compare desktop:smoke outputs\n" +
-      workflow(linux, ['run: echo "pnpm app:build; pnpm desktop:smoke"']),
+    "name: Compare desktop:smoke outputs\n" + workflow(linux, ["run: echo ok"]),
     "fixture.yml",
   )
+  // The gate does not parse shell: any mention of a host command in a run
+  // block counts as a build, so text that only looks inert still needs the list.
+  for (const [scenario, run] of [
+    ["echoed command", 'run: echo "pnpm app:build; pnpm desktop:smoke"'],
+    [
+      "literal heredoc",
+      "run: |\n          cat <<'EOF'\n          pnpm app:build\n          EOF",
+    ],
+    [
+      "redirected heredoc",
+      "run: |\n          cat <<EOF>/dev/null\n          pnpm app:build\n          EOF",
+    ],
+    ["commented build", "run: |\n          # pnpm app:build\n          echo ok"],
+    ["substitution with a separator", 'run: echo "$(pnpm app:build; echo done)"'],
+    ["substitution with an and-list", 'run: echo "$(pnpm app:build&&true)"'],
+    [
+      "expanding heredoc",
+      "run: |\n          cat <<EOF\n          $(pnpm app:build)\n          EOF",
+    ],
+  ])
+    assert.throws(
+      () => assertLinuxBuildPrerequisites(workflow(linux, [run]), "fixture.yml"),
+      { message: "fixture.yml:package builds the host without the list" },
+      scenario,
+    )
   assertLinuxBuildPrerequisites(
     workflow(linux, [installer.replace("run: ", "run: >-\n          "), build]),
     "fixture.yml",
@@ -454,12 +478,6 @@ ${sibling}`
     ]),
     "fixture.yml",
   )
-  assertLinuxBuildPrerequisites(
-    workflow(linux, [
-      "run: |\n          cat <<'EOF'\n          pnpm app:build\n          EOF",
-    ]),
-    "fixture.yml",
-  )
   assert.throws(
     () =>
       assertLinuxBuildPrerequisites(
@@ -467,12 +485,6 @@ ${sibling}`
         "fixture.yml",
       ),
     /unsupported job boundary/,
-  )
-  assertLinuxBuildPrerequisites(
-    workflow(linux, [
-      "run: |\n          cat <<EOF>/dev/null\n          pnpm app:build\n          EOF",
-    ]),
-    "fixture.yml",
   )
   assert.throws(
     () =>

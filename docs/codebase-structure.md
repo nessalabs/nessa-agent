@@ -1502,11 +1502,12 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
   built against a newer glibc; `ci-harness.test.mjs` checks that agreement and
   retains the required native smoke commands. Its bare-Node
   [prerequisite reader](../scripts/desktop/workflow-prerequisites.mjs) checks
-  direct desktop build steps against the earlier shared installer in the
+  any run block that mentions a desktop build against the earlier shared installer in the
   same job. Literal non-Linux hosted runners and exact step guards can
   exclude Linux; unresolved runner expressions cannot. The reader checks
   the repository's block job and step layout; it does not expand matrices,
-  follow indirect scripts or simulate workflow execution.
+  follow indirect scripts or parse shell, so a mention in an echo, comment
+  or heredoc counts as a build.
   `release-assets.mjs` names what each
   release target publishes and its updater key: one per macOS architecture,
   and `linux-x86_64-deb`. Windows has no preparation.
