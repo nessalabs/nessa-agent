@@ -1,7 +1,10 @@
 import { isAnyOf, type Action } from "@reduxjs/toolkit"
 import type { WorkspaceState } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
-import { selectInFront } from "../../../workspace/adapters/store/selectors"
+import {
+  selectFocusedSessionId,
+  selectInFront,
+} from "../../../workspace/adapters/store/selectors"
 import { frontTab, leadTab } from "../../model/project-tabs"
 import type { IssuesState } from "./issues-store"
 import {
@@ -73,7 +76,7 @@ function withPlaces(root: Root, places: PlacesState): Root {
 }
 
 function showsIt(root: Root, drawn: Drawn): boolean {
-  const inFront = selectInFront(root)
+  const inFront = selectFocusedSessionId(root) ?? ""
   return drawn.kind === "lead"
     ? inFront !== "" && inFront === leadOf(root.workspace, drawn.project)
     : inFront === drawn.sessionId
@@ -141,9 +144,10 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const inFront = selectInFront(next)
     if (inFront === selectInFront(state)) return next
     if (!opens(action) && drawnBefore === null) return next
+    const session = selectFocusedSessionId(next)
     return withPlaces(
       next,
-      followed(next.issues.places, inFront ? whereIs(next.workspace, inFront) : null),
+      followed(next.issues.places, session ? whereIs(next.workspace, session) : null),
     )
   }
 }
