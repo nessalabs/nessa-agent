@@ -42,6 +42,9 @@ export function browserViewport(slot: HTMLElement): PreviewBounds | null {
     '[role="dialog"],[role="menu"],[role="listbox"]',
   )
   for (const overlay of overlays) {
+    // The expanded panel covers inert workspace columns. Their listboxes
+    // still have layout rectangles underneath the browser.
+    if (overlay.closest("[inert]")) continue
     const box = overlay.getBoundingClientRect()
     if (
       box.width &&

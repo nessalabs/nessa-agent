@@ -108,6 +108,32 @@
   padding-left: calc(var(--desktop-titlebar-safe-start) - var(--rail-width));
 }
 
+/* A native browser fills its panel. Keep insets on the controls themselves
+   so the toolbar shares the tab strip's material and the page reaches the edge. */
+.workspace-panel:has(> .workspace-browser:not([hidden])) {
+  padding: 0;
+}
+
+.workspace-panel > .workspace-browser {
+  background: transparent;
+}
+
+/* Expanding hides the workspace navigation buttons. Only the host window
+   controls still need clearance, part of which the open rail already provides. */
+.workspace-panel[data-maximized]:has(> .workspace-browser:not([hidden]))
+  .workspace-panel-tabs {
+  padding-left: calc(var(--desktop-window-controls-inset) + var(--desktop-gutter));
+}
+
+.workspace-window[data-rail="open"]
+  .workspace-panel[data-maximized]:has(> .workspace-browser:not([hidden]))
+  .workspace-panel-tabs {
+  padding-left: max(
+    var(--desktop-gutter),
+    calc(var(--desktop-window-controls-inset) + var(--desktop-gutter) - var(--rail-width))
+  );
+}
+
 /* The tab in front: its widget's trail and Open in Window, then its body. */
 .workspace-panel-widget {
   display: flex;

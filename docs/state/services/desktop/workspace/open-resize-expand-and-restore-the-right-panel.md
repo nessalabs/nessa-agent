@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "f8e819f7ea00cb414433c4378868a2b04afdfb04"
+sourceRevision: "e840c5eaa0343b70d65d535ecf5d712e00c46295"
 sources:
   - "src/desktop/browser/browser-forwards.ts"
   - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
@@ -82,7 +82,7 @@ remembered. A side rail item's full view hides the panel.
 
 ## Browser tabs
 
-Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **Open in browser** opens the current URL in the default browser.
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The browser page reaches the panel edges in docked and expanded views. Expanding brings its tab beside the window controls and keeps the page visible above the covered conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **Open in browser** opens the current URL in the default browser.
 
 ```mermaid
 stateDiagram-v2

@@ -16,7 +16,7 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::{ConversationId, ConversationTitle};
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
@@ -139,7 +139,6 @@ impl Call<'_> {
     async fn start_lead(
         &self,
         project: &ProjectId,
-        title: &Title,
         start: &wire::IssueStartLead,
     ) -> Result<ThreadId, Refused> {
         let conversations = self
@@ -189,11 +188,6 @@ impl Call<'_> {
                 | CreationFailure::TaskFault(_) => Refused::Unavailable,
                 _ => Refused::ThreadNotStarted,
             })?;
-        if let Ok(name) = ConversationTitle::new(&lead_title(title)) {
-            let _ = conversations
-                .rename(id.clone(), self.lead_caller("name", &id), name)
-                .await;
-        }
         ThreadId::new(&id.to_string()).map_err(|_| Refused::Invalid)
     }
 
@@ -320,7 +314,7 @@ impl Call<'_> {
                 None
             }
             (None, Some(start)) => {
-                let thread = self.start_lead(&project, &title, start).await?;
+                let thread = self.start_lead(&project, start).await?;
                 create.lead = Some(thread.clone());
                 Some(thread)
             }
@@ -519,7 +513,7 @@ impl Call<'_> {
                 if issue.status.is_closed() {
                     return Err(Refused::Issue(IssueError::Refused(IssueRefusal::Closed)));
                 }
-                let thread = self.start_lead(&issue.project, &issue.title, start).await?;
+                let thread = self.start_lead(&issue.project, start).await?;
                 let answer = self
                     .change(
                         &params.issue,
@@ -621,19 +615,6 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
         Refused::Project => Code::IssueNotPermitted,
         Refused::Unavailable => Code::IssuesUnavailable,
         Refused::Issue(error) => error_code(error),
-    }
-}
-
-fn lead_title(title: &Title) -> String {
-    let text = title
-        .as_str()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let keep = ConversationTitle::MAX_CHARS - 1;
-    match text.char_indices().nth(keep) {
-        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
-        None => text,
     }
 }
 
