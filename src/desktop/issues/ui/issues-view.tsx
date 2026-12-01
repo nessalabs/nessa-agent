@@ -15,7 +15,6 @@ import { composerModels } from "../../model/composer-options"
 import { agentName } from "../../workspace/model/workspace-index"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { selectView } from "../../workspace/adapters/store/selectors"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
 import { boardCards, shownStatus } from "../model/issue-copy"
@@ -32,7 +31,7 @@ import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import { leadChoices } from "./lead-choice"
 import {
   issuesActions,
-  selectAgentsChat,
+  selectCreating,
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
@@ -41,7 +40,6 @@ import {
   type IssuesCopy,
   type IssuesState,
 } from "../adapters/store/issues-store"
-import { AgentsPlace } from "./agents-place"
 import { useWaiting } from "./issue-card"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuesBoard } from "./issues-board"
@@ -52,11 +50,28 @@ import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-part
 import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
+import { ProjectPage } from "./project-page"
+import type { OpenIssue } from "./open-issue"
 
 type WithIssues = { issues: IssuesState }
 
 function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
   return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
+}
+
+export type { OpenIssue }
+
+export function useNewTask(project: string | null): boolean {
+  const dispatch = useDispatch()
+  const creating = useIssuesSelector(selectCreating)
+  const source = useIssuesSelector((state) =>
+    project === null ? null : selectSourceKind(state, project),
+  )
+  const refused = creating && source !== undefined && source !== "nessa"
+  useEffect(() => {
+    if (refused) dispatch(issuesActions.newTaskClosed())
+  }, [refused, dispatch])
+  return creating && source === "nessa"
 }
 
 export function useCanCreate(project: string | null): boolean {
@@ -70,75 +85,43 @@ function useCopy(project: string): IssuesCopy {
 }
 
 export function IssuesContent({ panes }: { panes: ReactNode }) {
-  const project = useWorkspaceSelector(selectView).channelId
   const shown = useIssuesSelector(selectIssuesShown)
-  const agentsChat = useIssuesSelector(selectAgentsChat)
   const dispatch = useDispatch()
-  const setShown = useCallback(
-    (next: Parameters<typeof issuesActions.shown>[0]) =>
-      dispatch(issuesActions.shown(next)),
-    [dispatch],
-  )
-  useEffect(() => {
-    setShown({ kind: "issues", scope: "project" })
-  }, [setShown])
-  const openThread = useOpenThread(() => setShown({ kind: "panes" }))
-  if (shown.kind === "agents")
-    return <AgentsPlace entry={shown} opened={agentsChat} panes={panes} />
-  if (shown.kind === "issues" && shown.scope === "all") {
+  const openThread = useOpenThread(() => undefined)
+  const toTab = (project: string, issueId: string) =>
+    dispatch(issuesActions.taskTabOpened({ project, issueId }))
+  if (shown.kind === "all") {
     return (
       <AllIssuesView
-        onOpenPage={(at, issueId) =>
-          setShown({ kind: "page", project: at, issueId, from: "all" })
+        onOpenPage={(at, issueId, inTab) =>
+          inTab
+            ? toTab(at, issueId)
+            : dispatch(issuesActions.allPageShown({ project: at, issueId }))
         }
         onOpenThread={openThread}
       />
     )
   }
-  if (shown.kind === "page" && shown.from === "all") {
-    const back = () => setShown({ kind: "issues", scope: "all" })
+  if (shown.kind === "page") {
     return (
       <IssuesView
         key={shown.project}
         project={shown.project}
         page={shown.issueId}
-        onOpenPage={(issueId) =>
-          setShown({ kind: "page", project: shown.project, issueId, from: "all" })
+        onOpenPage={(issueId, inTab) =>
+          inTab
+            ? toTab(shown.project, issueId)
+            : dispatch(issuesActions.allPageShown({ project: shown.project, issueId }))
         }
-        onClosePage={back}
+        onClosePage={() => dispatch(issuesActions.allShown())}
         onOpenThread={openThread}
       />
     )
   }
-  if (shown.kind === "panes" || !project) {
-    return (
-      <div className="issues-panes">
-        {project ? (
-          <div className="issues-back">
-            <Button
-              variant="plain"
-              size="28"
-              onClick={() => setShown({ kind: "issues", scope: "project" })}
-            >
-              <DesktopIcon name="chevronLeft" />
-              Issues
-            </Button>
-          </div>
-        ) : null}
-        {panes}
-      </div>
-    )
+  if (shown.kind === "project") {
+    return <ProjectPage key={shown.project} project={shown.project} panes={panes} />
   }
-  return (
-    <IssuesView
-      key={project}
-      project={project}
-      page={shown.kind === "page" && shown.project === project ? shown.issueId : null}
-      onOpenPage={(issueId) => setShown({ kind: "page", project, issueId })}
-      onClosePage={() => setShown({ kind: "issues", scope: "project" })}
-      onOpenThread={openThread}
-    />
-  )
+  return <div className="issues-panes">{panes}</div>
 }
 
 function holdFocus(node: HTMLDivElement | null) {
@@ -154,7 +137,7 @@ export function IssuesView({
 }: {
   project: string
   page: string | null
-  onOpenPage: (issueId: string) => void
+  onOpenPage: OpenIssue
   onClosePage: () => void
   onOpenThread: (threadId: string) => void
 }) {
@@ -167,15 +150,13 @@ export function IssuesView({
   const source = useIssuesSelector((state) => selectSourceKind(state, project))
   const tracked = source === "github"
   const known = source === "nessa" || source === "github"
-  const channel = useWorkspaceSelector((state) =>
-    state.workspace.channels.find((candidate) => candidate.id === project),
-  )
   const [mode, setMode] = useState<"list" | "board">("list")
   const [tab, setTab] = useState<IssueTab>("active")
   const [query, setQuery] = useState("")
   const [peek, setPeek] = useState<string | null>(null)
   const [picking, setPicking] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const setCreating = (open: boolean) =>
+    dispatch(open ? issuesActions.newTaskAsked() : issuesActions.newTaskClosed())
   const search = useRef<HTMLInputElement>(null)
   const { ref, width } = useWidth()
   const fits = width === null || boardFits(width)
@@ -199,9 +180,10 @@ export function IssuesView({
   const order = useMemo(() => listOrder(rows), [rows])
   const unavailable = copy.phase === "down" && copy.downBecause === "issues_unavailable"
   const waitingWords = unavailable
-    ? "Issues are unavailable on this gateway. Trying again…"
+    ? "Tasks are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
   const canCreate = useCanCreate(project)
+  const asking = useNewTask(issues.available ? project : null)
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -211,8 +193,8 @@ export function IssuesView({
     return (
       <div className="issues-view issues-view-empty">
         <EmptyState
-          title="No issues here"
-          description="This window is not connected to a gateway that keeps issues."
+          title="No tasks here"
+          description="This window is not connected to a gateway that keeps tasks."
         />
       </div>
     )
@@ -256,7 +238,7 @@ export function IssuesView({
           <Button
             variant="plain"
             size="icon-sm"
-            aria-label="Back to the issues"
+            aria-label="Back to the tasks"
             className="issues-back-button"
             onClick={onClosePage}
           >
@@ -264,7 +246,7 @@ export function IssuesView({
           </Button>
           <nav className="issues-crumb" aria-label="Where you are">
             <button type="button" onClick={onClosePage}>
-              {channel?.name ?? "Issues"}
+              Tasks
             </button>
             <span aria-hidden="true">/</span>
             <span className="issues-crumb-current">#{card?.number ?? ""}</span>
@@ -278,7 +260,7 @@ export function IssuesView({
           <Button
             variant="plain"
             size="icon-sm"
-            aria-label="Previous issue"
+            aria-label="Previous task"
             disabled={at <= 0}
             onClick={() => step(-1)}
           >
@@ -287,7 +269,7 @@ export function IssuesView({
           <Button
             variant="plain"
             size="icon-sm"
-            aria-label="Next issue"
+            aria-label="Next task"
             disabled={at < 0 || at >= order.length - 1}
             onClick={() => step(1)}
           >
@@ -348,7 +330,7 @@ export function IssuesView({
       }}
     >
       <header className="issues-bar issues-header">
-        <h1 className="issues-title">{channel?.name ?? "Issues"}</h1>
+        <h1 className="issues-title">Tasks</h1>
         <span className="issues-spacer" />
         {canCreate ? (
           <Button
@@ -359,24 +341,24 @@ export function IssuesView({
             onClick={said(() => setCreating(true))}
           >
             <DesktopIcon name="add" />
-            New issue
+            New task
           </Button>
         ) : null}
       </header>
       <div className="issues-tabs-row">
         <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
-          <TabsList aria-label="Which issues" className="issues-tabs">
+          <TabsList aria-label="Which tasks" className="issues-tabs">
             {issueTabs.map((each) => (
               <TabsTrigger key={each.id} value={each.id} className="issues-tab">
                 {each.label}
-                <span className="issues-count">{counts[each.id]}</span>
+                <span className="issues-count nessa-count">{counts[each.id]}</span>
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
         <span className="issues-spacer" />
         <SegmentedControl
-          aria-label="Show issues as"
+          aria-label="Show tasks as"
           className="issues-mode"
           value={showing}
           onValueChange={(value) => setMode(value as "board" | "list")}
@@ -389,7 +371,7 @@ export function IssuesView({
         <SearchField
           ref={search}
           className="issues-search"
-          aria-label="Search issues"
+          aria-label="Search tasks"
           placeholder="Search"
           value={query}
           onValueChange={setQuery}
@@ -421,14 +403,14 @@ export function IssuesView({
       <div className="issues-body">
         {boardCards(copy).length === 0 && unavailable ? (
           <EmptyState
-            title="Issues are unavailable"
-            description="This gateway could not open its issue store. Nessa keeps trying."
+            title="Tasks are unavailable"
+            description="This gateway could not open its task store. Nessa keeps trying."
           />
         ) : boardCards(copy).length === 0 && copy.phase !== "live" ? null : boardCards(
             copy,
           ).length === 0 ? (
           <EmptyState
-            title="No issues yet"
+            title="No tasks yet"
             description={tracked ? "Open issues on GitHub show up here." : undefined}
           />
         ) : showing === "board" ? (
@@ -439,7 +421,7 @@ export function IssuesView({
             tracked={tracked}
             known={known}
             onMove={move}
-            onOpen={setPeek}
+            onOpen={onOpenPage}
           />
         ) : rows.length === 0 ? (
           <NoRows query={query} />
@@ -472,7 +454,9 @@ export function IssuesView({
           onClose={() => setPeek(null)}
           onOpenPage={() => onOpenPage(peek)}
           onOpenThread={onOpenThread}
-          onOpenIssue={setPeek}
+          onOpenIssue={(issueId, inTab) =>
+            inTab ? onOpenPage(issueId, true) : setPeek(issueId)
+          }
         />
       ) : null}
       {picking ? (
@@ -486,9 +470,7 @@ export function IssuesView({
           }}
         />
       ) : null}
-      {creating ? (
-        <NewIssue project={project} onClose={() => setCreating(false)} />
-      ) : null}
+      {asking ? <NewIssue project={project} onClose={() => setCreating(false)} /> : null}
     </div>
   )
 }
@@ -540,7 +522,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
     <Dialog
       open
       size="lg"
-      title="New issue"
+      title="New task"
       className="issues-new"
       overlayClassName="issues-new-overlay"
       showCloseButton={false}
@@ -617,7 +599,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             press="scale"
             disabled={sending || prompt.trim().length === 0}
           >
-            Create issue
+            Create task
           </Button>
         </div>
       </form>

@@ -1,0 +1,204 @@
+import { describe, expect, it } from "vitest"
+import { loadWorkspace, openSession } from "../../../workspace/adapters/store/commands"
+import { selectFocusedSessionId } from "../../../workspace/adapters/store/selectors"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
+import { leadTab, neighbourOf } from "../../model/project-tabs"
+import { issuesActions } from "./issues-store"
+import {
+  closeTab,
+  newChatTab,
+  selectTab,
+  showLead,
+  showProject,
+} from "./project-tabs-commands"
+import { tabsOf } from "./places-slice"
+
+const projects = ["desktop", "gateway"] as const
+const lead = (project: string) => `lead-${project}`
+
+function random(seed: number) {
+  let value = seed >>> 0
+  return (n: number) => {
+    value = (value + 0x6d2b79f5) >>> 0
+    let t = value
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) % n
+  }
+}
+
+async function start() {
+  const base = testIndex()
+  const index = {
+    ...base,
+    channels: base.channels.map((channel) =>
+      projects.includes(channel.id as (typeof projects)[number])
+        ? { ...channel, coordinatorConversationId: lead(channel.id), coordinatorOn: true }
+        : channel,
+    ),
+  }
+  const store = testStore(fakeSource(index))
+  await store.dispatch(loadWorkspace())
+  await settle()
+  return store
+}
+
+type Store = Awaited<ReturnType<typeof start>>
+
+function check(store: Store, step: string) {
+  const state = store.getState()
+  const places = state.issues.places
+  for (const project of Object.keys(places.projects)) {
+    const tabs = tabsOf(places, project)
+    const ids = tabs.tabs.map((tab) => tab.id)
+    expect(new Set(ids).size, `${step}: a tab open twice in ${project}`).toBe(ids.length)
+    expect(
+      tabs.front === leadTab || ids.includes(tabs.front),
+      `${step}: ${project}'s front ${tabs.front} is not open`,
+    ).toBe(true)
+  }
+  if (places.shown.kind !== "project") return
+  const tabs = tabsOf(places, places.shown.project)
+  const front = tabs.tabs.find((tab) => tab.id === tabs.front)
+  const inFront = selectFocusedSessionId(state)
+  if (tabs.front === leadTab)
+    expect(inFront, `${step}: the lead tab draws another conversation`).toBe(
+      lead(places.shown.project),
+    )
+  if (front?.kind === "chat")
+    expect(inFront, `${step}: the chat tab draws another conversation`).toBe(
+      front.sessionId,
+    )
+}
+
+describe("project tabs against random runs", () => {
+  it("keeps every tab once, the front tab open, and the drawn chat in front", async () => {
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const store = await start()
+      const pick = random(seed)
+      for (let step = 0; step < 60; step += 1) {
+        const project = projects[pick(projects.length)] as string
+        const shown = store.getState().issues.places.shown
+        const here = shown.kind === "project" ? shown.project : project
+        const tabs = tabsOf(store.getState().issues.places, here).tabs
+        const some = tabs.length ? tabs[pick(tabs.length)]?.id : undefined
+        const move = pick(13)
+        const name = `seed ${seed} step ${step} move ${move}`
+        if (move === 0) store.dispatch(showProject(project))
+        else if (move === 1) store.dispatch(showLead(project))
+        else if (move === 2) store.dispatch(issuesActions.tasksAdded({ project: here }))
+        else if (move === 3)
+          store.dispatch(
+            issuesActions.taskTabOpened({ project: here, issueId: `i${pick(3)}` }),
+          )
+        else if (move === 4)
+          store.dispatch(
+            issuesActions.taskOpened({ project: here, issueId: `i${pick(3)}` }),
+          )
+        else if (move === 5) store.dispatch(issuesActions.backToList({ project: here }))
+        else if (move === 6)
+          store.dispatch(issuesActions.browserAdded({ project: here, url: "" }))
+        else if (move === 7) store.dispatch(newChatTab(here))
+        else if (move === 8 && some) store.dispatch(selectTab(here, some))
+        else if (move === 9 && some) store.dispatch(closeTab(here, some))
+        else if (move === 10)
+          store.dispatch(openSession({ sessionId: "abcd"[pick(4)] as string }))
+        else if (move === 11) store.dispatch(issuesActions.allShown())
+        else if (move === 12) store.dispatch(issuesActions.newTaskAsked())
+        check(store, name)
+      }
+    }
+  })
+
+  it("hands the front to the right neighbour, else the left, else the lead", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+    store.dispatch(issuesActions.taskTabOpened({ project: "desktop", issueId: "i1" }))
+    store.dispatch(issuesActions.taskTabOpened({ project: "desktop", issueId: "i2" }))
+    store.dispatch(selectTab("desktop", "task:i1"))
+    const before = tabsOf(store.getState().issues.places, "desktop").tabs
+    store.dispatch(closeTab("desktop", "task:i1"))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      neighbourOf(before, "task:i1"),
+    )
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("task:i2")
+    store.dispatch(closeTab("desktop", "task:i2"))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("tasks")
+    store.dispatch(closeTab("desktop", "tasks"))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(leadTab)
+    expect(selectFocusedSessionId(store.getState())).toBe(lead("desktop"))
+  })
+
+  it("follows a thread the workspace brings forward into its chat tab", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    const places = store.getState().issues.places
+    expect(places.shown).toEqual({ kind: "project", project: "desktop" })
+    expect(tabsOf(places, "desktop").front).toBe("chat:b")
+  })
+
+  it("follows Open thread into the chat tab when the pane already holds it", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("tasks")
+    store.dispatch(openSession({ sessionId: "b" }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("chat:b")
+    store.dispatch(issuesActions.allShown())
+    store.dispatch(openSession({ sessionId: "b" }))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "desktop",
+    })
+  })
+
+  it("keeps one conversation behind the lead tab of a project with no lead", async () => {
+    const store = await start()
+    const project = store
+      .getState()
+      .workspace.channels.find((channel) => !projects.includes(channel.id as never))?.id
+    expect(project).toBeDefined()
+    const id = project as string
+    store.dispatch(showProject(id))
+    const drawn = selectFocusedSessionId(store.getState())
+    const drafts = Object.keys(store.getState().workspace.drafts).length
+    for (let round = 0; round < 3; round += 1) {
+      store.dispatch(issuesActions.tasksAdded({ project: id }))
+      store.dispatch(selectTab(id, leadTab))
+      store.dispatch(issuesActions.allShown())
+      store.dispatch(showProject(id))
+    }
+    expect(selectFocusedSessionId(store.getState())).toBe(drawn)
+    expect(Object.keys(store.getState().workspace.drafts).length).toBe(drafts)
+  })
+
+  it("asks for a new task on the list, never behind a held task page", async () => {
+    const store = await start()
+    store.dispatch(issuesActions.allPageShown({ project: "desktop", issueId: "i1" }))
+    store.dispatch(issuesActions.newTaskAsked())
+    expect(store.getState().issues.places.shown).toEqual({ kind: "all" })
+    store.dispatch(showProject("desktop"))
+    store.dispatch(issuesActions.taskOpened({ project: "desktop", issueId: "i1" }))
+    store.dispatch(issuesActions.newTaskAsked())
+    const tasks = tabsOf(store.getState().issues.places, "desktop")
+    expect(tasks.front).toBe("tasks")
+    expect(tasks.tabs.find((tab) => tab.kind === "tasks")).toMatchObject({ page: null })
+  })
+
+  it("keeps an unsent chat's tab, and opens its chat again when chosen", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(newChatTab("desktop"))
+    const chat = tabsOf(store.getState().issues.places, "desktop").front
+    store.dispatch(selectTab("desktop", leadTab))
+    expect(
+      tabsOf(store.getState().issues.places, "desktop").tabs.map((tab) => tab.id),
+    ).toContain(chat)
+    store.dispatch(selectTab("desktop", chat))
+    expect(`chat:${selectFocusedSessionId(store.getState())}`).toBe(chat)
+  })
+})

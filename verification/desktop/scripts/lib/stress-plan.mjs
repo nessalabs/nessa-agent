@@ -195,15 +195,15 @@ export const KNOBS = {
   },
   issueBoards: {
     default: 1,
-    what: "times the Issues layout is chosen in Settings, a new issue is opened on the project's board, moved from Todo to Backlog, peeked, given two sub-issues on the gateway whose rows and done tally follow the feed in the peek, and the window goes back to three columns",
+    what: "times the Issues layout is chosen in Settings, a new task is opened on a project's board, moved from Todo to Backlog, opened, given two sub-tasks on the gateway whose rows and done tally follow the feed in the peek, and the window goes back to three columns",
   },
-  issueAgents: {
+  projectTabs: {
     default: 1,
-    what: "times a project is made, the Issues layout is chosen, ⇧⌘A goes to its Agents place (not the overview), the project's coordinator row is chosen twice and written to there, the chat opens beside the list, the row follows it, the project still has one coordinator chat, and the window goes back to three columns",
+    what: "times a project's page is walked in the Issues layout: a click opens its lead tab, the + menu opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief",
   },
   needsYous: {
     default: 1,
-    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open issue #n shows the issue's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
+    what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open task #n shows the task's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
   },
   issueAnswers: {
     default: 1,
@@ -211,7 +211,7 @@ export const KNOBS = {
   },
   issueSidebars: {
     default: 1,
-    what: "times the Issues layout's sidebar counts a new issue in Issues and in its project from the owner-wide feed, opens every project's list and the issue's page from it, and goes back to the project",
+    what: "times the Issues layout's sidebar opens on Tasks with no Agents row, counts a task made in a project's Tasks tab in Tasks and in its project from the owner-wide feed, opens the task's page from Tasks, and goes back to the project on the tab it left in front",
   },
   tunnels: {
     default: 1,
@@ -477,7 +477,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.notices, () => ({ kind: "notice" }))
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
-  add(knobs.issueAgents, () => ({ kind: "issueAgents" }))
+  add(knobs.projectTabs, () => ({ kind: "projectTabs" }))
   add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
   add(knobs.issueAnswers, () => ({ kind: "issueAnswer" }))

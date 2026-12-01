@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { inNewTab, type OpenIssue } from "./open-issue"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
 import type { IssueCard } from "@nessa/client"
 import { groupLabels, type ListRow } from "../model/issue-list"
@@ -24,7 +25,7 @@ export function IssuesList({
   projectOf: (card: IssueCard) => string
   rows: readonly ListRow<IssueCard>[]
   pending: (issueId: string) => boolean
-  onOpen: (issueId: string) => void
+  onOpen: OpenIssue
   onPeek: (issueId: string) => void
   startAt?: string | null
 }) {
@@ -85,7 +86,7 @@ export function IssuesList({
       ref={box}
       className="issues-list"
       role="listbox"
-      aria-label="Issues"
+      aria-label="Tasks"
       aria-activedescendant={mounted ? `issue-row-${shown}` : undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
@@ -109,7 +110,7 @@ export function IssuesList({
                 <StatusRing status={row.group} />
               )}
               <span>{groupLabels[row.group]}</span>
-              <span className="issues-count">{row.count}</span>
+              <span className="issues-count nessa-count">{row.count}</span>
             </div>
           ) : (
             <ListRowView
@@ -120,9 +121,9 @@ export function IssuesList({
               last={row.last}
               active={row.card.issueId === active}
               pending={pending(row.card.issueId)}
-              onClick={() => {
+              onClick={(event) => {
                 setActive(row.card.issueId)
-                onOpen(row.card.issueId)
+                onOpen(row.card.issueId, inNewTab(event))
               }}
             />
           )
@@ -149,7 +150,7 @@ function ListRowView({
   last: boolean
   active: boolean
   pending: boolean
-  onClick: () => void
+  onClick: (event: MouseEvent<HTMLElement>) => void
 }) {
   const lead = useLead(project, card)
   const age = useAge(card.updatedAt)
@@ -175,7 +176,7 @@ function ListRowView({
           {card.childCount > 0 ? (
             <span
               className="issues-list-subs"
-              aria-label={`${card.doneChildren} of ${card.childCount} sub-issues done`}
+              aria-label={`${card.doneChildren} of ${card.childCount} sub-tasks done`}
             >
               {card.doneChildren}/{card.childCount}
             </span>

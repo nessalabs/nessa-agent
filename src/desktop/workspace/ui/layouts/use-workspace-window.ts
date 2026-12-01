@@ -534,6 +534,14 @@ function useWorkspaceSwitcher(
             if (switcher) return false
             dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
           },
+          ...(region.newItem
+            ? {
+                newSession: () => {
+                  if (switcher || !region.newItem) return false
+                  dispatch(region.newItem())
+                },
+              }
+            : {}),
           // Searching the list brings it back first; with no list, it is a jump.
           search: () => {
             if (switcher) return false

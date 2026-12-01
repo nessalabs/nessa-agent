@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react"
+import type { OpenIssue } from "./open-issue"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
@@ -29,7 +30,7 @@ export function NoRows({ query }: { query: string }) {
   return (
     <EmptyState
       title={query.trim() ? "Nothing matches" : "Nothing here"}
-      description={query.trim() ? "Try fewer words." : "Issues in this tab show up here."}
+      description={query.trim() ? "Try fewer words." : "Tasks in this tab show up here."}
     />
   )
 }
@@ -49,13 +50,13 @@ export function IssuePeek({
   onClose: () => void
   onOpenPage: () => void
   onOpenThread: (threadId: string) => void
-  onOpenIssue: (issueId: string) => void
+  onOpenIssue: OpenIssue
 }) {
   return (
     <Dialog
       open
       size="full"
-      title="Issue"
+      title="Task"
       className="issues-peek"
       overlayClassName="issues-peek-overlay"
       showCloseButton={false}

@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useState, type MouseEvent } from "react"
+import { inNewTab, type OpenIssue } from "../open-issue"
 import { Meter } from "@nessa-ui/react/meter"
 import type { IssueCard } from "@nessa/client"
 import { useWorkspaceSelector } from "../../../workspace/adapters/store/hooks"
@@ -17,7 +18,7 @@ export interface SubIssuesProps {
   readonly project: string
   readonly card: IssueCard
   readonly variant: "peek" | "page"
-  readonly onOpenIssue: (issueId: string) => void
+  readonly onOpenIssue: OpenIssue
 }
 
 export function SubIssues({ project, card, variant, onOpenIssue }: SubIssuesProps) {
@@ -38,19 +39,19 @@ export function SubIssues({ project, card, variant, onOpenIssue }: SubIssuesProp
   return (
     <section
       className="issue-subs"
-      aria-label="Sub-issues"
+      aria-label="Sub-tasks"
       data-variant={variant}
       data-reading={list.reading || undefined}
     >
       <div className="issue-subs-head">
-        <h3>Sub-issues</h3>
+        <h3>Sub-tasks</h3>
         <span className="issue-subs-count">
           {done} of {card.childCount} done
         </span>
         <Meter
           className="issue-subs-meter"
           tone="good"
-          label="Sub-issues done"
+          label="Sub-tasks done"
           value={card.childCount ? done / card.childCount : 0}
           valueText={`${done} of ${card.childCount} done`}
         />
@@ -62,7 +63,7 @@ export function SubIssues({ project, card, variant, onOpenIssue }: SubIssuesProp
               project={project}
               card={child}
               status={status}
-              onOpen={() => onOpenIssue(child.issueId)}
+              onOpen={(event) => onOpenIssue(child.issueId, inNewTab(event))}
             />
           </li>
         ))}
@@ -82,7 +83,7 @@ export function SubIssues({ project, card, variant, onOpenIssue }: SubIssuesProp
         </button>
       ) : null}
       {list.refused ? (
-        <p className="issue-subs-refused">Some sub-issues could not be read.</p>
+        <p className="issue-subs-refused">Some sub-tasks could not be read.</p>
       ) : null}
     </section>
   )
@@ -97,7 +98,7 @@ function SubIssueRow({
   project: string
   card: IssueCard
   status: string
-  onOpen: () => void
+  onOpen: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
   const lead = useLead(project, card)
   return (

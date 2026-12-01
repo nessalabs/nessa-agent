@@ -6,30 +6,38 @@ import { css, keys, names } from "./lib/selectors.mjs"
 
 const meta = {
   name: "issues-board",
-  summary: "Issues layout: list, new issue, peek, page, board and list fallback",
+  summary:
+    "Issues layout: tasks, a project's Tasks tab, new task, peek, page, board and list fallback",
   defaults: { engine: "chromium,webkit", layout: "issues" },
   help: `
 Usage: node verification/desktop/scripts/issues-board.mjs [options] [--shots <dir>]
 
 Checks, per engine:
-  list         the Issues layout opens on the list, grouped, with tab counts,
+  list         the Issues layout opens on Tasks, grouped, with tab counts,
                and no right-panel toggle in the titlebar;
                j/k move the active row
-  create       New issue is one prompt; ⌘↵ creates it, which starts the
+  project      a project row opens its page on the lead tab; the + menu's
+               Tasks opens that project's Tasks tab; the sidebar has no
+               Agents row and offers New project
+  create       New task is one prompt; ⌘↵ creates it, which starts the
                default agent and adds a row under Working, led by it
   peek         Space peeks the active row, with its description read
   peek-escape  Escape closes the peek and focus is back on the list
-  page         Enter opens the issue's page; Hand off offers agents that
-               start a new thread first; Back returns to the list
+  page         Enter opens the task's page; Back returns to the list; an
+               unled task's Hand to an agent offers agents that start a new
+               thread first
   sub-issues   a parent's page says "1 of 5 done" over an 80x3 bar, five 36px
                rows by status with the child closed long ago last; a row opens
                its page, and that child is not on the list
-  board        Board shows five columns with their counts
+  board        Board shows five columns with their counts; a column whose
+               cards fit is at least as tall as its cards
+  board-open   a plain click on a board card opens its page; Back returns
+               to the board
   virtual      a column of thousands draws at most a screenful of cards
   move         Space, Left, Space moves the new card to Todo, and it settles
   settings     Settings › Workspace › Layout offers Issues third, chosen
   source       the project's settings change its issues to a GitHub repository,
-               and the bar stops offering New issue
+               and the bar stops offering New task
   narrow       at 900px wide the board gives way to the list
   console      no console.error / pageerror`,
 }
@@ -57,7 +65,7 @@ await main(meta, async ({ options, rep, url }) => {
         () => document.querySelectorAll(".issues-list-row").length > 0,
       )
       const groups = await page.locator(".issues-list-group").count()
-      if (groups === 0) throw new Error("the list has no groups")
+      if (groups === 1) throw new Error("a list of one group kept its heading")
       const panelToggles = await page.locator(".workspace-titlebar-trailing").count()
       if (panelToggles !== 0) throw new Error("the titlebar offers the right panel")
       const tabs = await page.locator(".issues-tab").allInnerTexts()
@@ -85,8 +93,38 @@ await main(meta, async ({ options, rep, url }) => {
       return
     }
     const { page } = opened
+    const inProject = await attempt(rep, { ...base, name: "project" }, async () => {
+      const side = page.locator(".issues-side")
+      const labels = await side
+        .locator("[data-row]")
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label") ?? ""))
+      if (!labels[0]?.startsWith("Tasks"))
+        throw new Error(`rows read ${labels.join(" | ")}`)
+      if (labels.some((label) => label.startsWith("Agents")))
+        throw new Error("the sidebar still has an Agents row")
+      if (!(await side.getByRole("button", { name: "New project" }).count()))
+        throw new Error("the Projects header offers no New project")
+      const project = side.locator("[data-row]", { hasText: "desktop-app" }).first()
+      await project.click()
+      await need(page, ".project-page", "the project page")
+      const front = await page
+        .locator(".project-tabs [role=tab][aria-selected=true]")
+        .getAttribute("data-tab")
+      if (front !== "lead") throw new Error(`a project opens on its ${front} tab`)
+      await page.getByRole("button", { name: "Open a tab" }).click()
+      await page.getByRole("menuitem", { name: /^Tasks/ }).click()
+      await need(page, ".project-page .issues-view[data-project]", "the Tasks tab")
+      await page.waitForFunction(
+        () => document.querySelectorAll(".issues-list-row").length > 0,
+      )
+      return {}
+    })
+    if (!inProject.ok) {
+      await opened.close()
+      return
+    }
     await attempt(rep, { ...base, name: "create" }, async () => {
-      await page.getByRole("button", { name: "New issue", exact: true }).click()
+      await page.getByRole("button", { name: "New task", exact: true }).click()
       const dialog = page.getByRole("dialog")
       await dialog.locator("textarea").fill(`${title}. More words.`)
       const top = await page
@@ -152,7 +190,7 @@ await main(meta, async ({ options, rep, url }) => {
     })
     await attempt(rep, { ...base, name: "page" }, async () => {
       await page.keyboard.press("Enter")
-      await need(page, ".issues-page .issue-detail", "the issue page")
+      await need(page, ".issues-page .issue-detail", "the task page")
       const focused = await page.evaluate(() =>
         Boolean(document.activeElement?.closest(".issues-view[data-showing='page']")),
       )
@@ -166,24 +204,6 @@ await main(meta, async ({ options, rep, url }) => {
             ?.textContent?.includes("Reading"),
       )
       if (shots) await page.screenshot({ path: `${shots}/issues-page-${engine}.png` })
-      await page
-        .locator(".issues-page")
-        .getByRole("button", { name: "Hand off" })
-        .first()
-        .click()
-      const picker = page.locator(".issues-thread-dialog")
-      await picker.waitFor()
-      const agents = await picker
-        .getByRole("list", { name: "Start a new thread" })
-        .locator(".issue-thread")
-        .count()
-      if (agents === 0) throw new Error("hand off offers no agent to start a new thread")
-      if (shots) await page.screenshot({ path: `${shots}/issues-hand-off-${engine}.png` })
-      await picker.getByRole("button", { name: "Close" }).click()
-      await picker.waitFor({ state: "hidden" })
-      await page.waitForFunction(
-        () => document.activeElement?.textContent?.trim() === "Hand off",
-      )
       await page.keyboard.press("Escape")
       await need(page, ".issues-list", "the list again")
       const listFocused = await page
@@ -196,8 +216,33 @@ await main(meta, async ({ options, rep, url }) => {
         .catch(() => false)
       if (!listFocused) throw new Error("focus did not return to the list from the page")
       await page.keyboard.press("Enter")
-      await need(page, ".issues-page .issue-detail", "the issue page again")
-      await page.getByRole("button", { name: "Back to the issues" }).click()
+      await need(page, ".issues-page .issue-detail", "the task page again")
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
+      await need(page, ".issues-list", "the list after Back")
+      await page
+        .locator(".issues-list-row", { hasText: "Show when a Cloud Box is waking" })
+        .first()
+        .click()
+      const owner = page.locator(".issues-page .issue-owner")
+      await owner.waitFor()
+      if (!(await owner.innerText()).includes("No one is on this yet."))
+        throw new Error(`an unled task's owner row reads ${await owner.innerText()}`)
+      await owner.getByRole("button", { name: "Hand to an agent" }).click()
+      const picker = page.locator(".issues-thread-dialog")
+      await picker.waitFor()
+      const agents = await picker
+        .getByRole("list", { name: "Start a new thread" })
+        .locator(".issue-thread")
+        .count()
+      if (agents === 0)
+        throw new Error("Hand to an agent offers no agent to start a new thread")
+      if (shots) await page.screenshot({ path: `${shots}/issues-hand-off-${engine}.png` })
+      await picker.getByRole("button", { name: "Close" }).click()
+      await picker.waitFor({ state: "hidden" })
+      await page.waitForFunction(
+        () => document.activeElement?.textContent?.trim() === "Hand to an agent",
+      )
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
       await need(page, ".issues-list", "the list after Back")
       return {}
     })
@@ -276,7 +321,7 @@ await main(meta, async ({ options, rep, url }) => {
       await page
         .locator(".issues-page .issue-detail-title", { hasText: "Declare two gateways" })
         .waitFor()
-      await page.getByRole("button", { name: "Back to the issues" }).click()
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
       await need(page, ".issues-list", "the list after a sub-issue")
       await page.getByRole("tab", { name: /^All/ }).click()
       const leaked = await page
@@ -306,7 +351,38 @@ await main(meta, async ({ options, rep, url }) => {
         () => document.querySelectorAll(".issues-column-name").length === 5,
       )
       if (shots) await page.screenshot({ path: `${shots}/issues-board-${engine}.png` })
-      return { columns: heads.length }
+      const fits = await page.locator(".issues-column").evaluateAll((columns) =>
+        columns.flatMap((column) => {
+          const list = column.querySelector(".issues-column-list")
+          const cards = [...column.querySelectorAll(".issue-card")]
+          if (!list || cards.length === 0 || list.scrollHeight > list.clientHeight + 1)
+            return []
+          return [
+            {
+              status: column.getAttribute("data-status"),
+              bottom: column.getBoundingClientRect().bottom,
+              last: Math.max(...cards.map((card) => card.getBoundingClientRect().bottom)),
+            },
+          ]
+        }),
+      )
+      if (fits.length === 0) throw new Error("no column's cards fit to measure")
+      const cut = fits.filter((each) => each.bottom + 0.5 < each.last)
+      if (cut.length)
+        throw new Error(`columns end above their cards: ${JSON.stringify(cut)}`)
+      return { columns: heads.length, measured: fits.length }
+    })
+    await attempt(rep, { ...base, name: "board-open" }, async () => {
+      const card = page.locator(".issue-card").first()
+      const label = await card.getAttribute("aria-label")
+      await card.click()
+      await need(page, ".issues-page .issue-detail", "the task page from a card")
+      const shown = await page.locator(".issues-page .issue-detail-title").innerText()
+      if (!label?.endsWith(shown.trim()))
+        throw new Error(`a click on ${label} opened ${shown}`)
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
+      await need(page, ".issues-board", "the board after Back")
+      return {}
     })
     await attempt(rep, { ...base, name: "virtual" }, async () => {
       const counts = await page.locator(".issues-column-count").allTextContents()
@@ -383,7 +459,7 @@ await main(meta, async ({ options, rep, url }) => {
       await page.waitForFunction(
         () =>
           ![...document.querySelectorAll(".issues-header button")].some(
-            (button) => button.textContent?.trim() === "New issue",
+            (button) => button.textContent?.trim() === "New task",
           ),
       )
       return {}

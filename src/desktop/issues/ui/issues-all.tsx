@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react"
+import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { SearchField } from "@nessa-ui/react/search-field"
@@ -11,18 +12,19 @@ import { everyCards, everyPhase } from "../model/every-project"
 import { shownStatus } from "../model/issue-copy"
 import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { issuesActions } from "../adapters/store/issues-store"
 import { leadWaits } from "./issue-card"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
 import { useFollowProject } from "./issues-context"
 import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
-import { NewIssue, useCanCreate } from "./issues-view"
+import { NewIssue, useCanCreate, useNewTask } from "./issues-view"
 
 export function AllIssuesView({
   onOpenPage,
   onOpenThread,
 }: {
-  onOpenPage: (project: string, issueId: string) => void
+  onOpenPage: (project: string, issueId: string, inTab?: boolean) => void
   onOpenThread: (threadId: string) => void
 }) {
   const copies = useEveryCopies()
@@ -33,7 +35,9 @@ export function AllIssuesView({
   const [tab, setTab] = useState<IssueTab>("active")
   const [query, setQuery] = useState("")
   const [peek, setPeek] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const dispatch = useDispatch()
+  const setCreating = (open: boolean) =>
+    dispatch(open ? issuesActions.newTaskAsked() : issuesActions.newTaskClosed())
   const search = useRef<HTMLInputElement>(null)
   const listed = useMemo(() => everyCards(copies, projectOf), [copies, projectOf])
   const byId = useMemo(
@@ -71,10 +75,11 @@ export function AllIssuesView({
       : (channels[0]?.id ?? null)
   useFollowProject(chosenTarget)
   const target = useCanCreate(chosenTarget) ? chosenTarget : null
+  const asking = useNewTask(chosenTarget)
   const projectFor = (card: IssueCard) => byId.get(card.issueId)?.project ?? ""
-  const open = (issueId: string) => {
+  const open = (issueId: string, inTab?: boolean) => {
     const at = byId.get(issueId)
-    if (at) onOpenPage(at.project, issueId)
+    if (at) onOpenPage(at.project, issueId, inTab)
   }
   const peeked = peek ? byId.get(peek) : undefined
   useFollowProject(peeked?.project ?? null)
@@ -94,7 +99,7 @@ export function AllIssuesView({
       }}
     >
       <header className="issues-bar issues-header">
-        <h1 className="issues-title">Issues</h1>
+        <h1 className="issues-title">Tasks</h1>
         <span className="issues-spacer" />
         {target ? (
           <Button
@@ -105,17 +110,17 @@ export function AllIssuesView({
             onClick={() => setCreating(true)}
           >
             <DesktopIcon name="add" />
-            New issue
+            New task
           </Button>
         ) : null}
       </header>
       <div className="issues-tabs-row">
         <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
-          <TabsList aria-label="Which issues" className="issues-tabs">
+          <TabsList aria-label="Which tasks" className="issues-tabs">
             {issueTabs.map((each) => (
               <TabsTrigger key={each.id} value={each.id} className="issues-tab">
                 {each.label}
-                <span className="issues-count">{counts[each.id]}</span>
+                <span className="issues-count nessa-count">{counts[each.id]}</span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -124,7 +129,7 @@ export function AllIssuesView({
         <SearchField
           ref={search}
           className="issues-search"
-          aria-label="Search issues"
+          aria-label="Search tasks"
           placeholder="Search"
           value={query}
           onValueChange={setQuery}
@@ -145,11 +150,11 @@ export function AllIssuesView({
       <div className="issues-body">
         {cards.length === 0 && phase === "ended" ? (
           <EmptyState
-            title="No issues here"
-            description="No gateway this window is connected to keeps issues."
+            title="No tasks here"
+            description="No gateway this window is connected to keeps tasks."
           />
         ) : cards.length === 0 && phase !== "live" ? null : cards.length === 0 ? (
-          <EmptyState title="No issues yet" />
+          <EmptyState title="No tasks yet" />
         ) : rows.length === 0 ? (
           <NoRows query={query} />
         ) : (
@@ -173,10 +178,12 @@ export function AllIssuesView({
           onClose={() => setPeek(null)}
           onOpenPage={() => onOpenPage(peeked.project, peeked.card.issueId)}
           onOpenThread={onOpenThread}
-          onOpenIssue={setPeek}
+          onOpenIssue={(issueId, inTab) =>
+            inTab ? open(issueId, true) : setPeek(issueId)
+          }
         />
       ) : null}
-      {creating && target ? (
+      {asking && target ? (
         <NewIssue project={target} onClose={() => setCreating(false)} />
       ) : null}
     </div>

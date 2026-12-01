@@ -280,7 +280,7 @@ export function GithubSheetView({
           </>
         ) : null}
         {read && read.pullRequests.length === 0 && read.issues.length === 0 ? (
-          <p className="issue-git-empty">Nothing on GitHub links to this issue yet.</p>
+          <p className="issue-git-empty">Nothing on GitHub links to this task yet.</p>
         ) : null}
         {read?.truncated ? (
           <p className="issue-git-empty">

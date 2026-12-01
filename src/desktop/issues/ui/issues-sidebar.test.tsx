@@ -16,7 +16,7 @@ import {
   inMemoryIssues,
   type InMemoryIssues,
 } from "../adapters/in-memory/in-memory-issues"
-import { selectIssuesShown } from "../adapters/store/issues-store"
+import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
@@ -117,23 +117,25 @@ const current = () =>
     each.getAttribute("aria-label"),
   )
 
+const tabs = () =>
+  [...host.querySelectorAll<HTMLElement>(".project-tabs [role='tab']")].map((tab) => ({
+    label: tab.getAttribute("title"),
+    selected: tab.getAttribute("aria-selected") === "true",
+  }))
+
+const listRow = (title: string) =>
+  [...host.querySelectorAll<HTMLElement>(".issues-list-row")].find((each) =>
+    each.textContent?.includes(title),
+  )
+
 describe("the Issues sidebar", () => {
-  it("counts open issues per project and in all, and running sessions", async () => {
+  it("counts open tasks per project and in all", async () => {
     const { root } = await render()
-    expect(rows()).toEqual([
-      "Issues, 3",
-      "Agents, 1 running",
-      "desktop, 2 open",
-      "empty",
-      "gateway, 1 open",
-    ])
-    expect(
-      row("Agents")?.closest("li")?.querySelector(".issues-side-count")?.textContent,
-    ).toBe("1")
+    expect(rows()).toEqual(["Tasks, 3", "desktop, 2 open", "empty", "gateway, 1 open"])
     await act(async () => root.unmount())
   })
 
-  it("shows Needs you only while a decision waits and opens the Needs you viewer from it, and Agents opens the Agents place, never the workspace overview", async () => {
+  it("shows Needs you only while a decision waits and opens the Needs you viewer from it", async () => {
     const { root, store } = await render({ waiting: true })
     expect(rows()).toContain("Needs you, 1 waits on you")
     const opened: unknown[] = []
@@ -143,23 +145,12 @@ describe("the Issues sidebar", () => {
     window.removeEventListener("nessa:open-decisions", heard)
     expect(opened).toEqual([{}])
     expect(store.getState().workspace.content).toBe("panes")
-    expect(current()).toEqual(["desktop, 2 open"])
-    await act(async () => row("Agents")?.click())
-    expect(store.getState().workspace.content).toBe("panes")
-    expect(store.getState().issues.places.shown.kind).toBe("agents")
-    expect(current()).toEqual([expect.stringMatching(/^Agents/)])
-    await act(async () => row("Issues")?.click())
-    expect(store.getState().workspace.content).toBe("panes")
-    expect(current()).toEqual(["Issues, 3"])
-    expect(host.querySelectorAll(".issues-list-row")).toHaveLength(3)
-    await act(async () => row("Agents")?.click())
-    await act(async () => row("gateway")?.click())
-    expect(store.getState().workspace.content).toBe("panes")
-    expect(current()).toEqual(["gateway, 1 open"])
+    expect(current()).toEqual(["Tasks, 3"])
+    expect(rows().some((label) => label?.startsWith("Agents"))).toBe(false)
     await act(async () => root.unmount())
   })
 
-  it("follows the feed: a new issue and a closed one move the counts", async () => {
+  it("follows the feed: a new task and a closed one move the counts", async () => {
     const { root, gateway } = await render()
     await act(async () => {
       gateway.seed({ projectId: "gateway", title: "Four" })
@@ -167,7 +158,7 @@ describe("the Issues sidebar", () => {
       if (first) gateway.touch(first.issueId, { status: "done" })
       await settle(20)
     })
-    expect(rows().slice(0, 1)).toEqual(["Issues, 3"])
+    expect(rows().slice(0, 1)).toEqual(["Tasks, 3"])
     expect(row("desktop")?.getAttribute("aria-label")).toBe("desktop, 1 open")
     expect(row("gateway")?.getAttribute("aria-label")).toBe("gateway, 2 open")
     await act(async () => root.unmount())
@@ -180,51 +171,45 @@ describe("the Issues sidebar", () => {
       await settle(20)
     })
     expect(row("gateway")?.getAttribute("aria-label")).toBe("gateway")
-    expect(rows()[0]).toBe("Issues, 2")
+    expect(rows()[0]).toBe("Tasks, 2")
     await act(async () => root.unmount())
   })
 
-  it("marks the place shown, and goes to every project's issues and back to one", async () => {
+  it("marks the place shown, and goes to every project's tasks and to one project", async () => {
     const { store, root } = await render()
-    expect(current()).toEqual(["desktop, 2 open"])
-    await act(async () => row("Issues")?.click())
-    expect(selectIssuesShown(store.getState())).toEqual({ kind: "issues", scope: "all" })
-    expect(current()).toEqual(["Issues, 3"])
+    expect(current()).toEqual(["Tasks, 3"])
     expect(
       host.querySelector(".issues-view[data-scope='all'] .issues-title")?.textContent,
-    ).toBe("Issues")
+    ).toBe("Tasks")
     expect(host.querySelectorAll(".issues-list-row")).toHaveLength(3)
     await act(async () => row("gateway")?.click())
     expect(selectIssuesShown(store.getState())).toEqual({
-      kind: "issues",
-      scope: "project",
+      kind: "project",
+      project: "gateway",
     })
-    expect(store.getState().workspace.view.channelId).toBe("gateway")
     expect(current()).toEqual(["gateway, 1 open"])
+    expect(tabs()).toEqual([{ label: "gateway lead", selected: true }])
+    await act(async () => row("Tasks")?.click())
+    expect(selectIssuesShown(store.getState())).toEqual({ kind: "all" })
     await act(async () => root.unmount())
   })
 
-  it("opens an issue from every project's list on its own project's page, and comes back", async () => {
+  it("opens a task from every project's list on its own page, and comes back", async () => {
     const { store, root } = await render()
-    await act(async () => row("Issues")?.click())
-    const three = [...host.querySelectorAll<HTMLElement>(".issues-list-row")].find(
-      (each) => each.textContent?.includes("Three"),
-    )
-    await act(async () => three?.click())
+    await act(async () => listRow("Three")?.click())
     expect(selectIssuesShown(store.getState())).toMatchObject({
       kind: "page",
       project: "gateway",
-      from: "all",
     })
-    expect(current()).toEqual(["Issues, 3"])
+    expect(current()).toEqual(["Tasks, 3"])
     await act(async () =>
-      host.querySelector<HTMLElement>("[aria-label='Back to the issues']")?.click(),
+      host.querySelector<HTMLElement>("[aria-label='Back to the tasks']")?.click(),
     )
-    expect(selectIssuesShown(store.getState())).toEqual({ kind: "issues", scope: "all" })
+    expect(selectIssuesShown(store.getState())).toEqual({ kind: "all" })
     await act(async () => root.unmount())
   })
 
-  it("offers a new issue in every project's list only for a project that keeps its own", async () => {
+  it("offers a new task in every project's list only for a project that keeps its own", async () => {
     const { root } = await render({
       seed: (gateway) =>
         void gateway.setSource({
@@ -232,34 +217,120 @@ describe("the Issues sidebar", () => {
           source: { kind: "github", repository: "nessalabs/desktop-app" },
         }),
     })
-    const newIssue = () =>
+    const newTask = () =>
       [
         ...host.querySelectorAll<HTMLElement>(".issues-view[data-scope='all'] button"),
-      ].find((each) => each.textContent?.includes("New issue"))
-    await act(async () => row("Issues")?.click())
+      ].find((each) => each.textContent?.includes("New task"))
     await act(async () => settle(20))
     expect(host.querySelector(".issues-view[data-scope='all']")).not.toBeNull()
-    expect(newIssue()).toBeUndefined()
+    expect(newTask()).toBeUndefined()
     await act(async () => row("gateway")?.click())
-    await act(async () => row("Issues")?.click())
+    await act(async () => row("Tasks")?.click())
     await act(async () => settle(20))
-    expect(newIssue()).toBeDefined()
+    expect(newTask()).toBeDefined()
     await act(async () => root.unmount())
   })
 
   it("walks its rows with the arrow keys", async () => {
     const { root } = await render()
-    row("Issues")?.focus()
+    row("Tasks")?.focus()
     const key = (name: string) =>
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: name, bubbles: true }),
       )
     await act(async () => key("ArrowDown"))
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Agents, 1 running")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("desktop, 2 open")
     await act(async () => key("End"))
     expect(document.activeElement?.getAttribute("aria-label")).toBe("gateway, 1 open")
     await act(async () => key("Home"))
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Issues, 3")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Tasks, 3")
+    await act(async () => root.unmount())
+  })
+})
+
+describe("a project's tabs", () => {
+  it("keeps a task opened with ⌘ in a tab behind the list, and its Back goes to the list", async () => {
+    const { store, root } = await render()
+    await act(async () => row("desktop")?.click())
+    await act(async () => {
+      store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+      await settle(20)
+    })
+    expect(tabs()).toEqual([
+      { label: "desktop lead", selected: false },
+      { label: "Tasks", selected: true },
+    ])
+    await act(async () =>
+      listRow("One")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, metaKey: true }),
+      ),
+    )
+    expect(tabs()).toEqual([
+      { label: "desktop lead", selected: false },
+      { label: "Tasks", selected: true },
+      { label: "One", selected: false },
+    ])
+    const one = host.querySelector<HTMLElement>(".project-tabs [role='tab'][title='One']")
+    await act(async () => one?.click())
+    expect(host.querySelector(".issue-detail-title")?.textContent).toBe("One")
+    await act(async () =>
+      host.querySelector<HTMLElement>("[aria-label='Back to the tasks']")?.click(),
+    )
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("Tasks")
+    await act(async () =>
+      host.querySelector<HTMLElement>("[aria-label='Close One']")?.click(),
+    )
+    expect(tabs().map((tab) => tab.label)).toEqual(["desktop lead", "Tasks"])
+    await act(async () => root.unmount())
+  })
+
+  it("keeps each project's tabs, comes back to its front tab on one click, and to its lead on two", async () => {
+    const { store, root } = await render()
+    await act(async () => row("desktop")?.click())
+    await act(async () => {
+      store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+      await settle(20)
+    })
+    await act(async () => row("gateway")?.click())
+    expect(tabs()).toEqual([{ label: "gateway lead", selected: true }])
+    await act(async () => row("desktop")?.click())
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("Tasks")
+    await act(async () =>
+      row("desktop")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+    )
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("desktop lead")
+    await act(async () => root.unmount())
+  })
+})
+
+describe("making things from the Tasks layout", () => {
+  it("offers a new project from the Projects row", async () => {
+    const { root } = await render()
+    const head = host.querySelector<HTMLElement>(".issues-side-head")
+    expect(head?.textContent).toContain("Projects")
+    expect(head?.querySelector("button[aria-label='New project']")).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it("asks for a new task in a project on its Tasks tab, and closes it again", async () => {
+    const { store, root } = await render()
+    await act(async () => row("desktop")?.click())
+    await act(async () => {
+      store.dispatch(issuesActions.newTaskAsked())
+      await settle(20)
+    })
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("Tasks")
+    expect(store.getState().issues.places.creating).toBe(true)
+    expect(
+      host.ownerDocument.querySelector(
+        "[aria-label='What should be true when this is done?']",
+      ),
+    ).not.toBeNull()
+    await act(async () => {
+      store.dispatch(issuesActions.newTaskClosed())
+      await settle(20)
+    })
+    expect(store.getState().issues.places.creating).toBe(false)
     await act(async () => root.unmount())
   })
 })
