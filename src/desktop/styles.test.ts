@@ -675,7 +675,7 @@ it("defines every token the menus, the pickers and the Issues dialogs read on :r
     ...rules(menu),
     ...rules(styles).filter(({ selector }) => /\.desktop-popover/.test(selector)),
     ...rules(issues).filter(
-      ({ selector }) => !/\.issues-(?:view|panes|back)\b/.test(selector),
+      ({ selector }) => !/\.issues-(?:view|panes|back|inset)\b/.test(selector),
     ),
   ]
   // What the portalled rules define themselves (the popover material) is theirs.

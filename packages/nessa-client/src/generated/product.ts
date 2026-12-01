@@ -1264,6 +1264,15 @@ export interface OwnerDecisionOutcome {
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
+/** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
+export interface ConversationPlanProgress {
+  /** Steps the agent has finished. */
+  completed: number
+  /** Steps the agent is working on now. */
+  inProgress: number
+  /** Every step in the plan; at least `completed` plus `inProgress`. */
+  total: number
+}
 /** One conversation as a list row: what it is called, the last thing said in it, and when. Read from stored summaries and live state; listing never opens or resumes a provider. */
 export interface ConversationSummary {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
@@ -1278,6 +1287,10 @@ export interface ConversationSummary {
   updatedAtMs: number
   /** The conversation is open on this gateway and an invocation is in progress. */
   running: boolean
+  /** When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`. */
+  runningSinceMs?: number
+  /** How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway. */
+  plan?: ConversationPlanProgress
   /** Somebody archived the conversation and nothing has been said in it since. */
   archived: boolean
   /** The channel the conversation was created in, one channel.list returns. Absent for a conversation in the default channel. */
@@ -1291,6 +1304,8 @@ export interface ConversationListResult {
   conversations: ConversationSummary[]
   /** True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written). */
   complete: boolean
+  /** The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock. */
+  serverNowMs: number
   /** The shared chats this filter includes, when the peer cache was read. It names every one of them, including when `conversations` is an incomplete page of the local catalogue. Absent when the cache was not read or could not be read: a shared chat missing from `conversations` is not then a withdrawal. */
   sharedConversationIds?: string[]
 }
@@ -5704,6 +5719,7 @@ export const channelRules = {
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
+  maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
   maxReadyMethods: 186,
   maxAuthCredentialCharacters: 16384,

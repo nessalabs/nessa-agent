@@ -32,7 +32,7 @@ use crate::application::agent_execution::agents::{
 use crate::application::agent_execution::executions::{
     AdmittedQuestion, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent,
     ExecutionRequest, ExecutionUpdate, LateProviderResultRecord, NativeHooksLaunchCause,
-    NativeHooksLaunchRecord, PermissionAuthoritySource,
+    NativeHooksLaunchRecord, PermissionAuthoritySource, PlanProgress,
 };
 
 use crate::application::agent_execution::permissions::{
@@ -2910,6 +2910,19 @@ impl<P: AcpProfile> Worker<P> {
                     ));
                 }
             }
+            "plan" => {
+                if !self.stopped_prompts.is_empty() || !self.expired_stops.is_empty() {
+                    return Ok(());
+                }
+                let Some(active) = self.active.as_ref() else {
+                    return Ok(());
+                };
+                let Some(plan) = plan_progress(update) else {
+                    return Ok(());
+                };
+                let target = active.execution_id.clone();
+                return self.emit(execution.plan_event(&target, plan)?);
+            }
             // Bounded advisory updates cannot change the immutable capability snapshot.
             _ => return Ok(()),
         }
@@ -5063,3 +5076,19 @@ mod snapshot_tests {
 #[cfg(all(test, unix))]
 #[path = "../../../../tests/infrastructure/acp/executions/worker.rs"]
 mod tests;
+
+fn plan_progress(update: &Value) -> Option<PlanProgress> {
+    let entries = update.get("entries")?.as_array()?;
+    let total = u16::try_from(entries.len()).ok()?;
+    let mut completed = 0u16;
+    let mut in_progress = 0u16;
+    for entry in entries {
+        match entry.get("status")?.as_str()? {
+            "completed" => completed += 1,
+            "in_progress" => in_progress += 1,
+            "pending" => {}
+            _ => return None,
+        }
+    }
+    PlanProgress::new(completed, in_progress, total)
+}

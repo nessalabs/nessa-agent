@@ -421,7 +421,7 @@ describe("subscription API", () => {
     wire.emit(ProductEvent.ConversationView, { subscriptionId: "2", cursor, view })
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [], complete: true },
+      list: { conversations: [], complete: true, serverNowMs: 0 },
     })
     expect(handlers.view).toHaveBeenCalledOnce()
   })
@@ -531,15 +531,20 @@ describe("subscription API", () => {
     }
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [row], complete: false },
+      list: { conversations: [row], complete: false, serverNowMs: 0 },
     })
     expect(handlers.list).toHaveBeenCalledExactlyOnceWith({
       conversations: [row],
       complete: false,
+      serverNowMs: 0,
     })
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [{ ...row, archived: false }], complete: true },
+      list: {
+        conversations: [{ ...row, archived: false }],
+        complete: true,
+        serverNowMs: 0,
+      },
     })
     expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })

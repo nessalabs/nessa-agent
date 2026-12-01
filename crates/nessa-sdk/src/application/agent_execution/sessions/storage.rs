@@ -825,7 +825,7 @@ impl InvocationCancellationEvent {
 /// These records describe
 /// local lifecycle decisions; only an injected stage confirms provider acceptance
 /// of steering input, and neither cancellation nor failure implies rollback.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct InvocationSchedulingEvent {
     /// Priority with which the input was admitted.
     pub kind: InvocationKind,
@@ -840,7 +840,26 @@ pub struct InvocationSchedulingEvent {
     pub cause: SchedulingCause,
     /// Verified initiator of an explicit action; automatic causes use `None`.
     pub actor: Option<ActionContext>,
+    /// Gateway wall-clock time, in Unix milliseconds, at which the session
+    /// recorded this edge. The session manager stamps it; callers pass `None`.
+    pub at_ms: Option<u64>,
 }
+
+/// Two edges are the same edge when they make the same transition for the
+/// same caller. `at_ms` says when the session recorded it, so a prepared edge
+/// and the one recorded from it are equal.
+impl PartialEq for InvocationSchedulingEvent {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.target == other.target
+            && self.before == other.before
+            && self.stage == other.stage
+            && self.cause == other.cause
+            && self.actor == other.actor
+    }
+}
+
+impl Eq for InvocationSchedulingEvent {}
 
 impl InvocationSchedulingEvent {
     /// Map an ordered invocation history and validate its continuity in the domain.

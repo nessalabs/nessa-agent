@@ -67,7 +67,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     >
       <TabStrip project={project} tabs={state.tabs} front={state.front} />
       <div
-        className="project-tab-body"
+        className="project-tab-body nessa-inset-panel"
         role="tabpanel"
         id={panelId(project)}
         aria-labelledby={tabId(project, state.front)}

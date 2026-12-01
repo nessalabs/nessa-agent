@@ -610,7 +610,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         // title yet — `null`, not left out.
         let listed = chat_request(&state, &owner, "conversation.list", json!({})).await;
         assert_eq!(
-            listed.payload.unwrap(),
+            without_clock(&listed.payload.unwrap()),
             json!({"conversations": [], "complete": true})
         );
         let read = chat_request(
@@ -662,7 +662,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         let other = chat_session(&state, "other").await;
         let listed = chat_request(&state, &other, "conversation.list", json!({})).await;
         assert_eq!(
-            listed.payload.unwrap(),
+            without_clock(&listed.payload.unwrap()),
             json!({"conversations": [], "complete": true})
         );
         let foreign = chat_session(&state, "foreign").await;
@@ -724,7 +724,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         }
         let listed = chat_request(&state, &owner, "conversation.list", json!({})).await;
         assert_eq!(
-            listed.payload.unwrap(),
+            without_clock(&listed.payload.unwrap()),
             json!({"conversations": [], "complete": true})
         );
         let listed = chat_request(
@@ -781,7 +781,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             )
             .await;
             assert_eq!(
-                listed.payload.unwrap(),
+                without_clock(&listed.payload.unwrap()),
                 json!({"conversations": [], "complete": true})
             );
         }
@@ -1548,4 +1548,16 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         assert_eq!(*provider.executions.lock().unwrap(), ["running"]);
         release.send(()).unwrap();
     }
+}
+
+fn without_clock(list: &serde_json::Value) -> serde_json::Value {
+    let mut list = list.clone();
+    let clock = list
+        .as_object_mut()
+        .and_then(|fields| fields.remove("serverNowMs"));
+    assert!(
+        clock.as_ref().is_some_and(serde_json::Value::is_u64),
+        "a list carries the gateway clock: {clock:?}"
+    );
+    list
 }

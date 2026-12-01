@@ -36,7 +36,7 @@ use nessa_protocol::product::generated::{
     ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
     ConversationPermissionReviewResult, ConversationPermissionRulesParams,
     ConversationPermissionRulesResult, ConversationPermissionSelectionState,
-    ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+    ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
     ConversationReorderParams, ConversationRevokePermissionRuleParams,
@@ -1385,7 +1385,7 @@ pub(super) async fn read_list(
     // as conversation.observe. The subject tells a list from a read.
     trace_conversation_index(listed.as_ref().err());
     let (listed, head) = listed?;
-    let mut listed = list_result(listed);
+    let mut listed = list_result(listed, state.view_clock.unix_milliseconds());
     super::read_access::admit_index_rows(state, session, &listed.conversations).await?;
     if let Some(appended) = append_shared(
         state,
@@ -2009,6 +2009,7 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
         conversations: Vec::new(),
         complete: false,
         shared_conversation_ids: list.shared_conversation_ids.clone(),
+        server_now_ms: list.server_now_ms,
     };
     let Ok(empty) = success(request_id, &empty).to_wire_text() else {
         return list;
@@ -2036,7 +2037,7 @@ fn fitted_list(mut list: ConversationListResult, request_id: &str) -> Conversati
 
 /// A list as the wire carries it, saying whether the bound left any out
 /// (`a_cut_list_says_so_on_the_wire`).
-fn list_result(listed: ConversationList) -> ConversationListResult {
+fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationListResult {
     ConversationListResult {
         conversations: listed
             .conversations
@@ -2048,6 +2049,8 @@ fn list_result(listed: ConversationList) -> ConversationListResult {
                 created_at_ms: entry.created_at_ms,
                 updated_at_ms: entry.updated_at_ms,
                 running: entry.running,
+                running_since_ms: entry.running_since_ms,
+                plan: entry.plan.map(wire_plan),
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),
@@ -2055,6 +2058,15 @@ fn list_result(listed: ConversationList) -> ConversationListResult {
             .collect(),
         complete: listed.complete,
         shared_conversation_ids: None,
+        server_now_ms,
+    }
+}
+
+fn wire_plan(plan: nessa_protocol::conversation::view::ListedPlan) -> ConversationPlanProgress {
+    ConversationPlanProgress {
+        completed: plan.completed.into(),
+        in_progress: plan.in_progress.into(),
+        total: plan.total.into(),
     }
 }
 
@@ -2162,6 +2174,8 @@ fn observe_result(observed: ConversationObservation) -> ConversationObserveResul
                 created_at_ms: entry.created_at_ms,
                 updated_at_ms: entry.updated_at_ms,
                 running: entry.running,
+                running_since_ms: entry.running_since_ms,
+                plan: entry.plan.map(wire_plan),
                 archived: entry.archived,
                 channel_id: entry.channel_id,
                 ask: entry.ask.map(wire_ask),

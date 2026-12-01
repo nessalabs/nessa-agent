@@ -1237,6 +1237,16 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   "No one is on this yet." with Hand to an agent. _Check:_ `issues-board.mjs`
   `page`, stress step `projectTabs`.
 
+- [ ] **The content sits in one rounded sheet.** In the Issues layout the
+  sidebar and the tab strip stand on the window's frame with no rule under
+  either; the content (a tab's body, Tasks, a task page) is one inset sheet
+  with rounded corners and a single hairline rim. _Check:_ stress step
+  `projectTabs`.
+- [ ] **A working lead counts up; a helper shows its plan.** While the lead
+  runs, its owner row shows how long the turn has run ("3m 16s") and drops it
+  when the turn ends; a helper whose agent posted a plan shows a step bar and
+  "done/total". _Check:_ stress step `turnProgress`.
+
 ## Settings
 
 - [ ] **Live GitHub events are opt-in on the existing account.**

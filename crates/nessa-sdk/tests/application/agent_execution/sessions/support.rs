@@ -158,6 +158,7 @@ pub(super) fn steered_log(
             stage,
             cause,
             actor,
+            at_ms: None,
         }
     };
     let actor = || Some(ActionContext::new("user", "test", "invoke").unwrap());

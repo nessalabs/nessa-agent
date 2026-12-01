@@ -1110,15 +1110,33 @@ describe("approval ids", () => {
 })
 
 describe("a list row as a summary", () => {
+  it("moves a running turn's start onto the window's clock and keeps its plan", () => {
+    const model = { provider: "anthropic", modelId: "claude-opus-5" }
+    const context = {
+      model,
+      waitingOnPerson: false,
+      onWindowClock: (ms: number) => ms + 1_000,
+    }
+    const plan = { completed: 1, inProgress: 1, total: 4 }
+    const said = summaryFrom(row("a", { running: true, runningSinceMs: 5_000, plan }), context)
+    expect(said.runningSince).toBe(6_000)
+    expect(said.plan).toEqual(plan)
+    const settled = summaryFrom(row("a", { plan }), context)
+    expect(settled.runningSince).toBeUndefined()
+    expect(settled.plan).toEqual(plan)
+    expect(sameSummary(said, { ...said, plan: { ...plan, completed: 2 } })).toBe(false)
+    expect(sameSummary(said, { ...said, runningSince: 6_001 })).toBe(false)
+  })
+
   it("is running, waiting on the person, or idle", () => {
     const model = { provider: "anthropic", modelId: "claude-opus-5" }
     expect(
-      summaryFrom(row("a", { running: true }), { model, waitingOnPerson: false }).status,
+      summaryFrom(row("a", { running: true }), { model, waitingOnPerson: false, onWindowClock: (ms) => ms }).status,
     ).toBe("running")
     expect(
-      summaryFrom(row("a", { running: true }), { model, waitingOnPerson: true }).status,
+      summaryFrom(row("a", { running: true }), { model, waitingOnPerson: true, onWindowClock: (ms) => ms }).status,
     ).toBe("needs-you")
-    expect(summaryFrom(row("a"), { model, waitingOnPerson: false }).status).toBe("idle")
+    expect(summaryFrom(row("a"), { model, waitingOnPerson: false, onWindowClock: (ms) => ms }).status).toBe("idle")
   })
 
   it("waits on the person while an agent's ask is on its row, followed or not", () => {
@@ -1137,6 +1155,7 @@ describe("a list row as a summary", () => {
     const said = summaryFrom(row("a", { running: true, ask }), {
       model,
       waitingOnPerson: false,
+      onWindowClock: (ms: number) => ms,
     })
     expect(said.status).toBe("needs-you")
     expect(said.ask).toEqual({
@@ -1150,11 +1169,12 @@ describe("a list row as a summary", () => {
     const again = summaryFrom(row("a", { running: true, ask }), {
       model,
       waitingOnPerson: false,
+      onWindowClock: (ms: number) => ms,
     })
     expect(sameSummary(said, again)).toBe(true)
     const next = summaryFrom(
       row("a", { running: true, ask: { ...ask, askId: "f".repeat(32) } }),
-      { model, waitingOnPerson: false },
+      { model, waitingOnPerson: false, onWindowClock: (ms) => ms },
     )
     expect(sameSummary(said, next)).toBe(false)
   })

@@ -1301,6 +1301,13 @@ pub struct OwnerDecisionOutcome {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPlanProgress {
+    pub completed: u64,
+    pub in_progress: u64,
+    pub total: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSummary {
     pub conversation_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -1310,6 +1317,10 @@ pub struct ConversationSummary {
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
     pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationPlanProgress>,
     pub archived: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
@@ -1321,6 +1332,7 @@ pub struct ConversationSummary {
 pub struct ConversationListResult {
     pub conversations: Vec<ConversationSummary>,
     pub complete: bool,
+    pub server_now_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_conversation_ids: Option<Vec<String>>,
 }

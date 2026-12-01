@@ -201,6 +201,10 @@ export const KNOBS = {
     default: 1,
     what: "times a project's page is walked in the Issues layout: a click opens its lead tab, the + menu opens Tasks, a ⌘-clicked row opens a task tab behind, that tab shows the task and Back the Tasks tab, closing it shows its neighbour, New chat and Browser open their tabs, another project and back keeps the front tab, a double click puts the caret in the lead's composer, a board column holds its cards and a click on a card opens it, ⌘N opens New task, and a lead reads as its thread's name, never its brief",
   },
+  turnProgresses: {
+    default: 1,
+    what: "times a task's lead and helper run a turn whose agent publishes a plan: the owner row counts the lead's run time up on the window's clock, the helper row shows its plan as a bar and 1/3, and once both are stopped the run time is gone",
+  },
   needsYous: {
     default: 1,
     what: "times a lead thread asks on its issue in the Issues layout and the person answers in Needs you: it opens on that ask with k / n, J and K step, Open task #n shows the task's page, the 1 key picks and ⌘↵ sends the label to the lead once, and the answered ask is never offered again",
@@ -478,6 +482,7 @@ export function plan(knobs, accessScenario = "full", agent = "claude") {
   add(knobs.gatewayPairings, () => ({ kind: "gatewayPairing" }))
   add(knobs.issueBoards, () => ({ kind: "issueBoard" }))
   add(knobs.projectTabs, () => ({ kind: "projectTabs" }))
+  add(knobs.turnProgresses, () => ({ kind: "turnProgress" }))
   add(knobs.issueSidebars, () => ({ kind: "issueSidebar" }))
   add(knobs.needsYous, () => ({ kind: "needsYou" }))
   add(knobs.issueAnswers, () => ({ kind: "issueAnswer" }))

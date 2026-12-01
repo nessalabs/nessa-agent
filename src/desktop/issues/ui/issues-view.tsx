@@ -86,6 +86,22 @@ function useCopy(project: string): IssuesCopy {
 
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const shown = useIssuesSelector(selectIssuesShown)
+  if (shown.kind === "project")
+    return <ProjectPage key={shown.project} project={shown.project} panes={panes} />
+  return (
+    <div className="issues-inset nessa-inset-panel">
+      <InsetContent shown={shown} panes={panes} />
+    </div>
+  )
+}
+
+function InsetContent({
+  shown,
+  panes,
+}: {
+  shown: Exclude<ReturnType<typeof selectIssuesShown>, { kind: "project" }>
+  panes: ReactNode
+}) {
   const dispatch = useDispatch()
   const openThread = useOpenThread(() => undefined)
   const toTab = (project: string, issueId: string) =>
@@ -117,9 +133,6 @@ export function IssuesContent({ panes }: { panes: ReactNode }) {
         onOpenThread={openThread}
       />
     )
-  }
-  if (shown.kind === "project") {
-    return <ProjectPage key={shown.project} project={shown.project} panes={panes} />
   }
   return <div className="issues-panes">{panes}</div>
 }

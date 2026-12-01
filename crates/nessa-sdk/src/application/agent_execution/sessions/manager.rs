@@ -2331,10 +2331,11 @@ impl SessionManager {
     async fn record_scheduling_with_queue_commit(
         &self,
         index: usize,
-        event: InvocationSchedulingEvent,
+        mut event: InvocationSchedulingEvent,
         mutation: Option<QueueMutation>,
     ) -> Result<SchedulingCommit, StorageError> {
         let mut evidence = self.evidence.lock().await;
+        event.at_ms = Some(self.message_commit_clock.unix_milliseconds());
         let snapshot = evidence
             .observed()
             .ok_or_else(|| StorageError::Corrupt("scheduling event has no session".into()))?;
@@ -2375,10 +2376,11 @@ impl SessionManager {
     pub(crate) async fn settle_failed_queue(
         &self,
         index: usize,
-        event: InvocationSchedulingEvent,
+        mut event: InvocationSchedulingEvent,
         mutation: QueueMutation,
         result: Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), StorageError> {
+        event.at_ms = Some(self.message_commit_clock.unix_milliseconds());
         let result = result.map_err(AgentError::bounded);
         let mut evidence = self.evidence.lock().await;
         let record = evidence

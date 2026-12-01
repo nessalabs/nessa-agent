@@ -86,7 +86,7 @@ use nessa_protocol::conversation::view::{
     ConversationObservationCursor, ConversationPermission, ConversationPoint, ConversationQuestion,
     ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
-    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView,
+    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, ListedPlan,
     SubmissionReceipt, AUTO_PICK_SURFACE,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
@@ -110,14 +110,14 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, LeaseRecordError, MessageCommitClock, SessionManager, SessionSnapshot,
-        SessionStorage, SessionStorageLease, StorageError,
+        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, SessionManager,
+        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
     executions::{
         AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, Initiation, Initiator,
-        InvocationStage, MessageKind,
+        InvocationKind, InvocationStage, MessageKind,
     },
     leases::{
         AgentWork, EnvironmentRef, LeaseCleanup, LeaseEndCause, SandboxProfile, SandboxProfiles,
@@ -5457,7 +5457,7 @@ impl ConversationService {
     /// is: a list waiting on storage holds nothing live, so it never keeps a
     /// stopped agent, or its history's lease
     /// (`a_list_waiting_on_its_listing_does_not_keep_a_deleted_history_leased`).
-    async fn running_ids(&self, owned: &[ListedConversation]) -> HashSet<ConversationId> {
+    async fn running_ids(&self, owned: &[ListedConversation]) -> HashMap<ConversationId, LiveTurn> {
         let live: HashMap<ConversationId, Arc<LiveConversation>> = {
             let owners = self.inner.conversations.lock().await;
             owned
@@ -5470,13 +5470,13 @@ impl ConversationService {
                 })
                 .collect()
         };
-        let mut running = HashSet::new();
+        let mut turns = HashMap::new();
         for (id, live) in live {
-            if turn_in_progress(live.agent.session_manager().snapshot().await) {
-                running.insert(id);
+            if let Some(snapshot) = live.agent.session_manager().snapshot().await {
+                turns.insert(id, live_turn(&snapshot));
             }
         }
-        running
+        turns
     }
     /// Record in the conversation's summary that `message` was accepted.
     async fn summarize_message(
@@ -8267,7 +8267,7 @@ fn listed_ids(owned: &[ListedConversation]) -> Vec<ConversationId> {
 
 fn list_entries(
     owned: &[ListedConversation],
-    running: &HashSet<ConversationId>,
+    turns: &HashMap<ConversationId, LiveTurn>,
     channels: &HashMap<ConversationId, crate::domain::ChannelId>,
     reader: &Reader,
 ) -> Vec<ConversationListEntry> {
@@ -8277,41 +8277,105 @@ fn list_entries(
     let owners = !matches!(reader, Reader::PairedDevice { .. });
     owned
         .iter()
-        .map(|listed| ConversationListEntry {
-            conversation_id: listed.conversation.id().to_string(),
-            title: listed
-                .summary
-                .title()
-                .map(|title| title.as_str().to_owned()),
-            preview: listed
-                .summary
-                .preview()
-                .map(|preview| preview.as_str().to_owned()),
-            created_at_ms: listed.conversation.creation_requested_at_ms(),
-            updated_at_ms: listed.summary.updated_at_ms(),
-            running: running.contains(listed.conversation.id()),
-            archived: listed.summary.archived(),
-            channel_id: channels
+        .map(|listed| {
+            let turn = turns
                 .get(listed.conversation.id())
-                .map(|channel| channel.as_str().to_owned()),
-            ask: owners.then(|| listed.summary.ask().cloned()).flatten(),
+                .copied()
+                .unwrap_or_default();
+            ConversationListEntry {
+                conversation_id: listed.conversation.id().to_string(),
+                title: listed
+                    .summary
+                    .title()
+                    .map(|title| title.as_str().to_owned()),
+                preview: listed
+                    .summary
+                    .preview()
+                    .map(|preview| preview.as_str().to_owned()),
+                created_at_ms: listed.conversation.creation_requested_at_ms(),
+                updated_at_ms: listed.summary.updated_at_ms(),
+                running: turn.running,
+                running_since_ms: turn.running.then_some(turn.since_ms).flatten(),
+                plan: turn.plan,
+                archived: listed.summary.archived(),
+                channel_id: channels
+                    .get(listed.conversation.id())
+                    .map(|channel| channel.as_str().to_owned()),
+                ask: owners.then(|| listed.summary.ask().cloned()).flatten(),
+            }
         })
         .collect()
 }
 
-/// Whether the agent's own record has a turn it selected to run and that has
-/// not settled. The session's committed snapshot, held in memory by the live
-/// agent: nothing is read from storage to answer this.
-fn turn_in_progress(snapshot: Option<SessionSnapshot>) -> bool {
-    snapshot.is_some_and(|snapshot| {
-        snapshot.invocations.iter().any(|record| {
+/// What a live agent's record says about its newest turn, all from one
+/// snapshot read: whether it runs, since when, and its plan's counts.
+#[derive(Clone, Copy, Default)]
+struct LiveTurn {
+    running: bool,
+    since_ms: Option<u64>,
+    plan: Option<ListedPlan>,
+}
+
+fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
+    let Some(turn) = row_turn(snapshot) else {
+        return LiveTurn {
+            running: false,
+            since_ms: None,
+            plan: None,
+        };
+    };
+    let running_edge = turn
+        .scheduling
+        .last()
+        .filter(|edge| turn.result.is_none() && edge.stage == InvocationStage::Running);
+    let plan = turn
+        .events
+        .iter()
+        .rev()
+        .find_map(|event| match event.update() {
+            ExecutionUpdate::Plan(plan) => Some(plan),
+            _ => None,
+        })
+        .filter(|plan| !plan.is_empty())
+        .map(|plan| ListedPlan {
+            completed: plan.completed(),
+            in_progress: plan.in_progress(),
+            total: plan.total(),
+        });
+    LiveTurn {
+        running: running_edge.is_some(),
+        since_ms: running_edge.and_then(|edge| edge.at_ms),
+        plan,
+    }
+}
+
+/// The one turn a list row describes: the turn running now, or else the
+/// newest one admitted. A turn is an invocation that runs as its own
+/// execution, a steering message dispatched on its own included; one
+/// injected into another execution is part of that one, and a steering
+/// message not yet placed is not a turn yet.
+fn row_turn(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
+    let own = |record: &&InvocationRecord| {
+        record
+            .scheduling
+            .iter()
+            .all(|edge| edge.stage != InvocationStage::Injected)
+            && record.scheduling.iter().any(|edge| {
+                edge.kind == InvocationKind::Queued || edge.stage == InvocationStage::Running
+            })
+    };
+    snapshot
+        .invocations
+        .iter()
+        .filter(own)
+        .find(|record| {
             record.result.is_none()
                 && record
                     .scheduling
                     .last()
-                    .is_some_and(|event| event.stage == InvocationStage::Running)
+                    .is_some_and(|edge| edge.stage == InvocationStage::Running)
         })
-    })
+        .or_else(|| snapshot.invocations.iter().rev().find(own))
 }
 
 /// What a turn that completed said last, as the saved session records it.

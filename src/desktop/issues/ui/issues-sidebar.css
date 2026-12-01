@@ -7,6 +7,7 @@
   --issues-side-text: 13.5px;
   --issues-side-count: 11px;
   --issues-ask: oklch(0.52 0.09 228);
+  background: none;
 }
 
 :root.dark .workspace-sidebar[data-variant="issues"] {

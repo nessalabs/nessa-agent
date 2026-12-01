@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { Meter } from "@nessa-ui/react/meter"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
@@ -12,12 +13,19 @@ import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { openSession } from "../../workspace/adapters/store/commands"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
-import { agentName, agentOf, type ModelRef } from "../../workspace/model/workspace-index"
+import {
+  agentName,
+  agentOf,
+  type ModelRef,
+  type PlanProgress,
+} from "../../workspace/model/workspace-index"
 import { refusalText, statusLabels } from "../model/board"
 import { issueText, tooLongText } from "../model/issue-text"
 import { withDecidedRows, type DecidedRow } from "../model/question-entry"
 import { issuesActions, selectProjectCopy } from "../adapters/store/issues-store"
 import { useAge, useLead } from "./issue-card"
+import { planShare, runTime } from "../model/run-time"
+import { useNow } from "../../../clock"
 import { NeedsYouMark, PriorityMark, StatusRing, priorityLabels } from "./issue-glyphs"
 import { GithubChip } from "./sections/github-chip"
 import {
@@ -304,7 +312,7 @@ function Owner({
   const issues = useIssues()
   const gatewayId = parseQualifiedId(project).gatewayId
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
-    Record<string, { now?: string; status: string }>
+    Record<string, { now?: string; status: string; runningSince?: number; plan?: PlanProgress }>
   const [picking, setPicking] = useState(false)
   const handOffButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -358,7 +366,11 @@ function Owner({
               {session ? agentName(agentOf(session.model)) : "Lead thread"}
               {showsRole ? <span className="issue-owner-role">Lead</span> : null}
               {lead.state === "working" ? (
-                <span className="issue-owner-state">Working</span>
+                session?.runningSince === undefined ? (
+                  <span className="issue-owner-state">Working</span>
+                ) : (
+                  <RunTime since={session.runningSince} />
+                )
               ) : lead.state === "waiting" ? (
                 <span className="issue-owner-state" data-ask>
                   Needs you
@@ -406,12 +418,44 @@ function Owner({
   )
 }
 
+function RunTime({ since }: { since: number }) {
+  const now = useNow(1000)
+  return (
+    <span className="issue-owner-state nessa-count" aria-label="Working">
+      {runTime(now - since)}
+    </span>
+  )
+}
+
+function PlanSteps({ plan }: { plan: PlanProgress }) {
+  const words = `${plan.completed} of ${plan.total} steps done`
+  return (
+    <span className="issue-helper-steps" title={words}>
+      <Meter
+        className="issue-helper-meter"
+        tone="good"
+        label="Plan steps done"
+        value={planShare(plan)}
+        valueText={words}
+      />
+      <span className="nessa-count" aria-hidden="true">
+        {plan.completed}/{plan.total}
+      </span>
+    </span>
+  )
+}
+
 type HelperState = "needs-you" | "working" | "finished"
 
 type ShownHelper = {
   readonly id: string
   readonly session:
-    | { readonly title: string; readonly model: ModelRef; readonly now?: string }
+    | {
+        readonly title: string
+        readonly model: ModelRef
+        readonly now?: string
+        readonly plan?: PlanProgress
+      }
     | undefined
   readonly state: HelperState
 }
@@ -511,9 +555,13 @@ function Helpers({
                       ) : (
                         <span />
                       )}
-                      <span className="issue-helper-now">
-                        {state === "working" ? (helper.session?.now?.trim() ?? "") : ""}
-                      </span>
+                      {helper.session?.plan ? (
+                        <PlanSteps plan={helper.session.plan} />
+                      ) : (
+                        <span className="issue-helper-now">
+                          {state === "working" ? (helper.session?.now?.trim() ?? "") : ""}
+                        </span>
+                      )}
                       <Button
                         variant="plain"
                         size="24"

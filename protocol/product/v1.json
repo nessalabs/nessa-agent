@@ -3446,6 +3446,32 @@
       },
       "required": ["state", "atMs"]
     },
+    "ConversationPlanProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Step counts of an agent's own plan. Only counts are carried, never the steps' text.",
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Steps the agent has finished."
+        },
+        "inProgress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Steps the agent is working on now."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "description": "Every step in the plan; at least `completed` plus `inProgress`."
+        }
+      },
+      "required": ["completed", "inProgress", "total"]
+    },
     "ConversationSummary": {
       "type": "object",
       "additionalProperties": false,
@@ -3488,6 +3514,16 @@
           "type": "boolean",
           "description": "The conversation is open on this gateway and an invocation is in progress."
         },
+        "runningSinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`."
+        },
+        "plan": {
+          "$ref": "#/$defs/ConversationPlanProgress",
+          "description": "How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the conversation is not open on this gateway."
+        },
         "archived": {
           "type": "boolean",
           "description": "Somebody archived the conversation and nothing has been said in it since."
@@ -3528,6 +3564,12 @@
           "type": "boolean",
           "description": "True when `conversations` names every conversation the caller has under this list's filter. False when the 500 bound left some out, or when a stored record or summary of the caller's own cannot be read back, which lasts until an operator repairs it. Nobody else's conversations are read to answer a list, so nobody else's damage makes it false. A conversation missing from a complete list is not there under that filter: deleted, listed under the other filter, or one the gateway has no summary for (nothing was said in it, or its summary was never written)."
         },
+        "serverNowMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's clock when the list was read, in Unix milliseconds. Pair it with when the list arrived to move `runningSinceMs` onto the reader's clock."
+        },
         "sharedConversationIds": {
           "type": "array",
           "items": {
@@ -3541,7 +3583,7 @@
           "description": "The shared chats this filter includes, when the peer cache was read. It names every one of them, including when `conversations` is an incomplete page of the local catalogue. Absent when the cache was not read or could not be read: a shared chat missing from `conversations` is not then a withdrawal."
         }
       },
-      "required": ["conversations", "complete"],
+      "required": ["conversations", "complete", "serverNowMs"],
       "description": "Conversations the authenticated caller owns, newest first, at most 500, and whether that is all of them."
     },
     "ConversationObserveCursor": {

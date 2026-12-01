@@ -35,6 +35,8 @@ export const STRESS = {
   raise: "stress raise access",
   large: "stress large review",
   wait: "stress wait",
+  /** Publishes a plan of three steps, one done and one under way, then waits to be stopped. */
+  planned: "stress planned",
   pause: "stress pause",
   cut: "stress cut",
   fail: "stress fail",
@@ -877,6 +879,14 @@ export function stressScenario({
         steps: [
           review("A large review", { body: "x".repeat(largeBytes) }, SAYS.allowed),
           { do: "end" },
+        ],
+      },
+      {
+        when: STRESS.planned,
+        steps: [
+          { do: "plan", steps: ["completed", "in_progress", "pending"] },
+          { do: "text", chunks: [SAYS.waiting] },
+          { do: "wait-cancel" },
         ],
       },
       {
