@@ -265,11 +265,14 @@
         "preview": null,
         "createdAtMs": 1790100000000,
         "updatedAtMs": 1790100000000,
-        "running": false,
+        "running": true,
+        "runningSinceMs": 1790100004000,
+        "plan": { "completed": 1, "inProgress": 1, "total": 4 },
         "archived": false
       }
     ],
-    "complete": true
+    "complete": true,
+    "serverNowMs": 1790100200000
   },
   "ConversationRemoveParams": {
     "conversationId": "00000000-0000-4000-8000-000000000001",

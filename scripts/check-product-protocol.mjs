@@ -326,7 +326,13 @@ const validateList = ajv.getSchema(`${schema.$id}#/$defs/ConversationListResult`
 const listed = read("fixtures.json").ConversationListResult
 const row = listed.conversations[0]
 for (const invalid of [
+  { complete: true, conversations: [row], serverNowMs: undefined },
   { complete: true, conversations: [{ ...row, title: "" }] },
+  {
+    complete: true,
+    conversations: [{ ...row, plan: { completed: 1, inProgress: 0, total: 257 } }],
+  },
+  { complete: true, conversations: [{ ...row, plan: { completed: 1, total: 4 } }] },
   { complete: true, conversations: [{ ...row, preview: "" }] },
   { complete: true, conversations: [{ ...row, title: "😀".repeat(65) }] },
   { complete: true, conversations: [{ ...row, preview: "😀".repeat(129) }] },
@@ -337,13 +343,18 @@ for (const invalid of [
   { conversations: [row] },
   { complete: "yes", conversations: [row] },
 ]) {
-  if (validateList(JSON.parse(JSON.stringify(invalid))))
+  if (
+    validateList(
+      JSON.parse(JSON.stringify({ serverNowMs: listed.serverNowMs, ...invalid })),
+    )
+  )
     throw new Error("Product conversation list accepts an out-of-bounds row")
 }
 if (
   !validateList({
     conversations: [{ ...row, title: "😀".repeat(64), preview: "😀".repeat(128) }],
     complete: false,
+    serverNowMs: listed.serverNowMs,
   })
 )
   throw new Error("Product conversation list rejects an exact UTF-8 bound")

@@ -1008,6 +1008,7 @@ async fn queued_admission_resets_consumed_message_cadence() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor),
+                at_ms: None,
             },
             SubmissionMode::Queued,
             NoteIntake::default(),
@@ -1296,6 +1297,7 @@ async fn admission_saves_a_steering_target_with_its_offset_or_refuses_it() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor.clone()),
+                at_ms: None,
             },
         )
     };
@@ -2739,6 +2741,7 @@ mod note_records {
                     stage: InvocationStage::Queued,
                     cause: SchedulingCause::Submitted,
                     actor: Some(actor),
+                    at_ms: None,
                 },
                 SubmissionMode::Queued,
                 intake,
@@ -3104,6 +3107,7 @@ async fn evidence_preparation_preserves_retained_refusal_across_failed_save_and_
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(queued_actor.clone()),
+                at_ms: None,
             },
             SubmissionMode::Queued,
             NoteIntake::default(),
@@ -3299,6 +3303,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(record.actor.clone()),
+        at_ms: None,
     };
     let interrupted = InvocationSchedulingEvent {
         kind: InvocationKind::Queued,
@@ -3307,6 +3312,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::Interrupted,
         actor: None,
+        at_ms: None,
     };
     let declined = InvocationSchedulingEvent {
         kind: InvocationKind::Queued,
@@ -3315,6 +3321,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::NotResumed,
         actor: Some(ActionContext::new("person", "panel", "original-close").unwrap()),
+        at_ms: None,
     };
     record.scheduling = vec![queued, interrupted];
     if applied {

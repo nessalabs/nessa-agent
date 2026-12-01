@@ -83,6 +83,7 @@ fn invocation(
             stage,
             cause: SchedulingCause::Submitted,
             actor: None,
+            at_ms: None,
         }],
         cancellation: None,
         provider_report: None,

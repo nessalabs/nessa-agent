@@ -32,6 +32,7 @@ use nessa_protocol::{
     conversation::domain::{ConversationId, ConversationSummary},
 };
 use nessa_sdk::{
+    application::agent_execution::executions::{ExecutionUpdate, PlanProgress},
     application::agent_execution::sessions::{
         CommittedSession, SessionStorage, SessionStorageLease, StorageFuture,
     },
@@ -375,6 +376,8 @@ async fn listing_shows_only_the_callers_conversations_and_opens_nothing() {
             archived: false,
             channel_id: None,
             ask: None,
+            running_since_ms: None,
+            plan: None,
         }]
     );
     for ((organization, principal), expected) in [
@@ -686,6 +689,71 @@ async fn newest_summary_first_then_identity_and_an_unreadable_row_is_counted_not
         .unwrap();
         assert!(listing.service.list(owner(), false).await.unwrap().complete);
     }
+}
+
+/// Docs: sdk-turn-progress (`SinceIffRunning`, `PlanIsThisTurn`).
+#[tokio::test]
+async fn a_running_turn_lists_its_start_and_its_plan_and_a_new_turn_starts_without_one() {
+    let listing = listing(ConversationLimits::default());
+    let conversation = id();
+    listing
+        .service
+        .create(
+            conversation.clone(),
+            owner(),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let plan = PlanProgress::new(1, 1, 4).unwrap();
+    *listing.provider.execution_updates.lock().unwrap() = vec![ExecutionUpdate::Plan(plan)];
+    let (release, gate) = oneshot::channel();
+    *listing.provider.after_updates_gate.lock().unwrap() = Some(gate);
+    listing
+        .service
+        .submit(
+            conversation.clone(),
+            caller("org", "person"),
+            "first".into(),
+            message("Plan the trip"),
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let listed = listed_when(&listing.service, |listed| {
+        listed[0].running && listed[0].plan.is_some()
+    })
+    .await;
+    assert!(listed[0].running_since_ms.is_some());
+    let shown = listed[0].plan.unwrap();
+    assert_eq!((shown.completed, shown.in_progress, shown.total), (1, 1, 4));
+
+    release.send(()).unwrap();
+    let listed = listed_when(&listing.service, |listed| !listed[0].running).await;
+    assert_eq!(listed[0].running_since_ms, None);
+    assert_eq!(listed[0].plan.map(|plan| plan.total), Some(4));
+
+    let (release, gate) = oneshot::channel();
+    *listing.provider.execution_gate.lock().unwrap() = Some(gate);
+    listing
+        .service
+        .submit(
+            conversation.clone(),
+            caller("org", "person"),
+            "second".into(),
+            message("Now the hotel"),
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let listed = listed_when(&listing.service, |listed| listed[0].running).await;
+    assert!(listed[0].running_since_ms.is_some());
+    assert_eq!(
+        listed[0].plan, None,
+        "a new turn does not show the last turn's plan"
+    );
+    release.send(()).unwrap();
+    listing.service.shutdown().await.unwrap();
 }
 
 #[tokio::test]

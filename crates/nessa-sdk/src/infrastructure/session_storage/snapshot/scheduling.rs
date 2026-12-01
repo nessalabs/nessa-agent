@@ -15,6 +15,8 @@ pub(super) struct SchedulingEvent {
     stage: Stage,
     cause: Cause,
     actor: Option<Actor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at_ms: Option<u64>,
 }
 #[derive(Serialize, Deserialize)]
 pub(super) enum Kind {
@@ -131,6 +133,7 @@ impl From<InvocationSchedulingEvent> for SchedulingEvent {
             stage: value.stage.into(),
             cause: value.cause.into(),
             actor: value.actor.as_ref().map(Into::into),
+            at_ms: value.at_ms,
         }
     }
 }
@@ -147,6 +150,7 @@ impl SchedulingEvent {
             stage: self.stage.into(),
             cause: self.cause.into(),
             actor: self.actor.map(Actor::decode).transpose()?,
+            at_ms: self.at_ms,
         })
     }
 }

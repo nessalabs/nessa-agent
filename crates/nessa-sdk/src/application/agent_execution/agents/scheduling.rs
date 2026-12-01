@@ -328,6 +328,7 @@ fn event(
         stage: transition.stage(),
         cause: transition.cause(),
         actor,
+        at_ms: None,
     }
 }
 

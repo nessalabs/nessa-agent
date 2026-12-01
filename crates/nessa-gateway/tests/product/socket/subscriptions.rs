@@ -1835,18 +1835,27 @@ async fn a_turn_without_a_summary_change_updates_the_list() {
     );
     let (release, gate) = tokio::sync::oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
+    assert!(first["payload"]["list"]["conversations"][0]
+        .get("runningSinceMs")
+        .is_none());
     fixture.turn("turn-2").await;
-    client
+    let running = client
         .until(&id, |frame| {
             frame["payload"]["list"]["conversations"][0]["running"] == true
         })
         .await;
+    let list = &running.last().unwrap()["payload"]["list"];
+    let since = list["conversations"][0]["runningSinceMs"].as_u64().unwrap();
+    assert!(since <= list["serverNowMs"].as_u64().unwrap());
     release.send(()).unwrap();
-    client
+    let settled = client
         .until(&id, |frame| {
             frame["payload"]["list"]["conversations"][0]["running"] == false
         })
         .await;
+    assert!(settled.last().unwrap()["payload"]["list"]["conversations"][0]
+        .get("runningSinceMs")
+        .is_none());
     client.close().await;
 }
 

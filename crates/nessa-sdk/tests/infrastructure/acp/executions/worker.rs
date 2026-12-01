@@ -610,3 +610,61 @@ fn acp_authentication_code_maps_to_its_own_failure_variant() {
         }
     }
 }
+
+/// Docs: sdk-turn-progress (`HeldPlanIsCurrent`).
+#[tokio::test]
+async fn a_plan_update_is_counted_for_the_running_turn_and_dropped_once_none_runs() {
+    let (mut worker, _commands, _close, mut events) =
+        dispatch_policy::worker_with_ready_frames(&[], "").await;
+    let mut execution = ExecutionController::new(ExecutionSessionId::new("context").unwrap());
+    let (reply, _result) = oneshot::channel();
+    worker
+        .dispatch_execution(
+            &mut execution,
+            dispatched(dispatch_policy::request(), None),
+            Arc::new(|| Ok(())),
+            reply,
+        )
+        .await
+        .unwrap_or_else(|failure| panic!("{}", failure.error()));
+    let plan = |statuses: &[&str]| {
+        let entries: Vec<_> = statuses
+            .iter()
+            .map(|status| json!({"content": "step", "priority": "medium", "status": status}))
+            .collect();
+        json!({"sessionId": "context", "update": {"sessionUpdate": "plan", "entries": entries}})
+    };
+    worker
+        .update(
+            &mut execution,
+            plan(&["completed", "in_progress", "pending"]),
+        )
+        .unwrap();
+    worker
+        .update(&mut execution, plan(&["completed", "unknown"]))
+        .unwrap();
+    worker.active = None;
+    worker.update(&mut execution, plan(&["completed"])).unwrap();
+    let first = tokio::time::timeout(Duration::from_secs(1), events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let ExecutionUpdate::Plan(counted) = first.update() else {
+        panic!("expected a plan, got {:?}", first.update());
+    };
+    assert_eq!(
+        (counted.completed(), counted.in_progress(), counted.total()),
+        (1, 1, 3)
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), events.recv())
+            .await
+            .is_err(),
+        "an unreadable plan and one with no turn running publish nothing"
+    );
+    worker
+        .scope
+        .cleanup(Duration::ZERO, Duration::from_secs(2))
+        .await
+        .unwrap();
+}

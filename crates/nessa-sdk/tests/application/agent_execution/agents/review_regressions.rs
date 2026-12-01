@@ -631,6 +631,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor()),
+            at_ms: None,
         },
         InvocationSchedulingEvent {
             kind: InvocationKind::Queued,
@@ -639,6 +640,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             stage: InvocationStage::Settled,
             cause: SchedulingCause::ExecutionSettled,
             actor: None,
+            at_ms: None,
         },
     ];
     assert!(history.iter().all(|event| event.transition().is_ok()));
@@ -2205,6 +2207,7 @@ async fn custom_storage_cannot_restore_observations_before_queue_dispatch() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            at_ms: None,
         }];
     }
     let provider = TestProvider::new();

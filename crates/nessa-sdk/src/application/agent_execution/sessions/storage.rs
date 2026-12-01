@@ -840,6 +840,9 @@ pub struct InvocationSchedulingEvent {
     pub cause: SchedulingCause,
     /// Verified initiator of an explicit action; automatic causes use `None`.
     pub actor: Option<ActionContext>,
+    /// Gateway wall-clock time, in Unix milliseconds, at which the session
+    /// recorded this edge. The session manager stamps it; callers pass `None`.
+    pub at_ms: Option<u64>,
 }
 
 impl InvocationSchedulingEvent {

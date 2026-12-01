@@ -47,7 +47,7 @@ pub use audit::{
     SteeringAuditCause, SteeringAuditStage, TurnResumption, TurnResumptionRecord,
 };
 pub use controller::ExecutionController;
-pub use events::{ExecutionEvent, ExecutionUpdate};
+pub use events::{ExecutionEvent, ExecutionUpdate, PlanProgress};
 pub use permission_authority::PermissionAuthoritySource;
 pub use question::AdmittedQuestion;
 pub use request::ExecutionRequest;

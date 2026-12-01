@@ -45,7 +45,7 @@ impl ExecutionEvent {
     // history validation still enforces retained totals and review lifetimes.
     pub(crate) fn validate_payload_size(&self) -> Result<(), AgentError> {
         match &self.update {
-            ExecutionUpdate::Finished(_) => Ok(()),
+            ExecutionUpdate::Finished(_) | ExecutionUpdate::Plan(_) => Ok(()),
             ExecutionUpdate::Message(chunk) => validate_message_chunk(chunk),
             ExecutionUpdate::Tool(tool) => {
                 validate_observation_id(tool.id().as_str())?;
@@ -111,7 +111,7 @@ impl ExecutionEvent {
     /// Vector spare slots and allocator overhead are separate.
     pub(crate) fn retained_bytes(&self) -> usize {
         let payload = match self.update() {
-            ExecutionUpdate::Finished(_) => 0,
+            ExecutionUpdate::Finished(_) | ExecutionUpdate::Plan(_) => 0,
             ExecutionUpdate::Message(chunk) => chunk.payload_bytes(),
             ExecutionUpdate::Tool(tool) => tool
                 .id()
@@ -319,4 +319,45 @@ pub enum ExecutionUpdate {
         /// The ask that is no longer waiting.
         id: QuestionId,
     },
+    /// The agent's own plan for this turn, as step counts.
+    ///
+    /// Each one replaces the last for its execution. Only counts are kept,
+    /// never the steps' text.
+    Plan(PlanProgress),
+}
+
+/// How far an agent is through the plan it published for a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlanProgress {
+    completed: u16,
+    in_progress: u16,
+    total: u16,
+}
+
+impl PlanProgress {
+    /// The most steps a plan is counted to.
+    pub const MAX_STEPS: u16 = 256;
+    /// Counts of a plan's steps. `None` when the counts do not add up or the
+    /// plan is longer than [`Self::MAX_STEPS`].
+    pub fn new(completed: u16, in_progress: u16, total: u16) -> Option<Self> {
+        (total <= Self::MAX_STEPS
+            && u32::from(completed) + u32::from(in_progress) <= u32::from(total))
+        .then_some(Self {
+            completed,
+            in_progress,
+            total,
+        })
+    }
+    /// Steps the agent has finished.
+    pub fn completed(&self) -> u16 {
+        self.completed
+    }
+    /// Steps the agent is working on now.
+    pub fn in_progress(&self) -> u16 {
+        self.in_progress
+    }
+    /// Every step in the plan.
+    pub fn total(&self) -> u16 {
+        self.total
+    }
 }

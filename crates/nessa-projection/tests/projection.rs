@@ -1426,6 +1426,7 @@ fn scheduled(id: &str, stage: InvocationStage, target: Option<&str>) -> Invocati
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            at_ms: None,
         },
         InvocationSchedulingEvent {
             kind,
@@ -1438,6 +1439,7 @@ fn scheduled(id: &str, stage: InvocationStage, target: Option<&str>) -> Invocati
                 SchedulingCause::Withdrawn
             },
             actor: (stage != InvocationStage::Injected).then_some(actor),
+            at_ms: None,
         },
     ];
     record
@@ -2070,6 +2072,7 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            at_ms: None,
         }];
         snapshot.queue_history.push(QueueHistoryRecord {
             mutation: QueueMutation::Admitted {
