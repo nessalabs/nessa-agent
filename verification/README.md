@@ -73,16 +73,17 @@ preparation and the browser step, including a skipped or failed reset:
 
 ### Publishing stress evidence
 
-The harness keeps the captured evidence intact for its assertions. The CLI
-and the gateway log writer sanitize copies when publishing text. The gateway
-writer receives the joined log after the streams drain, including on a failed
-start. The harness chooses its exit status after cleanup can add evidence.
+The harness keeps complete observations for assertions and sanitizes only the
+copies it publishes. An evidence owner can report an assertion during a step
+or during final inspection. The CLI chooses a verdict only after both
+admission cleanup and normal shutdown have had a chance to report.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Collecting
-    Collecting --> Closing: resolve or run returns or throws
-    Closing --> Reporting: cleanup returns or throws
+    Collecting --> Closing: admission or execution finishes or is refused
+    Closing --> Inspecting: collect trailing gateway output and keep private records readable
+    Inspecting --> Reporting: inspect original evidence and dispose owned resources
     Reporting --> Failed: an assertion or unexpected error was recorded
     Reporting --> CouldNotRun: only setup was refused or nothing ran
     Reporting --> Held: all counted checks held
@@ -90,11 +91,14 @@ stateDiagram-v2
 
 | Ordering | Expected published evidence and verdict |
 | --- | --- |
-| Renderer lines arrive with a result, on failed admission, or at page close | The CLI sanitizes the merged report and stderr without changing the captured lines before classification |
-| Gateway output arrives during shutdown | The private log contains the final output; only a sanitized copy is written to the evidence file before private data is removed |
+| Renderer lines arrive with a result, on failed admission, or at page close | Classify full raw text; sanitize the published copy before clipping it for the report and stderr |
+| A gateway stream splits a line while another stream writes | Reassemble each stream's lines before combining them; the raw detector and the sanitizer both receive an intact line |
+| Gateway output or audit arrives during shutdown | After the streams drain, inspect both raw sources before private data is removed; publish only a sanitized log |
 | Evidence fails and setup also throws `CannotRun` | Both causes are reported; the assertion determines exit 1 |
 | Evidence holds and setup throws `CannotRun` | Setup remains visible and determines exit 2 |
 | Cleanup adds an error after a failed or refused step | Both causes are reported before the final verdict; a cleanup fault cannot be reported as success |
+| Admission fails and its owner cannot close a partial page or stack | Preserve the typed admission outcome and the cleanup failure, including when the outer runner never received an owned target |
+| Talk writes fresh audit records | Require a completed save and a mint for the conversation the step drove; requests, unrelated conversations and older records do not qualify |
 
 A large-workspace measurement is specified in
 [UI workspace load](../docs/design/ui-workspace-load.md). The seeded page is

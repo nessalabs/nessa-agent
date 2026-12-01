@@ -542,11 +542,21 @@ import {
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds, POLICY_PROBE } from "./lib/app-policy.mjs"
-import { voiceAuditFiles, voiceFixtureEvidence } from "./lib/voice-fixture-evidence.mjs"
+import {
+  checkVoiceReceipts,
+  inspectVoiceShutdown,
+  voiceAuditFiles,
+  voiceFixtureEvidence,
+} from "./lib/voice-fixture-evidence.mjs"
 import { appFrame } from "./lib/apps.mjs"
 import { browse } from "./lib/mdns-probe.mjs"
-import { noteLiveMountResourceAbort, openPage, withEngines } from "./lib/browser.mjs"
-import { CannotRun, log } from "./lib/cli.mjs"
+import {
+  noteLiveMountResourceAbort,
+  openPage,
+  withCleanup,
+  withEngines,
+} from "./lib/browser.mjs"
+import { CannotRun, closeAfterFailure, log } from "./lib/cli.mjs"
 import { gatewayHost, STARTING } from "./lib/fake-host.mjs"
 import windowZoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import {
@@ -8893,9 +8903,7 @@ const steps = {
     const current = auditFiles()
       .filter((name) => !priorRecords.has(name))
       .map((file) => JSON.parse(readFileSync(file, "utf8")))
-    for (const kind of ["voice_key_save", "voice_call"])
-      if (!current.some((record) => record.kind === kind))
-        failures.push(`the voice audit has no ${kind} record`)
+    checkVoiceReceipts(current, run.main.id, failures)
     if (!failures.length)
       await run.exclusive(async () => {
         await openAccounts(run.page)
@@ -20768,6 +20776,21 @@ async function startStack(options) {
   // The `telemetry` step's collector. With it the gateway exports for the
   // whole run, so every other step also runs with telemetry on.
   const collector = knobs.telemetries > 0 ? await startFakeOtlp() : null
+  const closeFixtures = async () => {
+    const outcomes = await Promise.allSettled([
+      github?.close(),
+      boat?.close(),
+      realtime?.close(),
+      collector?.close(),
+    ])
+    if (cloudBoxHost) endBoxes(cloudBoxHost)
+    rmSync(directory, { recursive: true, force: true })
+    const failures = outcomes
+      .filter((entry) => entry.status === "rejected")
+      .map((entry) => entry.reason)
+    if (failures.length)
+      throw new AggregateError(failures, "stress fixture cleanup failed")
+  }
   const environment = {
     ...(profile.agent === "opencode"
       ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
@@ -20830,6 +20853,10 @@ async function startStack(options) {
               restoreReport = JSON.parse(line)
             }
           : undefined,
+      inspectFinalEvidence:
+        realtime && selected.some((step) => step.kind === "voice")
+          ? (gateway) => inspectVoiceShutdown(gateway, realtime, INSTANCE)
+          : undefined,
       environment,
       servers,
       telemetry: collector
@@ -20879,28 +20906,19 @@ async function startStack(options) {
     stack.gatewayPath = environment.PATH ?? process.env.PATH ?? ""
     stack.restore = restoreReport
   } catch (error) {
-    await stack?.close()
-    await github?.close()
-    await boat?.close()
-    await realtime?.close()
-    await collector?.close()
-    if (cloudBoxHost) endBoxes(cloudBoxHost)
-    rmSync(directory, { recursive: true, force: true })
-    throw error
+    return closeAfterFailure(error, () =>
+      stack ? closeStack(stack.close) : closeFixtures(),
+    )
   }
   const close = stack.close
-  stack.close = async () => {
+  stack.close = () => closeStack(close)
+  async function closeStack(close) {
     try {
       await close()
-    } finally {
-      await github?.close()
-      await boat?.close()
-      await realtime?.close()
-      await collector?.close()
-      // A box a failed step left running ends with the stack.
-      if (cloudBoxHost) endBoxes(cloudBoxHost)
-      rmSync(directory, { recursive: true, force: true })
+    } catch (error) {
+      return closeAfterFailure(error, closeFixtures)
     }
+    await closeFixtures()
   }
   return panelTarget(stack, () => ({
     knobs,
@@ -21001,7 +21019,6 @@ await main(
       })
       // The probe's own refusal is the console line it is expected to leave.
       opened.noteHarmless(new RegExp(escapeRegExp(POLICY_PROBE)))
-      await assertPolicyHolds(opened.page, contentPolicy)
       const run = new Run(stack, opened, knobs, restartConsole, waitFor)
       run.reviewAnswers = reviewAnswers
       run.reviewAnswerEvidence = []
@@ -21015,7 +21032,8 @@ await main(
         scope: options.only ? `selected:${options.only}` : "full",
       }
       let followers = []
-      try {
+      const execute = async () => {
+        await assertPolicyHolds(opened.page, contentPolicy)
         const id = randomUUID()
         const first = `${STRESS.reply} main s${knobs.seed} ${engine}`
         const setup = []
@@ -21127,7 +21145,8 @@ await main(
           const view = await readWithReviews(run.client, run.main.id).catch(() => null)
           if (view) writeView(options.evidence, `views/${engine}-main.json`, view)
         }
-      } finally {
+      }
+      const closeEngine = async () => {
         await Promise.allSettled(run.background)
         await Promise.allSettled(followers.map((each) => each.close()))
         stack.client = run.client
@@ -21139,6 +21158,7 @@ await main(
           accessRefusals.dispose()
         }
       }
+      await withCleanup(execute, closeEngine)
     })
   },
   startStack,

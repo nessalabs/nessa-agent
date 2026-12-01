@@ -32,7 +32,10 @@ async function run(meta, body, resolve) {
   try {
     await page?.close()
   } catch (error) {
-    rep.add(resultOfThrown({ name: `${meta.name} cleanup` }, error))
+    rep.add({
+      ...resultOfThrown({ name: `${meta.name} cleanup` }, error),
+      cannotRun: false,
+    })
   }
   return rep.finish({ target: page ? { url: page.url, mode: page.mode } : undefined })
 }

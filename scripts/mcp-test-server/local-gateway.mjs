@@ -232,9 +232,15 @@ export async function startLocalGateway(o) {
     mkdtempSync(join(tmpdir(), `nessa-mcp-live-${o.agent}-`)),
   )
   const output = []
+  const log = () => output.join("")
+  const logTail = () => {
+    const text = log()
+    return (o.sanitizeEvidence ? o.sanitizeEvidence(text) : text).slice(-4000)
+  }
   let server = null
   // Its output streams closed: everything it wrote has been read.
   let closed = null
+  let flushOutput = () => {}
   const stop = async (beforeRemove = async () => {}) => {
     let stopped = true
     // Stop the gateway, and wait for it, before its directory is removed: it
@@ -249,6 +255,7 @@ export async function startLocalGateway(o) {
       // Its exit can arrive before the last of its output is read. A child
       // that kept the streams open does not hold the stop up for long.
       if (stopped) await Promise.race([closed, sleep(2_000, undefined, { ref: false })])
+      flushOutput()
     }
     const status = {
       stopped,
@@ -256,18 +263,25 @@ export async function startLocalGateway(o) {
       signal: server?.signalCode ?? null,
     }
     let failure
-    try {
-      await beforeRemove(status)
-    } catch (error) {
-      failure = error
+    for (const inspect of [
+      () => o.inspectFinalEvidence?.({ directory, log }),
+      () => beforeRemove(status),
+    ]) {
+      try {
+        await inspect()
+      } catch (error) {
+        failure = failure
+          ? new AggregateError([failure, error], "Final gateway inspections failed")
+          : error
+      }
     }
     try {
       if (o.evidence) {
         mkdirSync(o.evidence, { recursive: true })
-        const log = output.join("")
+        const text = log()
         writeFileSync(
           join(o.evidence, "gateway.log"),
-          o.sanitizeEvidence ? o.sanitizeEvidence(log) : log,
+          o.sanitizeEvidence ? o.sanitizeEvidence(text) : text,
         )
         writeFileSync(
           join(o.evidence, "gateway-status.json"),
@@ -346,22 +360,37 @@ export async function startLocalGateway(o) {
     if (o.beforeListen) {
       await o.beforeListen({ directory, stage, instance: o.instance })
     }
-    const log = () => output.join("")
     const launch = async () => {
       server = spawn(nessa, ["server"], { env, stdio: ["ignore", "pipe", "pipe"] })
       const running = server
       closed = new Promise((done) => running.once("close", done))
-      for (const stream of [running.stdout, running.stderr])
-        stream.on("data", (chunk) => output.push(chunk.toString()))
+      const flushStreams = []
+      flushOutput = () => flushStreams.forEach((flush) => flush())
+      for (const stream of [running.stdout, running.stderr]) {
+        let pending = ""
+        stream.setEncoding("utf8")
+        stream.on("data", (chunk) => {
+          pending += chunk
+          const end = pending.lastIndexOf("\n") + 1
+          if (end === 0) return
+          output.push(pending.slice(0, end))
+          pending = pending.slice(end)
+        })
+        const flush = () => {
+          if (pending) output.push(`${pending}\n`)
+          pending = ""
+        }
+        stream.on("end", flush)
+        flushStreams.push(flush)
+      }
       for (let i = 0; ; i += 1) {
         // A gateway that already exited is not the one answering on the port.
         if (running.exitCode !== null)
-          throw new Error(`gateway exited (${running.exitCode}):\n${log().slice(-4000)}`)
+          throw new Error(`gateway exited (${running.exitCode}):\n${logTail()}`)
         try {
           if ((await fetch(`http://127.0.0.1:${o.port}/health`)).ok) break
         } catch {}
-        if (i > 240)
-          throw new Error(`gateway never became healthy:\n${log().slice(-4000)}`)
+        if (i > 240) throw new Error(`gateway never became healthy:\n${logTail()}`)
         await sleep(250)
       }
     }
@@ -393,6 +422,7 @@ export async function startLocalGateway(o) {
           throw new Error(`the gateway (pid ${previous.pid}) did not exit`)
       }
       await Promise.race([closed, sleep(2_000, undefined, { ref: false })])
+      flushOutput()
       await whileStopped()
       output.push(`\n--- restarted after ${signal} ---\n`)
       await launch()
@@ -414,7 +444,7 @@ export async function startLocalGateway(o) {
     try {
       await stop()
     } catch (cleanup) {
-      failure = new AggregateError(
+      failure = new GatewayStartupCleanupError(
         [error, cleanup],
         "The gateway failed and its cleanup or diagnostic retention also failed",
       )
@@ -423,3 +453,5 @@ export async function startLocalGateway(o) {
     throw failure
   }
 }
+
+export class GatewayStartupCleanupError extends AggregateError {}

@@ -24,6 +24,10 @@ import { dirname, join } from "node:path"
 import { after, test } from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { statusOf } from "../../verification/desktop/scripts/lib/cli.mjs"
+import { bindReporter } from "../../verification/desktop/scripts/lib/page-lines.mjs"
+import { inspectVoiceShutdown } from "../../verification/desktop/scripts/lib/voice-fixture-evidence.mjs"
+
 import {
   SERVER,
   repoRoot,
@@ -71,8 +75,15 @@ if (process.env.FAKE_NESSA_FAIL) {
       ["-e", \`setTimeout(() => {
         const marker = process.env.FAKE_NESSA_MARKER
         if (!marker) return process.stdout.write("last words\\\\n")
-        process.stdout.write("last words " + marker.slice(0, 9), () =>
-          setTimeout(() => process.stdout.write(marker.slice(9) + " trailing evidence\\\\n"), 30))
+        const { mkdirSync, writeFileSync } = require("node:fs")
+        const { join } = require("node:path")
+        const audit = join(process.env.NESSA_DATA_DIR, "ci", "instances", process.env.NESSA_INSTANCE, "conversations", "audit", "voice")
+        mkdirSync(audit, { recursive: true })
+        writeFileSync(join(audit, "shutdown.json"), JSON.stringify({ marker }))
+        process.stdout.write("last words " + marker.slice(0, 9), () => {
+          process.stderr.write("independent stream\\\\n", () =>
+            setTimeout(() => process.stdout.write(marker.slice(9) + " trailing evidence\\\\n"), 70))
+        })
       }, 300)\`],
       { stdio: ["ignore", "inherit", "inherit"] },
     )
@@ -153,6 +164,35 @@ test("the retained gateway logs sanitize failed startup and drained shutdown out
       ),
       "the file lost the non-sensitive part of the witness",
     )
+  }
+})
+
+test("shutdown-only log and audit evidence change the verdict, including after setup refusal", async () => {
+  const marker = randomUUID()
+  const results = []
+  bindReporter({ add: (entry) => results.push(entry) })
+  try {
+    const gateway = await start({
+      executable: nessa,
+      environment: { FAKE_NESSA_MARKER: marker },
+      inspectFinalEvidence: (owned) =>
+        inspectVoiceShutdown(owned, { key: marker }, "local-gateway-test"),
+    })
+    assert.ok(!gateway.log().includes(marker), "leak was published before shutdown")
+    assert.equal(statusOf([{ ok: true }]), 0)
+    const setup = { cannotRun: true, error: "setup refused" }
+    assert.equal(statusOf([setup]), 2)
+    assert.equal(await gateway.stop(), true)
+    assert.equal(existsSync(gateway.directory), false)
+    assert.equal(results[0]?.name, "voice fixture shutdown")
+    assert.deepEqual(results[0]?.failures, [
+      "the gateway logged the voice key",
+      "a voice audit record holds the key",
+    ])
+    assert.equal(statusOf(results), 1)
+    assert.equal(statusOf([setup, ...results]), 1)
+  } finally {
+    bindReporter(null)
   }
 })
 

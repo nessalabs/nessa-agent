@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 
+import { reportAuxiliary } from "./page-lines.mjs"
+
 export function voiceAuditFiles(directory, instance) {
   const audit = join(
     directory,
@@ -60,4 +62,28 @@ export function voiceFixtureEvidence(stack, instance, failures, action) {
         (file) => () => readFileSync(file, "utf8"),
       ),
   })
+}
+
+export async function inspectVoiceShutdown(gateway, realtime, instance) {
+  const failures = []
+  await voiceFixtureEvidence({ gateway, realtime }, instance, failures, () => {})
+  if (failures.length) reportAuxiliary({ name: "voice fixture shutdown", failures })
+}
+
+export function checkVoiceReceipts(records, conversationId, failures) {
+  if (
+    !records.some(
+      (record) => record.kind === "voice_key_save" && record.phase === "saved",
+    )
+  )
+    failures.push("the voice audit has no completed key save for the step")
+  if (
+    !records.some(
+      (record) =>
+        record.kind === "voice_call" &&
+        record.phase === "minted" &&
+        record.details?.conversationId === conversationId,
+    )
+  )
+    failures.push("the voice audit has no minted call for the step's conversation")
 }

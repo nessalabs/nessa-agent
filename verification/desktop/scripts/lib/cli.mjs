@@ -14,7 +14,7 @@ import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
-import { applyLines } from "./page-lines.mjs"
+import { applyLines, reportAuxiliary, reporterBound } from "./page-lines.mjs"
 
 const require = createRequire(import.meta.url)
 const evidenceSanitizer = new AsyncLocalStorage()
@@ -317,7 +317,15 @@ export function report(check, options) {
     /** Adds a result; `failures` are the assertion messages that did not hold. */
     add(result) {
       const lined = applyLines(result)
-      const entry = { ...lined, failures: lined.failures ?? [] }
+      const publishLine = (line) => {
+        const safe = sanitizeEvidence(line)
+        return safe.startsWith("console.error: ") ? safe.slice(0, 315) : safe
+      }
+      const entry = {
+        ...lined,
+        failures: (lined.failures ?? []).map(publishLine),
+        ...(lined.harmless ? { harmless: lined.harmless.map(publishLine) } : {}),
+      }
       entry.ok =
         entry.failures.length === 0 && !entry.error && !entry.skipped && !entry.cannotRun
       results.push(entry)
@@ -404,6 +412,23 @@ const thrownMessage = (error) => {
   }
 }
 
+export function reportSecondaryCleanup(error) {
+  if (reporterBound())
+    reportAuxiliary({ ...resultOfThrown({ name: "cleanup" }, error), cannotRun: false })
+  else log("secondary cleanup fault:", thrownMessage(error))
+}
+
+export async function closeAfterFailure(error, close) {
+  try {
+    await close()
+  } catch (cleanup) {
+    throw new AggregateError([error, cleanup], "setup and cleanup failed", {
+      cause: cleanup,
+    })
+  }
+  throw error
+}
+
 const recoveryCause = (error) =>
   !(error instanceof CannotRun) &&
   error instanceof UnsafeToContinueError &&
@@ -436,7 +461,18 @@ const thrownDescription = (error) => {
  */
 export function resultOfThrown(base, error) {
   const cannotRun = error instanceof CannotRun
-  const contained = error instanceof AggregateError ? error.errors : []
+  const contained = []
+  const visited = new Set([error])
+  function collect(failure) {
+    if (!(failure instanceof AggregateError)) return
+    for (const nested of failure.errors) {
+      if (visited.has(nested)) continue
+      visited.add(nested)
+      contained.push(nested)
+      collect(nested)
+    }
+  }
+  collect(error)
   const cause = recoveryCause(error)
   if (!cannotRun) {
     log(thrownDiagnostic(error))
@@ -449,7 +485,11 @@ export function resultOfThrown(base, error) {
   }
   const description = [
     thrownDescription(error),
-    ...contained.map(thrownDescription),
+    ...contained.map((failure) =>
+      failure instanceof CannotRun
+        ? `could not run: ${thrownDescription(failure)}`
+        : thrownDescription(failure),
+    ),
   ].join(" · ")
   return {
     ...base,

@@ -6,7 +6,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { voiceAuditFiles, withVoiceFixtureEvidence } from "./voice-fixture-evidence.mjs"
+import {
+  checkVoiceReceipts,
+  voiceAuditFiles,
+  withVoiceFixtureEvidence,
+} from "./voice-fixture-evidence.mjs"
 
 const key = "disposable-voice-fixture-sentinel"
 
@@ -163,4 +167,83 @@ test("only a missing audit directory counts as empty", () => {
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test("browser admission publishes complete sanitizer input and retains both cleanup causes", () => {
+  const marker = randomUUID()
+  const moduleUrl = (name) => JSON.stringify(new URL(`./${name}.mjs`, import.meta.url))
+  const body = `
+import { EventEmitter } from "node:events"
+import { openPage } from ${moduleUrl("browser")}
+import { main } from ${moduleUrl("run")}
+const { MARKER: key, VARIANT: variant } = process.env
+const page = new EventEmitter()
+page.goto = async () => {
+  if (variant === "clip") page.emit("console", {
+    type: () => "error",
+    text: () => "a".repeat(290) + key + "b".repeat(30),
+    location: () => null
+  })
+  throw new Error("navigation refusal")
+}
+const context = {
+  addInitScript: async () => {},
+  newPage: async () => page,
+  close: async () => { if (variant === "cleanup") throw new Error("context teardown failed") }
+}
+const browser = { browserType: () => ({ name: () => "synthetic" }), newContext: async () => context }
+await main({ name: "admission" }, async () => {},
+  () => openPage(browser, { url: "http://127.0.0.1/" }),
+  (text) => text.replaceAll(key, "[omitted]"))
+`
+  for (const [variant, status] of [
+    ["refused", 2],
+    ["cleanup", 1],
+    ["clip", 1],
+  ]) {
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", body], {
+      encoding: "utf8",
+      env: { ...process.env, MARKER: marker, VARIANT: variant },
+    })
+    assert.ok(
+      !child.stdout.includes(marker.slice(0, 9)),
+      "stdout retained a key fragment",
+    )
+    assert.ok(
+      !child.stderr.includes(marker.slice(0, 9)),
+      "stderr retained a key fragment",
+    )
+    assert.equal(child.status, status, child.stderr)
+    const { results } = JSON.parse(child.stdout)
+    assert.equal(results.at(-1).cannotRun, true)
+    assert.match(results.at(-1).error, /navigation refusal/)
+    if (variant === "cleanup") assert.equal(results[0].error, "context teardown failed")
+    if (variant === "clip") {
+      assert.equal(results[0].failures[0].length, 315)
+      assert.match(results[0].failures[0], /\[omitted\]/)
+    }
+  }
+})
+
+test("fresh audit attempts and unrelated mints do not prove this Talk completed", () => {
+  const record = (kind, phase, conversationId) => ({
+    kind,
+    phase,
+    details: { conversationId },
+  })
+  const save = (phase) => record("voice_key_save", phase)
+  const call = (phase, id) => record("voice_call", phase, id)
+  const failures = []
+  checkVoiceReceipts(
+    [save("requested"), call("requested", "ours"), call("minted", "other")],
+    "ours",
+    failures,
+  )
+  assert.deepEqual(failures, [
+    "the voice audit has no completed key save for the step",
+    "the voice audit has no minted call for the step's conversation",
+  ])
+  const held = []
+  checkVoiceReceipts([save("saved"), call("minted", "ours")], "ours", held)
+  assert.deepEqual(held, [])
 })
