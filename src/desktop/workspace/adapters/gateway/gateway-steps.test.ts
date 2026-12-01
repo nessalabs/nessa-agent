@@ -188,7 +188,8 @@ describe("a call to Nessa's shell", () => {
     expect(
       shell({
         mcp: mcp(),
-        input: '{"server":"nessa","tool":"shell","arguments":{"command":"ls","reason":"List files"}}',
+        input:
+          '{"server":"nessa","tool":"shell","arguments":{"command":"ls","reason":"List files"}}',
       }),
     ).toBe("List files")
     expect(
@@ -198,7 +199,9 @@ describe("a call to Nessa's shell", () => {
 
   it("keeps the tool's name when no reason was given", () => {
     expect(shell({ mcp: mcp('{"command":"ls"}') })).toBe("mcp__nessa__shell")
-    expect(shell({ mcp: mcp('{"command":"ls","reason":"  "}') })).toBe("mcp__nessa__shell")
+    expect(shell({ mcp: mcp('{"command":"ls","reason":"  "}') })).toBe(
+      "mcp__nessa__shell",
+    )
     expect(shell({ mcp: mcp("not json"), input: "" })).toBe("mcp__nessa__shell")
   })
 

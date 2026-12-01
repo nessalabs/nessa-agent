@@ -17878,7 +17878,8 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     failures.push(
       `an agent started${extra} says ${JSON.stringify(answer)}${shell ? " from its shell tool" : ""}, not ${said}`,
     )
-  if (shell && extra === " connected") await shellReasonShown(run, conversationId, failures)
+  if (shell && extra === " connected")
+    await shellReasonShown(run, conversationId, failures)
 }
 
 /**
@@ -17908,7 +17909,11 @@ async function shellReasonShown(run, conversationId, failures) {
   await run.exclusive(async () => {
     const page = run.page
     try {
-      await openStressConversation(page, conversationId, await titleOf(run, conversationId))
+      await openStressConversation(
+        page,
+        conversationId,
+        await titleOf(run, conversationId),
+      )
       const message = page.locator('.workspace-message[data-role="agent"]').last()
       const line = message.locator('[data-slot="tool-trace-line"]')
       await line.waitFor({ timeout: 15_000 })
