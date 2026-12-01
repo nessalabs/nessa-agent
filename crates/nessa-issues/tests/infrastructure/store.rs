@@ -802,7 +802,7 @@ fn a_file_from_before_the_sync_scan_is_refused_by_its_version() {
         .unwrap();
     match LocalIssueStore::open(&path) {
         Err(nessa_local_database::OpenError::Version { found, expected }) => {
-            assert_eq!((found, expected), (2, 4));
+            assert_eq!((found, expected), (2, 3));
         }
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("an older file opened"),
@@ -1270,4 +1270,28 @@ async fn every_new_lead_is_owed_one_brief_and_an_ended_lead_drops_an_unsent_one(
         store.brief_state(second).await.unwrap(),
         Some(BriefState::Sent)
     );
+}
+
+#[tokio::test]
+async fn a_file_made_before_briefs_opens_at_its_version_with_the_briefs_table_added() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    drop(LocalIssueStore::open(&path).unwrap());
+    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch("DROP TABLE issue_lead_briefs")
+        .unwrap();
+    drop(connection);
+    let store = LocalIssueStore::open(&path).unwrap();
+    assert!(crate::application::LeadBriefs::due_briefs(&store, 0, 8)
+        .await
+        .unwrap()
+        .is_empty());
+    let version: i64 = nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 3);
 }

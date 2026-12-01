@@ -118,25 +118,6 @@ CREATE TABLE issue_note_outbox (
 ) STRICT;
 CREATE INDEX outbox_due ON issue_note_outbox (state, next_attempt_at);
 CREATE INDEX outbox_by_assignment ON issue_note_outbox (assignment_id);
--- The brief owed to each lead assignment: the issue sent to the lead thread
--- as a turn, so it starts work. Written in the transaction that opens the
--- assignment; one that ends it while still owed drops it. The relay in
--- nessa-server sends it once, under a request id named by the assignment,
--- and ends a lead whose conversation is gone
--- (docs/state/services/gateway/issue-lead-brief.md).
-CREATE TABLE issue_lead_briefs (
-    assignment_id INTEGER PRIMARY KEY NOT NULL,
-    organization_id TEXT NOT NULL,
-    owner_id TEXT NOT NULL,
-    issue TEXT NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
-    thread TEXT NOT NULL CHECK (length(thread) BETWEEN 1 AND 256),
-    state TEXT NOT NULL CHECK (state IN ('owed', 'sent', 'dropped')),
-    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0),
-    next_attempt_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-) STRICT;
-CREATE INDEX briefs_due ON issue_lead_briefs (next_attempt_at) WHERE state = 'owed';
 -- Where a project takes its issues from (sources.rs). A row is kept for
 -- Nessa too, so `source_version` never starts again: it moves on with every
 -- change of source, back to an earlier one too, and every sync write names
@@ -222,7 +203,7 @@ CREATE TABLE policy_decisions (
     at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX policy_decisions_by_issue ON policy_decisions (issue, seq);
--- Version 1 was the shape before change numbers, 2 the one before the
--- sync's scan and mirror links, and 3 the one before lead briefs; none
--- shipped, so a file at any of them is reset rather than upgraded.
-PRAGMA user_version = 4;
+-- Version 1 was the shape before change numbers, and 2 the one before the
+-- sync's scan and mirror links; neither shipped, so a file at either is
+-- refused rather than upgraded.
+PRAGMA user_version = 3;

@@ -21,6 +21,7 @@ use std::{
 };
 
 const DEFINITION: &str = include_str!("issues.sql");
+const BRIEFS: &str = include_str!("briefs.sql");
 const COLUMNS: [&str; 19] = [
     "id",
     "number",
@@ -65,6 +66,9 @@ pub struct LocalIssueStore {
 impl LocalIssueStore {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection = nessa_local_database::open(path, &Schema::new(DEFINITION)?)?;
+        connection
+            .execute_batch(BRIEFS)
+            .map_err(|error| OpenError::File(std::io::Error::other(error)))?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
