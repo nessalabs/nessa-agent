@@ -297,6 +297,7 @@ function Owner({
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
     Record<string, { now?: string; status: string }>
   const [picking, setPicking] = useState(false)
+  const handOffButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const session =
     lead.threadId && Object.hasOwn(sessions, lead.threadId)
@@ -363,14 +364,24 @@ function Owner({
           >
             Open thread
           </Button>
-          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
+          <Button
+            ref={handOffButton}
+            variant="plain"
+            size="28"
+            onClick={() => setPicking(true)}
+          >
             Hand off
           </Button>
         </div>
       ) : (
         <div className="issue-owner-lead issue-owner-none">
           <span>No one is on this yet.</span>
-          <Button variant="plain" size="28" onClick={() => setPicking(true)}>
+          <Button
+            ref={handOffButton}
+            variant="plain"
+            size="28"
+            onClick={() => setPicking(true)}
+          >
             Hand off
           </Button>
         </div>
@@ -400,7 +411,10 @@ function Owner({
       {picking ? (
         <ThreadPicker
           project={project}
-          onClose={() => setPicking(false)}
+          onClose={() => {
+            setPicking(false)
+            requestAnimationFrame(() => handOffButton.current?.focus())
+          }}
           onPick={(to) => void handOff(to)}
         />
       ) : null}

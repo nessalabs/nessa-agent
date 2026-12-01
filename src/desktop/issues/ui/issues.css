@@ -2199,3 +2199,12 @@ button.issue-git-chip:focus-visible {
   color: var(--desktop-faint);
   font-size: 12px;
 }
+
+.issue-agent-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}

@@ -51,7 +51,9 @@ export function ThreadPicker({
               className="issue-thread"
               onClick={() => onPick({ startLead: choice.start })}
             >
-              <AgentMark id={choice.agent} name={agentName(choice.agent)} />
+              <span className="issue-agent-mark">
+                <AgentMark id={choice.agent} name={agentName(choice.agent)} />
+              </span>
               <span className="issue-who-name">{agentName(choice.agent)}</span>
               <span className="issue-thread-role">New thread</span>
             </button>

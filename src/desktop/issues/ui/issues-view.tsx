@@ -600,7 +600,9 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
           </label>
           <label className="issues-chip">
             {chosen ? (
-              <AgentMark id={chosen.agent} name={agentName(chosen.agent)} />
+              <span className="issue-agent-mark">
+                <AgentMark id={chosen.agent} name={agentName(chosen.agent)} />
+              </span>
             ) : null}
             <select
               aria-label="Hand to"
