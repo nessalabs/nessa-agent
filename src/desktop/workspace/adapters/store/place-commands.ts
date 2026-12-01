@@ -146,7 +146,9 @@ function runStep(
           kind: "committed",
           v,
           outcome,
-          home: placeOf(getState().workspace, channelId),
+          // Known only from the gateway's own yes: a read that failed would
+          // leave the window's old copy, which is no answer at all.
+          home: outcome === "ok" ? target : undefined,
         }),
       )
       return

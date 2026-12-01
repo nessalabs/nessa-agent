@@ -94,8 +94,11 @@ export type PlaceEvent =
       readonly kind: "committed"
       readonly v: number
       readonly outcome: "ok" | "changed" | "refused" | "lost"
-      /** The home as the gateway has it once the commit answered. */
-      readonly home: Place
+      /**
+       * The home the gateway said it took: the target on a yes; unknown
+       * otherwise, when a queued pick starts rather than being compared.
+       */
+      readonly home: Place | undefined
     }
 
 export interface PlaceTransition {

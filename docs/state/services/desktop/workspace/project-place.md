@@ -115,7 +115,9 @@ stateDiagram-v2
   its answer and then starts. Two commits from one surface could otherwise
   land in either order. That holds for a pick of the place the window still
   reads as the home too: the commit out can change the home, so the pick is
-  kept and compared with the home the answer leaves. Only the reducer decides
+  kept and compared with the home the answer leaves. That home is known only
+  from the gateway's own yes; after a refusal or a lost reply it is unknown, and
+  the kept pick starts, since a switch to the home changes nothing. Only the reducer decides
   what a pick means; the command hands it the home it read.
 - **The gateway decides.** A commit from an old read is refused
   (`place_changed`), and the surface reads the root again. A commit whose reply

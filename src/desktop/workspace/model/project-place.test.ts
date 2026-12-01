@@ -116,6 +116,18 @@ describe("project place", () => {
     expect(refused.effects).toEqual([])
   })
 
+  it("starts a queued pick when the commit's answer is not known", () => {
+    const { state } = run([
+      { kind: "pick", target: "here", home: "cloud", working: none },
+      { kind: "pick", target: "cloud", home: "here", working: none },
+    ])
+    const lost = run(
+      [{ kind: "committed", v: 1, outcome: "lost", home: undefined }],
+      state,
+    )
+    expect(lost.effects).toEqual([{ step: "signIn", v: 2, target: "cloud" }])
+  })
+
   it("fails on a refused commit and tries again from the start", () => {
     const failed = run([
       { kind: "pick", target: "here", home: "cloud", working: none },
