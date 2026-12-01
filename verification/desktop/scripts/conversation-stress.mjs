@@ -9336,7 +9336,6 @@ const steps = {
       .getByRole("dialog")
       .locator("textarea")
       .fill(`${title}. Opened by the stress run.`)
-    await page.getByRole("dialog").getByLabel("Hand to").selectOption("")
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Create task", exact: true })
