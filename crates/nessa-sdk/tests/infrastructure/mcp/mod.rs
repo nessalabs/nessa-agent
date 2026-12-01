@@ -28,6 +28,7 @@ mod protocol;
 mod sessions;
 mod skills;
 mod stand_in;
+mod versions;
 
 use super::{McpOwner, McpServers, McpSession};
 use crate::domain::agent_execution::sessions::SessionId;
