@@ -129,6 +129,10 @@ stateDiagram-v2
 - **The gateway decides.** A commit from an old read is refused
   (`place_changed`), and the surface reads the root again. A commit whose reply
   was lost is a failure to the surface; if it landed, the next read shows it.
+  A switch settles only when the gateway said yes and the window's own read
+  shows the new home: the tick and the routing of new sessions both read that
+  one copy (`placeOf` is `homeGateway`), so a yes the window has not read yet
+  is a failure with Try again, never a tick that new sessions disagree with.
 - **Working sessions are counted, never moved.** Before the switch, sessions
   of the project that are working somewhere other than the picked place are
   counted by where they run, and the dialog says they stay there. Nothing is

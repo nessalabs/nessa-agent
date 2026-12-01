@@ -8,7 +8,8 @@
  */
 import { ChannelCreationError } from "../../application/ports"
 import { channelOf } from "../../application/workspace-state"
-import { defaultModel } from "../../model/workspace-index"
+import { defaultModel, type Channel } from "../../model/workspace-index"
+import { homeGateway } from "../../model/project-join"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import {
   placeTransition,
@@ -25,15 +26,17 @@ import { workspaceActions } from "./slice"
 
 const { placeChanged } = workspaceActions
 
-/** Where a project's new sessions start now, as the window last read it. */
+/**
+ * Where a project's new sessions start now, as the window last read it: the
+ * gateway its new sessions are routed to (`homeGateway`). The tick and the
+ * routing read this one fact, so they can never say different places.
+ */
 export function placeOf(
-  state: {
-    readonly channels: readonly { id: string; place?: { homeBox: string | null } }[]
-  },
+  state: { readonly channels: readonly Channel[] },
   channelId: string,
 ): Place {
   const channel = state.channels.find((each) => each.id === channelId)
-  return channel?.place?.homeBox ? "cloud" : "here"
+  return channel && homeGateway(channel) !== LOCAL_GATEWAY_ID ? "cloud" : "here"
 }
 
 function switchOf(
@@ -140,14 +143,17 @@ function runStep(
       }
       // The root as the gateway has it now, whatever the answer said.
       await dispatch(loadWorkspace())
+      // Settled only once the gateway said yes and the window's copy, which
+      // routes new sessions, says so too. A yes the read has not brought in
+      // yet is unconfirmed: the switch stays open and Try again reads again.
+      const confirmed =
+        outcome === "ok" && placeOf(getState().workspace, channelId) === target
       dispatch(
         placeEvent(channelId, {
           kind: "committed",
           v,
-          outcome,
-          // Known only from the gateway's own yes: a read that failed would
-          // leave the window's old copy, which is no answer at all.
-          home: outcome === "ok" ? target : undefined,
+          outcome: outcome === "ok" && !confirmed ? "lost" : outcome,
+          home: confirmed ? target : undefined,
         }),
       )
       return

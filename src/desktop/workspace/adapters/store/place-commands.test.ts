@@ -48,7 +48,10 @@ function cloud(options: { signedIn?: boolean } = {}) {
   return { places, asked }
 }
 
-async function storeWith(cloudPlaces: CloudPlaces, setHome?: ChannelSource["setHome"]) {
+async function storeWith(
+  cloudPlaces: CloudPlaces,
+  wrap: (real: ChannelSource["setHome"]) => ChannelSource["setHome"] = (real) => real,
+) {
   let next = 0
   const index = testIndex()
   const listed = index.channels as Channel[]
@@ -67,8 +70,7 @@ async function storeWith(cloudPlaces: CloudPlaces, setHome?: ChannelSource["setH
       created.push([draft, requestId])
       return { ...root.get(), id: qualifyEntityId(BOX_GW, "ch_twin") }
     }),
-    setHome:
-      setHome ??
+    setHome: wrap(
       vi.fn(async (_id, version, home) => {
         const place: ChannelPlace = {
           version: version + 1,
@@ -77,12 +79,23 @@ async function storeWith(cloudPlaces: CloudPlaces, setHome?: ChannelSource["setH
             ? [{ box: home.box, channel: home.channel }]
             : root.get().place!.twins,
         }
-        listed[at] = { ...root.get(), place }
+        // The window's join of the root with its twin, as the source makes it.
+        const twin = home ? qualifyEntityId(BOX_GW, home.channel) : undefined
+        listed[at] = {
+          ...root.get(),
+          place,
+          places: {
+            home: twin ?? "desktop",
+            on: twin ? { local: "desktop", [BOX_GW]: twin } : { local: "desktop" },
+          },
+        }
         return root.get()
       }),
+    ),
   }
+  const source = fakeSource(index)
   const store = makeDesktopStore({
-    workspace: fakeSource(index),
+    workspace: source,
     now: () => 1000,
     newId: () => `id-${++next}`,
     measure: () => roomyGrid,
@@ -94,7 +107,7 @@ async function storeWith(cloudPlaces: CloudPlaces, setHome?: ChannelSource["setH
   await store.dispatch(loadWorkspace())
   await settle()
   const phase = () => store.getState().workspace.places.desktop
-  return { store, channels, created, phase, root }
+  return { store, channels, created, phase, root, source }
 }
 
 describe("switching where a project runs", () => {
@@ -196,11 +209,16 @@ describe("switching where a project runs", () => {
   it("says a place changed elsewhere, and a retry reads the new version", async () => {
     const { places } = cloud()
     let refuse = true
-    const setHome = vi.fn(async () => {
-      if (refuse) throw new ChannelCreationError("place-changed")
-      return undefined as unknown as Channel
+    let setHome = vi.fn<NonNullable<ChannelSource["setHome"]>>()
+    const { store, phase } = await storeWith(places, (real) => {
+      setHome = vi.fn(
+        async (...args: Parameters<NonNullable<ChannelSource["setHome"]>>) => {
+          if (refuse) throw new ChannelCreationError("place-changed")
+          return real!(...args)
+        },
+      )
+      return setHome
     })
-    const { store, phase } = await storeWith(places, setHome)
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() =>
@@ -210,6 +228,24 @@ describe("switching where a project runs", () => {
     store.dispatch(retryPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     expect(setHome).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps a yes the window has not read yet unconfirmed, and Try again settles it", async () => {
+    const { places } = cloud()
+    const { store, phase, source } = await storeWith(places)
+    // The gateway takes the switch, but the read after it fails: the window
+    // still routes new sessions to this Mac, so the switch does not settle.
+    source.refuse("index", "unavailable")
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
+    await vi.waitFor(() =>
+      expect(phase()).toMatchObject({ phase: "failed", cause: "lost", target: "cloud" }),
+    )
+    expect(placeOf(store.getState().workspace, "desktop")).toBe("here")
+    source.refuse("index", undefined)
+    store.dispatch(retryPlace("desktop"))
+    await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
+    expect(placeOf(store.getState().workspace, "desktop")).toBe("cloud")
   })
 
   it("stops at the step that failed and says which", async () => {
