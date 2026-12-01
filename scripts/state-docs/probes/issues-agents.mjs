@@ -171,7 +171,10 @@ export const probes = [
     expectedRules: ["OneBriefEach"],
     mutate: (spec) =>
       spec
-        .replace(`(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`, `answer = "taken"`)
+        .replace(
+          `(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`,
+          `answer = "taken"`,
+        )
         .replace(
           `answer = "spent" /\\ ~rec[a][g] /\\ g < MaxGen`,
           `answer = "spent" /\\ g < MaxGen`,
