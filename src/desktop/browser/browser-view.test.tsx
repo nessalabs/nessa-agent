@@ -96,53 +96,64 @@ it("keeps the ten live views when the host rejects creating the eleventh", async
   await render(10, false)
   invoke.mockClear()
   await render(11, false)
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Native view unavailable",
   )
-  expect(invoke.mock.calls.filter(([, a]) => a.kind === "close")).toHaveLength(0)
+  const failedKey = invoke.mock.calls.find(([, a]) => a.kind === "show")?.[0]
+  expect(invoke.mock.calls.filter(([, a]) => a.kind === "close")).toEqual([
+    [failedKey, { kind: "close" }],
+  ])
 })
 
-it("does not apply a previous visit's native read after submitting another address", async () => {
-  const start = "http://localhost:3000/first"
-  const next = "http://localhost:3000/second"
-  let resolveRead: ((page: Awaited<ReturnType<typeof previewPane>>) => void) | undefined
-  invoke.mockImplementation(async (_, action) =>
-    action.kind === "read"
-      ? new Promise((resolve) => {
-          resolveRead = resolve
-        })
-      : null,
-  )
-  const changed = vi.fn()
-  await act(async () =>
-    root.render(<BrowserView initialUrl={start} onLocationChange={changed} />),
-  )
-  expect(resolveRead).toBeDefined()
-  const field = host.querySelector("input")
-  if (!field) throw Error("Browser address field is missing")
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      next,
+it.each([false, true])(
+  "ignores a previous visit's settled read after a new address (rejected=%s)",
+  async (rejectStaleRead) => {
+    const start = "http://localhost:3000/first"
+    const next = "http://localhost:3000/second"
+    let rejectRead: ((error: Error) => void) | undefined
+    let resolveRead: ((page: Awaited<ReturnType<typeof previewPane>>) => void) | undefined
+    invoke.mockImplementation(async (_, action) =>
+      action.kind === "read"
+        ? new Promise((resolve, reject) => {
+            resolveRead = resolve
+            rejectRead = reject
+          })
+        : null,
     )
-    field.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-  await act(async () =>
-    host
-      .querySelector("form")
-      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-  )
-  await act(async () =>
-    resolveRead?.({
-      url: start,
-      favicon: null,
-      faviconSettled: true,
-      canGoBack: false,
-      canGoForward: false,
-    }),
-  )
-  expect(changed).toHaveBeenLastCalledWith({ url: next, favicon: null })
-})
+    const changed = vi.fn()
+    await act(async () =>
+      root.render(<BrowserView initialUrl={start} onLocationChange={changed} />),
+    )
+    expect(resolveRead).toBeDefined()
+    const field = host.querySelector("input")
+    if (!field) throw Error("Browser address field is missing")
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        next,
+      )
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () =>
+      host
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    )
+    await act(async () =>
+      rejectStaleRead
+        ? rejectRead?.(Error("Old page failed"))
+        : resolveRead?.({
+            url: start,
+            favicon: null,
+            faviconSettled: true,
+            canGoBack: false,
+            canGoForward: false,
+          }),
+    )
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(changed).toHaveBeenLastCalledWith({ url: next, favicon: null })
+  },
+)
 
 it.each([
   ["app.local:3000", "https://app.local:3000/"],
@@ -167,3 +178,227 @@ it.each(["file:///etc/hosts", "javascript:123", "example.com:65536"])(
     expect(invoke.mock.calls.some(([, action]) => action.kind === "show")).toBe(false)
   },
 )
+
+it("releases the failed view, keeps its sibling usable, and retries the same address with a fresh view", async () => {
+  const url = "https://gii/"
+  const sibling = vi.fn()
+  let rejectRead = true
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "read" && rejectRead) throw Error("Browser process exited")
+    return null
+  })
+  const render = (active: boolean) =>
+    act(async () => {
+      root.render(
+        <>
+          <button onClick={sibling}>Chat</button>
+          <BrowserView active={active} initialUrl={url} />
+        </>,
+      )
+    })
+  await render(true)
+  const first = invoke.mock.calls.find(([, a]) => a.kind === "show")?.[0]
+  expect(invoke).toHaveBeenCalledWith(first, { kind: "close" })
+  expect(host.querySelector('[role="alert"] h3')?.textContent).toBe("Browser failed")
+  host.querySelector("button")?.click()
+  expect(sibling).toHaveBeenCalledOnce()
+  await render(false)
+  expect(host.querySelector("section")?.hidden).toBe(true)
+  await act(async () => vi.advanceTimersByTimeAsync(600_000))
+  expect(invoke.mock.calls.filter(([, a]) => a.kind === "read")).toHaveLength(1)
+  await render(true)
+  rejectRead = false
+  await act(async () => host.querySelector<HTMLButtonElement>("section button")?.click())
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  const shown = invoke.mock.calls.filter(([, a]) => a.kind === "show")
+  expect(shown).toHaveLength(2)
+  expect(shown[1][0]).not.toBe(first)
+  expect(shown[1][1]).toMatchObject({ url })
+})
+
+it("contains browser component exceptions and can remount the tab", async () => {
+  const uuid = vi.spyOn(crypto, "randomUUID").mockImplementationOnce(() => {
+    throw Error("Tab setup failed")
+  })
+  try {
+    invoke.mockResolvedValue(null)
+    await act(async () =>
+      root.render(
+        <>
+          <span>Chat</span>
+          <BrowserView />
+        </>,
+      ),
+    )
+    expect(host.querySelector("span")?.textContent).toBe("Chat")
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Tab setup failed",
+    )
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("section button")?.click(),
+    )
+    expect(host.querySelector('input[aria-label="Web address"]')).toBeTruthy()
+  } finally {
+    uuid.mockRestore()
+  }
+})
+
+it("clears tab metadata and offers reconnection after the active cloud port disconnects", async () => {
+  let disconnect!: () => void
+  const lease = {
+    localPort: 65123,
+    release: vi.fn(),
+    closed: new Promise<void>((resolve) => {
+      disconnect = resolve
+    }),
+  }
+  const changed = vi.fn()
+  invoke.mockResolvedValue(null)
+  await act(async () =>
+    root.render(
+      <BrowserView
+        forwardSource={{ acquire: async () => lease }}
+        initialUrl="http://localhost:8080"
+        onLocationChange={changed}
+      />,
+    ),
+  )
+  await act(async () => disconnect())
+  expect(changed).toHaveBeenLastCalledWith(null)
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "Cloud connection closed",
+  )
+  expect(host.querySelector("input")?.value).toBe("")
+})
+
+it("keeps a forward live across a React failure and restores the last observed URL", async () => {
+  const release = vi.fn()
+  const acquire = vi.fn(async () => ({
+    release,
+    localPort: 61721,
+    closed: new Promise<void>(() => {}),
+  }))
+  const first = "http://localhost:3000/a"
+  const current = "http://127.0.0.1:61721/b?q=1#c"
+  const source = { acquire }
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read"
+      ? {
+          url: current,
+          favicon: null,
+          faviconSettled: true,
+          canGoBack: true,
+          canGoForward: false,
+        }
+      : null,
+  )
+  const render = (invalid: boolean) =>
+    act(async () =>
+      root.render(
+        <BrowserView
+          initialUrl={first}
+          forwardSource={source}
+          className={
+            invalid
+              ? ({
+                  toString() {
+                    throw Error("Tab render failed")
+                  },
+                } as unknown as string)
+              : undefined
+          }
+        />,
+      ),
+    )
+  await render(false)
+  expect(host.querySelector("input")?.value).toBe(current)
+  await render(true)
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Tab render failed")
+  expect(release).not.toHaveBeenCalled()
+  await render(false)
+  await act(async () => host.querySelector<HTMLButtonElement>("section button")?.click())
+  expect(
+    invoke.mock.calls.filter(([, a]) => a.kind === "show").at(-1)?.[1],
+  ).toMatchObject({ url: current })
+  expect(acquire).toHaveBeenCalledTimes(1)
+})
+
+it("hides and retries a failed close using only the failed view's key", async () => {
+  let firstClose = true
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    invoke.mockImplementation(async (_, action) => {
+      if (action.kind === "show") throw Error("Browser failed to start")
+      if (action.kind === "close" && firstClose) {
+        firstClose = false
+        throw Error("Close rejected")
+      }
+      return null
+    })
+    await act(async () => root.render(<BrowserView initialUrl="https://gii/" />))
+    const key = invoke.mock.calls[0][0]
+    expect(invoke.mock.calls.slice(1)).toEqual([
+      [key, { kind: "close" }],
+      [key, { kind: "place", bounds: null }],
+      [key, { kind: "close" }],
+    ])
+    expect(warning).toHaveBeenCalledWith(expect.any(String), key, expect.any(Error))
+  } finally {
+    warning.mockRestore()
+  }
+})
+
+it("discards a native show that finishes after its forwarded listener closes", async () => {
+  let disconnect!: () => void
+  let shown!: () => void
+  const lease = {
+    localPort: 65034,
+    release: vi.fn(),
+    closed: new Promise<void>((resolve) => {
+      disconnect = resolve
+    }),
+  }
+  const changed = vi.fn()
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "show")
+      await new Promise<void>((resolve) => {
+        shown = resolve
+      })
+    return null
+  })
+  await act(async () =>
+    root.render(
+      <BrowserView
+        initialUrl="http://localhost:8080/app"
+        forwardSource={{ acquire: async () => lease }}
+        onLocationChange={changed}
+      />,
+    ),
+  )
+  expect(shown).toBeDefined()
+  await act(async () => {
+    disconnect()
+    shown()
+  })
+  expect(changed.mock.calls).toEqual([[null]])
+  expect(host.querySelector("input")?.value).toBe("")
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "Cloud connection closed",
+  )
+})
+
+it("shows a safe fallback even when the rejected error cannot be inspected", async () => {
+  const cause = Object.defineProperty(new Error(), "message", {
+    get() {
+      throw new Error("Unreadable")
+    },
+  })
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "show") throw cause
+    return null
+  })
+  await act(async () => root.render(<BrowserView initialUrl="https://gii/" />))
+  expect(host.querySelector('[role="alert"] p')?.textContent).toBe(
+    "The browser could not complete this action.",
+  )
+})

@@ -6,9 +6,15 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "20487027098dd72abbefade4e71f9faa62530779"
+sourceRevision: "f8e819f7ea00cb414433c4378868a2b04afdfb04"
 sources:
+  - "src/desktop/browser/browser-forwards.ts"
+  - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
+  - "src-tauri/src/preview_forward.rs"
+  - "crates/nessa-gateway/src/product/preview/mod.rs"
+  - "crates/nessa-gateway/src/product/preview/connections.rs"
   - "src/desktop/browser/browser-view.tsx"
+  - "src/desktop/browser/browser-failure.tsx"
   - "src/desktop/browser/browser-surface.tsx"
   - "src/desktop/browser/browser-viewport.ts"
   - "src/desktop/browser/browser-residency.ts"
@@ -17,6 +23,7 @@ sources:
   - "src-tauri/src/preview_pane.rs"
   - "src-tauri/src/preview_pane/linux.rs"
   - "src-tauri/src/preview_pane/lifecycle.rs"
+  - "src-tauri/src/preview_pane/content_process.rs"
   - "src-tauri/src/composition.rs"
   - "src-tauri/src/platform/other/mod.rs"
   - "verification/desktop/scripts/native-browser-pane.mjs"
@@ -81,6 +88,10 @@ Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab**
 stateDiagram-v2
     [*] --> AddressBar: New browser tab
     AddressBar --> Visible: Visit a website
+    AddressBar --> Failed: Cannot create the browser
+    Visible --> Failed: Native view or page process fails
+    Failed --> Visible: Try again and load succeeds
+    Failed --> [*]: Close tab
     Visible --> Hidden: Hide panel or select another tab or chat
     Hidden --> Visible: Show panel with tab selected
     Hidden --> Parked: Five minutes hidden or live-view budget exceeded
@@ -91,7 +102,26 @@ stateDiagram-v2
     Hidden --> [*]: Close tab or remove its chat
 ```
 
-A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. Failed creation leaves the tab free to retry. Reloading or destroying the desktop window disposes of the previous document’s native children.
+A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. When the browser fails, its tab shows **Browser failed**. You can keep typing in chat, close the tab, or select **Try again** to create a fresh view. Reloading or destroying the desktop window disposes of the previous document’s native children.
+
+### Preview a cloud dev server
+
+In a conversation on a connected Linux gateway, enter the service’s HTTP address, such as `http://localhost:3000/report?q=1#chart`. The tab’s address bar shows the resulting laptop URL. **Open in browser** opens that same address in the system browser. If another app occupies the requested laptop port, Nessa assigns a free loopback port. A standalone browser tab or a tab in a local conversation opens laptop addresses directly.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested: Enter cloud localhost URL
+    Requested --> Unavailable: No authorized service in the worker group
+    Requested --> Listening: Gateway admits service and desktop binds loopback
+    Listening --> Listening: Another tab shares the listener
+    Listening --> Released: Last owning tab closes
+    Listening --> Released: Worker ends or connection is lost
+    Released --> Requested: Enter the cloud address again
+```
+
+Hiding or parking a tab keeps its forward available to the system browser. Closing its last owning tab releases it for both browsers. The remote dev server may continue running. Changing the component’s forwarding source starts a fresh browser session.
+
+[Boat verification screenshot](../../../../../verification/desktop/evidence/browser-pane/boat-preview.jpg)
 
 ## Source review scope
 

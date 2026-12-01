@@ -220,7 +220,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 183,
+          "maxItems": 184,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -14013,6 +14013,26 @@
         "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
       },
       "description": "Stop following a project's issues (issue.unsubscribe)."
+    },
+    "PreviewOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": ["conversationId", "port"],
+      "description": "Open an HTTP preview for a service in the active conversation process group."
     }
   }
 }

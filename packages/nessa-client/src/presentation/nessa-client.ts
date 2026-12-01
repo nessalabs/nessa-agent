@@ -1,3 +1,4 @@
+import { createPreviewApi } from "./preview-api.js"
 import { createAppsApi, type AppsApi } from "./apps-api.js"
 import { createAgent37Api, type Agent37Api } from "./agent37-api.js"
 import { createBoatApi, type BoatApi } from "./boat-api.js"
@@ -144,6 +145,8 @@ export class NessaClient {
   readonly workspace: WorkspaceApi
   /** The person's terminals: open, show in a view, type into, close. */
   readonly terminals: TerminalApi
+  /** Ask this gateway for a preview belonging to an attached conversation. */
+  readonly previews: ReturnType<typeof createPreviewApi>
   /** Make a channel, with its folder and defaults, and list every channel. */
   readonly channels: ChannelApi
 
@@ -182,6 +185,7 @@ export class NessaClient {
     this.vault = createVaultApi(wire)
     this.auth = createAuthApi(wire)
     this.workspace = createWorkspaceApi(wire)
+    this.previews = createPreviewApi(wire)
     this.terminals = createTerminalApi(wire)
     this.channels = createChannelApi(wire)
   }

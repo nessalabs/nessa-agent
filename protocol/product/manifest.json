@@ -692,6 +692,11 @@
       "grant": "credential.manage",
       "lane": "requests"
     },
+    "preview.open": {
+      "params": "PreviewOpenParams",
+      "grant": "credential.manage",
+      "lane": "requests"
+    },
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",

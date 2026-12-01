@@ -83,6 +83,7 @@ pub mod mcp_servers;
 mod native;
 mod pairing;
 mod peers;
+pub mod preview;
 mod reply_style;
 mod terminal;
 mod voice;

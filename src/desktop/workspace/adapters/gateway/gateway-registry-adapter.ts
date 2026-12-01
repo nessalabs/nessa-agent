@@ -87,6 +87,7 @@ export {
 
 export type RemoteClient = GatewayClient &
   TerminalClient & {
+    readonly previews?: NessaClientType["previews"]
     readonly attachments: AttachmentApi
     readonly productSession?: { readonly gatewayId: string }
     readonly connectionState?: ConnectionState
@@ -1009,6 +1010,19 @@ export function createGatewayRegistry(
       }
     },
 
+    async openPreview(gatewayId, conversationId, port) {
+      const entry = remotes.get(gatewayId)
+      if (!entry || entry.disposed) throw new GatewayRegistryError("offline")
+      const mount = entry.mount
+      const endpoint = entry.record.url
+      const client = await mount.source.connected()
+      if (entry.mount !== mount || entry.disposed || !client.previews)
+        throw new GatewayRegistryError("offline")
+      const ticket = await client.previews.open(conversationId, port)
+      if (entry.mount !== mount || entry.disposed || entry.record.url !== endpoint)
+        throw new GatewayRegistryError("offline")
+      return { endpoint, ticket }
+    },
     async remoteAttachmentApi(gatewayId) {
       const entry = remotes.get(gatewayId)
       const serving = (it: ManagedRemoteEntry) =>

@@ -15,6 +15,7 @@ import {
   selectWaitingDecisions,
 } from "../../workspace/adapters/store/selectors"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
+import { ChannelSettingsButton } from "../../workspace/ui/channel-settings/channel-settings"
 import { projectCounts } from "../model/every-project"
 import {
   issuesActions,
@@ -138,6 +139,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                 current={isPlace(current, { project: channel.id })}
                 count={open ? String(open) : ""}
                 countLabel={open ? `${open} open` : undefined}
+                trailing={
+                  <ChannelSettingsButton channelId={channel.id} name={channel.name} />
+                }
                 onClick={() => {
                   dispatch(chooseChannel({ channelId: channel.id }))
                   go({ kind: "issues", scope: "project" })
@@ -158,6 +162,7 @@ function PlaceRow({
   count,
   countLabel,
   tone,
+  trailing,
   onClick,
 }: {
   glyph: PlaceGlyphName
@@ -166,6 +171,7 @@ function PlaceRow({
   count: string
   countLabel?: string
   tone?: "ask"
+  trailing?: ReactNode
   onClick: () => void
 }): ReactNode {
   return (
@@ -187,6 +193,8 @@ function PlaceRow({
           </span>
         ) : undefined
       }
+      trailing={trailing}
+      showTrailingOnHover={trailing !== undefined}
       onClick={onClick}
     >
       {label}

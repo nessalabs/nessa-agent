@@ -8,7 +8,7 @@ import pytest
 from spec_test import specs
 
 
-@specs("PREVIEW-009", "PREVIEW-010", "PREVIEW-011")
+@specs("PREVIEW-009", "PREVIEW-010", "PREVIEW-011", "PREVIEW-014")
 def test_native_pane_and_system_browser():
     if os.environ.get("NESSA_VERIFY_NATIVE_BROWSER") != "1":
         pytest.skip("requires a macOS desktop and opens the default browser")

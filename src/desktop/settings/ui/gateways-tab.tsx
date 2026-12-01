@@ -40,6 +40,10 @@ export function GatewayRegistryProvider({
   )
 }
 
+export function useGatewayRegistry() {
+  return useContext(GatewayRegistryContext)
+}
+
 export function GatewaysTab() {
   const registry = useContext(GatewayRegistryContext)
   const [gateways, setGateways] = useState<readonly GatewaySnapshot[]>(() =>

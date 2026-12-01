@@ -10,6 +10,7 @@ import {
 import { browserFavicons } from "../../../browser/favicon-cache"
 import { Globe } from "lucide-react"
 import { hasNativeHost } from "../../../../host"
+import { useCloudBrowserSource } from "./cloud-browser-source"
 import { BrowserView, type BrowserLocation } from "../../../browser/browser-view"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
@@ -99,10 +100,13 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
   }
   // Keep each live tab's history while the panel is folded or another chat is
   // in front. Removing its tab (or its chat) unmounts and destroys the child.
-  const browsers = [
-    ...Object.values(panels),
-    ...(standalone ? [standalone] : []),
-  ].flatMap((owned) => owned.tabs.filter((tab) => tab.plugin === browserTabPlugin))
+  const owners: [string | null, ChatPanel][] = Object.entries(panels)
+  if (standalone) owners.push([null, standalone])
+  const browsers = owners.flatMap(([owner, owned]) =>
+    owned.tabs
+      .filter((tab) => tab.plugin === browserTabPlugin)
+      .map((tab) => ({ owner, tab })),
+  )
   return (
     <>
       {(panel || hasNativeHost()) && (
@@ -158,13 +162,14 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
           widget={panel.front}
         />
       )}
-      {browsers.map((tab) => {
+      {browsers.map(({ owner, tab }) => {
         const id = tabId(tab)
         return (
           <BrowserTab
             key={id}
+            sessionId={owner}
             id={id}
-            active={open && !!panel && tabId(panel.front) === id}
+            active={open && owner === sessionId && !!panel && tabId(panel.front) === id}
             rename={rename}
           />
         )
@@ -174,6 +179,7 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
 })
 
 function BrowserTab({
+  sessionId,
   id,
   active,
   rename,
@@ -181,10 +187,13 @@ function BrowserTab({
   id: string
   active: boolean
   rename: (id: string, location: BrowserLocation | null) => void
+  sessionId: string | null
 }) {
+  const source = useCloudBrowserSource(sessionId)
   useEffect(() => () => rename(id, null), [id, rename])
   return (
     <BrowserView
+      forwardSource={source}
       active={active}
       role="tabpanel"
       id={`chat-tab-panel-${id}`}

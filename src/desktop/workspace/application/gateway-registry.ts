@@ -73,6 +73,12 @@ export interface GatewayRegistryPort {
   sleepCloudBox?(gatewayId: string): Promise<void>
   /** Destroy a persistent Cloud Box VM and remove its gateway entry (#1420, G11). */
   deleteCloudBox?(gatewayId: string): Promise<void>
+  /** Request a ticket from the same pinned gateway that owns the conversation. */
+  openPreview?(
+    gatewayId: string,
+    conversationId: string,
+    port: number,
+  ): Promise<{ endpoint: string; ticket: string }>
   /** Tear down all managed remote connections and listeners. */
   dispose(): void
 }
