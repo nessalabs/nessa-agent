@@ -114,7 +114,6 @@ function openDrawn(
   )
 }
 
-/** Drafts gone from `before` that `after` keeps under another gateway's id. */
 function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string, string> {
   const moved = new Map<string, string>()
   const byRaw = new Map<string, string>()
@@ -134,8 +133,6 @@ function forgetGone(before: Root, after: Root): Root {
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
     places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
-  // A draft that followed its project's home keeps its own part of its id
-  // (project-place-starts.md): its tab follows it.
   if (workspace.drafts !== before.workspace.drafts) {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)

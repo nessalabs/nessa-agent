@@ -140,7 +140,6 @@ export function followed(
   )
 }
 
-/** Every chat tab whose chat now goes by another id (`renamed`: old to new). */
 export function sessionsRenamed(
   state: PlacesState,
   renamed: ReadonlyMap<string, string>,
