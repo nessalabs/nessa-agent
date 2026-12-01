@@ -9664,7 +9664,9 @@ const steps = {
         sheet.right < 4 ||
         sheet.bottom < 4
       )
-        failures.push(`the tab body is not one inset rounded sheet: ${JSON.stringify(sheet)}`)
+        failures.push(
+          `the tab body is not one inset rounded sheet: ${JSON.stringify(sheet)}`,
+        )
       await projectShot(run, "lead")
       const names = [
         `Tabs first ${step.index ?? 0} ${run.knobs.seed}`,
@@ -9940,14 +9942,18 @@ const steps = {
     const listed = await waitFor(async () => {
       const { conversations } = await run.client.conversation.list({})
       const of = (id) => conversations.find((each) => each.conversationId === id)
-      return of(lead)?.runningSinceMs !== undefined && of(helper)?.plan ? of(helper) : null
+      return of(lead)?.runningSinceMs !== undefined && of(helper)?.plan
+        ? of(helper)
+        : null
     }, 30_000)
     if (!listed) {
       failures.push("the list never showed both turns running with a start and a plan")
       return
     }
     if (listed.plan.completed !== 1 || listed.plan.total !== 3)
-      failures.push(`the helper's plan listed as ${JSON.stringify(listed.plan)}, not 1 of 3`)
+      failures.push(
+        `the helper's plan listed as ${JSON.stringify(listed.plan)}, not 1 of 3`,
+      )
     try {
       await chooseLayout(page, "Issues")
       const side = page.locator(".issues-side")
@@ -9961,7 +9967,12 @@ const steps = {
       const clock = owner.locator(".issue-owner-lead .issue-owner-state")
       const shown = /^(\d+m \d{2}s|\d+h \d{2}m)$/
       const first = await waitFor(async () => {
-        const text = (await clock.first().innerText().catch(() => "")).trim()
+        const text = (
+          await clock
+            .first()
+            .innerText()
+            .catch(() => "")
+        ).trim()
         return shown.test(text) ? text : null
       }, 15_000)
       if (!first)
@@ -9970,7 +9981,12 @@ const steps = {
         )
       else {
         const later = await waitFor(async () => {
-          const text = (await clock.first().innerText().catch(() => "")).trim()
+          const text = (
+            await clock
+              .first()
+              .innerText()
+              .catch(() => "")
+          ).trim()
           return shown.test(text) && text !== first ? text : null
         }, 5_000)
         if (!later) failures.push(`the lead's run time stayed at ${first}`)
@@ -9983,7 +9999,13 @@ const steps = {
       }, 15_000)
       if (!read)
         failures.push(
-          `the helper row shows ${fold(await owner.locator(".issue-helper").first().innerText().catch(() => ""))}, not 1/3`,
+          `the helper row shows ${fold(
+            await owner
+              .locator(".issue-helper")
+              .first()
+              .innerText()
+              .catch(() => ""),
+          )}, not 1/3`,
         )
       const said = await steps
         .getByRole("meter")
@@ -10003,7 +10025,12 @@ const steps = {
         else failures.push(`${id} had no running turn to stop`)
       }
       const stopped = await waitFor(async () => {
-        const text = (await clock.first().innerText().catch(() => "")).trim()
+        const text = (
+          await clock
+            .first()
+            .innerText()
+            .catch(() => "")
+        ).trim()
         return shown.test(text) ? null : true
       }, 30_000)
       if (!stopped) failures.push("the owner row kept a run time after the lead stopped")

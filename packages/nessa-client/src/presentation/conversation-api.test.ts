@@ -1576,13 +1576,11 @@ it("refuses a list row outside the schema, or one conversation listed twice", as
   }
   const twice = createConversationApi(
     {
-      request: vi
-        .fn()
-        .mockResolvedValue({
-          conversations: [summary, summary],
-          complete: true,
-          serverNowMs: 0,
-        }),
+      request: vi.fn().mockResolvedValue({
+        conversations: [summary, summary],
+        complete: true,
+        serverNowMs: 0,
+      }),
     },
     () => "id",
   )
@@ -1615,13 +1613,11 @@ it("keeps the channel a listed conversation is in, and refuses one the schema ca
   const inChannel = { ...summary, channelId: "ch_abcdefgh27" }
   const api = createConversationApi(
     {
-      request: vi
-        .fn()
-        .mockResolvedValue({
-          conversations: [inChannel],
-          complete: true,
-          serverNowMs: 0,
-        }),
+      request: vi.fn().mockResolvedValue({
+        conversations: [inChannel],
+        complete: true,
+        serverNowMs: 0,
+      }),
     },
     () => "id",
   )
@@ -2923,7 +2919,9 @@ it("keeps a running row's start and plan, and refuses a start on a row that is n
     ).list({})
   await expect(listed(running)).resolves.toMatchObject({
     serverNowMs: 9,
-    conversations: [{ runningSinceMs: 5, plan: { completed: 1, inProgress: 1, total: 4 } }],
+    conversations: [
+      { runningSinceMs: 5, plan: { completed: 1, inProgress: 1, total: 4 } },
+    ],
   })
   await expect(listed({ ...running, running: false })).rejects.toThrow(/runningSinceMs/)
   await expect(

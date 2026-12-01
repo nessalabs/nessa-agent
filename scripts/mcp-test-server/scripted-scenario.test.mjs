@@ -1394,7 +1394,10 @@ test("a plan step sends the plan's statuses as one ACP plan update", async () =>
   })
   assert.equal(outcome.stopReason, "end_turn")
   assert.deepEqual(
-    sent.map((frame) => [frame.sessionUpdate, frame.entries.map((entry) => entry.status)]),
+    sent.map((frame) => [
+      frame.sessionUpdate,
+      frame.entries.map((entry) => entry.status),
+    ]),
     [["plan", ["completed", "in_progress", "pending"]]],
   )
   assert.throws(

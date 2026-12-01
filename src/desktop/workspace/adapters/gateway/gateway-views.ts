@@ -262,7 +262,9 @@ const sameField: {
   ask: (a, b) => a?.askId === b?.askId,
   runningSince: Object.is,
   plan: (a, b) =>
-    a?.completed === b?.completed && a?.inProgress === b?.inProgress && a?.total === b?.total,
+    a?.completed === b?.completed &&
+    a?.inProgress === b?.inProgress &&
+    a?.total === b?.total,
 }
 
 /** Whether two summaries say the same, revisions aside. */
