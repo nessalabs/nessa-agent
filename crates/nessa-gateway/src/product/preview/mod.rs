@@ -1,7 +1,11 @@
 //! A preview ticket is issued on the authenticated product socket. A native
 //! control socket holds it open and each browser connection uses one data
 //! socket. Closing the control or losing the worker drops all data streams.
+mod connections;
 mod owned_socket;
+use connections::connect_owned;
+pub use connections::{ConnectedPeer, PreviewConnections, PreviewStream};
+pub use owned_socket::GatewayPreviewConnections;
 
 use super::{
     conversation::caller,
@@ -24,7 +28,6 @@ use nessa_protocol::{
 };
 use std::{
     collections::HashMap,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -33,7 +36,6 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
     sync::{watch, Semaphore},
 };
 use uuid::Uuid;
@@ -42,6 +44,7 @@ use uuid::Uuid;
 pub(crate) struct Previews(Arc<Mutex<HashMap<Uuid, Arc<Grant>>>>);
 
 struct Grant {
+    connections: Arc<dyn PreviewConnections>,
     session: AuthenticatedSession,
     conversation: ConversationId,
     port: u16,
@@ -67,40 +70,18 @@ async fn still_authorized(state: &ProductRouteState, grant: &Grant) -> bool {
             &grant.conversation,
         )
         .await
-        .is_ok_and(|scope| scope.same_channel(&grant.group) && scope.has_changed().is_ok())
+        .is_ok_and(|scope| {
+            scope.same_channel(&grant.group) && matches!(scope.has_changed(), Ok(false))
+        })
 }
 
-async fn connect(grant: &Grant) -> Option<TcpStream> {
-    for ip in [
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        IpAddr::V6(Ipv6Addr::LOCALHOST),
-    ] {
-        if let Some(stream) = connect_scoped(grant, ip).await {
-            return Some(stream);
-        }
+async fn connect(grant: &Grant) -> Option<Box<dyn PreviewStream>> {
+    let mut closed = grant.closed.subscribe();
+    tokio::select! {
+        biased;
+        _ = closed.wait_for(|closed| *closed) => None,
+        stream = connect_owned(grant.connections.as_ref(), grant.port, &grant.group) => stream,
     }
-    None
-}
-
-async fn connect_scoped(grant: &Grant, ip: IpAddr) -> Option<TcpStream> {
-    let group = *grant.group.borrow();
-    grant.group.has_changed().ok()?;
-    let stream = TcpStream::connect((ip, grant.port)).await.ok()?;
-    let client = stream.local_addr().ok()?;
-    let peer = stream.peer_addr().ok()?;
-    // accept(2) installs the server's descriptor after the handshake.
-    for _ in 0..8 {
-        if tokio::task::spawn_blocking(move || owned_socket::held(group, peer, client))
-            .await
-            .ok()?
-            .ok()?
-        {
-            grant.group.has_changed().ok()?;
-            return Some(stream);
-        }
-        nessa_timer::clock::sleep(Duration::from_millis(25)).await;
-    }
-    None
 }
 
 pub(super) async fn open(
@@ -129,7 +110,11 @@ pub(super) async fn open(
     else {
         return failure(&frame.id, "preview_unavailable");
     };
+    let Some(connections) = state.preview_connections.clone() else {
+        return failure(&frame.id, "preview_unavailable");
+    };
     let grant = Arc::new(Grant {
+        connections,
         session: session.clone(),
         conversation: id,
         port,
@@ -222,7 +207,7 @@ pub(crate) async fn upgrade(
         return StatusCode::UNAUTHORIZED.into_response();
     };
     if *grant.closed.borrow()
-        || grant.group.has_changed().is_err()
+        || !matches!(grant.group.has_changed(), Ok(false))
         || !still_authorized(&state, &grant).await
     {
         return StatusCode::FORBIDDEN.into_response();
@@ -269,7 +254,7 @@ pub(crate) async fn upgrade(
     }
 }
 
-async fn bridge(mut socket: WebSocket, mut stream: TcpStream) {
+async fn bridge(mut socket: WebSocket, mut stream: Box<dyn PreviewStream>) {
     let mut buffer = [0; 16384];
     loop {
         tokio::select! {

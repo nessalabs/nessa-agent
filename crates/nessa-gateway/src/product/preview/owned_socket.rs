@@ -1,11 +1,38 @@
 //! Before writing any request bytes, match the connected peer's exact TCP
 //! tuple to a socket descriptor held by the harness process group. A port
 //! number alone could have been rebound between discovery and connect.
+use super::connections::{ConnectedPeer, PreviewConnections};
+use async_trait::async_trait;
 use std::{
     fs, io,
     net::{IpAddr, SocketAddr},
     path::Path,
 };
+use tokio::net::TcpStream;
+
+/// The gateway host's TCP and procfs adapter. Ownership lookup fails closed
+/// when the connected descriptor cannot be inspected.
+pub struct GatewayPreviewConnections;
+
+#[async_trait]
+impl PreviewConnections for GatewayPreviewConnections {
+    async fn connect(&self, target: SocketAddr) -> io::Result<ConnectedPeer> {
+        let stream = TcpStream::connect(target).await?;
+        Ok(ConnectedPeer {
+            service: stream.peer_addr()?,
+            client: stream.local_addr()?,
+            stream: Box::new(stream),
+        })
+    }
+    async fn held_by(
+        &self,
+        group: u32,
+        service: SocketAddr,
+        client: SocketAddr,
+    ) -> io::Result<bool> {
+        tokio::task::spawn_blocking(move || held(group, service, client)).await?
+    }
+}
 
 // procfs prints each native-endian 32-bit word separately, even for IPv6.
 fn address(ip: IpAddr, port: u16) -> String {
