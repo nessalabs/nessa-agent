@@ -15,7 +15,9 @@ use crate::domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
 };
 use crate::domain::model_metadata::entities::ModelMetadata;
-use crate::domain::model_metadata::value_objects::{Modalities, ModelFeatures, ModelProvider};
+use crate::domain::model_metadata::value_objects::{
+    EffortLevel, Modalities, ModelFeatures, ModelProvider,
+};
 use crate::infrastructure::acp::sessions::{
     binding as acp_binding, deletion::DeletionCleanups, identity, AcpConfig,
 };
@@ -307,6 +309,25 @@ impl AgentProvider for KiroAcpProvider {
     }
     fn traces(&self) -> Option<Arc<LocalTraceStore>> {
         Some(self.traces.clone())
+    }
+    fn model_change_context(&self) -> Option<String> {
+        Some(identity::model_change_context(&self.config, None))
+    }
+    fn with_model_configuration(
+        &self,
+        mode: Option<ApprovalMode>,
+        effort: Option<EffortLevel>,
+        traces: Option<Arc<LocalTraceStore>>,
+    ) -> Result<Arc<dyn AgentProvider>, AgentError> {
+        if mode != Some(ApprovalMode::Ask) || effort.is_some() {
+            return Err(AgentError::Configuration(
+                "a Kiro agent runs in Ask with no effort level".into(),
+            ));
+        }
+        Ok(Arc::new(Self {
+            traces: traces.unwrap_or_else(|| self.traces.clone()),
+            ..self.clone()
+        }))
     }
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         let traces = self.traces.clone();

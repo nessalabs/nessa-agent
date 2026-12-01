@@ -5272,6 +5272,23 @@ const steps = {
       )
     if (!failures.length && step.agent === "kiro")
       await harnessAgentRuns(run, id, step, model, "resumed session", failures)
+    if (!failures.length && step.agent === "kiro") {
+      const other = catalog.models.find(
+        (row) => row.provider === model.provider && row.modelId !== model.modelId,
+      )
+      await selectStressModel(page, dock(page).locator(css.modelChip), other.displayName)
+      await harnessAgentRuns(run, id, step, other, "mid-chat change", failures)
+    }
+    if (!failures.length && run.evidence) {
+      const chip = dock(page).locator(css.modelChip)
+      await chip.click()
+      await page.locator(css.modelPicker).waitFor({ timeout: 10_000 })
+      await page.screenshot({
+        path: join(run.evidence, `model-picker-${step.agent}-${run.engine}.png`),
+      })
+      await page.keyboard.press("Escape")
+      await page.locator(css.modelPicker).waitFor({ state: "hidden", timeout: 10_000 })
+    }
     if (!failures.length) await openStressConversation(page, run.main.id, run.main.title)
   },
 

@@ -27,7 +27,8 @@ fn request(tool: Value) -> Value {
 #[test]
 fn a_permission_request_is_named_by_the_tool_kiro_announced() {
     let mut tools = HashMap::new();
-    tool_call(&announced("call-1", "shell"), &mut tools).unwrap();
+    let update = tool_call(&announced("call-1", "shell"), &mut tools).unwrap();
+    assert!(update.mcp_tool().is_none());
     let input = permission_input(
         &request(json!({
             "toolCallId": "call-1",
@@ -126,7 +127,17 @@ fn an_mcp_tool_is_named_by_its_server_and_tool() {
     let mut tools = HashMap::new();
     let mut call = announced("call-6", "probe_codeword");
     call["_meta"]["kiro"]["mcpServerName"] = json!("mcptest");
-    tool_call(&call, &mut tools).unwrap();
+    let update = tool_call(&call, &mut tools).unwrap();
+    let mcp = update
+        .mcp_tool()
+        .expect("an MCP call names its server and tool");
+    assert_eq!((mcp.server(), mcp.tool()), ("mcptest", "probe_codeword"));
+    let later = tool_call(
+        &json!({"sessionUpdate": "tool_call_update", "toolCallId": "call-6", "status": "completed"}),
+        &mut tools,
+    )
+    .unwrap();
+    assert_eq!(later.mcp_tool(), Some(mcp));
     let input = permission_input(
         &request(json!({"toolCallId": "call-6", "rawInput": {"word": "x"}})),
         &tools,

@@ -11,6 +11,11 @@
       "asks": "2025-06-18",
       "accepts": "any"
     },
+    "kiro": {
+      "version": "3.8.0",
+      "asks": "2025-06-18",
+      "accepts": "any"
+    },
     "opencode": {
       "version": "1.18.31",
       "asks": "2025-11-25",
