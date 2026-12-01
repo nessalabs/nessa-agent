@@ -29,7 +29,10 @@ import { TOOLS } from "./server.mjs"
 
 /** The harnesses with recordings. */
 export const AGENTS = ["codex", "claude"]
-export const SCENARIO_AGENTS = [...AGENTS, "opencode"]
+export const SCENARIO_AGENTS = [...AGENTS, "opencode", "kiro"]
+
+/** The agents Kiro offers as ACP session modes, as its built-in agents. */
+export const KIRO_AGENTS = ["kiro_default", "kiro_planner", "kiro_guide"]
 
 /**
  * Where Claude's harness names a forwarded call in its `tools/call` params'
@@ -83,15 +86,14 @@ export function recordedArguments(agent, recorded) {
  * recording came from (`scripted-frames.test.mjs` fails when they part).
  */
 export function harnessInfo(agent) {
-  if (agent === "opencode") {
+  const pinned = { opencode: "OpenCode", kiro: "Kiro CLI Agent" }
+  if (Object.hasOwn(pinned, agent)) {
     const file = join(repoRoot, "crates/nessa-agent-install/data/agent-releases.json")
     const versions = new Set(
-      JSON.parse(readFileSync(file, "utf8")).agents.opencode.map(
-        ({ version }) => version,
-      ),
+      JSON.parse(readFileSync(file, "utf8")).agents[agent].map(({ version }) => version),
     )
-    if (versions.size !== 1) throw new Error(`${file} does not pin one OpenCode release`)
-    return { name: "OpenCode", version: [...versions][0] }
+    if (versions.size !== 1) throw new Error(`${file} does not pin one ${agent} release`)
+    return { name: pinned[agent], version: [...versions][0] }
   }
   const file = join(repoRoot, `crates/nessa-sdk/harnesses/${agent}-acp/package.json`)
   const dependencies = Object.entries(JSON.parse(readFileSync(file, "utf8")).dependencies)
@@ -126,6 +128,7 @@ const OPTIONS = {
   codex: { model: null, mode: null, reasoning_effort: "thought_level" },
   claude: { model: null, mode: null, effort: "thought_level" },
   opencode: { model: "model", mode: "mode" },
+  kiro: { mode: "mode" },
 }
 const OPENCODE_MODES = [
   { value: "build", name: "Build" },
@@ -160,7 +163,9 @@ export const configOptions = (agent, values) =>
             .map((model) => ({ value: model.modelId, name: model.displayName }))
         : agent === "opencode" && id === "mode"
           ? OPENCODE_MODES
-          : [{ value, name: value }],
+          : agent === "kiro" && id === "mode"
+            ? KIRO_AGENTS.map((agent) => ({ value: agent, name: agent }))
+            : [{ value, name: value }],
   }))
 
 /**
@@ -173,6 +178,7 @@ export const configOptions = (agent, values) =>
  */
 export function initialOptions(agent, env, params) {
   if (agent === "opencode") return { model: "opencode/big-pickle", mode: "build" }
+  if (agent === "kiro") return { mode: "kiro_default" }
   if (agent === "codex") {
     const config = JSON.parse(env.CODEX_CONFIG ?? "{}")
     if (!config.model) throw new Error("CODEX_CONFIG names no model")
@@ -187,7 +193,7 @@ export function initialOptions(agent, env, params) {
 export function setOption(agent, values, configId, value) {
   if (!Object.hasOwn(OPTIONS[agent], configId)) return null
   if (
-    agent === "opencode" &&
+    (agent === "opencode" || agent === "kiro") &&
     !configOptions(agent, values)
       .find(({ id }) => id === configId)
       .options.some((choice) => choice.value === value)
@@ -195,6 +201,22 @@ export function setOption(agent, values, configId, value) {
     return null
   return { ...values, [configId]: value }
 }
+
+/**
+ * What Kiro's `session/new` answers in place of config options: the agents it
+ * offers as session modes and the one the session started in, and its model
+ * left to Kiro's own routing.
+ */
+export const kiroSession = (values) => ({
+  modes: {
+    currentModeId: values.mode,
+    availableModes: KIRO_AGENTS.map((id) => ({ id, name: id, description: "" })),
+  },
+  models: {
+    currentModelId: "auto",
+    availableModels: [{ modelId: "auto", name: "Auto" }],
+  },
+})
 
 /** The recorded call's result: the test server's own answer for the recorded tool. */
 export const recordedResult = () => TOOLS[RECORDED_TOOL].call({})

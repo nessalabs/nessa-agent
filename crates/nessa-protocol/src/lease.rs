@@ -277,6 +277,7 @@ pub fn login_variables(agent: crate::agents::AgentId) -> &'static [&'static str]
         crate::agents::AgentId::Claude => &["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
         crate::agents::AgentId::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
         crate::agents::AgentId::Opencode => &["OPENCODE_API_KEY"],
+        crate::agents::AgentId::Kiro => &["KIRO_API_KEY"],
     }
 }
 

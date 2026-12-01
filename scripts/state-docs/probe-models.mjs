@@ -20,6 +20,7 @@ import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
+import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 
 const probes = [
   ...desktop,
@@ -39,6 +40,7 @@ const probes = [
   ...chatDetails,
   ...changesService,
   ...projectPlace,
+  ...harnessAgentChoice,
 ]
 async function main() {
   const args = process.argv.slice(2)

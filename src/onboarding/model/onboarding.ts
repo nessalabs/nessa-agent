@@ -11,7 +11,7 @@ import type { LingerView } from "./linger"
  */
 
 /** An agent Nessa can be set up against. */
-export type AgentId = "claude" | "codex" | "opencode"
+export type AgentId = "claude" | "codex" | "opencode" | "kiro"
 
 /**
  * What stands between an agent and running, as its runtime reports it.
@@ -95,6 +95,12 @@ export const AGENT_CHOICES: readonly AgentChoice[] = Object.freeze([
   Object.freeze({
     id: "opencode" as const,
     name: "OpenCode",
+    supported: true,
+    offeredAtSetup: false,
+  }),
+  Object.freeze({
+    id: "kiro" as const,
+    name: "Kiro",
     supported: true,
     offeredAtSetup: false,
   }),

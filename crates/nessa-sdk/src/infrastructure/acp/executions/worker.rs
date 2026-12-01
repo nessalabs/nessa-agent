@@ -1339,7 +1339,7 @@ impl<P: AcpProfile> Worker<P> {
         for (step, params) in configuration.into_iter().enumerate() {
             let result = self
                 .rpc(
-                    "session/set_config_option",
+                    self.profile.configuration_method(),
                     params,
                     deadline,
                     Some(execution),
@@ -1890,7 +1890,7 @@ impl<P: AcpProfile> Worker<P> {
         let deadline = self.config.clock.now() + super::steering::RESPONSE_TIMEOUT;
         let confirmed = self
             .rpc(
-                "session/set_config_option",
+                self.profile.configuration_method(),
                 params,
                 deadline,
                 Some(execution),

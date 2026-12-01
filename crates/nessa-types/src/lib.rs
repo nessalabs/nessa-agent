@@ -25,6 +25,8 @@ pub mod providers {
     pub const CODEX_ACP: &str = "codex-acp";
     /// OpenCode's binding (`opencode acp`).
     pub const OPENCODE_ACP: &str = "opencode-acp";
+    /// Kiro's binding (`kiro-cli acp`).
+    pub const KIRO_ACP: &str = "kiro-acp";
 }
 
 /// Bounds on what one lease's environment publishes and fetches.

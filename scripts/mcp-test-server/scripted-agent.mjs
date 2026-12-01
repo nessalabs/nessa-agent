@@ -4,7 +4,7 @@
  * gateway:
  *
  *   node scripted-agent.mjs codex|claude <tool>
- *   node scripted-agent.mjs codex|claude|opencode --scenario <file>
+ *   node scripted-agent.mjs codex|claude|opencode|kiro --scenario <file>
  *
  * With `<tool>`, it answers the gateway's handshake as the harness pinned
  * for `<agent>` would. A session's first prompt makes one real call of the
@@ -94,6 +94,7 @@ import {
   configOptions,
   initialOptions,
   initializeResult,
+  kiroSession,
   recordedArguments,
   recording,
   setOption,
@@ -459,6 +460,7 @@ async function openSession(params, sessionId, opening) {
         typeof params._meta?.systemPrompt === "string" ? params._meta.systemPrompt : "",
     },
   })
+  if (agent === "kiro") return { sessionId, ...kiroSession(values) }
   return { sessionId, configOptions: configOptions(agent, values) }
 }
 
@@ -512,6 +514,15 @@ const handlers = {
     if (!values) throw new Error(`no config option ${configId}`)
     session.values = values
     return { configOptions: configOptions(agent, values) }
+  },
+
+  "session/set_mode": ({ sessionId, modeId }) => {
+    if (agent !== "kiro") throw new Error("session/set_mode is Kiro's")
+    const session = sessionOf(sessionId)
+    const values = setOption(agent, session.values, "mode", modeId)
+    if (!values) throw new Error(`Kiro offers no agent ${modeId}`)
+    session.values = values
+    return {}
   },
 
   "session/prompt": async (params) =>
@@ -673,7 +684,13 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
         ],
         // The model and the native permission mode the session runs this
         // turn at, as the gateway last set them.
-        ["configuration", { model: session.values.model, mode: session.values.mode }],
+        [
+          "configuration",
+          {
+            model: agent === "kiro" ? session.values.mode : session.values.model,
+            mode: session.values.mode,
+          },
+        ],
         // Asked only by a turn that says them: git is not run for every turn.
         ...(JSON.stringify(matched.steps).includes("${credentials.")
           ? [["credentials", credentialFacts()]]

@@ -696,9 +696,9 @@ ${Object.entries(KNOBS)
   .join("\n")}
 
 Options:
-  --agent claude|codex|opencode
-                        the harness protocol (default: claude); OpenCode
-                        runs only providerConversation with Ask-only access
+  --agent claude|codex|opencode|kiro
+                        the harness protocol (default: claude); OpenCode and
+                        Kiro run only providerConversation with Ask-only access
   --model <id>          explicit scripted model; defaults to the shared agent fixture
   --accessScenario full|ask-only
                         full requires advertised Ask/Auto/Full; ask-only requires
@@ -2905,6 +2905,21 @@ const sendShown = (page, ms = 15_000) =>
     .catch(() => false)
 
 /** A text no other turn of the run has: the kind's phrase, the step and the seed. */
+/**
+ * The Kiro agent a conversation runs as is the one picked for it: Kiro's
+ * session reports the agent it was moved to with `session/set_mode`, and the
+ * conversation's runtime still names it.
+ */
+async function harnessAgentRuns(run, id, step, model, when, failures) {
+  const text = prompt(run, STRESS.model, step, ` ${when}`)
+  const seen = await send(run, id, text, failures)
+  const { view, turn } = await settled(run, id, seen, text, "completed", failures)
+  const reply = (turn?.parts ?? []).map((part) => part.text ?? "").join("")
+  if (reply !== `${SAYS.model}${model.modelId}` || view?.runtime?.model !== model.modelId)
+    failures.push(`the ${when} did not run as the picked Kiro agent ${model.modelId}`)
+  else await expectShown(run.page, reply, failures)
+}
+
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
@@ -5131,6 +5146,10 @@ const steps = {
     if (failures.length) return
     await expectShown(page, firstReply, failures)
     if (failures.length) return
+    if (step.agent === "kiro") {
+      await harnessAgentRuns(run, id, step, model, "first session", failures)
+      if (failures.length) return
+    }
 
     const action = prompt(run, STRESS.providerTool, step, ` ${run.engine}`)
     const seen = await send(run, id, action, failures)
@@ -5251,6 +5270,8 @@ const steps = {
       failures.push(
         "the follow-up did not extend the same conversation and retained history",
       )
+    if (!failures.length && step.agent === "kiro")
+      await harnessAgentRuns(run, id, step, model, "resumed session", failures)
     if (!failures.length) await openStressConversation(page, run.main.id, run.main.title)
   },
 
@@ -20432,13 +20453,13 @@ async function startStack(options) {
   const knobs = knobsFrom(options)
   const selected = selectedPlan(knobs, options.only, profile.scenario, profile.agent)
   if (
-    profile.agent === "opencode" &&
+    ["opencode", "kiro"].includes(profile.agent) &&
     (profile.scenario !== "ask-only" ||
       selected.some((step) => step.kind !== "providerConversation") ||
       knobs.parallel > 0)
   )
     throw new CannotRun(
-      "OpenCode requires --only providerConversation --accessScenario ask-only --parallel 0",
+      `${profile.agent} requires --only providerConversation --accessScenario ask-only --parallel 0`,
     )
   if (selected.some((step) => step.kind === "inputFiles")) phoneFilesVerifier()
   if (selected.some((step) => step.kind === "pairedCatalogue"))
@@ -20523,6 +20544,7 @@ async function startStack(options) {
     ...(profile.agent === "opencode"
       ? { OPENCODE_API_KEY: "stress-fixture-placeholder" }
       : {}),
+    ...(profile.agent === "kiro" ? { KIRO_API_KEY: "stress-fixture-placeholder" } : {}),
     ...(nativeContext ? { CLAUDE_CONFIG_DIR: nativeContext.baseline } : {}),
     ...(realtime
       ? {

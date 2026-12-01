@@ -66,14 +66,14 @@ mod issue_notes;
 #[cfg(unix)]
 mod issue_tools;
 mod issues;
+#[cfg(unix)]
+mod keyed_profile;
 mod local_auth;
 #[cfg(unix)]
 mod managed_adapter;
 #[cfg(unix)]
 mod native_linking;
 mod native_pairing;
-#[cfg(unix)]
-mod opencode_profile;
 mod peer_discovery;
 mod relay_command;
 #[cfg(unix)]

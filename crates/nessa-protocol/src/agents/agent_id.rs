@@ -7,11 +7,17 @@ pub enum AgentId {
     Claude,
     Codex,
     Opencode,
+    Kiro,
 }
 
 impl AgentId {
     /// Every agent the server will report on, in listing order.
-    pub const ALL: &'static [AgentId] = &[AgentId::Claude, AgentId::Codex, AgentId::Opencode];
+    pub const ALL: &'static [AgentId] = &[
+        AgentId::Claude,
+        AgentId::Codex,
+        AgentId::Opencode,
+        AgentId::Kiro,
+    ];
 
     /// The one name this agent is known by outside the server.
     ///
@@ -26,6 +32,7 @@ impl AgentId {
             AgentId::Claude => "claude",
             AgentId::Codex => "codex",
             AgentId::Opencode => "opencode",
+            AgentId::Kiro => "kiro",
         }
     }
 
@@ -56,6 +63,7 @@ impl AgentId {
             AgentId::Claude => providers::CLAUDE_ACP,
             AgentId::Codex => providers::CODEX_ACP,
             AgentId::Opencode => providers::OPENCODE_ACP,
+            AgentId::Kiro => providers::KIRO_ACP,
         }
     }
 

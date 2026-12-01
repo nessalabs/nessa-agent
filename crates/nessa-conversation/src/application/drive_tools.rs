@@ -111,13 +111,13 @@ pub struct DriveDecision {
 }
 
 /// The tool source of a conversation's agent, or `None` for an agent whose
-/// calls are not all asked about: OpenCode runs the tools it allows without
-/// asking, so a policy could judge only some of its calls.
+/// calls are not all asked about: OpenCode and Kiro run the tools they trust
+/// without asking, so a policy could judge only some of their calls.
 pub fn checked_source(agent: AgentId) -> Option<ToolSource> {
     match agent {
         AgentId::Claude => Some(ToolSource::Claude),
         AgentId::Codex => Some(ToolSource::Codex),
-        AgentId::Opencode => None,
+        AgentId::Opencode | AgentId::Kiro => None,
     }
 }
 

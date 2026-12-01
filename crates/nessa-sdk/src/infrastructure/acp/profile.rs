@@ -105,6 +105,12 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     /// session exists, in the order the provider must receive them. A profile
     /// that pins everything in its session parameters returns none.
     fn session_configuration(&self, session_id: &str) -> Vec<Value>;
+    /// The method every request from [`Self::session_configuration`] and
+    /// [`Self::change_model`] is sent as. ACP's config options by default; a
+    /// profile whose selection is an ACP session mode sends `session/set_mode`.
+    fn configuration_method(&self) -> &'static str {
+        "session/set_config_option"
+    }
     /// Select one exact model while retaining the native session and active turn.
     fn change_model(
         &mut self,

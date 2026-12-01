@@ -1,0 +1,196 @@
+use super::super::tools::wire::{self, ObservedTool};
+use crate::application::agent_execution::agents::AgentError;
+use crate::application::agent_execution::executions::ExecutionRequest;
+use crate::application::agent_execution::providers::{ApprovalMode, ModelChangeTiming};
+use crate::application::agent_execution::tools::ToolReviewInput;
+use crate::domain::agent_execution::tools::ToolCallUpdate;
+use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use crate::domain::model_metadata::value_objects::EffortLevel;
+use crate::infrastructure::acp::fields::string;
+use crate::infrastructure::acp::profile::AcpProfile;
+use crate::infrastructure::acp::sessions::AcpConfig;
+use crate::infrastructure::json_rpc::protocol;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+pub(super) const HARNESS: &str = "Kiro CLI Agent";
+
+pub(super) const VERSION: &str = "3.8.0";
+
+const SET_MODE: &str = "session/set_mode";
+
+#[derive(Clone)]
+pub(super) struct KiroProfile {
+    agent: String,
+    tools: HashMap<String, ObservedTool>,
+}
+
+impl KiroProfile {
+    pub(super) fn new(agent: &str) -> Self {
+        Self {
+            agent: agent.to_owned(),
+            tools: HashMap::new(),
+        }
+    }
+
+    fn selection(&self, session_id: &str) -> Value {
+        json!({"sessionId": session_id, "modeId": self.agent})
+    }
+}
+
+fn offered_agents(result: &Value) -> Result<Option<Vec<&str>>, AgentError> {
+    let Some(modes) = result.get("modes") else {
+        return Ok(None);
+    };
+    let available = modes
+        .get("availableModes")
+        .and_then(Value::as_array)
+        .ok_or_else(|| protocol("Kiro answered modes without availableModes"))?;
+    available
+        .iter()
+        .map(|mode| {
+            mode.get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| protocol("Kiro offered an agent without an id"))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
+fn current_agent(result: &Value) -> Option<&str> {
+    result
+        .pointer("/modes/currentModeId")
+        .and_then(Value::as_str)
+}
+
+impl AcpProfile for KiroProfile {
+    fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
+        if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(HARNESS)
+            || result.pointer("/agentInfo/version").and_then(Value::as_str) != Some(VERSION)
+        {
+            return Err(protocol("requires Kiro CLI 3.8.0 on its v2 agent engine"));
+        }
+        Ok(())
+    }
+
+    fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {
+        json!({"cwd": config.workspace, "mcpServers": config.mcp_server_entries()})
+    }
+
+    fn session_configuration(&self, session_id: &str) -> Vec<Value> {
+        vec![self.selection(session_id)]
+    }
+
+    fn configuration_method(&self) -> &'static str {
+        SET_MODE
+    }
+
+    fn change_model(
+        &mut self,
+        session_id: &str,
+        capabilities: &EffectiveCapabilities,
+    ) -> Result<Value, AgentError> {
+        self.agent = capabilities.model().model_id().to_owned();
+        Ok(self.selection(session_id))
+    }
+
+    fn verified_approval_mode(&self, _: &EffectiveCapabilities, mode: ApprovalMode) -> bool {
+        mode == ApprovalMode::Ask
+    }
+
+    fn retain_model_configuration(
+        &mut self,
+        capabilities: &EffectiveCapabilities,
+        mode: ApprovalMode,
+        _: Option<EffortLevel>,
+    ) -> Result<(), AgentError> {
+        if mode != ApprovalMode::Ask {
+            return Err(AgentError::Unsupported(
+                "Kiro runs with its approval policy fixed to ask".into(),
+            ));
+        }
+        self.agent = capabilities.model().model_id().to_owned();
+        Ok(())
+    }
+
+    fn confirm_model(
+        &mut self,
+        result: &Value,
+        capabilities: &EffectiveCapabilities,
+    ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
+        self.retain_model_configuration(capabilities, ApprovalMode::Ask, None)?;
+        self.verify_session(result, capabilities, true)?;
+        Ok((ApprovalMode::Ask, None, ModelChangeTiming::NextTurn))
+    }
+
+    fn verify_session(
+        &self,
+        result: &Value,
+        _: &EffectiveCapabilities,
+        configured: bool,
+    ) -> Result<(), AgentError> {
+        if let Some(offered) = offered_agents(result)? {
+            if !offered.contains(&self.agent.as_str()) {
+                return Err(AgentError::Configuration(format!(
+                    "Kiro does not offer the agent `{}` here",
+                    self.agent
+                )));
+            }
+        }
+        match current_agent(result) {
+            Some(current) if configured && current != self.agent => Err(protocol(
+                "Kiro is running another agent than the one selected",
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    fn verify_update(
+        &self,
+        kind: &str,
+        update: &Value,
+        _: &EffectiveCapabilities,
+        configured: bool,
+    ) -> Result<(), AgentError> {
+        match kind {
+            "current_mode_update" => {
+                let reported = string(update, "currentModeId")?;
+                if configured && reported != self.agent {
+                    Err(protocol("Kiro moved the session to another agent"))
+                } else {
+                    Ok(())
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn validate_execution(
+        &self,
+        input: &ExecutionRequest,
+        capabilities: &EffectiveCapabilities,
+    ) -> Result<(), AgentError> {
+        if input.reserved_output_tokens != capabilities.limits().max_output() {
+            return Err(AgentError::InvalidInput(
+                "output reservation must equal this binding's configured output ceiling".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn begin_execution(&mut self) {
+        self.tools.clear();
+    }
+
+    fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
+        wire::tool_call(value, &mut self.tools)
+    }
+
+    fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {
+        wire::permission_input(request, &self.tools)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/infrastructure/kiro_acp/sessions/profile.rs"]
+mod tests;
