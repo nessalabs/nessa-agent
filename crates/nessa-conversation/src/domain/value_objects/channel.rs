@@ -423,7 +423,11 @@ impl Channel {
             && self.defaults == parts.defaults
             && self.notes == parts.notes
             && self.resources == parts.resources
-            && self.twin_of == parts.twin_of
+            && match (&self.twin_of, &parts.twin_of) {
+                (None, None) => true,
+                (Some(made), Some(asked)) => made.same_root(asked),
+                _ => false,
+            }
             && match &parts.folder {
                 None => self.folder.made,
                 Some(chosen) => !self.folder.made && &self.folder.path == chosen,

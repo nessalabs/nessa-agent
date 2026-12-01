@@ -60,7 +60,10 @@ pinned to a place until its first message:
   The window shows it on the place where it began, the Mac's first; until it
   has begun anywhere, on the home. So a project switched to its box before
   its coordinator chat began starts it on the box, and a coordinator chat that
-  began on the Mac stays there, like any session that already exists.
+  began on the Mac stays there, like any session that already exists. The
+  twin keeps the id it was made with: when erasing the root's coordinator
+  chat gives the root a new one, the twin is still the same twin (it is
+  matched by its root alone), and the window shows the twin's own id there.
 
 ## One owner for each fact
 

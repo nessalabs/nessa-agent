@@ -43,8 +43,15 @@ impl Copies {
         }
     }
 
-    fn pack_path(&self, key: &str) -> PathBuf {
-        self.root.join("packs").join(format!("{key}.tar.gz"))
+    fn packs(&self, key: &str) -> PathBuf {
+        self.root.join("packs").join(key)
+    }
+
+    /// A pack is named by its digest and never changes once written, so a
+    /// read checks which pack it names by its name alone.
+    fn pack_path(&self, key: &str, digest: &str) -> PathBuf {
+        self.packs(key)
+            .join(format!("{}.tar.gz", &digest["sha256:".len()..]))
     }
 
     fn seeds(&self, key: &str) -> PathBuf {
@@ -53,8 +60,8 @@ impl Copies {
 
     /// Packs `folder` as the copy of channel `key`, replacing its last pack.
     pub(super) fn pack(&self, key: &str, folder: &Path) -> Result<FolderPack, CopyRefusal> {
-        let target = self.pack_path(key);
-        let parent = target.parent().ok_or(CopyRefusal::Unavailable)?;
+        let packs = self.packs(key);
+        let parent = packs.as_path();
         fs::create_dir_all(parent).map_err(unavailable)?;
         let files = self.files(folder)?;
         let history = folder.join(".git").is_dir();
@@ -66,9 +73,19 @@ impl Copies {
         let Some(((staged, size, digest), history)) = packed else {
             return Err(CopyRefusal::TooLarge);
         };
+        let target = self.pack_path(key, &digest);
         staged
             .persist(&target)
             .map_err(|error| unavailable(error.error))?;
+        // Only the last pack is kept: a read naming an older one is gone.
+        if let Ok(entries) = fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path != target && path.to_string_lossy().ends_with(".tar.gz") {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
         Ok(FolderPack {
             size,
             digest,
@@ -84,14 +101,14 @@ impl Copies {
         digest: &str,
         offset: u64,
     ) -> Result<Vec<u8>, CopyRefusal> {
-        let path = self.pack_path(key);
-        let mut file = File::open(&path).map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound => CopyRefusal::Gone,
-            _ => unavailable(error),
-        })?;
-        if digest_of(&mut file)? != digest {
-            return Err(CopyRefusal::Gone);
+        if !valid_digest(digest) {
+            return Err(CopyRefusal::Invalid);
         }
+        let mut file =
+            File::open(self.pack_path(key, digest)).map_err(|error| match error.kind() {
+                io::ErrorKind::NotFound => CopyRefusal::Gone,
+                _ => unavailable(error),
+            })?;
         let size = file.metadata().map_err(unavailable)?.len();
         if offset > size {
             return Err(CopyRefusal::Invalid);
@@ -363,7 +380,6 @@ fn walk_all(folder: &Path, at: &Path, files: &mut Vec<PathBuf>) -> io::Result<()
 /// file the folder holds already, and never outside it.
 fn unpack(file: File, folder: &Path) -> Result<(), CopyRefusal> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(io::BufReader::new(file)));
-    archive.set_preserve_permissions(true);
     for entry in archive.entries().map_err(|_| CopyRefusal::Mismatch)? {
         let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
         let kind = entry.header().entry_type();
@@ -374,10 +390,38 @@ fn unpack(file: File, folder: &Path) -> Result<(), CopyRefusal> {
             .path()
             .map_err(|_| CopyRefusal::Mismatch)?
             .into_owned();
-        if !plain(&path) || folder.join(&path).exists() {
+        if !plain(&path) {
             continue;
         }
-        entry.unpack_in(folder).map_err(unavailable)?;
+        let target = folder.join(&path);
+        if kind.is_dir() {
+            fs::create_dir_all(&target).map_err(unavailable)?;
+            continue;
+        }
+        if target.exists() {
+            continue;
+        }
+        let parent = target.parent().ok_or(CopyRefusal::Unavailable)?;
+        fs::create_dir_all(parent).map_err(unavailable)?;
+        // Written whole beside it, then put in place only if nothing is
+        // there: a copy cut off part way leaves no half file under the
+        // file's own name for a later copy to take as the twin's own.
+        let mut staged = tempfile::Builder::new()
+            .prefix(".nessa-copy-")
+            .tempfile_in(parent)
+            .map_err(unavailable)?;
+        io::copy(&mut entry, &mut staged).map_err(|_| CopyRefusal::Mismatch)?;
+        #[cfg(unix)]
+        if let Ok(mode) = entry.header().mode() {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(staged.path(), fs::Permissions::from_mode(mode & 0o777))
+                .map_err(unavailable)?;
+        }
+        match staged.persist_noclobber(&target) {
+            Ok(_) => {}
+            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(unavailable(error.error)),
+        }
     }
     Ok(())
 }

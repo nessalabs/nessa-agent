@@ -51,6 +51,16 @@ fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
     #[cfg(unix)]
     std::os::unix::fs::symlink("/etc/hosts", folder.path().join("outside")).unwrap();
     fs::write(twin.path().join("README.md"), "the twin's own").unwrap();
+    fs::write(folder.path().join("run.sh"), "#!/bin/sh\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            folder.path().join("run.sh"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
 
     let copies = Copies::new(data.path());
     let pack = copies.pack("root", folder.path()).unwrap();
@@ -68,6 +78,32 @@ fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
         "the twin's own"
     );
     assert!(fs::symlink_metadata(twin.path().join("outside")).is_err());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(twin.path().join("run.sh"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755, "a program stays one");
+    }
+    // Every file was put in place whole: nothing staged is left beside it.
+    let mut left = Vec::new();
+    let mut dirs = vec![twin.path().to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir).unwrap().flatten() {
+            if entry.file_type().unwrap().is_dir() {
+                dirs.push(entry.path());
+            } else if entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".nessa-copy-")
+            {
+                left.push(entry.path());
+            }
+        }
+    }
+    assert!(left.is_empty(), "staged files left behind: {left:?}");
 
     // Once landed, every piece is answered seeded and nothing more is taken.
     fs::write(folder.path().join("later.txt"), "later").unwrap();

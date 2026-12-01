@@ -126,7 +126,13 @@ gateway talks to the other.
    part way goes on from there.
 4. With the last piece, when the staged bytes have the digest the pack named,
    the box unpacks them into the twin's folder, never over a file it holds,
-   and marks the copy landed. Bytes with another digest are let go.
+   and marks the copy landed. Each file is written whole beside its place and
+   only then put there, so a copy cut off part way never leaves a half file
+   that a later copy would take as the twin's own. Bytes with another digest
+   are let go.
+
+A pack is kept under its own digest and never changes once written, so a
+read checks it names the last pack by its name, without reading it all.
 
 The copy is a snapshot of the folder when the switch was made. Files changed
 on the Mac afterwards stay on the Mac; sessions on the box work on the box's

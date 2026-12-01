@@ -154,6 +154,12 @@ impl TwinOf {
         }
     }
 
+    /// Whether `other` names the same root. The coordinator is not part of
+    /// it: the twin keeps the one it was made with when the root's rotates.
+    pub fn same_root(&self, other: &Self) -> bool {
+        self.gateway == other.gateway && self.channel == other.channel
+    }
+
     pub fn coordinator(&self) -> Option<&nessa_protocol::conversation::domain::ConversationId> {
         self.coordinator.as_ref()
     }
