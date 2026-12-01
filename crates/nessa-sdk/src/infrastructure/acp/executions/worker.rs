@@ -1337,6 +1337,7 @@ impl<P: AcpProfile> Worker<P> {
         // from it once every selection has been applied.
         let mut settled = result;
         for (step, params) in configuration.into_iter().enumerate() {
+            self.profile.selection_sent();
             let result = self
                 .rpc(
                     self.profile.configuration_method(),
@@ -2879,7 +2880,7 @@ impl<P: AcpProfile> Worker<P> {
         let kind = fields::string(update, "sessionUpdate")?;
         match kind {
             "config_option_update" | "current_mode_update" => {
-                return self.profile.verify_update(
+                return self.profile.observe_update(
                     kind,
                     update,
                     &self.capabilities,

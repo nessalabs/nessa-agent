@@ -11,13 +11,20 @@ export const probes = [
   },
   {
     document: "gateway-harness-agent-choice",
-    name: "Accept any offered mode update once the session is ready",
+    name: "Trust the set_mode acknowledgement over what Kiro reported since the request",
     expectedRules: ["NeverRunsUnchosen"],
     mutate: (spec) =>
       spec.replace(
-        'IF session = "ready" THEN m \\in {recordPick, pending} ELSE m \\in reported',
-        "m \\in reported",
+        "HeardSince(target) == seen \\in {None, target}",
+        "HeardSince(target) == TRUE",
       ),
+  },
+  {
+    document: "gateway-harness-agent-choice",
+    name: "Keep a settled session ready when Kiro moves it to another agent",
+    expectedRules: ["NeverRunsUnchosen"],
+    mutate: (spec) =>
+      spec.replace("          ELSE IF m = recordPick", "          ELSE IF TRUE"),
   },
   {
     document: "gateway-harness-agent-choice",
@@ -48,12 +55,12 @@ export const probes = [
   },
   {
     document: "gateway-harness-agent-choice",
-    name: "Record a mid-chat change Kiro acknowledged without moving the session onto it",
+    name: "Record a mid-chat change before Kiro has applied it",
     expectedRules: ["NeverRunsUnchosen"],
     mutate: (spec) =>
       spec.replace(
-        "    /\\ recordPick' = pending\n    /\\ current' = pending\n",
-        "    /\\ recordPick' = pending\n    /\\ current' = current\n",
+        "    /\\ pending # None\n    /\\ applied\n    /\\ IF HeardSince(pending)",
+        "    /\\ pending # None\n    /\\ IF HeardSince(pending)",
       ),
   },
 ]

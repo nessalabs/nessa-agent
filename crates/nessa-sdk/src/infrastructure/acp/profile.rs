@@ -213,6 +213,21 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
         capabilities: &EffectiveCapabilities,
         configured: bool,
     ) -> Result<(), AgentError>;
+    /// Take in a configuration notification: [`Self::verify_update`] by
+    /// default. A profile that must remember what the agent reported until its
+    /// selection is acknowledged keeps it here.
+    fn observe_update(
+        &mut self,
+        kind: &str,
+        update: &Value,
+        capabilities: &EffectiveCapabilities,
+        configured: bool,
+    ) -> Result<(), AgentError> {
+        self.verify_update(kind, update, capabilities, configured)
+    }
+    /// A selection request is about to be sent: what the agent reported
+    /// before it no longer describes the session the answer will.
+    fn selection_sent(&mut self) {}
     fn validate_execution(
         &self,
         input: &ExecutionRequest,

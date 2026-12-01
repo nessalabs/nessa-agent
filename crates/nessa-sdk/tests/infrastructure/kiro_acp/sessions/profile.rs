@@ -167,3 +167,84 @@ fn only_ask_is_ever_retained() {
             .is_err());
     }
 }
+
+fn mode_update(agent: &str) -> Value {
+    json!({"sessionUpdate": "current_mode_update", "currentModeId": agent})
+}
+
+#[test]
+fn a_report_of_another_agent_before_the_acknowledgement_refuses_the_session() {
+    let caps = capabilities("kiro_planner");
+    let mut profile = KiroProfile::new("kiro_planner");
+    profile.selection_sent();
+    profile
+        .observe_update(
+            "current_mode_update",
+            &mode_update("kiro_guide"),
+            &caps,
+            false,
+        )
+        .unwrap();
+    assert!(profile.verify_session(&json!({}), &caps, true).is_err());
+}
+
+#[test]
+fn a_report_of_the_selected_agent_or_none_settles_the_session() {
+    let caps = capabilities("kiro_planner");
+    let mut profile = KiroProfile::new("kiro_planner");
+    profile.selection_sent();
+    assert!(profile.verify_session(&json!({}), &caps, true).is_ok());
+    profile
+        .observe_update(
+            "current_mode_update",
+            &mode_update("kiro_planner"),
+            &caps,
+            false,
+        )
+        .unwrap();
+    assert!(profile.verify_session(&json!({}), &caps, true).is_ok());
+}
+
+#[test]
+fn a_report_from_before_the_selection_does_not_describe_its_answer() {
+    let caps = capabilities("kiro_planner");
+    let mut profile = KiroProfile::new("kiro_planner");
+    profile
+        .observe_update(
+            "current_mode_update",
+            &mode_update("kiro_default"),
+            &caps,
+            false,
+        )
+        .unwrap();
+    profile.selection_sent();
+    assert!(profile.verify_session(&json!({}), &caps, true).is_ok());
+}
+
+#[test]
+fn a_mid_chat_change_kiro_reported_elsewhere_is_not_confirmed() {
+    let planner = capabilities("kiro_planner");
+    let guide = capabilities("kiro_guide");
+    let mut profile = KiroProfile::new("kiro_planner");
+    profile.change_model("kiro-session", &guide).unwrap();
+    profile
+        .observe_update(
+            "current_mode_update",
+            &mode_update("kiro_default"),
+            &guide,
+            false,
+        )
+        .unwrap();
+    assert!(profile.confirm_model(&json!({}), &guide).is_err());
+    let mut profile = KiroProfile::new("kiro_planner");
+    profile
+        .observe_update(
+            "current_mode_update",
+            &mode_update("kiro_planner"),
+            &planner,
+            true,
+        )
+        .unwrap();
+    profile.change_model("kiro-session", &guide).unwrap();
+    assert!(profile.confirm_model(&json!({}), &guide).is_ok());
+}

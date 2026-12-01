@@ -2920,6 +2920,43 @@ async function harnessAgentRuns(run, id, step, model, when, failures) {
   else await expectShown(run.page, reply, failures)
 }
 
+/**
+ * Kiro answers a mid-chat `session/set_mode` with `{}` after reporting it
+ * moved the session to a third agent: the change is not applied, and once
+ * Kiro behaves again the chat carries on as the agent it had.
+ */
+async function kiroMovedElsewhere(run, id, step, recorded, failures) {
+  const third = catalog.models.find(
+    (row) => row.provider === recorded.provider && row.modelId !== recorded.modelId,
+  )
+  const elsewhere = join(run.stack.refusals, `${run.stack.agent}.mode-elsewhere`)
+  writeFileSync(elsewhere, "")
+  let answer
+  try {
+    answer = await run.client.conversation.setModel(id, third.modelId).then(
+      () => "applied",
+      (error) => error.code ?? error.message,
+    )
+  } finally {
+    rmSync(elsewhere, { force: true })
+  }
+  if (answer === "applied") {
+    failures.push("a change Kiro reported moving elsewhere was answered as applied")
+    return
+  }
+  const settledView = await waitFor(async () => {
+    const view = await run.client.conversation.read(id).catch(() => null)
+    return view && !view.modelChange ? view : null
+  }, 60_000)
+  if (settledView?.runtime?.model !== recorded.modelId) {
+    failures.push(
+      `after Kiro moved elsewhere the chat records ${settledView?.runtime?.model}, not ${recorded.modelId}`,
+    )
+    return
+  }
+  await harnessAgentRuns(run, id, step, recorded, "change Kiro moved elsewhere", failures)
+}
+
 const prompt = (run, phrase, step, extra = "") =>
   `${phrase} r${step.index}${extra} s${run.knobs.seed}`
 
@@ -5278,6 +5315,7 @@ const steps = {
       )
       await selectStressModel(page, dock(page).locator(css.modelChip), other.displayName)
       await harnessAgentRuns(run, id, step, other, "mid-chat change", failures)
+      if (!failures.length) await kiroMovedElsewhere(run, id, step, other, failures)
     }
     if (!failures.length && run.evidence) {
       const chip = dock(page).locator(css.modelChip)

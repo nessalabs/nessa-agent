@@ -32,24 +32,27 @@ model:
     Open: The conversation's session is opened, first or again after parking.
     SessionNew: Kiro answers session/new with the agents it offers and the one it
       started in; an offer without the recorded agent refuses the open.
-    SetModeAcknowledged: Kiro acknowledges session/set_mode for the recorded agent
-      and the session is ready.
-    ModeUpdate: Kiro reports a mode change; once ready, any agent but the recorded
-      one (or the one a pending change asked for) fails the session.
+    KiroApplies: Kiro applies the set_mode the binding sent, moving its session
+      onto the requested agent.
+    SetModeAcknowledged: Kiro answers session/set_mode; the session is ready only
+      if nothing Kiro reported since the request names another agent.
+    KiroMoves: Kiro moves the session itself and reports it; while a selection is
+      out the report is kept for its answer, once settled any agent but the
+      recorded one fails the session.
     RequestChange: The person picks another Kiro agent mid-chat
       (conversation.setModel); the binding sends session/set_mode for it.
-    ChangeAcknowledged: Kiro acknowledges the change; the record and the session
-      move to the new agent together.
+    ChangeAcknowledged: Kiro answers the change; the record moves to the new agent
+      unless Kiro reported another one since the request, which fails the session.
     ChangeUncertain: The change's answer is lost; the session is failed rather than
       guessed, and the record keeps the old agent.
     Park: The idle session is stopped; the record keeps the agent.
 diagramLinks: {}
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-01T16:48:36.277Z
+  date: 2026-12-01T17:59:43.609Z
   config: tla/services/gateway/HarnessAgentChoice.cfg
-  modelDigest: 7b68243a084fd3786a3812a61e082bcdec6828fbc3c13753e8d7e0794b08c04e
-  states: 1188
+  modelDigest: 298605f28b0481b7678bb02dfcba43f810fbd6ae4314796c3bc02807d699251b
+  states: 330
   held:
     - TypeOK
     - KiroOnly
@@ -89,7 +92,9 @@ restart, selects the recorded agent before it is prompted.
 - **Which agent a chat runs as**: the conversation record, as its model. It
   changes only when a requested change is acknowledged.
 - **Which agent a session is in**: the Kiro session. The binding verifies it
-  instead of assuming it.
+  instead of assuming it: an answer to `session/set_mode` may be `{}`, so the
+  binding keeps the last agent Kiro reported since it sent the request
+  (`current_mode_update`), and holds the answer to that.
 
 ## States
 
@@ -97,8 +102,8 @@ restart, selects the recorded agent before it is prompted.
 | --- | --- | --- |
 | closed | No Kiro process for this chat. | Open |
 | opening | `session/new` or `session/resume` sent. | SessionNew |
-| configuring | Kiro offers the recorded agent; `session/set_mode` sent. | SetModeAcknowledged, ModeUpdate, Park |
-| ready | The session is in the recorded agent, or moving to a requested one. | ModeUpdate to another agent (failed), RequestChange, ChangeAcknowledged, ChangeUncertain (failed), Park |
+| configuring | Kiro offers the recorded agent; `session/set_mode` sent. | SetModeAcknowledged, KiroMoves, Park |
+| ready | The session is in the recorded agent, or moving to a requested one. | KiroMoves to another agent (failed), RequestChange, ChangeAcknowledged, ChangeUncertain (failed), Park |
 | refused | Kiro does not offer the recorded agent. Nothing else is started. | Open |
 | failed | Kiro moved the session off the recorded agent, or a change's answer was lost. | Open |
 
@@ -108,7 +113,8 @@ stateDiagram-v2
   closed --> opening: Open
   opening --> configuring: SessionNew offers the recorded agent
   opening --> refused: SessionNew without it
-  configuring --> ready: set_mode acknowledged
+  configuring --> ready: set_mode answered, nothing else reported since
+  configuring --> failed: set_mode answered after Kiro reported another agent
   ready --> ready: RequestChange then ChangeAcknowledged
   ready --> failed: mode update to another agent
   ready --> failed: ChangeUncertain
@@ -128,8 +134,9 @@ stateDiagram-v2
   default rather than being sent.
 - **NeverRunsUnchosen**: a ready Kiro session with no change pending is in the
   recorded agent.
-- **RecordFollowsKiro**: a ready Kiro session is in the recorded agent or the
-  one a pending change asked for, never a third.
+- **RecordFollowsKiro**: a ready Kiro session in neither the recorded agent nor
+  the one a pending change asked for is one Kiro reported moving, so the
+  change's answer fails it.
 - **RefusedIsNotSubstituted**: a refused open is one where Kiro did not
   offer the recorded agent; the binding never falls back to another.
 - **AgentFixedForLife**: once the conversation exists, the agent it runs on

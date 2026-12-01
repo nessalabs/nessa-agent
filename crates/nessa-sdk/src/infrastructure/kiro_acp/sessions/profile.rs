@@ -22,6 +22,7 @@ const SET_MODE: &str = "session/set_mode";
 #[derive(Clone)]
 pub(super) struct KiroProfile {
     agent: String,
+    heard: Option<String>,
     tools: HashMap<String, ObservedTool>,
 }
 
@@ -29,6 +30,7 @@ impl KiroProfile {
     pub(super) fn new(agent: &str) -> Self {
         Self {
             agent: agent.to_owned(),
+            heard: None,
             tools: HashMap::new(),
         }
     }
@@ -91,6 +93,7 @@ impl AcpProfile for KiroProfile {
         capabilities: &EffectiveCapabilities,
     ) -> Result<Value, AgentError> {
         self.agent = capabilities.model().model_id().to_owned();
+        self.heard = None;
         Ok(self.selection(session_id))
     }
 
@@ -137,12 +140,31 @@ impl AcpProfile for KiroProfile {
                 )));
             }
         }
-        match current_agent(result) {
+        let reported = current_agent(result).or(self.heard.as_deref());
+        match reported {
             Some(current) if configured && current != self.agent => Err(protocol(
                 "Kiro is running another agent than the one selected",
             )),
             _ => Ok(()),
         }
+    }
+
+    fn observe_update(
+        &mut self,
+        kind: &str,
+        update: &Value,
+        capabilities: &EffectiveCapabilities,
+        configured: bool,
+    ) -> Result<(), AgentError> {
+        self.verify_update(kind, update, capabilities, configured)?;
+        if kind == "current_mode_update" {
+            self.heard = Some(string(update, "currentModeId")?.to_owned());
+        }
+        Ok(())
+    }
+
+    fn selection_sent(&mut self) {
+        self.heard = None;
     }
 
     fn verify_update(

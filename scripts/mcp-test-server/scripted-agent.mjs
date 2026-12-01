@@ -36,7 +36,9 @@
  * harness that cannot carry its session on answers; while `<agent>.model` is
  * there, a `session/set_config_option` for the model fails with a generic
  * `-32603` Internal error and changes nothing, as Claude's harness answered
- * a model it would not take while a turn ran. Each file is read at the call.
+ * a model it would not take while a turn ran; while `kiro.mode-elsewhere` is
+ * there, `session/set_mode` reports moving to a third Kiro agent before it
+ * answers `{}`. Each file is read at the call.
  *
  * Paired --native-context-directory and --native-context-workspace absolute
  * paths opt one Claude workspace into native-history checks (#1164, C13).
@@ -94,6 +96,7 @@ import {
   configOptions,
   initialOptions,
   initializeResult,
+  KIRO_AGENTS,
   kiroSession,
   recordedArguments,
   recording,
@@ -521,7 +524,20 @@ const handlers = {
     const session = sessionOf(sessionId)
     const values = setOption(agent, session.values, "mode", modeId)
     if (!values) throw new Error(`Kiro offers no agent ${modeId}`)
-    session.values = values
+    const elsewhere = refuses("mode-elsewhere")
+      ? KIRO_AGENTS.find((each) => each !== modeId && each !== session.values.mode)
+      : undefined
+    session.values = elsewhere ? setOption(agent, values, "mode", elsewhere) : values
+    send({
+      method: "session/update",
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: "current_mode_update",
+          currentModeId: session.values.mode,
+        },
+      },
+    })
     return {}
   },
 
