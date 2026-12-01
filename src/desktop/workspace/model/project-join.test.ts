@@ -113,7 +113,6 @@ describe("the project's coordinator chat follows the home until it begins", () =
 
   it("is the box's while the project runs there and it has begun nowhere", () => {
     expect(coordinatorOf([withCoordinator(BOX), sharing])).toBe(onBox)
-    // Not read yet: the root's id on the home's gateway, which is the twin's.
     expect(coordinatorOf([withCoordinator(BOX)])).toBe(onBox)
   })
 

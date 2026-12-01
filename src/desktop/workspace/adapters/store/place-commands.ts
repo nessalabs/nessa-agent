@@ -200,14 +200,6 @@ function runStep(
       dispatch(placeEvent(channelId, { kind: "failed", v, step, cause }))
     }
 
-    /**
-     * The project's twin on the box, answered only once it holds the
-     * project's files: made once, under a request id named by the root, so
-     * asking again answers the same channel, then the root's folder copied
-     * into it (`copyFolder`). It carries the root's notes, which never
-     * change, and shares the root's coordinator chat. Attached files stay
-     * behind: they are paths on the Mac, which the box cannot read.
-     */
     async function twinOn(gatewayId: string): Promise<string> {
       const root = channelOf(getState().workspace, channelId)
       if (!root || !channels || !cloudPlaces)
@@ -243,13 +235,6 @@ function runStep(
   }
 }
 
-/**
- * Copy the root's folder into its twin (project-place.md, "The project's
- * files"). The twin's gateway owns whether its copy landed: it answers
- * seeded from then on, so the twin is asked first and a twin that holds its
- * copy is never packed for again. Each piece starts where the twin says its staged bytes end, so a
- * copy cut off part way goes on from there.
- */
 export async function copyFolder(
   channels: ChannelSource,
   rootId: string,
@@ -289,7 +274,5 @@ export async function copyFolder(
 }
 
 const PIECE = channelRules.copyChunkBytes
-/** Names no pack: an empty piece of it only asks whether the twin holds its copy. */
 const NO_PACK = `sha256:${"0".repeat(64)}`
-/** Times the twin may send the copy back to an earlier piece. */
 const MAX_RESTARTS = 2

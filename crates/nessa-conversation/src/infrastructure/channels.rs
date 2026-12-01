@@ -929,7 +929,6 @@ impl ReplyStyleStore for LocalChannelStore {
 pub struct LocalChannelFolders {
     /// Nessa's data folder (`~/.nessa`), resolved.
     data: PathBuf,
-    /// Packs of folders to copy, and copies on their way into twins.
     copies: super::folder_copies::Copies,
     /// Where folders are made for channels no folder was chosen for.
     channels: PathBuf,

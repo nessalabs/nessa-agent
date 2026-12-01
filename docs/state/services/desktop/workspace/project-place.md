@@ -117,7 +117,11 @@ gateway talks to the other.
    second time, as the commit does, packs nothing.
 2. The Mac gateway packs the root's folder (`channel.folderPack`): a gzipped
    tar of the files Git would carry and the `.git` folder in a Git work tree,
-   or every file elsewhere. Links are left behind. Past 64 MiB it packs again
+   or every file elsewhere. Links are left behind, and so is any file
+   reached through one: a file is packed only when every folder on its way
+   down from the project's folder is a real folder. When the folder is in a
+   Git work tree and Git cannot list it, nothing is packed, rather than every
+   file Git would have ignored. Past 64 MiB it packs again
    without `.git`; still past it, the switch stops at the twin step and says
    the folder is too big.
 3. The window reads the pack 32 KiB at a time (`channel.folderRead`) and hands

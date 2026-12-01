@@ -55,21 +55,8 @@ export type ChannelApi = {
    * deleted, is refused `box_not_found`. Sessions already started stay put.
    */
   setHome(params: ChannelSetHomeParams): Promise<Channel>
-  /**
-   * Pack a channel's folder to copy it into its twin on a Cloud Box. The pack
-   * replaces the channel's last one; too big even without `.git` is refused
-   * `channel_folder_too_large`.
-   */
   folderPack(params: ChannelFolderPackParams): Promise<ChannelFolderPack>
-  /**
-   * One piece of the channel's last pack, from `offset`, as bytes: empty at
-   * its end. A digest that is not the last pack's is refused `channel_copy_gone`.
-   */
   folderRead(params: ChannelFolderReadParams): Promise<Uint8Array>
-  /**
-   * Take one piece of a pack into a twin's folder, in order. Answers where
-   * the staged bytes end, and whether the copy has landed.
-   */
   folderSeed(
     params: Omit<ChannelFolderSeedParams, "data"> & { readonly data: Uint8Array },
   ): Promise<ChannelFolderSeedResult>

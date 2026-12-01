@@ -82,13 +82,6 @@ export function joinProjects(
   }
 }
 
-/**
- * The project's coordinator chat: one conversation id on every place, since
- * each twin is made with its root's (project-place-starts.md). It is the one
- * that has begun, the Mac's first, then each box's; until one has, the one on
- * the home, which a box lists as its twin's own and which otherwise has the
- * root's id on the home's gateway.
- */
 function projectCoordinator(
   root: Channel,
   twins: readonly Channel[],

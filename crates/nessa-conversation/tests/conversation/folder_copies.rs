@@ -1,6 +1,5 @@
 use super::*;
 
-/// Bytes gzip cannot shrink, so a pack of them takes several pieces.
 fn noise(len: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(len + 32);
     let mut block = Sha256::digest(b"noise").to_vec();
@@ -45,7 +44,6 @@ fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
     let twin = tempfile::tempdir().unwrap();
     fs::create_dir_all(folder.path().join("src/deep")).unwrap();
     fs::write(folder.path().join("README.md"), "hello").unwrap();
-    // Bigger than one piece, so the copy takes several.
     let big = noise(200_000);
     fs::write(folder.path().join("src/deep/big.bin"), &big).unwrap();
     #[cfg(unix)]
@@ -72,7 +70,6 @@ fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
     );
 
     assert_eq!(fs::read(twin.path().join("src/deep/big.bin")).unwrap(), big);
-    // Never over a file the twin holds, and no link is carried.
     assert_eq!(
         fs::read_to_string(twin.path().join("README.md")).unwrap(),
         "the twin's own"
@@ -87,7 +84,6 @@ fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
             .mode();
         assert_eq!(mode & 0o777, 0o755, "a program stays one");
     }
-    // Every file was put in place whole: nothing staged is left beside it.
     let mut left = Vec::new();
     let mut dirs = vec![twin.path().to_path_buf()];
     while let Some(dir) = dirs.pop() {
@@ -105,7 +101,6 @@ fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
     }
     assert!(left.is_empty(), "staged files left behind: {left:?}");
 
-    // Once landed, every piece is answered seeded and nothing more is taken.
     fs::write(folder.path().join("later.txt"), "later").unwrap();
     let again = copies.pack("root", folder.path()).unwrap();
     assert_eq!(
@@ -139,7 +134,6 @@ fn a_piece_out_of_order_is_not_taken_and_the_answer_says_where_to_go_on() {
             received: first.len() as u64
         }
     );
-    // The same piece again, as a retry would send it: not taken twice.
     assert_eq!(
         copies
             .receive("twin", twin.path(), &chunk(0, first.clone()))
@@ -148,7 +142,6 @@ fn a_piece_out_of_order_is_not_taken_and_the_answer_says_where_to_go_on() {
             received: first.len() as u64
         }
     );
-    // An empty piece only asks where the copy stands.
     assert_eq!(
         copies
             .receive("twin", twin.path(), &chunk(0, Vec::new()))
@@ -157,7 +150,6 @@ fn a_piece_out_of_order_is_not_taken_and_the_answer_says_where_to_go_on() {
             received: first.len() as u64
         }
     );
-    // Asking about a pack never sent stages nothing for it.
     let unknown = SeedChunk {
         digest: format!("sha256:{}", "0".repeat(64)),
         size: 1,
@@ -172,7 +164,6 @@ fn a_piece_out_of_order_is_not_taken_and_the_answer_says_where_to_go_on() {
         .seeds("twin")
         .join(format!("{}.part", "0".repeat(64)))
         .exists());
-    // A new pack lets go of the one staged before it.
     fs::write(folder.path().join("more.bin"), noise(10)).unwrap();
     let newer = copies.pack("root", folder.path()).unwrap();
     let piece = copies.read("root", &newer.digest, 0).unwrap();
@@ -210,7 +201,6 @@ fn bytes_that_are_not_the_ones_named_are_let_go() {
         copies.receive("twin", twin.path(), &chunk),
         Err(CopyRefusal::Mismatch)
     );
-    // Let go: the copy starts again from nothing.
     assert_eq!(
         copies
             .receive(
@@ -311,7 +301,6 @@ fn a_pack_that_would_unpack_past_the_bound_writes_nothing() {
     let folder = tempfile::tempdir().unwrap();
     let twin = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("small.txt"), "small").unwrap();
-    // Zeros pack to almost nothing and unpack past the bound.
     fs::write(
         folder.path().join("zeros.bin"),
         vec![0u8; (MAX_UNPACKED_BYTES + 1) as usize],
@@ -334,5 +323,43 @@ fn a_pack_that_would_unpack_past_the_bound_writes_nothing() {
     assert!(
         fs::read_dir(twin.path()).unwrap().next().is_none(),
         "nothing written"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_under_a_linked_folder_is_left_behind() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("secret.txt"), "secret").unwrap();
+    fs::write(folder.path().join("kept.txt"), "kept").unwrap();
+    std::os::unix::fs::symlink(outside.path(), folder.path().join("src")).unwrap();
+    let listed = [PathBuf::from("kept.txt"), PathBuf::from("src/secret.txt")];
+    let (staged, size, digest) = write_pack(data.path(), folder.path(), &listed, false)
+        .unwrap()
+        .unwrap();
+    let mut names = Vec::new();
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(
+        File::open(staged.path()).unwrap(),
+    ));
+    for entry in archive.entries().unwrap() {
+        names.push(entry.unwrap().path().unwrap().into_owned());
+    }
+    assert_eq!(names, vec![PathBuf::from("kept.txt")]);
+    assert!(size > 0 && valid_digest(&digest));
+}
+
+#[test]
+fn a_work_tree_git_cannot_list_is_not_copied_whole() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    fs::create_dir(folder.path().join(".git")).unwrap();
+    fs::write(folder.path().join(".env"), "SECRET=1").unwrap();
+    let mut copies = Copies::new(data.path());
+    copies.git = PathBuf::from("/nonexistent/git");
+    assert_eq!(
+        copies.pack("root", folder.path()).map(|_| ()),
+        Err(CopyRefusal::Unavailable)
     );
 }

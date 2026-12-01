@@ -190,7 +190,6 @@ describe("updates from the source", () => {
     expect(moved.composerText).toEqual({ [onBox]: "half a thought" })
     expect(paneShowingSession(moved.panes!, onBox)).toBeDefined()
     expect(moved.panes?.focused).toBe(typed.panes?.focused)
-    // And back to the Mac when the home comes back, the same draft.
     const back = indexLoaded(moved, {
       index: switched("desktop"),
       draftId: "unused",

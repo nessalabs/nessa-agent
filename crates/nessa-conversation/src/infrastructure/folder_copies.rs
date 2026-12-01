@@ -1,21 +1,3 @@
-//! A project's folder, copied once into its twin on a box
-//! (docs/state/services/desktop/workspace/project-place.md). The Mac's
-//! gateway packs the folder into one gzipped tar, kept until the next pack of
-//! the same channel; the window reads it in pieces and hands them to the
-//! box's gateway, which stages them and, once every byte is there and their
-//! digest is the one named, unpacks them into the twin's folder. That folder
-//! is then marked as holding a copy, and every later piece is answered
-//! `seeded`: the copy lands once.
-//!
-//! What a copy holds: in a Git work tree, the files Git would carry (tracked,
-//! and untracked ones not ignored) and the `.git` folder, unless that makes
-//! the pack too large, when it is left out; elsewhere every file. Only
-//! regular files and folders: a symbolic link is left behind, so nothing in
-//! a copy can point outside the twin's folder.
-//!
-//! This module is a process adapter: it runs `git ls-files` to know which
-//! files Git would carry.
-
 use crate::application::{CopyRefusal, FolderPack, SeedChunk, SeedState};
 use crate::domain::COPY_CHUNK_BYTES;
 use sha2::{Digest, Sha256};
@@ -23,13 +5,10 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
-/// The most bytes a packed copy may take (x-channelRules maxCopyBytes).
 const MAX_COPY_BYTES: u64 = crate::domain::MAX_COPY_BYTES as u64;
 
 const SEEDED: &str = "seeded";
 
-/// Where packs and staged copies are kept: under the gateway's data folder,
-/// which no agent works in.
 pub(super) struct Copies {
     root: PathBuf,
     git: PathBuf,
@@ -47,8 +26,6 @@ impl Copies {
         self.root.join("packs").join(key)
     }
 
-    /// A pack is named by its digest and never changes once written, so a
-    /// read checks which pack it names by its name alone.
     fn pack_path(&self, key: &str, digest: &str) -> PathBuf {
         self.packs(key)
             .join(format!("{}.tar.gz", &digest["sha256:".len()..]))
@@ -58,7 +35,6 @@ impl Copies {
         self.root.join("seeds").join(key)
     }
 
-    /// Packs `folder` as the copy of channel `key`, replacing its last pack.
     pub(super) fn pack(&self, key: &str, folder: &Path) -> Result<FolderPack, CopyRefusal> {
         let packs = self.packs(key);
         let parent = packs.as_path();
@@ -77,7 +53,6 @@ impl Copies {
         staged
             .persist(&target)
             .map_err(|error| unavailable(error.error))?;
-        // Only the last pack is kept: a read naming an older one is gone.
         if let Ok(entries) = fs::read_dir(parent) {
             for entry in entries.flatten() {
                 let path = entry.path();
@@ -93,8 +68,6 @@ impl Copies {
         })
     }
 
-    /// Up to one piece of channel `key`'s pack from `offset`, when its last
-    /// pack is the one `digest` names.
     pub(super) fn read(
         &self,
         key: &str,
@@ -121,9 +94,6 @@ impl Copies {
         Ok(piece)
     }
 
-    /// Takes one piece of the copy into channel `key`'s folder. A piece not
-    /// at the end of what is staged is not taken: the answer says where the
-    /// staged bytes end, and the caller goes on from there.
     pub(super) fn receive(
         &self,
         key: &str,
@@ -183,18 +153,18 @@ impl Copies {
         Ok(SeedState::Seeded)
     }
 
-    /// The files of `folder` a copy holds, relative to it, `.git` aside.
     fn files(&self, folder: &Path) -> Result<Vec<PathBuf>, CopyRefusal> {
-        if let Some(listed) = self.git_files(folder) {
-            return Ok(listed);
+        if in_work_tree(folder) {
+            return self.git_files(folder).ok_or_else(|| {
+                tracing::warn!("git could not list a project's files to copy");
+                CopyRefusal::Unavailable
+            });
         }
         let mut files = Vec::new();
         walk(folder, Path::new(""), &mut files).map_err(unavailable)?;
         Ok(files)
     }
 
-    /// What Git would carry of `folder`, when it is in a work tree: tracked
-    /// files and untracked ones it does not ignore. None when Git cannot say.
     #[allow(clippy::disallowed_types)]
     fn git_files(&self, folder: &Path) -> Option<Vec<PathBuf>> {
         let mut command = std::process::Command::new(&self.git);
@@ -259,14 +229,36 @@ fn digest_of(file: &mut File) -> Result<String, CopyRefusal> {
     Ok(format!("sha256:{:x}", hasher.finalize()))
 }
 
-/// A relative path with nothing but names in it.
+fn in_work_tree(folder: &Path) -> bool {
+    folder
+        .ancestors()
+        .any(|at| fs::symlink_metadata(at.join(".git")).is_ok())
+}
+
+fn file_beneath(folder: &Path, relative: &Path) -> bool {
+    if !plain(relative) {
+        return false;
+    }
+    let mut at = folder.to_path_buf();
+    let mut parts = relative.components().peekable();
+    while let Some(part) = parts.next() {
+        at.push(part);
+        let Ok(meta) = fs::symlink_metadata(&at) else {
+            return false;
+        };
+        let last = parts.peek().is_none();
+        if (last && !meta.file_type().is_file()) || (!last && !meta.file_type().is_dir()) {
+            return false;
+        }
+    }
+    true
+}
+
 fn plain(path: &Path) -> bool {
     path.components()
         .all(|part| matches!(part, Component::Normal(_)))
 }
 
-/// Every regular file under `folder/at`, relative to `folder`. Links are
-/// not followed and not kept.
 fn walk(folder: &Path, at: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(folder.join(at))? {
         let entry = entry?;
@@ -283,8 +275,6 @@ fn walk(folder: &Path, at: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-/// Counts what passes through, and refuses past the most a copy may take,
-/// saying so in `over` whatever the layers above make of the error.
 struct Bounded<W> {
     inner: W,
     hasher: Sha256,
@@ -309,8 +299,6 @@ impl<W: Write> Write for Bounded<W> {
     }
 }
 
-/// The pack of `files` (and `.git` with `history`), staged beside where it
-/// is kept: none when it would be too large.
 fn write_pack(
     dir: &Path,
     folder: &Path,
@@ -340,13 +328,13 @@ fn write_pack(
     }
     let too_large = |_: &io::Error| over.load(std::sync::atomic::Ordering::Relaxed);
     for path in &all {
-        let source = folder.join(path);
-        // A file Git lists may be gone from the disk (deleted, not staged).
-        match fs::symlink_metadata(&source) {
-            Ok(metadata) if metadata.is_file() => {}
-            _ => continue,
+        if !file_beneath(folder, path) {
+            continue;
         }
-        match builder.append_path_with_name(&source, path) {
+        let Ok(mut source) = File::open(folder.join(path)) else {
+            continue;
+        };
+        match builder.append_file(path, &mut source) {
             Ok(()) => {}
             Err(error) if too_large(&error) => return Ok(None),
             Err(error) => return Err(unavailable(error)),
@@ -366,7 +354,6 @@ fn write_pack(
     Ok(Some((staged, size, digest)))
 }
 
-/// Every regular file under `folder/at`, `.git` included.
 fn walk_all(folder: &Path, at: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(folder.join(at))? {
         let entry = entry?;
@@ -381,10 +368,6 @@ fn walk_all(folder: &Path, at: &Path, files: &mut Vec<PathBuf>) -> io::Result<()
     Ok(())
 }
 
-/// Every regular file and folder of the pack into `folder`, never over a
-/// file the folder holds already, and never outside it.
-/// The most bytes a copy may unpack to: a small pack of very compressible
-/// files must not fill the box's disk.
 #[cfg(not(test))]
 const MAX_UNPACKED_BYTES: u64 = 16 * MAX_COPY_BYTES;
 #[cfg(test)]
@@ -397,9 +380,6 @@ fn archive(file: &File) -> Result<tar::Archive<impl Read>, CopyRefusal> {
     )))
 }
 
-/// Unpacks `file` into `folder`, never over what is there and never through
-/// a link already in it. The sizes the pack declares are added up before
-/// anything is written: past `MAX_UNPACKED_BYTES` nothing is.
 fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
     let mut declared: u64 = 0;
     for entry in archive(&file)?
@@ -449,9 +429,6 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         if fs::symlink_metadata(&target).is_ok() {
             continue;
         }
-        // Written whole beside it, then put in place only if nothing is
-        // there: a copy cut off part way leaves no half file under the
-        // file's own name for a later copy to take as the twin's own.
         let mut staged = tempfile::Builder::new()
             .prefix(".nessa-copy-")
             .tempfile_in(&parent)
@@ -472,9 +449,6 @@ fn unpack(mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
     Ok(())
 }
 
-/// `folder/relative`, made one folder at a time, when every step of it is a
-/// folder of its own: `None` when one is a link or a file, so nothing is
-/// written through a link the twin's folder already holds.
 fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRefusal> {
     let mut at = folder.to_path_buf();
     for part in relative.components() {
@@ -492,7 +466,6 @@ fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRe
     Ok(Some(at))
 }
 
-/// Lets go of every staged copy: one copy is staged at a time.
 fn clear_parts(seeds: &Path) {
     if let Ok(entries) = fs::read_dir(seeds) {
         for entry in entries.flatten() {

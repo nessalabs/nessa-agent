@@ -249,12 +249,6 @@ function refiled(state: WorkspaceState): WorkspaceState {
   return sessions === state.sessions ? state : { ...state, sessions }
 }
 
-/**
- * Every draft in a project kept on the gateway the project's new sessions
- * start on, as the channels just read say: a draft is not a session yet, so
- * nothing of it is on any gateway, and it moves with the home, keeping its
- * own part of its id (project-place-starts.md).
- */
 function draftsFollowHome(state: WorkspaceState): WorkspaceState {
   let next = state
   for (const draft of Object.values(state.drafts)) {

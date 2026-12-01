@@ -41,11 +41,7 @@ pub const MAX_CHANNELS_PER_OWNER: usize = 1000;
 pub const MAX_CHANNEL_REQUEST_ID_BYTES: usize = 256;
 pub const MAX_CHANNEL_TWINS: usize = 32;
 pub const MAX_TWIN_GATEWAY_BYTES: usize = 200;
-/// The most bytes a packed copy of a channel's folder may take
-/// (project-place.md).
 pub const MAX_COPY_BYTES: usize = 67_108_864;
-/// The most bytes one piece of a folder copy carries: its base64 fits one
-/// frame.
 pub const COPY_CHUNK_BYTES: usize = 32_768;
 
 /// Why a value is not one a channel holds.
@@ -383,7 +379,6 @@ impl Channel {
     }
     #[must_use]
     pub fn with_twin_of(&self, twin_of: Option<TwinOf>) -> Self {
-        // A twin's coordinator chat is its root's, so the project has one.
         let coordinator = twin_of
             .as_ref()
             .and_then(TwinOf::coordinator)

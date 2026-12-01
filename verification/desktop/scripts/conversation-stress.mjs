@@ -7128,11 +7128,7 @@ const steps = {
    * box on the stand-in cloud, and makes the project's twin there. The held
    * session is still working on this Mac afterwards, and a new chat started
    * in the project from the window runs on the box, in the twin, which carries
-   * the project's notes and a copy of its folder (bigger than one piece of
-   * the copy, links left behind). A draft opened in the project before the
-   * switch is sent after it and starts on the box too, its words kept, and so
-   * does the project's coordinator chat, begun only after the switch, under
-   * the root's coordinator id (project-place-starts.md). Delete VM
+   * the project's notes. Delete VM
    * is refused while the project starts there. Back to this Mac asks
    * nothing, since nothing works on the box, and the gateway's place says
    * the Mac again; the box can then be deleted.
@@ -7171,8 +7167,6 @@ const steps = {
       failures.push("the project was made without its coordinator chat")
       return
     }
-    // The project's files: one bigger than a piece of the copy, so it takes
-    // several, and a link, which is left behind.
     const projectFiles = {
       "README.md": `Project r${step.index}\n`,
       "src/deep/data.bin": createHash("sha256")
@@ -7213,7 +7207,6 @@ const steps = {
     const box = () => page.locator("[data-cloud-box]")
     const drafted = prompt(run, STRESS.reply, step, " drafted before")
     try {
-      // A draft opened in the project before the switch, not sent yet.
       await run.exclusive(async () => {
         await page
           .locator(`${css.sidebar} nav`)
@@ -7248,8 +7241,6 @@ const steps = {
         failures.push(
           `the session working on this Mac is ${still.turn?.status} after the switch`,
         )
-      // The draft opened before the switch, sent now, runs on the box in its
-      // twin, with its words kept.
       const text = drafted
       let boxChat = null
       await run.exclusive(async () => {
@@ -7334,7 +7325,6 @@ const steps = {
         failures.push(
           `the twin on the box has notes ${JSON.stringify(twinChannel?.notes)}, not the project's`,
         )
-      // The twin holds a copy of the project's folder, without its link.
       if (twinChannel) {
         for (const [name, body] of Object.entries(projectFiles)) {
           const copied = join(twinChannel.folder, name)
@@ -7347,8 +7337,6 @@ const steps = {
         if (existsSync(join(twinChannel.folder, "outside")))
           failures.push("the copy carried the project's link to the box")
       }
-      // The coordinator chat, begun only now, starts on the box under the
-      // root's coordinator id.
       const coordinatorText = prompt(run, STRESS.reply, step, " coordinator")
       let shownCoordinator = null
       await run.exclusive(async () => {

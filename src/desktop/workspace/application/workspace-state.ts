@@ -888,12 +888,6 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
   }
 }
 
-/**
- * A draft kept under a new id: the same draft, with what was typed in it,
- * its model and access, its panel, and the pane that shows it. How a draft
- * follows its project's home (project-place-starts.md). Nothing changes when
- * `from` is no draft, or `to` is a session or a draft already.
- */
 export function rehomeDraft(
   state: WorkspaceState,
   from: string,

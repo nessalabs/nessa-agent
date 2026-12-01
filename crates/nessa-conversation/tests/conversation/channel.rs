@@ -173,7 +173,6 @@ fn a_retry_is_the_same_channel_only_when_it_asks_for_the_same_folder() {
     assert!(!made.made_of(&asked), "a twin is another channel");
     let twin = made.with_twin_of(asked.twin_of.clone());
     assert!(twin.made_of(&asked));
-    // The root's coordinator rotated since: still the twin it made.
     asked.twin_of = asked.twin_of.map(|root| {
         root.sharing(Some(
             nessa_protocol::conversation::domain::ConversationId::new(

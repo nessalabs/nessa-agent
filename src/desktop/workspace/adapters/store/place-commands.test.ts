@@ -178,8 +178,6 @@ describe("switching where a project runs", () => {
     store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     expect(twinFolder).toMatchObject({ staged: [1, 2, 3, 4, 5], seeded: true })
-    // The commit asks for the twin again; the twin holds its copy, so the
-    // project is not packed again.
     expect(twinFolder.packs).toBe(1)
     expect(vi.mocked(channels.readPack!).mock.calls.map((call) => call[2])).toEqual([
       0, 2, 4,
