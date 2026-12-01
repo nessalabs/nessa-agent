@@ -206,6 +206,13 @@ export function issueSaid(text, says) {
   return out
 }
 
+/**
+ * How the gateway's brief to a new lead thread begins
+ * (crates/nessa-server/src/composition/issue_briefs.rs): the turn that
+ * starts the lead's work, sent by the gateway, not by the stress run.
+ */
+export const ISSUE_BRIEF = "You lead issue #"
+
 /** What the `requestAccess` turn asks for, and why. */
 export const ACCESS = {
   access: "auto",
@@ -305,6 +312,8 @@ export const SAYS = {
   /** Then {@link issueSaid}'s lines. */
   issueWorked: "Issue tools: ",
   issueMine: "Issues mine: ",
+  /** Then a `mine=` line: the lead's `my_issues` as the brief's turn found it. */
+  issueBriefed: "Issue briefed: ",
   issueLate: "Issue late: ",
   /** Fixed: it never echoes the prompt or the notes. */
   issueNoted: "Issue notes read.",
@@ -515,6 +524,21 @@ export function stressScenario({
             do: "text",
             chunks: [SAYS.carried, "${configuration.model}", ": ", "${prompt.text}"],
           },
+          { do: "end" },
+        ],
+      },
+      // Before any prompt an issue's text could quote: the brief carries it.
+      {
+        when: ISSUE_BRIEF,
+        steps: [
+          {
+            do: "tool",
+            server: "nessa-issues",
+            tool: "my_issues",
+            arguments: {},
+            save: "mine",
+          },
+          { do: "text", chunks: [SAYS.issueBriefed, "\nmine=${mine}"] },
           { do: "end" },
         ],
       },

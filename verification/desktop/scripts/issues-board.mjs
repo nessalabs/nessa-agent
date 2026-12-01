@@ -15,16 +15,18 @@ Checks, per engine:
   list         the Issues layout opens on the list, grouped, with tab counts,
                and no right-panel toggle in the titlebar;
                j/k move the active row
-  create       New issue is one prompt; Create issue adds a row under Todo
+  create       New issue is one prompt; Create issue starts the default agent
+               and adds a row under Working, led by it
   peek         Space peeks the active row, with its description read
   peek-escape  Escape closes the peek and focus is back on the list
-  page         Enter opens the issue's page; Back returns to the list
+  page         Enter opens the issue's page; Hand off offers agents that
+               start a new thread first; Back returns to the list
   sub-issues   a parent's page says "1 of 5 done" over an 80x3 bar, five 36px
                rows by status with the child closed long ago last; a row opens
                its page, and that child is not on the list
   board        Board shows five columns with their counts
   virtual      a column of thousands draws at most a screenful of cards
-  move         Space, Left, Space moves the new card to Backlog, and it settles
+  move         Space, Left, Space moves the new card to Todo, and it settles
   settings     Settings › Workspace › Layout offers Issues third, chosen
   source       the project's settings change its issues to a GitHub repository,
                and the bar stops offering New issue
@@ -101,8 +103,10 @@ await main(meta, async ({ options, rep, url }) => {
       const row = page.locator(".issues-list-row", { hasText: title })
       await row.waitFor()
       const status = await row.locator(".issues-column-ring").getAttribute("data-status")
-      if (status !== "todo") throw new Error(`a new issue stood in ${status}`)
-      return {}
+      if (status !== "working") throw new Error(`a new issue stood in ${status}`)
+      const lead = (await row.locator(".issue-who").textContent())?.trim()
+      if (!lead) throw new Error("a new issue has no lead agent")
+      return { lead }
     })
     await attempt(rep, { ...base, name: "peek" }, async () => {
       await page.locator(".issues-list").focus()
@@ -162,6 +166,24 @@ await main(meta, async ({ options, rep, url }) => {
             ?.textContent?.includes("Reading"),
       )
       if (shots) await page.screenshot({ path: `${shots}/issues-page-${engine}.png` })
+      await page
+        .locator(".issues-page")
+        .getByRole("button", { name: "Hand off" })
+        .first()
+        .click()
+      const picker = page.locator(".issues-thread-dialog")
+      await picker.waitFor()
+      const agents = await picker
+        .getByRole("list", { name: "Start a new thread" })
+        .locator(".issue-thread")
+        .count()
+      if (agents === 0) throw new Error("hand off offers no agent to start a new thread")
+      if (shots) await page.screenshot({ path: `${shots}/issues-hand-off-${engine}.png` })
+      await picker.getByRole("button", { name: "Close" }).click()
+      await picker.waitFor({ state: "hidden" })
+      await page.waitForFunction(
+        () => document.activeElement?.textContent?.trim() === "Hand off",
+      )
       await page.keyboard.press("Escape")
       await need(page, ".issues-list", "the list again")
       const listFocused = await page
@@ -182,7 +204,17 @@ await main(meta, async ({ options, rep, url }) => {
     await attempt(rep, { ...base, name: "sub-issues" }, async () => {
       const parent = page.locator(".issues-list-row", { hasText: "Gateways everywhere" })
       const tally = await parent.first().locator(".issues-list-subs").textContent()
-      if (tally !== "1/5 sub-issues") throw new Error(`the list row says ${tally}`)
+      if (tally !== "1/5") throw new Error(`the list row says ${tally}`)
+      const chips = await parent
+        .first()
+        .locator(".issues-list-labels > span:not([class])")
+        .count()
+      if (chips) throw new Error(`the list row still shows ${chips} label chips`)
+      const place = await parent
+        .first()
+        .locator(".issues-list-place")
+        .getAttribute("data-place")
+      if (place !== "local") throw new Error(`the list row's lead runs on ${place}`)
       await parent.first().click()
       const section = page.locator(".issues-page .issue-subs")
       await section.waitFor()
@@ -295,7 +327,7 @@ await main(meta, async ({ options, rep, url }) => {
           each.textContent?.includes(text),
         )
         return (
-          found?.closest("[data-status]")?.getAttribute("data-status") === "backlog" &&
+          found?.closest("[data-status]")?.getAttribute("data-status") === "todo" &&
           !found.querySelector("[data-pending]")
         )
       }, title)

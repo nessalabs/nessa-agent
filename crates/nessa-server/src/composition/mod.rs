@@ -58,6 +58,8 @@ mod installed_apps;
 #[cfg(unix)]
 mod installed_launch;
 #[cfg(unix)]
+mod issue_briefs;
+#[cfg(unix)]
 mod issue_linked_work;
 #[cfg(unix)]
 mod issue_notes;

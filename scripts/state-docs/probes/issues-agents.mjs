@@ -155,4 +155,59 @@ export const probes = [
         `    /\\ call = "sent" /\\ kind = "ask"\n`,
       ),
   },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Hand the lead on and leave the old lead's brief owed",
+    expectedRules: ["OwedOnlyToTheLead"],
+    mutate: (spec) =>
+      spec.replace(
+        `    IF old # 0 /\\ b[old] = "owed" THEN [b EXCEPT ![old] = "dropped"] ELSE b`,
+        "    b",
+      ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Move a spent brief to a new request without reading the conversation's record",
+    expectedRules: ["OneBriefEach"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          `(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`,
+          `answer = "taken"`,
+        )
+        .replace(
+          `answer = "spent" /\\ ~rec[a][g] /\\ g < MaxGen`,
+          `answer = "spent" /\\ g < MaxGen`,
+        ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Take an interrupted or spent request as proof the turn was taken",
+    expectedRules: ["SentMeansTaken"],
+    mutate: (spec) =>
+      spec.replace(
+        `(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`,
+        `(answer = "taken" \\/ answer = "spent")`,
+      ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Mark a busy answer sent",
+    expectedRules: ["SentMeansTaken"],
+    mutate: (spec) =>
+      spec.replace(
+        `(answer = "taken" \\/ (answer = "spent" /\\ rec[a][g]))`,
+        `(answer \\in {"taken", "later"} \\/ (answer = "spent" /\\ rec[a][g]))`,
+      ),
+  },
+  {
+    document: "gateway-issue-lead-brief",
+    name: "Leave a lead whose conversation is gone in place",
+    expectedRules: ["GoneLeadEnds"],
+    mutate: (spec) =>
+      spec.replace(
+        "       /\\ open' = IF open = a THEN 0 ELSE open\n       /\\ brief' = IF open = a THEN Drop(brief, a) ELSE brief\n",
+        "       /\\ UNCHANGED <<open, brief>>\n",
+      ),
+  },
 ]

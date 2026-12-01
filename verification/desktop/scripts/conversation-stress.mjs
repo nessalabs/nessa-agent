@@ -433,7 +433,10 @@ import {
  *               than the asking turn ran at (each turn says its own); the card stays to
  *               list the three lines of what was allowed, and the row's ask
  *               goes. The chat is set back to Ask after
- *   issue       an issue opened with a thread as its lead; a turn sent from the
+ *   issue       an issue refused (a parent that does not exist) leaves no thread
+ *               behind; an issue opened with a new lead thread (`startLead`), which the
+ *               gateway names after the issue and sends its brief, a turn the
+ *               lead runs once and finds the issue as led by; a turn sent from the
  *               window works it through the `nessa-issues` tools (find, read,
  *               plan, a 16 KiB update, Review and a split at the version it
  *               read), and the gateway's issue.read holds each write. It is
@@ -445,7 +448,7 @@ import {
  *               issue.subscribe feed, followed from before the hand-off,
  *               sends it again led by the new thread with the comments
  *               counted, each frame starting where the last ended; the new
- *               lead's turn finds it, and the old lead's late post and move
+ *               lead, sent its own brief, finds it, and the old lead's late post and move
  *               are refused and change nothing
  *
  * Meanwhile `--parallel` background conversations take turns through the
@@ -527,6 +530,7 @@ import {
   ISSUE_UPDATE,
   ISSUE_UPDATE_BYTES,
   issueSaid,
+  ISSUE_BRIEF,
   CHANGE_GUIDE,
 } from "../../../scripts/mcp-test-server/scenarios/stress.mjs"
 import { appConnectPolicy, assertPolicyHolds } from "./lib/app-policy.mjs"
@@ -11080,21 +11084,18 @@ const steps = {
   },
 
   /**
-   * An issue a lead thread works through the built-in `nessa-issues` tools,
+   * An issue opened with a new lead thread, which starts on its own brief,
+   * then works through the built-in `nessa-issues` tools,
    * in turns the person sends from the window: the tool path a live turn
    * takes (relay, admission, issues service), not the tools called directly.
    * The person's side (open, hand off, comment, read) is `issue.*` on the
    * gateway, which no window surface calls yet.
    */
   async issue(run, step, failures) {
-    const lead = randomUUID()
     const next = randomUUID()
-    run.checked.push(lead, next)
+    run.checked.push(next)
     const named = {}
-    for (const [conversationId, who] of [
-      [lead, "lead"],
-      [next, "next lead"],
-    ]) {
+    for (const [conversationId, who] of [[next, "next lead"]]) {
       run.failureConversationId = conversationId
       const naming = prompt(run, STRESS.reply, step, ` issue ${who}`)
       await run.client.conversation.create({ conversationId, agent: run.stack.agent })
@@ -11114,23 +11115,60 @@ const steps = {
     }
     const head = `Done when the issue tools hold r${step.index} s${run.knobs.seed}. `
     const description = head + "d".repeat(ISSUE_DESCRIPTION_BYTES - head.length)
+    const issueTitle = `Issue tools r${step.index} s${run.knobs.seed}`
     let created
+    const refusedTitle = `${issueTitle} under no parent`
+    const before = new Set(
+      (await run.client.conversation.list({})).conversations.map(
+        (each) => each.conversationId,
+      ),
+    )
+    const orphan = await issueCall(run, "issue.create", {
+      projectId: "default",
+      title: refusedTitle,
+      startLead: { agent: run.stack.agent },
+      parent: "iss_00000000000000000000000000000000",
+    }).then(
+      () => "opened",
+      () => "refused",
+    )
+    if (orphan !== "refused")
+      failures.push("an issue under a parent that does not exist was opened")
+    const left = (await run.client.conversation.list({})).conversations.filter(
+      (each) => !before.has(each.conversationId) && each.title === refusedTitle,
+    )
+    if (left.length)
+      failures.push(
+        `a refused issue left the thread it started: ${left.map((each) => each.conversationId).join(", ")}`,
+      )
     try {
       created = await issueCall(run, "issue.create", {
         projectId: "default",
-        title: `Issue tools r${step.index} s${run.knobs.seed}`,
+        title: issueTitle,
         description,
-        leadThreadId: lead,
+        startLead: { agent: run.stack.agent },
       })
     } catch (error) {
       failures.push(`issue.create was refused: ${explain(error)}`)
       return
     }
     const issueId = created.issue.issueId
-    if (created.issue.lead?.threadId !== lead || created.issue.status !== "working")
+    const lead = created.issue.lead?.threadId
+    if (!lead || created.issue.status !== "working") {
       failures.push(
-        `the issue opened ${created.issue.status} led by ${created.issue.lead?.threadId}, not working led by the thread`,
+        `the issue opened ${created.issue.status} led by ${lead}, not working led by a new thread`,
       )
+      return
+    }
+    run.checked.push(lead)
+    run.failureConversationId = lead
+    if ((await titleOf(run, lead)) !== issueTitle)
+      failures.push(
+        `the new lead thread is named ${JSON.stringify(await titleOf(run, lead))}`,
+      )
+    const leadBrief = await briefed(run, lead, created.issue, failures)
+    if (!leadBrief) return
+    named[lead] = leadBrief
 
     run.failureConversationId = lead
     await openStressConversation(run.page, lead, await titleOf(run, lead))
@@ -11320,6 +11358,9 @@ const steps = {
     if (failures.length) return
 
     run.failureConversationId = next
+    const nextBrief = await briefed(run, next, afterHand.issue, failures)
+    if (!nextBrief) return
+    named[next] = nextBrief
     await openStressConversation(run.page, next, await titleOf(run, next))
     const finding = prompt(run, STRESS.issueMine, step)
     const findSeen = await send(run, next, finding, failures, named[next])
@@ -19311,6 +19352,45 @@ async function untrustFromSettings(run, server, failures, shot) {
 }
 
 /** What must hold once everything has run, in every conversation the run made. */
+/**
+ * A lead thread's brief: the one turn the gateway sends it, unasked, when it
+ * is handed an issue (docs/state/services/gateway/issue-lead-brief.md). It
+ * must arrive once, run to the end, and find the issue as led. Answers the
+ * thread's turns after it, or `null` with a failure.
+ */
+async function briefed(run, conversationId, issue, failures) {
+  const head = `${ISSUE_BRIEF}${issue.number} (${issue.issueId}).`
+  let view
+  const turn = await waitFor(async () => {
+    view = await readWithReviews(run.client, conversationId).catch(() => undefined)
+    const found = view?.messages.find((each) => each.userText.startsWith(head))
+    return found && ended(found) ? found : undefined
+  }, 60_000)
+  if (!turn) {
+    failures.push(
+      `the lead thread was never sent its brief: ${JSON.stringify(view?.messages.map((each) => [each.status, each.userText.slice(0, 60)]))}`,
+    )
+    return null
+  }
+  const copies = view.messages.filter((each) => each.userText.startsWith(ISSUE_BRIEF))
+  if (copies.length !== 1)
+    failures.push(`the lead thread was sent ${copies.length} briefs, not one`)
+  if (turn.status !== "completed")
+    failures.push(`the brief's turn ended ${turn.status}, so the lead never ran`)
+  if (!turn.userText.includes(issue.title))
+    failures.push("the brief does not carry the issue's title")
+  const mine = issueSaid(turnText(turn), SAYS.issueBriefed)?.mine
+  if (
+    !mine?.issues?.some?.(
+      (each) => each.issueId === issue.issueId && each.yourRole === "lead",
+    )
+  )
+    failures.push(
+      `the briefed lead's my_issues does not list the issue as led: ${JSON.stringify(mine)}`,
+    )
+  return new Set(view.messages.map((each) => each.executionId))
+}
+
 async function titleOf(run, conversationId) {
   const title = await waitFor(async () => {
     const { conversations } = await run.client.conversation.list({})

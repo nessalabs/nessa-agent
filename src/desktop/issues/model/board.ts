@@ -112,6 +112,8 @@ export function refusalText(code: string | undefined): string {
       return "This project was deleted."
     case "issue_thread_not_found":
       return "That thread is gone."
+    case "issue_thread_not_started":
+      return "Its agent could not start a thread. Nothing changed."
     case "issue_too_many_helpers":
       return "It already has 16 helpers."
     case "issues_not_offered":

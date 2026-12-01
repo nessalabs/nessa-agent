@@ -352,7 +352,7 @@
 
 .issues-list-row {
   display: grid;
-  grid-template-columns: 16px 46px minmax(0, 1fr) auto auto minmax(0, 210px) 34px;
+  grid-template-columns: 16px 36px minmax(0, 1fr) auto auto fit-content(180px) 14px 34px;
   align-items: center;
   column-gap: 12px;
   height: 100%;
@@ -396,6 +396,7 @@
 
 .issues-list-labels {
   display: flex;
+  align-items: center;
   gap: 10px;
   color: var(--desktop-faint);
   font-size: 12px;
@@ -404,6 +405,11 @@
 
 .issues-list-row .issue-age {
   text-align: right;
+}
+
+.issues-list-row .issue-who {
+  justify-self: end;
+  max-width: 180px;
 }
 
 .issue-card-face[data-pending],
@@ -834,7 +840,7 @@
 
 .issue-sub {
   display: grid;
-  grid-template-columns: 16px 46px minmax(0, 1fr) auto;
+  grid-template-columns: 16px 36px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
   box-sizing: border-box;
@@ -866,6 +872,12 @@
 
 .issue-sub .issues-column-ring {
   justify-self: center;
+}
+
+.issues-list-place {
+  display: inline-flex;
+  justify-self: end;
+  color: var(--desktop-faint);
 }
 
 .issues-list-subs {
@@ -2186,4 +2198,20 @@ button.issue-git-chip:focus-visible {
 
 .issue-question-ask:not(:first-child) {
   margin-top: 10px;
+}
+
+.issues-thread-heading {
+  margin: 12px 0 4px;
+  padding: 0 8px;
+  color: var(--desktop-faint);
+  font-size: 12px;
+}
+
+.issue-agent-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
 }

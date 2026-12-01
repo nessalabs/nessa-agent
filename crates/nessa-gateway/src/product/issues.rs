@@ -2,7 +2,9 @@ use super::{
     socket::{admit_now, failure, success},
     state::ProductRouteState,
 };
-use crate::conversation::application::ConversationError;
+use crate::conversation::application::{
+    ConversationCaller, ConversationError, RequestedConversation,
+};
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{
@@ -14,8 +16,10 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     Owner, PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
+use nessa_protocol::conversation::domain::{ConversationId, ConversationTitle};
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use serde::de::DeserializeOwned;
 
 pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
@@ -24,6 +28,7 @@ pub const PREVIEW_BYTES: usize = 512;
 enum Refused {
     Invalid,
     ThreadNotFound,
+    ThreadNotStarted,
     Project,
     Issue(IssueError),
     Unavailable,
@@ -131,6 +136,90 @@ impl Call<'_> {
         }
     }
 
+    async fn start_lead(
+        &self,
+        project: &ProjectId,
+        title: &Title,
+        start: &wire::IssueStartLead,
+    ) -> Result<ThreadId, Refused> {
+        let conversations = self
+            .state
+            .conversation
+            .service
+            .as_ref()
+            .ok_or(Refused::Unavailable)?;
+        admit_now(
+            self.state,
+            self.session,
+            nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
+        )
+        .await
+        .map_err(|_| Refused::Project)?;
+        let channel = (project.as_str() != ChannelId::DEFAULT)
+            .then(|| ChannelId::new(project.as_str()))
+            .transpose()
+            .map_err(|_| Refused::Invalid)?;
+        let id = ConversationId::new(&uuid::Uuid::new_v4().to_string())
+            .map_err(|_| Refused::Unavailable)?;
+        let caller = self.lead_caller("start", &id);
+        let default_mode = conversations
+            .creation_default_mode(&caller, channel.as_ref())
+            .await
+            .map_err(|_| Refused::Unavailable)?;
+        super::owner_phone::admit_creation(self.state, self.session, None, default_mode.as_str())
+            .await
+            .map_err(|_| Refused::Project)?;
+        let store = conversations.commands().ok_or(Refused::Unavailable)?;
+        let requested = RequestedConversation {
+            agent: super::conversation::requested_agent(start.agent.as_deref()),
+            model: start.model.clone(),
+            approval_mode: None,
+            environment: None,
+            channel,
+            fork: false,
+        };
+        conversations
+            .create_command(store, id.clone(), caller, requested)
+            .await
+            .map_err(|failure| match failure {
+                CreationFailure::Target(
+                    ConversationError::Unavailable | ConversationError::Storage(_),
+                )
+                | CreationFailure::Storage(_)
+                | CreationFailure::TaskFault(_) => Refused::Unavailable,
+                _ => Refused::ThreadNotStarted,
+            })?;
+        if let Ok(name) = ConversationTitle::new(&lead_title(title)) {
+            let _ = conversations
+                .rename(id.clone(), self.lead_caller("name", &id), name)
+                .await;
+        }
+        ThreadId::new(&id.to_string()).map_err(|_| Refused::Invalid)
+    }
+
+    fn lead_caller(&self, step: &str, thread: &ConversationId) -> ConversationCaller {
+        super::conversation::caller(self.session, format!("issue-lead-{step}-{thread}"))
+    }
+
+    async fn abandon(&self, started: Option<ThreadId>) {
+        let Some(thread) = started else {
+            return;
+        };
+        let (Some(conversations), Ok(id)) = (
+            self.state.conversation.service.as_ref(),
+            ConversationId::new(thread.as_str()),
+        ) else {
+            return;
+        };
+        let caller = self.lead_caller("delete", &id);
+        if conversations.delete(id, caller).await.is_err() {
+            tracing::warn!(
+                thread = thread.as_str(),
+                "a thread started for an issue that was refused could not be deleted"
+            );
+        }
+    }
+
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
         allowed(self.state, self.session, &self.frame.id, project).await
     }
@@ -197,6 +286,7 @@ impl Call<'_> {
             "parent",
             "external",
             "leadThreadId",
+            "startLead",
         ]
         .iter()
         .any(|field| self.sent_null(field))
@@ -205,14 +295,11 @@ impl Call<'_> {
         }
         let params: wire::IssueCreateParams = self.params()?;
         let project = ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?;
+        let title = Title::new(&params.title).map_err(|_| Refused::Invalid)?;
         self.project_allowed(&project).await?;
-        let lead = match &params.lead_thread_id {
-            Some(thread) => Some(self.thread(thread).await?),
-            None => None,
-        };
-        let create = CreateIssue {
-            project,
-            title: Title::new(&params.title).map_err(|_| Refused::Invalid)?,
+        let mut create = CreateIssue {
+            project: project.clone(),
+            title: title.clone(),
             description: Description::new(params.description.as_deref().unwrap_or(""))
                 .map_err(|_| Refused::Invalid)?,
             priority: params.priority.map(priority).unwrap_or_default(),
@@ -224,12 +311,32 @@ impl Call<'_> {
                 .iter()
                 .map(external)
                 .collect::<Result<_, _>>()?,
-            lead,
+            lead: None,
         };
-        let issue = self
+        let started = match (&params.lead_thread_id, &params.start_lead) {
+            (Some(_), Some(_)) => return Err(Refused::Invalid),
+            (Some(thread), None) => {
+                create.lead = Some(self.thread(thread).await?);
+                None
+            }
+            (None, Some(start)) => {
+                let thread = self.start_lead(&project, &title, start).await?;
+                create.lead = Some(thread.clone());
+                Some(thread)
+            }
+            (None, None) => None,
+        };
+        let issue = match self
             .service
             .create(self.owner.clone(), self.author.clone(), create)
-            .await?;
+            .await
+        {
+            Ok(issue) => issue,
+            Err(error) => {
+                self.abandon(started).await;
+                return Err(error.into());
+            }
+        };
         json(&wire::IssueCreateResult {
             issue: wire_issue(&issue),
         })
@@ -396,10 +503,36 @@ impl Call<'_> {
     }
 
     async fn hand_off(&self) -> Answer {
+        if self.sent_null("startLead") {
+            return Err(Refused::Invalid);
+        }
         let params: wire::IssueHandOffParams = self.params()?;
-        let change = match &params.thread_id {
-            Some(thread) => PersonChange::HandTo(self.thread(thread).await?),
-            None => PersonChange::RemoveLead,
+        let named = self.frame.params.get("threadId").is_some();
+        let change = match (named, &params.thread_id, &params.start_lead) {
+            (true, Some(thread), None) => PersonChange::HandTo(self.thread(thread).await?),
+            (true, None, None) => PersonChange::RemoveLead,
+            (false, None, Some(start)) => {
+                let issue = self.allowed_issue(&params.issue).await?;
+                if issue.version != params.version {
+                    return Err(Refused::Issue(IssueError::Stale));
+                }
+                if issue.status.is_closed() {
+                    return Err(Refused::Issue(IssueError::Refused(IssueRefusal::Closed)));
+                }
+                let thread = self.start_lead(&issue.project, &issue.title, start).await?;
+                let answer = self
+                    .change(
+                        &params.issue,
+                        params.version,
+                        PersonChange::HandTo(thread.clone()),
+                    )
+                    .await;
+                if answer.is_err() {
+                    self.abandon(Some(thread)).await;
+                }
+                return answer;
+            }
+            _ => return Err(Refused::Invalid),
         };
         self.change(&params.issue, params.version, change).await
     }
@@ -484,9 +617,23 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
     match refused {
         Refused::Invalid => Code::InvalidRequest,
         Refused::ThreadNotFound => Code::IssueThreadNotFound,
+        Refused::ThreadNotStarted => Code::IssueThreadNotStarted,
         Refused::Project => Code::IssueNotPermitted,
         Refused::Unavailable => Code::IssuesUnavailable,
         Refused::Issue(error) => error_code(error),
+    }
+}
+
+fn lead_title(title: &Title) -> String {
+    let text = title
+        .as_str()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let keep = ConversationTitle::MAX_CHARS - 1;
+    match text.char_indices().nth(keep) {
+        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
+        None => text,
     }
 }
 

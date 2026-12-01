@@ -64,7 +64,9 @@ modelCheck:
 
 When the person comments on an issue, the lead thread hears it as a
 **next-turn note**: it waits in the thread's conversation and rides along
-with the next turn a person starts there. It starts no turn of its own.
+with the next turn a person starts there. It starts no turn of its own;
+the turn that starts a new lead's work is its brief
+([issue-lead-brief](issue-lead-brief.md)).
 
 Three parts, each with one job:
 

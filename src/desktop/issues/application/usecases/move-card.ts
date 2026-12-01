@@ -1,7 +1,7 @@
 import { issueRefusal, type Issue } from "@nessa/client"
 import { boardMove, type IssueStatusId } from "../../model/board"
 import { canMove } from "../../model/issue-copy"
-import type { IssuesCopy, IssuesEvents, IssuesGateway } from "../ports"
+import type { IssuesCopy, IssuesEvents, IssuesGateway, LeadPick } from "../ports"
 
 export interface MoveContext {
   readonly project: string
@@ -19,7 +19,7 @@ export type MoveMade =
 
 export async function moveCard(
   context: MoveContext,
-  move: { issueId: string; to: IssueStatusId; threadId?: string },
+  move: { issueId: string; to: IssueStatusId; lead?: LeadPick },
 ): Promise<MoveMade> {
   const { project, gateway, copy, events, newId } = context
   const before = copy()
@@ -32,9 +32,9 @@ export async function moveCard(
     move.to,
   )
   if (typeof decided === "string") return { made: "refused", reason: decided }
-  const threadId = move.threadId
-  if (decided.kind === "pickThread" && threadId === undefined)
-    return { made: "refused", reason: "Choose the thread that leads it." }
+  const lead = move.lead
+  if (decided.kind === "pickThread" && lead === undefined)
+    return { made: "refused", reason: "Choose who leads it." }
   const requestId = newId()
   events.moveSent({ project, issueId: move.issueId, requestId, to: move.to })
   const base = { issue: card.issueId, version: card.version }
@@ -47,7 +47,7 @@ export async function moveCard(
       answer = gateway.handOff({ ...base, threadId: null })
       break
     case "pickThread":
-      answer = gateway.handOff({ ...base, threadId: threadId ?? null })
+      answer = gateway.handOff({ ...base, ...lead })
       break
   }
   try {

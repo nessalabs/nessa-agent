@@ -1148,3 +1148,150 @@ async fn every_project_counts_its_open_issues_and_pages_and_follows_them_all() {
     );
     assert!(rest.complete);
 }
+
+fn brief_states(store: &LocalIssueStore) -> Vec<(i64, String, String)> {
+    let connection = store.connection.lock().unwrap();
+    let mut statement = connection
+        .prepare(
+            "SELECT assignment_id, thread, state FROM issue_lead_briefs ORDER BY assignment_id",
+        )
+        .unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[tokio::test]
+async fn every_new_lead_is_owed_one_brief_and_an_ended_lead_drops_an_unsent_one() {
+    use crate::application::{BriefState, LeadBriefs};
+    let (_directory, store) = store();
+    let mut new = draft("Led");
+    new.issue.status = Status::Working;
+    new.issue.lead = Some(crate::domain::Assignment {
+        id: None,
+        thread: thread("first"),
+        role: crate::domain::Role::Lead,
+        started_at: 10,
+    });
+    new.opened.kind = EntryKind::Event(IssueEvent::Opened(Box::new(new.issue.opened())));
+    let issue = store.create(owner("a"), new).await.unwrap().unwrap();
+    let first = issue.lead.as_ref().unwrap().id.unwrap();
+    assert_eq!(
+        brief_states(&store),
+        [(first.0, "first".to_owned(), "owed".to_owned())]
+    );
+    assert!(store.due_briefs(9, 8).await.unwrap().is_empty());
+    let due = store.due_briefs(10, 8).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].title.as_str(), "Led");
+    assert_eq!(due[0].description.as_str(), "Make it so");
+    assert_eq!(due[0].thread, thread("first"));
+    store.defer_brief(first, 50, 11).await.unwrap();
+    assert!(store.due_briefs(49, 8).await.unwrap().is_empty());
+    assert_eq!(store.due_briefs(50, 8).await.unwrap()[0].attempts, 1);
+    assert_eq!(store.due_briefs(50, 8).await.unwrap()[0].generation, 0);
+    assert!(store.renew_brief(first, 0, 60, 51).await.unwrap());
+    assert!(!store.renew_brief(first, 0, 70, 52).await.unwrap());
+    let renewed = &store.due_briefs(60, 8).await.unwrap()[0];
+    assert_eq!((renewed.generation, renewed.attempts), (1, 2));
+
+    let helped = store
+        .read(owner("a"), issue.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .commit(
+            owner("a"),
+            helped.version,
+            helped
+                .add_helper(helped.version, thread("helper"), 20)
+                .unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(brief_states(&store).len(), 1);
+
+    let led = store
+        .read(owner("a"), issue.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    let handed = store
+        .commit(
+            owner("a"),
+            led.version,
+            led.hand_to(led.version, thread("second"), 30).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let second = handed.lead.as_ref().unwrap().id.unwrap();
+    assert_eq!(
+        brief_states(&store),
+        [
+            (first.0, "first".to_owned(), "dropped".to_owned()),
+            (second.0, "second".to_owned(), "owed".to_owned()),
+        ]
+    );
+    assert!(!store
+        .settle_brief(first, BriefState::Sent, 31)
+        .await
+        .unwrap());
+    assert!(store
+        .settle_brief(second, BriefState::Sent, 31)
+        .await
+        .unwrap());
+    assert!(!store
+        .settle_brief(second, BriefState::Dropped, 32)
+        .await
+        .unwrap());
+    assert_eq!(
+        store.brief_state(second).await.unwrap(),
+        Some(BriefState::Sent)
+    );
+    assert!(store.due_briefs(i64::MAX, 8).await.unwrap().is_empty());
+    store
+        .commit(
+            owner("a"),
+            handed.version,
+            handed.remove_lead(handed.version, 40).unwrap(),
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        store.brief_state(second).await.unwrap(),
+        Some(BriefState::Sent)
+    );
+}
+
+#[tokio::test]
+async fn a_file_made_before_briefs_opens_at_its_version_with_the_briefs_table_added() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    drop(LocalIssueStore::open(&path).unwrap());
+    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch("DROP TABLE issue_lead_briefs")
+        .unwrap();
+    drop(connection);
+    let store = LocalIssueStore::open(&path).unwrap();
+    assert!(crate::application::LeadBriefs::due_briefs(&store, 0, 8)
+        .await
+        .unwrap()
+        .is_empty());
+    let version: i64 = nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 3);
+}
