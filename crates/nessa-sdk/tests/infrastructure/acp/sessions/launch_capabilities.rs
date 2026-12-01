@@ -180,7 +180,6 @@ fn published_when_start_fails(allowed: bool) -> ProviderOperationCapabilities {
         event_budget: EventQueueBudget::new(),
         operation_capabilities,
         permission_authority: PermissionAuthoritySource::default(),
-        preview_group: ControlMutex::new(None),
         process,
         config: config(),
         capabilities: capabilities().into(),
