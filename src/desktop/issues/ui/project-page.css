@@ -141,7 +141,7 @@
   color: var(--desktop-muted);
   transition:
     background-color var(--desktop-fast) ease,
-    transform 160ms var(--issues-ease);
+    transform var(--desktop-fast) var(--issues-ease);
 }
 
 .project-tabs-add:active {
