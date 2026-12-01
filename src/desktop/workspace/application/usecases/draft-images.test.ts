@@ -48,7 +48,11 @@ describe("a pasted image's bytes", () => {
       composerImages: { s: [image("a")] },
     }
     expect(
-      releasedImageUrls(pasted, { ...pasted, composerText: { s: "typed" } }),
+      releasedImageUrls(pasted, {
+        ...pasted,
+        composerText: { s: { text: "typed", revision: 1 } },
+        composerRevision: 1,
+      }),
     ).toEqual([])
   })
 })

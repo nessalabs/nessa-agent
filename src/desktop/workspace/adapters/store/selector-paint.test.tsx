@@ -12,7 +12,7 @@ import { beforeEach, expect, it } from "vitest"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import { focusPane, loadWorkspace, openBeside, setComposerText } from "./commands"
 import { useWorkspaceSelector } from "./hooks"
-import { selectColumnCount, selectComposerText, selectFocusedPaneKey } from "./selectors"
+import { selectColumnCount, selectComposerDraft, selectFocusedPaneKey } from "./selectors"
 import { controlledAnimationFrames, testStore } from "../../testing"
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ async function shown() {
   function Text() {
     const text = useWorkspaceSelector((state) => {
       textReads += 1
-      return selectComposerText(state, "a")
+      return selectComposerDraft(state, "a")?.text ?? ""
     })
     return <p data-text={text} />
   }

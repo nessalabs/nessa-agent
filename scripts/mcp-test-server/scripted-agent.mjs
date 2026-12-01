@@ -668,7 +668,7 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
   // servers, so a turn needs one only when a step calls it (`callTool`).
   if (session.prompt) throw new Error(`session ${sessionId} is already in a prompt`)
   const text = promptText(blocks)
-  const matched = turnFor(scenario, text)
+  const matched = turnFor(scenario, text, blocks)
   if (!matched) throw new Error("the scenario does not answer this prompt")
   const state = { cancelled: false, waiters: [] }
   session.prompt = state

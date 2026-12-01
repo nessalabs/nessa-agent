@@ -205,7 +205,7 @@ describe("a draft with something typed in it", () => {
   it("outlives its pane when another chat takes it, and New Session shows it again", () => {
     const away = openSession(typed(), { sessionId: "b" })
     expect(drawn(away)).toEqual([["b"]])
-    expect(away.composerText.new).toBe("half a thought")
+    expect(away.composerText.new?.text).toBe("half a thought")
     const back = createDraft(away, { draftId: "another", restore: true })
     expect(drawn(back)).toEqual([["new"]])
     expect(back.drafts).not.toHaveProperty("another")
@@ -223,7 +223,7 @@ describe("a draft with something typed in it", () => {
     const away = openSession(typed(), { sessionId: "b" })
     const blank = createDraft(away, { draftId: "another" })
     expect(drawn(blank)).toEqual([["another"]])
-    expect(blank.composerText.new).toBe("half a thought")
+    expect(blank.composerText.new?.text).toBe("half a thought")
   })
 
   it("is let go with its pane's close", () => {

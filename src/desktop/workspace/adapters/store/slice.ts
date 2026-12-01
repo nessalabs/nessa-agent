@@ -41,6 +41,7 @@ import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
   entry,
   initialWorkspace,
+  type ComposerSelection,
   type ContentView,
   type WorkspaceState,
 } from "../../application/workspace-state"
@@ -336,7 +337,12 @@ const workspaceSlice = createSlice({
       state,
       {
         payload,
-      }: Payload<{ sessionId: string; message: TurnMessage; initiator: Initiator }>,
+      }: Payload<{
+        sessionId: string
+        message: TurnMessage
+        initiator: Initiator
+        selection?: ComposerSelection
+      }>,
     ) => sessions.messageSent(state, payload),
     messageDelivered: (
       state,

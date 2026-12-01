@@ -8,11 +8,13 @@ import {
 import {
   canChooseModel,
   entry,
+  holdsOutboxEntry,
   modelForNextTurn,
   sessionOf,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import type { FailureDiagnostic, WorkspaceFailureReason } from "../../model/failure"
+import type { TurnMessage } from "../../model/transcript"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
@@ -109,21 +111,27 @@ export type StagedModelOutcome =
  */
 export function applyStagedModel(
   sessionId: string,
+  message: TurnMessage,
 ): WorkspaceCommand<Promise<StagedModelOutcome>> {
   return async (dispatch, getState, { workspace, newId }) => {
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
     const target = modelForNextTurn(state, sessionId)
-    if (!session || !target) return { applied: false, reason: "unknown-session" }
-    if (
-      !knownToSource(session) ||
-      (!entry(state.stagedModels, sessionId) && !modelUnsettled(state, sessionId))
-    )
+    const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
+    if (!session || !target || !stillHeld())
+      return { applied: false, reason: "unknown-session" }
+    const pick = entry(state.stagedModels, sessionId)
+    const stillPicked = () => entry(getState().workspace.stagedModels, sessionId) === pick
+    const settlePick = () => {
+      if (pick && stillPicked())
+        dispatch(workspaceActions.stagedModelSettled({ sessionId, model: target }))
+    }
+    if (!knownToSource(session) || (!pick && !modelUnsettled(state, sessionId)))
       return { applied: true, model: target }
     // Picked what the chat already runs (another client moved it there
     // meanwhile), with nothing unsettled: made, and nothing to ask.
     if (sameModel(target, session.model) && !modelUnsettled(state, sessionId)) {
-      dispatch(workspaceActions.stagedModelSettled({ sessionId, model: target }))
+      settlePick()
       return { applied: true, model: target }
     }
     if (
@@ -133,7 +141,12 @@ export function applyStagedModel(
       return { applied: false, reason: "unavailable" }
     const prior = entry(state.transcripts, sessionId)?.access?.mode
     const requestId = newId()
+    if (!stillHeld() || !stillPicked()) return { applied: false, reason: "unavailable" }
     const choice = { requestId, model: target }
+    const retire = (): StagedModelOutcome => {
+      dispatch(workspaceActions.modelChoiceCleared({ sessionId, requestId }))
+      return { applied: false, reason: "unknown-session" }
+    }
     dispatch(
       workspaceActions.modelChoiceAsked({
         sessionId,
@@ -141,7 +154,9 @@ export function applyStagedModel(
       }),
     )
     try {
+      if (!stillHeld()) return retire()
       const receipt = await workspace.setModel(sessionId, target, requestId, "person")
+      if (!stillHeld()) return retire()
       if (receipt.requestId !== requestId || receipt.model !== target.modelId)
         throw new WorkspaceSourceError("unavailable")
       if (receipt.sourceReconciled) {
@@ -150,13 +165,13 @@ export function applyStagedModel(
         // have moved the chat on meanwhile. Only the model the source now
         // says it runs is sent on; another keeps the pick for the next send.
         const running = sessionOf(getState().workspace, sessionId)?.model
-        if (!running || !sameModel(running, target))
+        if (!stillHeld() || !running || !sameModel(running, target))
           return { applied: false, reason: "unavailable" }
-        dispatch(workspaceActions.stagedModelSettled({ sessionId, model: target }))
+        settlePick()
         // The new model is not offered at the chat's access here, so the
         // agent stepped it down to Ask in the same change: the shield
         // says so (`steppedAccess`).
-        if (prior && prior !== "ask" && receipt.approvalMode === "ask")
+        if (stillHeld() && prior && prior !== "ask" && receipt.approvalMode === "ask")
           dispatch(workspaceActions.accessStepped({ sessionId, from: prior }))
         return { applied: true, model: target }
       }
@@ -168,10 +183,10 @@ export function applyStagedModel(
       )
       return { applied: false, reason: "unavailable" }
     } catch (error) {
+      if (!stillHeld()) return retire()
       const reason = failureReason(error)
       const refused = error instanceof WorkspaceModelError && !error.uncertain
-      if (refused)
-        dispatch(workspaceActions.stagedModelSettled({ sessionId, model: target }))
+      if (refused) settlePick()
       const code =
         error instanceof WorkspaceSourceError ? error.diagnostic?.code : undefined
       dispatch(

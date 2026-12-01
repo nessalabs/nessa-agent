@@ -1144,6 +1144,8 @@ export const userAttachments = {
  * drives them.
  */
 export const composerControls = {
+  attachFiles: ["button", { name: "Attach files", exact: true }],
+  attachment: ".desktop-composer-image",
   send: ["button", { name: "Send", exact: true }],
   stop: ["button", { name: "Stop", exact: true }],
   access: '[data-slot="composer-access-mode"]', // data-access-mode is ask-approval | auto-approval | full-access

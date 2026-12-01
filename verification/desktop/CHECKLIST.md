@@ -19,14 +19,23 @@ The app ships in WKWebView; Chrome alone is not evidence.
 
 - [ ] **An aborted Talk attempt releases only its own microphone tracks.**
   Abort between permission grant and the capture continuation stops both granted
-  tracks before peer setup. A late grant for the old attempt leaves the
-  reconnected attempt's tracks running until its own close. Abort during an
+  tracks before peer setup. Abort while the granted tracks are being read keeps
+  the lease busy until the returning list can be stopped. A late grant for the
+  old attempt leaves the reconnected attempt's tracks running until its own close. Abort during an
   outstanding answer stops the tracks immediately and refuses the connection
   when the answer returns, whether or not its data channel is already open.
   _Check:_ [`talk-permission-handoff.mjs`](scripts/talk-permission-handoff.mjs),
   with deterministic media and peer fixtures, and the `voice` step of
   `conversation-stress.mjs` for Talk, Pause, Resume and End through the window
   with a scripted provider. Contract: [Talk permission handoff](../../docs/state/services/desktop/workspace/talk-permission-handoff.md).
+
+- [ ] **Real Talk refuses a busy desktop capture before browser effects.**
+  A synthetic holder prevents audio construction, permission and peer creation.
+  Talk keeps its own lease throughout both track stops, permits a fresh request
+  after both are confirmed, and keeps the lease busy when a track throws or is
+  still live. _Check:_ the capture cases in
+  [`talk-permission-handoff.mjs`](scripts/talk-permission-handoff.mjs).
+  Contract: [Desktop capture lease](../../docs/state/services/desktop/capture-lease.md).
 
 ## Seeded workspace load
 
@@ -1058,6 +1067,13 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   opened and on Starred) and the stress `picker` step; its look by eye in each
   theme, with Claude's colour on its tile and lit bars.
 - [ ] **Send from a new session arrives in its transcript.** _Check:_ `smoke.mjs` (`send`).
+- [ ] **Attachment-only Send clears the selected whitespace draft.** Three spaces
+  alone leave Send disabled. After attaching one file and sending, the field
+  has zero characters, the composer has zero files, and Home becomes a
+  conversation titled by that file. The existing stress `attach` step also
+  sends an attachment-only turn, then checks the empty field, the gateway's
+  completed input and the file drawn in the transcript.
+  _Check:_ `smoke.mjs` (`send-attachment`) and `conversation-stress.mjs` (`attach`).
 - [ ] **A new session's home takes its pane's shape.** In a pane under 640px
   wide, or whose room below the title row is under 640px tall, its composer
   docks at the foot as the conversation's beside it

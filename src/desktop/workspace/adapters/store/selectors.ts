@@ -71,6 +71,7 @@ import {
   type Answer,
   type ContentKind,
   type Chrome,
+  type ComposerDraft,
   type SessionListing,
   type WorkspaceState,
 } from "../../application/workspace-state"
@@ -188,8 +189,10 @@ export const selectOutbox = (state: Root, sessionId: string): readonly Message[]
   entry(state.workspace.outbox, sessionId) ?? nothingSent
 
 /** What is typed in a session's composer and not sent. */
-export const selectComposerText = (state: Root, sessionId: string): string =>
-  entry(state.workspace.composerText, sessionId) ?? ""
+export const selectComposerDraft = (
+  state: Root,
+  sessionId: string,
+): ComposerDraft | undefined => entry(state.workspace.composerText, sessionId)
 
 const noImages: readonly DraftImage[] = []
 
