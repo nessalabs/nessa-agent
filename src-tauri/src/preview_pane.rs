@@ -7,7 +7,9 @@ use crate::platform::Host;
 use lifecycle::{Children, NativeBrowser};
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc;
+mod content_process;
 mod lifecycle;
+use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
@@ -273,8 +275,12 @@ fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'
 }
 
 struct WryBrowser(&'static dyn Host);
+struct BrowserChild {
+    view: Browser,
+    process: ContentProcess,
+}
 impl NativeBrowser for WryBrowser {
-    type View = Browser;
+    type View = BrowserChild;
     type Parent = WebviewWindow;
 
     fn create(
@@ -282,14 +288,13 @@ impl NativeBrowser for WryBrowser {
         window: &WebviewWindow,
         url: &Url,
         bounds: Option<Bounds>,
-    ) -> Result<Browser, String> {
+    ) -> Result<BrowserChild, String> {
+        let process = ContentProcess::default();
         #[cfg(target_os = "linux")]
-        {
-            linux::create(window, url.as_str(), bounds)
-        }
+        let view = linux::create(window, url.as_str(), bounds)?;
         #[cfg(not(target_os = "linux"))]
-        {
-            browser_builder(
+        let view = {
+            let builder = browser_builder(
                 url.as_str(),
                 bounds
                     .as_ref()
@@ -297,22 +302,36 @@ impl NativeBrowser for WryBrowser {
                     .transpose()?
                     .unwrap_or_default(),
                 bounds.is_some(),
-            )
-            .build_as_child(window)
+            );
+            #[cfg(target_os = "macos")]
+            let builder = process.observe(builder);
+            builder
+                .build_as_child(window)
+                .map_err(|err| err.to_string())?
+        };
+        #[cfg(any(target_os = "linux", windows))]
+        process.observe(&view)?;
+        Ok(BrowserChild { view, process })
+    }
+
+    fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<(), String> {
+        child.process.check()?;
+        child
+            .view
+            .load_url(url.as_str())
             .map_err(|err| err.to_string())
-        }
     }
 
-    fn navigate(&self, view: &Browser, url: &Url) -> Result<(), String> {
-        view.load_url(url.as_str()).map_err(|err| err.to_string())
-    }
-
-    fn close(&self, view: Browser) -> Result<(), (Browser, String)> {
+    fn close(&self, view: BrowserChild) -> Result<(), (BrowserChild, String)> {
         drop(view);
         Ok(())
     }
 
-    fn perform(&self, view: &Browser, action: Action) -> Result<Reply, String> {
+    fn perform(&self, child: &BrowserChild, action: Action) -> Result<Reply, String> {
+        if !matches!(action, Action::Place { bounds: None }) {
+            child.process.check()?;
+        }
+        let view = &child.view;
         match action {
             Action::Place { bounds } => {
                 if let Some(bounds) = bounds {

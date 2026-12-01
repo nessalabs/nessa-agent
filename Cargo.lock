@@ -3731,6 +3731,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "webkit2gtk",
+ "webview2-com",
  "window-vibrancy",
  "windows-sys 0.61.2",
  "wry",
