@@ -92,10 +92,9 @@ stateDiagram-v2
     Confirming --> Settled: Cancel
     Confirming --> Moving: Switch
     state Moving {
-        [*] --> SignIn: cloud, Boat signed out
-        [*] --> Box: cloud, Boat signed in
+        [*] --> SignIn: cloud
         [*] --> Commit: the Mac
-        SignIn --> Box: signed in
+        SignIn --> Box: signed in, at once if it already was
         Box --> Reach: box enrolled
         Reach --> Twin: box gateway connected
         Twin --> Commit: twin made
@@ -107,7 +106,9 @@ stateDiagram-v2
 ```
 
 - **Every pick has a version.** Each answer carries the version of the pick
-  that sent it, and one from an older pick changes nothing. A pick made while
+  that sent it, and one from an older pick changes nothing. A pick is
+  recorded before anything is asked, even whether Boat is signed in: that
+  question is the first step, so its answer carries a version too. A pick made while
   the steps before the commit are out simply starts over; those steps only
   find or make the same box and twin, so nothing is undone.
 - **One commit out per surface.** A pick made while a commit is out waits for

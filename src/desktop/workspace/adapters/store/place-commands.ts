@@ -79,44 +79,29 @@ export function pickPlace({
 }: {
   channelId: string
   to: Place
-}): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { cloudPlaces }) => {
+}): WorkspaceCommand {
+  return (dispatch, getState) => {
     const state = getState().workspace
     const home = placeOf(state, channelId)
     const working =
       to === home
         ? []
         : workingElsewhere(Object.values(state.sessions), channelId, to, placeName(state))
-    const ready = to === "here" || to === home || (await signedIn(cloudPlaces?.boat))
-    dispatch(
-      placeEvent(channelId, { kind: "pick", target: to, home, working, signedIn: ready }),
-    )
+    dispatch(placeEvent(channelId, { kind: "pick", target: to, home, working }))
   }
 }
 
 /** Switch after all, from the dialog that said what stays where it is. */
-export function confirmPlace(channelId: string): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { cloudPlaces }) => {
-    const current = switchOf(getState().workspace, channelId)
-    const ready =
-      current.phase === "confirming" &&
-      (current.target === "here" || (await signedIn(cloudPlaces?.boat)))
-    dispatch(placeEvent(channelId, { kind: "confirm", signedIn: ready }))
-  }
+export function confirmPlace(channelId: string): WorkspaceCommand {
+  return (dispatch) => dispatch(placeEvent(channelId, { kind: "confirm" }))
 }
 
 export function cancelPlace(channelId: string): WorkspaceCommand {
   return (dispatch) => dispatch(placeEvent(channelId, { kind: "cancel" }))
 }
 
-export function retryPlace(channelId: string): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { cloudPlaces }) => {
-    const current = switchOf(getState().workspace, channelId)
-    const ready =
-      current.phase === "failed" &&
-      (current.target === "here" || (await signedIn(cloudPlaces?.boat)))
-    dispatch(placeEvent(channelId, { kind: "retry", signedIn: ready }))
-  }
+export function retryPlace(channelId: string): WorkspaceCommand {
+  return (dispatch) => dispatch(placeEvent(channelId, { kind: "retry" }))
 }
 
 const refused = (error: unknown): PlaceFailure | undefined =>
@@ -162,7 +147,6 @@ function runStep(
           v,
           outcome,
           home: placeOf(getState().workspace, channelId),
-          signedIn: await signedIn(cloudPlaces?.boat),
         }),
       )
       return
@@ -170,7 +154,9 @@ function runStep(
     try {
       if (!cloudPlaces) throw new ChannelCreationError("unavailable")
       if (step === "signIn") {
-        const answer = await cloudPlaces.signIn()
+        const answer = (await signedIn(cloudPlaces.boat))
+          ? "connected"
+          : await cloudPlaces.signIn()
         if (answer !== "connected") {
           dispatch(
             placeEvent(channelId, {

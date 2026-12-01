@@ -273,7 +273,7 @@ const tick = (
 
 /** What the window says while a switch works, by step. */
 const stepText = {
-  signIn: "Signing in to Boat. Finish in your browser.",
+  signIn: "Connecting to Boat. If Boat opens in your browser, finish there.",
   box: "Setting up your cloud box…",
   reach: "Starting your cloud box…",
   twin: "Getting the project ready there…",
@@ -332,7 +332,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
     : shownPlace(switching, home)
   const choose = (next: Place) => {
     radios.current[next === "here" ? 0 : 1]?.focus()
-    if (!elsewhere) void dispatch(pickPlace({ channelId, to: next }))
+    if (!elsewhere) dispatch(pickPlace({ channelId, to: next }))
   }
   const keys = (event: React.KeyboardEvent) => {
     if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) return
@@ -405,7 +405,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
               <span>{note}</span>
               {switching.phase === "failed" ? (
                 <RowAction
-                  onClick={() => void dispatch(retryPlace(channelId))}
+                  onClick={() => dispatch(retryPlace(channelId))}
                   data-place-action="retry"
                 >
                   Try again
@@ -441,7 +441,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
               </DialogClose>
               <Button
                 data-place-action="confirm"
-                onClick={() => void dispatch(confirmPlace(channelId))}
+                onClick={() => dispatch(confirmPlace(channelId))}
               >
                 Switch
               </Button>

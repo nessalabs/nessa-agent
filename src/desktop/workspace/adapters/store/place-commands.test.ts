@@ -100,14 +100,14 @@ describe("switching where a project runs", () => {
   it("says the sessions that stay, then signs in, finds the box, makes the twin and commits", async () => {
     const { places, asked } = cloud()
     const { store, channels, created, phase } = await storeWith(places)
-    await store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     // Two of the project's sessions work on this Mac and stay there.
     expect(phase()).toMatchObject({ phase: "confirming", target: "cloud" })
     expect(phase()?.phase === "confirming" && phase()).toMatchObject({
       working: [{ count: 2 }],
     })
     expect(channels.setHome).not.toHaveBeenCalled()
-    await store.dispatch(confirmPlace("desktop"))
+    store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     // Signed in already: no sign-in step. Each step asks for the box again.
     expect(asked.filter((each) => each !== "boat")).toEqual([
@@ -140,14 +140,14 @@ describe("switching where a project runs", () => {
   it("signs in to Boat first when it is not, and goes back to the Mac with the commit alone", async () => {
     const { places, asked } = cloud({ signedIn: false })
     const { store, channels, phase, root } = await storeWith(places)
-    await store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
-    await store.dispatch(confirmPlace("desktop"))
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     expect(asked).toContain("signIn")
     expect(root.get().place?.homeBox).toBe(BOX)
     asked.length = 0
     // Back home: nothing works on the box, so no question; no cloud step.
-    await store.dispatch(pickPlace({ channelId: "desktop", to: "here" }))
+    store.dispatch(pickPlace({ channelId: "desktop", to: "here" }))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     expect(asked.filter((each) => each !== "boat")).toEqual([])
     expect(channels.setHome).toHaveBeenLastCalledWith(
@@ -159,10 +159,31 @@ describe("switching where a project runs", () => {
     expect(placeOf(store.getState().workspace, "desktop")).toBe("here")
   })
 
+  it("records a pick before asking Boat anything, so a slow answer never overrides a newer pick", async () => {
+    const { places, asked } = cloud()
+    let answer!: (state: "connected") => void
+    vi.mocked(places.boat).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
+    const { store, channels, phase } = await storeWith(places)
+    // Nothing works on this Mac in a project of its own: no question.
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    if (phase()?.phase === "confirming") store.dispatch(confirmPlace("desktop"))
+    expect(phase()).toMatchObject({ phase: "moving", step: "signIn" })
+    store.dispatch(pickPlace({ channelId: "desktop", to: "here" }))
+    expect(phase()).toMatchObject({ phase: "settled" })
+    answer("connected")
+    await settle()
+    expect(phase()).toMatchObject({ phase: "settled" })
+    expect(asked).not.toContain("box")
+    expect(channels.setHome).not.toHaveBeenCalled()
+    expect(placeOf(store.getState().workspace, "desktop")).toBe("here")
+  })
+
   it("lets a cancel change nothing", async () => {
     const { places } = cloud()
     const { store, channels, phase } = await storeWith(places)
-    await store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     store.dispatch(cancelPlace("desktop"))
     expect(phase()).toMatchObject({ phase: "settled" })
     expect(channels.setHome).not.toHaveBeenCalled()
@@ -176,13 +197,13 @@ describe("switching where a project runs", () => {
       return undefined as unknown as Channel
     })
     const { store, phase } = await storeWith(places, setHome)
-    await store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
-    await store.dispatch(confirmPlace("desktop"))
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() =>
       expect(phase()).toMatchObject({ phase: "failed", cause: "changed" }),
     )
     refuse = false
-    await store.dispatch(retryPlace("desktop"))
+    store.dispatch(retryPlace("desktop"))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     expect(setHome).toHaveBeenCalledTimes(2)
   })
@@ -192,8 +213,8 @@ describe("switching where a project runs", () => {
     vi.mocked(places.reach).mockRejectedValueOnce(new Error("asleep"))
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const { store, channels, phase } = await storeWith(places)
-    await store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
-    await store.dispatch(confirmPlace("desktop"))
+    store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
+    store.dispatch(confirmPlace("desktop"))
     await vi.waitFor(() =>
       expect(phase()).toMatchObject({ phase: "failed", cause: "unreachable" }),
     )

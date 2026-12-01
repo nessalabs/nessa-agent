@@ -73,12 +73,10 @@ export type PlaceEvent =
       readonly target: Place
       readonly home: Place
       readonly working: readonly WorkingElsewhere[]
-      /** Boat is signed in on the Mac's gateway; the sign-in step is skipped. */
-      readonly signedIn: boolean
     }
-  | { readonly kind: "confirm"; readonly signedIn: boolean }
+  | { readonly kind: "confirm" }
   | { readonly kind: "cancel" }
-  | { readonly kind: "retry"; readonly signedIn: boolean }
+  | { readonly kind: "retry" }
   /** A step before the commit answered. */
   | {
       readonly kind: "done"
@@ -98,7 +96,6 @@ export type PlaceEvent =
       readonly outcome: "ok" | "changed" | "refused" | "lost"
       /** The home as the gateway has it once the commit answered. */
       readonly home: Place
-      readonly signedIn: boolean
     }
 
 export interface PlaceTransition {
@@ -106,8 +103,12 @@ export interface PlaceTransition {
   readonly effect?: PlaceEffect
 }
 
-const firstStep = (target: Place, signedIn: boolean): PlaceStep =>
-  target === "here" ? "commit" : signedIn ? "box" : "signIn"
+/**
+ * The Mac needs only the commit. The cloud starts at the sign-in step, which
+ * answers at once when Boat is already signed in: nothing is asked before a
+ * pick is recorded, so no answer can arrive after a newer pick.
+ */
+const firstStep = (target: Place): PlaceStep => (target === "here" ? "commit" : "signIn")
 
 const nextStep: Record<Exclude<PlaceStep, "commit">, PlaceStep> = {
   signIn: "box",
@@ -116,8 +117,8 @@ const nextStep: Record<Exclude<PlaceStep, "commit">, PlaceStep> = {
   twin: "commit",
 }
 
-function begin(target: Place, v: number, signedIn: boolean): PlaceTransition {
-  const step = firstStep(target, signedIn)
+function begin(target: Place, v: number): PlaceTransition {
+  const step = firstStep(target)
   return {
     state:
       step === "commit"
@@ -149,11 +150,11 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
           target: event.target,
           working: event.working,
         })
-      return begin(event.target, state.v + 1, event.signedIn)
+      return begin(event.target, state.v + 1)
     }
     case "confirm":
       return state.phase === "confirming"
-        ? begin(state.target, state.v, event.signedIn)
+        ? begin(state.target, state.v)
         : unchanged(state)
     case "cancel":
       return state.phase === "confirming"
@@ -161,7 +162,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
         : unchanged(state)
     case "retry":
       return state.phase === "failed"
-        ? begin(state.target, state.v + 1, event.signedIn)
+        ? begin(state.target, state.v + 1)
         : unchanged(state)
     case "done": {
       if (state.phase !== "moving" || state.v !== event.v || state.step !== event.step)
@@ -189,7 +190,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
       if (state.queued !== undefined)
         return state.queued === event.home
           ? unchanged({ phase: "settled", v: state.v + 1 })
-          : begin(state.queued, state.v + 1, event.signedIn)
+          : begin(state.queued, state.v + 1)
       if (event.v !== state.v) return unchanged(state)
       if (event.outcome === "ok") return unchanged({ phase: "settled", v: state.v })
       return unchanged({

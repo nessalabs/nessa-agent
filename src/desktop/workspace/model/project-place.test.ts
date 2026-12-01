@@ -26,13 +26,15 @@ function run(events: readonly PlaceEvent[], from: PlaceSwitch = settledPlace) {
 describe("project place", () => {
   it("goes to the cloud step by step when nothing works elsewhere", () => {
     const { state, effects } = run([
-      { kind: "pick", target: "cloud", home: "here", working: none, signedIn: true },
+      { kind: "pick", target: "cloud", home: "here", working: none },
+      { kind: "done", v: 1, step: "signIn" },
       { kind: "done", v: 1, step: "box" },
       { kind: "done", v: 1, step: "reach" },
       { kind: "done", v: 1, step: "twin" },
-      { kind: "committed", v: 1, outcome: "ok", home: "cloud", signedIn: true },
+      { kind: "committed", v: 1, outcome: "ok", home: "cloud" },
     ])
     expect(effects.map((effect) => effect.step)).toEqual([
+      "signIn",
       "box",
       "reach",
       "twin",
@@ -43,15 +45,13 @@ describe("project place", () => {
 
   it("signs in to Boat first when it is signed out", () => {
     const { effects } = run([
-      { kind: "pick", target: "cloud", home: "here", working: none, signedIn: false },
+      { kind: "pick", target: "cloud", home: "here", working: none },
     ])
     expect(effects).toEqual([{ step: "signIn", v: 1, target: "cloud" }])
   })
 
   it("asks first when sessions work elsewhere, and Cancel changes nothing", () => {
-    const asked = run([
-      { kind: "pick", target: "cloud", home: "here", working: two, signedIn: true },
-    ])
+    const asked = run([{ kind: "pick", target: "cloud", home: "here", working: two }])
     expect(asked.state).toMatchObject({ phase: "confirming", working: two })
     expect(asked.effects).toEqual([])
     const cancelled = run([{ kind: "cancel" }], asked.state)
@@ -61,23 +61,23 @@ describe("project place", () => {
 
   it("starts once confirmed", () => {
     const { effects } = run([
-      { kind: "pick", target: "cloud", home: "here", working: two, signedIn: true },
-      { kind: "confirm", signedIn: true },
+      { kind: "pick", target: "cloud", home: "here", working: two },
+      { kind: "confirm" },
     ])
-    expect(effects).toEqual([{ step: "box", v: 1, target: "cloud" }])
+    expect(effects).toEqual([{ step: "signIn", v: 1, target: "cloud" }])
   })
 
   it("goes back to the Mac with the commit alone", () => {
     const { effects } = run([
-      { kind: "pick", target: "here", home: "cloud", working: none, signedIn: true },
+      { kind: "pick", target: "here", home: "cloud", working: none },
     ])
     expect(effects).toEqual([{ step: "commit", v: 1, target: "here" }])
   })
 
   it("drops a late answer from an older pick", () => {
     const { state, effects } = run([
-      { kind: "pick", target: "cloud", home: "here", working: none, signedIn: true },
-      { kind: "pick", target: "here", home: "here", working: none, signedIn: true },
+      { kind: "pick", target: "cloud", home: "here", working: none },
+      { kind: "pick", target: "here", home: "here", working: none },
       { kind: "done", v: 1, step: "box" },
     ])
     expect(state).toEqual({ phase: "settled", v: 2 })
@@ -86,35 +86,30 @@ describe("project place", () => {
 
   it("holds a pick made while a commit is out until that commit answers", () => {
     const { state, effects } = run([
-      { kind: "pick", target: "here", home: "cloud", working: none, signedIn: true },
-      { kind: "pick", target: "cloud", home: "here", working: none, signedIn: true },
+      { kind: "pick", target: "here", home: "cloud", working: none },
+      { kind: "pick", target: "cloud", home: "here", working: none },
     ])
     expect(effects).toHaveLength(1)
     expect(state).toMatchObject({ phase: "committing", queued: "cloud" })
-    const after = run(
-      [{ kind: "committed", v: 1, outcome: "ok", home: "here", signedIn: true }],
-      state,
-    )
-    expect(after.effects).toEqual([{ step: "box", v: 2, target: "cloud" }])
+    const after = run([{ kind: "committed", v: 1, outcome: "ok", home: "here" }], state)
+    expect(after.effects).toEqual([{ step: "signIn", v: 2, target: "cloud" }])
   })
 
   it("keeps a pick of the home made while a commit is out, and goes back after it", () => {
     const { state } = run([
-      { kind: "pick", target: "cloud", home: "here", working: none, signedIn: true },
+      { kind: "pick", target: "cloud", home: "here", working: none },
+      { kind: "done", v: 1, step: "signIn" },
       { kind: "done", v: 1, step: "box" },
       { kind: "done", v: 1, step: "reach" },
       { kind: "done", v: 1, step: "twin" },
       // Still here as the window read it, but the commit can change that.
-      { kind: "pick", target: "here", home: "here", working: none, signedIn: true },
+      { kind: "pick", target: "here", home: "here", working: none },
     ])
     expect(state).toMatchObject({ phase: "committing", target: "cloud", queued: "here" })
-    const landed = run(
-      [{ kind: "committed", v: 1, outcome: "ok", home: "cloud", signedIn: true }],
-      state,
-    )
+    const landed = run([{ kind: "committed", v: 1, outcome: "ok", home: "cloud" }], state)
     expect(landed.effects).toEqual([{ step: "commit", v: 2, target: "here" }])
     const refused = run(
-      [{ kind: "committed", v: 1, outcome: "changed", home: "here", signedIn: true }],
+      [{ kind: "committed", v: 1, outcome: "changed", home: "here" }],
       state,
     )
     expect(refused.state).toEqual({ phase: "settled", v: 2 })
@@ -123,8 +118,8 @@ describe("project place", () => {
 
   it("fails on a refused commit and tries again from the start", () => {
     const failed = run([
-      { kind: "pick", target: "here", home: "cloud", working: none, signedIn: true },
-      { kind: "committed", v: 1, outcome: "changed", home: "cloud", signedIn: true },
+      { kind: "pick", target: "here", home: "cloud", working: none },
+      { kind: "committed", v: 1, outcome: "changed", home: "cloud" },
     ])
     expect(failed.state).toEqual({
       phase: "failed",
@@ -132,7 +127,7 @@ describe("project place", () => {
       target: "here",
       cause: "changed",
     })
-    const again = run([{ kind: "retry", signedIn: true }], failed.state)
+    const again = run([{ kind: "retry" }], failed.state)
     expect(again.effects).toEqual([{ step: "commit", v: 2, target: "here" }])
   })
 
@@ -183,10 +178,9 @@ describe("project place, in random orders", () => {
             target,
             home,
             working: pickAt(3) === 0 ? [{ place: "This Mac", count: 1 }] : [],
-            signedIn: pickAt(2) === 0,
           }
-        } else if (choice === 1) event = { kind: "confirm", signedIn: true }
-        else if (choice === 2) event = { kind: "retry", signedIn: true }
+        } else if (choice === 1) event = { kind: "confirm" }
+        else if (choice === 2) event = { kind: "retry" }
         else {
           const at = pickAt(out.length)
           const job = out.splice(at, 1)[0] as PlaceEffect
@@ -196,7 +190,7 @@ describe("project place, in random orders", () => {
               home = job.target
               lastCommitted = job.target
             }
-            event = { kind: "committed", v: job.v, outcome, home, signedIn: true }
+            event = { kind: "committed", v: job.v, outcome, home }
           } else
             event =
               pickAt(4) === 0
@@ -225,12 +219,12 @@ describe("project place, in random orders", () => {
         state = next.state
         if (next.effect) out.push(next.effect)
       }
-      step({ kind: "pick", target: last, home, working: [], signedIn: true })
+      step({ kind: "pick", target: last, home, working: [] })
       for (let guard = 0; out.length > 0 && guard < 50; guard++) {
         const job = out.shift() as PlaceEffect
         if (job.step === "commit") {
           home = job.target
-          step({ kind: "committed", v: job.v, outcome: "ok", home, signedIn: true })
+          step({ kind: "committed", v: job.v, outcome: "ok", home })
         } else step({ kind: "done", v: job.v, step: job.step })
       }
       expect(state.phase).toBe("settled")
