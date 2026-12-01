@@ -8785,34 +8785,52 @@ const steps = {
         failures.push(`the panel's Messages does not list ${JSON.stringify(title)}`)
         return
       }
+      // A Messages row takes no swipe: a two-finger sideways swipe either
+      // way over it moves no row, uncovers nothing and opens no menu.
+      const rowAt = async () => {
+        const box = await row.boundingBox()
+        return box && `${Math.round(box.x)},${Math.round(box.width)}`
+      }
+      const rowStart = await rowAt()
+      for (const [label, deltaX] of [
+        ["a swipe left over a Messages row", 40],
+        ["a swipe right over a Messages row", -40],
+      ]) {
+        await row.hover()
+        await row.evaluate((element, deltaX) => {
+          for (let i = 0; i < 6; i += 1)
+            element.dispatchEvent(
+              new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
+            )
+        }, deltaX)
+        await page.waitForTimeout(400)
+        const at = await rowAt()
+        if (at !== rowStart)
+          failures.push(`${label} moved it to [${at}], from [${rowStart}]`)
+        const uncovered = await page
+          .locator('[data-slot*="swipe"], [role="menu"]')
+          .count()
+        if (uncovered) failures.push(`${label} drew ${uncovered} action tray or menu`)
+      }
+      // From the keyboard, as a person without a pointer would: Shift+F10
+      // opens the row's menu, which holds Archive.
       await row.focus()
-      // From the keyboard: a pointer click races the row sliding open, and a
-      // list that redraws under it. Shift+F10 opens the actions and focuses
-      // the first; Tab walks them.
       await page.keyboard.press("Shift+F10")
-      await waitFor(
-        () =>
-          page.evaluate(
-            () =>
-              document.activeElement?.getAttribute("data-slot") ===
-              "conversation-history-row-action",
-          ),
-        5_000,
-      )
-      const onArchive = () =>
-        page.evaluate(
-          (name) => document.activeElement?.getAttribute("aria-label") === name,
-          `Archive ${title}`,
-        )
-      for (let tabs = 0; tabs < 4 && !(await onArchive()); tabs++)
-        await page.keyboard.press("Tab")
-      if (!(await onArchive())) {
+      const archiveItem = page
+        .getByRole("menu", { name: `Actions for ${title}` })
+        .getByRole("menuitem", { name: "Archive" })
+      if (
+        !(await archiveItem.waitFor({ timeout: 5_000 }).then(
+          () => true,
+          () => false,
+        ))
+      ) {
         failures.push(
-          `Shift+F10 on ${JSON.stringify(title)} does not reach its Archive action`,
+          `Shift+F10 on ${JSON.stringify(title)} does not open a menu with Archive`,
         )
         return
       }
-      await page.keyboard.press("Enter")
+      await archiveItem.click()
       const undoCard = page.locator(css.undoCard)
       if (
         !(await undoCard.waitFor({ timeout: 15_000 }).then(
