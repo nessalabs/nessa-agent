@@ -3,7 +3,6 @@ import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { SearchField } from "@nessa-ui/react/search-field"
 import {
   SegmentedControl,
@@ -600,7 +599,6 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
           <span className="issues-spacer" />
-          <Kbd className="issue-kbd">⌘↵</Kbd>
           <Button type="button" variant="plain" size="30" onClick={onClose}>
             Cancel
           </Button>

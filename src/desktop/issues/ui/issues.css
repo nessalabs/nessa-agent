@@ -1230,10 +1230,6 @@
   font-size: 12px;
 }
 
-.issue-kbd {
-  color: var(--desktop-faint);
-}
-
 .issue-thread {
   display: flex;
   align-items: center;

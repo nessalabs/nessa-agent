@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import {
@@ -697,7 +696,6 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
         {own.failure ? (
           <span className="issue-comment-problem">{own.failure}</span>
         ) : null}
-        <Kbd className="issue-kbd">⌘↵</Kbd>
         <Button
           type="submit"
           variant="inverse"
@@ -769,7 +767,6 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
       />
       <div className="issue-comment-actions">
         {problem ? <span className="issue-comment-problem">{problem}</span> : null}
-        <Kbd className="issue-kbd">⌘↵</Kbd>
         <Button
           type="submit"
           variant="inverse"
