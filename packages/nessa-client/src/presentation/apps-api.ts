@@ -34,6 +34,16 @@ export type AppsApi = {
     packageVersion: string,
     server?: AppServerRuntime,
   ): Promise<CheckedAppPackage>
+  /**
+   * The app package for a static app whose page is `page`, base64 of an
+   * HTML document of at most 44 KiB, and what the gateway's verifier found
+   * in it. Nothing is installed or kept.
+   */
+  pageStarter(
+    appId: string,
+    packageVersion: string,
+    page: string,
+  ): Promise<CheckedAppPackage>
   /** What the gateway's verifier finds in `pkg`. Nothing is installed or kept. */
   review(pkg: AppPackage): Promise<AppReview>
   /**
@@ -121,6 +131,10 @@ export function createAppsApi(session: RpcRequester): AppsApi {
             ? { appId, packageVersion }
             : { appId, packageVersion, server },
         ),
+      ),
+    pageStarter: async (appId, packageVersion, page) =>
+      checkedPackage(
+        await session.request(ProductMethod.AppsStarter, { appId, packageVersion, page }),
       ),
     review: async (pkg) =>
       appReview(await session.request(ProductMethod.AppsReview, { package: pkg })),

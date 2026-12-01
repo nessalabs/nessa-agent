@@ -66,7 +66,7 @@ it("PL8: independent active and archived targets use the existing client gate an
     stopB = effects.followList(true, b)
   await flush()
   expect(g.opens.map((x) => x.archived)).toEqual([false, true])
-  const list = { conversations: [], complete: false }
+  const list = { conversations: [], complete: false, serverNowMs: 0 }
   g.opens[0]!.handlers.list(list)
   expect(a.list).toHaveBeenCalledWith(list)
   expect(b.list).not.toHaveBeenCalled()
@@ -101,7 +101,7 @@ it("PL4: an aborted pending list open closes before its replacement can subscrib
   ack.resolve()
   await flush()
   expect(g.opens[0]!.close).toHaveBeenCalledOnce()
-  g.opens[0]!.handlers.list({ conversations: [], complete: true })
+  g.opens[0]!.handlers.list({ conversations: [], complete: true, serverNowMs: 0 })
   g.opens[0]!.handlers.ended({ reason: "refused", code: "forbidden" })
   expect(old.list).not.toHaveBeenCalled()
   expect(old.failed).not.toHaveBeenCalled()
@@ -123,7 +123,7 @@ it("PL3, PL8: typed refusal retains its failure through backoff; no terminal cal
   g.opens[0]!.handlers.ended({ reason: "refused", code: "conversation_state_unreadable" })
   expect(f.failed).toHaveBeenCalledWith("state-unreadable", expect.anything())
   expect(wait).toHaveBeenCalledExactlyOnceWith(FOLLOW_RETRY_MS)
-  g.opens[0]!.handlers.list({ conversations: [], complete: true })
+  g.opens[0]!.handlers.list({ conversations: [], complete: true, serverNowMs: 0 })
   g.opens[0]!.handlers.ended({ reason: "lagging" })
   expect(f.list).not.toHaveBeenCalled()
   expect(g.request).toHaveBeenCalledOnce()
@@ -131,7 +131,7 @@ it("PL3, PL8: typed refusal retains its failure through backoff; no terminal cal
   await flush()
   expect(g.opens).toHaveLength(2)
   stop()
-  g.opens[1]!.handlers.list({ conversations: [], complete: true })
+  g.opens[1]!.handlers.list({ conversations: [], complete: true, serverNowMs: 0 })
   expect(f.list).not.toHaveBeenCalled()
 })
 

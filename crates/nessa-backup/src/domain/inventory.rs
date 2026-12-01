@@ -7,6 +7,7 @@ pub enum StoreKind {
     ConversationMetadata,
     ShareGrants,
     Channels,
+    Issues,
     Notes,
     DriveToolAudit,
     EnvironmentAudit,
@@ -36,6 +37,7 @@ impl StoreKind {
             Self::ConversationMetadata => "conversation-metadata",
             Self::ShareGrants => "share-grants",
             Self::Channels => "channels",
+            Self::Issues => "issues",
             Self::Notes => "notes",
             Self::DriveToolAudit => "drive-tool-audit",
             Self::EnvironmentAudit => "environment-audit",
@@ -84,6 +86,7 @@ pub const WRITER_INVENTORY: &[StoreKind] = &[
     StoreKind::ConversationMetadata,
     StoreKind::ShareGrants,
     StoreKind::Channels,
+    StoreKind::Issues,
     StoreKind::Notes,
     StoreKind::DriveToolAudit,
     StoreKind::EnvironmentAudit,
@@ -125,7 +128,7 @@ mod tests {
             .iter()
             .filter(|kind| !kind.requires_every_row())
             .all(|kind| !kind.as_str().contains("outbox")));
-        assert_eq!(WRITER_INVENTORY.len(), 23);
+        assert_eq!(WRITER_INVENTORY.len(), 24);
         let mut ordered = WRITER_INVENTORY.to_vec();
         ordered.sort();
         ordered.dedup();
@@ -137,6 +140,7 @@ mod tests {
                 | StoreKind::ConversationMetadata
                 | StoreKind::ShareGrants
                 | StoreKind::Channels
+                | StoreKind::Issues
                 | StoreKind::Notes
                 | StoreKind::DriveToolAudit
                 | StoreKind::EnvironmentAudit

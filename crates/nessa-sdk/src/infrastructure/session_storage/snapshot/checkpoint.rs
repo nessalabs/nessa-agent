@@ -1,6 +1,6 @@
 //! Full semantic checkpoint mapping reuses storage field codecs and the shared validator.
 use super::{
-    artifacts::WireArtifact,
+    artifacts::{WireArtifact, WireArtifactFile},
     handoffs::WireHandoff,
     leases::SavedLease,
     notes::WireNote,
@@ -63,6 +63,9 @@ struct SnapshotCodec<I, Q> {
     /// Absent while the conversation was never forked or switched.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     handoffs: Vec<WireHandoff>,
+    /// Absent while no removed file still owes a release.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unreleased: Vec<WireArtifactFile>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -91,6 +94,11 @@ impl Serialize for SnapshotRef<'_> {
             artifacts: value.artifacts.iter().map(WireArtifact::from).collect(),
             notes: value.notes.iter().map(WireNote::from).collect(),
             handoffs: value.handoffs.iter().map(WireHandoff::from).collect(),
+            unreleased: value
+                .unreleased
+                .iter()
+                .map(WireArtifactFile::from)
+                .collect(),
         }
         .serialize(serializer)
     }
@@ -197,6 +205,11 @@ impl Snapshot {
                 .into_iter()
                 .map(WireHandoff::decode)
                 .collect::<Result<_, _>>()?,
+            unreleased: value
+                .unreleased
+                .into_iter()
+                .map(WireArtifactFile::decode)
+                .collect::<Result<_, _>>()?,
         };
         super::validate(&snapshot)?;
         Ok(snapshot)
@@ -246,6 +259,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         notes: Vec::new(),
+        unreleased: Vec::new(),
     }
 }
 

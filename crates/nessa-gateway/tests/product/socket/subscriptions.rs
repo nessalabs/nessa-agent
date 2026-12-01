@@ -38,6 +38,9 @@ mod events;
 #[path = "subscriptions/paired_lists.rs"]
 mod paired_lists;
 
+#[path = "subscriptions/issues.rs"]
+mod issues;
+
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.
 #[derive(Default)]
@@ -1832,18 +1835,27 @@ async fn a_turn_without_a_summary_change_updates_the_list() {
     );
     let (release, gate) = tokio::sync::oneshot::channel();
     *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
+    assert!(first["payload"]["list"]["conversations"][0]
+        .get("runningSinceMs")
+        .is_none());
     fixture.turn("turn-2").await;
-    client
+    let running = client
         .until(&id, |frame| {
             frame["payload"]["list"]["conversations"][0]["running"] == true
         })
         .await;
+    let list = &running.last().unwrap()["payload"]["list"];
+    let since = list["conversations"][0]["runningSinceMs"].as_u64().unwrap();
+    assert!(since <= list["serverNowMs"].as_u64().unwrap());
     release.send(()).unwrap();
-    client
+    let settled = client
         .until(&id, |frame| {
             frame["payload"]["list"]["conversations"][0]["running"] == false
         })
         .await;
+    assert!(settled.last().unwrap()["payload"]["list"]["conversations"][0]
+        .get("runningSinceMs")
+        .is_none());
     client.close().await;
 }
 
@@ -1947,7 +1959,8 @@ async fn a_change_the_incomplete_list_leaves_out_is_still_sent() {
     assert_eq!(archived["ok"], true, "{archived}");
     let next = client.until(&id, |_| true).await;
     assert_eq!(
-        next[0]["payload"]["list"], first["payload"]["list"],
+        without_clock(&next[0]["payload"]["list"]),
+        without_clock(&first["payload"]["list"]),
         "the same rows"
     );
     client.close().await;
@@ -6216,4 +6229,194 @@ async fn first_text_seen_before_send_returns_uses_the_admission_clock() {
         &[350],
         "a retry started another clock"
     );
+}
+
+/// What [`PausingGate`] answers about every mark it is asked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GateSays {
+    Allow,
+    Withdraw,
+}
+
+/// A host note gate that answers one verdict and, once told to, holds its
+/// answer after deciding it: a turn's admission is then between the gate's
+/// check and the take, the window the issue relay's withdraw races.
+struct PausingGate {
+    says: Mutex<GateSays>,
+    pause: AtomicBool,
+    entered: Notify,
+    release: Notify,
+}
+
+impl crate::conversation::application::HostNoteGate for PausingGate {
+    fn check<'a>(
+        &'a self,
+        _: &'a ConversationId,
+        marks: &'a [nessa_sdk::application::agent_execution::sessions::HostMark],
+    ) -> ConversationFuture<'a, crate::conversation::application::HostNoteVerdicts> {
+        Box::pin(async move {
+            let mut verdicts = crate::conversation::application::HostNoteVerdicts::default();
+            match *self.says.lock().unwrap() {
+                GateSays::Allow => verdicts.allowed = marks.to_vec(),
+                GateSays::Withdraw => verdicts.withdrawn = marks.to_vec(),
+            }
+            if self.pause.swap(false, Ordering::SeqCst) {
+                self.entered.notify_one();
+                self.release.notified().await;
+            }
+            Ok(verdicts)
+        })
+    }
+}
+
+/// nessa-agent#1540 (`issue-agent-delivery.md`): a note the host marks waits
+/// on the host's gate, not its author's grant. A withdraw that lands between
+/// the gate's yes and the turn's take wins, and the turn takes nothing; a
+/// note the gate refuses is retired `withdrawn` at the admission; one it
+/// allows is taken, and a withdraw after that finds it taken. A note a
+/// client leaves under a request that looks like the host's is an ordinary
+/// note, and the gate never judges it.
+#[tokio::test]
+async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() {
+    use nessa_sdk::application::agent_execution::permissions::ActionContext;
+    use nessa_sdk::application::agent_execution::sessions::{
+        HostMark, NoteRetirementReason, NoteState, NoteWithdrawal,
+    };
+    let fixture = SubscriptionFixture::new().await;
+    fixture.turn("first").await;
+    fixture.settled_read(1).await;
+    let gate = Arc::new(PausingGate {
+        says: Mutex::new(GateSays::Allow),
+        pause: AtomicBool::new(false),
+        entered: Notify::new(),
+        release: Notify::new(),
+    });
+    fixture.service.bind_note_gate(gate.clone());
+    let access = caller(&fixture.session, "host".into());
+    let mark = |key: &str| HostMark::new("issue", key).unwrap();
+    let leave = |key: &'static str| {
+        let access = access.clone();
+        let service = fixture.service.clone();
+        let id = fixture.id.clone();
+        async move {
+            let actor = ActionContext::new(
+                access.principal_id.as_str(),
+                "desktop",
+                format!("issnote:{key}"),
+            )
+            .unwrap();
+            service
+                .leave_host_note(
+                    id,
+                    access,
+                    actor,
+                    HostMark::new("issue", key).unwrap(),
+                    format!("comment {key}"),
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let state = |key: &'static str| {
+        let access = access.clone();
+        let service = fixture.service.clone();
+        let id = fixture.id.clone();
+        async move {
+            service
+                .host_note_state(id, access, HostMark::new("issue", key).unwrap())
+                .await
+                .unwrap()
+        }
+    };
+
+    let (_, before) = leave("a").await;
+    assert_eq!(before, NoteState::Pending);
+    gate.pause.store(true, Ordering::SeqCst);
+    let ((), withdrawn) = tokio::join!(fixture.turn("second"), async {
+        gate.entered.notified().await;
+        let withdrawn = fixture
+            .service
+            .withdraw_host_note(fixture.id.clone(), access.clone(), mark("a"))
+            .await;
+        gate.release.notify_one();
+        withdrawn
+    });
+    assert_eq!(withdrawn.unwrap(), NoteWithdrawal::Withdrawn);
+    fixture.settled_read(2).await;
+    assert!(fixture.notes_taken_by("second").await.is_empty());
+    assert!(matches!(
+        state("a").await,
+        Some(NoteState::Retired(retirement)) if retirement.reason == NoteRetirementReason::Withdrawn
+    ));
+
+    *gate.says.lock().unwrap() = GateSays::Withdraw;
+    leave("b").await;
+    let lookalike = fixture
+        .call(
+            "conversation.message",
+            next_turn_params(&fixture.id, "issnote:b", "not the host's"),
+        )
+        .await;
+    assert_eq!(lookalike["ok"], true, "{lookalike}");
+    fixture.turn("third").await;
+    fixture.settled_read(3).await;
+    assert_eq!(
+        fixture.notes_taken_by("third").await,
+        vec![lookalike["payload"]["messageId"]
+            .as_str()
+            .unwrap()
+            .to_owned()]
+    );
+    assert!(matches!(
+        state("b").await,
+        Some(NoteState::Retired(retirement)) if retirement.reason == NoteRetirementReason::Withdrawn
+    ));
+
+    *gate.says.lock().unwrap() = GateSays::Allow;
+    let (record, _) = leave("c").await;
+    let actor = ActionContext::new(access.principal_id.as_str(), "desktop", "issnote:c").unwrap();
+    let (again, _) = fixture
+        .service
+        .leave_host_note(
+            fixture.id.clone(),
+            access.clone(),
+            actor,
+            mark("c"),
+            "comment c, built again".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again.id, record.id);
+    fixture.turn("fourth").await;
+    fixture.settled_read(4).await;
+    assert_eq!(
+        fixture.notes_taken_by("fourth").await,
+        vec![record.id.as_str().to_owned()]
+    );
+    let late = fixture
+        .service
+        .withdraw_host_note(fixture.id.clone(), access.clone(), mark("c"))
+        .await
+        .unwrap();
+    assert!(matches!(late, NoteWithdrawal::Taken(turn) if turn.as_str() == "fourth"));
+    let view = fixture.settled_read(4).await;
+    let reasons: Vec<_> = view["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|note| note["retiredReason"].as_str())
+        .collect();
+    assert_eq!(reasons, ["withdrawn", "withdrawn"], "{view}");
+}
+
+pub(super) fn without_clock(list: &Value) -> Value {
+    let mut list = list.clone();
+    let clock = list
+        .as_object_mut()
+        .and_then(|fields| fields.remove("serverNowMs"));
+    assert!(
+        clock.as_ref().is_some_and(Value::is_u64),
+        "a list carries the gateway clock: {clock:?}"
+    );
+    list
 }

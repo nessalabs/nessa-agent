@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::super::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
+    GithubUserRead,
 };
 
 /// The secret half of a device authorization, sent back with each poll.
@@ -61,6 +62,8 @@ pub enum ApiFailure {
     Unauthorized,
     /// An answer this adapter cannot read.
     Malformed,
+    /// An answer larger than the call takes.
+    TooLarge,
 }
 
 /// A fixed repository read did not produce a usable answer.
@@ -70,9 +73,17 @@ pub enum GithubReadFailure {
     NotFound,
     /// GitHub refused this sign-in for the operation.
     Unauthorized,
-    /// GitHub could not be reached, timed out, or was rate-limited.
+    /// GitHub could not be reached, timed out, or failed on its side.
     Unreachable,
-    /// A redirect, oversized answer, or malformed JSON was refused.
+    /// GitHub's rate limit, primary or secondary: no answer yet, and the
+    /// sign-in still good.
+    RateLimited,
+    /// GitHub answered with a redirect: a repository named by its old name
+    /// was renamed or transferred. It is never followed; read it by id.
+    Moved,
+    /// The answer was larger than this read takes.
+    TooLarge,
+    /// A malformed answer, or a status this read does not expect.
     InvalidAnswer,
 }
 
@@ -91,6 +102,15 @@ pub trait GithubApi: Send + Sync {
         repository: &GithubRepository,
         kind: GithubReadKind,
     ) -> Result<Value, GithubReadFailure>;
+    /// One bounded GET of the signed-in person's own installations. An
+    /// adapter that cannot make it answers `InvalidAnswer`.
+    async fn read_user(
+        &self,
+        _token: &AccessToken,
+        _read: GithubUserRead,
+    ) -> Result<Value, GithubReadFailure> {
+        Err(GithubReadFailure::InvalidAnswer)
+    }
 }
 
 /// The store could not be read or written.

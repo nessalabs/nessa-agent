@@ -19,6 +19,7 @@ test-support = [
 [dependencies]
 nessa-agent-install = { path = "../nessa-agent-install" }
 nessa-attachments = { path = "../nessa-attachments" }
+nessa-changes = { path = "../nessa-changes" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-types = { path = "../nessa-types" }
@@ -41,6 +42,9 @@ cedar-policy = { version = "=4.12.0", default-features = false }
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
 getrandom = "0.3"
+# Packing a project's folder to copy it into its twin on a box, and unpacking it there.
+flate2 = "1"
+tar = "0.4"
 futures-util = "0.3"
 # Keying each MCP server's configuration digest with a per-process secret.
 hmac = "0.12"

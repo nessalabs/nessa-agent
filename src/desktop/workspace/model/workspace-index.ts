@@ -50,6 +50,43 @@ export interface Channel {
    * or not the catalogue lists its model (`defaults` needs both).
    */
   readonly access?: AccessMode
+  /**
+   * The person's notes, told to every agent in it. Fixed once the channel is
+   * made, so its twin on a box is made with the same words.
+   */
+  readonly notes?: string
+  /**
+   * Where its new sessions start, as its own gateway keeps it: the box it
+   * starts on (none: its own gateway) and the channel it has on each box.
+   * Only a channel on the Mac's gateway is switched
+   * (docs/state/services/desktop/workspace/project-place.md).
+   */
+  readonly place?: ChannelPlace
+  /**
+   * The project's channels by gateway, once the window has matched its twins
+   * on boxes to it: `home` is the one new sessions start in.
+   */
+  readonly places?: ProjectPlaces
+  /**
+   * The root this channel on a box is the twin of: the root gateway's own
+   * identity and the root's index id there. The window lists its sessions
+   * under that root and does not list it.
+   */
+  readonly twinOf?: { readonly gateway: string; readonly channel: string }
+}
+
+export interface ChannelPlace {
+  readonly version: number
+  readonly homeBox: string | null
+  /** Each box's twin, by the twin's index id on that box's gateway (unqualified). */
+  readonly twins: readonly { readonly box: string; readonly channel: string }[]
+}
+
+export interface ProjectPlaces {
+  /** The index id of the channel new sessions start in. */
+  readonly home: string
+  /** Its channel's index id on each gateway it has one on. */
+  readonly on: Readonly<Record<string, string>>
 }
 
 /**
@@ -136,8 +173,22 @@ export interface SessionSummary {
    * have not written in it since: the session waits on them.
    */
   readonly ask?: OwnerAsk
+  /**
+   * When its running turn started, on this window's clock: present exactly
+   * while `status` says it runs and the source knows the start.
+   */
+  readonly runningSince?: number
+  /** How far its agent is through the plan it published for its newest turn. */
+  readonly plan?: PlanProgress
   /** The source's count of changes to this summary; see `revision.ts`. */
   readonly revision: number
+}
+
+/** Step counts of an agent's own plan; never the steps' text. */
+export interface PlanProgress {
+  readonly completed: number
+  readonly inProgress: number
+  readonly total: number
 }
 
 export interface WorkspaceIndex {

@@ -8,6 +8,7 @@
  * No view selects the workspace as a whole; that would render the whole
  * window for every change.
  */
+import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
 import type { ChatPanel } from "../../model/chat-panel"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
@@ -31,6 +32,7 @@ import {
   groupByStatus,
   inView,
   matchesSearch,
+  runningCount,
   statusCounts,
   type ChannelActivity,
   type SessionView,
@@ -415,6 +417,9 @@ export const selectPanePresent = (state: Root, pane: PaneKey): boolean =>
 /** The sessions the panes show, in reading order. */
 export const selectShownSessionIds = createSelector([selectPanes], paneIds)
 
+/** How many sessions are running now. */
+export const selectRunningCount = createSelector([listed], runningCount)
+
 export const selectStatusCounts = createSelector(
   [listed, listedTerminals],
   (sessions, terminals) => {
@@ -505,6 +510,14 @@ export const selectSectionCollapsed = (state: Root, sectionId: string) =>
   state.workspace.tree.collapsedSections.includes(sectionId)
 export const selectChatContextFolded = (state: Root) =>
   state.workspace.tree.chatContextFolded
+
+export const selectChatDetailsCard = (state: Root, pane: number) =>
+  cardOpenOn(state.workspace.chatDetails, pane)
+
+export const selectChatView = (state: Root) => state.workspace.chatDetails.view
+
+export const selectWorkspaceKeysSuspended = (state: Root) =>
+  workspaceKeysSuspended(state.workspace.chatDetails)
 
 export interface ListGroup {
   readonly id: string
@@ -605,3 +618,6 @@ export const selectFailedMessage = (state: Root, sessionId: string) => {
   }
   return undefined
 }
+
+export const selectOutputPins = (state: Root) => state.workspace.outputPins
+export const selectOutputsDeletable = (state: Root) => state.workspace.outputsDeletable

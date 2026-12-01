@@ -12,9 +12,9 @@
 //! the lease it names is the conversation's latest and still live, or a
 //! command running under that lease, and its actor is that lease's issuer
 //! or the person of the turn it names — for a command, the person the
-//! command runs for — and the same rule reads it back. The list only grows; a
-//! record past [`ArtifactRecord::MAX_PER_CONVERSATION`] is refused, never
-//! made room for. An artifact recorded under a lease this build cannot read is
+//! command runs for — and the same rule reads it back. A record past
+//! [`ArtifactRecord::MAX_PER_CONVERSATION`] is refused, never made room for;
+//! only the owner's unpublish takes records out. An artifact recorded under a lease this build cannot read is
 //! kept as written, as that lease's own records are.
 use super::{
     CurrentLease, CurrentLeaseState, EnvironmentPath, LeaseRecord, SessionSnapshot, StorageError,
@@ -174,6 +174,18 @@ impl ArtifactRecord {
             && self.actor.surface_id() == other.actor.surface_id()
     }
 
+    /// Whether `artifacts` already record `self`: the newest record of its
+    /// name is the same record ([`Self::is_same_record`]). An older one does
+    /// not count, so bytes published again after other bytes of that name
+    /// are recorded again and become the newest.
+    pub fn is_recorded_in(&self, artifacts: &[Self]) -> bool {
+        artifacts
+            .iter()
+            .rev()
+            .find(|recorded| recorded.name == self.name)
+            .is_some_and(|newest| newest.is_same_record(self))
+    }
+
     /// Whether `self` may follow what `snapshot` already records,
     /// `turn_actor` naming who a turn the conversation accepted was for, and
     /// `None` for a turn it did not accept. One rule for committing a record
@@ -302,6 +314,19 @@ impl fmt::Display for ArtifactRefusal {
     }
 }
 
+/// What a conversation publishes now: the newest record of each name, in
+/// the order those newest records were made.
+pub fn published_files(artifacts: &[ArtifactRecord]) -> Vec<&ArtifactRecord> {
+    let mut seen = std::collections::HashSet::new();
+    let mut newest: Vec<&ArtifactRecord> = artifacts
+        .iter()
+        .rev()
+        .filter(|record| seen.insert(record.name.as_str()))
+        .collect();
+    newest.reverse();
+    newest
+}
+
 /// Whether every artifact `snapshot` saves stays within the conversation's
 /// bound, names a turn it accepted, and, when it names the snapshot's latest
 /// lease or a command that lease still records, was published under it as
@@ -314,6 +339,17 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
     if snapshot.artifacts.len() > ArtifactRecord::MAX_PER_CONVERSATION {
         return Err(StorageError::Corrupt(
             "artifact record: more than one conversation records".into(),
+        ));
+    }
+    let owed = &snapshot.unreleased;
+    if owed.len() > ArtifactRecord::MAX_PER_CONVERSATION
+        || owed
+            .iter()
+            .enumerate()
+            .any(|(index, file)| owed[..index].contains(file))
+    {
+        return Err(StorageError::Corrupt(
+            "artifact record: a removed file owes its release twice or too many do".into(),
         ));
     }
     let accepted: HashMap<&ExecutionId, &ActionContext> = snapshot
@@ -371,3 +407,54 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
 #[cfg(test)]
 #[path = "../../../../tests/application/agent_execution/sessions/artifacts.rs"]
 mod tests;
+
+pub(super) fn remove(
+    artifacts: &mut Vec<ArtifactRecord>,
+    file: &PublishedFile,
+) -> Vec<(usize, ArtifactRecord)> {
+    let names: Vec<ArtifactName> = artifacts
+        .iter()
+        .filter(|record| &record.file == file)
+        .map(|record| record.name.clone())
+        .collect();
+    let mut removed = Vec::new();
+    let mut kept = Vec::with_capacity(artifacts.len());
+    for (index, record) in artifacts.drain(..).enumerate() {
+        if &record.file == file || names.contains(&record.name) {
+            removed.push((index, record));
+        } else {
+            kept.push(record);
+        }
+    }
+    *artifacts = kept;
+    removed
+}
+
+/// Remove `file` as [`remove`] does, then owe a release for each removed file
+/// that no remaining record and no prompt names. Answers the removed records
+/// and how many files it added to [`SessionSnapshot::unreleased`].
+pub(super) fn remove_owing(
+    snapshot: &mut SessionSnapshot,
+    file: &PublishedFile,
+) -> (Vec<(usize, ArtifactRecord)>, usize) {
+    let removed = remove(&mut snapshot.artifacts, file);
+    let before = snapshot.unreleased.len();
+    for (_, record) in &removed {
+        let candidate = &record.file;
+        if !snapshot.unreleased.contains(candidate)
+            && !snapshot
+                .artifacts
+                .iter()
+                .any(|kept| &kept.file == candidate)
+            && !snapshot.prompt_names(candidate)
+        {
+            snapshot.unreleased.push(candidate.clone());
+        }
+    }
+    (removed, snapshot.unreleased.len() - before)
+}
+
+/// Whether a release is owed for `file`: no record and no prompt holds it.
+pub(super) fn owned(snapshot: &SessionSnapshot, file: &PublishedFile) -> bool {
+    snapshot.prompt_names(file) || snapshot.artifacts.iter().any(|record| &record.file == file)
+}

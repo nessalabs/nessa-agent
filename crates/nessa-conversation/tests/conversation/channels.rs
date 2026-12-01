@@ -205,6 +205,7 @@ fn request(folder: Option<&str>) -> ChannelRequest {
         notes: ChannelNotes::new("Check every export.").unwrap(),
         resources: ChannelResources::new(vec![path(&absolute("/work/brand-kit"))]).unwrap(),
         coordinator_on: true,
+        twin_of: None,
     }
 }
 
@@ -973,6 +974,7 @@ async fn owned_threads_use_channel_start_without_accepting_caller_overrides() {
             source: parent.clone(),
             execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new("active")
                 .unwrap(),
+            lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
         };
         let child = new_id();
         let original = fixture
@@ -1696,4 +1698,249 @@ async fn style_changes_at_once_each_record_what_they_replaced() {
             .unwrap();
     }
     fixture.service.shutdown().await.unwrap();
+}
+
+#[derive(Default)]
+struct HeldBoxes(Mutex<HashSet<String>>);
+
+impl crate::application::HomeBoxes for HeldBoxes {
+    fn hold<'a>(
+        &'a self,
+        box_id: &'a crate::domain::PlaceBox,
+    ) -> crate::application::ConversationFuture<'a, Option<crate::application::HomeBoxHold>> {
+        let held = self.0.lock().unwrap().contains(box_id.as_str());
+        Box::pin(async move { Ok(held.then(|| crate::application::HomeBoxHold::new(()))) })
+    }
+}
+
+const HELD_BOX: &str = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
+const OTHER_BOX: &str = "7a1e4c2d-9b3f-4e8a-b6c5-1d2f3a4b5c60";
+
+fn home(box_id: &str, seed: u8) -> crate::domain::ChannelTwin {
+    crate::domain::ChannelTwin::new(
+        crate::domain::PlaceBox::new(box_id).unwrap(),
+        ChannelId::from_random([seed; 10]),
+    )
+    .unwrap()
+}
+
+fn held(fixture: &Fixture) -> Arc<HeldBoxes> {
+    let boxes = Arc::new(HeldBoxes::default());
+    boxes.0.lock().unwrap().insert(HELD_BOX.to_owned());
+    fixture.service.bind_home_boxes(boxes.clone());
+    boxes
+}
+
+fn placed(result: crate::application::PlacedChannel) -> crate::domain::ChannelPlace {
+    match result {
+        crate::application::PlacedChannel::Default(default) => default.place,
+        crate::application::PlacedChannel::Made(_, place) => place,
+    }
+}
+
+#[tokio::test]
+async fn a_channels_home_moves_only_from_the_version_read_and_only_to_a_held_box() {
+    use crate::application::{ChannelError, HomeAt, SettingsChange, SettingsOutcome};
+    let fixture = Fixture::new();
+    let boxes = held(&fixture);
+    let made = fixture.channel("project", None).await;
+    let who = caller("person", "home");
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(&who, made.id(), 0, Some(home(OTHER_BOX, 1)))
+            .await,
+        Err(ChannelError::BoxNotFound)
+    );
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(&who, made.id(), 1, Some(home(HELD_BOX, 1)))
+            .await,
+        Err(ChannelError::PlaceChanged)
+    );
+    assert!(fixture.settings.records.lock().unwrap().is_empty());
+    let first = placed(
+        fixture
+            .service
+            .set_channel_home(&who, made.id(), 0, Some(home(HELD_BOX, 1)))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(first.version(), 1);
+    assert_eq!(first.home_twin(), Some(&home(HELD_BOX, 1)));
+    boxes.0.lock().unwrap().insert(OTHER_BOX.to_owned());
+    let second = placed(
+        fixture
+            .service
+            .set_channel_home(&who, made.id(), 1, Some(home(HELD_BOX, 2)))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(second.version(), 2);
+    assert_eq!(second.twins(), [home(HELD_BOX, 2)]);
+    let back = placed(
+        fixture
+            .service
+            .set_channel_home(&who, made.id(), 2, None)
+            .await
+            .unwrap(),
+    );
+    assert_eq!((back.version(), back.home()), (3, None));
+    assert_eq!(back.twins(), [home(HELD_BOX, 2)]);
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(&who, made.id(), 2, None)
+            .await,
+        Err(ChannelError::PlaceChanged)
+    );
+    let listed = fixture.service.list_channels(&who).await.unwrap();
+    assert_eq!(listed.places.get(made.id()), Some(&back));
+    assert_eq!(
+        listed.default.unwrap().place,
+        crate::domain::ChannelPlace::here()
+    );
+    let records = fixture.settings.records.lock().unwrap().clone();
+    assert_eq!(records.len(), 6);
+    assert_eq!(
+        records[2].change,
+        SettingsChange::ChannelHome {
+            channel: made.id().clone(),
+            before: HomeAt {
+                version: 1,
+                home: Some(home(HELD_BOX, 1)),
+            },
+            after: HomeAt {
+                version: 2,
+                home: Some(home(HELD_BOX, 2)),
+            },
+        }
+    );
+    assert_eq!(
+        fixture.settings.outcomes()[..2],
+        [
+            SettingsOutcome::Requested,
+            SettingsOutcome::Applied {
+                changed: true,
+                coordinator: None,
+            },
+        ]
+    );
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(&caller("stranger", "home"), made.id(), 3, None)
+            .await,
+        Err(ChannelError::Forbidden)
+    );
+}
+
+#[tokio::test]
+async fn the_default_channel_moves_home_per_owner() {
+    let fixture = Fixture::new();
+    held(&fixture);
+    let default = ChannelId::default_channel();
+    let result = fixture
+        .service
+        .set_channel_home(
+            &caller("person", "home"),
+            &default,
+            0,
+            Some(home(HELD_BOX, 1)),
+        )
+        .await
+        .unwrap();
+    let crate::application::PlacedChannel::Default(moved) = result else {
+        panic!("the default channel answers as itself")
+    };
+    assert_eq!(moved.place.home().unwrap().as_str(), HELD_BOX);
+    assert!(moved.coordinator.is_some());
+    let listed = fixture
+        .service
+        .list_channels(&caller("person", "list"))
+        .await
+        .unwrap();
+    assert_eq!(listed.default.unwrap().place, moved.place);
+    assert!(listed.places.is_empty());
+    let theirs = fixture
+        .service
+        .list_channels(&caller("other", "list"))
+        .await
+        .unwrap();
+    assert_eq!(
+        theirs.default.unwrap().place,
+        crate::domain::ChannelPlace::here()
+    );
+    assert!(fixture
+        .service
+        .is_home_box(&crate::domain::PlaceBox::new(HELD_BOX).unwrap())
+        .await
+        .unwrap());
+    assert!(!fixture
+        .service
+        .is_home_box(&crate::domain::PlaceBox::new(OTHER_BOX).unwrap())
+        .await
+        .unwrap());
+}
+
+#[tokio::test]
+async fn a_home_is_never_moved_to_a_box_with_no_box_store_bound() {
+    let fixture = Fixture::new();
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(
+                &caller("person", "home"),
+                &ChannelId::default_channel(),
+                0,
+                Some(home(HELD_BOX, 1)),
+            )
+            .await,
+        Err(crate::application::ChannelError::BoxNotFound)
+    );
+}
+
+#[tokio::test]
+async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_it() {
+    use crate::application::{ChannelError, SettingsOutcome};
+    use std::sync::atomic::Ordering;
+    let fixture = Fixture::new();
+    held(&fixture);
+    let default = ChannelId::default_channel();
+    let who = caller("person", "home");
+    fixture.settings.failing.store(true, Ordering::SeqCst);
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(&who, &default, 0, Some(home(HELD_BOX, 1)))
+            .await,
+        Err(ChannelError::Unavailable)
+    );
+    fixture.settings.failing.store(false, Ordering::SeqCst);
+    let listed = fixture.service.list_channels(&who).await.unwrap();
+    assert_eq!(listed.default.unwrap().place.version(), 0);
+    let file = fixture
+        ._directory
+        .path()
+        .join("gateway")
+        .join("channels.sqlite3");
+    nessa_local_database::rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_places BEFORE INSERT ON channel_places \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_home(&who, &default, 0, Some(home(HELD_BOX, 1)))
+            .await,
+        Err(ChannelError::Storage)
+    );
+    assert_eq!(
+        fixture.settings.outcomes(),
+        [SettingsOutcome::Requested, SettingsOutcome::Failed]
+    );
 }

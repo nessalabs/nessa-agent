@@ -20,8 +20,9 @@
  *
  * Each rule maps an import prefix to a directory of the package's `src/`:
  *
- * - `@nessa-ui/react/app-shell`, the one composite: a whole specifier, matched
- *   exactly by all three tools, so none of them reads `app-shell/…` into it.
+ * - `@nessa-ui/react/app-shell`, `file-browser` and `change-review`, the
+ *   composites: whole specifiers, matched exactly by all three tools, so none
+ *   of them reads `app-shell/…` into one.
  * - `@nessa-ui/react/app.css`, `styles.css` and `theme.css`: the stylesheets
  *   the package exports, also whole specifiers, sent to those files in
  *   `src/`. The package's `exports` point the same names at `dist/`, which
@@ -50,6 +51,16 @@ export const nessaUiPaths = [
   {
     specifier: "@nessa-ui/react/app-shell",
     directory: "composites/app-shell",
+    whole: true,
+  },
+  {
+    specifier: "@nessa-ui/react/file-browser",
+    directory: "composites/file-browser",
+    whole: true,
+  },
+  {
+    specifier: "@nessa-ui/react/change-review",
+    directory: "composites/change-review",
     whole: true,
   },
   { specifier: "@nessa-ui/react/app.css", directory: "app.css", whole: true },

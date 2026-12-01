@@ -34,6 +34,7 @@ pub(crate) struct ProcessScope {
     process: Process,
     pub stdin: Option<ProcessInput>,
     pub stdout: Option<ProcessOutput>,
+    preview_lifetime: Option<tokio::sync::watch::Sender<u32>>,
     forced: bool,
     outcome: Option<CloseOutcome>,
     retained_directory: Option<RetainedDirectory>,
@@ -332,6 +333,7 @@ impl ProcessScope {
             process: Process::Local(Box::new(LocalProcess { child, group })),
             stdin: stdin.map(ProcessInput::Local),
             stdout: Some(ProcessOutput::Local(stdout)),
+            preview_lifetime: None,
             forced: false,
             outcome: None,
             retained_directory: None,
@@ -349,6 +351,7 @@ impl ProcessScope {
             process: Process::Remote(process.control),
             stdin: Some(ProcessInput::Remote(process.input)),
             stdout: Some(ProcessOutput::Remote(process.output)),
+            preview_lifetime: None,
             forced: false,
             outcome: None,
             retained_directory: None,
@@ -375,6 +378,19 @@ impl ProcessScope {
         scope.retained_directory = Some(directory);
         Ok(scope)
     }
+    /// This receiver closes before cleanup begins. A replacement process
+    /// gets its own channel even when the OS reuses a process group ID.
+    pub(crate) fn preview_group(&mut self) -> Option<tokio::sync::watch::Receiver<u32>> {
+        let Process::Local(local) = &self.process else {
+            return None;
+        };
+        Some(
+            self.preview_lifetime
+                .get_or_insert_with(|| tokio::sync::watch::Sender::new(local.group))
+                .subscribe(),
+        )
+    }
+
     /// The local child's process group, for tests that probe it directly.
     #[cfg(all(test, unix))]
     pub(crate) fn group(&self) -> u32 {
@@ -439,6 +455,7 @@ impl ProcessScope {
         grace: Duration,
         kill_timeout: Duration,
     ) -> Result<CloseOutcome, AgentError> {
+        self.preview_lifetime.take();
         if let Some(outcome) = self.outcome {
             self.release_retained_directory(kill_timeout).await?;
             return Ok(outcome);

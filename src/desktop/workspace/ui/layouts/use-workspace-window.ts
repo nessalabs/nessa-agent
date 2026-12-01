@@ -53,6 +53,7 @@ import {
   resizeSidebar,
   sendMessage,
   showContent,
+  toggleChatDetails,
   toggleSessionList,
   toggleSidebar,
 } from "../../adapters/store/commands"
@@ -64,6 +65,7 @@ import {
 import { reviewToOpen, reviewWaitsIn } from "../../adapters/gateway/review-notices"
 import { paneBoxFrame, usePaintedWithPanes } from "../../adapters/store/paint-with-panes"
 import {
+  selectWorkspaceKeysSuspended,
   selectChrome,
   selectColumnCount,
   selectDraft,
@@ -163,6 +165,7 @@ function useWorkspaceKeys(
     return focusAt(Math.min(Math.max(at + step, 0), order.length - 1))
   }
   useKeyBindings(workspaceShortcuts, (command) => {
+    if (selectWorkspaceKeysSuspended(store.getState())) return false
     before?.(command)
     const handler = own[command]
     if (handler) return handler()
@@ -205,6 +208,12 @@ function useWorkspaceKeys(
         return focusBeside(-1)
       case "focusNext":
         return focusBeside(1)
+      case "toggleChatDetails": {
+        const pane = focused()
+        if (pane === null) return false
+        dispatch(toggleChatDetails({ pane, instant: true }))
+        return
+      }
       default:
         return false
     }
@@ -331,7 +340,8 @@ function useWorkspaceChrome(region: SidebarRegion) {
   // workspace until Escape or its button; a full view hides it.
   const [panelPlace, setPanelPlace] = usePanelPreference()
   const [panelMaximized, setPanelMaximized] = useState(false)
-  const panelOpen = panelPlace.open && shownRailItem === undefined
+  const panelOpen =
+    region.rightPanel !== false && panelPlace.open && shownRailItem === undefined
   if (!panelOpen && panelMaximized) setPanelMaximized(false)
   usePanelHeldByChat(panelMaximized, setPanelMaximized)
   usePanelAsked(panelPlace, setPanelPlace)
@@ -501,8 +511,10 @@ function useWorkspaceSwitcher(
   // Under an item's full view the workspace answers no keys at all. Any window
   // key docks the expanded panel first, one it declines included: a key is
   // the person turning back to the workspace, and what it opens is seen.
+  const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
+  const inert = shownRailItem !== undefined || viewOpen
   useWorkspaceKeys(
-    shownRailItem !== undefined
+    inert
       ? {}
       : {
           switcher: () => setSwitcher((open) => (open ? null : "open")),
@@ -514,14 +526,22 @@ function useWorkspaceSwitcher(
             dispatch(toggleSessionList())
           },
           togglePanel: () => {
-            if (switcher) return false
+            if (switcher || region.rightPanel === false) return false
             togglePanel()
           },
           // A place to go, as the sidebar's entry is: asked again, it stays; Escape in it leaves.
           showOverview: () => {
             if (switcher) return false
-            dispatch(showContent({ content: "agents" }))
+            dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
           },
+          ...(region.newItem
+            ? {
+                newSession: () => {
+                  if (switcher || !region.newItem) return false
+                  dispatch(region.newItem())
+                },
+              }
+            : {}),
           // Searching the list brings it back first; with no list, it is a jump.
           search: () => {
             if (switcher) return false
@@ -534,8 +554,8 @@ function useWorkspaceSwitcher(
             )
           },
         },
-    switcher !== null || shownRailItem !== undefined,
-    shownRailItem !== undefined ? undefined : dockPanel,
+    switcher !== null || inert,
+    inert ? undefined : dockPanel,
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is

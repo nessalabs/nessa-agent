@@ -1,6 +1,6 @@
 import type { AgentId } from "../model/onboarding"
 
-export type InstallableAgent = Extract<AgentId, "claude" | "codex" | "opencode">
+export type InstallableAgent = Extract<AgentId, "claude" | "codex" | "opencode" | "kiro">
 export type InstallationOffer = {
   agent: InstallableAgent
   archiveBytes: number

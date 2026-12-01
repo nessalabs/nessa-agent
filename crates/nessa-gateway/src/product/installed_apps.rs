@@ -24,6 +24,7 @@ use crate::installed_apps::application::{
     caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, IssuedAppCredential,
     Review,
 };
+use base64::Engine as _;
 use nessa_app_package::{InlineAsset, InlinePackage, ServerRuntime};
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -59,7 +60,17 @@ pub(super) async fn dispatch(
                 AppServerRuntime::Node => ServerRuntime::Node,
                 AppServerRuntime::Bun => ServerRuntime::Bun,
             });
-            match apps.starter(params.app_id, params.package_version, server) {
+            let checked = match (params.page, server) {
+                (None, server) => apps.starter(params.app_id, params.package_version, server),
+                (Some(page), None) => {
+                    let Ok(page) = base64::engine::general_purpose::STANDARD.decode(page) else {
+                        return failure(&id, "invalid_request");
+                    };
+                    apps.page_starter(params.app_id, params.package_version, &page)
+                }
+                (Some(_), Some(_)) => return failure(&id, "invalid_request"),
+            };
+            match checked {
                 Ok(checked) => success(&id, &package_result(checked)),
                 Err(error) => failure(&id, code(error).as_str()),
             }

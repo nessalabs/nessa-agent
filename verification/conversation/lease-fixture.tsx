@@ -105,6 +105,7 @@ function withLease(lease: ConversationLease | undefined): Conversation {
       tools: [],
       permissions: [],
       artifacts: [],
+      artifactsTotal: 0,
       notes: [],
       unreadable: [],
       unreadableTruncated: false,

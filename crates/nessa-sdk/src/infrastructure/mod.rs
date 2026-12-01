@@ -7,6 +7,7 @@
 //!         claude_acp::sessions
 //! host -> or codex_acp::sessions -> acp::sessions -> acp::executions
 //!         or opencode_acp::sessions     |                 |
+//!         or kiro_acp::sessions         |                 |
 //!              |                        |                 |
 //!              v                        v                 v
 //!    provider tool translation     shared runtime   application execution
@@ -47,6 +48,7 @@ pub mod claude_acp;
 pub mod clock;
 pub mod codex_acp;
 pub mod harness_process;
+pub mod kiro_acp;
 pub mod mcp;
 pub mod model_metadata_json;
 pub mod opencode_acp;

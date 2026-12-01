@@ -169,10 +169,7 @@ fn caller_name(caller: CredentialSaveCaller) -> &'static str {
 }
 
 fn agent_name(agent: nessa_agent_credentials::CredentialAgent) -> &'static str {
-    match agent {
-        nessa_agent_credentials::CredentialAgent::Claude => "claude",
-        nessa_agent_credentials::CredentialAgent::Opencode => "opencode",
-    }
+    agent.as_str()
 }
 
 #[cfg(test)]

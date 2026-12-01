@@ -1,0 +1,25 @@
+.chat-views-side-chat {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  container: workspace-pane / inline-size;
+}
+
+.chat-views-side-chat .workspace-conversation {
+  min-height: 0;
+  flex: 1;
+}
+
+.chat-views-side-chat .desktop-composer {
+  margin: 0 12px 12px;
+  border-radius: 20px;
+  padding-block: 14px 10px;
+  padding-inline: 16px 10px;
+}
+
+.chat-outputs-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}

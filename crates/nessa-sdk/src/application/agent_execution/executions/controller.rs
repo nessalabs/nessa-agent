@@ -138,6 +138,18 @@ impl ExecutionController {
         self.check_execution(execution)?;
         Ok(ExecutionEvent::new(execution.clone(), update))
     }
+    /// Correlates the agent's published `plan` with the current execution.
+    /// A stale or inactive target returns an error; no I/O is done.
+    pub fn plan_event(
+        &self,
+        execution: &ExecutionId,
+        plan: super::PlanProgress,
+    ) -> Result<ExecutionEvent, AgentError> {
+        if self.session.is_closed() {
+            return Err(AgentError::Closed);
+        }
+        self.event(execution, ExecutionUpdate::Plan(plan))
+    }
     /// Correlates observed `message` with the current execution without I/O.
     /// Supply the captured `execution` ID; a stale or inactive target returns an error.
     /// Returns Closed after session closure, or a protocol error without an active execution

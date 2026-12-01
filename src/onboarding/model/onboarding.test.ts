@@ -185,14 +185,14 @@ describe("first-run setup", () => {
       "claude",
       "codex",
       "opencode",
+      "kiro",
     ])
     expect(AGENT_CHOICES.map((choice) => choice.name)).toEqual([
       "Claude",
       "Codex",
       "OpenCode",
+      "Kiro",
     ])
-    // All three have an adapter now. What is left between a listed agent and
-    // being picked is what this machine reports about it.
     expect(AGENT_CHOICES.every((choice) => choice.supported)).toBe(true)
   })
 

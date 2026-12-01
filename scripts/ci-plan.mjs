@@ -99,6 +99,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-device-pairing",
   "nessa-backup",
   "nessa-telemetry",
+  "nessa-issues",
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */

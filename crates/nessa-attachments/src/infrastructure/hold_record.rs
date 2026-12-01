@@ -363,12 +363,14 @@ impl From<StoredRevertCause> for RevertCause {
 pub(super) enum StoredReleaseCause {
     ConversationClosed,
     ConversationDeleted,
+    FileUnpublished,
 }
 impl From<ReleaseCause> for StoredReleaseCause {
     fn from(cause: ReleaseCause) -> Self {
         match cause {
             ReleaseCause::ConversationClosed => Self::ConversationClosed,
             ReleaseCause::ConversationDeleted => Self::ConversationDeleted,
+            ReleaseCause::FileUnpublished => Self::FileUnpublished,
         }
     }
 }
@@ -377,6 +379,7 @@ impl From<StoredReleaseCause> for ReleaseCause {
         match cause {
             StoredReleaseCause::ConversationClosed => Self::ConversationClosed,
             StoredReleaseCause::ConversationDeleted => Self::ConversationDeleted,
+            StoredReleaseCause::FileUnpublished => Self::FileUnpublished,
         }
     }
 }

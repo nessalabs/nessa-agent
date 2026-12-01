@@ -14,7 +14,9 @@ use super::app::GithubApp;
 use crate::github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubApi, GithubReadFailure, PollAnswer,
 };
-use crate::github::domain::{AccessToken, GithubAccount, GithubReadKind, GithubRepository};
+use crate::github::domain::{
+    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
+};
 use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
 
 /// Shorter than [`CALL_TIMEOUT`], so a connect that never completes fails
@@ -74,26 +76,46 @@ impl GithubHttps {
     }
 
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<Answer, ApiFailure> {
+        self.send_within(request, BODY_LIMIT).await
+    }
+
+    async fn send_within(
+        &self,
+        request: reqwest::RequestBuilder,
+        limit: usize,
+    ) -> Result<Answer, ApiFailure> {
         let mut response = request.send().await.map_err(|_| ApiFailure::Unreachable)?;
         let status = response.status().as_u16();
+        let headers = response.headers();
+        let rate_limited = headers
+            .get("x-ratelimit-remaining")
+            .is_some_and(|value| value.as_bytes() == b"0")
+            || headers.contains_key(reqwest::header::RETRY_AFTER);
         let mut body = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
             .map_err(|_| ApiFailure::Unreachable)?
         {
-            if body.len().saturating_add(chunk.len()) > BODY_LIMIT {
-                return Err(ApiFailure::Malformed);
+            if body.len().saturating_add(chunk.len()) > limit {
+                return Err(ApiFailure::TooLarge);
             }
             body.extend_from_slice(&chunk);
         }
-        Ok(Answer { status, body })
+        Ok(Answer {
+            status,
+            rate_limited,
+            body,
+        })
     }
 }
 
 /// One HTTP answer, before it means anything.
 pub(super) struct Answer {
     pub(super) status: u16,
+    /// GitHub said its rate limit was reached: no requests left, or wait
+    /// before the next.
+    pub(super) rate_limited: bool,
     pub(super) body: Vec<u8>,
 }
 
@@ -149,23 +171,66 @@ impl GithubApi for GithubHttps {
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .bearer_auth(token.expose());
-        let answer = self.send(request).await.map_err(|failure| match failure {
-            ApiFailure::Unreachable => GithubReadFailure::Unreachable,
-            ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
-            ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
-        })?;
+        let answer = self
+            .send_within(request, kind.answer_limit())
+            .await
+            .map_err(|failure| match failure {
+                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                ApiFailure::TooLarge => GithubReadFailure::TooLarge,
+                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
+            })?;
+        repository_answer(&answer)
+    }
+
+    async fn read_user(
+        &self,
+        token: &AccessToken,
+        read: GithubUserRead,
+    ) -> Result<Value, GithubReadFailure> {
+        let url = self.app.at(&self.app.api_url, &read.path());
+        let request = self
+            .client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose());
+        let answer = self
+            .send_within(request, GithubUserRead::ANSWER_LIMIT)
+            .await
+            .map_err(|failure| match failure {
+                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                ApiFailure::TooLarge => GithubReadFailure::TooLarge,
+                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
+            })?;
         repository_answer(&answer)
     }
 }
 
+/// What a repository read's answer means. A 403 is a rate limit when
+/// GitHub says so in its headers or names a rate limit in its message
+/// (the secondary limit), and a refused sign-in otherwise.
 fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
     match answer.status {
         200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
+        403 if answer.rate_limited || names_rate_limit(&answer.body) => {
+            Err(GithubReadFailure::RateLimited)
+        }
+        429 => Err(GithubReadFailure::RateLimited),
         401 | 403 => Err(GithubReadFailure::Unauthorized),
-        404 => Err(GithubReadFailure::NotFound),
-        429 | 500..=599 => Err(GithubReadFailure::Unreachable),
+        404 | 410 => Err(GithubReadFailure::NotFound),
+        301 | 302 | 307 | 308 => Err(GithubReadFailure::Moved),
+        500..=599 => Err(GithubReadFailure::Unreachable),
         _ => Err(GithubReadFailure::InvalidAnswer),
     }
+}
+
+fn names_rate_limit(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|body| body.get("message")?.as_str().map(str::to_ascii_lowercase))
+        .is_some_and(|message| message.contains("rate limit"))
 }
 
 /// A server failure or a rate limit (403 and 429, as GitHub sends them) is no
@@ -275,6 +340,7 @@ mod tests {
     fn answer(status: u16, body: Value) -> Answer {
         Answer {
             status,
+            rate_limited: false,
             body: serde_json::to_vec(&body).unwrap(),
         }
     }
@@ -418,19 +484,36 @@ mod tests {
             Ok(json!({"id":7}))
         );
         for (status, failure) in [
-            (302, GithubReadFailure::InvalidAnswer),
+            (301, GithubReadFailure::Moved),
+            (302, GithubReadFailure::Moved),
+            (304, GithubReadFailure::InvalidAnswer),
             (401, GithubReadFailure::Unauthorized),
             (403, GithubReadFailure::Unauthorized),
             (404, GithubReadFailure::NotFound),
-            (429, GithubReadFailure::Unreachable),
+            (410, GithubReadFailure::NotFound),
+            (429, GithubReadFailure::RateLimited),
             (502, GithubReadFailure::Unreachable),
         ] {
             assert_eq!(repository_answer(&answer(status, json!({}))), Err(failure));
         }
         assert_eq!(
             repository_answer(&Answer {
-                status: 200,
-                body: b"not JSON".to_vec()
+                rate_limited: true,
+                ..answer(403, json!({"message": "Forbidden"}))
+            }),
+            Err(GithubReadFailure::RateLimited)
+        );
+        assert_eq!(
+            repository_answer(&answer(
+                403,
+                json!({"message": "You have exceeded a secondary rate limit."})
+            )),
+            Err(GithubReadFailure::RateLimited)
+        );
+        assert_eq!(
+            repository_answer(&Answer {
+                body: b"not JSON".to_vec(),
+                ..answer(200, json!({}))
             }),
             Err(GithubReadFailure::InvalidAnswer)
         );

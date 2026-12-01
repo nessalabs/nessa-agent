@@ -71,13 +71,16 @@ describe("agent37 api", () => {
       updatedAtMs: 200,
     }
     const seenOptions = new Map<string, unknown>()
+    const seenParams = new Map<string, unknown>()
     const cloud = createCloudApi({
-      request: async (method: string, _params?: unknown, options?: unknown) => {
+      request: async (method: string, params?: unknown, options?: unknown) => {
         seenOptions.set(method, options)
+        seenParams.set(method, params)
         switch (method) {
           case "cloud.boxes.list":
             return { boxes: [sample] }
           case "cloud.boxes.create":
+          case "cloud.boxes.ensure":
             return { cloudBox: sample, credential: "enroll-once" }
           case "cloud.boxes.wake":
             return {
@@ -107,6 +110,12 @@ describe("agent37 api", () => {
       cloudBox: sample,
       credential: "enroll-once",
     })
+    expect(await cloud.boxes.ensure("boat")).toEqual({
+      cloudBox: sample,
+      credential: "enroll-once",
+    })
+    expect(seenParams.get("cloud.boxes.ensure")).toEqual({ cloud: "boat" })
+    expect(seenOptions.get("cloud.boxes.ensure")).toEqual({ atLeastMs: 240_000 })
     expect(await cloud.boxes.wake(sample.boxId)).toEqual({
       boxId: sample.boxId,
       url: "wss://rotated.example.com/",
@@ -125,5 +134,22 @@ describe("agent37 api", () => {
     expect(seenOptions.get("cloud.boxes.wake")).toEqual({ atLeastMs: 150_000 })
     expect(seenOptions.get("cloud.boxes.sleep")).toEqual({ atLeastMs: 60_000 })
     expect(seenOptions.get("cloud.boxes.delete")).toEqual({ atLeastMs: 60_000 })
+  })
+
+  it("reads a box some project starts on as in use when it is deleted", async () => {
+    const cloud = createCloudApi({
+      request: async () => {
+        throw new NessaRpcError("cloud_box_in_use", "in use")
+      },
+    } as never)
+    await expect(
+      cloud.boxes.delete("11111111-2222-4333-8444-555555555555"),
+    ).rejects.toMatchObject({
+      name: "NessaCloudBoxError",
+      refusal: "cloud_box_in_use",
+    })
+    await expect(cloud.boxes.ensure("boat")).rejects.toMatchObject({
+      refusal: "cloud_box_in_use",
+    })
   })
 })

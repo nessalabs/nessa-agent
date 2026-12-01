@@ -55,6 +55,7 @@ function view() {
     queueComplete: true,
     transcriptState: "complete",
     artifacts: [],
+    artifactsTotal: 0,
     notes: [],
     unreadable: [],
     unreadableTruncated: false,
@@ -1831,7 +1832,21 @@ describe("the view's artifacts", () => {
     mimeType: "application/pdf",
     size: 2048,
   }
-  const withArtifacts = (artifacts: unknown) => ({ ...view(), artifacts })
+  const withArtifacts = (artifacts: unknown, artifactsTotal?: number) => ({
+    ...view(),
+    artifacts,
+    artifactsTotal: artifactsTotal ?? (Array.isArray(artifacts) ? artifacts.length : 0),
+  })
+
+  it("carries how many were published in all, never fewer than it lists", () => {
+    expect(
+      conversationView(withArtifacts([artifact], 200), "conversation").artifactsTotal,
+    ).toBe(200)
+    for (const total of [0, -1, 1.5, 2 ** 32])
+      expect(() =>
+        conversationView(withArtifacts([artifact, artifact], total), "conversation"),
+      ).toThrow(/artifacts total/)
+  })
 
   it("accepts the published shape, the newest 64 at most", () => {
     const listed = [

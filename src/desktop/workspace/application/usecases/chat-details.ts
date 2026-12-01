@@ -1,0 +1,70 @@
+import {
+  stepChatDetails,
+  type ChangesMode,
+  type ChatDetailsEvent,
+  type ChatViewRequest,
+  type FileTabs,
+} from "../../model/chat-details"
+import { panesOf } from "../../../split-panes/model/pane-layout"
+import type { WorkspaceState } from "../workspace-state"
+
+function step(state: WorkspaceState, event: ChatDetailsEvent): WorkspaceState {
+  const chatDetails = stepChatDetails(state.chatDetails, event)
+  return chatDetails === state.chatDetails ? state : { ...state, chatDetails }
+}
+
+export function toggleChatDetails(
+  state: WorkspaceState,
+  { pane, instant }: { pane?: number; instant?: boolean },
+): WorkspaceState {
+  const target = pane ?? state.panes?.focused
+  if (target === undefined) return state
+  return step(state, { kind: "toggleCard", pane: target, instant: instant ?? false })
+}
+
+export function closeChatDetails(state: WorkspaceState): WorkspaceState {
+  return step(state, { kind: "closeCard" })
+}
+
+export function openView(state: WorkspaceState, view: ChatViewRequest): WorkspaceState {
+  return step(state, { kind: "openView", view })
+}
+
+export function closeView(state: WorkspaceState): WorkspaceState {
+  return step(state, { kind: "closeView" })
+}
+
+export function setViewSideChat(
+  state: WorkspaceState,
+  { shown }: { shown: boolean },
+): WorkspaceState {
+  return step(state, { kind: "setSideChat", shown })
+}
+
+export function setViewSidebarHidden(
+  state: WorkspaceState,
+  { hidden }: { hidden: boolean },
+): WorkspaceState {
+  return step(state, { kind: "setSidebarHidden", hidden })
+}
+
+export function setViewFileTabs(state: WorkspaceState, tabs: FileTabs): WorkspaceState {
+  return step(state, { kind: "setFileTabs", tabs })
+}
+
+export function setChangesMode(
+  state: WorkspaceState,
+  { mode }: { mode: ChangesMode },
+): WorkspaceState {
+  return step(state, { kind: "setChangesMode", mode })
+}
+
+export function keepChatDetails(state: WorkspaceState): WorkspaceState {
+  const { card, view } = state.chatDetails
+  if (!card && !view) return state
+  return step(state, {
+    kind: "keep",
+    panes: state.panes ? panesOf(state.panes).map((pane) => pane.key) : [],
+    sessions: state.status === "ready" ? Object.keys(state.sessions) : null,
+  })
+}

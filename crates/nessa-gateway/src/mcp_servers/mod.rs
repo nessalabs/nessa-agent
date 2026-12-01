@@ -3,5 +3,5 @@
 //! `mcp_servers`, beside the conversations that use them.
 #[cfg(unix)]
 pub use nessa_conversation::mcp_servers::conversation_tools;
-pub use nessa_conversation::mcp_servers::{application, domain, infrastructure};
+pub use nessa_conversation::mcp_servers::{application, domain, infrastructure, owner_ask};
 pub mod entrypoint;

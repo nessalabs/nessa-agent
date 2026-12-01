@@ -86,6 +86,7 @@ fn blank(text: &str) -> ConversationView {
         lease: None,
         setup: None,
         artifacts: Vec::new(),
+        artifacts_total: 0,
         notes: Vec::new(),
         unreadable: Vec::new(),
         unreadable_truncated: false,

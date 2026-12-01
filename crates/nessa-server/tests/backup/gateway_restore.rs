@@ -1459,3 +1459,107 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
         }
     }
 }
+
+/// Issues and the channels they name their projects by are whole SQLite
+/// images in a cut, and an accepted restore serves both.
+#[tokio::test]
+async fn a_restored_gateway_keeps_its_issues_and_channels() {
+    let namespace = tempfile::tempdir().unwrap();
+    let root = namespace.path();
+    let conversations = root.join("conversations");
+    nessa_local_storage::create_directory(&conversations).unwrap();
+    for (name, row) in [
+        ("issues.sqlite3", "issue-kept"),
+        ("channels.sqlite3", "channel-kept"),
+    ] {
+        let path = conversations.join(name);
+        if name == "issues.sqlite3" {
+            drop(nessa_issues::infrastructure::LocalIssueStore::open(&path).unwrap());
+        } else {
+            drop(
+                nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap(),
+            );
+        }
+        let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(&format!(
+                "CREATE TABLE kept (id TEXT NOT NULL); INSERT INTO kept VALUES ('{row}');"
+            ))
+            .unwrap();
+    }
+    let incarnation = |path: &std::path::Path| -> String {
+        nessa_local_database::rusqlite::Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT value FROM store_meta WHERE key = 'incarnation'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let backed_up = incarnation(&conversations.join("issues.sqlite3"));
+
+    let inventory = FileDeletionLog::open(root.join("backup")).unwrap();
+    let published = tempfile::tempdir().unwrap();
+    capture_namespace(
+        root,
+        &OpenAdmission,
+        &inventory,
+        &DirectoryPublisher::new(published.path().join("cut")),
+        &Clock(8),
+        &inventory.key(),
+    )
+    .await
+    .unwrap();
+    let key_file = published.path().join("mac.key");
+    {
+        use std::io::Write;
+        nessa_local_storage::open(&key_file, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(&inventory.key().0)
+            .unwrap();
+    }
+    let destination_root = tempfile::tempdir().unwrap();
+    let gateway_root = tempfile::tempdir().unwrap();
+    let destination = destination_root.path().join("tree");
+    let gateway = gateway_root.path().join("gateway");
+    nessa_local_storage::create_directory(&gateway).unwrap();
+    let (code, text) = run(&[
+        arg("stage"),
+        arg("--bundle"),
+        published.path().join("cut").into_os_string(),
+        arg("--mac-key-file"),
+        key_file.into_os_string(),
+        arg("--destination"),
+        destination.as_os_str().to_os_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = run(&[
+        arg("accept"),
+        arg("--destination"),
+        destination.as_os_str().to_os_string(),
+        arg("--namespace"),
+        gateway.as_os_str().to_os_string(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    startup_authority(&gateway).unwrap().unwrap();
+
+    for (name, row) in [
+        ("issues.sqlite3", "issue-kept"),
+        ("channels.sqlite3", "channel-kept"),
+    ] {
+        let served = nessa_local_database::rusqlite::Connection::open(
+            gateway.join("conversations").join(name),
+        )
+        .unwrap();
+        let kept: String = served
+            .query_row("SELECT id FROM kept", [], |row| row.get(0))
+            .unwrap_or_else(|error| panic!("{name} was not restored: {error}"));
+        assert_eq!(kept, row);
+    }
+    let served = incarnation(&gateway.join("conversations").join("issues.sqlite3"));
+    assert_ne!(
+        served, backed_up,
+        "a restored issue store kept the old incarnation"
+    );
+}

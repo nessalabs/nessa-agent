@@ -24,6 +24,7 @@ CREATE TABLE channels (
     thread_placement TEXT NOT NULL DEFAULT 'local' CHECK (length(thread_placement) BETWEEN 1 AND 253),
     -- Whether its coordinator is on; off keeps its main conversation.
     coordinator_on INTEGER NOT NULL DEFAULT 1 CHECK (coordinator_on IN (0, 1)),
+    twin_of TEXT,
     UNIQUE (organization_id, owner_id, request_id)
 ) STRICT;
 CREATE TABLE channel_conversations (
@@ -80,4 +81,21 @@ CREATE TABLE default_coordinator_replacements (
     coordinator TEXT NOT NULL UNIQUE,
     cause TEXT NOT NULL CHECK (cause = 'coordinator_conversation_erased')
 ) STRICT;
-PRAGMA user_version = 9;
+CREATE TABLE change_guides (
+    root TEXT PRIMARY KEY NOT NULL,
+    version TEXT NOT NULL CHECK (length(version) = 64),
+    guide TEXT NOT NULL,
+    conversation TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX change_guides_by_conversation ON change_guides (conversation);
+CREATE TABLE channel_places (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK (version >= 0),
+    home_box TEXT,
+    twins TEXT NOT NULL,
+    PRIMARY KEY (organization_id, owner_id, channel)
+) STRICT;
+CREATE INDEX channel_places_by_home ON channel_places (home_box) WHERE home_box IS NOT NULL;
+PRAGMA user_version = 11;

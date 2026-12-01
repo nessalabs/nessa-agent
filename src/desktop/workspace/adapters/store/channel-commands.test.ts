@@ -111,6 +111,7 @@ describe("opening", () => {
     expect(store.getState().workspace.channelMaking).toEqual({
       creatable: false,
       pickable: false,
+      sources: false,
       home: null,
     })
   })
@@ -163,6 +164,22 @@ describe("asking", () => {
     expect(flowOf(store)?.asking).toBe("folder")
     store.dispatch(answerChannelStep())
     expect(flowOf(store)?.asking).toBeNull()
+  })
+
+  it("asks where issues come from where the source takes it, and sends the repository", async () => {
+    const source = { ...channels(), issueSources: true }
+    const { store } = await storeWith({ channels: source })
+    store.dispatch(openChannelCreation())
+    store.dispatch(draftChannel({ change: { name: "a" } }))
+    store.dispatch(answerChannelStep())
+    store.dispatch(answerChannelStep())
+    expect(flowOf(store)?.asking).toBe("issues")
+    store.dispatch(
+      draftChannel({ change: { issues: { kind: "github", repository: "o/r" } } }),
+    )
+    expect(flowOf(store)?.draft.issues).toEqual({ kind: "github", repository: "o/r" })
+    store.dispatch(draftChannel({ change: { issues: undefined } }))
+    expect(flowOf(store)?.draft.issues).toBeUndefined()
   })
 
   it("leaves a name that is not one unanswered when another step is asked", async () => {

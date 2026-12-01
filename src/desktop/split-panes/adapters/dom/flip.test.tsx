@@ -89,6 +89,46 @@ it("slides a carried element by its own difference, wherever the browser draws a
   await act(async () => root.unmount())
 })
 
+/**
+ * The sidebar folds with the Agents overview up: the overview's layer slides,
+ * and what it covers — inert under it, but still painted — slides with it.
+ * Left where it lands, the list stood uncovered beside the sliding layer for
+ * the whole fold (`ui/cover.ts`). A column folded away is inert and not
+ * covered: it is left where it lands.
+ */
+it("slides what a cover hides with the cover, and leaves a folded column where it lands", async () => {
+  function Covered({ open }: { open: boolean }) {
+    const root = useRef<HTMLDivElement>(null)
+    return (
+      <FlipScope shape={String(open)} root={root}>
+        <div ref={root}>
+          <div data-flip="slide" data-flip-id="overview" data-left={open ? 216 : 0} />
+          <div inert data-under-cover="">
+            <div data-flip="slide" data-flip-id="list" data-left={open ? 216 : 0} />
+          </div>
+          <div inert>
+            <div data-flip="slide" data-flip-id="folded" data-left={open ? 216 : 0} />
+          </div>
+        </div>
+      </FlipScope>
+    )
+  }
+  let toggle: () => void = () => {}
+  function Window() {
+    const [open, setOpen] = useState(true)
+    toggle = () => setOpen(false)
+    return <Covered open={open} />
+  }
+  const root = createRoot(host)
+  await act(async () => root.render(<Window />))
+  await act(async () => toggle())
+  expect(begun).toEqual([
+    { id: "overview", shift: 216 },
+    { id: "list", shift: 216 },
+  ])
+  await act(async () => root.unmount())
+})
+
 it("holds a pane's pinned name where it stands while its pane moves under it", async () => {
   const played = new Map<
     string,

@@ -28,6 +28,15 @@ page's linked model, and runs them sequentially through the canonical service.
 It does not execute the program described by a chart. Bare Node works too:
 `node scripts/state-docs/check.mjs --models`.
 
+Repeat `--page=<document-id>` on the model or probe command for a scoped run.
+`--registered` on the probe command runs every page that has registered
+controls, without requiring every model to have them. That leaves a gap: a
+page with no registered controls is not probed at all, so a new model can
+land with none. Add its controls in the same change.
+The full catalog is still validated; an unknown page or a page without a linked
+model is refused. Add `--write` only to the model command to save receipts for
+those pages without changing unrelated receipts.
+
 `docs:state:coverage` also accounts for each accepted page. Direct model metadata
 comes from the catalog; a shared model must be linked in the page's `Model coverage`
 section. Stateful leaf pages and stateful parents without a direct/shared owner
@@ -75,3 +84,8 @@ progress goes to stderr. Exit 0 means the originals passed and all controls
 broke their expected rules, 1 means an assertion failed, and 2 means setup or
 execution was unavailable. This is design-test evidence, not a product fault
 injection or a proof of the implementation.
+
+A scoped probe reports counterexample paths. Probes can also assert an expected
+violation by adding a named invariant to the original spec's rule set without
+editing the spec. This keeps documented gaps visible without recording them
+as failures of the passing baseline contract.

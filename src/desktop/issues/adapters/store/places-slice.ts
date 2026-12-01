@@ -1,0 +1,199 @@
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
+import * as tabsModel from "../../model/project-tabs"
+import { noTabs, type ProjectTabs } from "../../model/project-tabs"
+
+export type IssuesShown =
+  | { readonly kind: "all" }
+  | { readonly kind: "page"; readonly project: string; readonly issueId: string }
+  | { readonly kind: "project"; readonly project: string }
+  | { readonly kind: "panes" }
+
+export interface PlacesState {
+  readonly shown: IssuesShown
+  readonly projects: Readonly<Record<string, ProjectTabs>>
+  readonly browsers: number
+  readonly creating: boolean
+}
+
+const initialState: PlacesState = {
+  shown: { kind: "all" },
+  projects: {},
+  browsers: 0,
+  creating: false,
+}
+
+export function tabsOf(state: PlacesState, project: string): ProjectTabs {
+  return Object.hasOwn(state.projects, project)
+    ? (state.projects[project] as ProjectTabs)
+    : noTabs
+}
+
+function change(
+  state: PlacesState,
+  project: string,
+  next: (tabs: ProjectTabs) => ProjectTabs,
+  shown: IssuesShown = { kind: "project", project },
+): PlacesState {
+  const before = tabsOf(state, project)
+  const after = next(before)
+  const sameShown =
+    state.shown.kind === shown.kind &&
+    (shown.kind !== "project" ||
+      (state.shown.kind === "project" && state.shown.project === shown.project))
+  if (after === before && Object.hasOwn(state.projects, project) && sameShown)
+    return state
+  return {
+    ...state,
+    shown: sameShown ? state.shown : shown,
+    projects: { ...state.projects, [project]: after },
+  }
+}
+
+type Project = { readonly project: string }
+type Opening = Project & { readonly draftId: string }
+
+const placesSlice = createSlice({
+  name: "issues/places",
+  initialState,
+  reducers: {
+    allShown: (state) =>
+      state.shown.kind === "all" ? state : { ...state, shown: { kind: "all" } },
+    allPageShown: (state, { payload }: PayloadAction<Project & { issueId: string }>) =>
+      state.shown.kind === "page" &&
+      state.shown.project === payload.project &&
+      state.shown.issueId === payload.issueId
+        ? state
+        : {
+            ...state,
+            shown: { kind: "page", project: payload.project, issueId: payload.issueId },
+          },
+    projectShown: (state, { payload }: PayloadAction<Opening>) =>
+      change(state, payload.project, (tabs) => tabs),
+    leadShown: (state, { payload }: PayloadAction<Opening>) =>
+      change(state, payload.project, tabsModel.toLead),
+    tabSelected: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
+      change(state, payload.project, (tabs) => tabsModel.select(tabs, payload.tab)),
+    tabClosed: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
+      change(state, payload.project, (tabs) => tabsModel.close(tabs, payload.tab)),
+    tasksAdded: (state, { payload }: PayloadAction<Project>) =>
+      change(state, payload.project, tabsModel.addTasks),
+    taskOpened: (state, { payload }: PayloadAction<Project & { issueId: string }>) =>
+      change(state, payload.project, (tabs) => tabsModel.openTask(tabs, payload.issueId)),
+    taskTabOpened: (state, { payload }: PayloadAction<Project & { issueId: string }>) =>
+      change(
+        state,
+        payload.project,
+        (tabs) => tabsModel.taskTab(tabs, payload.issueId),
+        state.shown,
+      ),
+    backToList: (state, { payload }: PayloadAction<Project>) =>
+      change(state, payload.project, tabsModel.backToList),
+    browserAdded: (state, { payload }: PayloadAction<Project & { url: string }>) => {
+      const browsers = state.browsers + 1
+      return {
+        ...change(state, payload.project, (tabs) =>
+          tabsModel.addBrowser(tabs, browsers, payload.url),
+        ),
+        browsers,
+      }
+    },
+    newTaskAsked: (state) => {
+      if (state.shown.kind === "project")
+        return {
+          ...change(state, state.shown.project, tabsModel.backToList),
+          creating: true,
+        }
+      if (state.shown.kind !== "all")
+        return { ...state, shown: { kind: "all" }, creating: true }
+      return state.creating ? state : { ...state, creating: true }
+    },
+    newTaskClosed: (state) => (state.creating ? { ...state, creating: false } : state),
+    browserMoved: (
+      state,
+      {
+        payload,
+      }: PayloadAction<Project & { tab: string; url: string; title: string | null }>,
+    ) =>
+      Object.hasOwn(state.projects, payload.project)
+        ? change(
+            state,
+            payload.project,
+            (tabs) =>
+              tabsModel.browserMoved(tabs, payload.tab, payload.url, payload.title),
+            state.shown,
+          )
+        : state,
+  },
+})
+
+export const placesActions = placesSlice.actions
+export const placesReducer = placesSlice.reducer
+
+export function followed(
+  state: PlacesState,
+  at: { project: string; lead: boolean; sessionId: string } | null,
+): PlacesState {
+  if (at === null)
+    return state.shown.kind === "panes" ? state : { ...state, shown: { kind: "panes" } }
+  return change(state, at.project, (tabs) =>
+    at.lead ? tabsModel.toLead(tabs) : tabsModel.followChat(tabs, at.sessionId),
+  )
+}
+
+export function sessionsRenamed(
+  state: PlacesState,
+  renamed: ReadonlyMap<string, string>,
+): PlacesState {
+  let projects = state.projects
+  for (const [project, tabs] of Object.entries(state.projects)) {
+    const kept = tabsModel
+      .chatSessions(tabs)
+      .reduce(
+        (current, id) =>
+          renamed.has(id)
+            ? tabsModel.renameSession(current, id, renamed.get(id) ?? id)
+            : current,
+        tabs,
+      )
+    if (kept !== tabs) projects = { ...projects, [project]: kept }
+  }
+  return projects === state.projects ? state : { ...state, projects }
+}
+
+export function sessionsGone(state: PlacesState, gone: ReadonlySet<string>): PlacesState {
+  let projects = state.projects
+  for (const [project, tabs] of Object.entries(state.projects)) {
+    const kept = tabsModel
+      .chatSessions(tabs)
+      .filter((id) => gone.has(id))
+      .reduce(tabsModel.dropSession, tabs)
+    if (kept !== tabs) projects = { ...projects, [project]: kept }
+  }
+  return projects === state.projects ? state : { ...state, projects }
+}
+
+export function projectsGone(state: PlacesState, live: ReadonlySet<string>): PlacesState {
+  const gone = Object.keys(state.projects).filter((project) => !live.has(project))
+  const shownGone =
+    (state.shown.kind === "project" || state.shown.kind === "page") &&
+    !live.has(state.shown.project)
+  if (gone.length === 0 && !shownGone) return state
+  return {
+    ...state,
+    shown: shownGone ? { kind: "all" } : state.shown,
+    projects: Object.fromEntries(
+      Object.entries(state.projects).filter(([project]) => live.has(project)),
+    ),
+  }
+}
+
+export const selectIssuesShown = (state: { issues: { places: PlacesState } }) =>
+  state.issues.places.shown
+
+export const selectCreating = (state: { issues: { places: PlacesState } }) =>
+  state.issues.places.creating
+
+export const selectProjectTabs = (
+  state: { issues: { places: PlacesState } },
+  project: string,
+): ProjectTabs => tabsOf(state.issues.places, project)

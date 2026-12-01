@@ -15,6 +15,7 @@
 import Ajv2020 from "ajv/dist/2020.js"
 import ts from "typescript"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
+import { protocolOutputs } from "./product-protocol/outputs.mjs"
 import { compile } from "json-schema-to-typescript"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -23,6 +24,7 @@ import { fileURLToPath } from "node:url"
 import { format, resolveConfig } from "prettier"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
+const outputPath = ({ path, envKey }) => process.env[envKey] ?? join(root, path)
 const protocolDir = join(root, "protocol")
 const schemaDir = join(protocolDir, "schemas/v1")
 const exportSchema = JSON.parse(readFileSync(join(schemaDir, "export.json"), "utf8"))
@@ -67,17 +69,6 @@ const frameShapes = rustWireShapes(
     Object.keys(commonDefinitions).map((name) => [`common.json#/$defs/${name}`, name]),
   ),
 )
-
-const outDir = join(root, "packages/nessa-client/src/generated")
-const outFile = process.env.NESSA_PROTOCOL_OUT ?? join(outDir, "protocol.ts")
-const catalogTsOut =
-  process.env.NESSA_PROTOCOL_CATALOG_TS_OUT ?? join(outDir, "catalog.ts")
-const catalogRsOut =
-  process.env.NESSA_PROTOCOL_CATALOG_RS_OUT ??
-  join(root, "crates/nessa-protocol/src/protocol/generated_catalog.rs")
-const typesRsOut =
-  process.env.NESSA_PROTOCOL_TYPES_RS_OUT ??
-  join(root, "crates/nessa-protocol/src/protocol/generated_types.rs")
 
 const SCHEMA_FILES = ["common.json", "server.json", "shortcuts.json"]
 
@@ -350,7 +341,7 @@ export const frameScalars = ${JSON.stringify(frameScalars)} as const
 `,
   {
     ...prettierConfig,
-    filepath: outFile,
+    filepath: outputPath(protocolOutputs.typescript),
   },
 )
 
@@ -490,12 +481,13 @@ const rustFormatted = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (rustFormatted.status !== 0) throw new Error(rustFormatted.stderr)
 // Validate every output before beginning publication; compute failure writes nothing.
-for (const [path, contents] of [
-  [outFile, formatted],
-  [catalogTsOut, catalogTsContents],
-  [catalogRsOut, catalogRsContents],
-  [typesRsOut, rustFormatted.stdout],
+for (const [output, contents] of [
+  [protocolOutputs.typescript, formatted],
+  [protocolOutputs.typescriptCatalog, catalogTsContents],
+  [protocolOutputs.rustCatalog, catalogRsContents],
+  [protocolOutputs.rustTypes, rustFormatted.stdout],
 ]) {
+  const path = outputPath(output)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, contents)
   console.log(`wrote ${path}`)

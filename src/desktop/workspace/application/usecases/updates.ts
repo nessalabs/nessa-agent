@@ -16,6 +16,8 @@ import {
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
+import { homeGateway, rooted, rootsOf } from "../../model/project-join"
+import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
 import { fromSource, knownToSource, supersedes } from "../../model/revision"
 import type { Transcript } from "../../model/transcript"
 import type { WorkspaceUpdate } from "../ports"
@@ -27,6 +29,7 @@ import {
   modelForNextTurn,
   paneIds,
   paneShowingSession,
+  rehomeDraft,
   sessionOf,
   shownIds,
   withPanes,
@@ -76,7 +79,11 @@ function holdsConversation(state: WorkspaceState, transcript: Transcript): boole
  * history. Once listed, its model comes from the source; draft choices do not
  * override the model of an established conversation (`sessions.test.ts`).
  */
-function summaryHeard(state: WorkspaceState, session: SessionSummary): WorkspaceState {
+function summaryHeard(state: WorkspaceState, heard: SessionSummary): WorkspaceState {
+  // Filed under its project here, by the channels the window holds, not by
+  // the source: a summary heard before its twin was known is filed again
+  // when the index says (`indexLoaded`), with no new revision needed.
+  const session = rooted(heard, rootsOf(state.channels))
   if (!fromSource(session) || removedSince(state, session)) return state
   if (!supersedes(session, sessionOf(state, session.id))) return state
   return withSession(
@@ -154,11 +161,16 @@ export function indexLoaded(
   const inChannel = index.sessions
   const listed = new Set(inChannel.map((session) => session.id))
   const kept = new Set(asked?.heard ?? [])
-  const heard = inChannel.reduce(summaryHeard, {
-    ...state,
-    sections: index.sections,
-    channels: index.channels,
-  })
+  const heard = inChannel.reduce(
+    summaryHeard,
+    draftsFollowHome(
+      refiled({
+        ...state,
+        sections: index.sections,
+        channels: index.channels,
+      }),
+    ),
+  )
   const reconciled = listedSessions(heard)
     .filter(
       (session) =>
@@ -219,6 +231,35 @@ export function indexLoaded(
   const model = defaultModel()
   if (!channelId || !model) return opened
   return createDraft(opened, { draftId, channelId, model })
+}
+
+/**
+ * Every held session in a channel that is now some project's twin, filed
+ * under that project. Where a session is filed is the channels' word, not a
+ * replacement of the summary, so its revision stays.
+ */
+function refiled(state: WorkspaceState): WorkspaceState {
+  const roots = rootsOf(state.channels)
+  if (roots.size === 0) return state
+  let sessions = state.sessions
+  for (const session of Object.values(state.sessions)) {
+    const filed = rooted(session, roots)
+    if (filed !== session) sessions = { ...sessions, [session.id]: filed }
+  }
+  return sessions === state.sessions ? state : { ...state, sessions }
+}
+
+function draftsFollowHome(state: WorkspaceState): WorkspaceState {
+  let next = state
+  for (const draft of Object.values(state.drafts)) {
+    const project = channelOf(next, draft.channelId)
+    if (!project?.places) continue
+    const home = homeGateway(project)
+    const { gatewayId, rawId } = parseQualifiedId(draft.id)
+    if (gatewayId !== home)
+      next = rehomeDraft(next, draft.id, qualifyEntityId(home, rawId))
+  }
+  return next
 }
 
 /** Every read still on its way that was asked before `read`: outrun by its answer. */

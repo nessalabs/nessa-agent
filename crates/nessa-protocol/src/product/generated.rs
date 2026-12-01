@@ -573,9 +573,301 @@ pub struct ArtifactReadParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactUnpublishParams {
+    pub conversation_id: String,
+    pub request_id: String,
+    pub digest: String,
+    pub mime_type: String,
+    pub size: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactReadResult {
     pub offset: u64,
     pub data: String,
+}
+pub type ChangesVersion = String;
+pub type ChangesPath = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChangedStatus {
+    #[serde(rename = "added")]
+    Added,
+    #[serde(rename = "modified")]
+    Modified,
+    #[serde(rename = "deleted")]
+    Deleted,
+    #[serde(rename = "renamed")]
+    Renamed,
+    #[serde(rename = "submodule")]
+    Submodule,
+}
+impl ChangedStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Modified => "modified",
+            Self::Deleted => "deleted",
+            Self::Renamed => "renamed",
+            Self::Submodule => "submodule",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ChangesErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "changes_unavailable")]
+    ChangesUnavailable,
+    #[serde(rename = "changes_git_unavailable")]
+    ChangesGitUnavailable,
+    #[serde(rename = "changes_git_failed")]
+    ChangesGitFailed,
+    #[serde(rename = "guide_stale")]
+    GuideStale,
+    #[serde(rename = "guide_unknown_path")]
+    GuideUnknownPath,
+    #[serde(rename = "guide_incomplete")]
+    GuideIncomplete,
+    #[serde(rename = "guide_parts_out_of_range")]
+    GuidePartsOutOfRange,
+    #[serde(rename = "guide_bad_range")]
+    GuideBadRange,
+    #[serde(rename = "guide_bad_sequence")]
+    GuideBadSequence,
+    #[serde(rename = "guide_too_large")]
+    GuideTooLarge,
+}
+impl ChangesErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesUnavailable => "changes_unavailable",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+            Self::GuideStale => "guide_stale",
+            Self::GuideUnknownPath => "guide_unknown_path",
+            Self::GuideIncomplete => "guide_incomplete",
+            Self::GuidePartsOutOfRange => "guide_parts_out_of_range",
+            Self::GuideBadRange => "guide_bad_range",
+            Self::GuideBadSequence => "guide_bad_sequence",
+            Self::GuideTooLarge => "guide_too_large",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesReadParams {
+    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<ChangesReadPage>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesReadPage {
+    pub version: ChangesVersion,
+    pub offset: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesRepository {
+    pub name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub branch: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub base_ref: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub base_commit: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangedFile {
+    pub path: ChangesPath,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_path: Option<String>,
+    pub status: ChangedStatus,
+    pub additions: u64,
+    pub deletions: u64,
+    pub binary: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub new_blob: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_blob: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub large_stamp: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesTotals {
+    pub files: u64,
+    pub additions: u64,
+    pub deletions: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesReadResult {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<ChangesVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<ChangesRepository>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<ChangedFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totals: Option<ChangesTotals>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesFileParams {
+    pub conversation_id: String,
+    pub version: ChangesVersion,
+    pub path: ChangesPath,
+    pub side: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub old_blob: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub new_blob: Option<String>,
+    pub offset: u64,
+    pub max_bytes: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesFileResult {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileLines {
+    pub start: u64,
+    pub end: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileRef {
+    pub path: ChangesPath,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<FileLines>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SequenceActor {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SequenceStep {
+    pub from: String,
+    pub to: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Sequence {
+    pub actors: Vec<SequenceActor>,
+    pub steps: Vec<SequenceStep>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeFlow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Sequence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Sequence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unchanged: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeOverview {
+    pub title: String,
+    pub summary: String,
+    pub points: Vec<String>,
+    pub flow: ChangeFlow,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuidePart {
+    pub title: String,
+    pub body: String,
+    pub files: Vec<FileRef>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmallerGroup {
+    pub label: String,
+    pub files: Vec<FileRef>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmallerRest {
+    pub label: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeSmaller {
+    pub summary: String,
+    pub groups: Vec<ChangeSmallerGroup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<ChangeSmallerRest>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeGuide {
+    pub overview: ChangeOverview,
+    pub parts: Vec<GuidePart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smaller: Option<ChangeSmaller>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideReadParams {
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide: Option<ChangeGuide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<ChangesVersion>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideSetParams {
+    pub conversation_id: String,
+    pub version: ChangesVersion,
+    pub guide: ChangeGuide,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesGuideSetResult {
+    pub root: String,
+    pub version: ChangesVersion,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -830,6 +1122,7 @@ pub struct ConversationView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<ConversationLease>,
     pub artifacts: Vec<ConversationArtifact>,
+    pub artifacts_total: u64,
     pub notes: Vec<ConversationNote>,
     pub handoffs: Vec<ConversationHandoff>,
     pub unreadable: Vec<ConversationUnreadable>,
@@ -1008,6 +1301,13 @@ pub struct OwnerDecisionOutcome {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPlanProgress {
+    pub completed: u64,
+    pub in_progress: u64,
+    pub total: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSummary {
     pub conversation_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -1017,6 +1317,10 @@ pub struct ConversationSummary {
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
     pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationPlanProgress>,
     pub archived: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
@@ -1028,6 +1332,7 @@ pub struct ConversationSummary {
 pub struct ConversationListResult {
     pub conversations: Vec<ConversationSummary>,
     pub complete: bool,
+    pub server_now_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_conversation_ids: Option<Vec<String>>,
 }
@@ -1904,6 +2209,8 @@ pub struct AppsStarterParams {
     pub package_version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServerRuntime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2521,6 +2828,8 @@ pub enum InstallableAgent {
     Codex,
     #[serde(rename = "opencode")]
     Opencode,
+    #[serde(rename = "kiro")]
+    Kiro,
 }
 impl InstallableAgent {
     pub fn as_str(self) -> &'static str {
@@ -2528,6 +2837,7 @@ impl InstallableAgent {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Opencode => "opencode",
+            Self::Kiro => "kiro",
         }
     }
 }
@@ -3201,6 +3511,8 @@ pub enum GithubErrorCode {
     GithubLiveCapacity,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+    #[serde(rename = "github_not_connected")]
+    GithubNotConnected,
 }
 impl GithubErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3213,8 +3525,24 @@ impl GithubErrorCode {
             Self::GithubLiveUnavailable => "github_live_unavailable",
             Self::GithubLiveCapacity => "github_live_capacity",
             Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubRepository {
+    pub id: u64,
+    pub full_name: String,
+    pub private: bool,
+    pub archived: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubRepositoriesResult {
+    pub repositories: Vec<GithubRepository>,
+    pub complete: bool,
+    pub install_url: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3565,12 +3893,15 @@ pub enum ConversationMessageRetiredReason {
     Expired,
     #[serde(rename = "permission_lost")]
     PermissionLost,
+    #[serde(rename = "withdrawn")]
+    Withdrawn,
 }
 impl ConversationMessageRetiredReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Expired => "expired",
             Self::PermissionLost => "permission_lost",
+            Self::Withdrawn => "withdrawn",
         }
     }
 }
@@ -4000,6 +4331,24 @@ pub enum ChannelErrorCode {
     ChannelStorageUnavailable,
     #[serde(rename = "temporarily_unavailable")]
     TemporarilyUnavailable,
+    #[serde(rename = "channel_issues_source_not_found")]
+    ChannelIssuesSourceNotFound,
+    #[serde(rename = "channel_issues_source_not_connected")]
+    ChannelIssuesSourceNotConnected,
+    #[serde(rename = "channel_issues_source_unauthorized")]
+    ChannelIssuesSourceUnauthorized,
+    #[serde(rename = "channel_issues_source_unreachable")]
+    ChannelIssuesSourceUnreachable,
+    #[serde(rename = "place_changed")]
+    PlaceChanged,
+    #[serde(rename = "box_not_found")]
+    BoxNotFound,
+    #[serde(rename = "channel_folder_too_large")]
+    ChannelFolderTooLarge,
+    #[serde(rename = "channel_copy_gone")]
+    ChannelCopyGone,
+    #[serde(rename = "channel_copy_mismatch")]
+    ChannelCopyMismatch,
 }
 impl ChannelErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4015,6 +4364,15 @@ impl ChannelErrorCode {
             Self::ChannelRequestConflict => "channel_request_conflict",
             Self::ChannelStorageUnavailable => "channel_storage_unavailable",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::ChannelIssuesSourceNotFound => "channel_issues_source_not_found",
+            Self::ChannelIssuesSourceNotConnected => "channel_issues_source_not_connected",
+            Self::ChannelIssuesSourceUnauthorized => "channel_issues_source_unauthorized",
+            Self::ChannelIssuesSourceUnreachable => "channel_issues_source_unreachable",
+            Self::PlaceChanged => "place_changed",
+            Self::BoxNotFound => "box_not_found",
+            Self::ChannelFolderTooLarge => "channel_folder_too_large",
+            Self::ChannelCopyGone => "channel_copy_gone",
+            Self::ChannelCopyMismatch => "channel_copy_mismatch",
         }
     }
 }
@@ -4030,10 +4388,36 @@ pub struct Channel {
     #[serde(deserialize_with = "Option::deserialize")]
     pub model: Option<String>,
     pub approval_mode: ApprovalMode,
+    pub notes: String,
     pub created_at_ms: u64,
     #[serde(deserialize_with = "Option::deserialize")]
     pub coordinator_conversation_id: Option<String>,
     pub coordinator_on: bool,
+    pub place: ChannelPlace,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub twin_of: Option<ChannelTwinOf>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelTwin {
+    pub r#box: String,
+    pub channel: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelPlace {
+    pub version: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub home_box: Option<String>,
+    pub twins: Vec<ChannelTwin>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelTwinOf {
+    pub gateway: String,
+    pub channel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4052,11 +4436,17 @@ pub struct ChannelCreateParams {
     pub resources: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinator: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issues: Option<IssueSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin_of: Option<ChannelTwinOf>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelCreateResult {
     pub channel: Channel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issues: Option<IssueSourceView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4069,6 +4459,66 @@ pub struct ChannelSetCoordinatorParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelSetCoordinatorResult {
     pub channel: Channel,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetHomeParams {
+    pub request_id: String,
+    pub channel_id: String,
+    pub expected_version: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub home: Option<ChannelTwin>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetHomeResult {
+    pub channel: Channel,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderPackParams {
+    pub request_id: String,
+    pub channel_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderPack {
+    pub size: u64,
+    pub digest: String,
+    pub history: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderPackResult {
+    pub pack: ChannelFolderPack,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderReadParams {
+    pub channel_id: String,
+    pub digest: String,
+    pub offset: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderReadResult {
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderSeedParams {
+    pub request_id: String,
+    pub channel_id: String,
+    pub digest: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelFolderSeedResult {
+    pub received: u64,
+    pub seeded: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4643,6 +5093,11 @@ pub struct CloudBoxCreateParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudBoxEnsureParams {
+    pub cloud: Cloud,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudBoxIdParams {
     pub box_id: String,
 }
@@ -4696,6 +5151,8 @@ pub enum CloudBoxErrorCode {
     CloudBoxNotActive,
     #[serde(rename = "cloud_box_active_work")]
     CloudBoxActiveWork,
+    #[serde(rename = "cloud_box_in_use")]
+    CloudBoxInUse,
     #[serde(rename = "cloud_box_admission_refused")]
     CloudBoxAdmissionRefused,
     #[serde(rename = "cloud_box_bootstrap_failed")]
@@ -4715,6 +5172,7 @@ impl CloudBoxErrorCode {
             Self::CloudBoxAlreadyExists => "cloud_box_already_exists",
             Self::CloudBoxNotActive => "cloud_box_not_active",
             Self::CloudBoxActiveWork => "cloud_box_active_work",
+            Self::CloudBoxInUse => "cloud_box_in_use",
             Self::CloudBoxAdmissionRefused => "cloud_box_admission_refused",
             Self::CloudBoxBootstrapFailed => "cloud_box_bootstrap_failed",
             Self::CloudBoxProviderFailed => "cloud_box_provider_failed",
@@ -5135,10 +5593,744 @@ pub struct TerminalOutput {
     pub view_id: TerminalViewId,
     pub message: String,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueStatus {
+    #[serde(rename = "backlog")]
+    Backlog,
+    #[serde(rename = "todo")]
+    Todo,
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "review")]
+    Review,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "canceled")]
+    Canceled,
+}
+impl IssueStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Backlog => "backlog",
+            Self::Todo => "todo",
+            Self::Working => "working",
+            Self::Review => "review",
+            Self::Done => "done",
+            Self::Canceled => "canceled",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssuePriority {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "urgent")]
+    Urgent,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "low")]
+    Low,
+}
+impl IssuePriority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Urgent => "urgent",
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueIntent {
+    #[serde(rename = "note")]
+    Note,
+    #[serde(rename = "plan")]
+    Plan,
+    #[serde(rename = "update")]
+    Update,
+    #[serde(rename = "question")]
+    Question,
+    #[serde(rename = "review")]
+    Review,
+    #[serde(rename = "done")]
+    Done,
+}
+impl IssueIntent {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Plan => "plan",
+            Self::Update => "update",
+            Self::Question => "question",
+            Self::Review => "review",
+            Self::Done => "done",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueActor {
+    pub kind: String,
+    pub id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueExternal {
+    pub source: String,
+    pub reference: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueAssignment {
+    pub thread_id: String,
+    pub started_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Issue {
+    pub issue_id: String,
+    pub number: u64,
+    pub project_id: String,
+    pub title: String,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_source_bytes: Option<u64>,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub external: Vec<IssueExternal>,
+    pub created_by: IssueActor,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub version: u64,
+    pub change_seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<IssueAssignment>,
+    pub helpers: Vec<IssueAssignment>,
+    pub child_count: u64,
+    pub done_children: u64,
+    pub entry_count: u64,
+    pub last_entry_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueEvent {
+    pub change: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_number: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<IssueOpenedValues>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueDecision {
+    pub thread_id: String,
+    pub decision_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueEntry {
+    pub entry_id: String,
+    pub at: u64,
+    pub author: IssueActor,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<IssueIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<IssueDecision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<IssueEvent>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "issue_not_found")]
+    IssueNotFound,
+    #[serde(rename = "issue_stale")]
+    IssueStale,
+    #[serde(rename = "issue_closed")]
+    IssueClosed,
+    #[serde(rename = "issue_status_move")]
+    IssueStatusMove,
+    #[serde(rename = "issue_already_there")]
+    IssueAlreadyThere,
+    #[serde(rename = "issue_not_there")]
+    IssueNotThere,
+    #[serde(rename = "issue_unchanged")]
+    IssueUnchanged,
+    #[serde(rename = "issue_own_parent")]
+    IssueOwnParent,
+    #[serde(rename = "issue_too_many_links")]
+    IssueTooManyLinks,
+    #[serde(rename = "issue_thread_not_found")]
+    IssueThreadNotFound,
+    #[serde(rename = "issue_project_external")]
+    IssueProjectExternal,
+    #[serde(rename = "issue_project_not_external")]
+    IssueProjectNotExternal,
+    #[serde(rename = "issue_source_not_connected")]
+    IssueSourceNotConnected,
+    #[serde(rename = "issue_source_not_found")]
+    IssueSourceNotFound,
+    #[serde(rename = "issue_source_unauthorized")]
+    IssueSourceUnauthorized,
+    #[serde(rename = "issue_source_unreachable")]
+    IssueSourceUnreachable,
+    #[serde(rename = "issue_not_permitted")]
+    IssueNotPermitted,
+    #[serde(rename = "issues_unavailable")]
+    IssuesUnavailable,
+    #[serde(rename = "issue_parent_cycle")]
+    IssueParentCycle,
+    #[serde(rename = "issue_parent_too_deep")]
+    IssueParentTooDeep,
+    #[serde(rename = "issue_parent_other_project")]
+    IssueParentOtherProject,
+    #[serde(rename = "issue_too_many_helpers")]
+    IssueTooManyHelpers,
+    #[serde(rename = "issue_mirror_field")]
+    IssueMirrorField,
+    #[serde(rename = "issue_source_stale")]
+    IssueSourceStale,
+    #[serde(rename = "issue_source_changed")]
+    IssueSourceChanged,
+    #[serde(rename = "issue_link_taken")]
+    IssueLinkTaken,
+    #[serde(rename = "issue_link_from_source")]
+    IssueLinkFromSource,
+    #[serde(rename = "issue_source_pending")]
+    IssueSourcePending,
+    #[serde(rename = "issue_source_rate_limited")]
+    IssueSourceRateLimited,
+    #[serde(rename = "issue_thread_not_started")]
+    IssueThreadNotStarted,
+}
+impl IssueErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::IssueNotFound => "issue_not_found",
+            Self::IssueStale => "issue_stale",
+            Self::IssueClosed => "issue_closed",
+            Self::IssueStatusMove => "issue_status_move",
+            Self::IssueAlreadyThere => "issue_already_there",
+            Self::IssueNotThere => "issue_not_there",
+            Self::IssueUnchanged => "issue_unchanged",
+            Self::IssueOwnParent => "issue_own_parent",
+            Self::IssueTooManyLinks => "issue_too_many_links",
+            Self::IssueThreadNotFound => "issue_thread_not_found",
+            Self::IssueProjectExternal => "issue_project_external",
+            Self::IssueProjectNotExternal => "issue_project_not_external",
+            Self::IssueSourceNotConnected => "issue_source_not_connected",
+            Self::IssueSourceNotFound => "issue_source_not_found",
+            Self::IssueSourceUnauthorized => "issue_source_unauthorized",
+            Self::IssueSourceUnreachable => "issue_source_unreachable",
+            Self::IssueNotPermitted => "issue_not_permitted",
+            Self::IssuesUnavailable => "issues_unavailable",
+            Self::IssueParentCycle => "issue_parent_cycle",
+            Self::IssueParentTooDeep => "issue_parent_too_deep",
+            Self::IssueParentOtherProject => "issue_parent_other_project",
+            Self::IssueTooManyHelpers => "issue_too_many_helpers",
+            Self::IssueMirrorField => "issue_mirror_field",
+            Self::IssueSourceStale => "issue_source_stale",
+            Self::IssueSourceChanged => "issue_source_changed",
+            Self::IssueLinkTaken => "issue_link_taken",
+            Self::IssueLinkFromSource => "issue_link_from_source",
+            Self::IssueSourcePending => "issue_source_pending",
+            Self::IssueSourceRateLimited => "issue_source_rate_limited",
+            Self::IssueThreadNotStarted => "issue_thread_not_started",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCreateParams {
+    pub project_id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<IssuePriority>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<Vec<IssueExternal>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_lead: Option<IssueStartLead>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCreateResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<IssueStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_closed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<IssueCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueListResult {
+    pub issues: Vec<IssueCard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<IssueCursor>,
+    pub head: IssueCursor,
+    pub more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restarted: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadParams {
+    pub issue: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadResult {
+    pub issue: Issue,
+    pub entries: Vec<IssueEntry>,
+    pub more_entries: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueUpdateParams {
+    pub issue: String,
+    pub version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<IssuePriority>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueUpdateResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetStatusParams {
+    pub issue: String,
+    pub version: u64,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetStatusResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueHandOffParams {
+    pub issue: String,
+    pub version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_lead: Option<IssueStartLead>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueHandOffResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetHelperParams {
+    pub issue: String,
+    pub version: u64,
+    pub thread_id: String,
+    pub helping: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetHelperResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCommentParams {
+    pub issue: String,
+    pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<IssueIntent>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCommentResult {
+    pub entry_id: String,
+    pub issue_id: String,
+    pub at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueLinkExternalParams {
+    pub issue: String,
+    pub version: u64,
+    pub external: IssueExternal,
+    pub linked: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueLinkExternalResult {
+    pub issue: Issue,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSource {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSourceView {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<u64>,
+    pub state: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSyncStatus {
+    pub state: String,
+    pub source_version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_synced_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_so_far: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadSourceParams {
+    pub project_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSetSourceParams {
+    pub project_id: String,
+    pub source: IssueSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_version: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSourceResult {
+    pub project_id: String,
+    pub source: IssueSourceView,
+    pub sync: IssueSyncStatus,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSyncParams {
+    pub project_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSyncResult {
+    pub status: IssueSyncStatus,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCursor {
+    pub incarnation: String,
+    pub change_seq: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCard {
+    pub issue_id: String,
+    pub number: u64,
+    pub project_id: String,
+    pub title: String,
+    pub description_bytes: u64,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub external: Vec<IssueExternal>,
+    pub created_by: IssueActor,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub version: u64,
+    pub change_seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<IssueAssignment>,
+    pub helpers: Vec<IssueAssignment>,
+    pub child_count: u64,
+    pub done_children: u64,
+    pub helper_count: u64,
+    pub entry_count: u64,
+    pub last_entry_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueOpenedValues {
+    pub title: String,
+    pub description: String,
+    pub description_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_cut: Option<bool>,
+    pub status: IssueStatus,
+    pub priority: IssuePriority,
+    pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    pub external: Vec<IssueExternal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_thread_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueEntryAck {
+    pub entry_id: String,
+    pub issue_id: String,
+    pub at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadTextParams {
+    pub issue: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadTextResult {
+    pub text: String,
+    pub bytes: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSubscribeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<IssueCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSubscribeResult {
+    pub subscription_id: ConversationSubscriptionId,
+    pub head: IssueCursor,
+    pub resumed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssuePageCursor {
+    pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssuePageParams {
+    pub subscription_id: ConversationSubscriptionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<IssuePageCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssuePageResult {
+    pub issues: Vec<IssueCard>,
+    pub complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<IssuePageCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub after: IssueCursor,
+    pub cursor: IssueCursor,
+    pub issues: Vec<IssueCard>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueProjectCount {
+    pub project_id: String,
+    pub open: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueCounts {
+    pub subscription_id: ConversationSubscriptionId,
+    pub projects: Vec<IssueProjectCount>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSourceChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub project_id: String,
+    pub source: IssueSourceView,
+    pub sync: IssueSyncStatus,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum IssueGithubRefresh {
+    #[serde(rename = "cached")]
+    Cached,
+    #[serde(rename = "now")]
+    Now,
+}
+impl IssueGithubRefresh {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cached => "cached",
+            Self::Now => "now",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadGithubParams {
+    pub issue: String,
+    pub refresh: IssueGithubRefresh,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubCheck {
+    pub name: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubPull {
+    pub reference: String,
+    pub title: String,
+    pub state: String,
+    pub roll: String,
+    pub commits: u64,
+    pub base: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<bool>,
+    pub reviewers: Vec<String>,
+    pub review: String,
+    pub checks: Vec<IssueGithubCheck>,
+    pub checks_truncated: bool,
+    pub checking: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubIssue {
+    pub reference: String,
+    pub title: String,
+    pub closed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueReadGithubResult {
+    pub issue_id: String,
+    pub read_at: u64,
+    pub fresh: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<u64>,
+    pub pull_requests: Vec<IssueGithubPull>,
+    pub issues: Vec<IssueGithubIssue>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueGithubChanged {
+    pub subscription_id: ConversationSubscriptionId,
+    pub issue_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueUnsubscribeParams {
+    pub subscription_id: ConversationSubscriptionId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueStartLead {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewOpenParams {
+    pub conversation_id: String,
+    pub port: u64,
+}
 pub const MAX_PEERS: usize = 64;
+pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
+pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = 4;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const CONVERSATION_SUBSCRIPTION_ID_PATTERN: &str = "^[1-9][0-9]{0,19}$";
 pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
@@ -5248,6 +6440,7 @@ pub mod product_method {
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
+    pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
     pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
     pub const ATTACHMENT_WRITE: &str = "attachment.write";
     pub const AGENTS_LIST: &str = "agents.list";
@@ -5302,6 +6495,7 @@ pub mod product_method {
     pub const DEVICES_LIST: &str = "devices.list";
     pub const GITHUB_CANCEL: &str = "github.cancel";
     pub const GITHUB_DISCONNECT: &str = "github.disconnect";
+    pub const GITHUB_REPOSITORIES: &str = "github.repositories";
     pub const PEER_ENROLL: &str = "peer.enroll";
     pub const PEER_LIST: &str = "peer.list";
     pub const PEER_FORGET: &str = "peer.forget";
@@ -5325,6 +6519,10 @@ pub mod product_method {
     pub const CHANNEL_CREATE: &str = "channel.create";
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
+    pub const CHANNEL_SET_HOME: &str = "channel.setHome";
+    pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
+    pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
+    pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
     pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
@@ -5348,8 +6546,10 @@ pub mod product_method {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const CLOUD_READ: &str = "cloud.read";
     pub const CLOUD_CHOOSE: &str = "cloud.choose";
+    pub const PREVIEW_OPEN: &str = "preview.open";
     pub const CLOUD_BOXES_LIST: &str = "cloud.boxes.list";
     pub const CLOUD_BOXES_CREATE: &str = "cloud.boxes.create";
+    pub const CLOUD_BOXES_ENSURE: &str = "cloud.boxes.ensure";
     pub const CLOUD_BOXES_WAKE: &str = "cloud.boxes.wake";
     pub const CLOUD_BOXES_SLEEP: &str = "cloud.boxes.sleep";
     pub const CLOUD_BOXES_RENAME: &str = "cloud.boxes.rename";
@@ -5373,6 +6573,27 @@ pub mod product_method {
     pub const TERMINAL_RESUME_SETTINGS: &str = "terminal.resumeSettings";
     pub const TERMINAL_SET_RESUME_SETTINGS: &str = "terminal.setResumeSettings";
     pub const TERMINAL_FORGET_SAVED: &str = "terminal.forgetSaved";
+    pub const ISSUE_CREATE: &str = "issue.create";
+    pub const ISSUE_LIST: &str = "issue.list";
+    pub const ISSUE_READ: &str = "issue.read";
+    pub const ISSUE_READ_TEXT: &str = "issue.readText";
+    pub const ISSUE_UPDATE: &str = "issue.update";
+    pub const ISSUE_SET_STATUS: &str = "issue.setStatus";
+    pub const ISSUE_HAND_OFF: &str = "issue.handOff";
+    pub const ISSUE_SET_HELPER: &str = "issue.setHelper";
+    pub const ISSUE_COMMENT: &str = "issue.comment";
+    pub const ISSUE_LINK_EXTERNAL: &str = "issue.linkExternal";
+    pub const CHANGES_READ: &str = "changes.read";
+    pub const CHANGES_FILE: &str = "changes.file";
+    pub const CHANGES_GUIDE_READ: &str = "changes.guide.read";
+    pub const CHANGES_GUIDE_SET: &str = "changes.guide.set";
+    pub const ISSUE_READ_SOURCE: &str = "issue.readSource";
+    pub const ISSUE_SET_SOURCE: &str = "issue.setSource";
+    pub const ISSUE_SYNC: &str = "issue.sync";
+    pub const ISSUE_READ_GITHUB: &str = "issue.readGithub";
+    pub const ISSUE_SUBSCRIBE: &str = "issue.subscribe";
+    pub const ISSUE_PAGE: &str = "issue.page";
+    pub const ISSUE_UNSUBSCRIBE: &str = "issue.unsubscribe";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -5383,6 +6604,11 @@ pub mod product_event {
     pub const CONVERSATION_SUBSCRIPTION_ENDED: &str = "conversation.subscriptionEnded";
     pub const GRANTS_CHANGED: &str = "grants.changed";
     pub const GRANTS_SUBSCRIPTION_ENDED: &str = "grants.subscriptionEnded";
+    pub const ISSUE_CHANGED: &str = "issue.changed";
+    pub const ISSUE_SOURCE_CHANGED: &str = "issue.sourceChanged";
+    pub const ISSUE_COUNTS: &str = "issue.counts";
+    pub const ISSUE_GITHUB_CHANGED: &str = "issue.githubChanged";
+    pub const ISSUE_SUBSCRIPTION_ENDED: &str = "issue.subscriptionEnded";
     pub const PERMISSION_REVIEW_WAITING: &str = "permission.reviewWaiting";
     pub const WORKSPACE_COMMAND: &str = "workspace.command";
     pub const CONVERSATION_EVENTS: &str = "conversation.events";
@@ -5568,7 +6794,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 160
+                items.len() <= 189
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -5629,6 +6855,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.delete",
     "conversation.reorder",
     "artifact.read",
+    "artifact.unpublish",
     "attachment.begin",
     "attachment.write",
     "agents.list",
@@ -5682,6 +6909,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "devices.list",
     "github.cancel",
     "github.disconnect",
+    "github.repositories",
     "peer.enroll",
     "peer.list",
     "peer.forget",
@@ -5705,6 +6933,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "channel.create",
     "channel.list",
     "channel.setCoordinator",
+    "channel.setHome",
+    "channel.folderPack",
+    "channel.folderRead",
+    "channel.folderSeed",
     "replyStyle.read",
     "replyStyle.set",
     "conversation.subscribeEvents",
@@ -5728,8 +6960,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agent37.disconnect",
     "cloud.read",
     "cloud.choose",
+    "preview.open",
     "cloud.boxes.list",
     "cloud.boxes.create",
+    "cloud.boxes.ensure",
     "cloud.boxes.wake",
     "cloud.boxes.sleep",
     "cloud.boxes.rename",
@@ -5753,6 +6987,27 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminal.resumeSettings",
     "terminal.setResumeSettings",
     "terminal.forgetSaved",
+    "issue.create",
+    "issue.list",
+    "issue.read",
+    "issue.readText",
+    "issue.update",
+    "issue.setStatus",
+    "issue.handOff",
+    "issue.setHelper",
+    "issue.comment",
+    "issue.linkExternal",
+    "changes.read",
+    "changes.file",
+    "changes.guide.read",
+    "changes.guide.set",
+    "issue.readSource",
+    "issue.setSource",
+    "issue.sync",
+    "issue.readGithub",
+    "issue.subscribe",
+    "issue.page",
+    "issue.unsubscribe",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -5782,6 +7037,7 @@ pub enum ProductLane {
     Deletions,
     UploadBegins,
     ArtifactReads,
+    ChangeReads,
 }
 
 impl ProductLane {
@@ -5794,6 +7050,7 @@ impl ProductLane {
         ProductLane::Deletions,
         ProductLane::UploadBegins,
         ProductLane::ArtifactReads,
+        ProductLane::ChangeReads,
     ];
 
     /// The lane's manifest spelling.
@@ -5806,6 +7063,7 @@ impl ProductLane {
             ProductLane::Deletions => "deletions",
             ProductLane::UploadBegins => "uploadBegins",
             ProductLane::ArtifactReads => "artifactReads",
+            ProductLane::ChangeReads => "changeReads",
         }
     }
 }
@@ -5891,6 +7149,8 @@ pub enum ProductMethod {
     ConversationReorder,
     /// `artifact.read`
     ArtifactRead,
+    /// `artifact.unpublish`
+    ArtifactUnpublish,
     /// `attachment.begin`
     AttachmentBegin,
     /// `attachment.write`
@@ -5997,6 +7257,8 @@ pub enum ProductMethod {
     GithubCancel,
     /// `github.disconnect`
     GithubDisconnect,
+    /// `github.repositories`
+    GithubRepositories,
     /// `peer.enroll`
     PeerEnroll,
     /// `peer.list`
@@ -6043,6 +7305,14 @@ pub enum ProductMethod {
     ChannelList,
     /// `channel.setCoordinator`
     ChannelSetCoordinator,
+    /// `channel.setHome`
+    ChannelSetHome,
+    /// `channel.folderPack`
+    ChannelFolderPack,
+    /// `channel.folderRead`
+    ChannelFolderRead,
+    /// `channel.folderSeed`
+    ChannelFolderSeed,
     /// `replyStyle.read`
     ReplyStyleRead,
     /// `replyStyle.set`
@@ -6089,10 +7359,14 @@ pub enum ProductMethod {
     CloudRead,
     /// `cloud.choose`
     CloudChoose,
+    /// `preview.open`
+    PreviewOpen,
     /// `cloud.boxes.list`
     CloudBoxesList,
     /// `cloud.boxes.create`
     CloudBoxesCreate,
+    /// `cloud.boxes.ensure`
+    CloudBoxesEnsure,
     /// `cloud.boxes.wake`
     CloudBoxesWake,
     /// `cloud.boxes.sleep`
@@ -6139,6 +7413,48 @@ pub enum ProductMethod {
     TerminalSetResumeSettings,
     /// `terminal.forgetSaved`
     TerminalForgetSaved,
+    /// `issue.create`
+    IssueCreate,
+    /// `issue.list`
+    IssueList,
+    /// `issue.read`
+    IssueRead,
+    /// `issue.readText`
+    IssueReadText,
+    /// `issue.update`
+    IssueUpdate,
+    /// `issue.setStatus`
+    IssueSetStatus,
+    /// `issue.handOff`
+    IssueHandOff,
+    /// `issue.setHelper`
+    IssueSetHelper,
+    /// `issue.comment`
+    IssueComment,
+    /// `issue.linkExternal`
+    IssueLinkExternal,
+    /// `changes.read`
+    ChangesRead,
+    /// `changes.file`
+    ChangesFile,
+    /// `changes.guide.read`
+    ChangesGuideRead,
+    /// `changes.guide.set`
+    ChangesGuideSet,
+    /// `issue.readSource`
+    IssueReadSource,
+    /// `issue.setSource`
+    IssueSetSource,
+    /// `issue.sync`
+    IssueSync,
+    /// `issue.readGithub`
+    IssueReadGithub,
+    /// `issue.subscribe`
+    IssueSubscribe,
+    /// `issue.page`
+    IssuePage,
+    /// `issue.unsubscribe`
+    IssueUnsubscribe,
 }
 
 impl ProductMethod {
@@ -6181,6 +7497,7 @@ impl ProductMethod {
         ProductMethod::ConversationDelete,
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
+        ProductMethod::ArtifactUnpublish,
         ProductMethod::AttachmentBegin,
         ProductMethod::AttachmentWrite,
         ProductMethod::AgentsList,
@@ -6234,6 +7551,7 @@ impl ProductMethod {
         ProductMethod::DevicesList,
         ProductMethod::GithubCancel,
         ProductMethod::GithubDisconnect,
+        ProductMethod::GithubRepositories,
         ProductMethod::PeerEnroll,
         ProductMethod::PeerList,
         ProductMethod::PeerForget,
@@ -6257,6 +7575,10 @@ impl ProductMethod {
         ProductMethod::ChannelCreate,
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
+        ProductMethod::ChannelSetHome,
+        ProductMethod::ChannelFolderPack,
+        ProductMethod::ChannelFolderRead,
+        ProductMethod::ChannelFolderSeed,
         ProductMethod::ReplyStyleRead,
         ProductMethod::ReplyStyleSet,
         ProductMethod::ConversationSubscribeEvents,
@@ -6280,8 +7602,10 @@ impl ProductMethod {
         ProductMethod::Agent37Disconnect,
         ProductMethod::CloudRead,
         ProductMethod::CloudChoose,
+        ProductMethod::PreviewOpen,
         ProductMethod::CloudBoxesList,
         ProductMethod::CloudBoxesCreate,
+        ProductMethod::CloudBoxesEnsure,
         ProductMethod::CloudBoxesWake,
         ProductMethod::CloudBoxesSleep,
         ProductMethod::CloudBoxesRename,
@@ -6305,6 +7629,27 @@ impl ProductMethod {
         ProductMethod::TerminalResumeSettings,
         ProductMethod::TerminalSetResumeSettings,
         ProductMethod::TerminalForgetSaved,
+        ProductMethod::IssueCreate,
+        ProductMethod::IssueList,
+        ProductMethod::IssueRead,
+        ProductMethod::IssueReadText,
+        ProductMethod::IssueUpdate,
+        ProductMethod::IssueSetStatus,
+        ProductMethod::IssueHandOff,
+        ProductMethod::IssueSetHelper,
+        ProductMethod::IssueComment,
+        ProductMethod::IssueLinkExternal,
+        ProductMethod::ChangesRead,
+        ProductMethod::ChangesFile,
+        ProductMethod::ChangesGuideRead,
+        ProductMethod::ChangesGuideSet,
+        ProductMethod::IssueReadSource,
+        ProductMethod::IssueSetSource,
+        ProductMethod::IssueSync,
+        ProductMethod::IssueReadGithub,
+        ProductMethod::IssueSubscribe,
+        ProductMethod::IssuePage,
+        ProductMethod::IssueUnsubscribe,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -6350,6 +7695,7 @@ impl ProductMethod {
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
+            "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
             "attachment.begin" => Some(ProductMethod::AttachmentBegin),
             "attachment.write" => Some(ProductMethod::AttachmentWrite),
             "agents.list" => Some(ProductMethod::AgentsList),
@@ -6405,6 +7751,7 @@ impl ProductMethod {
             "devices.list" => Some(ProductMethod::DevicesList),
             "github.cancel" => Some(ProductMethod::GithubCancel),
             "github.disconnect" => Some(ProductMethod::GithubDisconnect),
+            "github.repositories" => Some(ProductMethod::GithubRepositories),
             "peer.enroll" => Some(ProductMethod::PeerEnroll),
             "peer.list" => Some(ProductMethod::PeerList),
             "peer.forget" => Some(ProductMethod::PeerForget),
@@ -6430,6 +7777,10 @@ impl ProductMethod {
             "channel.create" => Some(ProductMethod::ChannelCreate),
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
+            "channel.setHome" => Some(ProductMethod::ChannelSetHome),
+            "channel.folderPack" => Some(ProductMethod::ChannelFolderPack),
+            "channel.folderRead" => Some(ProductMethod::ChannelFolderRead),
+            "channel.folderSeed" => Some(ProductMethod::ChannelFolderSeed),
             "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
             "conversation.subscribeEvents" => Some(ProductMethod::ConversationSubscribeEvents),
@@ -6453,8 +7804,10 @@ impl ProductMethod {
             "agent37.disconnect" => Some(ProductMethod::Agent37Disconnect),
             "cloud.read" => Some(ProductMethod::CloudRead),
             "cloud.choose" => Some(ProductMethod::CloudChoose),
+            "preview.open" => Some(ProductMethod::PreviewOpen),
             "cloud.boxes.list" => Some(ProductMethod::CloudBoxesList),
             "cloud.boxes.create" => Some(ProductMethod::CloudBoxesCreate),
+            "cloud.boxes.ensure" => Some(ProductMethod::CloudBoxesEnsure),
             "cloud.boxes.wake" => Some(ProductMethod::CloudBoxesWake),
             "cloud.boxes.sleep" => Some(ProductMethod::CloudBoxesSleep),
             "cloud.boxes.rename" => Some(ProductMethod::CloudBoxesRename),
@@ -6478,6 +7831,27 @@ impl ProductMethod {
             "terminal.resumeSettings" => Some(ProductMethod::TerminalResumeSettings),
             "terminal.setResumeSettings" => Some(ProductMethod::TerminalSetResumeSettings),
             "terminal.forgetSaved" => Some(ProductMethod::TerminalForgetSaved),
+            "issue.create" => Some(ProductMethod::IssueCreate),
+            "issue.list" => Some(ProductMethod::IssueList),
+            "issue.read" => Some(ProductMethod::IssueRead),
+            "issue.readText" => Some(ProductMethod::IssueReadText),
+            "issue.update" => Some(ProductMethod::IssueUpdate),
+            "issue.setStatus" => Some(ProductMethod::IssueSetStatus),
+            "issue.handOff" => Some(ProductMethod::IssueHandOff),
+            "issue.setHelper" => Some(ProductMethod::IssueSetHelper),
+            "issue.comment" => Some(ProductMethod::IssueComment),
+            "issue.linkExternal" => Some(ProductMethod::IssueLinkExternal),
+            "changes.read" => Some(ProductMethod::ChangesRead),
+            "changes.file" => Some(ProductMethod::ChangesFile),
+            "changes.guide.read" => Some(ProductMethod::ChangesGuideRead),
+            "changes.guide.set" => Some(ProductMethod::ChangesGuideSet),
+            "issue.readSource" => Some(ProductMethod::IssueReadSource),
+            "issue.setSource" => Some(ProductMethod::IssueSetSource),
+            "issue.sync" => Some(ProductMethod::IssueSync),
+            "issue.readGithub" => Some(ProductMethod::IssueReadGithub),
+            "issue.subscribe" => Some(ProductMethod::IssueSubscribe),
+            "issue.page" => Some(ProductMethod::IssuePage),
+            "issue.unsubscribe" => Some(ProductMethod::IssueUnsubscribe),
             _ => None,
         }
     }
@@ -6522,6 +7896,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => "conversation.delete",
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
+            ProductMethod::ArtifactUnpublish => "artifact.unpublish",
             ProductMethod::AttachmentBegin => "attachment.begin",
             ProductMethod::AttachmentWrite => "attachment.write",
             ProductMethod::AgentsList => "agents.list",
@@ -6577,6 +7952,7 @@ impl ProductMethod {
             ProductMethod::DevicesList => "devices.list",
             ProductMethod::GithubCancel => "github.cancel",
             ProductMethod::GithubDisconnect => "github.disconnect",
+            ProductMethod::GithubRepositories => "github.repositories",
             ProductMethod::PeerEnroll => "peer.enroll",
             ProductMethod::PeerList => "peer.list",
             ProductMethod::PeerForget => "peer.forget",
@@ -6600,6 +7976,10 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => "channel.create",
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
+            ProductMethod::ChannelSetHome => "channel.setHome",
+            ProductMethod::ChannelFolderPack => "channel.folderPack",
+            ProductMethod::ChannelFolderRead => "channel.folderRead",
+            ProductMethod::ChannelFolderSeed => "channel.folderSeed",
             ProductMethod::ReplyStyleRead => "replyStyle.read",
             ProductMethod::ReplyStyleSet => "replyStyle.set",
             ProductMethod::ConversationSubscribeEvents => "conversation.subscribeEvents",
@@ -6623,8 +8003,10 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => "agent37.disconnect",
             ProductMethod::CloudRead => "cloud.read",
             ProductMethod::CloudChoose => "cloud.choose",
+            ProductMethod::PreviewOpen => "preview.open",
             ProductMethod::CloudBoxesList => "cloud.boxes.list",
             ProductMethod::CloudBoxesCreate => "cloud.boxes.create",
+            ProductMethod::CloudBoxesEnsure => "cloud.boxes.ensure",
             ProductMethod::CloudBoxesWake => "cloud.boxes.wake",
             ProductMethod::CloudBoxesSleep => "cloud.boxes.sleep",
             ProductMethod::CloudBoxesRename => "cloud.boxes.rename",
@@ -6648,6 +8030,27 @@ impl ProductMethod {
             ProductMethod::TerminalResumeSettings => "terminal.resumeSettings",
             ProductMethod::TerminalSetResumeSettings => "terminal.setResumeSettings",
             ProductMethod::TerminalForgetSaved => "terminal.forgetSaved",
+            ProductMethod::IssueCreate => "issue.create",
+            ProductMethod::IssueList => "issue.list",
+            ProductMethod::IssueRead => "issue.read",
+            ProductMethod::IssueReadText => "issue.readText",
+            ProductMethod::IssueUpdate => "issue.update",
+            ProductMethod::IssueSetStatus => "issue.setStatus",
+            ProductMethod::IssueHandOff => "issue.handOff",
+            ProductMethod::IssueSetHelper => "issue.setHelper",
+            ProductMethod::IssueComment => "issue.comment",
+            ProductMethod::IssueLinkExternal => "issue.linkExternal",
+            ProductMethod::ChangesRead => "changes.read",
+            ProductMethod::ChangesFile => "changes.file",
+            ProductMethod::ChangesGuideRead => "changes.guide.read",
+            ProductMethod::ChangesGuideSet => "changes.guide.set",
+            ProductMethod::IssueReadSource => "issue.readSource",
+            ProductMethod::IssueSetSource => "issue.setSource",
+            ProductMethod::IssueSync => "issue.sync",
+            ProductMethod::IssueReadGithub => "issue.readGithub",
+            ProductMethod::IssueSubscribe => "issue.subscribe",
+            ProductMethod::IssuePage => "issue.page",
+            ProductMethod::IssueUnsubscribe => "issue.unsubscribe",
         }
     }
 
@@ -6692,6 +8095,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => Some("conversation.write"),
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
+            ProductMethod::ArtifactUnpublish => Some("conversation.write"),
             ProductMethod::AttachmentBegin => Some("conversation.write"),
             ProductMethod::AttachmentWrite => Some("conversation.write"),
             ProductMethod::AgentsList => Some("server.read"),
@@ -6745,6 +8149,7 @@ impl ProductMethod {
             ProductMethod::DevicesList => Some("server.read"),
             ProductMethod::GithubCancel => Some("credential.manage"),
             ProductMethod::GithubDisconnect => Some("credential.manage"),
+            ProductMethod::GithubRepositories => Some("credential.manage"),
             ProductMethod::PeerEnroll => Some("credential.manage"),
             ProductMethod::PeerList => Some("credential.manage"),
             ProductMethod::PeerForget => Some("credential.manage"),
@@ -6768,6 +8173,10 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
+            ProductMethod::ChannelSetHome => Some("conversation.write"),
+            ProductMethod::ChannelFolderPack => Some("conversation.write"),
+            ProductMethod::ChannelFolderRead => Some("conversation.write"),
+            ProductMethod::ChannelFolderSeed => Some("conversation.write"),
             ProductMethod::ReplyStyleRead => Some("conversation.write"),
             ProductMethod::ReplyStyleSet => Some("conversation.write"),
             ProductMethod::ConversationSubscribeEvents => Some("conversation.write"),
@@ -6791,8 +8200,10 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => Some("credential.manage"),
             ProductMethod::CloudRead => Some("credential.manage"),
             ProductMethod::CloudChoose => Some("credential.manage"),
+            ProductMethod::PreviewOpen => Some("credential.manage"),
             ProductMethod::CloudBoxesList => Some("credential.manage"),
             ProductMethod::CloudBoxesCreate => Some("credential.manage"),
+            ProductMethod::CloudBoxesEnsure => Some("credential.manage"),
             ProductMethod::CloudBoxesWake => Some("credential.manage"),
             ProductMethod::CloudBoxesSleep => Some("credential.manage"),
             ProductMethod::CloudBoxesRename => Some("credential.manage"),
@@ -6816,6 +8227,27 @@ impl ProductMethod {
             ProductMethod::TerminalResumeSettings => Some("credential.manage"),
             ProductMethod::TerminalSetResumeSettings => Some("credential.manage"),
             ProductMethod::TerminalForgetSaved => Some("credential.manage"),
+            ProductMethod::IssueCreate => Some("conversation.write"),
+            ProductMethod::IssueList => Some("conversation.write"),
+            ProductMethod::IssueRead => Some("conversation.write"),
+            ProductMethod::IssueReadText => Some("conversation.write"),
+            ProductMethod::IssueUpdate => Some("conversation.write"),
+            ProductMethod::IssueSetStatus => Some("conversation.write"),
+            ProductMethod::IssueHandOff => Some("conversation.write"),
+            ProductMethod::IssueSetHelper => Some("conversation.write"),
+            ProductMethod::IssueComment => Some("conversation.write"),
+            ProductMethod::IssueLinkExternal => Some("conversation.write"),
+            ProductMethod::ChangesRead => Some("conversation.write"),
+            ProductMethod::ChangesFile => Some("conversation.write"),
+            ProductMethod::ChangesGuideRead => Some("conversation.write"),
+            ProductMethod::ChangesGuideSet => Some("conversation.write"),
+            ProductMethod::IssueReadSource => Some("conversation.write"),
+            ProductMethod::IssueSetSource => Some("conversation.write"),
+            ProductMethod::IssueSync => Some("conversation.write"),
+            ProductMethod::IssueReadGithub => Some("conversation.write"),
+            ProductMethod::IssueSubscribe => Some("conversation.write"),
+            ProductMethod::IssuePage => Some("conversation.write"),
+            ProductMethod::IssueUnsubscribe => Some("conversation.write"),
         }
     }
 
@@ -6859,6 +8291,7 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactUnpublish => ProductLane::Controls,
             ProductMethod::AttachmentBegin => ProductLane::UploadBegins,
             ProductMethod::AttachmentWrite => ProductLane::Requests,
             ProductMethod::AgentsList => ProductLane::Requests,
@@ -6912,6 +8345,7 @@ impl ProductMethod {
             ProductMethod::DevicesList => ProductLane::Requests,
             ProductMethod::GithubCancel => ProductLane::Requests,
             ProductMethod::GithubDisconnect => ProductLane::Requests,
+            ProductMethod::GithubRepositories => ProductLane::Requests,
             ProductMethod::PeerEnroll => ProductLane::Requests,
             ProductMethod::PeerList => ProductLane::Requests,
             ProductMethod::PeerForget => ProductLane::Requests,
@@ -6935,6 +8369,10 @@ impl ProductMethod {
             ProductMethod::ChannelCreate => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
+            ProductMethod::ChannelSetHome => ProductLane::Requests,
+            ProductMethod::ChannelFolderPack => ProductLane::Requests,
+            ProductMethod::ChannelFolderRead => ProductLane::Requests,
+            ProductMethod::ChannelFolderSeed => ProductLane::Requests,
             ProductMethod::ReplyStyleRead => ProductLane::Requests,
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
             ProductMethod::ConversationSubscribeEvents => ProductLane::Requests,
@@ -6958,8 +8396,10 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => ProductLane::Requests,
             ProductMethod::CloudRead => ProductLane::Requests,
             ProductMethod::CloudChoose => ProductLane::Requests,
+            ProductMethod::PreviewOpen => ProductLane::Requests,
             ProductMethod::CloudBoxesList => ProductLane::Requests,
             ProductMethod::CloudBoxesCreate => ProductLane::Requests,
+            ProductMethod::CloudBoxesEnsure => ProductLane::Requests,
             ProductMethod::CloudBoxesWake => ProductLane::Requests,
             ProductMethod::CloudBoxesSleep => ProductLane::Requests,
             ProductMethod::CloudBoxesRename => ProductLane::Requests,
@@ -6983,6 +8423,27 @@ impl ProductMethod {
             ProductMethod::TerminalResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalSetResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalForgetSaved => ProductLane::Requests,
+            ProductMethod::IssueCreate => ProductLane::Requests,
+            ProductMethod::IssueList => ProductLane::Requests,
+            ProductMethod::IssueRead => ProductLane::Requests,
+            ProductMethod::IssueReadText => ProductLane::Requests,
+            ProductMethod::IssueUpdate => ProductLane::Requests,
+            ProductMethod::IssueSetStatus => ProductLane::Requests,
+            ProductMethod::IssueHandOff => ProductLane::Requests,
+            ProductMethod::IssueSetHelper => ProductLane::Requests,
+            ProductMethod::IssueComment => ProductLane::Requests,
+            ProductMethod::IssueLinkExternal => ProductLane::Requests,
+            ProductMethod::ChangesRead => ProductLane::ChangeReads,
+            ProductMethod::ChangesFile => ProductLane::ChangeReads,
+            ProductMethod::ChangesGuideRead => ProductLane::ChangeReads,
+            ProductMethod::ChangesGuideSet => ProductLane::ChangeReads,
+            ProductMethod::IssueReadSource => ProductLane::Requests,
+            ProductMethod::IssueSetSource => ProductLane::Requests,
+            ProductMethod::IssueSync => ProductLane::Requests,
+            ProductMethod::IssueReadGithub => ProductLane::Requests,
+            ProductMethod::IssueSubscribe => ProductLane::Requests,
+            ProductMethod::IssuePage => ProductLane::Requests,
+            ProductMethod::IssueUnsubscribe => ProductLane::Requests,
         }
     }
 
@@ -7110,6 +8571,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactRead => ProductParams::ArtifactRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactUnpublish => ProductParams::ArtifactUnpublish(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AttachmentBegin => ProductParams::AttachmentBegin(
@@ -7292,6 +8756,10 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::GithubDisconnect,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::GithubRepositories => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::GithubRepositories,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::PeerEnroll => ProductParams::PeerEnroll(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -7364,6 +8832,18 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ChannelSetCoordinator => ProductParams::ChannelSetCoordinator(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelFolderPack => ProductParams::ChannelFolderPack(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelFolderRead => ProductParams::ChannelFolderRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelFolderSeed => ProductParams::ChannelFolderSeed(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ReplyStyleRead => ProductParams::ReplyStyleRead(
@@ -7446,11 +8926,17 @@ impl ProductMethod {
             ProductMethod::CloudChoose => ProductParams::CloudChoose(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::PreviewOpen => ProductParams::PreviewOpen(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CloudBoxesList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::CloudBoxesList,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CloudBoxesCreate => ProductParams::CloudBoxesCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CloudBoxesEnsure => ProductParams::CloudBoxesEnsure(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::CloudBoxesWake => ProductParams::CloudBoxesWake(
@@ -7526,6 +9012,69 @@ impl ProductMethod {
             ProductMethod::TerminalForgetSaved => ProductParams::TerminalForgetSaved(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::IssueCreate => ProductParams::IssueCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueList => {
+                ProductParams::IssueList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueRead => {
+                ProductParams::IssueRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueReadText => ProductParams::IssueReadText(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueUpdate => ProductParams::IssueUpdate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSetStatus => ProductParams::IssueSetStatus(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueHandOff => ProductParams::IssueHandOff(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSetHelper => ProductParams::IssueSetHelper(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueComment => ProductParams::IssueComment(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueLinkExternal => ProductParams::IssueLinkExternal(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesRead => ProductParams::ChangesRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesFile => ProductParams::ChangesFile(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesGuideRead => ProductParams::ChangesGuideRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChangesGuideSet => ProductParams::ChangesGuideSet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueReadSource => ProductParams::IssueReadSource(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSetSource => ProductParams::IssueSetSource(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSync => {
+                ProductParams::IssueSync(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueReadGithub => ProductParams::IssueReadGithub(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssueSubscribe => ProductParams::IssueSubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::IssuePage => {
+                ProductParams::IssuePage(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::IssueUnsubscribe => ProductParams::IssueUnsubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
         })
     }
 }
@@ -7573,6 +9122,7 @@ pub enum ProductParams {
     ConversationDelete(ConversationDeleteParams),
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
+    ArtifactUnpublish(ArtifactUnpublishParams),
     AttachmentBegin(AttachmentBeginParams),
     AttachmentWrite(AttachmentWriteParams),
     AgentsList,
@@ -7626,6 +9176,7 @@ pub enum ProductParams {
     DevicesList,
     GithubCancel,
     GithubDisconnect,
+    GithubRepositories,
     PeerEnroll(PeerEnrollParams),
     PeerList,
     PeerForget(PeerForgetParams),
@@ -7649,6 +9200,10 @@ pub enum ProductParams {
     ChannelCreate(ChannelCreateParams),
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
+    ChannelSetHome(ChannelSetHomeParams),
+    ChannelFolderPack(ChannelFolderPackParams),
+    ChannelFolderRead(ChannelFolderReadParams),
+    ChannelFolderSeed(ChannelFolderSeedParams),
     ReplyStyleRead(ReplyStyleReadParams),
     ReplyStyleSet(ReplyStyleSetParams),
     ConversationSubscribeEvents(ConversationSubscribeEventsParams),
@@ -7672,8 +9227,10 @@ pub enum ProductParams {
     Agent37Disconnect,
     CloudRead,
     CloudChoose(CloudChooseParams),
+    PreviewOpen(PreviewOpenParams),
     CloudBoxesList,
     CloudBoxesCreate(CloudBoxCreateParams),
+    CloudBoxesEnsure(CloudBoxEnsureParams),
     CloudBoxesWake(CloudBoxIdParams),
     CloudBoxesSleep(CloudBoxIdParams),
     CloudBoxesRename(CloudBoxRenameParams),
@@ -7697,6 +9254,27 @@ pub enum ProductParams {
     TerminalResumeSettings,
     TerminalSetResumeSettings(TerminalResumeSettings),
     TerminalForgetSaved(TerminalForgetSavedParams),
+    IssueCreate(IssueCreateParams),
+    IssueList(IssueListParams),
+    IssueRead(IssueReadParams),
+    IssueReadText(IssueReadTextParams),
+    IssueUpdate(IssueUpdateParams),
+    IssueSetStatus(IssueSetStatusParams),
+    IssueHandOff(IssueHandOffParams),
+    IssueSetHelper(IssueSetHelperParams),
+    IssueComment(IssueCommentParams),
+    IssueLinkExternal(IssueLinkExternalParams),
+    ChangesRead(ChangesReadParams),
+    ChangesFile(ChangesFileParams),
+    ChangesGuideRead(ChangesGuideReadParams),
+    ChangesGuideSet(ChangesGuideSetParams),
+    IssueReadSource(IssueReadSourceParams),
+    IssueSetSource(IssueSetSourceParams),
+    IssueSync(IssueSyncParams),
+    IssueReadGithub(IssueReadGithubParams),
+    IssueSubscribe(IssueSubscribeParams),
+    IssuePage(IssuePageParams),
+    IssueUnsubscribe(IssueUnsubscribeParams),
 }
 
 impl ProductParams {
@@ -7750,6 +9328,7 @@ impl ProductParams {
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
+            ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
             ProductParams::AttachmentBegin(_) => ProductMethod::AttachmentBegin,
             ProductParams::AttachmentWrite(_) => ProductMethod::AttachmentWrite,
             ProductParams::AgentsList => ProductMethod::AgentsList,
@@ -7811,6 +9390,7 @@ impl ProductParams {
             ProductParams::DevicesList => ProductMethod::DevicesList,
             ProductParams::GithubCancel => ProductMethod::GithubCancel,
             ProductParams::GithubDisconnect => ProductMethod::GithubDisconnect,
+            ProductParams::GithubRepositories => ProductMethod::GithubRepositories,
             ProductParams::PeerEnroll(_) => ProductMethod::PeerEnroll,
             ProductParams::PeerList => ProductMethod::PeerList,
             ProductParams::PeerForget(_) => ProductMethod::PeerForget,
@@ -7838,6 +9418,10 @@ impl ProductParams {
             ProductParams::ChannelCreate(_) => ProductMethod::ChannelCreate,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
+            ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
+            ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
+            ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,
+            ProductParams::ChannelFolderSeed(_) => ProductMethod::ChannelFolderSeed,
             ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
             ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,
             ProductParams::ConversationSubscribeEvents(_) => {
@@ -7863,8 +9447,10 @@ impl ProductParams {
             ProductParams::Agent37Disconnect => ProductMethod::Agent37Disconnect,
             ProductParams::CloudRead => ProductMethod::CloudRead,
             ProductParams::CloudChoose(_) => ProductMethod::CloudChoose,
+            ProductParams::PreviewOpen(_) => ProductMethod::PreviewOpen,
             ProductParams::CloudBoxesList => ProductMethod::CloudBoxesList,
             ProductParams::CloudBoxesCreate(_) => ProductMethod::CloudBoxesCreate,
+            ProductParams::CloudBoxesEnsure(_) => ProductMethod::CloudBoxesEnsure,
             ProductParams::CloudBoxesWake(_) => ProductMethod::CloudBoxesWake,
             ProductParams::CloudBoxesSleep(_) => ProductMethod::CloudBoxesSleep,
             ProductParams::CloudBoxesRename(_) => ProductMethod::CloudBoxesRename,
@@ -7888,6 +9474,27 @@ impl ProductParams {
             ProductParams::TerminalResumeSettings => ProductMethod::TerminalResumeSettings,
             ProductParams::TerminalSetResumeSettings(_) => ProductMethod::TerminalSetResumeSettings,
             ProductParams::TerminalForgetSaved(_) => ProductMethod::TerminalForgetSaved,
+            ProductParams::IssueCreate(_) => ProductMethod::IssueCreate,
+            ProductParams::IssueList(_) => ProductMethod::IssueList,
+            ProductParams::IssueRead(_) => ProductMethod::IssueRead,
+            ProductParams::IssueReadText(_) => ProductMethod::IssueReadText,
+            ProductParams::IssueUpdate(_) => ProductMethod::IssueUpdate,
+            ProductParams::IssueSetStatus(_) => ProductMethod::IssueSetStatus,
+            ProductParams::IssueHandOff(_) => ProductMethod::IssueHandOff,
+            ProductParams::IssueSetHelper(_) => ProductMethod::IssueSetHelper,
+            ProductParams::IssueComment(_) => ProductMethod::IssueComment,
+            ProductParams::IssueLinkExternal(_) => ProductMethod::IssueLinkExternal,
+            ProductParams::ChangesRead(_) => ProductMethod::ChangesRead,
+            ProductParams::ChangesFile(_) => ProductMethod::ChangesFile,
+            ProductParams::ChangesGuideRead(_) => ProductMethod::ChangesGuideRead,
+            ProductParams::ChangesGuideSet(_) => ProductMethod::ChangesGuideSet,
+            ProductParams::IssueReadSource(_) => ProductMethod::IssueReadSource,
+            ProductParams::IssueSetSource(_) => ProductMethod::IssueSetSource,
+            ProductParams::IssueSync(_) => ProductMethod::IssueSync,
+            ProductParams::IssueReadGithub(_) => ProductMethod::IssueReadGithub,
+            ProductParams::IssueSubscribe(_) => ProductMethod::IssueSubscribe,
+            ProductParams::IssuePage(_) => ProductMethod::IssuePage,
+            ProductParams::IssueUnsubscribe(_) => ProductMethod::IssueUnsubscribe,
         }
     }
 }

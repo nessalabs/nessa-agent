@@ -79,6 +79,9 @@ pub struct ConversationView {
     /// conversation does, and whether the bytes are still held is asked
     /// when they are fetched.
     pub artifacts: Vec<ConversationArtifact>,
+    /// How many names the conversation published files under, of which
+    /// [`Self::artifacts`] lists the newest record of each newest name.
+    pub artifacts_total: u32,
     /// Notes left in the conversation, the newest
     /// `nessa_projection::MAX_VIEW_NOTES` in the order
     /// they were left. Empty before any was left.
@@ -803,6 +806,19 @@ pub struct ConversationListEntry {
     /// The question an agent in it asked its owner with `ask_owner`, while
     /// no person has written in it since.
     pub ask: Option<OwnerAsk>,
+    /// When the running turn started, on the gateway's clock. Present
+    /// exactly while `running`, and read from the same scheduling edge.
+    pub running_since_ms: Option<u64>,
+    /// The running agent's own plan for its newest turn, as step counts.
+    pub plan: Option<ListedPlan>,
+}
+
+/// How far an agent is through the plan it published for its newest turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListedPlan {
+    pub completed: u16,
+    pub in_progress: u16,
+    pub total: u16,
 }
 
 /// Most words an [`OwnerAsk`] question holds: it is read at a glance, in a
@@ -1633,6 +1649,7 @@ pub enum ConversationNoteState {
 pub enum ConversationNoteRetiredReason {
     Expired,
     PermissionLost,
+    Withdrawn,
 }
 /// A point after which the conversation's agent ran in a native session that
 /// had not seen the turns before it: a switch to another agent or model, or

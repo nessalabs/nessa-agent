@@ -55,13 +55,6 @@
   line-height: 1.4;
   letter-spacing: -0.005em;
   outline: none;
-  animation: settings-in 180ms var(--desktop-out);
-}
-
-@keyframes settings-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /*
@@ -1424,6 +1417,19 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   flex: 1;
 }
 
+/* Issues: columns of cards. */
+.settings-sketch > span[data-kind="board"] {
+  flex: 1;
+  background:
+    repeating-linear-gradient(
+        to right,
+        color-mix(in oklab, var(--foreground) 12%, transparent) 0 calc(25% - 3px),
+        transparent calc(25% - 3px) 25%
+      )
+      5px 5px / calc(100% - 10px) 40% no-repeat,
+    color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
 /* About's colophon: the name, set as the wordmark is. */
 .settings-about {
   margin: 0 0 24px 16px;
@@ -1440,7 +1446,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 
 /* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
-:root[data-motion="reduced"] .settings,
 :root[data-motion="reduced"] .settings-masthead,
 :root[data-motion="reduced"] .settings-panel,
 :root[data-motion="reduced"] .settings-row[data-found],
@@ -1755,4 +1760,11 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   inline-size: 100%;
   min-block-size: 10rem;
   resize: none;
+}
+
+/* An escape hatch under a list: one quiet link, folded until asked for. */
+.settings-advanced {
+  display: flex;
+  justify-content: flex-start;
+  padding: 4px 0 16px;
 }

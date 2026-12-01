@@ -17,6 +17,7 @@ function gatewayView(): ConversationView {
   return {
     questions: [],
     artifacts: [],
+    artifactsTotal: 0,
     notes: [],
     unreadable: [],
     unreadableTruncated: false,

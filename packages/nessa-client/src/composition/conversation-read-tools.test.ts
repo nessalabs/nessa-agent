@@ -39,6 +39,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
   const view = { ...sampleView, truncated: true }
   const listed = {
     complete: false,
+    serverNowMs: 0,
     conversations: [
       {
         conversationId: sampleView.conversationId,

@@ -18,8 +18,10 @@ use std::{
     sync::{Arc, Weak},
     time::UNIX_EPOCH,
 };
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 use zeroize::Zeroizing;
+
+pub const ENSURED_BOX_NAME: &str = "Cloud box";
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -88,6 +90,10 @@ pub trait CloudBoxStore: Send + Sync {
     fn append(&self, box_id: &CloudBoxId, record: CloudBoxRecord) -> Result<(), CloudBoxError>;
 }
 
+pub trait BoxHomes: Send + Sync {
+    fn is_home<'a>(&'a self, box_id: &'a CloudBoxId) -> BoxFuture<'a, Result<bool, CloudBoxError>>;
+}
+
 /// Process-boundary guard checking whether a running cloud box currently has
 /// active conversations or terminals before allowing it to sleep (G5).
 pub trait ActiveWorkChecker: Send + Sync {
@@ -132,6 +138,8 @@ pub struct CloudBoxes {
     active_work: Arc<dyn ActiveWorkChecker>,
     audit: Arc<dyn CloudBoxAudit>,
     locks: Mutex<HashMap<String, Weak<Mutex<()>>>>,
+    homes: std::sync::OnceLock<Arc<dyn BoxHomes>>,
+    home_lock: Arc<Mutex<()>>,
 }
 
 impl CloudBoxes {
@@ -151,7 +159,74 @@ impl CloudBoxes {
             active_work,
             audit,
             locks: Mutex::new(HashMap::new()),
+            homes: std::sync::OnceLock::new(),
+            home_lock: Arc::new(Mutex::new(())),
         }
+    }
+
+    pub fn bind_homes(&self, homes: Arc<dyn BoxHomes>) {
+        let _ = self.homes.set(homes);
+    }
+
+    pub async fn hold_for_home(
+        &self,
+        box_id: &CloudBoxId,
+    ) -> Result<Option<OwnedMutexGuard<()>>, CloudBoxError> {
+        let guard = self.home_lock.clone().lock_owned().await;
+        let history = self.store.read(box_id)?;
+        if history.is_empty() {
+            return Ok(None);
+        }
+        CloudBoxRecord::validate_history(&history)?;
+        Ok(match history.last() {
+            Some(CloudBoxRecord::Provisioning { .. } | CloudBoxRecord::Active { .. }) => {
+                Some(guard)
+            }
+            _ => None,
+        })
+    }
+
+    pub async fn ensure(
+        &self,
+        cloud: Cloud,
+        initiator: impl Into<String>,
+    ) -> Result<CloudBoxEnrollment, CloudBoxError> {
+        let lock = self.keyed_lock(&format!("ensure:{}", cloud.as_str())).await;
+        let _guard = lock.lock().await;
+        let mut newest: Option<(u64, CloudBoxId, CloudBoxName)> = None;
+        for history in self.store.list()? {
+            CloudBoxRecord::validate_history(&history)?;
+            let candidate = match history.last() {
+                Some(CloudBoxRecord::Provisioning {
+                    box_id,
+                    name,
+                    cloud: recorded,
+                    created_at_ms,
+                })
+                | Some(CloudBoxRecord::Active {
+                    box_id,
+                    name,
+                    cloud: recorded,
+                    created_at_ms,
+                    ..
+                }) if *recorded == cloud => (*created_at_ms, box_id.clone(), name.clone()),
+                _ => continue,
+            };
+            if newest
+                .as_ref()
+                .is_none_or(|(created_at_ms, _, _)| candidate.0 > *created_at_ms)
+            {
+                newest = Some(candidate);
+            }
+        }
+        let (box_id, name) = match newest {
+            Some((_, box_id, name)) => (box_id, name),
+            None => (
+                CloudBoxId::parse(uuid::Uuid::new_v4().to_string())?,
+                CloudBoxName::new(ENSURED_BOX_NAME)?,
+            ),
+        };
+        self.create(box_id, name, cloud, initiator).await
     }
 
     fn now_ms() -> u64 {
@@ -163,13 +238,17 @@ impl CloudBoxes {
     }
 
     async fn box_lock(&self, box_id: &CloudBoxId) -> Arc<Mutex<()>> {
+        self.keyed_lock(box_id.as_str()).await
+    }
+
+    async fn keyed_lock(&self, key: &str) -> Arc<Mutex<()>> {
         let mut map = self.locks.lock().await;
         map.retain(|_, weak| weak.strong_count() > 0);
-        if let Some(existing) = map.get(box_id.as_str()).and_then(Weak::upgrade) {
+        if let Some(existing) = map.get(key).and_then(Weak::upgrade) {
             return existing;
         }
         let lock = Arc::new(Mutex::new(()));
-        map.insert(box_id.as_str().to_owned(), Arc::downgrade(&lock));
+        map.insert(key.to_owned(), Arc::downgrade(&lock));
         lock
     }
 
@@ -884,6 +963,27 @@ impl CloudBoxes {
             return Err(CloudBoxError::NotFound);
         }
         CloudBoxRecord::validate_history(&history)?;
+
+        let _home = self.home_lock.lock().await;
+        if let Some(homes) = self.homes.get() {
+            if homes.is_home(box_id).await? {
+                return Err(self.audit_failure(
+                    CloudBoxAuditEvent {
+                        box_id: box_id.clone(),
+                        cloud: match history.first() {
+                            Some(CloudBoxRecord::Provisioning { cloud, .. }) => Some(*cloud),
+                            _ => None,
+                        },
+                        before: history.last().map(CloudBoxRecord::state),
+                        after: history.last().map(CloudBoxRecord::state),
+                        action: "delete_refused",
+                        cause: "in_use_as_project_home".into(),
+                        initiator,
+                    },
+                    CloudBoxError::InUse,
+                ));
+            }
+        }
 
         let latest = history.last().cloned().expect("history is not empty");
         let (cloud, vm, admission, state) = match latest {
@@ -1751,5 +1851,143 @@ mod tests {
         let renamed = events.iter().find(|e| e.action == "renamed").unwrap();
         assert!(renamed.cause.contains("\"Old\""), "{}", renamed.cause);
         assert!(renamed.cause.contains("\"New\""), "{}", renamed.cause);
+    }
+
+    struct Homes(StdMutex<Vec<String>>);
+    impl BoxHomes for Homes {
+        fn is_home<'a>(
+            &'a self,
+            box_id: &'a CloudBoxId,
+        ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
+            let home = self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|id| id == box_id.as_str());
+            Box::pin(async move { Ok(home) })
+        }
+    }
+
+    #[tokio::test]
+    async fn ensure_makes_one_box_and_answers_it_again_without_a_second() {
+        let store = Arc::new(MemoryStore::new());
+        let provider = Arc::new(FakeProvider::new());
+        let service = agent37_service(
+            store.clone(),
+            provider.clone(),
+            Arc::new(FakeAudit(StdMutex::new(Vec::new()))),
+        );
+        let made = service.ensure(Cloud::Agent37, "owner").await.unwrap();
+        assert_eq!(made.summary.name.as_str(), ENSURED_BOX_NAME);
+        let again = service.ensure(Cloud::Agent37, "owner").await.unwrap();
+        assert_eq!(again.summary.box_id, made.summary.box_id);
+        assert_eq!(provider.created.lock().unwrap().len(), 1);
+        assert_eq!(provider.enrolled.lock().unwrap().len(), 1);
+        assert_eq!(store.list().unwrap().len(), 1);
+        assert!(provider.deleted.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn ensure_resumes_a_box_still_being_made_and_skips_other_clouds() {
+        let store = Arc::new(MemoryStore::new());
+        let provider = Arc::new(FakeProvider::new());
+        let service = agent37_service(
+            store.clone(),
+            provider.clone(),
+            Arc::new(FakeAudit(StdMutex::new(Vec::new()))),
+        );
+        let boat = CloudBoxId::parse("11111111-3333-4444-5555-666666666666").unwrap();
+        let older = CloudBoxId::parse("22222222-3333-4444-5555-666666666666").unwrap();
+        let newest = CloudBoxId::parse("33333333-3333-4444-5555-666666666666").unwrap();
+        for (id, cloud, at) in [
+            (&boat, Cloud::Boat, 9),
+            (&older, Cloud::Agent37, 1),
+            (&newest, Cloud::Agent37, 2),
+        ] {
+            store
+                .append(
+                    id,
+                    CloudBoxRecord::Provisioning {
+                        box_id: id.clone(),
+                        name: CloudBoxName::new("Mine").unwrap(),
+                        cloud,
+                        created_at_ms: at,
+                    },
+                )
+                .unwrap();
+        }
+        let resumed = service.ensure(Cloud::Agent37, "owner").await.unwrap();
+        assert_eq!(resumed.summary.box_id, newest);
+        assert_eq!(resumed.summary.name.as_str(), "Mine");
+        assert_eq!(
+            provider.created.lock().unwrap().as_slice(),
+            [newest.as_str()]
+        );
+        assert_eq!(store.list().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn ensure_after_the_box_was_deleted_makes_a_new_one() {
+        let store = Arc::new(MemoryStore::new());
+        let provider = Arc::new(FakeProvider::new());
+        let service = agent37_service(
+            store.clone(),
+            provider.clone(),
+            Arc::new(FakeAudit(StdMutex::new(Vec::new()))),
+        );
+        let first = service.ensure(Cloud::Agent37, "owner").await.unwrap();
+        service
+            .delete(&first.summary.box_id, "owner")
+            .await
+            .unwrap();
+        let next = service.ensure(Cloud::Agent37, "owner").await.unwrap();
+        assert_ne!(next.summary.box_id, first.summary.box_id);
+        assert_eq!(provider.created.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_box_some_project_starts_on_is_not_deleted_and_only_a_live_box_is_held() {
+        let store = Arc::new(MemoryStore::new());
+        let provider = Arc::new(FakeProvider::new());
+        let audit = Arc::new(FakeAudit(StdMutex::new(Vec::new())));
+        let service = agent37_service(store.clone(), provider.clone(), audit.clone());
+        let made = service.ensure(Cloud::Agent37, "owner").await.unwrap();
+        let id = made.summary.box_id;
+        assert!(service.hold_for_home(&id).await.unwrap().is_some());
+        let unknown = CloudBoxId::parse("44444444-3333-4444-5555-666666666666").unwrap();
+        assert!(service.hold_for_home(&unknown).await.unwrap().is_none());
+        let homes = Arc::new(Homes(StdMutex::new(vec![id.as_str().to_owned()])));
+        service.bind_homes(homes.clone());
+        assert_eq!(
+            service.delete(&id, "owner").await.unwrap_err(),
+            CloudBoxError::InUse
+        );
+        assert!(provider.deleted.lock().unwrap().is_empty());
+        assert!(matches!(
+            store.read(&id).unwrap().last(),
+            Some(CloudBoxRecord::Active { .. })
+        ));
+        let refused = audit.0.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(
+            (refused.action, refused.cloud, refused.before),
+            (
+                "delete_refused",
+                Some(Cloud::Agent37),
+                Some(CloudBoxState::Running)
+            )
+        );
+        let held = service.hold_for_home(&id).await.unwrap();
+        let deleting = service.delete(&id, "owner");
+        tokio::pin!(deleting);
+        homes.0.lock().unwrap().clear();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), &mut deleting)
+                .await
+                .is_err()
+        );
+        drop(held);
+        deleting.await.unwrap();
+        assert!(service.hold_for_home(&id).await.unwrap().is_none());
     }
 }

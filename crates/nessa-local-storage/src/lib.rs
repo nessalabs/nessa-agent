@@ -50,7 +50,7 @@ pub use platform::{
 pub use retained_directory::{
     PrivateDirectory, PrivateDirectoryEntries, PrivateDirectoryEntry, PrivateDirectoryTempFile,
     PrivateFileIdentity, PrivateFileType, PrivatePublicationFailure, PrivatePublicationStage,
-    PublishedPrivateFile,
+    PrivateReservationReopenFailure, PublishedPrivateFile,
 };
 pub use shared_read::{find_shared_read, SharedReadCandidate, SharedReadKind};
 // Exclusive rename. An existing destination, including an empty directory, is
@@ -142,6 +142,9 @@ fn replaced_file() -> io::Error {
 /// removed after it was opened. Opening the same name again is safe: it reads
 /// the replacement, or finds nothing.
 pub fn is_replaced_file(error: &io::Error) -> bool {
+    if let Some(reopen) = PrivateReservationReopenFailure::from_io(error) {
+        return reopen.cleanup_error().is_none() && is_replaced_file(reopen.source_error());
+    }
     error
         .get_ref()
         .and_then(|cause| cause.downcast_ref::<ReplacedFile>())
@@ -153,6 +156,10 @@ pub fn is_replaced_file(error: &io::Error) -> bool {
 /// Ordinary absence and operating-system availability failures are deliberately
 /// distinct so callers may fall back only when no untrusted object was found.
 pub fn is_unsafe_file(error: &io::Error) -> bool {
+    if let Some(reopen) = PrivateReservationReopenFailure::from_io(error) {
+        return is_unsafe_file(reopen.source_error())
+            || reopen.cleanup_error().is_some_and(is_unsafe_file);
+    }
     let named_unsafe = error
         .get_ref()
         .and_then(|cause| cause.downcast_ref::<UnsafeFile>())

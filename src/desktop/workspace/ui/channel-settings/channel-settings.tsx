@@ -1,20 +1,33 @@
 import { useId, useRef, useState } from "react"
-import { Dialog } from "@nessa-ui/react/dialog"
+import { Button } from "@nessa-ui/react/button"
+import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { IconButton } from "../../../ui/icon-button"
-import { useAgent37Connection } from "../../../settings/ui/agent37-row"
-import { useBoatConnection } from "../../../settings/ui/boat-row"
 import {
   ReplyStyleControl,
   useReplyStyleGateway,
 } from "../../../settings/ui/reply-style-control"
 import { Choice, ItemRow, RowAction } from "../../../settings/ui/settings-controls"
-import { openSettings } from "../../../settings"
 import { channelFailure } from "../../application/ports"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
-import { setChannelCoordinator } from "../../adapters/store/commands"
+import {
+  cancelPlace,
+  confirmPlace,
+  pickPlace,
+  placeOf,
+  retryPlace,
+  setChannelCoordinator,
+} from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel, selectGateway } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import {
+  settledPlace,
+  shownPlace,
+  type Place,
+  type PlaceFailure,
+  type WorkingElsewhere,
+} from "../../model/project-place"
+import { IssueSourceSetting, useIssues } from "../../../issues"
 import "./channel-settings.css"
 
 /**
@@ -157,8 +170,9 @@ function ChannelSettingsSheet({
   const switchable = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.coordinatorOn !== undefined,
   )
+  const issues = useIssues().available
   const pages: Page[] = [
-    ...(scope === undefined && !switchable ? [] : (["general"] as const)),
+    ...(scope === undefined && !switchable && !issues ? [] : (["general"] as const)),
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
   ]
@@ -228,16 +242,10 @@ function ChannelSettingsSheet({
         {page === "general" ? (
           <div className="channel-settings-rows">
             <ChannelCoordinatorControl channelId={channelId} />
+            <IssueSourceSetting channelId={channelId} />
           </div>
         ) : page === "where" ? (
-          <WhereItRuns
-            channelId={channelId}
-            onCreateBox={() => {
-              // Settings opens over the window, so the sheet steps aside first.
-              onClose()
-              openSettings("gateways")
-            }}
-          />
+          <WhereItRuns channelId={channelId} />
         ) : replyStyle ? (
           <div className="channel-settings-rows" data-channel-settings-reply-style="">
             <ReplyStyleControl channelId={scope} gateway={replyStyle} />
@@ -263,271 +271,185 @@ const tick = (
   </svg>
 )
 
-type Place = "here" | "cloud"
-type Provider = "boat" | "agent37"
+/** What the window says while a switch works, by step. */
+const stepText = {
+  signIn: "Connecting to Boat. If Boat opens in your browser, finish there.",
+  box: "Setting up your cloud box…",
+  reach: "Starting your cloud box…",
+  twin: "Getting the project ready there…",
+} as const
+
+const failedText: Record<PlaceFailure, string> = {
+  signIn: "Boat sign-in didn’t finish.",
+  locked: "Your saved sign-ins are locked. Unlock them, then try again.",
+  box: "Boat couldn’t set up your cloud box.",
+  unreachable: "Your cloud box didn’t answer.",
+  twin: "Your cloud box couldn’t take the project.",
+  tooLarge: "This project’s folder is too big to copy to your cloud box.",
+  changed: "Where it runs changed elsewhere.",
+  refused: "That cloud box isn’t yours any more.",
+  lost: "Nessa didn’t answer.",
+}
+
+/** "1 session is working on This Mac", for each place sessions work in. */
+function workingSentence(working: readonly WorkingElsewhere[]): string {
+  const parts = working.map(
+    ({ place, count }) =>
+      `${count} ${count === 1 ? "session is" : "sessions are"} working on ${place}`,
+  )
+  const all =
+    parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]
+  const stays =
+    working.reduce((sum, each) => sum + each.count, 0) === 1 ? "it stays" : "they stay"
+  return `${all ?? ""}, and ${stays} there.`
+}
 
 /**
- * Where a channel's agents, files and terminals live: this computer, or a
- * cloud box that keeps working while it sleeps. Ticking Cloud box opens the
- * rows a cloud needs (which provider, and its sign-in or key) right there.
- * A channel lives on the gateway it was made on (ADR 1417): the tick shows
- * that gateway, and moving a channel with chats is not offered.
+ * Where a project's new sessions start: this computer, or the person's cloud
+ * box, which Nessa signs in to, makes and wakes on its own
+ * (project-place.md). Sessions already working stay where they are; when
+ * some would, a small dialog says so before switching.
  */
-function WhereItRuns({
-  channelId,
-  onCreateBox,
-}: {
-  channelId: string
-  /** Leaves for Settings › Gateways, where a box is created. */
-  onCreateBox: () => void
-}) {
+function WhereItRuns({ channelId }: { channelId: string }) {
+  const dispatch = useWorkspaceDispatch()
   const channel = useWorkspaceSelector((state) => selectChannel(state, channelId))
-  const gateway = useWorkspaceSelector((state) =>
-    selectGateway(state, channel?.gatewayId ?? LOCAL_GATEWAY_ID),
+  const gatewayId = channel?.gatewayId ?? LOCAL_GATEWAY_ID
+  const gateway = useWorkspaceSelector((state) => selectGateway(state, gatewayId))
+  const home = useWorkspaceSelector((state) => placeOf(state.workspace, channelId))
+  const switching = useWorkspaceSelector(
+    (state) => state.workspace.places[channelId] ?? settledPlace,
   )
-  const onBox = gateway?.cloudBox
-  const [place, setPlace] = useState<Place>(onBox ? "cloud" : "here")
-  const [provider, setProvider] = useState<Provider>(onBox?.cloud ?? "boat")
-  const hereName = gateway && !onBox ? gateway.label : "This Mac"
+  const hereName = useWorkspaceSelector(
+    (state) => selectGateway(state, LOCAL_GATEWAY_ID)?.label ?? "This Mac",
+  )
   const radios = useRef<(HTMLButtonElement | null)[]>([])
+  // A project made on another machine lives there (ADR 1417): it is shown,
+  // and not switched.
+  const elsewhere = gatewayId !== LOCAL_GATEWAY_ID
+  const shown: Place = elsewhere
+    ? gateway?.cloudBox
+      ? "cloud"
+      : "here"
+    : shownPlace(switching, home)
   const choose = (next: Place) => {
-    setPlace(next)
     radios.current[next === "here" ? 0 : 1]?.focus()
+    if (!elsewhere) dispatch(pickPlace({ channelId, to: next }))
   }
   const keys = (event: React.KeyboardEvent) => {
     if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) return
     event.preventDefault()
-    choose(place === "here" ? "cloud" : "here")
+    choose(shown === "here" ? "cloud" : "here")
   }
+  const note =
+    switching.phase === "moving"
+      ? stepText[switching.step]
+      : switching.phase === "committing"
+        ? "Switching…"
+        : switching.phase === "failed"
+          ? failedText[switching.cause]
+          : null
+  const row = (place: Place, at: number, label: string, detail: React.ReactNode) => (
+    <button
+      ref={(node) => {
+        radios.current[at] = node
+      }}
+      type="button"
+      role="radio"
+      aria-checked={shown === place}
+      aria-disabled={elsewhere || undefined}
+      tabIndex={shown === place ? 0 : -1}
+      className="channel-settings-place"
+      data-channel-place={place}
+      onClick={() => choose(place)}
+    >
+      <span className="channel-settings-place-text">
+        <span>{label}</span>
+        {detail}
+      </span>
+      {tick}
+    </button>
+  )
   return (
-    <div className="channel-settings-rows" data-channel-where={place}>
+    <div
+      className="channel-settings-rows"
+      data-channel-where={shown}
+      data-channel-place-phase={switching.phase}
+    >
       <div role="radiogroup" aria-label="Where it runs" onKeyDown={keys}>
-        <button
-          ref={(node) => {
-            radios.current[0] = node
-          }}
-          type="button"
-          role="radio"
-          aria-checked={place === "here"}
-          tabIndex={place === "here" ? 0 : -1}
-          className="channel-settings-place"
-          data-channel-place="here"
-          onClick={() => choose("here")}
-        >
-          <span className="channel-settings-place-text">
-            <span>{onBox ? "This Mac" : hereName}</span>
-            {!onBox && channel?.folder ? (
-              <span className="channel-settings-folder">{channel.folder}</span>
-            ) : null}
-          </span>
-          {tick}
-        </button>
-        <button
-          ref={(node) => {
-            radios.current[1] = node
-          }}
-          type="button"
-          role="radio"
-          aria-checked={place === "cloud"}
-          tabIndex={place === "cloud" ? 0 : -1}
-          className="channel-settings-place"
-          data-channel-place="cloud"
-          onClick={() => choose("cloud")}
-        >
-          <span className="channel-settings-place-text">
-            <span>{onBox ? gateway.label : "Cloud box"}</span>
-            {onBox && channel?.folder ? (
-              <span className="channel-settings-folder">{channel.folder}</span>
-            ) : (
-              <span className="channel-settings-place-detail">
-                Keeps working while your Mac sleeps
-              </span>
-            )}
-          </span>
-          {tick}
-        </button>
+        {row(
+          "here",
+          0,
+          elsewhere && !gateway?.cloudBox ? (gateway?.label ?? hereName) : hereName,
+          shown === "here" && channel?.folder ? (
+            <span className="channel-settings-folder">{channel.folder}</span>
+          ) : null,
+        )}
+        {row(
+          "cloud",
+          1,
+          elsewhere && gateway?.cloudBox ? gateway.label : "Cloud box",
+          <span className="channel-settings-place-detail">
+            {elsewhere
+              ? "Made there, so it stays there"
+              : "Keeps working while your Mac sleeps"}
+          </span>,
+        )}
       </div>
       <div
         className="channel-settings-cloud"
-        data-open={place === "cloud" || undefined}
-        inert={place !== "cloud"}
+        data-open={note ? "" : undefined}
+        aria-live="polite"
       >
         <div>
-          <div className="channel-settings-cloud-rows">
-            <ItemRow
-              label="Provider"
-              control={
-                <Choice
-                  label="Provider"
-                  value={provider}
-                  options={[
-                    { id: "boat", label: "Boat" },
-                    { id: "agent37", label: "Agent37" },
-                  ]}
-                  onChange={setProvider}
-                  data-channel-provider=""
-                />
-              }
-            />
-            <div key={provider} className="channel-settings-swap">
-              {provider === "boat" ? (
-                <BoatAccountRow onCreateBox={onCreateBox} />
-              ) : (
-                <Agent37KeyRow />
-              )}
-            </div>
-          </div>
+          {note ? (
+            <p className="channel-settings-status" data-channel-place-note="">
+              <span>{note}</span>
+              {switching.phase === "failed" ? (
+                <RowAction
+                  onClick={() => dispatch(retryPlace(channelId))}
+                  data-place-action="retry"
+                >
+                  Try again
+                </RowAction>
+              ) : null}
+            </p>
+          ) : null}
         </div>
       </div>
-    </div>
-  )
-}
-
-/** Boat's account, in one row: Sign in with Boat, or Sign out. */
-function BoatAccountRow({ onCreateBox }: { onCreateBox: () => void }) {
-  const connection = useBoatConnection()
-  const { status, busy } = connection
-  const state = status?.state
-  const waiting = status?.signIn?.state === "waiting"
-  return (
-    <>
-      <ItemRow
-        label="Account"
-        detail={
-          connection.error ||
-          (waiting ? "Finish signing in in your browser" : undefined) ||
-          (state === undefined && !connection.unread ? "Loading…" : undefined)
-        }
-        unavailable={!connection.gateway}
-        data-channel-boat={state ?? "reading"}
-        control={
-          state === "connected" ? (
-            <RowAction
-              disabled={busy}
-              onClick={() => void connection.disconnect()}
-              data-boat-action="disconnect"
-            >
-              Sign out
-            </RowAction>
-          ) : state === "locked" ? (
-            <RowAction
-              disabled={busy}
-              onClick={() => void connection.unlock()}
-              data-boat-action="unlock"
-            >
-              Unlock
-            </RowAction>
-          ) : waiting ? (
-            <span className="channel-settings-actions">
-              <RowAction onClick={connection.reopen} data-boat-action="reopen">
-                Open Boat
-              </RowAction>
-              <RowAction
-                disabled={busy}
-                onClick={() => void connection.cancelSignIn()}
-                data-boat-action="cancel-sign-in"
+      {switching.phase === "confirming" ? (
+        <Dialog
+          open
+          onOpenChange={(next) => {
+            if (!next) dispatch(cancelPlace(channelId))
+          }}
+          size="sm"
+          title={
+            switching.target === "cloud"
+              ? "Switch to your cloud box?"
+              : `Switch to ${hereName}?`
+          }
+          description={`${workingSentence(switching.working)} New sessions will start on ${
+            switching.target === "cloud" ? "your cloud box" : hereName
+          }.`}
+          showCloseButton={false}
+          data-place-confirm=""
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button variant="outline" data-place-action="cancel">
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button
+                data-place-action="confirm"
+                onClick={() => dispatch(confirmPlace(channelId))}
               >
-                Cancel
-              </RowAction>
-            </span>
-          ) : status?.signInAvailable === false ? null : (
-            <RowAction
-              disabled={busy || state === undefined}
-              onClick={() => void connection.signIn()}
-              data-boat-action="sign-in"
-            >
-              {busy ? "Opening Boat…" : "Sign in with Boat…"}
-            </RowAction>
-          )
-        }
-      />
-      {state === "connected" ? (
-        // Signed in, a box is one step away: Settings › Gateways makes it.
-        <ItemRow
-          label="Box"
-          data-channel-box=""
-          control={
-            <RowAction onClick={onCreateBox} data-channel-box-action="create">
-              Create a box…
-            </RowAction>
+                Switch
+              </Button>
+            </>
           }
         />
       ) : null}
-    </>
-  )
-}
-
-/**
- * Agent37's key, in one row: paste it and Save, or Remove the saved one. Its
- * state comes from the same hook as Settings › Accounts, so both agree.
- */
-function Agent37KeyRow() {
-  const { gateway, state, unread, busy, error, save, disconnect, unlock, retry } =
-    useAgent37Connection()
-  const [key, setKey] = useState("")
-  const field = useId()
-  return (
-    <ItemRow
-      label={<label htmlFor={state === "connected" ? undefined : field}>API key</label>}
-      detail={error || (state === undefined ? "Loading…" : undefined)}
-      unavailable={!gateway}
-      data-channel-agent37={state ?? "reading"}
-      control={
-        unread && state === undefined ? (
-          <RowAction onClick={retry} data-agent37-action="retry">
-            Try again
-          </RowAction>
-        ) : state === "locked" ? (
-          <RowAction disabled={busy} onClick={unlock} data-agent37-action="unlock">
-            Unlock
-          </RowAction>
-        ) : state === "connected" ? (
-          <span className="channel-settings-actions">
-            <span className="channel-settings-value">Saved</span>
-            <RowAction
-              disabled={busy}
-              onClick={() => void disconnect()}
-              data-agent37-action="disconnect"
-            >
-              Remove
-            </RowAction>
-          </span>
-        ) : (
-          <form
-            className="channel-settings-actions"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (key.trim())
-                void save(key).then((saved) => {
-                  if (saved) setKey("")
-                })
-            }}
-          >
-            <input
-              id={field}
-              className="settings-input channel-settings-key"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Paste key"
-              value={key}
-              disabled={busy || !gateway || state === undefined}
-              onChange={(event) => setKey(event.target.value)}
-              data-agent37-key=""
-            />
-            {key.trim() ? (
-              <button
-                type="submit"
-                className="settings-button"
-                disabled={busy}
-                data-agent37-action="save"
-              >
-                {busy ? "Saving…" : "Save"}
-              </button>
-            ) : null}
-          </form>
-        )
-      }
-    />
+    </div>
   )
 }

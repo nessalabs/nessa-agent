@@ -47,6 +47,12 @@ const readinessText = (name: string): Record<AgentReadiness, string> => ({
   unknown: "Nessa could not check this agent. Retry before sending.",
 })
 
+const keyHints: Partial<Record<ApiKeyAgent, string>> = {
+  opencode:
+    "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
+  kiro: "Kiro signs in with an API key from your Kiro account.",
+}
+
 /** A setup action never resends the message whose refusal opened this view. */
 export function SelectedAgentSetup({
   agent,
@@ -138,12 +144,11 @@ function SelectedSetup({
     !loginFailed
   )
     return null
-  // OpenCode signs in with a key only. Claude takes one too, so where this host
-  // cannot open Claude's own sign-in the key is the way to make it ready.
+  // OpenCode and Kiro sign in with a key only. Claude takes one too, so where
+  // this host cannot open Claude's own sign-in the key is the way to make it ready.
+  const keyOnly = agent === "opencode" || agent === "kiro"
   const keyAgent: ApiKeyAgent | undefined =
-    agent === "opencode" || (agent === "claude" && loginAvailable === false)
-      ? agent
-      : undefined
+    keyOnly || (agent === "claude" && loginAvailable === false) ? agent : undefined
   const primary =
     readiness === "not-installed" && offer && !offer.installed ? (
       <AgentActionButton
@@ -154,9 +159,7 @@ function SelectedSetup({
           ? "Downloading…"
           : `Download ${name} · ${Math.ceil(offer.archiveBytes / 1_000_000)} MB`}
       </AgentActionButton>
-    ) : readiness === "needs-authentication" &&
-      agent !== "opencode" &&
-      loginAvailable === true ? (
+    ) : readiness === "needs-authentication" && !keyOnly && loginAvailable === true ? (
       <AgentActionButton
         disabled={signingIn}
         onClick={async () => {
@@ -217,12 +220,8 @@ function SelectedSetup({
         {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
           <AgentApiKeyForm
             agent={keyAgent}
-            agentName={keyAgent === "opencode" ? "OpenCode" : name}
-            hint={
-              keyAgent === "opencode"
-                ? "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered."
-                : undefined
-            }
+            agentName={name}
+            hint={keyHints[keyAgent]}
             onSave={credentials.save}
             onSaved={check}
           />
