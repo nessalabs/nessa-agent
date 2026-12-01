@@ -1118,7 +1118,10 @@ describe("a list row as a summary", () => {
       onWindowClock: (ms: number) => ms + 1_000,
     }
     const plan = { completed: 1, inProgress: 1, total: 4 }
-    const said = summaryFrom(row("a", { running: true, runningSinceMs: 5_000, plan }), context)
+    const said = summaryFrom(
+      row("a", { running: true, runningSinceMs: 5_000, plan }),
+      context,
+    )
     expect(said.runningSince).toBe(6_000)
     expect(said.plan).toEqual(plan)
     const settled = summaryFrom(row("a", { plan }), context)
@@ -1131,12 +1134,23 @@ describe("a list row as a summary", () => {
   it("is running, waiting on the person, or idle", () => {
     const model = { provider: "anthropic", modelId: "claude-opus-5" }
     expect(
-      summaryFrom(row("a", { running: true }), { model, waitingOnPerson: false, onWindowClock: (ms) => ms }).status,
+      summaryFrom(row("a", { running: true }), {
+        model,
+        waitingOnPerson: false,
+        onWindowClock: (ms) => ms,
+      }).status,
     ).toBe("running")
     expect(
-      summaryFrom(row("a", { running: true }), { model, waitingOnPerson: true, onWindowClock: (ms) => ms }).status,
+      summaryFrom(row("a", { running: true }), {
+        model,
+        waitingOnPerson: true,
+        onWindowClock: (ms) => ms,
+      }).status,
     ).toBe("needs-you")
-    expect(summaryFrom(row("a"), { model, waitingOnPerson: false, onWindowClock: (ms) => ms }).status).toBe("idle")
+    expect(
+      summaryFrom(row("a"), { model, waitingOnPerson: false, onWindowClock: (ms) => ms })
+        .status,
+    ).toBe("idle")
   })
 
   it("waits on the person while an agent's ask is on its row, followed or not", () => {

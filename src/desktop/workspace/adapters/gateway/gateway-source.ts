@@ -1018,14 +1018,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           listed.conversations.map((row) => [row.conversationId, row] as const),
         )
         for (const [id, row] of observed) merged.set(id, row)
-        return { conversations: [...merged.values()], complete: true, serverNowMs: listed.serverNowMs }
+        return {
+          conversations: [...merged.values()],
+          complete: true,
+          serverNowMs: listed.serverNowMs,
+        }
       }
       if (page.cursor === undefined || !cursorAdvances(cursor, page.cursor)) {
         const merged = new Map(
           listed.conversations.map((row) => [row.conversationId, row] as const),
         )
         for (const [id, row] of observed) merged.set(id, row)
-        return { conversations: [...merged.values()], complete: false, serverNowMs: listed.serverNowMs }
+        return {
+          conversations: [...merged.values()],
+          complete: false,
+          serverNowMs: listed.serverNowMs,
+        }
       }
       cursor = page.cursor
     }

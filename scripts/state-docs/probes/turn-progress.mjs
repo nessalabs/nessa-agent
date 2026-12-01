@@ -16,7 +16,10 @@ export const probes = [
     name: "Dispatch without stamping the start",
     expectedRules: ["SinceIffRunning"],
     mutate: (spec) =>
-      spec.replace(`  /\\ phase' = "Running" /\\ since' = turn`, `  /\\ phase' = "Running" /\\ since' = 0`),
+      spec.replace(
+        `  /\\ phase' = "Running" /\\ since' = turn`,
+        `  /\\ phase' = "Running" /\\ since' = 0`,
+      ),
   },
   {
     document,

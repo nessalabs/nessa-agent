@@ -655,11 +655,17 @@ for (const [published, constant] of [
 const planSteps = (() => {
   const owned = Number(
     readFileSync(
-      resolve(root, "crates/nessa-sdk/src/application/agent_execution/executions/events.rs"),
+      resolve(
+        root,
+        "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
+      ),
       "utf8",
-    ).match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1].replaceAll("_", ""),
+    )
+      .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]
+      .replaceAll("_", ""),
   )
-  if (!Number.isSafeInteger(owned)) throw new Error("SDK PlanProgress::MAX_STEPS is not readable")
+  if (!Number.isSafeInteger(owned))
+    throw new Error("SDK PlanProgress::MAX_STEPS is not readable")
   const plan = schema.$defs.ConversationPlanProgress.properties
   for (const count of ["completed", "inProgress", "total"])
     if (plan[count].maximum !== owned)

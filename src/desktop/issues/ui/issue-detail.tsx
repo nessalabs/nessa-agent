@@ -312,7 +312,10 @@ function Owner({
   const issues = useIssues()
   const gatewayId = parseQualifiedId(project).gatewayId
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions) as Sessions &
-    Record<string, { now?: string; status: string; runningSince?: number; plan?: PlanProgress }>
+    Record<
+      string,
+      { now?: string; status: string; runningSince?: number; plan?: PlanProgress }
+    >
   const [picking, setPicking] = useState(false)
   const handOffButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)

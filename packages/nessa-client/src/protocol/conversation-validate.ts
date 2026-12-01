@@ -1532,7 +1532,9 @@ function summaryRow(
     (typeof row.channelId !== "string" || !madeChannelIdPattern.test(row.channelId))
   )
     throw new Error("Invalid conversation channelId")
-  const since = Object.hasOwn(row, "runningSinceMs") ? time(row, "runningSinceMs") : undefined
+  const since = Object.hasOwn(row, "runningSinceMs")
+    ? time(row, "runningSinceMs")
+    : undefined
   if (since !== undefined && row.running !== true)
     throw new Error("Invalid conversation runningSinceMs")
   return {
