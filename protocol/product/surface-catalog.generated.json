@@ -838,6 +838,13 @@
       "destructive": false
     },
     {
+      "name": "channel.setHome",
+      "params": "ChannelSetHomeParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "replyStyle.read",
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",
@@ -1001,6 +1008,13 @@
     {
       "name": "cloud.boxes.create",
       "params": "CloudBoxCreateParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.boxes.ensure",
+      "params": "CloudBoxEnsureParams",
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": false

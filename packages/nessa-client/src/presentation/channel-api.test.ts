@@ -14,7 +14,12 @@ const made: Channel = {
   coordinatorConversationId: null,
   coordinatorOn: false,
   createdAtMs: 1000,
+  place: { version: 0, homeBox: null, twins: [] },
+  twinOf: null,
 }
+
+const BOX = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40"
+const LATER_BOX = "7a1e4c2d-9b3f-4e8a-b6c5-1d2f3a4b5c60"
 
 const conversations: Channel = {
   channelId: "default",
@@ -27,6 +32,8 @@ const conversations: Channel = {
   coordinatorConversationId: null,
   coordinatorOn: false,
   createdAtMs: 0,
+  place: { version: 0, homeBox: null, twins: [] },
+  twinOf: null,
 }
 
 describe("the person's channels", () => {
@@ -127,6 +134,96 @@ describe("the person's channels", () => {
         "Invalid channel list response",
       )
     }
+  })
+
+  it("moves where a channel's new sessions start and reads its place back", async () => {
+    const homed: Channel = {
+      ...conversations,
+      place: {
+        version: 1,
+        homeBox: BOX,
+        twins: [{ box: BOX, channel: "ch_twintwin22" }],
+      },
+    }
+    const request = vi.fn().mockResolvedValue({ channel: homed })
+    const api = createChannelApi({ request })
+    const params = {
+      requestId: "h1",
+      channelId: "default",
+      expectedVersion: 0,
+      home: { box: BOX, channel: "ch_twintwin22" },
+    }
+    expect(await api.setHome(params)).toEqual(homed)
+    expect(request).toHaveBeenCalledWith("channel.setHome", params)
+    expect(channelRefusal(new NessaRpcError("place_changed", "x"))).toBe("place_changed")
+    expect(channelRefusal(new NessaRpcError("box_not_found", "x"))).toBe("box_not_found")
+  })
+
+  it("makes a twin naming its root, and reads the root back", async () => {
+    const twin: Channel = {
+      ...made,
+      twinOf: { gateway: "gw_mac", channel: "default" },
+    }
+    const request = vi.fn().mockResolvedValue({ channel: twin })
+    const api = createChannelApi({ request })
+    const params = {
+      requestId: "home-gw_mac-default",
+      name: "Conversations",
+      agent: "codex",
+      model: "m",
+      twinOf: { gateway: "gw_mac", channel: "default" },
+    }
+    expect(await api.create(params)).toEqual(twin)
+    expect(request).toHaveBeenCalledWith("channel.create", params)
+  })
+
+  it("refuses a place or a root that is not the protocol's", async () => {
+    const twins = (...boxes: string[]) =>
+      boxes.map((box) => ({ box, channel: "ch_twintwin22" }))
+    for (const value of [
+      { ...made, place: undefined },
+      { ...made, twinOf: undefined },
+      { ...made, place: { version: -1, homeBox: null, twins: [] } },
+      { ...made, place: { version: 0, homeBox: null, twins: [], extra: 1 } },
+      { ...made, place: { version: 1, homeBox: BOX, twins: [] } },
+      { ...made, place: { version: 1, homeBox: BOX.toUpperCase(), twins: [] } },
+      { ...made, place: { version: 1, homeBox: null, twins: twins(LATER_BOX, BOX) } },
+      { ...made, place: { version: 1, homeBox: null, twins: twins(BOX, BOX) } },
+      {
+        ...made,
+        place: { version: 1, homeBox: null, twins: [{ box: BOX, channel: "default" }] },
+      },
+      { ...made, twinOf: { gateway: "", channel: "default" } },
+      { ...made, twinOf: { gateway: "g".repeat(201), channel: "default" } },
+      { ...made, twinOf: { gateway: "g", channel: "nope" } },
+    ]) {
+      const api = createChannelApi({
+        request: vi.fn().mockResolvedValue({ channel: value }),
+      })
+      await expect(
+        api.setHome({
+          requestId: "r",
+          channelId: "default",
+          expectedVersion: 0,
+          home: null,
+        }),
+      ).rejects.toThrow("Invalid channel home response")
+    }
+    const ordered = {
+      ...made,
+      place: { version: 2, homeBox: LATER_BOX, twins: twins(BOX, LATER_BOX) },
+    }
+    const api = createChannelApi({
+      request: vi.fn().mockResolvedValue({ channel: ordered }),
+    })
+    expect(
+      await api.setHome({
+        requestId: "r",
+        channelId: "default",
+        expectedVersion: 1,
+        home: null,
+      }),
+    ).toEqual(ordered)
   })
 
   it("reads a refusal's code when this build knows it", () => {

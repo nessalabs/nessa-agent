@@ -11,7 +11,7 @@ import {
   type RemoteGatewayStore,
 } from "../storage/gateway-store"
 import {
-  CLOUD_BOX_CREATE_ATTEMPTS,
+  CLOUD_BOX_ENSURE_ATTEMPTS,
   CLOUD_BOX_AUTO_WAKES,
   CLOUD_BOX_ANSWER_TIMEOUT_MS,
   CLOUD_BOX_FIND_INTERVAL_MS,
@@ -412,7 +412,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     registry.dispose()
   })
 
-  it("creates, sleeps, wakes with URL rotation (G8), and deletes a Cloud Box gateway (#1420)", async () => {
+  it("finds or makes, sleeps, wakes with URL rotation (G8), and deletes a Cloud Box gateway (#1420)", async () => {
     const { store, current } = memoryStore()
     const credentialStore = inMemoryGatewayCredentialStore()
     const remote1 = fakeRemoteClient("gw-cloud-1")
@@ -423,18 +423,10 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       return calls === 1 ? remote1.client : remote2.client
     })
     const cloudBoxes = {
-      create: vi.fn(
-        async ({
-          boxId,
-          name,
-          cloud,
-        }: {
-          boxId: string
-          name: string
-          cloud: "boat" | "agent37"
-        }) => ({
-          boxId,
-          name,
+      ensure: vi.fn(
+        async (cloud: "boat" | "agent37") => ({
+          boxId: "11111111-2222-3333-4444-555555555555",
+          name: "Cloud Box",
           cloud,
           url: "wss://box-1.example.com",
           credential: "enroll-secret",
@@ -460,17 +452,13 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       newId: () => "11111111-2222-3333-4444-555555555555",
     })
 
-    const created = await registry.createCloudBox!({
-      name: "Cloud Box",
-      cloud: "agent37",
-    })
+    const created = await registry.ensureCloudBox!("agent37")
     // The gateway's id is the one its own handshake reported.
     expect(created.gatewayId).toBe("gw-cloud-1")
-    expect(cloudBoxes.create).toHaveBeenCalledWith({
-      boxId: "11111111-2222-3333-4444-555555555555",
-      name: "Cloud Box",
-      cloud: "agent37",
-    })
+    expect(cloudBoxes.ensure).toHaveBeenCalledWith("agent37")
+    // Held now, asking again is the same box, with nothing asked of the cloud.
+    expect((await registry.ensureCloudBox!("agent37")).gatewayId).toBe("gw-cloud-1")
+    expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
     expect(created.cloudBox).toEqual({
       boxId: "11111111-2222-3333-4444-555555555555",
       cloud: "agent37",
@@ -520,18 +508,10 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         releaseSleep: () => {},
       }
       const cloudBoxes = {
-        create: vi.fn(
-          async ({
-            boxId,
-            name,
-            cloud,
-          }: {
-            boxId: string
-            name: string
-            cloud: "boat" | "agent37"
-          }) => ({
-            boxId,
-            name,
+        ensure: vi.fn(
+          async (cloud: "boat" | "agent37") => ({
+            boxId: "22222222-3333-4444-5555-666666666666",
+            name: "Moving box",
             cloud,
             url: "wss://box-quick-1.example.com",
             credential: "enroll-secret",
@@ -566,7 +546,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("wakes a running box and follows it to its new address with nothing pressed", async () => {
       const { registry, cloudBoxes, dialed, current, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       drop(0)
       await vi.waitFor(() => expect(dialed.at(-1)).toBe("wss://box-quick-2.example.com/"))
       expect(cloudBoxes.state).toHaveBeenCalledWith(
@@ -579,7 +559,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("asks at most once per interval, however often the socket fails", async () => {
       const { registry, cloudBoxes, dialed, clock, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       drop(0)
       await vi.waitFor(() => expect(dialed).toHaveLength(2))
       drop(1)
@@ -593,7 +573,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("leaves a box asleep and stops retrying it, and stops looking for one that is gone", async () => {
       const asleep = movingBox()
-      await asleep.registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await asleep.registry.ensureCloudBox!("boat")
       asleep.box.state = "sleeping"
       asleep.drop(0)
       await vi.waitFor(() => expect(asleep.row()?.detail).toBe("Sleeping"))
@@ -608,7 +588,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       asleep.registry.dispose()
 
       const gone = movingBox()
-      await gone.registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await gone.registry.ensureCloudBox!("boat")
       gone.box.state = "deleted"
       gone.drop(0)
       await vi.waitFor(() =>
@@ -620,7 +600,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("asks nothing while the socket reconnects by itself", async () => {
       const { registry, cloudBoxes, clients } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       clients[0]!.emitState({ status: "reconnecting" })
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(cloudBoxes.state).not.toHaveBeenCalled()
@@ -629,7 +609,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("does not wake a box whose sleep finished while the cloud was asked", async () => {
       const { registry, cloudBoxes, box, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       let answer!: (state: CloudBoxRecordedState) => void
       cloudBoxes.state.mockImplementationOnce(
         () =>
@@ -650,7 +630,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("leaves a box woken by hand alone when an older answer says it sleeps", async () => {
       const { registry, cloudBoxes, box, dialed, row, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       let answer!: (state: CloudBoxRecordedState) => void
       cloudBoxes.state.mockImplementationOnce(
         () =>
@@ -683,7 +663,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("keeps a refused sign-in refused when an older answer arrives", async () => {
       const { registry, cloudBoxes, clients, row, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       let answer!: (state: CloudBoxRecordedState) => void
       cloudBoxes.state.mockImplementationOnce(
         () =>
@@ -708,7 +688,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("holds the entry while a sleep is carried out: no Reconnect, pairing again or removal (#1531)", async () => {
       const { registry, cloudBoxes, box, dialed, row } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       const sleeping = registry.sleepCloudBox!("gw-moved")
       await vi.waitFor(() => expect(cloudBoxes.sleep).toHaveBeenCalledTimes(1))
 
@@ -744,7 +724,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("keeps credentials refused during a sleep refused, whatever the cloud answers (#1531)", async () => {
       const { registry, cloudBoxes, clients, dialed, row } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       let fail!: () => void
       cloudBoxes.sleep.mockImplementationOnce(
         () =>
@@ -768,7 +748,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("keeps a live connection when the cloud refuses Sleep (#1531)", async () => {
       const { registry, cloudBoxes, dialed, row } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       cloudBoxes.sleep.mockImplementationOnce(() =>
         Promise.reject(new Error("This Cloud Box is still at work")),
       )
@@ -796,7 +776,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         }
       }
       const { registry, cloudBoxes, box, row } = movingBox(after)
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       const sleeping = registry.sleepCloudBox!("gw-moved")
       await vi.waitFor(() => expect(cloudBoxes.sleep).toHaveBeenCalledTimes(1))
       fire(CLOUD_BOX_ANSWER_TIMEOUT_MS)
@@ -821,7 +801,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         }
       }
       const { registry, cloudBoxes, clock, drop } = movingBox(after)
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       cloudBoxes.state.mockImplementationOnce(() => new Promise(() => {}))
       drop(0)
       await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
@@ -837,7 +817,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it("asks again on the mount's next failure after the box was still being made (#1531)", async () => {
       const { registry, cloudBoxes, box, clock, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       box.state = "provisioning"
       drop(0)
       await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
@@ -853,7 +833,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     it(`wakes a box at most ${CLOUD_BOX_AUTO_WAKES} times by itself, then asks for Wake`, async () => {
       const { registry, cloudBoxes, box, clock, row, drop } = movingBox()
-      await registry.createCloudBox!({ name: "Moving box", cloud: "boat" })
+      await registry.ensureCloudBox!("boat")
       // The box runs, but its gateway never answers at the woken address.
       box.answers = false
       drop(0)
@@ -892,12 +872,12 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     let resolveDelete!: () => void
     let createCount = 0
     const cloudBoxes = {
-      create: vi.fn(async ({ boxId }: { boxId: string }) => {
+      ensure: vi.fn(async () => {
         createCount += 1
         // The first answer is lost (a timeout carries no refusal).
         if (createCount === 1) throw new Error("request timed out")
         return {
-          boxId,
+          boxId: "22222222-3333-4444-5555-666666666666",
           name: "Box 2",
           cloud: "agent37" as const,
           url: "wss://box-2.example.com",
@@ -933,13 +913,10 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     })
 
     // A lost answer, then an enrollment that cannot connect, then success:
-    // every attempt names the same box, so no second VM is made or deleted.
-    const created = await registry.createCloudBox!({ name: "Box 2", cloud: "agent37" })
+    // the gateway keeps one box per person, so nothing is made twice or deleted.
+    const created = await registry.ensureCloudBox!("agent37")
     expect(created.gatewayId).toBe("gw-box-2")
-    expect(cloudBoxes.create).toHaveBeenCalledTimes(3)
-    for (const [input] of cloudBoxes.create.mock.calls) {
-      expect(input.boxId).toBe("22222222-3333-4444-5555-666666666666")
-    }
+    expect(cloudBoxes.ensure).toHaveBeenCalledTimes(3)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(credentialStore.read("gw-box-2")).toBe("tok-3")
 
@@ -963,7 +940,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
   it("does not ask again after a refusal a retry cannot change", async () => {
     const { store, current } = memoryStore()
     const cloudBoxes = {
-      create: vi.fn(async () => {
+      ensure: vi.fn(async () => {
         throw Object.assign(new Error("Cloud box refused"), {
           refusal: "cloud_box_admission_refused",
         })
@@ -987,9 +964,9 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     })
 
     await expect(
-      registry.createCloudBox!({ name: "Refused Box", cloud: "agent37" }),
+      registry.ensureCloudBox!("agent37"),
     ).rejects.toMatchObject({ refusal: "cloud_box_admission_refused" })
-    expect(cloudBoxes.create).toHaveBeenCalledTimes(1)
+    expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(current()).toEqual([])
     registry.dispose()
@@ -1001,7 +978,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     const genuine = fakeRemoteClient("gw-box-4")
     let createCount = 0
     const cloudBoxes = {
-      create: vi.fn(async ({ boxId }: { boxId: string }) => {
+      ensure: vi.fn(async () => {
         createCount += 1
         if (createCount === 1) {
           throw Object.assign(new Error("Cloud box provider failed"), {
@@ -1009,7 +986,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
           })
         }
         return {
-          boxId,
+          boxId: "44444444-3333-4444-5555-666666666666",
           name: "Retry Box",
           cloud: "agent37" as const,
           url: "wss://box-4.example.com",
@@ -1033,25 +1010,19 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       newId: () => "44444444-3333-4444-5555-666666666666",
     })
 
-    const created = await registry.createCloudBox!({
-      name: "Retry Box",
-      cloud: "agent37",
-    })
+    const created = await registry.ensureCloudBox!("agent37")
     expect(created.gatewayId).toBe("gw-box-4")
-    expect(cloudBoxes.create).toHaveBeenCalledTimes(2)
-    for (const [input] of cloudBoxes.create.mock.calls) {
-      expect(input.boxId).toBe("44444444-3333-4444-5555-666666666666")
-    }
+    expect(cloudBoxes.ensure).toHaveBeenCalledTimes(2)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     registry.dispose()
   })
 
-  it("deletes a box it still cannot enroll after every attempt, and names it when that delete fails", async () => {
+  it("gives up on a box it cannot enroll after every attempt, and deletes nothing", async () => {
     const { store, current } = memoryStore()
     const credentialStore = inMemoryGatewayCredentialStore()
     const cloudBoxes = {
-      create: vi.fn(async ({ boxId }: { boxId: string }) => ({
-        boxId,
+      ensure: vi.fn(async () => ({
+        boxId: "33333333-4444-5555-6666-777777777777",
         name: "Unreachable Box",
         cloud: "agent37" as const,
         url: "wss://box-3.example.com",
@@ -1079,10 +1050,11 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     })
 
     await expect(
-      registry.createCloudBox!({ name: "Unreachable Box", cloud: "agent37" }),
-    ).rejects.toThrow("33333333-4444-5555-6666-777777777777")
-    expect(cloudBoxes.create).toHaveBeenCalledTimes(CLOUD_BOX_CREATE_ATTEMPTS)
-    expect(cloudBoxes.delete).toHaveBeenCalledWith("33333333-4444-5555-6666-777777777777")
+      registry.ensureCloudBox!("agent37"),
+    ).rejects.toThrow("socket refused")
+    expect(cloudBoxes.ensure).toHaveBeenCalledTimes(CLOUD_BOX_ENSURE_ATTEMPTS)
+    // The box is the person's, and other projects may run on it: never deleted here.
+    expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(current()).toEqual([])
     registry.dispose()
   })

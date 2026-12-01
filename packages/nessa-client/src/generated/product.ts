@@ -4013,7 +4013,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -4030,6 +4030,8 @@ export const ChannelErrorCode = {
   ChannelIssuesSourceNotConnected: "channel_issues_source_not_connected",
   ChannelIssuesSourceUnauthorized: "channel_issues_source_unauthorized",
   ChannelIssuesSourceUnreachable: "channel_issues_source_unreachable",
+  PlaceChanged: "place_changed",
+  BoxNotFound: "box_not_found",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed. */
@@ -4054,6 +4056,33 @@ export interface Channel {
   coordinatorConversationId: string | null
   /** Whether the channel's coordinator is on; a made channel and the default one start with it on, and the default one is also false when it has no coordinatorConversationId. Off keeps coordinatorConversationId and its threads, but the channel is not opened at that conversation; on again, the same conversation is its coordinator (channel.setCoordinator). */
   coordinatorOn: boolean
+  /** Where the channel's new sessions start, and its twins on Cloud Boxes. Only channel.setHome changes it. */
+  place: ChannelPlace
+  /** The root channel this one is a twin of, as channel.create was told; null for any other channel, and always for the default one. */
+  twinOf: ChannelTwinOf | null
+}
+/** A project's channel on one Cloud Box: the box, by its id in this gateway's Cloud Box store, and the channel that box's gateway made. */
+export interface ChannelTwin {
+  /** The Cloud Box's id: a lowercase hyphenated UUID. */
+  box: string
+  /** The channel on that box's gateway. */
+  channel: string
+}
+/** Where a channel's new sessions start. A channel with no recorded place is here, at version 0, with no twins. */
+export interface ChannelPlace {
+  /** Raised by one each time channel.setHome changes the place; channel.setHome takes it as expectedVersion. */
+  version: number
+  /** The Cloud Box new sessions start on, one of twins; null starts them on this gateway. */
+  homeBox: string | null
+  /** The channel's twins, at most one a box, in box order. A twin stays listed when new sessions move away from its box. At most x-channelRules.maxTwins. */
+  twins: ChannelTwin[]
+}
+/** The root a twin channel was made for: the gateway that holds it and its channel there. */
+export interface ChannelTwinOf {
+  /** The root gateway's id, as the caller knows it; no control characters. At most x-channelRules.maxTwinGatewayBytes. */
+  gateway: string
+  /** The root channel on that gateway. */
+  channel: string
 }
 /** Make a channel (channel.create). Repeating the same requestId with the same channel answers the channel it made; with another, channel_request_conflict. The folder is the one path a request may name, and only here: a conversation names its channel, never a folder. */
 export interface ChannelCreateParams {
@@ -4077,6 +4106,8 @@ export interface ChannelCreateParams {
   coordinator?: boolean
   /** Where the new channel takes its issues from; omitted is nessa. A GitHub repository is resolved first and stored with the channel, so the channel is never listed without it. Ignored on a retry of the same requestId: the result says what was stored. */
   issues?: IssueSource
+  /** The root channel this one is made as a twin of; omitted is none. A retry of the same requestId must name the same root. */
+  twinOf?: ChannelTwinOf
 }
 /** The channel channel.create made, or made earlier under the same requestId. */
 export interface ChannelCreateResult {
@@ -4095,6 +4126,21 @@ export interface ChannelSetCoordinatorParams {
 }
 /** The channel as channel.setCoordinator left it. */
 export interface ChannelSetCoordinatorResult {
+  channel: Channel
+}
+/** Choose where a channel's new sessions start (channel.setHome): here, or the channel's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from expectedVersion (place_changed otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some channel's home cannot be deleted. The default channel can be changed too. A channel the caller may not change is refused forbidden. */
+export interface ChannelSetHomeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The channel to change: default, or a made one. */
+  channelId: string
+  /** The place version the caller last read. */
+  expectedVersion: number
+  /** The twin new sessions start on, which becomes one of the channel's twins, replacing any earlier twin on the same box; null starts them here. */
+  home: ChannelTwin | null
+}
+/** The channel as channel.setHome left it. */
+export interface ChannelSetHomeResult {
   channel: Channel
 }
 /** Which page of the caller's channels to list (channel.list). Empty for the first. */
@@ -4440,6 +4486,11 @@ export interface CloudBoxCreateParams {
   /** Connected cloud provider on which to create the VM. */
   cloud: Cloud
 }
+/** Answer the person's box on a cloud (cloud.boxes.ensure): the newest one this gateway holds being made or made is created again under its own id, resuming it or enrolling it again; with none, a new one named Cloud box is made. Nothing is deleted. Answered as cloud.boxes.create answers. */
+export interface CloudBoxEnsureParams {
+  /** The cloud whose box to find or make. */
+  cloud: Cloud
+}
 /** Identify a persistent cloud gateway VM by its box ID. */
 export interface CloudBoxIdParams {
   /** UUID identifying the target cloud box. */
@@ -4483,7 +4534,7 @@ export interface CloudBoxDeleteResult {
   /** True once the cloud box VM has been destroyed and marked deleted. */
   deleted: boolean
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. */
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -4492,6 +4543,7 @@ export const CloudBoxErrorCode = {
   CloudBoxAlreadyExists: "cloud_box_already_exists",
   CloudBoxNotActive: "cloud_box_not_active",
   CloudBoxActiveWork: "cloud_box_active_work",
+  CloudBoxInUse: "cloud_box_in_use",
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
   CloudBoxProviderFailed: "cloud_box_provider_failed",
@@ -5644,12 +5696,14 @@ export const channelRules = {
   maxResources: 32,
   maxResourceBytes: 16384,
   maxPathBytes: 4096,
+  maxTwins: 32,
+  maxTwinGatewayBytes: 200,
 } as const
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 184,
+  maxReadyMethods: 186,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -5985,6 +6039,7 @@ export const ProductMethod = {
   ChannelCreate: "channel.create",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
+  ChannelSetHome: "channel.setHome",
   ReplyStyleRead: "replyStyle.read",
   ReplyStyleSet: "replyStyle.set",
   ConversationSubscribeEvents: "conversation.subscribeEvents",
@@ -6011,6 +6066,7 @@ export const ProductMethod = {
   PreviewOpen: "preview.open",
   CloudBoxesList: "cloud.boxes.list",
   CloudBoxesCreate: "cloud.boxes.create",
+  CloudBoxesEnsure: "cloud.boxes.ensure",
   CloudBoxesWake: "cloud.boxes.wake",
   CloudBoxesSleep: "cloud.boxes.sleep",
   CloudBoxesRename: "cloud.boxes.rename",
@@ -6192,6 +6248,7 @@ export const productReadyMethods = [
   "channel.create",
   "channel.list",
   "channel.setCoordinator",
+  "channel.setHome",
   "replyStyle.read",
   "replyStyle.set",
   "conversation.subscribeEvents",
@@ -6218,6 +6275,7 @@ export const productReadyMethods = [
   "preview.open",
   "cloud.boxes.list",
   "cloud.boxes.create",
+  "cloud.boxes.ensure",
   "cloud.boxes.wake",
   "cloud.boxes.sleep",
   "cloud.boxes.rename",
@@ -6380,6 +6438,7 @@ export const productMethodGrants = {
   "channel.create": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
+  "channel.setHome": "conversation.write",
   "replyStyle.read": "conversation.write",
   "replyStyle.set": "conversation.write",
   "conversation.subscribeEvents": "conversation.write",
@@ -6406,6 +6465,7 @@ export const productMethodGrants = {
   "preview.open": "credential.manage",
   "cloud.boxes.list": "credential.manage",
   "cloud.boxes.create": "credential.manage",
+  "cloud.boxes.ensure": "credential.manage",
   "cloud.boxes.wake": "credential.manage",
   "cloud.boxes.sleep": "credential.manage",
   "cloud.boxes.rename": "credential.manage",

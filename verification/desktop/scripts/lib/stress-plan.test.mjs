@@ -266,6 +266,7 @@ test("the legacy seed preserves the existing non-model work's relative order", (
         changes: "0",
         raises: "0",
         telemetries: "0",
+        projectPlaces: "0",
         apps: "0",
         appCredentials: "0",
         zooms: "0",

@@ -165,8 +165,14 @@ fn a_retry_is_the_same_channel_only_when_it_asks_for_the_same_folder() {
         notes: made.notes().clone(),
         resources: made.resources().clone(),
         coordinator_on: true,
+        twin_of: None,
     };
     assert!(made.made_of(&asked));
+    asked.twin_of =
+        Some(crate::domain::TwinOf::new("gw_mac", ChannelId::default_channel()).unwrap());
+    assert!(!made.made_of(&asked), "a twin is another channel");
+    assert!(made.with_twin_of(asked.twin_of.clone()).made_of(&asked));
+    asked.twin_of = None;
     asked.defaults.mode = ConversationApprovalMode::Ask;
     assert!(
         !made.made_of(&asked),

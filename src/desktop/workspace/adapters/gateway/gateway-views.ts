@@ -128,12 +128,22 @@ export function channelFrom(wire: WireChannel): Channel {
   }
   // A gateway that keeps no channels names no coordinator for its default
   // one, and there is no switch to show.
+  const place = {
+    place: {
+      ...wire.place,
+      twins: wire.place.twins.map((twin) => ({ ...twin, channel: channelIdFrom(twin.channel) })),
+    },
+    ...(wire.twinOf
+      ? { twinOf: { gateway: wire.twinOf.gateway, channel: channelIdFrom(wire.twinOf.channel) } }
+      : {}),
+  }
   if (wire.channelId === defaultChannelId)
     return {
       ...gatewayChannel,
       folder: wire.folder,
       access: wire.approvalMode,
       ...(wire.coordinatorConversationId ? coordinator : {}),
+      ...place,
     }
   const model =
     wire.agent && wire.model ? catalogueModel(wire.agent, wire.model) : undefined
@@ -147,8 +157,10 @@ export function channelFrom(wire: WireChannel): Channel {
     ...coordinator,
     access: wire.approvalMode,
     ...(model ? { defaults: { model, access: wire.approvalMode } } : {}),
+    ...place,
   }
 }
+
 
 /** What the adapter knows of a session besides its list row. */
 export interface SummaryContext {

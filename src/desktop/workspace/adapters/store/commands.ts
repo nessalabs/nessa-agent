@@ -142,6 +142,13 @@ export { chooseAccess, type AccessOutcome } from "./access-commands"
 export { setUsageLimitAutoContinue } from "./usage-limit-commands"
 export { changeModel } from "./model-commands"
 export {
+  cancelPlace,
+  confirmPlace,
+  pickPlace,
+  placeOf,
+  retryPlace,
+} from "./place-commands"
+export {
   addChannelResources,
   answerChannelStep,
   askChannelStep,

@@ -9,23 +9,26 @@
 //! channel.setCoordinator ──▶ default? ── ConversationService::set_default_coordinator
 //!                            └─ made ── ConversationService::set_channel_coordinator
 //!   (channel.settings, audited) ──▶ { channel }, the same main conversation
+//! channel.setHome ──▶ ConversationService::set_channel_home (channel.settings, audited,
+//!   compare-and-set on the place version, box held by this gateway) ──▶ { channel }
 //! ```
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    ChannelError, ChannelListing, DefaultChannel, FolderRefusal,
+    ChannelError, ChannelListing, DefaultChannel, FolderRefusal, PlacedChannel,
 };
 use crate::conversation::domain::{
-    Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,
-    ChannelResources,
+    Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelPlace,
+    ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, TwinOf,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
-    ChannelErrorCode, ChannelListParams, ChannelListResult, ChannelSetCoordinatorParams,
-    ChannelSetCoordinatorResult,
+    ChannelErrorCode, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
+    ChannelSetCoordinatorParams, ChannelSetCoordinatorResult, ChannelSetHomeParams,
+    ChannelSetHomeResult, ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use std::path::PathBuf;
@@ -63,13 +66,16 @@ pub(super) async fn dispatch(
             )
             .await
             {
-                Ok((channel, issues)) => success(
-                    &frame.id,
-                    &ChannelCreateResult {
-                        channel: wire_channel(&channel),
-                        issues,
-                    },
-                ),
+                Ok((channel, issues)) => match service.channel_place(&channel).await {
+                    Ok(place) => success(
+                        &frame.id,
+                        &ChannelCreateResult {
+                            channel: wire_channel(&channel, &place),
+                            issues,
+                        },
+                    ),
+                    Err(error) => refused(&frame.id, error),
+                },
                 Err(super::issue_source::CreateRefused::Channel(error)) => {
                     refused(&frame.id, error)
                 }
@@ -131,13 +137,54 @@ pub(super) async fn dispatch(
                     .await
                     .map(|default| wire_default(&default))
             } else {
-                service
+                match service
                     .set_channel_coordinator(&caller, &channel, params.on)
                     .await
-                    .map(|channel| wire_channel(&channel))
+                {
+                    Ok(channel) => service
+                        .channel_place(&channel)
+                        .await
+                        .map(|place| wire_channel(&channel, &place)),
+                    Err(error) => Err(error),
+                }
             };
             match switched {
                 Ok(channel) => success(&frame.id, &ChannelSetCoordinatorResult { channel }),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
+        "channel.setHome" => {
+            let Some((params, channel, home)) =
+                serde_json::from_value::<ChannelSetHomeParams>(frame.params)
+                    .ok()
+                    .and_then(|params| {
+                        let channel = ChannelId::new(&params.channel_id).ok()?;
+                        let home = match &params.home {
+                            Some(home) => Some(twin(home)?),
+                            None => None,
+                        };
+                        Some((params, channel, home))
+                    })
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let caller = super::conversation::caller(session, params.request_id);
+            match service
+                .set_channel_home(&caller, &channel, params.expected_version, home)
+                .await
+            {
+                Ok(PlacedChannel::Default(default)) => success(
+                    &frame.id,
+                    &ChannelSetHomeResult {
+                        channel: wire_default(&default),
+                    },
+                ),
+                Ok(PlacedChannel::Made(channel, place)) => success(
+                    &frame.id,
+                    &ChannelSetHomeResult {
+                        channel: wire_channel(&channel, &place),
+                    },
+                ),
                 Err(error) => refused(&frame.id, error),
             }
         }
@@ -173,7 +220,33 @@ fn channel_request(params: &ChannelCreateParams) -> Option<ChannelRequest> {
         )
         .ok()?,
         coordinator_on: params.coordinator.unwrap_or(true),
+        twin_of: match &params.twin_of {
+            Some(root) => {
+                Some(TwinOf::new(&root.gateway, ChannelId::new(&root.channel).ok()?).ok()?)
+            }
+            None => None,
+        },
     })
+}
+
+fn twin(home: &WireTwin) -> Option<ChannelTwin> {
+    let channel = ChannelId::new(&home.channel).ok()?;
+    ChannelTwin::new(PlaceBox::new(&home.r#box).ok()?, channel).ok()
+}
+
+fn wire_place(place: &ChannelPlace) -> WirePlace {
+    WirePlace {
+        version: place.version(),
+        home_box: place.home().map(|home| home.as_str().to_owned()),
+        twins: place
+            .twins()
+            .iter()
+            .map(|twin| WireTwin {
+                r#box: twin.box_id().as_str().to_owned(),
+                channel: twin.channel().as_str().to_owned(),
+            })
+            .collect(),
+    }
 }
 
 fn wire_mode(mode: ConversationApprovalMode) -> ApprovalMode {
@@ -184,7 +257,7 @@ fn wire_mode(mode: ConversationApprovalMode) -> ApprovalMode {
     }
 }
 
-fn wire_channel(channel: &Channel) -> WireChannel {
+fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
     let defaults = channel.defaults();
     WireChannel {
         channel_id: channel.id().as_str().to_owned(),
@@ -197,6 +270,11 @@ fn wire_channel(channel: &Channel) -> WireChannel {
         coordinator_conversation_id: Some(channel.coordinator_id().to_string()),
         coordinator_on: channel.coordinator_on(),
         created_at_ms: channel.created_at_ms(),
+        place: wire_place(place),
+        twin_of: channel.twin_of().map(|root| WireTwinOf {
+            gateway: root.gateway().to_owned(),
+            channel: root.channel().as_str().to_owned(),
+        }),
     }
 }
 
@@ -220,6 +298,8 @@ fn wire_default(default: &DefaultChannel) -> WireChannel {
             .as_ref()
             .is_some_and(|coordinator| coordinator.coordinator_on()),
         created_at_ms: 0,
+        place: wire_place(&default.place),
+        twin_of: None,
     }
 }
 
@@ -227,20 +307,30 @@ fn wire_default(default: &DefaultChannel) -> WireChannel {
 /// ones made after it. With no workspace configured the default channel has
 /// no folder to show, and is left out.
 fn listed(listing: ChannelListing, after: Option<&ChannelId>) -> ChannelListResult {
+    let placed = |channel: &Channel| {
+        wire_channel(
+            channel,
+            &listing
+                .places
+                .get(channel.id())
+                .cloned()
+                .unwrap_or_default(),
+        )
+    };
     let channels: Vec<WireChannel> = match after {
         Some(after) => listing
             .channels
             .iter()
             .skip_while(|channel| channel.id() != after)
             .skip(1)
-            .map(wire_channel)
+            .map(placed)
             .collect(),
         None => listing
             .default
             .as_ref()
             .map(wire_default)
             .into_iter()
-            .chain(listing.channels.iter().map(wire_channel))
+            .chain(listing.channels.iter().map(placed))
             .collect(),
     };
     ChannelListResult {
@@ -305,6 +395,8 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
         ChannelError::LimitReached => ChannelErrorCode::ChannelLimitReached,
         ChannelError::RequestConflict => ChannelErrorCode::ChannelRequestConflict,
         ChannelError::Unavailable => ChannelErrorCode::TemporarilyUnavailable,
+        ChannelError::PlaceChanged => ChannelErrorCode::PlaceChanged,
+        ChannelError::BoxNotFound => ChannelErrorCode::BoxNotFound,
     };
     tracing::info!(code = code.as_str(), "channel command refused");
     failure(request_id, code.as_str())

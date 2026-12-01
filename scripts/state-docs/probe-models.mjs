@@ -17,6 +17,7 @@ import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
+import { probes as projectPlace } from "./probes/project-place.mjs"
 
 const probes = [
   ...desktop,
@@ -33,6 +34,7 @@ const probes = [
   ...publishFile,
   ...chatDetails,
   ...changesService,
+  ...projectPlace,
 ]
 async function main() {
   const args = process.argv.slice(2)
