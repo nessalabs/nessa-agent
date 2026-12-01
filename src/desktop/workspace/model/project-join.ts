@@ -31,6 +31,7 @@ export function joinProjects(
   context: JoinContext,
 ): Joined {
   const roots = new Map<string, string>()
+  const twinsOf = new Map<string, Channel[]>()
   const kept: Channel[] = []
   const rootIds = new Set(
     channels.filter((channel) => channel.gatewayId === LOCAL_GATEWAY_ID).map((c) => c.id),
@@ -45,6 +46,7 @@ export function joinProjects(
       rootIds.has(twinOf.channel)
     ) {
       roots.set(channel.id, twinOf.channel)
+      twinsOf.set(twinOf.channel, [...(twinsOf.get(twinOf.channel) ?? []), channel])
       continue
     }
     kept.push(channel)
@@ -57,6 +59,10 @@ export function joinProjects(
       if (gatewayId === undefined) continue
       on[gatewayId] = qualifyEntityId(gatewayId, twin.channel)
     }
+    // A twin hidden under this root is always among its places, so the one
+    // map of a project's channels (`rootsOf`) holds every twin hidden here.
+    for (const twin of twinsOf.get(channel.id) ?? [])
+      on[parseQualifiedId(twin.id).gatewayId] ??= twin.id
     const homeGateway =
       channel.place.homeBox === null
         ? undefined
@@ -69,6 +75,25 @@ export function joinProjects(
     sessions: sessions.map((session) => rooted(session, roots)),
     roots,
   }
+}
+
+const rootsByChannels = new WeakMap<readonly Channel[], ReadonlyMap<string, string>>()
+
+/**
+ * Each twin's index id, to its root's, as the listed roots' places say. The
+ * window's channels are the one record of which channel is a project's
+ * twin, so a session is filed under its project by the same rule whichever
+ * path brought it and whenever the twin became known.
+ */
+export function rootsOf(channels: readonly Channel[]): ReadonlyMap<string, string> {
+  const held = rootsByChannels.get(channels)
+  if (held) return held
+  const roots = new Map<string, string>()
+  for (const channel of channels)
+    for (const id of Object.values(channel.places?.on ?? {}))
+      if (id !== channel.id) roots.set(id, channel.id)
+  rootsByChannels.set(channels, roots)
+  return roots
 }
 
 /** A session in a twin, listed under its root. */

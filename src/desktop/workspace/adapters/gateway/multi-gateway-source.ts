@@ -7,7 +7,7 @@
  * every mutation strictly to its owning gateway without cross-gateway fallback
  * (G2, G9).
  */
-import { joinProjects, rooted, type JoinContext } from "../../model/project-join"
+import { joinProjects, type JoinContext } from "../../model/project-join"
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -155,9 +155,6 @@ export function multiGatewaySource(
   // reconnects so `indexLoaded` never treats an unavailable partition as
   // authoritative session deletions (`removedSince` tombstones).
   const lastKnownIndexByGateway = new Map<string, WorkspaceIndex>()
-  // Each twin's index id to its root's, from the last index: a session that
-  // arrives in a twin is listed under its root (project-join.ts).
-  let roots: ReadonlyMap<string, string> = new Map()
 
   function resolveOwner(qualifiedId: string): {
     gateway: ManagedWorkspaceGateway
@@ -269,7 +266,6 @@ export function multiGatewaySource(
         throw firstError
       }
       const joined = joinProjects(channels, sessions, await joinContext(backing))
-      roots = joined.roots
       return { sections, channels: [...joined.channels], sessions: [...joined.sessions] }
     },
 
@@ -308,12 +304,7 @@ export function multiGatewaySource(
           if (!childUnsubs.has(entry.gatewayId)) {
             const unsub = entry.workspace.subscribe((update) => {
               if (!disposed) {
-                const qualified = qualifyUpdate(entry.gatewayId, update)
-                listener(
-                  qualified.kind === "session"
-                    ? { ...qualified, session: rooted(qualified.session, roots) }
-                    : qualified,
-                )
+                listener(qualifyUpdate(entry.gatewayId, update))
               }
             })
             childUnsubs.set(entry.gatewayId, { source: entry.workspace, unsub })

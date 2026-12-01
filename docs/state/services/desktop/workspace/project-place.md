@@ -56,6 +56,7 @@ another place is not built yet.
 | What every agent in the project is told (its notes) | The root channel, fixed when it is made; the twin is made with the same words, so the copy can never differ |
 | Whether the box gateway is reachable | The desktop gateway registry entry |
 | The window's connection to the box | The desktop gateway registry: one enrollment per cloud, which every project switching at once waits for |
+| Which project a session is listed under | The window's channels: a root's places name its twins (`rootsOf`), and the workspace store files every summary by them, again whenever an index changes them, keeping the summary's revision |
 | A switch in progress | The desktop `project-place` reducer, one per project |
 
 A project can switch only when its root is on the Mac's own gateway, the one
