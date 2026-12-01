@@ -21,7 +21,7 @@ body {
 }
 
 /*
- * The part of the scale that menus and the model picker, portalled to <body>,
+ * The part of the scale that menus, the model picker and dialogs, portalled to <body>,
  * read as well as the surfaces (`styles.test.ts` keeps the list true): they sit outside every [data-surface], and a
  * `var()` with no value there drops the whole declaration (a menu then closes
  * without its fade). Defined once, for both.
@@ -35,6 +35,13 @@ body {
   /* Settles with a slight overshoot, like a spring, for things that appear. */
   --desktop-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --desktop-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --desktop-ink-2: color-mix(in oklab, var(--foreground) 82%, transparent);
+  --desktop-muted: color-mix(in oklab, var(--foreground) 56%, transparent);
+  --desktop-faint: color-mix(in oklab, var(--foreground) 40%, transparent);
+  --desktop-selected: color-mix(in oklab, var(--foreground) 8.5%, transparent);
+  --desktop-focus-ring: color-mix(in oklab, var(--desktop-light-edge) 42%, transparent);
+  /* The one outline recipe; a surface says only its `outline-offset`. (Two inset box-shadow rings remain: the picture band's adjust state and the Agents peek story.) */
+  --desktop-focus-outline: 1.5px solid var(--desktop-focus-ring);
 }
 
 /*
@@ -199,27 +206,21 @@ body {
   --desktop-unread-weight: 600;
 
   /* Ink and fills, from loud to quiet. */
-  --desktop-ink-2: color-mix(in oklab, var(--foreground) 82%, transparent);
-  --desktop-muted: color-mix(in oklab, var(--foreground) 56%, transparent);
-  --desktop-faint: color-mix(in oklab, var(--foreground) 40%, transparent);
   --desktop-fainter: color-mix(in oklab, var(--foreground) 30%, transparent);
   /* A control's hover (icon button, chip); a row's is `--desktop-hover`. */
   --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
-  --desktop-selected: color-mix(in oklab, var(--foreground) 8.5%, transparent);
   --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
   --desktop-rim: color-mix(in oklab, var(--foreground) 7%, transparent);
   /* The one edge of a card set into a surface: a code block, a command, a widget's card, "Nothing needs you". The hairlines between surfaces take `--desktop-rim`. */
   --desktop-card-rim: inset 0 0 0 0.5px
     color-mix(in oklab, var(--foreground) 10%, transparent);
-  --desktop-focus-ring: color-mix(in oklab, var(--desktop-light-edge) 42%, transparent);
-  /* The one outline recipe; a surface says only its `outline-offset`. (Two inset box-shadow rings remain: the picture band's adjust state and the Agents peek story.) */
-  --desktop-focus-outline: 1.5px solid var(--desktop-focus-ring);
   /* What waits on the person (the kit's attention colour, its one owner), and what is running. */
   --desktop-needs: var(--nessa-attention);
   --desktop-run: var(--desktop-light-edge);
 }
 
 /* The lights were drawn for the dark window; in light they need ink in them. */
+html:not(.dark),
 html:not(.dark) [data-surface] {
   --desktop-rim: color-mix(in oklab, var(--foreground) 9%, transparent);
   --desktop-focus-ring: color-mix(in oklab, var(--foreground) 24%, transparent);
@@ -235,6 +236,18 @@ html:not(.dark) [data-surface] {
   --desktop-flight: 0ms;
   --desktop-arrival: 0ms;
   --desktop-stagger: 0ms;
+}
+
+/*
+ * A switch between two live views (`ui/surface-switch.ts`): one crossfade of
+ * two pictures of the window, never two live layers drawn through each other.
+ * The pseudo-elements hang off the root, outside every surface, so the time
+ * is the base token's value here; with reduced motion no switch animates.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /*

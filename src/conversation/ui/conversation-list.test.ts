@@ -166,7 +166,14 @@ it("says the list could not be loaded rather than that there is nothing", async 
   expect(container.textContent).not.toContain("could not be refreshed")
 })
 
-/** Opens a row's actions the keyboard way and presses one, as a person would. */
+/** The open row menu's item with these words. */
+function menuItem(label: string) {
+  return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (item) => item.textContent === label,
+  )
+}
+
+/** Opens a row's menu the keyboard way and chooses one, as a person would. */
 async function press(title: string, label: string) {
   const row = rows().find((item) => item.textContent?.includes(title)) as HTMLElement
   await React.act(async () => {
@@ -175,13 +182,24 @@ async function press(title: string, label: string) {
       new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }),
     )
   })
-  const button = () =>
-    [...container.querySelectorAll("button")].find((item) =>
-      item.getAttribute("aria-label")?.startsWith(label),
-    ) as HTMLButtonElement | undefined
-  await React.act(async () => button()?.click())
-  return button
+  await vi.waitFor(() => expect(menuItem(label)).toBeDefined())
+  await React.act(async () => menuItem(label)?.click())
 }
+
+it("takes no swipe: a sideways wheel over a row draws no tray and opens no menu", async () => {
+  const { store } = await gatewayWithClosedConversation()
+  await render(store)
+  const row = rows()[0] as HTMLElement
+  await React.act(async () => {
+    for (const deltaX of [40, 40, 40, -40, -40, -40])
+      row.dispatchEvent(
+        new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
+      )
+  })
+  expect(document.querySelector("[data-slot*=swipe]")).toBeNull()
+  expect(document.querySelector("[role=menu]")).toBeNull()
+  expect(store.getState().conversationHistory.leavingIds).toEqual([])
+})
 
 it("archives a conversation from its row, and says so", async () => {
   const { store } = await gatewayWithClosedConversation()
@@ -222,9 +240,8 @@ it("deletes a conversation only once the row's own confirmation is pressed", asy
   await press("Book the Lisbon flight", "Delete")
   // The first press asks; nothing has gone yet.
   expect(rows()).toHaveLength(1)
-  const confirm = [...container.querySelectorAll("button")].find((item) =>
-    item.getAttribute("aria-label")?.startsWith("Confirm: Delete"),
-  )
+  // The menu stays open, asking again.
+  const confirm = menuItem("Confirm delete")
   expect(confirm).toBeDefined()
   await React.act(async () => confirm?.click())
   await vi.waitFor(() => expect(rows()).toHaveLength(0))
@@ -338,10 +355,7 @@ it("keeps the tab after a lost delete, and says the gateway did not confirm it",
   await heldOpen(store)
   await render(store)
   await press("Book the Lisbon flight", "Delete")
-  const confirm = [...container.querySelectorAll("button")].find((item) =>
-    item.getAttribute("aria-label")?.startsWith("Confirm: Delete"),
-  )
-  await React.act(async () => confirm?.click())
+  await React.act(async () => menuItem("Confirm delete")?.click())
   await vi.waitFor(() =>
     expect(container.textContent).toMatch(
       /The gateway did not confirm whether “.+” was deleted\. The list shows where it stands\./,

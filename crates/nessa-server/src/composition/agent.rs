@@ -61,7 +61,8 @@ use nessa_sdk::{
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
     infrastructure::{
-        model_metadata_json::load_catalog, opencode_acp::sessions::OpencodeAcpProvider,
+        kiro_acp::sessions::KiroAcpProvider, model_metadata_json::load_catalog,
+        opencode_acp::sessions::OpencodeAcpProvider,
     },
 };
 use serde::{Deserialize, Deserializer};
@@ -474,7 +475,7 @@ fn inherited_environment(
     let vendor: &[&str] = match agent {
         AgentId::Claude => &["CLAUDE_CONFIG_DIR"],
         AgentId::Codex => &["CODEX_HOME"],
-        AgentId::Opencode => &[
+        AgentId::Opencode | AgentId::Kiro => &[
             "XDG_CONFIG_HOME",
             "XDG_DATA_HOME",
             "XDG_CACHE_HOME",
@@ -506,9 +507,9 @@ fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
     let keys: &[&str] = match agent {
         AgentId::Claude => &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
         AgentId::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
-        // OpenCode credentials have one owner: the injected stage-scoped
+        // Keyed agents' credentials have one owner: the injected stage-scoped
         // source used by the current-agent resolver.
-        AgentId::Opencode => &[],
+        AgentId::Opencode | AgentId::Kiro => &[],
     };
     let mut environment = BTreeMap::new();
     for key in keys {
@@ -546,6 +547,7 @@ pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
         AgentId::Claude => "anthropic",
         AgentId::Codex => "openai",
         AgentId::Opencode => "opencode",
+        AgentId::Kiro => "kiro",
     }
 }
 
@@ -581,31 +583,50 @@ fn model_by_id(
     .map_err(|e| RunError::Agent(e.to_string()))
 }
 
-/// Validate the static OpenCode model, budgets, and tool policy without effects.
+/// A keyed agent's model, budgets, and tool policy, validated without effects.
 #[cfg(unix)]
-pub(super) struct ValidatedOpenCodePolicy {
+pub(super) struct ValidatedKeyedPolicy {
+    agent: AgentId,
     model: ModelMetadata,
     limits: TokenLimits,
 }
 
 #[cfg(unix)]
-impl ValidatedOpenCodePolicy {
+impl ValidatedKeyedPolicy {
     pub(super) fn model(&self) -> &ModelMetadata {
         &self.model
     }
 }
 
 #[cfg(unix)]
-pub(super) fn validate_opencode_policy(
+pub(super) fn validate_keyed_policy(
+    agent: AgentId,
     config: &AgentsConfig,
     runtime: &AgentRuntime,
-) -> Result<ValidatedOpenCodePolicy, RunError> {
-    let model = model(AgentId::Opencode, config, runtime)?;
+) -> Result<ValidatedKeyedPolicy, RunError> {
+    let model = model(agent, config, runtime)?;
     let limits = TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    OpencodeAcpProvider::validate_policy(&model, limits, runtime.tools_enabled, true)
-        .map_err(|error| RunError::Agent(error.to_string()))?;
-    Ok(ValidatedOpenCodePolicy { model, limits })
+    let validated = match agent {
+        AgentId::Opencode => {
+            OpencodeAcpProvider::validate_policy(&model, limits, runtime.tools_enabled, true)
+        }
+        AgentId::Kiro => {
+            KiroAcpProvider::validate_policy(&model, limits, runtime.tools_enabled, true)
+        }
+        AgentId::Claude | AgentId::Codex => {
+            return Err(RunError::Agent(format!(
+                "{} is not an API-key agent",
+                agent.name()
+            )))
+        }
+    };
+    validated.map_err(|error| RunError::Agent(error.to_string()))?;
+    Ok(ValidatedKeyedPolicy {
+        agent,
+        model,
+        limits,
+    })
 }
 
 /// The image limits every configured agent can meet.
@@ -623,17 +644,17 @@ pub(super) fn validate_opencode_policy(
 #[cfg(unix)]
 pub(super) fn image_limits(
     config: &AgentsConfig,
-    current_opencode: Option<&ModelMetadata>,
+    current_keyed: &[&ModelMetadata],
 ) -> Result<Option<ImageInputLimits>, RunError> {
     let mut strictest: Option<ImageInputLimits> = None;
     let configured = config
         .agents()
         .into_iter()
-        .filter(|(agent, _)| *agent != AgentId::Opencode)
+        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
         .map(|(agent, runtime)| (agent, runtime.model.as_str()));
     let configured = configured
         .map(|(agent, model_id)| model_by_id(agent, config, model_id))
-        .chain(current_opencode.cloned().map(Ok));
+        .chain(current_keyed.iter().map(|model| Ok((*model).clone())));
     for model in configured {
         let Some(limits) = model?.image_input().cloned() else {
             // A model that takes no images cannot be met by any image at all.
@@ -731,7 +752,7 @@ pub(super) fn providers(
     let configured: HashSet<_> = config
         .agents()
         .into_iter()
-        .filter(|(agent, _)| *agent != AgentId::Opencode)
+        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent))
         .map(|(agent, _)| agent)
         .chain(deferred.iter().copied())
         .collect();
@@ -766,7 +787,7 @@ pub(super) fn providers(
         agent_clock,
     };
     for (agent, runtime) in config.agents() {
-        if agent == AgentId::Opencode || deferred.contains(&agent) {
+        if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
             continue;
         }
         // Every agent is given the source, not only the one whose profile is
@@ -848,7 +869,7 @@ pub(super) fn provider_for(
     runtime: &AgentRuntime,
     dependencies: &ProviderDependencies,
     credential_environment: BTreeMap<OsString, OsString>,
-    policy: &ValidatedOpenCodePolicy,
+    policy: &ValidatedKeyedPolicy,
 ) -> Result<ConversationAgent, RunError> {
     let build::ProviderComposition {
         workspace,
@@ -885,8 +906,11 @@ pub(super) fn provider_for_fixed(
     mode: ApprovalMode,
     dependencies: &ProviderDependencies,
 ) -> Result<ConversationAgent, RunError> {
-    if agent == AgentId::Opencode {
-        return Err(RunError::Agent("OpenCode uses its current profile".into()));
+    if super::keyed_profile::is_keyed(agent) {
+        return Err(RunError::Agent(format!(
+            "{} uses its current profile",
+            agent.name()
+        )));
     }
     let configured = config
         .runtime(agent)
@@ -962,7 +986,7 @@ pub(super) fn session_eraser_for(
     runtime: &AgentRuntime,
     dependencies: &ProviderDependencies,
     credential_environment: BTreeMap<OsString, OsString>,
-    policy: &ValidatedOpenCodePolicy,
+    policy: &ValidatedKeyedPolicy,
 ) -> Result<Arc<dyn crate::conversation::application::ProviderSessionEraser>, RunError> {
     build::provider(
         agent,
@@ -1050,7 +1074,9 @@ pub(super) fn remembered_rules(
             dependencies.permission_rules.clone(),
             dependencies.review_notices.clone(),
         ),
-        AgentId::Opencode => (Arc::new(IdlePermissionRules), Arc::new(IdleReviewNotices)),
+        AgentId::Opencode | AgentId::Kiro => {
+            (Arc::new(IdlePermissionRules), Arc::new(IdleReviewNotices))
+        }
     }
 }
 #[cfg(unix)]
@@ -1058,7 +1084,7 @@ pub(super) mod build {
     use super::super::agent_budgets as budgets;
     use super::{
         AgentId, AgentRuntime, AgentsConfig, CredentialedClaudeProvider, ProviderDependencies,
-        RunError, ValidatedOpenCodePolicy,
+        RunError, ValidatedKeyedPolicy,
     };
     use crate::agents::application::NativeHooksAgent;
     use crate::conversation::{
@@ -1091,6 +1117,7 @@ pub(super) mod build {
             claude_acp::sessions::ClaudeAcpProvider,
             clock::RuntimeClock,
             codex_acp::sessions::CodexAcpProvider,
+            kiro_acp::sessions::KiroAcpProvider,
             opencode_acp::sessions::OpencodeAcpProvider,
         },
     };
@@ -1357,14 +1384,14 @@ pub(super) mod build {
         approval_mode: ApprovalMode,
         dependencies: &ProviderDependencies,
         environment: LaunchEnvironment,
-        validated_opencode: Option<&ValidatedOpenCodePolicy>,
+        validated_keyed: Option<&ValidatedKeyedPolicy>,
     ) -> Result<ProviderComposition, RunError> {
         let invalid = |error| RunError::Agent(format!("{error}"));
-        let model = match validated_opencode {
-            Some(policy) if agent == AgentId::Opencode => policy.model.clone(),
+        let model = match validated_keyed {
+            Some(policy) if policy.agent == agent => policy.model.clone(),
             Some(_) => {
                 return Err(RunError::Agent(
-                    "OpenCode policy was supplied to another agent".into(),
+                    "a keyed agent's policy was supplied to another agent".into(),
                 ));
             }
             None => super::model(agent, config, runtime)?,
@@ -1379,7 +1406,7 @@ pub(super) mod build {
                 agent.name()
             )));
         }
-        let limits = match validated_opencode {
+        let limits = match validated_keyed {
             Some(policy) => policy.limits,
             None => TokenLimits::new(runtime.context_tokens, runtime.output_tokens)
                 .map_err(|e| RunError::Agent(e.to_string()))?,
@@ -1472,6 +1499,22 @@ pub(super) mod build {
                     OpencodeAcpProvider::new(acp, &model, limits, audit.clone())
                         .map_err(failed)?
                         .with_session_database(sessions.join("sessions.sqlite3")),
+                )
+            }
+            AgentId::Kiro => {
+                if approval_mode != ApprovalMode::Ask {
+                    return Err(RunError::Agent(
+                        "Kiro approval policy is fixed to ask".into(),
+                    ));
+                }
+                let state = dependencies.directory.join("kiro");
+                nessa_local_storage::create_directory(&state)
+                    .map_err(|error| RunError::Agent(format!("Kiro's state directory: {error}")))?;
+                bound(
+                    KiroAcpProvider::SANDBOX_PROFILES,
+                    KiroAcpProvider::new(acp, &model, limits, audit.clone())
+                        .map_err(failed)?
+                        .with_state_directory(state),
                 )
             }
         };

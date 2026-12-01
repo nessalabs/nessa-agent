@@ -85,8 +85,11 @@ const defaultChannel: WireChannel = {
   agent: null,
   model: null,
   approvalMode: "ask",
+  notes: "",
   coordinatorConversationId: null,
   coordinatorOn: false,
+  place: { version: 0, homeBox: null, twins: [] },
+  twinOf: null,
   createdAtMs: 0,
 }
 
@@ -126,6 +129,7 @@ type Method =
   | "archive"
   | "rename"
   | "delete"
+  | "unpublish"
   | "permissionRules"
   | "revokePermissionRule"
   | "decisions"
@@ -167,6 +171,7 @@ export const fakeCallMethods = {
   archive: "conversation.archive",
   rename: "conversation.rename",
   delete: "conversation.delete",
+  unpublish: "artifact.unpublish",
   permissionRules: "conversation.permissionRules",
   revokePermissionRule: "conversation.revokePermissionRule",
   decisions: "conversation.decisions",
@@ -431,6 +436,7 @@ export function view(
     approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
     model: "unselected",
     ...change,
+    artifactsTotal: change.artifactsTotal ?? change.artifacts?.length ?? 0,
   }
 }
 
@@ -593,6 +599,7 @@ export function fakeGateway(
   }
   const listed = (): ConversationListResult => ({
     conversations: listedRows(),
+    serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
     complete:
       fake.listLimit !== null && rows.size > fake.listLimit ? false : fake.complete,
     ...(fake.sharedConversationIds === null
@@ -724,6 +731,9 @@ export function fakeGateway(
       boxes: {
         list: async () => [],
         create: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
+        ensure: async () => {
           throw new Error("Cloud boxes are unavailable in this fixture")
         },
         wake: async () => {
@@ -869,6 +879,35 @@ export function fakeGateway(
             more: start > from,
             truncated: false,
           }
+        }) as never,
+      // As the gateway: every record of the file and of its names leaves
+      // the view; nothing recorded is not found.
+      unpublish: (...args) =>
+        answer("unpublish", args, () => {
+          const [id, file, options] = args
+          const current = views.get(id)
+          const same = (artifact: { digest: string; mimeType: string; size: number }) =>
+            artifact.digest === file.digest &&
+            artifact.mimeType === file.mimeType &&
+            artifact.size === file.size
+          const names = new Set(
+            current?.artifacts.filter(same).map((artifact) => artifact.name),
+          )
+          if (!current || names.size === 0)
+            throw new NessaRpcError("attachment_not_found", "No such file")
+          const artifacts = current.artifacts.filter(
+            (artifact) => !same(artifact) && !names.has(artifact.name),
+          )
+          views.set(id, {
+            ...current,
+            artifacts,
+            artifactsTotal:
+              current.artifactsTotal - (current.artifacts.length - artifacts.length),
+          })
+          positions.set(id, (positions.get(id) ?? 1) + 1)
+          for (const [handle, live] of subscriptions)
+            if (live.kind === "view" && live.target === id) sendView(handle)
+          return { requestId: options?.requestId ?? "unpublish", applied: true }
         }) as never,
       // Committed as asked; the view says it from now on.
       read: (id) => answer("read", [id], () => views.get(id) ?? view(id)) as never,
@@ -1025,8 +1064,11 @@ export function fakeGateway(
             agent: params.agent,
             model: params.model,
             approvalMode: params.approvalMode ?? "ask",
+            notes: params.notes ?? "",
             coordinatorConversationId: null,
             coordinatorOn: params.coordinator ?? true,
+            place: { version: 0, homeBox: null, twins: [] },
+            twinOf: null,
             createdAtMs: channels.length + 1,
           }
           channels.push({ requestId: params.requestId, params, channel })
@@ -1238,6 +1280,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
     trusted: async () => [],
     untrust: async () => false,
     starter: async (appId, packageVersion) => checked(appId, packageVersion),
+    pageStarter: async (appId, packageVersion) => checked(appId, packageVersion),
     review: async (pkg) => unpack(pkg).review,
     install: async (pkg, reviewedDigest) => {
       const app = unpack(pkg)

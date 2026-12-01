@@ -20,6 +20,7 @@ fn request(request: &str, text: &str) -> NoteRequest {
         delivery: NoteDelivery::RecordOnly,
         actor: actor(request),
         author: Initiator::Owner,
+        mark: None,
     }
 }
 fn record(id: &str, request: &str, accepted_at_ms: u64) -> NoteRecord {
@@ -28,6 +29,7 @@ fn record(id: &str, request: &str, accepted_at_ms: u64) -> NoteRecord {
         delivery,
         actor,
         author,
+        ..
     } = self::request(request, "a note");
     NoteRecord {
         id: NoteId::new(id).unwrap(),
@@ -38,6 +40,7 @@ fn record(id: &str, request: &str, accepted_at_ms: u64) -> NoteRecord {
         accepted_at_ms,
         after_execution: None,
         retired: None,
+        mark: None,
     }
 }
 /// Admit `request` into `snapshot` at `now` and keep it, as the manager does.
@@ -468,7 +471,7 @@ fn a_conversation_holds_at_most_sixty_four_notes_waiting_for_a_turn() {
         delivery: NoteDelivery::NextTurn,
         ..request("next", "x")
     };
-    assert_eq!(admit(&saved, next.clone(), now), Err(NoteRefusal::Full));
+    assert_eq!(admit(&saved, next.clone(), now), Err(NoteRefusal::Busy));
     assert!(matches!(
         admit(&saved, request("recorded", "x"), now),
         Ok(NoteAdmission::New(_))
@@ -731,4 +734,92 @@ fn a_saved_note_is_given_to_the_model_with_its_author_and_surface() {
         NoteContext::MAX_SURFACE_BYTES,
         ActionContext::MAX_IDENTITY_BYTES
     );
+}
+
+fn marked(id: &str, request: &str, key: &str) -> NoteRecord {
+    NoteRecord {
+        mark: Some(HostMark::new("issue", key).unwrap()),
+        ..pending(id, request, 0)
+    }
+}
+
+/// nessa-agent#1540: a host mark is bounded, and one note per mark.
+#[test]
+fn a_host_mark_is_bounded_and_names_one_note() {
+    assert!(HostMark::new("issue", "a").is_ok());
+    for (kind, key) in [
+        ("", "a"),
+        ("issue", " "),
+        (&*"k".repeat(HostMark::MAX_KIND_BYTES + 1), "a"),
+        ("issue", &*"k".repeat(HostMark::MAX_KEY_BYTES + 1)),
+    ] {
+        assert_eq!(HostMark::new(kind, key), Err(NoteValueError::Mark));
+    }
+    let mut saved = snapshot(Vec::new());
+    saved.notes = vec![marked("one", "r1", "a"), marked("two", "r2", "a")];
+    assert!(matches!(
+        validate_saved(&saved),
+        Err(StorageError::Corrupt(_))
+    ));
+    saved.notes.pop();
+    assert_eq!(validate_saved(&saved), Ok(()));
+    assert!(matches!(
+        admit_saved(&saved, &marked("two", "r2", "a")),
+        Err(StorageError::Corrupt(_))
+    ));
+    let again = NoteRequest {
+        text: NoteText::new("built again").unwrap(),
+        delivery: NoteDelivery::NextTurn,
+        mark: Some(HostMark::new("issue", "a").unwrap()),
+        ..request("r9", "x")
+    };
+    assert_eq!(
+        admit(&saved, again, 0),
+        Ok(NoteAdmission::Recorded(saved.notes[0].clone()))
+    );
+}
+
+/// nessa-agent#1540: the host gate's refusal retires a marked note
+/// `withdrawn`; an unmarked note under a request that looks like the
+/// host's keeps its author's rules, and `withdrawn` is a reason only a
+/// marked note can have.
+#[test]
+fn only_a_marked_note_is_withdrawn() {
+    let mut saved = snapshot(Vec::new());
+    saved.notes = vec![
+        marked("host", "issnote:a", "a"),
+        pending("lookalike", "issnote:b", 0),
+    ];
+    let selection = select(&saved, &candidates(&[], &["host", "lookalike"]), true, 5);
+    assert_eq!(
+        selection.retired,
+        vec![NoteRetiredRecord {
+            id: NoteId::new("host").unwrap(),
+            retirement: NoteRetirement {
+                reason: NoteRetirementReason::Withdrawn,
+                at_ms: 5,
+            },
+        }]
+    );
+    assert!(selection.taken.is_empty());
+    let withdrawn = |id: &str| NoteRetiredRecord {
+        id: NoteId::new(id).unwrap(),
+        retirement: NoteRetirement {
+            reason: NoteRetirementReason::Withdrawn,
+            at_ms: 5,
+        },
+    };
+    assert_eq!(admit_retired(&saved, &withdrawn("host")), Ok(0));
+    assert!(matches!(
+        admit_retired(&saved, &withdrawn("lookalike")),
+        Err(StorageError::Corrupt(_))
+    ));
+    let mut saved = snapshot(Vec::new());
+    saved.notes = vec![pending("lookalike", "issnote:a", 0)];
+    assert_eq!(
+        admit_saved(&saved, &marked("host", "issnote:a", "a")),
+        Ok(())
+    );
+    saved.notes.push(marked("host", "issnote:a", "a"));
+    assert_eq!(validate_saved(&saved), Ok(()));
 }

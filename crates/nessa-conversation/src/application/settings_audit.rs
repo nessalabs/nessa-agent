@@ -8,7 +8,7 @@
 //! so no success goes unrecorded. A change that failed answers its own cause;
 //! the outcome record's failure is only logged then, so neither cause is lost.
 use super::{ConversationCaller, ConversationFuture};
-use crate::domain::{ChannelId, ReplyStyle, StyleRole};
+use crate::domain::{ChannelId, ChannelTwin, ReplyStyle, StyleRole};
 use nessa_protocol::conversation::domain::ConversationId;
 
 /// What the person asked to change, with what it was before.
@@ -32,6 +32,17 @@ pub enum SettingsChange {
         before: Option<ReplyStyle>,
         requested: Option<ReplyStyle>,
     },
+    ChannelHome {
+        channel: ChannelId,
+        before: HomeAt,
+        after: HomeAt,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HomeAt {
+    pub version: u64,
+    pub home: Option<ChannelTwin>,
 }
 
 /// One step of a settings change.

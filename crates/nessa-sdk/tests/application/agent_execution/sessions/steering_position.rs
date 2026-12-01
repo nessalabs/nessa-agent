@@ -139,6 +139,7 @@ fn a_saved_steering_position_needs_a_recorded_provider_context() {
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(ActionContext::new("user", "test", "invoke").unwrap()),
+        at_ms: None,
     }];
     let mut restored = snapshot(vec![running, steered]);
     let judged = |restored: &SessionSnapshot| {

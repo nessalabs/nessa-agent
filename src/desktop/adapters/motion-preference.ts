@@ -36,8 +36,57 @@ export function useMotionInEffect(): void {
   const [choice] = useMotionPreference()
   const system = useSyncExternalStore(subscribeToSystem, systemReduces, () => false)
   useLayoutEffect(() => {
-    document.documentElement.dataset.motion = motionInEffect(choice, system)
+    const root = document.documentElement
+    const motion = motionInEffect(choice, system)
+    if (root.dataset.motion === motion) return
+    // The first answer lands before the first paint, with nothing yet to start.
+    if (root.dataset.motion === undefined) root.dataset.motion = motion
+    else withoutStartingMotion(document, () => (root.dataset.motion = motion))
   }, [choice, system])
+}
+
+/** What `withoutStartingMotion` needs of an animation: the browser's `Animation`. */
+export interface RunningAnimation {
+  readonly effect: { getComputedTiming(): { endTime?: number | CSSNumberish } } | null
+  finish(): void
+}
+
+/**
+ * Makes `change` — a change to how much the window moves — without starting
+ * anything moving. The stylesheet turns motion down by taking animations
+ * away (`animation: none`) and up by giving them back, and an animation
+ * given back is a new one: every open surface would replay its entrance,
+ * fading in over what is under it. So the animations the change started are
+ * finished on the spot, at their end state, before the frame is painted.
+ * Endless ones — a shimmer, the drifting light — are motion the person just
+ * asked for and keep running. Animations already running before the change
+ * are left alone.
+ */
+export function withoutStartingMotion(
+  page: { getAnimations?: () => RunningAnimation[] },
+  change: () => void,
+): void {
+  if (typeof page.getAnimations !== "function") {
+    change()
+    return
+  }
+  // Reading the animations brings the page's style up to date, so these are
+  // the ones running before the change, and the next read the ones after it.
+  const before = new Set(page.getAnimations())
+  change()
+  for (const animation of startedBy(before, page.getAnimations())) animation.finish()
+}
+
+/** The animations in `after` that were not in `before` and end on their own. */
+export function startedBy<A extends RunningAnimation>(
+  before: ReadonlySet<A>,
+  after: readonly A[],
+): A[] {
+  return after.filter((animation) => {
+    if (before.has(animation)) return false
+    const end = Number(animation.effect?.getComputedTiming().endTime ?? Infinity)
+    return Number.isFinite(end)
+  })
 }
 
 /** Whether the window moves less now: for motion no duration token covers, such as scrolling. */

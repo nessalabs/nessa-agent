@@ -1,0 +1,17 @@
+.output-window {
+  display: flex;
+  height: 100dvh;
+  padding: var(--nessa-space-3, 12px);
+  background: var(--background);
+  color: var(--foreground);
+  align-items: stretch;
+  justify-content: center;
+}
+
+.output-window-preview {
+  flex: 1;
+}
+
+.output-window[data-output-window="gone"] {
+  align-items: center;
+}

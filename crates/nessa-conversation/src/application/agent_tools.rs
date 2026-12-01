@@ -2,6 +2,7 @@
 use super::{ConversationCaller, ConversationFuture};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
+use nessa_sdk::domain::agent_execution::leases::LeaseId;
 
 /// Detached admissions one source conversation retains at once, across all its
 /// tools. A cancelled response does not free this place; other sources are not
@@ -16,6 +17,7 @@ pub struct AgentToolSource {
     pub(super) caller: ConversationCaller,
     pub(super) source: ConversationId,
     pub(super) execution: ExecutionId,
+    pub(super) lease: LeaseId,
 }
 impl AgentToolSource {
     pub fn conversation(&self) -> &ConversationId {

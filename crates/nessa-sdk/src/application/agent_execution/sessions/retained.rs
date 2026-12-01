@@ -2,7 +2,7 @@
 use super::{
     ArtifactRecord, CurrentLease, CurrentLeaseState, FetchOutcome, HandoffKind, HandoffRecord,
     InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent, LeaseRecord, NoteId,
-    NoteRecord, QueueHistoryRecord, SessionChange, SessionSnapshot, StorageError,
+    NoteRecord, PublishedFile, QueueHistoryRecord, SessionChange, SessionSnapshot, StorageError,
     SubmissionAcknowledgement,
 };
 use crate::{
@@ -63,6 +63,9 @@ pub(super) fn snapshot(value: &SessionSnapshot) -> usize {
     }
     for record in &value.handoffs {
         bytes = bytes.saturating_add(handoff(record));
+    }
+    for file in &value.unreleased {
+        bytes = bytes.saturating_add(published_file(file));
     }
     bytes.saturating_add(lease(value.lease.as_ref()))
 }
@@ -128,6 +131,11 @@ pub(super) fn artifact(record: &ArtifactRecord) -> usize {
         .saturating_add(record.name.as_str().len())
         .saturating_add(record.file.media_type().as_str().len())
         .saturating_add(actor(&record.actor))
+}
+
+/// One removed file's payload beyond its slot in the list.
+pub(super) fn published_file(file: &PublishedFile) -> usize {
+    file.media_type().as_str().len()
 }
 
 /// The latest lease and its records, which a lease change replaces whole.
@@ -326,6 +334,12 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .handoffs
                 .capacity()
                 .saturating_mul(size_of::<HandoffRecord>()),
+        )
+        .saturating_add(
+            value
+                .unreleased
+                .capacity()
+                .saturating_mul(size_of::<PublishedFile>()),
         )
 }
 
@@ -552,6 +566,12 @@ pub(super) fn touched(
             .map_or(0, |id| id.as_str().len()),
         SessionChange::QueueDecision(_) => 0,
         SessionChange::Lease(_) => lease(snapshot.lease.as_ref()),
+        SessionChange::ArtifactRemoved { .. } | SessionChange::ArtifactReleased(_) => snapshot
+            .artifacts
+            .iter()
+            .map(artifact)
+            .chain(snapshot.unreleased.iter().map(published_file))
+            .fold(0, usize::saturating_add),
         SessionChange::Artifact(_) | SessionChange::Note(_) | SessionChange::NoteRetired(_) => 0,
     })
 }

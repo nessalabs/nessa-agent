@@ -75,6 +75,8 @@ models link back to the source that owns those decisions.
 - [Export a consistent backup cut](backup-export.md)
 - [Verify, quarantine and accept a backup](backup-restore.md)
 - [Delegate to another agent thread](agent-thread-tools.md)
+- [Check a change guide against a fresh listing](change-guide-check.md)
+- [List a repository's change once for everyone waiting](change-listing.md)
 - [Enroll, read and forget peer gateways](peer-gateways.md)
 - [Announce a paired gateway on the local network](peer-discovery.md)
 - [Reach a gateway through a tunnel](tunnel-connectivity.md)
@@ -85,6 +87,7 @@ models link back to the source that owns those decisions.
 - [Stop captured parent and descendant turns](parent-stop.md)
 - [Count what an installed app keeps and runs](app-principal-gate.md)
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
+- [Delete a file a chat published](output-unpublish.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)
 
 

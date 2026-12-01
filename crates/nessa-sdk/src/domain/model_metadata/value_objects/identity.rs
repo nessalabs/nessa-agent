@@ -42,6 +42,8 @@ pub enum ModelProvider {
     Anthropic,
     /// OpenCode Zen, the gateway Opencode's own models are served through.
     Opencode,
+    /// Kiro's own service, which routes `auto` to a model of its choosing.
+    Kiro,
 }
 impl ModelProvider {
     pub fn as_str(self) -> &'static str {
@@ -49,6 +51,7 @@ impl ModelProvider {
             Self::OpenAi => "openai",
             Self::Anthropic => "anthropic",
             Self::Opencode => "opencode",
+            Self::Kiro => "kiro",
         }
     }
 }
@@ -59,6 +62,7 @@ impl TryFrom<&str> for ModelProvider {
             "openai" => Ok(Self::OpenAi),
             "anthropic" => Ok(Self::Anthropic),
             "opencode" => Ok(Self::Opencode),
+            "kiro" => Ok(Self::Kiro),
             _ => Err(MetadataError::UnsupportedProvider(value.into())),
         }
     }

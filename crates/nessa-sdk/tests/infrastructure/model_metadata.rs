@@ -47,6 +47,9 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
             ("opencode", "opencode/nemotron-3-ultra-free"),
             ("opencode", "opencode/big-pickle"),
             ("opencode", "opencode/mimo-v2.5-free"),
+            ("kiro", "kiro_default"),
+            ("kiro", "kiro_planner"),
+            ("kiro", "kiro_guide"),
         ]
     );
     let haiku = catalog
@@ -82,8 +85,9 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
         ),
         (1_000_000, 128_000)
     );
-    // Claude records its provider profiles; Terra uses Nessa's conservative
-    // 2048-pixel phone delivery profile. Other models have no image admission limits.
+    // Claude records its provider profiles, and Kiro's agents take Claude's
+    // Haiku profile; Terra uses Nessa's conservative 2048-pixel phone delivery
+    // profile. Other models have no image admission limits.
     for model in models {
         let limits = model.image_input.as_ref();
         if model.model_id == "gpt-5.6-terra" {
@@ -100,7 +104,7 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
             );
             continue;
         }
-        if model.provider != "anthropic" {
+        if model.provider != "anthropic" && model.provider != "kiro" {
             assert_eq!(limits, None, "{}", model.model_id);
             continue;
         }
@@ -117,7 +121,7 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
             ),
             (5_000_000, 8000, 2000)
         );
-        let native = if model.model_id.starts_with("claude-haiku-4-5") {
+        let native = if model.model_id.starts_with("claude-haiku-4-5") || model.provider == "kiro" {
             1568
         } else {
             2576

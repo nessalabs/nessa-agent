@@ -42,6 +42,7 @@ const functional = [
   "responsive",
   "safe-area",
   "columns",
+  "covers",
   "committed-transcript",
   "local-tab-lifetimes",
   "lease-details",

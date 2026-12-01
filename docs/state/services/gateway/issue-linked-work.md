@@ -1,0 +1,145 @@
+---
+id: gateway-issue-linked-work
+title: Read an issue's linked GitHub work
+kind: statechart
+status: implemented
+parent: gateway
+summary: The gateway reads an issue's pull requests, checks and linked GitHub
+  issues for the person who holds the GitHub sign-in, keeps one in-memory read
+  per issue made by one fetch at a time within one sign-in generation, holds
+  back while GitHub's rate limit answers, and tells open issue feeds when a read
+  changed.
+sources:
+  - docs/state/tla/services/gateway/IssueLinkedWork.tla
+  - crates/nessa-issues/src/domain/linked_work.rs
+  - crates/nessa-issues/src/application/linked_work.rs
+  - crates/nessa-gateway/src/product/issue_github.rs
+  - crates/nessa-gateway/src/product/subscription/issues.rs
+  - crates/nessa-server/src/composition/issues.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/IssueLinkedWork.tla
+  config: tla/services/gateway/IssueLinkedWork.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-11-30T11:31:56.832Z
+  config: tla/services/gateway/IssueLinkedWork.cfg
+  modelDigest: 971ed5430a925519545c222b3c812adc3a8bbc21dfb75c9f3d04562495c48cab
+  states: 178
+  held:
+    - SingleFlight
+    - GenerationFence
+    - BudgetRespected
+    - NoLostInvalidation
+  broke: []
+  unchecked: []
+---
+# Read an issue's linked GitHub work
+
+An issue links outside GitHub issues and pull requests (`external`). The
+issue page's GitHub sheet ([Show an issue's linked GitHub work](../desktop/workspace/issues-github-sheet.md))
+shows what GitHub says about them. GitHub owns every one of those facts.
+Nessa keeps only the links on the issue. The gateway keeps what it last
+read in memory, never on disk, and `LinkedWork` in `nessa-issues` is its
+one owner.
+
+## Who may read
+
+`issue.readGithub` is a person's method. The person must be allowed the
+issue's project, and Cedar's `readGithub` must permit them: the principal
+holds the gateway's GitHub sign-in. Agents are never permitted it; they
+read GitHub through their own tools.
+
+## What one fetch reads
+
+For each linked GitHub reference the fetch reads the issue. A pull request
+is kept as one. A plain issue is kept as a linked issue, and its timeline
+gives the pull requests that cross-reference it. Then each pull request
+is read with its check runs (on its head commit) and its reviews. Timelines,
+check runs and reviews are read page by page, up to ten pages of 100 each.
+At most 10 pull requests and 50 checks each are kept, with `truncated` past
+that. The roll-up and `checking` are worked out from every run read, before
+the checks shown are cut: merged, else failed when any check failed, else
+running when any check runs or is queued or the runs were too many to read,
+else passed, else no checks. `checking` (not merged, and a check runs or is
+queued, or the runs were too many to read) sets the faster freshness and
+poll. A review decision is claimed only from every review; past ten pages
+it is `unknown`.
+
+## The held read
+
+```mermaid
+stateDiagram-v2
+    [*] --> empty
+    empty --> fetching: ask
+    fetching --> fresh: GitHub answered, same generation
+    fetching --> empty: unreachable, or the generation changed
+    fetching --> limited: rate limited
+    fresh --> stale: 30 s while a check runs, else 5 min
+    stale --> fetching: ask
+    limited --> stale: a minute passed, something held
+    limited --> empty: a minute passed, nothing held
+    fresh --> empty: sign-in ended or vault locked
+    stale --> empty: sign-in ended or vault locked
+```
+
+- **One fetch per issue.** An ask that finds a fetch running waits for it
+  and takes its answer. At most four fetches run across all issues.
+- **Fresh is the gateway's call.** `cached` takes a held read while it is
+  fresh. `now` reads again unless the held read is under 10 seconds old.
+- **The rate limit holds reads back.** After GitHub answers with its rate
+  limit, nothing reads GitHub for a minute. An ask then gets the held read
+  marked not fresh with `retryAt`, or `issue_source_rate_limited` when
+  nothing is held.
+- **A read belongs to its generation.** The sign-in generation is taken
+  when a fetch starts. Every sign-in gets a new one, even the same account
+  signing in again without the vault locking in between. When the sign-in ends or the vault locks, every held
+  read is dropped, and a fetch from the old generation is thrown away when
+  it lands. With no sign-in the answer is `issue_source_not_connected`,
+  with no data.
+- **A new read is told.** When a fetch reads something different from what
+  was held, `LinkedWork` records the issue as changed and wakes the
+  project's feeds. Each open feed sends `issue.githubChanged {issueId}`
+  after its own access check. Nothing reads GitHub because of a notice; the
+  sheet that gets one asks again and is answered from the held read.
+
+```mermaid
+sequenceDiagram
+    participant W as Window
+    participant G as Gateway
+    participant L as LinkedWork
+    participant H as GitHub
+    W->>G: issue.readGithub(issue, cached)
+    G->>G: project allowed, Cedar readGithub
+    G->>L: read(owner, issue, links, cached)
+    alt held read is fresh
+        L-->>G: held read
+    else the issue's fetch runs already
+        L->>L: wait for it
+        L-->>G: its read
+    else
+        L->>H: issue, timeline, pull, check runs, reviews
+        H-->>L: answers
+        L->>L: hold it if the generation is unchanged
+        L-)G: changed, wake the project's feeds
+        G-)W: issue.githubChanged(issue) on each open feed
+        L-->>G: new read
+    end
+    G-->>W: read, readAt, fresh
+```
+
+## Model coverage
+
+[IssueLinkedWork.tla](../../tla/services/gateway/IssueLinkedWork.tla)
+models GitHub's facts moving, the held read going stale, the rate limit
+holding and lifting, a disconnect and reconnect, fetches that answer,
+fail or hit the limit, and open sheets taking notices. It checks:
+
+| Rule | Meaning |
+|---|---|
+| SingleFlight | At most one fetch runs for the issue. |
+| GenerationFence | A held read is from the current sign-in generation, while signed in. |
+| BudgetRespected | No fetch starts while the rate limit holds reads back. |
+| NoLostInvalidation | When the held read differs from what open sheets were last told, a notice is on its way. |
+
+Negative controls are in `scripts/state-docs/probes/issues-github.mjs`.

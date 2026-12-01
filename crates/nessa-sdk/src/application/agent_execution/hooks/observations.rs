@@ -45,6 +45,8 @@ pub enum ObservationKind {
     Question,
     /// A question that is no longer waiting.
     QuestionClosed,
+    /// The agent published or changed its plan.
+    Plan,
     /// The invocation finished.
     Finished,
 }
@@ -71,6 +73,7 @@ impl ObservationKind {
             ExecutionUpdate::ReviewDeclined(_) => Self::ReviewDeclined,
             ExecutionUpdate::QuestionAsked { .. } => Self::Question,
             ExecutionUpdate::QuestionClosed { .. } => Self::QuestionClosed,
+            ExecutionUpdate::Plan(_) => Self::Plan,
             ExecutionUpdate::Finished(_) => Self::Finished,
         }
     }
@@ -532,7 +535,9 @@ fn sequence_was_cut(events: &[ExecutionEvent], start: usize) -> bool {
 fn payload_bytes(event: &ExecutionEvent) -> usize {
     let limit = InvocationObservationWindow::MAX_PAYLOAD_BYTES;
     match event.update() {
-        ExecutionUpdate::Finished(_) | ExecutionUpdate::QuestionClosed { .. } => 0,
+        ExecutionUpdate::Finished(_)
+        | ExecutionUpdate::QuestionClosed { .. }
+        | ExecutionUpdate::Plan(_) => 0,
         ExecutionUpdate::Message(chunk) => chunk.payload_bytes(),
         ExecutionUpdate::Tool(tool) => tool.payload_bytes_up_to(limit),
         ExecutionUpdate::PermissionRequested {

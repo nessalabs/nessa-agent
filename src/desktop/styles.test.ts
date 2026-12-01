@@ -427,12 +427,12 @@ it("shows a conversation at full strength the moment it appears: no entry fade o
   }
 })
 
-it("keeps the list and the panes under the Agents overview laid out", () => {
+it("keeps the list and the panes under the Agents overview laid out, and only what they hold unpainted", () => {
   // A pane command asked while the overview is open measures the panes' room:
-  // it must be the room they have, so nothing under the overview may leave the
-  // layout (display, content-visibility) or change its size. visibility would
-  // restyle every descendant as the cover comes and goes; the layer marks
-  // them inert instead (`overview-layer.tsx`).
+  // it must be the room they have, so no box under the overview may leave the
+  // layout or change its size. What the boxes hold — a pane's body, the
+  // list's rows — is skipped (`content-visibility`), which keeps its layout to
+  // come back to and restyles no descendant, as visibility would.
   const sheet = readFileSync(
     new URL("./workspace/ui/layouts/layouts.css", import.meta.url),
     "utf8",
@@ -461,10 +461,21 @@ it("keeps the list and the panes under the Agents overview laid out", () => {
     .split("}")[0]
   expect(coveredLayer).toMatch(/background:\s*var\(--background\)/)
   expect(coveredLayer).not.toMatch(/desktop-pane-fill/)
-  // No rule on what is covered: visibility, display, and content-visibility
-  // would restyle or resize it as the cover comes and goes.
+  // No rule on the workspace's covered mark, and one on a covered region's
+  // contents: skipped, never a box hidden, removed or resized.
   const everyCoveredRule = sheet.match(/\[data-overview-covered\][^{]*\{[^}]*\}/g) ?? []
   expect(everyCoveredRule).toEqual([])
+  const underCover = [
+    ...sheet
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]*\[data-under-cover\][^{]*)\{([^}]*)\}/g),
+  ]
+  expect(
+    underCover.map(([, selectors]) => selectors.replace(/\s+/g, " ").trim()),
+  ).toEqual([
+    "[data-under-cover] .workspace-pane-body, [data-under-cover] .workspace-list-scroll",
+  ])
+  expect(underCover[0]?.[2].trim()).toBe("content-visibility: hidden;")
   // The overview's own sheet sets nothing on what is under it.
   expect(overview).not.toMatch(/\.workspace-(?:list|chat)\b/)
 })
@@ -643,7 +654,7 @@ it("draws a pill, a short fade and a focus ring from the window's tokens, not fr
   }
 })
 
-it("defines every token the menus and the pickers read on :root, because they sit outside every surface", () => {
+it("defines every token the menus, the pickers and the Issues dialogs read on :root, because they sit outside every surface", () => {
   // A `var()` with no value drops its whole declaration: a menu closed without its
   // fade, the model picker lost its selected row (both caught in review), and the picker's
   // rise never played at the base commit, for the same reason. Menus and the model picker portal to <body>.
@@ -659,9 +670,13 @@ it("defines every token the menus and the pickers read on :root, because they si
   const onRoot = defined(scope)
   expect(onRoot.size).toBeGreaterThan(0)
   const menu = readFileSync(new URL("./ui/menu/menu.css", import.meta.url), "utf8")
+  const issues = readFileSync(new URL("./issues/ui/issues.css", import.meta.url), "utf8")
   const portalled = [
     ...rules(menu),
     ...rules(styles).filter(({ selector }) => /\.desktop-popover/.test(selector)),
+    ...rules(issues).filter(
+      ({ selector }) => !/\.issues-(?:view|panes|back|inset)\b/.test(selector),
+    ),
   ]
   // What the portalled rules define themselves (the popover material) is theirs.
   const own = new Set(portalled.flatMap(({ body }) => [...defined(body)]))
@@ -886,4 +901,79 @@ it("beside a closed sidebar the rail stands on the window's ground, not the side
   const at = rail.indexOf(selector)
   expect(at).toBeGreaterThan(rail.indexOf("\n.side-rail {"))
   expect(rail.slice(at).split("}")[0]).toMatch(/background-color: transparent;/)
+})
+
+/**
+ * Covers (`ui/cover.ts`, CODING_STANDARDS.md "Covers"): a surface standing
+ * over part of the window that stays painted under it. Each is opaque from
+ * its first frame — a cover that fades or slides itself in shows what it
+ * covers through it, as Settings once replayed its fade over the workspace
+ * when the motion setting changed. Only what is inside a cover may arrive.
+ * A cover may fade out only as it hands over to what it covers
+ * (`[data-leaving]`), which is then what stays.
+ */
+const covers: Record<string, string> = {
+  settings: "settings",
+  overview: "workspace-overview-layer",
+  "new-channel": "new-channel",
+  "rail-view": "rail-view",
+  connecting: "connecting-splash",
+}
+
+it("names every cover the window draws, so each is held to the rule below", () => {
+  const desktop = fileURLToPath(new URL(".", import.meta.url))
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return walk(path)
+      return /(?<!\.test)\.tsx$/.test(name) ? [path] : []
+    })
+  const drawn = walk(desktop).flatMap((path) => {
+    const source = readFileSync(path, "utf8")
+    return [
+      ...[...source.matchAll(/data-cover="([^"]+)"/g)].map((match) => match[1]),
+      ...[...source.matchAll(/\[coverAttribute\]:[^"]*"([^"]+)"/g)].map(
+        (match) => match[1],
+      ),
+    ]
+  })
+  expect(new Set(drawn)).toEqual(new Set(Object.keys(covers)))
+})
+
+it("draws every cover opaque from its first frame: nothing on the cover itself fades or slides it in", () => {
+  const desktop = fileURLToPath(new URL(".", import.meta.url))
+  const sheets = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return sheets(path)
+      return name.endsWith(".css") ? [path] : []
+    })
+  const comments = /\/\*[\s\S]*?\*\//g
+  const broken: string[] = []
+  for (const path of sheets(desktop)) {
+    const source = readFileSync(path, "utf8").replace(comments, "")
+    for (const [, selectors, body] of source.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+      for (const cover of Object.values(covers)) {
+        // A rule whose subject is the cover itself: its class in the last compound.
+        const subject = selectors
+          .split(",")
+          .map(
+            (selector) =>
+              selector
+                .trim()
+                .split(/\s+|>|~|\+/)
+                .at(-1) ?? "",
+          )
+          .find((last) => new RegExp(`\\.${cover}(?![\\w-])`).test(last))
+        if (!subject) continue
+        const leaving = subject.includes("[data-leaving]")
+        const animates = /(?<![-\w])animation(?:-name)?\s*:(?!\s*none\b)/.test(body)
+        const faded = /(?<![-\w])opacity\s*:\s*(0(?:\.\d+)?|\.\d+)\s*[;}]?/.exec(body)
+        const at = `${relative(desktop, path)}: ${subject}`
+        if (animates) broken.push(`${at} animates the cover itself`)
+        if (faded && !leaving) broken.push(`${at} draws the cover at opacity ${faded[1]}`)
+      }
+    }
+  }
+  expect(broken).toEqual([])
 })

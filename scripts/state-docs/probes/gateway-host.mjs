@@ -2,6 +2,46 @@
 // The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
+    document: "gateway-issue-lifecycle",
+    name: "Take an agent write without checking the version it read",
+    expectedRules: ["NoLateWrite"],
+    mutate: (spec) =>
+      spec.replace(
+        "Accepts(t) == seen[t] = version /\\ t \\in Assigned",
+        "Accepts(t) == t \\in Assigned",
+      ),
+  },
+  {
+    document: "gateway-issue-lifecycle",
+    name: "Close an issue but keep its helpers",
+    expectedRules: ["ClosedHasNobody"],
+    mutate: (spec) =>
+      spec.replace(
+        "status' = to /\\ lead' = None /\\ helpers' = {}",
+        "status' = to /\\ lead' = None /\\ UNCHANGED helpers",
+      ),
+  },
+  {
+    document: "gateway-issue-lifecycle",
+    name: "Hand the lead to a helper who stays a helper",
+    expectedRules: ["LeadIsNotAHelper"],
+    mutate: (spec) =>
+      spec.replace(
+        "    /\\ helpers' = helpers \\ {t}\n    /\\ status'",
+        "    /\\ UNCHANGED helpers\n    /\\ status'",
+      ),
+  },
+  {
+    document: "gateway-issue-lifecycle",
+    name: "Take the lead back and leave the issue working",
+    expectedRules: ["WorkHasALead"],
+    mutate: (spec) =>
+      spec.replace(
+        'status\' = IF status \\in {"working", "review"} THEN "todo" ELSE status',
+        "UNCHANGED status",
+      ),
+  },
+  {
     document: "gateway-app-principal-gate",
     name: "Gate not held from the count to the landed effect",
     expectedRules: ["KeptWithinLimit", "BusyWithinLimit"],
@@ -728,6 +768,90 @@ export const probes = [
       spec.replace(
         'phase\' = "Waiting" /\\ UNCHANGED <<started,elapsed,steps,validated,targetOccupied,otherOccupied,held>>',
         "phase' = \"Waiting\" /\\ held' = FALSE /\\ UNCHANGED <<started,elapsed,steps,validated,targetOccupied,otherOccupied>>",
+      ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Let go of the hold after the session lock is released",
+    expectedRules: ["UnpublishLeavesNothing"],
+    mutate: (spec) =>
+      spec
+        .replace("Tries == 2", "Tries == 1")
+        .replace('    /\\ lock\' = "un"\n', "    /\\ UNCHANGED lock\n")
+        .replace('    /\\ un = "removed" /\\ lock = "un"\n', '    /\\ un = "removed"\n')
+        .replace(
+          '    /\\ lock\' = "none"\n    /\\ un\' = "done"',
+          '    /\\ UNCHANGED lock\n    /\\ un\' = "done"',
+        ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Record without checking the hold is still there",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "/\\ records' = IF FileOf[p] \\in held THEN records \\cup {p} ELSE records",
+          "/\\ records' = records \\cup {p}",
+        )
+        .replace("/\\ since' = (since \\/ FileOf[p] \\in held)", "/\\ since' = TRUE"),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Let go of bytes a prompt still names",
+    expectedRules: ["NamedIsHeld"],
+    mutate: (spec) =>
+      spec
+        .replace("Tries == 2", "Tries == 1")
+        .replace(
+          "LET asked == {g \\in owed \\cup {target} : ~Owned(g)} \\ failed",
+          "LET asked == {g \\in owed \\cup {target} : ~\\E p \\in records : FileOf[p] = g} \\ failed",
+        ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Let go of bytes another name still shows",
+    expectedRules: ["RecordedIsHeld"],
+    mutate: (spec) =>
+      spec.replace(
+        "Owned(g) == g \\in named \\/ \\E p \\in records : FileOf[p] = g",
+        "Owned(g) == g \\in named",
+      ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Remove only the file, leaving its name's older version",
+    expectedRules: ["UnpublishLeavesNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "Removed(f) == {p \\in records : FileOf[p] = f \\/ NameOf[p] \\in NamesOf(f)}",
+        "Removed(f) == {p \\in records : FileOf[p] = f}",
+      ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Remove the records but keep the hold",
+    expectedRules: ["UnpublishLeavesNothing", "NoHoldForgotten"],
+    mutate: (spec) => spec.replace("/\\ held' = held \\ asked", "/\\ UNCHANGED held"),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Forget the files a failed release left owed",
+    expectedRules: ["NoHoldForgotten"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ owed' = (owed \\cap failed) \\ {g \\in owed : Owned(g)}",
+        "/\\ owed' = {}",
+      ),
+  },
+  {
+    document: "gateway-output-unpublish",
+    name: "Remove without saving the files it leaves owed",
+    expectedRules: ["NoHoldForgotten"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ owed' = owed \\cup {g \\in {FileOf[p] : p \\in Removed(f)} :",
+        "/\\ owed' = owed \\cap {g \\in {FileOf[p] : p \\in Removed(f)} :",
       ),
   },
 ]

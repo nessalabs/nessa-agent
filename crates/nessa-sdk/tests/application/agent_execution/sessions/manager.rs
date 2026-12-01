@@ -9,7 +9,7 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{
     executions::{Initiation, InvocationKind, InvocationStage, MessageChunk},
-    prompts::{PromptText, UserMessage},
+    prompts::{ImageReference, PromptText, UserMessage},
     sessions::ExecutionSessionId,
 };
 use crate::infrastructure::session_storage::{InMemoryStorage, RecordStorage};
@@ -492,6 +492,7 @@ async fn measure_save_cost_as_history_grows() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
             id: id.clone(),
             provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -817,6 +818,13 @@ fn invocation(id: &str, complete: bool) -> InvocationRecord {
     }
 }
 async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
+    manager_asked(previous_turns, None).await
+}
+
+async fn manager_asked(
+    previous_turns: usize,
+    message: Option<UserMessage>,
+) -> (SessionManager, Arc<FaultLease>, ExecutionId) {
     let id = SessionId::new("validation-count").unwrap();
     let storage = InMemoryStorage::new();
     let lease = Arc::new(FaultLease {
@@ -825,7 +833,10 @@ async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, Exe
         panic_save: AtomicBool::new(false),
         changes: std::sync::Mutex::new(Vec::new()),
     });
-    let active = invocation("active", false);
+    let mut active = invocation("active", false);
+    if let Some(message) = message {
+        active.request.user_message = message;
+    }
     let active_id = active.request.execution_id.clone();
     let mut invocations: Vec<_> = (0..previous_turns)
         .map(|index| invocation(&format!("prior-{index}"), true))
@@ -838,6 +849,7 @@ async fn manager(previous_turns: usize) -> (SessionManager, Arc<FaultLease>, Exe
         lease: None,
         artifacts: Vec::new(),
         handoffs: Vec::new(),
+        unreleased: Vec::new(),
         notes: Vec::new(),
         id: id.clone(),
         provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -996,6 +1008,7 @@ async fn queued_admission_resets_consumed_message_cadence() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor),
+                at_ms: None,
             },
             SubmissionMode::Queued,
             NoteIntake::default(),
@@ -1284,6 +1297,7 @@ async fn admission_saves_a_steering_target_with_its_offset_or_refuses_it() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor.clone()),
+                at_ms: None,
             },
         )
     };
@@ -1594,6 +1608,7 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         }
     };
@@ -1751,13 +1766,14 @@ mod lease_records {
 mod artifact_records {
     use super::*;
     use crate::application::agent_execution::sessions::{
-        ArtifactName, ArtifactRecord, ArtifactRecordError, PublishedFile,
+        ArtifactName, ArtifactRecord, ArtifactRecordError, ArtifactRemoval, PublishedFile,
     };
     use crate::domain::agent_execution::leases::{
         AgentWork, EnvironmentRef, LeaseDeadline, LeaseEndCause, LeaseGrants, LeaseId,
         LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile,
     };
     use crate::domain::common::value_objects::{MediaType, Sha256Digest};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn actor() -> ActionContext {
         ActionContext::new("person", "desktop", "send").unwrap()
@@ -1819,7 +1835,10 @@ mod artifact_records {
             Some(ArtifactRecord::MAX_PER_CONVERSATION)
         );
         let record = artifact("lease-1", Some("active"));
-        manager.record_artifact(record.clone()).await.unwrap();
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
         assert_eq!(
             lease.changes.lock().unwrap().last().unwrap(),
             &vec![SessionChange::Artifact(record.clone())]
@@ -1833,23 +1852,411 @@ mod artifact_records {
     }
 
     #[tokio::test]
-    async fn a_file_recorded_again_under_its_lease_is_recorded_once() {
+    async fn a_file_recorded_again_under_its_lease_and_name_is_recorded_once() {
         let (manager, lease) = leased().await;
         manager
-            .record_artifact(artifact("lease-1", Some("active")))
+            .record_artifact(artifact("lease-1", Some("active")), async { true })
             .await
             .unwrap();
         let saves = lease.changes.lock().unwrap().len();
-        let mut renamed = artifact("lease-1", Some("active"));
-        renamed.name = ArtifactName::new("again.pdf").unwrap();
-        assert_eq!(manager.record_artifact(renamed).await, Ok(()));
+        assert_eq!(
+            manager
+                .record_artifact(artifact("lease-1", Some("active")), async { true })
+                .await,
+            Ok(())
+        );
         assert_eq!(lease.changes.lock().unwrap().len(), saves);
         assert_eq!(observed_artifacts(&manager).await.len(), 1);
+        let mut renamed = artifact("lease-1", Some("active"));
+        renamed.name = ArtifactName::new("again.pdf").unwrap();
+        assert_eq!(
+            manager.record_artifact(renamed, async { true }).await,
+            Ok(())
+        );
+        assert_eq!(observed_artifacts(&manager).await.len(), 2);
         // Still refused under a lease that is not this one.
         assert_eq!(
-            manager.record_artifact(artifact("lease-2", None)).await,
+            manager
+                .record_artifact(artifact("lease-2", None), async { true })
+                .await,
             Err(ArtifactRecordError::NotThisLease)
         );
+    }
+
+    #[tokio::test]
+    async fn an_artifact_is_not_recorded_once_its_hold_is_gone() {
+        let (manager, lease) = leased().await;
+        let saves = lease.changes.lock().unwrap().len();
+        assert_eq!(
+            manager
+                .record_artifact(artifact("lease-1", Some("active")), async { false })
+                .await,
+            Err(ArtifactRecordError::NotHeld)
+        );
+        assert_eq!(lease.changes.lock().unwrap().len(), saves);
+        assert!(observed_artifacts(&manager).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn removing_a_file_takes_every_record_and_lets_go_once_saved() {
+        let (manager, lease) = leased().await;
+        let first = artifact("lease-1", Some("active"));
+        let mut second = artifact("lease-1", None);
+        second.name = ArtifactName::new("again.pdf").unwrap();
+        manager
+            .record_artifact(first.clone(), async { true })
+            .await
+            .unwrap();
+        manager
+            .record_artifact(second, async { true })
+            .await
+            .unwrap();
+        let released = AtomicUsize::new(0);
+        let outcome = manager
+            .remove_artifact::<(), _>(&first.file, &actor(), |_| async {
+                assert!(lease.changes.lock().unwrap().last().is_some_and(|last| last
+                    == &vec![SessionChange::ArtifactRemoved {
+                        file: first.file.clone(),
+                        actor: actor(),
+                    }]));
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
+        assert_eq!(released.load(Ordering::SeqCst), 1);
+        assert!(observed_artifacts(&manager).await.is_empty());
+        let load = lease.load().await.unwrap();
+        assert!(load.snapshot().unwrap().artifacts.is_empty());
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&first.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::NotFound)
+        );
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&first.file, &actor(), |_| async { Ok(true) })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+    }
+
+    #[tokio::test]
+    async fn removing_a_file_takes_its_name_and_keeps_bytes_another_name_shows() {
+        let (manager, _lease) = leased().await;
+        let older = artifact("lease-1", Some("active"));
+        let mut newer = artifact("lease-1", Some("active"));
+        newer.file = PublishedFile::new(
+            Sha256Digest::from_bytes([8; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            13,
+        )
+        .unwrap();
+        let mut elsewhere = artifact("lease-1", None);
+        elsewhere.name = ArtifactName::new("copy.pdf").unwrap();
+        for record in [older.clone(), newer.clone(), elsewhere.clone()] {
+            manager
+                .record_artifact(record, async { true })
+                .await
+                .unwrap();
+        }
+        let released = std::sync::Mutex::new(Vec::new());
+        let outcome = manager
+            .remove_artifact::<(), _>(&newer.file, &actor(), |file| {
+                released.lock().unwrap().push(file);
+                async { Ok(true) }
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
+        assert_eq!(released.into_inner().unwrap(), vec![newer.file.clone()]);
+        assert_eq!(observed_artifacts(&manager).await, vec![elsewhere]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_release_leaves_the_records_removed_for_a_retry() {
+        let (manager, _lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("store") })
+            .await
+            .is_err());
+        assert!(observed_artifacts(&manager).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_retry_after_a_failed_save_saves_the_removal_before_letting_go() {
+        let (manager, lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        lease.fail_save.store(true, Ordering::SeqCst);
+        let released = AtomicUsize::new(0);
+        let failed = manager
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert!(matches!(failed, Err(ArtifactRemoveError::Storage(_))));
+        assert!(manager
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await
+            .is_err());
+        assert_eq!(released.load(Ordering::SeqCst), 0);
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let outcome = manager
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                assert!(lease
+                    .load()
+                    .await
+                    .unwrap()
+                    .snapshot()
+                    .unwrap()
+                    .artifacts
+                    .is_empty());
+                released.fetch_add(1, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
+        assert_eq!(released.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn every_removed_version_stays_owed_until_it_is_let_go_of() {
+        let (manager, lease) = leased().await;
+        let older = artifact("lease-1", Some("active"));
+        let mut newer = artifact("lease-1", Some("active"));
+        newer.file = PublishedFile::new(
+            Sha256Digest::from_bytes([8; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            13,
+        )
+        .unwrap();
+        for record in [older.clone(), newer.clone()] {
+            manager
+                .record_artifact(record, async { true })
+                .await
+                .unwrap();
+        }
+        let failed = manager
+            .remove_artifact(&newer.file, &actor(), |file| {
+                let fails = file == newer.file;
+                async move {
+                    if fails {
+                        Err("store")
+                    } else {
+                        Ok(true)
+                    }
+                }
+            })
+            .await;
+        assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
+        let saved = lease.load().await.unwrap();
+        assert_eq!(
+            saved.snapshot().unwrap().unreleased,
+            vec![newer.file.clone()]
+        );
+        let released = std::sync::Mutex::new(Vec::new());
+        let outcome = manager
+            .remove_artifact::<(), _>(&newer.file, &actor(), |file| {
+                released.lock().unwrap().push(file);
+                async { Ok(true) }
+            })
+            .await;
+        assert_eq!(outcome, Ok(ArtifactRemoval::Released));
+        assert_eq!(released.into_inner().unwrap(), vec![newer.file.clone()]);
+        let saved = lease.load().await.unwrap();
+        assert!(saved.snapshot().unwrap().unreleased.is_empty());
+
+        let (manager, lease) = leased().await;
+        for record in [older.clone(), newer.clone()] {
+            manager
+                .record_artifact(record, async { true })
+                .await
+                .unwrap();
+        }
+        let failed = manager
+            .remove_artifact(&newer.file, &actor(), |_| async { Err("store") })
+            .await;
+        assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
+        assert_eq!(
+            lease.load().await.unwrap().snapshot().unwrap().unreleased,
+            vec![older.file.clone(), newer.file.clone()]
+        );
+        let released = std::sync::Mutex::new(Vec::new());
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&newer.file, &actor(), |file| {
+                    released.lock().unwrap().push(file);
+                    async { Ok(true) }
+                })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+        assert_eq!(
+            released.into_inner().unwrap(),
+            vec![older.file.clone(), newer.file.clone()]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_owed_release_finished_on_a_retry_is_a_success() {
+        let (manager, _lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("audit") })
+            .await
+            .is_err());
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::NotFound)
+        );
+    }
+
+    #[tokio::test]
+    async fn settling_another_file_owed_is_not_this_file_found() {
+        let (manager, _lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("store") })
+            .await
+            .is_err());
+        let never = PublishedFile::new(
+            Sha256Digest::from_bytes([9; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            14,
+        )
+        .unwrap();
+        let owed = record.file.clone();
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&never, &actor(), |file| {
+                    let settles = file == owed;
+                    async move { Ok(settles) }
+                })
+                .await,
+            Ok(ArtifactRemoval::NotFound)
+        );
+        assert!(manager
+            .evidence
+            .lock()
+            .await
+            .observed()
+            .unwrap()
+            .unreleased
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_release_whose_save_failed_is_a_success_once_saved() {
+        let (manager, lease) = leased().await;
+        let record = artifact("lease-1", Some("active"));
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        assert!(manager
+            .remove_artifact(&record.file, &actor(), |_| async { Err("store") })
+            .await
+            .is_err());
+        let failing = &lease.fail_save;
+        let outcome = manager
+            .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                failing.store(true, Ordering::SeqCst);
+                Ok(true)
+            })
+            .await;
+        assert!(matches!(outcome, Err(ArtifactRemoveError::Storage(_))));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(false) })
+                .await,
+            Ok(ArtifactRemoval::Released)
+        );
+        assert!(lease
+            .load()
+            .await
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .unreleased
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_removal_whose_save_failed_is_found_once_saved_even_when_a_prompt_keeps_its_bytes() {
+        let digest = Sha256Digest::from_bytes([9; 32]);
+        let image = ImageReference::new(
+            digest,
+            crate::domain::common::value_objects::ImageMediaType::Png,
+            12,
+        )
+        .unwrap();
+        let asked = UserMessage::new(None, vec![image], Vec::new(), Vec::new()).unwrap();
+        let (manager, lease, _) = manager_asked(0, Some(asked)).await;
+        let commit = manager
+            .record_lease(|_| (vec![issued()], ()))
+            .await
+            .unwrap();
+        assert_eq!(commit.saved, Ok(()));
+        let mut record = artifact("lease-1", Some("active"));
+        record.file =
+            PublishedFile::new(digest, MediaType::parse("image/png").unwrap(), 12).unwrap();
+        manager
+            .record_artifact(record.clone(), async { true })
+            .await
+            .unwrap();
+        lease.fail_save.store(true, Ordering::SeqCst);
+        assert!(matches!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async { Ok(true) })
+                .await,
+            Err(ArtifactRemoveError::Storage(_))
+        ));
+        lease.fail_save.store(false, Ordering::SeqCst);
+        let released = AtomicUsize::new(0);
+        assert_eq!(
+            manager
+                .remove_artifact::<(), _>(&record.file, &actor(), |_| async {
+                    released.fetch_add(1, Ordering::SeqCst);
+                    Ok(true)
+                })
+                .await,
+            Ok(ArtifactRemoval::Removed)
+        );
+        assert_eq!(released.load(Ordering::SeqCst), 0);
+        let saved = lease.load().await.unwrap();
+        let saved = saved.snapshot().unwrap();
+        assert!(saved.artifacts.is_empty());
+        assert!(saved.unreleased.is_empty());
     }
 
     #[tokio::test]
@@ -1866,7 +2273,10 @@ mod artifact_records {
                 ArtifactRecordError::UnknownTurn,
             ),
         ] {
-            assert_eq!(manager.record_artifact(record).await, Err(expected));
+            assert_eq!(
+                manager.record_artifact(record, async { true }).await,
+                Err(expected)
+            );
         }
         assert_eq!(lease.changes.lock().unwrap().len(), saves);
         assert!(observed_artifacts(&manager).await.is_empty());
@@ -1876,7 +2286,9 @@ mod artifact_records {
     async fn no_artifact_is_recorded_under_an_ending_lease_or_before_any_lease() {
         let (manager, _, _) = manager(0).await;
         assert_eq!(
-            manager.record_artifact(artifact("lease-1", None)).await,
+            manager
+                .record_artifact(artifact("lease-1", None), async { true })
+                .await,
             Err(ArtifactRecordError::NotThisLease)
         );
         let (manager, _) = leased().await;
@@ -1888,7 +2300,9 @@ mod artifact_records {
         let commit = manager.record_lease(|_| (vec![ending], ())).await.unwrap();
         assert_eq!(commit.saved, Ok(()));
         assert_eq!(
-            manager.record_artifact(artifact("lease-1", None)).await,
+            manager
+                .record_artifact(artifact("lease-1", None), async { true })
+                .await,
             Err(ArtifactRecordError::NotThisLease)
         );
     }
@@ -1900,7 +2314,10 @@ mod artifact_records {
     async fn the_same_file_asked_in_another_turn_or_by_another_person_is_recorded_again() {
         let (manager, lease) = leased().await;
         let issuers = artifact("lease-1", Some("active"));
-        manager.record_artifact(issuers.clone()).await.unwrap();
+        manager
+            .record_artifact(issuers.clone(), async { true })
+            .await
+            .unwrap();
         let no_turn = artifact("lease-1", None);
         let turns_person = ArtifactRecord {
             actor: ActionContext::new("user", "test", "call-1").unwrap(),
@@ -1908,7 +2325,12 @@ mod artifact_records {
         };
         for record in [no_turn.clone(), turns_person.clone()] {
             let saves = lease.changes.lock().unwrap().len();
-            assert_eq!(manager.record_artifact(record.clone()).await, Ok(()));
+            assert_eq!(
+                manager
+                    .record_artifact(record.clone(), async { true })
+                    .await,
+                Ok(())
+            );
             assert_eq!(
                 lease.changes.lock().unwrap().last().unwrap(),
                 &vec![SessionChange::Artifact(record)]
@@ -1923,8 +2345,18 @@ mod artifact_records {
             ..turns_person.clone()
         };
         assert!(asked_again.is_same_record(&turns_person));
-        assert_eq!(manager.record_artifact(asked_again.clone()).await, Ok(()));
-        assert_eq!(manager.record_artifact(turns_person.clone()).await, Ok(()));
+        assert_eq!(
+            manager
+                .record_artifact(asked_again.clone(), async { true })
+                .await,
+            Ok(())
+        );
+        assert_eq!(
+            manager
+                .record_artifact(turns_person.clone(), async { true })
+                .await,
+            Ok(())
+        );
         assert_eq!(lease.changes.lock().unwrap().len(), saves);
         assert_eq!(
             observed_artifacts(&manager).await,
@@ -1970,7 +2402,7 @@ mod artifact_records {
             ..artifact("lease-1", None)
         };
         assert_eq!(
-            manager.record_artifact(another).await,
+            manager.record_artifact(another, async { true }).await,
             Err(ArtifactRecordError::Full)
         );
         assert_eq!(lease.changes.lock().unwrap().len(), saves);
@@ -1987,7 +2419,10 @@ mod artifact_records {
     async fn a_full_conversation_still_answers_a_file_it_records() {
         let (manager, lease) = leased().await;
         let recorded = artifact("lease-1", None);
-        manager.record_artifact(recorded.clone()).await.unwrap();
+        manager
+            .record_artifact(recorded.clone(), async { true })
+            .await
+            .unwrap();
         let saves = lease.changes.lock().unwrap().len();
         manager
             .evidence
@@ -2000,7 +2435,12 @@ mod artifact_records {
             .artifacts
             .resize(ArtifactRecord::MAX_PER_CONVERSATION, recorded.clone());
         assert_eq!(manager.has_artifact_room(&recorded).await, Some(true));
-        assert_eq!(manager.record_artifact(recorded.clone()).await, Ok(()));
+        assert_eq!(
+            manager
+                .record_artifact(recorded.clone(), async { true })
+                .await,
+            Ok(())
+        );
         assert_eq!(lease.changes.lock().unwrap().len(), saves);
         let other = PublishedFile::new(
             Sha256Digest::from_bytes([8; 32]),
@@ -2032,7 +2472,9 @@ mod artifact_records {
         lease.fail_save.store(true, Ordering::SeqCst);
         let record = artifact("lease-1", None);
         assert!(matches!(
-            manager.record_artifact(record.clone()).await,
+            manager
+                .record_artifact(record.clone(), async { true })
+                .await,
             Err(ArtifactRecordError::Storage(StorageError::Io(_)))
         ));
         assert_eq!(observed_artifacts(&manager).await, vec![record.clone()]);
@@ -2051,7 +2493,9 @@ mod artifact_records {
         manager.evidence.lock().await.observed = Continuation::default();
         assert_eq!(manager.artifact_room().await, None);
         assert_eq!(
-            manager.record_artifact(artifact("lease-1", None)).await,
+            manager
+                .record_artifact(artifact("lease-1", None), async { true })
+                .await,
             Err(ArtifactRecordError::NotLoaded)
         );
     }
@@ -2074,8 +2518,9 @@ mod artifact_records {
 mod note_records {
     use super::*;
     use crate::application::agent_execution::sessions::{
-        NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError, NoteRequest, NoteRetiredRecord,
-        NoteRetirement, NoteRetirementReason, NoteState, NoteText,
+        HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError, NoteRequest,
+        NoteRetiredRecord, NoteRetirement, NoteRetirementReason, NoteState, NoteText,
+        NoteWithdrawal,
     };
     use crate::domain::agent_execution::executions::{GrantInitiator, Initiator};
     use crate::domain::agent_execution::prompts::{NoteAuthor, NoteContext};
@@ -2086,6 +2531,7 @@ mod note_records {
             delivery: NoteDelivery::RecordOnly,
             actor: ActionContext::new("person", "phone", request).unwrap(),
             author: Initiator::Grant(GrantInitiator::new("receiver", 3).unwrap()),
+            mark: None,
         }
     }
     /// A loaded conversation whose wall clock reads `at_ms`.
@@ -2210,6 +2656,33 @@ mod note_records {
         assert!(manager.record_note(request("late", "x")).await.is_ok());
     }
 
+    /// Row J22: a conversation whose pending notes are full answers `Busy`,
+    /// which a caller can retry, not `Full`, which it cannot.
+    #[tokio::test]
+    async fn a_conversation_with_its_most_pending_notes_answers_busy() {
+        let (manager, _, clock) = at(0).await;
+        let waiting = |name: &str| NoteRequest {
+            delivery: NoteDelivery::NextTurn,
+            ..request(name, "x")
+        };
+        for index in 0..NoteRecord::MAX_PENDING {
+            let minute = (index / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64;
+            *clock.0.lock().unwrap() =
+                std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
+            manager
+                .record_note(waiting(&format!("note-{index}")))
+                .await
+                .unwrap();
+        }
+        let minute = (NoteRecord::MAX_PENDING / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64 + 1;
+        *clock.0.lock().unwrap() =
+            std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
+        assert_eq!(
+            manager.record_note(waiting("one-more")).await,
+            Err(NoteRecordError::Busy)
+        );
+    }
+
     /// Row J19: a full conversation refuses a new note.
     #[tokio::test]
     async fn a_full_conversation_refuses_a_new_note() {
@@ -2268,6 +2741,7 @@ mod note_records {
                     stage: InvocationStage::Queued,
                     cause: SchedulingCause::Submitted,
                     actor: Some(actor),
+                    at_ms: None,
                 },
                 SubmissionMode::Queued,
                 intake,
@@ -2367,6 +2841,115 @@ mod note_records {
             vec![kept.context().unwrap()]
         );
         assert_eq!(manager.taken_notes(index - 1).await.unwrap(), Vec::new());
+    }
+
+    fn marked(request: &str, text: &str, key: &str) -> NoteRequest {
+        NoteRequest {
+            author: Initiator::Owner,
+            mark: Some(HostMark::new("issue", key).unwrap()),
+            ..next_turn(request, text)
+        }
+    }
+
+    /// nessa-agent#1540: the host's mark is a note's identity, so leaving
+    /// it again after a crash finds the note, whatever its text; the host
+    /// gate's refusal retires it `withdrawn`; and a withdraw decided under
+    /// the manager's lock answers where the note stands.
+    #[tokio::test]
+    async fn a_marked_note_is_one_per_mark_withdrawn_once_and_never_after_a_take() {
+        let (manager, lease, clock) = at(0).await;
+        let first = manager
+            .record_note(marked("issnote:a", "comment one", "a"))
+            .await
+            .unwrap();
+        let again = manager
+            .record_note(marked("issnote:a", "comment one, built again", "a"))
+            .await
+            .unwrap();
+        assert_eq!(again, first);
+        let mark = |key: &str| HostMark::new("issue", key).unwrap();
+
+        assert_eq!(
+            manager.withdraw_note(&mark("a")).await,
+            Ok(NoteWithdrawal::Withdrawn)
+        );
+        assert_eq!(
+            manager.withdraw_note(&mark("a")).await,
+            Ok(NoteWithdrawal::Retired(NoteRetirementReason::Withdrawn))
+        );
+        assert_eq!(
+            manager.withdraw_note(&mark("nothing")).await,
+            Ok(NoteWithdrawal::Missing)
+        );
+
+        let taken = manager
+            .record_note(marked("issnote:b", "comment two", "b"))
+            .await
+            .unwrap();
+        let index = queue(
+            &manager,
+            invocation("taking", false).request,
+            NoteIntake {
+                candidates: NoteCandidates {
+                    authorized: vec![taken.id.clone()],
+                    revoked: Vec::new(),
+                },
+                takes_notes: true,
+            },
+        )
+        .await
+        .unwrap();
+        let execution = manager.snapshot().await.unwrap().invocations[index]
+            .request
+            .execution_id
+            .clone();
+        assert_eq!(
+            manager.withdraw_note(&mark("b")).await,
+            Ok(NoteWithdrawal::Taken(execution))
+        );
+
+        let refused = manager
+            .record_note(marked("issnote:c", "comment three", "c"))
+            .await
+            .unwrap();
+        queue(
+            &manager,
+            invocation("refusing", false).request,
+            NoteIntake {
+                candidates: NoteCandidates {
+                    authorized: Vec::new(),
+                    revoked: vec![refused.id.clone()],
+                },
+                takes_notes: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        let late = manager
+            .record_note(marked("issnote:d", "comment four", "d"))
+            .await
+            .unwrap();
+        set(
+            &clock,
+            late.accepted_at_ms + NoteRecord::PENDING_LIFETIME_MS,
+        );
+        assert_eq!(
+            manager.withdraw_note(&mark("d")).await,
+            Ok(NoteWithdrawal::Retired(NoteRetirementReason::Expired))
+        );
+
+        let snapshot = manager.snapshot().await.unwrap();
+        let reason =
+            |key: &str| match snapshot.note_state(snapshot.note_marked(&mark(key)).unwrap()) {
+                NoteState::Retired(retirement) => Some(retirement.reason),
+                _ => None,
+            };
+        assert_eq!(reason("a"), Some(NoteRetirementReason::Withdrawn));
+        assert_eq!(reason("c"), Some(NoteRetirementReason::Withdrawn));
+        assert_eq!(reason("d"), Some(NoteRetirementReason::Expired));
+        let saved = lease.load().await.unwrap();
+        assert_eq!(saved.snapshot().unwrap(), &snapshot);
     }
 
     /// Row J23: a turn admitted behind other work takes no notes, though it
@@ -2471,6 +3054,7 @@ mod note_records {
             NoteRecordError::NotLoaded,
             NoteRecordError::Conflict,
             NoteRecordError::Full,
+            NoteRecordError::Busy,
             NoteRecordError::RateLimited,
             NoteRecordError::Storage(StorageError::Io("y".into())),
         ];
@@ -2523,6 +3107,7 @@ async fn evidence_preparation_preserves_retained_refusal_across_failed_save_and_
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(queued_actor.clone()),
+                at_ms: None,
             },
             SubmissionMode::Queued,
             NoteIntake::default(),
@@ -2718,6 +3303,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(record.actor.clone()),
+        at_ms: None,
     };
     let interrupted = InvocationSchedulingEvent {
         kind: InvocationKind::Queued,
@@ -2726,6 +3312,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::Interrupted,
         actor: None,
+        at_ms: None,
     };
     let declined = InvocationSchedulingEvent {
         kind: InvocationKind::Queued,
@@ -2734,6 +3321,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::NotResumed,
         actor: Some(ActionContext::new("person", "panel", "original-close").unwrap()),
+        at_ms: None,
     };
     record.scheduling = vec![queued, interrupted];
     if applied {

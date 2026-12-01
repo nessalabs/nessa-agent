@@ -332,6 +332,53 @@ fn the_fold_appends_an_artifact_and_a_failed_unit_takes_it_back() {
 }
 
 #[test]
+fn a_removal_owes_its_files_and_a_failed_unit_takes_both_back() {
+    let saved = under(None);
+    let mut continuation = Continuation::empty();
+    continuation.apply_unit(&record_log(&saved)).unwrap();
+    continuation
+        .apply_unit(&[SessionChange::Lease(issued("lease-1"))])
+        .unwrap();
+    let record = artifact("lease-1", Some("turn-1"));
+    continuation
+        .apply_unit(&[SessionChange::Artifact(record.clone())])
+        .unwrap();
+
+    let refused = continuation.apply_unit(&[
+        SessionChange::ArtifactRemoved {
+            file: record.file.clone(),
+            actor: actor("unpublish"),
+        },
+        SessionChange::ArtifactReleased(record.file.clone()),
+        SessionChange::ArtifactReleased(record.file.clone()),
+    ]);
+    assert!(
+        matches!(refused, Err(StorageError::Corrupt(message)) if message.contains("no owed file"))
+    );
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert_eq!(folded.artifacts, vec![record.clone()]);
+    assert!(folded.unreleased.is_empty());
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+
+    continuation
+        .apply_unit(&[SessionChange::ArtifactRemoved {
+            file: record.file.clone(),
+            actor: actor("unpublish"),
+        }])
+        .unwrap();
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert!(folded.artifacts.is_empty());
+    assert_eq!(folded.unreleased, vec![record.file.clone()]);
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+    continuation
+        .apply_unit(&[SessionChange::ArtifactReleased(record.file.clone())])
+        .unwrap();
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert!(folded.unreleased.is_empty());
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+}
+
+#[test]
 fn an_artifact_before_the_conversation_opened_is_corrupt() {
     let mut continuation = Continuation::empty();
     assert!(matches!(
@@ -410,4 +457,38 @@ fn a_file_may_name_a_command_running_under_the_live_lease() {
     let mut historical = after;
     historical.artifacts.push(named);
     assert_eq!(validate_saved(&historical), Ok(()));
+}
+
+fn named_bytes(name: &str, byte: u8) -> ArtifactRecord {
+    ArtifactRecord {
+        name: ArtifactName::new(name).unwrap(),
+        file: PublishedFile::new(
+            Sha256Digest::from_bytes([byte; 32]),
+            MediaType::parse("text/markdown").unwrap(),
+            1,
+        )
+        .unwrap(),
+        ..artifact("lease-1", Some("turn-1"))
+    }
+}
+
+#[test]
+fn outputs_show_the_newest_record_of_each_name_in_the_order_those_were_made() {
+    let plan_v1 = named_bytes("plan.md", 1);
+    let shot = named_bytes("shot.png", 2);
+    let plan_v2 = named_bytes("plan.md", 3);
+    let records = vec![plan_v1.clone(), shot.clone(), plan_v2.clone()];
+    assert_eq!(published_files(&records), [&shot, &plan_v2]);
+    assert!(published_files(&[]).is_empty());
+}
+
+#[test]
+fn the_same_bytes_count_as_recorded_only_while_they_are_their_names_newest() {
+    let plan_v1 = named_bytes("plan.md", 1);
+    let plan_v2 = named_bytes("plan.md", 2);
+    assert!(!plan_v1.is_recorded_in(&[]));
+    assert!(plan_v1.is_recorded_in(std::slice::from_ref(&plan_v1)));
+    assert!(plan_v1.is_recorded_in(&[plan_v1.clone(), named_bytes("other.md", 9)]));
+    assert!(!plan_v1.is_recorded_in(&[plan_v1.clone(), plan_v2.clone()]));
+    assert!(plan_v2.is_recorded_in(&[plan_v1, plan_v2.clone()]));
 }

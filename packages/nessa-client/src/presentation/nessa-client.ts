@@ -1,9 +1,11 @@
+import { createPreviewApi } from "./preview-api.js"
 import { createAppsApi, type AppsApi } from "./apps-api.js"
 import { createAgent37Api, type Agent37Api } from "./agent37-api.js"
 import { createBoatApi, type BoatApi } from "./boat-api.js"
 import { createCloudApi, type CloudApi } from "./cloud-api.js"
 import { createDevicesApi, type DevicesApi } from "./devices-api.js"
 import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
+import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ManagedSession, ConnectionState } from "../application/managed-session.js"
@@ -25,6 +27,7 @@ import { createChannelApi, type ChannelApi } from "./channel-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
 import { createVaultApi, type VaultApi } from "./vault-api.js"
 import { createGithubApi, type GithubApi } from "./github-api.js"
+import { createIssueApi, type IssueApi } from "./issue-api.js"
 import { createVoiceApi, type VoiceApi } from "./voice-api.js"
 import { createPairingApi, type PairingApi } from "./pairing-api.js"
 import { createPeerApi, type PeerApi } from "./peer-api.js"
@@ -100,6 +103,8 @@ export class NessaClient {
   readonly devices: DevicesApi
   /** How agents talk, at the Nessa level and per channel. */
   readonly replyStyle: ReplyStyleApi
+  /** What changed in the repository that holds a conversation's folder, and its guide. */
+  readonly changes: ChangesApi
   /** Authorized gateway health. */
   readonly server: ServerApi
   /** Authorized agent conversations, live views, and lifecycle controls. */
@@ -128,6 +133,8 @@ export class NessaClient {
   readonly peer: PeerApi
   /** The gateway's GitHub sign-in: read it, start it, cancel it, or forget it. */
   readonly github: GithubApi
+  /** A project's issues: read, write, and page what `subscriptions.issues` follows. */
+  readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi
   /** Connection-owned local vault controls; no secret-read API. */
@@ -138,6 +145,8 @@ export class NessaClient {
   readonly workspace: WorkspaceApi
   /** The person's terminals: open, show in a view, type into, close. */
   readonly terminals: TerminalApi
+  /** Ask this gateway for a preview belonging to an attached conversation. */
+  readonly previews: ReturnType<typeof createPreviewApi>
   /** Make a channel, with its folder and defaults, and list every channel. */
   readonly channels: ChannelApi
 
@@ -156,6 +165,7 @@ export class NessaClient {
     this.cloud = createCloudApi(wire)
     this.devices = createDevicesApi(wire)
     this.replyStyle = createReplyStyleApi(wire)
+    this.changes = createChangesApi(wire)
     this.conversation = createConversationApi(wire, newRequestId)
     this.threadCommands = createThreadCommands(this.conversation, newRequestId, wire)
     this.records = createRecordReadApi(wire)
@@ -170,10 +180,12 @@ export class NessaClient {
     this.pairing = createPairingApi(wire)
     this.peer = createPeerApi(wire)
     this.github = createGithubApi(wire)
+    this.issues = createIssueApi(wire)
     this.voice = createVoiceApi(wire)
     this.vault = createVaultApi(wire)
     this.auth = createAuthApi(wire)
     this.workspace = createWorkspaceApi(wire)
+    this.previews = createPreviewApi(wire)
     this.terminals = createTerminalApi(wire)
     this.channels = createChannelApi(wire)
   }

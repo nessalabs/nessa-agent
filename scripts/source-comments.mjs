@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process"
+import { readFileSync, writeFileSync } from "node:fs"
+import { extname } from "node:path"
+import { fileURLToPath } from "node:url"
+import { Linter } from "eslint"
+import tseslint from "typescript-eslint"
+
+import { noProseComments } from "./eslint/no-prose-comments.mjs"
+
+export const cleanRust = [
+  "crates/nessa-issues/",
+  "crates/nessa-conversation/src/application/service/host_notes.rs",
+  "crates/nessa-conversation/src/mcp_servers/owner_ask.rs",
+  "crates/nessa-gateway/src/product/issue_source.rs",
+  "crates/nessa-gateway/src/product/issues.rs",
+  "crates/nessa-gateway/src/product/subscription/issues.rs",
+  "crates/nessa-gateway/tests/product/github.rs",
+  "crates/nessa-gateway/tests/product/issue_source.rs",
+  "crates/nessa-gateway/tests/product/issues.rs",
+  "crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs",
+  "crates/nessa-server/src/composition/issue_notes.rs",
+  "crates/nessa-server/src/composition/issue_tools.rs",
+  "crates/nessa-server/src/composition/issues.rs",
+  "crates/nessa-server/tests/composition/issue_notes.rs",
+  "crates/nessa-server/tests/composition/issue_tools.rs",
+]
+
+export const cleanCss = ["src/desktop/issues/"]
+
+export const cleanScripts = [
+  "src/desktop/issues/",
+  "src/desktop/settings/model/settings-catalogue.ts",
+  "src/desktop/settings/model/settings-catalogue.test.ts",
+  "src/desktop/settings/ui/settings-view.test.tsx",
+  "src/desktop/workspace/application/usecases/navigation.test.ts",
+  "packages/nessa-client/src/application/issue-error.ts",
+  "packages/nessa-client/src/presentation/issue-api.ts",
+  "packages/nessa-client/src/presentation/issue-feed.test.ts",
+  "packages/nessa-client/src/protocol/issue-validate.ts",
+  "scripts/source-comments.mjs",
+  "scripts/source-comments.test.mjs",
+  "scripts/state-docs/probes/issues-core.mjs",
+  "scripts/state-docs/probes/issues-desktop.mjs",
+  "scripts/state-docs/probes/issues-github.mjs",
+  "scripts/state-docs/probes/issues-source.mjs",
+  "verification/desktop/scripts/issues-board.mjs",
+  "verification/desktop/scripts/issues-github.mjs",
+]
+
+export const eslintFiles = cleanScripts.map((path) =>
+  path.endsWith("/") ? `${path}**/*.{ts,tsx,mjs,js}` : path,
+)
+
+const keptRust = /^\/\/\s*SAFETY:/u
+
+function rustComments(text) {
+  const found = []
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]
+    const next = text[i + 1]
+    if (c === "/" && next === "/") {
+      const end = text.indexOf("\n", i)
+      const stop = end === -1 ? n : end
+      if (!keptRust.test(text.slice(i, stop))) found.push([i, stop])
+      i = stop
+    } else if (c === "/" && next === "*") {
+      let depth = 1
+      let j = i + 2
+      while (j < n && depth > 0) {
+        if (text[j] === "/" && text[j + 1] === "*") {
+          depth += 1
+          j += 2
+        } else if (text[j] === "*" && text[j + 1] === "/") {
+          depth -= 1
+          j += 2
+        } else j += 1
+      }
+      found.push([i, j])
+      i = j
+    } else if (
+      (c === "r" || (c === "b" && next === "r")) &&
+      /^b?r#*"/u.test(text.slice(i, i + 260)) &&
+      !/[A-Za-z0-9_]/u.test(text[i - 1] ?? "")
+    ) {
+      const head = /^b?r(#*)"/u.exec(text.slice(i))
+      const close = `"${head[1]}`
+      const end = text.indexOf(close, i + head[0].length)
+      i = end === -1 ? n : end + close.length
+    } else if (c === '"') {
+      let j = i + 1
+      while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
+      i = j + 1
+    } else if (c === "'") {
+      if (next === "\\") {
+        const end = text.indexOf("'", i + 3)
+        i = end === -1 ? n : end + 1
+      } else if (
+        text[i + 2] === "'" ||
+        (next && next.codePointAt(0) > 0xffff && text[i + 3] === "'")
+      ) {
+        i = text.indexOf("'", i + 2) + 1
+      } else i += 1
+    } else i += 1
+  }
+  return found
+}
+
+function cssComments(text) {
+  const found = []
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const c = text[i]
+    if (c === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2)
+      const stop = end === -1 ? n : end + 2
+      found.push([i, stop])
+      i = stop
+    } else if (c === '"' || c === "'") {
+      let j = i + 1
+      while (j < n && text[j] !== c) j += text[j] === "\\" ? 2 : 1
+      i = j + 1
+    } else i += 1
+  }
+  return found
+}
+
+function scriptComments(text, path) {
+  const linter = new Linter({ configType: "flat" })
+  const messages = linter.verify(
+    text,
+    [
+      {
+        files: ["**/*.ts", "**/*.tsx", "**/*.mjs", "**/*.js"],
+        linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "off" },
+        languageOptions: {
+          parser: tseslint.parser,
+          ecmaVersion: "latest",
+          sourceType: "module",
+          parserOptions: { ecmaFeatures: { jsx: true } },
+        },
+        plugins: { nessa: { rules: { "no-prose-comments": noProseComments } } },
+        rules: { "nessa/no-prose-comments": "error" },
+      },
+    ],
+    { filename: path },
+  )
+  const fatal = messages.find((message) => message.fatal)
+  if (fatal) throw new Error(`${path}: ${fatal.message}`)
+  const prose = messages.filter((message) => message.ruleId === "nessa/no-prose-comments")
+  const starts = [0]
+  for (let i = 0; i < text.length; i += 1) if (text[i] === "\n") starts.push(i + 1)
+  const offset = (line, column) => starts[line - 1] + column - 1
+  const containers = emptyJsxContainers(text, path)
+  return prose.map((message) =>
+    widenToContainer(containers, [
+      offset(message.line, message.column),
+      offset(message.endLine, message.endColumn),
+    ]),
+  )
+}
+
+function emptyJsxContainers(text, path) {
+  if (!path.endsWith(".tsx") && !path.endsWith(".jsx")) return []
+  const { ast } = tseslint.parser.parseForESLint(text, {
+    ecmaFeatures: { jsx: true },
+    range: true,
+  })
+  const found = []
+  const walk = (node) => {
+    if (!node || typeof node.type !== "string") return
+    if (
+      node.type === "JSXExpressionContainer" &&
+      node.expression.type === "JSXEmptyExpression"
+    )
+      found.push(node.range)
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "parent") continue
+      if (Array.isArray(value)) value.forEach(walk)
+      else if (value && typeof value === "object") walk(value)
+    }
+  }
+  walk(ast)
+  return found
+}
+
+function widenToContainer(containers, [start, end]) {
+  const container = containers.find(([from, to]) => from < start && end < to)
+  return container ?? [start, end]
+}
+
+export function commentRanges(text, path) {
+  const kind = extname(path)
+  if (kind === ".rs") return rustComments(text)
+  if (kind === ".css") return cssComments(text)
+  if ([".ts", ".tsx", ".mjs", ".js"].includes(kind)) return scriptComments(text, path)
+  throw new Error(`no comment lexer for ${path}`)
+}
+
+function lineOf(text, offset) {
+  let line = 1
+  for (let i = 0; i < offset; i += 1) if (text[i] === "\n") line += 1
+  return line
+}
+
+export function strip(text, ranges, keepLine = () => true) {
+  let out = text
+  for (const [start, end] of [...ranges].sort((a, b) => b[0] - a[0])) {
+    if (!keepLine(lineOf(text, start))) continue
+    const lineStart = out.lastIndexOf("\n", start - 1) + 1
+    const lineEnd = out.indexOf("\n", end)
+    const stop = lineEnd === -1 ? out.length : lineEnd
+    const before = out.slice(lineStart, start)
+    const after = out.slice(end, stop)
+    if (before.trim() === "" && after.trim() === "") {
+      out = out.slice(0, lineStart) + out.slice(lineEnd === -1 ? stop : stop + 1)
+    } else {
+      out = out.slice(0, start).replace(/[ \t]+$/u, "") + out.slice(end)
+    }
+  }
+  return out
+}
+
+function tracked(prefixes, kind) {
+  return execFileSync("git", ["ls-files", "--", ...prefixes], { encoding: "utf8" })
+    .split("\n")
+    .filter((path) => path.endsWith(kind))
+}
+
+export function cleanFiles() {
+  return [
+    ...tracked(cleanRust, ".rs"),
+    ...tracked(cleanCss, ".css"),
+    ...[".ts", ".tsx", ".mjs", ".js"].flatMap((kind) => tracked(cleanScripts, kind)),
+  ]
+}
+
+function addedLines(base, path) {
+  const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
+    encoding: "utf8",
+  }).trim()
+  const diff = execFileSync("git", ["diff", "-U0", fork, "--", path], {
+    encoding: "utf8",
+  })
+  const lines = new Set()
+  for (const match of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gmu)) {
+    const start = Number(match[1])
+    const count = match[2] === undefined ? 1 : Number(match[2])
+    for (let line = start; line < start + count; line += 1) lines.add(line)
+  }
+  return lines
+}
+
+export function isDoc(text, [start]) {
+  return /^(?:\/\/\/|\/\/!|\/\*\*)/u.test(text.slice(start, start + 3))
+}
+
+function main(argv) {
+  const [command, ...rest] = argv
+  if (command === "check") {
+    const failures = []
+    for (const path of cleanFiles()) {
+      const text = readFileSync(path, "utf8")
+      for (const [start] of commentRanges(text, path))
+        failures.push(`${path}:${lineOf(text, start)}`)
+    }
+    if (failures.length) {
+      console.error(
+        `Remove these source comments (CODING_STANDARDS.md, Source comments):\n${failures.join("\n")}`,
+      )
+      process.exitCode = 1
+    }
+    return
+  }
+  if (command === "fix") {
+    const baseAt = rest.indexOf("--base")
+    const base = baseAt === -1 ? null : rest[baseAt + 1]
+    const paths =
+      baseAt === -1
+        ? rest
+        : rest.filter((_, index) => index !== baseAt && index !== baseAt + 1)
+    for (const path of paths.length ? paths : cleanFiles()) {
+      const text = readFileSync(path, "utf8")
+      const keep = base ? addedLines(base, path) : null
+      const ranges = commentRanges(text, path)
+      const next = strip(
+        text,
+        keep ? ranges.filter((range) => !isDoc(text, range)) : ranges,
+        keep ? (line) => keep.has(line) : undefined,
+      )
+      if (next !== text) writeFileSync(path, next)
+    }
+    return
+  }
+  console.error("usage: source-comments.mjs check | fix [--base <ref>] [paths...]")
+  process.exitCode = 2
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2))

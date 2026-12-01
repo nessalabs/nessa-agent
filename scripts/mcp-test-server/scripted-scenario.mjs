@@ -74,11 +74,17 @@
  * does not complete it, that call is failed, and a tool step after the
  * review is a new call.
  *
+ * A write puts `text` in the file at `path` under the session's folder, as
+ * an agent saves its work there before it says so. It sends nothing to the
+ * client.
+ *
  * `version-review` uses that same decision owner for one fixed native command,
  * `node --version`. It has no caller-supplied command or MCP wrapper. The process
  * runs it only after an allow and completes the original call before its branch.
  */
 import { closeSync, openSync, readSync } from "node:fs"
+import { mkdir, writeFile } from "node:fs/promises"
+import { dirname, isAbsolute, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { SERVER } from "./local-gateway.mjs"
@@ -91,6 +97,8 @@ export const DENY_ONCE = "deny-once"
 
 const ANSWERS = [ALLOW_ONCE, DENY_ONCE, "cancelled"]
 const BRANCH_KINDS = ["text", "tool", "pause", "fail", "end"]
+/** The most text one write step puts in a file. */
+const MAX_WRITE_CHARS = 65_536
 
 const FIELDS = {
   text: ["do", "chunks"],
@@ -98,13 +106,19 @@ const FIELDS = {
   "version-review": ["do", "on"],
   "opencode-read": ["do"],
   tool: ["do", "tool", "arguments"],
+  write: ["do", "path", "text"],
   pause: ["do", "ms"],
+  plan: ["do", "steps"],
   fail: ["do", "message"],
   "usage-limit": ["do"],
   "auth-required": ["do"],
   "wait-cancel": ["do"],
   end: ["do"],
 }
+
+/** What an ACP plan entry's status may say, and how long a scripted plan may be. */
+const PLAN_STATUSES = ["pending", "in_progress", "completed"]
+const MAX_PLAN_STEPS = 256
 
 /** Fields a step may leave out. */
 const OPTIONAL = {
@@ -216,10 +230,31 @@ function parseStep(step, branch) {
         ...(Object.hasOwn(step, "title") ? { title: titleOf(step.title) } : {}),
         ...(Object.hasOwn(step, "keepErrors") ? { keepErrors: keepErrorsOf(step) } : {}),
       }
+    case "write":
+      if (
+        typeof step.path !== "string" ||
+        !/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(step.path) ||
+        step.path.split("/").some((part) => part === "." || part === "..")
+      )
+        throw new Error("a write's path is relative, inside the session's folder")
+      if (typeof step.text !== "string" || step.text.length > MAX_WRITE_CHARS)
+        throw new Error(`a write's text is a string of at most ${MAX_WRITE_CHARS}`)
+      return { do: "write", path: step.path, text: step.text }
     case "pause":
       if (!Number.isInteger(step.ms) || step.ms < 0 || step.ms > MAX_PAUSE_MS)
         throw new Error(`a pause is a whole number of ms from 0 to ${MAX_PAUSE_MS}`)
       return { do: "pause", ms: step.ms }
+    case "plan":
+      if (
+        !Array.isArray(step.steps) ||
+        step.steps.length === 0 ||
+        step.steps.length > MAX_PLAN_STEPS ||
+        step.steps.some((status) => !PLAN_STATUSES.includes(status))
+      )
+        throw new Error(
+          `a plan's steps are 1 to ${MAX_PLAN_STEPS} of: ${PLAN_STATUSES.join(", ")}`,
+        )
+      return { do: "plan", steps: [...step.steps] }
     case "fail":
       if (typeof step.message !== "string" || step.message === "")
         throw new Error("a failure needs a message")
@@ -464,7 +499,9 @@ export function permissionCall(
   const meta =
     agent === "claude"
       ? { claudeCode: { toolName: `mcp__${server}__${tool}` } }
-      : { is_mcp_tool_call: true }
+      : agent === "kiro"
+        ? { kiro: { toolName: tool, mcpServerName: server } }
+        : { is_mcp_tool_call: true }
   const toolCall = {
     toolCallId: id,
     title,
@@ -623,6 +660,16 @@ async function runStep(step, ctx) {
         : callTool(step, ctx, ctx.openCall(step.tool))
     case "version-review":
       return ask(step, ctx)
+    case "write": {
+      const cwd = ctx.saved.get("session")?.cwd
+      if (typeof cwd !== "string" || !isAbsolute(cwd))
+        return { fail: "a write needs the folder the session was opened in" }
+      const target = join(cwd, step.path)
+      const text = filled(step.text, ctx.saved)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, typeof text === "string" ? text : JSON.stringify(text))
+      return null
+    }
     case "pause": {
       // Sleep only after the gateway has queued the updates already written.
       // The receipt time of the previous call is that queue, so the sleep is
@@ -641,6 +688,17 @@ async function runStep(step, ctx) {
         : new Promise((resolve) => setTimeout(resolve, step.ms)))
       return ctx.cancelled() ? { stopReason: "cancelled" } : null
     }
+    case "plan":
+      if (ctx.cancelled()) return { stopReason: "cancelled" }
+      ctx.update({
+        sessionUpdate: "plan",
+        entries: step.steps.map((status, index) => ({
+          content: `Step ${index + 1}`,
+          priority: "medium",
+          status,
+        })),
+      })
+      return null
     case "fail":
       return { fail: step.message }
     case "usage-limit":

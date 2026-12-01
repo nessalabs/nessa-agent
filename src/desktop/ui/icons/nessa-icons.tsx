@@ -114,6 +114,10 @@ export const nessaIcons: DesktopIconFamily = {
   device: drawn(
     <path d="M4.5 5.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1V13h-11zM2.75 15.5h14.5" />,
   ),
+  // A cloud: two rounded lobes over a flat base.
+  cloudDevice: drawn(
+    <path d="M6 15.5a3.25 3.25 0 0 1-.35-6.48 4.6 4.6 0 0 1 8.85 1.02A2.75 2.75 0 0 1 14.25 15.5z" />,
+  ),
   sessionList: drawn(
     <>
       <path d="M8 6.5h8M8 10h8M8 13.5h5" />
@@ -373,6 +377,25 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
+  // A window with its title bar.
+  openWindow: drawn(
+    <>
+      <rect x="3.125" y="4.375" width="13.75" height="11.25" rx="2.5" />
+      <path d="M3.125 7.5h13.75" />
+    </>,
+  ),
+  // A screen on its stand.
+  installApp: drawn(
+    <>
+      <rect x="3.75" y="3.125" width="12.5" height="10" rx="1.875" />
+      <path d="M1.875 16.875h16.25" />
+    </>,
+  ),
+  // A turn back to the start.
+  refresh: drawn(
+    <path d="M16.25 10a6.25 6.25 0 1 1-1.875-4.5M16.25 3.125v3.125h-3.125" />,
+  ),
+
   // Menu rows. A pane's own actions draw on the pane shape; a move points
   // at the edge the pane goes to.
   open: drawn(
@@ -474,6 +497,20 @@ export const nessaIcons: DesktopIconFamily = {
     <>
       <path d="M3.75 10.25v-5.5c0-.55.45-1 1-1h5.5l6 6-6.5 6.5z" />
       <Dot x={7.25} y={7.25} r={1} />
+    </>,
+  ),
+  decision: drawn(
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <path d="m7 10.1 2.1 2.1 4-4.2" />
+    </>,
+  ),
+  branch: drawn(
+    <>
+      <circle cx="5.6" cy="4.4" r="1.9" />
+      <circle cx="5.6" cy="15.6" r="1.9" />
+      <circle cx="14.4" cy="6.9" r="1.9" />
+      <path d="M5.6 6.3v7.4M14.4 8.8c0 3.1-2.5 3.7-8.8 4.4" />
     </>,
   ),
 }

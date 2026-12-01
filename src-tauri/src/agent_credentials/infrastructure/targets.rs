@@ -22,6 +22,7 @@ struct CredentialItems {
 struct CredentialAccounts {
     claude: String,
     opencode: String,
+    kiro: String,
 }
 
 static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
@@ -48,6 +49,7 @@ impl CredentialSaveTargets for CanonicalCredentialSaveTargets {
         let item = match agent {
             CredentialAgent::Claude => &ITEMS.accounts.claude,
             CredentialAgent::Opencode => &ITEMS.accounts.opencode,
+            CredentialAgent::Kiro => &ITEMS.accounts.kiro,
         };
         let account = self
             .namespace

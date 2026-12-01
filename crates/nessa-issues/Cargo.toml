@@ -1,0 +1,28 @@
+[package]
+name = "nessa-issues"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+autotests = false
+description = "Issues: durable pieces of work in a project, who works on them (one lead, any helpers) and their append-only timeline"
+
+[dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-local-database = { path = "../nessa-local-database" }
+nessa-timer = { path = "../nessa-timer" }
+cedar-policy = { version = "=4.12.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

@@ -162,3 +162,58 @@ it("keeps only gateway-associated background calls running after their turn ends
     ),
   ).toMatchObject({ status: "completed", endedAtMs: 990_100 })
 })
+
+describe("a call to Nessa's shell", () => {
+  const shell = (change: Partial<ConversationTool>) =>
+    toolStep(tool({ title: "mcp__nessa__shell", ...change }), clock).label
+  const mcp = (argumentsJson?: string) => ({
+    server: "nessa",
+    tool: "shell",
+    ...(argumentsJson === undefined ? {} : { argumentsJson }),
+  })
+
+  it("reads as the reason the agent gave, from the arguments the gateway carried", () => {
+    expect(
+      shell({
+        mcp: mcp('{"command":"ls -la","reason":"List channel folders"}'),
+        input: '{"command":"ls -la","reason":"Something older"}',
+      }),
+    ).toBe("List channel folders")
+  })
+
+  it("reads the reason from the agent's input until the gateway carried arguments", () => {
+    expect(shell({ mcp: mcp(), input: '{"command":"ls","reason":" List files "}' })).toBe(
+      "List files",
+    )
+    expect(
+      shell({
+        mcp: mcp(),
+        input:
+          '{"server":"nessa","tool":"shell","arguments":{"command":"ls","reason":"List files"}}',
+      }),
+    ).toBe("List files")
+    expect(
+      shell({ title: "nessa_shell", input: '{"command":"ls","reason":"List files"}' }),
+    ).toBe("List files")
+  })
+
+  it("keeps the tool's name when no reason was given", () => {
+    expect(shell({ mcp: mcp('{"command":"ls"}') })).toBe("mcp__nessa__shell")
+    expect(shell({ mcp: mcp('{"command":"ls","reason":"  "}') })).toBe(
+      "mcp__nessa__shell",
+    )
+    expect(shell({ mcp: mcp("not json"), input: "" })).toBe("mcp__nessa__shell")
+  })
+
+  it("leaves another tool's reason alone", () => {
+    expect(
+      toolStep(
+        tool({
+          title: "reject",
+          mcp: { server: "github", tool: "shell", argumentsJson: '{"reason":"Spam"}' },
+        }),
+        clock,
+      ).label,
+    ).toBe("reject")
+  })
+})

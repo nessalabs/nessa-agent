@@ -231,6 +231,7 @@ jobs:
               'crates/nessa-conversation/src/domain/value_objects/channel.rs',
               'crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs',
               'crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs',
+              'crates/nessa-sdk/src/application/agent_execution/executions/events.rs',
               'crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs',
               'crates/nessa-protocol/src/product_contract/generated.rs',
               'src-tauri/src/vault/application/contract.rs',
@@ -477,6 +478,8 @@ jobs:
         run: node verification/desktop/scripts/github-live-events.mjs --channel bundled --out "$STRESS_EVIDENCE/github-live-events.json" --shots "$STRESS_EVIDENCE/github-live-events"
       - name: Verify usage-limit cards in both browsers
         run: node verification/desktop/scripts/usage-limit.mjs --channel bundled --out "$STRESS_EVIDENCE/usage-limit.json" --shots "$STRESS_EVIDENCE/usage-limit"
+      - name: Verify the chat details card and Outputs in both browsers
+        run: node verification/desktop/scripts/chat-details.mjs --engine chromium,webkit --channel bundled --out "$STRESS_EVIDENCE/chat-details.json"
       - name: Verify pane dragging after deferred fitting in both browsers
         run: node verification/desktop/scripts/drag.mjs --engine chromium,webkit --layout columns --channel bundled --only resize-mid-drag,return-interrupted --out "$STRESS_EVIDENCE/drag.json"
       # Focused webhook coverage supplements the complete default run in
@@ -668,7 +671,7 @@ jobs:
         # minutes on this runner. Run 41947356093 was still inside
         # server-other's 2349 tests when a 70-minute deadline fired, with
         # 2283 passed. 90 covers that cold path. A warm run ends in under 35.
-        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry
+        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues
         timeout-minutes: 90
 
   # The Linux desktop host, on a runner of its own: its build packages, its
@@ -889,7 +892,7 @@ jobs:
       # CI does too. Dropping it saved 28 seconds on Windows and cost that
       # guarantee, which is not a trade worth making. `database:check`'s fmt is
       # the exception: `cargo fmt --all` in `gateway-contract` covers it.
-      - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -- --check
+      - run: cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -- --check
       - run: node --test scripts/architecture/*.test.mjs
       - run: node --test scripts/agents/*.test.mjs
       - run: node scripts/check-architecture.mjs
@@ -923,7 +926,7 @@ jobs:
       # so features unify as they do on `main`; crates the change cannot reach
       # come from the cache.
       - if: needs.changes.outputs.rust != 'false'
-        run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry --all-targets -- -D warnings
+        run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues --all-targets -- -D warnings
       # A test that deadlocks here held this job for six hours, until GitHub's
       # job limit cancelled it (#366). Over 53 green runs this step took at most
       # 7 minutes on Linux, 11 on macOS and 19 on Windows, compile included, so
@@ -974,7 +977,7 @@ jobs:
       # then all of them, which Windows' `remaining` partition needs whole.
       - shell: bash
         if: needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false')
-        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry
+        run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-agent-install -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues
         # macOS ran this in 41.6 minutes on main (run 41708958692, 2026-11-03)
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
         # long before the job does (#366).
@@ -1133,6 +1136,66 @@ jobs:
         run: bash scripts/check-sdk-domain-coverage.sh
         timeout-minutes: 40
 
+  # The TLA+ models behind docs/state and their negative controls. A pull
+  # request that touches neither the pages nor their scripts skips the run.
+  # Nessa Docs is the checker, pinned to one commit; it downloads its own
+  # pinned, checksummed TLC and Java (`--install`).
+  state-models:
+    name: State models and negative controls
+    runs-on: ubuntu-latest
+    # On 2026-11-30 the models took 2 minutes and the controls 10. Forty
+    # minutes bounds a cold checker download.
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
+          if grep -qE '^(docs/state/|scripts/state-docs/)' changed.txt; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No state page or model changed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: ${{ steps.scope.outputs.run != 'false' }}
+      - uses: actions/checkout@v4
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        with:
+          repository: nessalabs/nessa-docs
+          ref: 987a272f0bf65696e5a79e1e862e045347850590
+          path: .nessa-docs
+      - uses: actions/setup-node@v4
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        with:
+          node-version: 24
+      - name: Build the checker
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        working-directory: .nessa-docs
+        run: npm ci && npm run build:server
+      - name: Check every model
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        env:
+          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
+        run: node scripts/state-docs/check.mjs --models --install > models.json || { cat models.json; exit 1; }
+      - name: Run every registered negative control
+        if: ${{ steps.scope.outputs.run != 'false' }}
+        env:
+          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
+        run: node scripts/state-docs/probe-models.mjs --registered > probes.json || { cat probes.json; exit 1; }
+
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.
@@ -1149,6 +1212,7 @@ jobs:
       - local-auth
       - windows-server-tests
       - sdk-domain-coverage
+      - state-models
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     # At most 0.2 minutes in that sample. Ten minutes bounds a hung checkout.

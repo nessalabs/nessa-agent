@@ -1,0 +1,19 @@
+entity Thread;
+entity Person;
+entity Issue;
+action "read", "post", "move", "split" appliesTo {
+    principal: Thread,
+    resource: Issue,
+    context: {
+        onIssue: Bool,
+        role: String,
+        closed: Bool
+    }
+};
+action "readGithub" appliesTo {
+    principal: [Person, Thread],
+    resource: Issue,
+    context: {
+        holdsSignIn: Bool
+    }
+};

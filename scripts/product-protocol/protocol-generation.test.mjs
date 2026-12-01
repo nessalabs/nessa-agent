@@ -72,6 +72,7 @@ function fixture(run) {
       "crates/nessa-conversation/src/domain/value_objects/channel.rs",
       "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs",
       "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
+      "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
       "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
       "crates/nessa-protocol/src/protocol/encode.rs",
       "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",

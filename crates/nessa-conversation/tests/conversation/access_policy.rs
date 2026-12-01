@@ -291,7 +291,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::ReadTurns
             | AccessAction::AskOwner
             | AccessAction::RequestAccess
-            | AccessAction::CloseCreated => AccessSubject::AgentTurn {
+            | AccessAction::CloseCreated
+            | AccessAction::PublishFile => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
                 owner_initiated: true,
@@ -2173,4 +2174,114 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         assert!(!review(&ext_a, &live_default));
         assert!(!review(&ext_b, &live_ext_a));
     }
+}
+
+/// Changes read the owner's disk, untracked files included: the owner and
+/// any turn of the owner's agent, never a paired reader or a peer, and
+/// never in a deleted conversation.
+#[test]
+fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
+    let policy = policy();
+    let live = conversation("org", "owner", false);
+    let deleted = conversation("org", "owner", true);
+    for (action, owner_rule, agent_rule) in [
+        (
+            AccessAction::ChangesRead,
+            "owner.changes_read",
+            "agent.changes_read",
+        ),
+        (
+            AccessAction::ChangesGuideWrite,
+            "owner.changes_guide_write",
+            "agent.changes_guide_write",
+        ),
+    ] {
+        assert_eq!(
+            allowed_by(&person(&policy, action, &live, "org", "owner")),
+            Some(&[owner_rule.to_owned()][..])
+        );
+        assert!(!allowed(&person(&policy, action, &deleted, "org", "owner")));
+        assert!(!allowed(&person(&policy, action, &live, "org", "someone")));
+        assert!(!allowed(&person(&policy, action, &live, "other", "owner")));
+        let (org, owner) = (organization("org"), principal("owner"));
+        let turn = |conversation: &Conversation, owner_initiated| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization: &org,
+                    principal: &owner,
+                    owner_initiated,
+                    conversation: "source",
+                },
+                action,
+                resource: on(conversation),
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            })
+        };
+        for owner_initiated in [true, false] {
+            assert_eq!(
+                allowed_by(&turn(&live, owner_initiated)),
+                Some(&[agent_rule.to_owned()][..])
+            );
+        }
+        assert!(!allowed(&turn(&deleted, true)));
+        assert!(!allowed(&turn(
+            &conversation("org", "someone", false),
+            true
+        )));
+        for facts in [
+            Paired::default(),
+            Paired {
+                held: Some(Capabilities::drive()),
+                ..Paired::default()
+            },
+            Paired {
+                signed_in_as: "gateway:peer",
+                ..Paired::default()
+            },
+        ] {
+            assert!(!allowed(&paired(&policy, action, on(&live), &facts)));
+        }
+    }
+}
+
+#[test]
+fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
+    let policy = policy();
+    let (org, elsewhere, owner) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+    );
+    let ask = |organization, conversation: &Conversation, owner_initiated| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal: &owner,
+                owner_initiated,
+                conversation: "source",
+            },
+            action: AccessAction::PublishFile,
+            resource: on(conversation),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    let live = conversation("org", "owner", false);
+    for owner_initiated in [true, false] {
+        assert!(matches!(
+            ask(&org, &live, owner_initiated),
+            AccessDecision::Allow { .. }
+        ));
+    }
+    assert!(matches!(
+        ask(&elsewhere, &live, true),
+        AccessDecision::Deny(_)
+    ));
+    let others = conversation("org", "someone-else", false);
+    assert!(matches!(ask(&org, &others, true), AccessDecision::Deny(_)));
+    let deleted = conversation("org", "owner", true);
+    assert!(matches!(ask(&org, &deleted, true), AccessDecision::Deny(_)));
 }

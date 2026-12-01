@@ -149,6 +149,12 @@ pub(in crate::product) enum Target {
     Grants {
         after: Option<Cursor>,
     },
+    /// One project's issues (`issue.subscribe`), or every project's when
+    /// `project` is `None`, resumed after `after`.
+    Issues {
+        project: Option<String>,
+        after: Option<nessa_issues::application::IssueCursor>,
+    },
 }
 
 impl Target {
@@ -177,6 +183,7 @@ impl Target {
             // One grant subscription is the connection's capacity, checked
             // before this, so a second is not reported as a duplicate.
             (Self::Grants { .. }, Self::Grants { .. }) => false,
+            (Self::Issues { project, .. }, Self::Issues { project: other, .. }) => project == other,
             _ => false,
         }
     }
@@ -188,6 +195,7 @@ impl Target {
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
             Self::Agents => product_method::AGENTS_SUBSCRIBE,
             Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
+            Self::Issues { .. } => product_method::ISSUE_SUBSCRIBE,
         }
     }
 
@@ -200,6 +208,7 @@ impl Target {
             }
             Self::Agents => product_method::AGENTS_UNSUBSCRIBE,
             Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
+            Self::Issues { .. } => product_method::ISSUE_UNSUBSCRIBE,
         }
     }
 }
@@ -307,8 +316,7 @@ impl Sources {
                 hooks: state.native_hooks_changes(),
                 shared_chats: None,
             },
-            // The grant task watches the log itself.
-            Target::Grants { .. } => Self {
+            Target::Grants { .. } | Target::Issues { .. } => Self {
                 records: None,
                 catalogue: None,
                 live: None,
@@ -414,7 +422,7 @@ pub(super) async fn authorize_batch(
             None
         }
         Target::List { .. } => Some(read_access::admit_list(state, &current).await?),
-        Target::Agents | Target::Grants { .. } => None,
+        Target::Agents | Target::Grants { .. } | Target::Issues { .. } => None,
     };
     Ok((current, list))
 }
@@ -514,7 +522,7 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (Target::Events { .. } | Target::Grants { .. }, _) => {
+            (Target::Events { .. } | Target::Grants { .. } | Target::Issues { .. }, _) => {
                 return Err("invalid_request".to_owned())
             }
             (Target::Agents, _) => {
@@ -600,6 +608,8 @@ pub(super) struct Run {
     pub reply_by: Instant,
     /// `grants.page` for a grant subscription. Other targets leave it `None`.
     pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
+    /// `issue.page` for an issue feed. Other targets leave it `None`.
+    pub issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
 }
 
 impl Run {
@@ -616,6 +626,7 @@ impl Run {
         slot: Arc<OwnedSemaphorePermit>,
         received_at: Instant,
         pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
+        issue_pages: Option<tokio::sync::mpsc::Receiver<super::issues::PageAsk>>,
     ) -> Self {
         Self {
             state,
@@ -629,6 +640,7 @@ impl Run {
             read_by: received_at + PASSIVE_READ_TIMEOUT,
             reply_by: received_at + RECORD_SEND_TIMEOUT,
             pages,
+            issue_pages,
         }
     }
 }
@@ -760,7 +772,10 @@ impl Sent {
                 // a commit alone (no catalogue change) is still a change. A
                 // complete list is the frame's own, uncut. One more
                 // serialization of a list the service bounds, per read.
-                let read = serde_json::to_value(&list).expect("generated list serializes");
+                let mut read = serde_json::to_value(&list).expect("generated list serializes");
+                if let Some(fields) = read.as_object_mut() {
+                    fields.remove("serverNowMs");
+                }
                 let payload = serde_json::to_value(ConversationListed {
                     subscription_id: self.id.clone(),
                     list: fitted(list, &self.id),
@@ -894,6 +909,7 @@ fn fitted(mut list: ConversationListResult, id: &str) -> ConversationListResult 
             conversations: Vec::new(),
             complete: false,
             shared_conversation_ids: list.shared_conversation_ids.clone(),
+            server_now_ms: list.server_now_ms,
         },
     })
     .expect("generated payload serializes")
@@ -927,6 +943,13 @@ pub(super) async fn run(run: Run) {
     if matches!(run.target, Target::Grants { .. }) {
         return super::grants::run(run).await;
     }
+    if matches!(run.target, Target::Issues { .. }) {
+        let mut run = run;
+        let Some(pages) = run.issue_pages.take() else {
+            return;
+        };
+        return super::issues::run(run, pages).await;
+    }
     let Run {
         state,
         service,
@@ -939,6 +962,7 @@ pub(super) async fn run(run: Run) {
         read_by,
         reply_by,
         pages: _,
+        issue_pages: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
@@ -967,9 +991,11 @@ pub(super) async fn run(run: Run) {
     drop(initial_scope);
     let after = match &target {
         Target::View { after, .. } => after.clone(),
-        Target::List { .. } | Target::Agents | Target::Events { .. } | Target::Grants { .. } => {
-            None
-        }
+        Target::List { .. }
+        | Target::Agents
+        | Target::Events { .. }
+        | Target::Grants { .. }
+        | Target::Issues { .. } => None,
     };
     let mut sent = Sent {
         deliveries: deliveries.clone(),
@@ -1080,6 +1106,8 @@ mod tests {
             archived: false,
             channel_id: None,
             ask: None,
+            running_since_ms: None,
+            plan: None,
         }
     }
 
@@ -1090,6 +1118,7 @@ mod tests {
             conversations: (0..3).map(|n| row(n, 10)).collect(),
             complete: true,
             shared_conversation_ids: None,
+            server_now_ms: 0,
         };
         let kept = fitted(small, "1");
         assert!(kept.complete);
@@ -1098,6 +1127,7 @@ mod tests {
             conversations: (0..500).map(|n| row(n, 400)).collect(),
             complete: true,
             shared_conversation_ids: None,
+            server_now_ms: 0,
         };
         let cut = fitted(large, "1");
         assert!(!cut.complete);
@@ -1129,6 +1159,7 @@ mod tests {
                     conversations: rows,
                     complete: true,
                     shared_conversation_ids: None,
+                    server_now_ms: 0,
                 },
                 None,
             )
@@ -1156,6 +1187,7 @@ mod tests {
                     conversations: vec![row(1, 10)],
                     complete: false,
                     shared_conversation_ids: None,
+                    server_now_ms: 0,
                 },
                 Some(CatalogueHead {
                     incarnation: "metadata".into(),

@@ -53,7 +53,7 @@ pub(super) fn bundled_launch(agent: AgentId) -> Option<(&'static str, &'static s
             "node",
             "codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js",
         )),
-        AgentId::Opencode => None,
+        AgentId::Opencode | AgentId::Kiro => None,
     }
 }
 
@@ -66,7 +66,9 @@ fn default_model(agent: AgentId) -> &'static str {
     match agent {
         AgentId::Claude => "claude-sonnet-5",
         AgentId::Codex => "gpt-5.6-terra",
-        AgentId::Opencode => unreachable!("OpenCode is not a bundled runtime"),
+        AgentId::Opencode | AgentId::Kiro => {
+            unreachable!("API-key agents are not bundled runtimes")
+        }
     }
 }
 

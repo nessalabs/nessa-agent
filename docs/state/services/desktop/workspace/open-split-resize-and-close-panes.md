@@ -5,7 +5,7 @@ kind: "operation"
 status: "implemented"
 summary: "Opening beside a pane first looks for space on the right, then below."
 parent: "desktop-workspace"
-sourceRevision: "3db7cdea6b545e18545799f590c058646ab9d620"
+sourceRevision: "819f4d39add74f61a17780a598aceea66b42cc70"
 sources:
   - "src/desktop/workspace/ui/panes/panes.css"
   - "src/desktop/styles.test.ts"
@@ -54,7 +54,7 @@ Opening a chat no pane shows takes the focused pane's place, as a browser's
 address bar does. A new session's draft it replaces is let go unless something
 is typed in it; that one is kept, and the next new session asked for in its
 channel shows it again. Closing a pane lets go of its draft, typed in or not.
-Chats have no tabs: only widgets open as tabs, in the chat's right panel.
+A conversation’s [right panel](open-resize-expand-and-restore-the-right-panel.md) holds its widget and browser tabs.
 
 A corner pane's header text and controls keep clear of the window controls
 while a side column reopens and the pane flies to its new position. The

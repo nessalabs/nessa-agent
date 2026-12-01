@@ -5,6 +5,7 @@
 //! their immutable vault generation. One compare-and-publish boundary admits
 //! cache changes, and terminal operations take ownership before awaiting audit.
 //! The ordering tables are in `docs/design/github-connect.md` and ADR 1152.
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ use super::ports::{
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
+    GithubUserRead,
 };
 use crate::timer::{within, Moment, Timer};
 
@@ -61,6 +63,7 @@ struct Inner {
     audit: Arc<dyn GithubAudit>,
     timer: Arc<dyn Timer>,
     changes: Mutex<Option<(u64, Arc<tokio::sync::Mutex<()>>)>>,
+    sign_ins: AtomicU64,
     state: Mutex<State>,
 }
 
@@ -81,6 +84,7 @@ enum State {
     },
     Connected {
         generation: u64,
+        serial: u64,
         sign_in: GithubSignIn,
         /// A failed sign-out of it is not in the audit.
         unrecorded: bool,
@@ -145,6 +149,7 @@ impl GithubConnections {
             Ok(Some(sign_in)) if generation.is_some() && access.generation() == generation => {
                 State::Connected {
                     generation: generation.expect("checked above"),
+                    serial: 1,
                     sign_in,
                     unrecorded: false,
                 }
@@ -163,8 +168,26 @@ impl GithubConnections {
                 audit,
                 timer,
                 changes: Mutex::new(None),
+                sign_ins: AtomicU64::new(1),
                 state: Mutex::new(state),
             }),
+        }
+    }
+
+    /// Which sign-in is in use, new for every sign-in this run, and its
+    /// GitHub account; `None` when there is none. A read made under one is
+    /// not shown under another.
+    pub fn signed_in(&self) -> Option<(u64, u64)> {
+        match &*self.inner.state.lock().unwrap() {
+            State::Connected {
+                generation,
+                serial,
+                sign_in,
+                ..
+            } if self.inner.access.generation() == Some(*generation) => {
+                Some((*serial, sign_in.account.id))
+            }
+            _ => None,
         }
     }
 
@@ -241,6 +264,36 @@ impl GithubConnections {
         answer.map_err(GithubReadError::Api)
     }
 
+    /// Read the signed-in person's own installations within the vault
+    /// generation that admitted this call, as `read_repository` does.
+    pub async fn read_user(&self, read: GithubUserRead) -> Result<Value, GithubReadError> {
+        let generation = self
+            .inner
+            .access
+            .generation()
+            .ok_or(GithubReadError::NotConnected)?;
+        let _change = self
+            .inner
+            .change_in(generation)
+            .await
+            .map_err(|_| GithubReadError::NotConnected)?;
+        let token = match &*self.inner.state.lock().unwrap() {
+            State::Connected {
+                generation: held,
+                sign_in,
+                ..
+            } if *held == generation && self.inner.access.generation() == Some(generation) => {
+                sign_in.token.clone()
+            }
+            _ => return Err(GithubReadError::NotConnected),
+        };
+        let answer = self.inner.api.read_user(&token, read).await;
+        if self.inner.access.generation() != Some(generation) {
+            return Err(GithubReadError::NotConnected);
+        }
+        answer.map_err(GithubReadError::Api)
+    }
+
     /// Restore encrypted persistence after an explicit vault unlock. No provider call.
     pub async fn restore(&self) -> Result<(), GithubError> {
         if self.inner.store.discard_plaintext().await.is_err() {
@@ -269,6 +322,7 @@ impl GithubConnections {
                 return Err(GithubError::StoreUnavailable);
             }
         };
+        let serial = self.inner.next_sign_in();
         self.inner
             .in_generation(generation, |state| {
                 if state.generation() == Some(generation) {
@@ -277,6 +331,7 @@ impl GithubConnections {
                 *state = match saved {
                     Some(sign_in) => State::Connected {
                         generation,
+                        serial,
                         sign_in,
                         unrecorded: false,
                     },
@@ -326,7 +381,7 @@ impl GithubConnections {
                         EndCause::GithubAnswered,
                         GithubError::Rejected,
                     ),
-                    ApiFailure::Unreachable | ApiFailure::Malformed => (
+                    ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge => (
                         ConnectEnd::Unreachable,
                         EndCause::GithubUnreachable,
                         GithubError::Unreachable,
@@ -497,6 +552,10 @@ enum Held {
 }
 
 impl Inner {
+    fn next_sign_in(&self) -> u64 {
+        self.sign_ins.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
     /// Same-session IO and publication have one ordering owner. Replacing the
     /// gate for a new vault generation never makes its unlock wait on old IO.
     async fn change_in(
@@ -794,10 +853,12 @@ impl Inner {
             );
             return;
         }
+        let serial = self.next_sign_in();
         self.publish(
             generation,
             State::Connected {
                 generation,
+                serial,
                 sign_in,
                 unrecorded: false,
             },
@@ -889,7 +950,9 @@ async fn poll(
                     )
                     .await
                 }
-                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed)) => continue,
+                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
+                    continue
+                }
                 Ok(Ok(PollAnswer::Granted(token))) => {
                     granted = Some(token.clone());
                     token
@@ -922,7 +985,9 @@ async fn poll(
                 )
                 .await
             }
-            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed)) => continue,
+            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
+                continue
+            }
             Err(_) => {
                 return finish(
                     &owner,

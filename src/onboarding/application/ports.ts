@@ -33,7 +33,7 @@ export interface AgentReadinessSource {
 }
 
 /** Agents whose API keys the native host explicitly knows how to store. */
-export type ApiKeyAgent = Extract<AgentId, "claude" | "opencode">
+export type ApiKeyAgent = Extract<AgentId, "claude" | "opencode" | "kiro">
 
 /** Confirmed secure-store effect and its independent audit delivery. */
 export type AgentApiKeySave =

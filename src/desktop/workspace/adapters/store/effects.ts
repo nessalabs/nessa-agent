@@ -105,6 +105,7 @@ export function workspaceEffects(
       current.workspace.arrangement !== previous.workspace.arrangement ||
       // A session held off screen is read as a shown one is.
       current.workspace.heldSession !== previous.workspace.heldSession ||
+      current.workspace.chatDetails.view !== previous.workspace.chatDetails.view ||
       current.workspace.transcriptFailures !== previous.workspace.transcriptFailures,
     effect: (_action, api) => {
       const state = api.getState().workspace
@@ -186,6 +187,32 @@ export function workspaceEffects(
       indexAsked.delete(payload.read)
       for (const sessionId of shownSessionIds(api.getState().workspace))
         read(sessionId, api.dispatch, since)
+    },
+  })
+
+  listener.startListening({
+    actionCreator: workspaceActions.outputsRefreshed,
+    effect: ({ payload }, api) => {
+      if (sessionOf(api.getState().workspace, payload.sessionId))
+        read(payload.sessionId, api.dispatch, asked)
+    },
+  })
+
+  listener.startListening({
+    predicate: (_action: UnknownAction, current, previous) =>
+      current.workspace.outputPins.length > 0 &&
+      (current.workspace.transcripts !== previous.workspace.transcripts ||
+        current.workspace.removed !== previous.workspace.removed),
+    effect: (_action, api) => {
+      api.dispatch(workspaceActions.outputPinsKept())
+    },
+  })
+
+  listener.startListening({
+    predicate: (_action: UnknownAction, current, previous) =>
+      current.workspace.outputPins !== previous.workspace.outputPins,
+    effect: (_action, api) => {
+      dependencies.outputPins?.write(api.getState().workspace.outputPins)
     },
   })
 

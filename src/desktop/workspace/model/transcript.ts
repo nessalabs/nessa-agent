@@ -571,6 +571,7 @@ export interface Transcript {
   readonly runtime?: TranscriptRuntime
   /** Files its agent published, newest first, as many as the view listed. */
   readonly published?: readonly FilePart[]
+  readonly publishedTotal?: number
   /** The approval preset its agent runs at; absent where the source did not say (`access.ts`). */
   readonly access?: SessionAccess
   /** The source's count of changes to this conversation; see `revision.ts`. */
@@ -719,16 +720,23 @@ export function sameWords(a: string, b: string): boolean {
 /** The longest title a first message is cut to, at a word. */
 export const titleLength = 48
 
-/** A session's title from its first message: the first sentence, kept short. */
-export function titleFrom(text: string): string {
+/**
+ * A title from the first thing written: its first sentence, kept short — a
+ * session's from its first message, an issue's (longer) from what it asks.
+ */
+export function titleFrom(text: string, length = titleLength): string {
   const first = text
     .trim()
     .split(/\n|(?<=[.?!])\s/)[0]
     .replace(/[.?!:,;]+$/, "")
+  const characters = Array.from(first)
   const short =
-    first.length <= titleLength
+    characters.length <= length
       ? first
-      : `${first.slice(0, titleLength).replace(/\s+\S*$/, "")}…`
+      : `${characters
+          .slice(0, length)
+          .join("")
+          .replace(/\s+\S*$/, "")}…`
   return short.charAt(0).toUpperCase() + short.slice(1)
 }
 

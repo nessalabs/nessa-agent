@@ -2416,7 +2416,10 @@ impl ConversationService {
         }
     }
 
-    async fn execution_saved(
+    /// Whether the conversation's committed history holds a turn under
+    /// `execution_id`. A command whose answer was lost or spent is settled
+    /// from this record, never from the command's own answer.
+    pub async fn execution_saved(
         &self,
         id: &ConversationId,
         execution_id: &str,

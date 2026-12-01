@@ -104,6 +104,11 @@ pub struct ProductRouteState {
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
+    /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
+    /// `issues_unavailable`.
+    pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
+    pub(crate) preview_connections: Option<Arc<dyn super::preview::PreviewConnections>>,
+    pub(crate) previews: super::preview::Previews,
 }
 
 /// The person's terminals (`terminal.*`). Without a hub every method answers
@@ -392,10 +397,28 @@ impl ProductRouteState {
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
             terminals: TerminalRoutes::default(),
+            issues: None,
+            preview_connections: None,
+            previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(SharedAgentReadiness::new(dependencies.agent_probe)),
         }
+    }
+
+    /// Supply the gateway's loopback dialer and the worker socket ownership authority.
+    pub fn with_preview_connections(
+        mut self,
+        connections: Arc<dyn super::preview::PreviewConnections>,
+    ) -> Self {
+        self.preview_connections = Some(connections);
+        self
+    }
+
+    /// Serve `issue.*` from `service`.
+    pub fn with_issues(mut self, service: Arc<nessa_issues::application::IssuesService>) -> Self {
+        self.issues = Some(service);
+        self
     }
 
     /// Serve `terminal.*` from `hub`, starting terminals on `host`.

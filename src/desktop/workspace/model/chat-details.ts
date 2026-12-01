@@ -1,0 +1,147 @@
+export type ChatViewKind = "decisions" | "outputs" | "changes"
+
+export interface FileTabs {
+  readonly open: readonly string[]
+  readonly active: string | null
+}
+
+interface ViewBase {
+  readonly sessionId: string
+  readonly sideChat: boolean
+  readonly sidebarHidden: boolean
+}
+
+export type ChangesMode = "overview" | "guide" | "diff"
+
+export type SidebarChoice = "unset" | "shown" | "hidden"
+
+export type ChatView =
+  | (ViewBase & { readonly kind: "decisions"; readonly askId: string | null })
+  | (ViewBase & { readonly kind: "outputs"; readonly tabs: FileTabs })
+  | (ViewBase & {
+      readonly kind: "changes"
+      readonly mode: ChangesMode
+      readonly chosen: SidebarChoice
+    })
+
+export type ChatViewRequest =
+  | {
+      readonly kind: "decisions"
+      readonly sessionId: string
+      readonly askId?: string | null
+    }
+  | { readonly kind: "outputs"; readonly sessionId: string; readonly file?: string }
+  | { readonly kind: "changes"; readonly sessionId: string }
+
+export interface ChatDetailsCard {
+  readonly pane: number
+  readonly instant: boolean
+}
+
+export interface ChatDetails {
+  readonly card: ChatDetailsCard | null
+  readonly view: ChatView | null
+}
+
+export const noChatDetails: ChatDetails = { card: null, view: null }
+
+export type ChatDetailsEvent =
+  | { readonly kind: "toggleCard"; readonly pane: number; readonly instant: boolean }
+  | { readonly kind: "closeCard" }
+  | { readonly kind: "openView"; readonly view: ChatViewRequest }
+  | { readonly kind: "closeView" }
+  | { readonly kind: "setSideChat"; readonly shown: boolean }
+  | { readonly kind: "setSidebarHidden"; readonly hidden: boolean }
+  | { readonly kind: "setFileTabs"; readonly tabs: FileTabs }
+  | { readonly kind: "setChangesMode"; readonly mode: ChangesMode }
+  | {
+      readonly kind: "keep"
+      readonly panes: readonly number[]
+      readonly sessions: readonly string[] | null
+    }
+
+export function chatViewOf(request: ChatViewRequest): ChatView {
+  const base = { sessionId: request.sessionId, sideChat: false, sidebarHidden: false }
+  switch (request.kind) {
+    case "decisions":
+      return { ...base, kind: "decisions", askId: request.askId ?? null }
+    case "outputs":
+      return {
+        ...base,
+        kind: "outputs",
+        tabs: request.file
+          ? { open: [request.file], active: request.file }
+          : { open: [], active: null },
+      }
+    case "changes":
+      return { ...base, kind: "changes", mode: "overview", chosen: "unset" }
+  }
+}
+
+export function stepChatDetails(
+  state: ChatDetails,
+  event: ChatDetailsEvent,
+): ChatDetails {
+  switch (event.kind) {
+    case "toggleCard":
+      if (state.view) return state
+      if (state.card?.pane === event.pane) return { ...state, card: null }
+      return { ...state, card: { pane: event.pane, instant: event.instant } }
+    case "closeCard":
+      return state.card ? { ...state, card: null } : state
+    case "openView":
+      return { card: null, view: chatViewOf(event.view) }
+    case "closeView":
+      return state.view ? { ...state, view: null } : state
+    case "setSideChat":
+      if (!state.view || state.view.sideChat === event.shown) return state
+      return { ...state, view: { ...state.view, sideChat: event.shown } }
+    case "setSidebarHidden": {
+      const view = state.view
+      if (!view || view.sidebarHidden === event.hidden) return state
+      if (view.kind !== "changes")
+        return { ...state, view: { ...view, sidebarHidden: event.hidden } }
+      if (view.mode !== "diff") return state
+      return {
+        ...state,
+        view: {
+          ...view,
+          sidebarHidden: event.hidden,
+          chosen: event.hidden ? "hidden" : "shown",
+        },
+      }
+    }
+    case "setChangesMode": {
+      const view = state.view
+      if (view?.kind !== "changes" || view.mode === event.mode) return state
+      const sidebarHidden =
+        event.mode === "diff"
+          ? view.chosen === "unset" || view.chosen === "hidden"
+          : view.sidebarHidden
+      return { ...state, view: { ...view, mode: event.mode, sidebarHidden } }
+    }
+    case "setFileTabs":
+      if (state.view?.kind !== "outputs") return state
+      return { ...state, view: { ...state.view, tabs: event.tabs } }
+    case "keep": {
+      const cardGone = state.card !== null && !event.panes.includes(state.card.pane)
+      const viewGone =
+        state.view !== null &&
+        event.sessions !== null &&
+        !event.sessions.includes(state.view.sessionId)
+      if (!cardGone && !viewGone) return state
+      return {
+        card: cardGone ? null : state.card,
+        view: viewGone ? null : state.view,
+      }
+    }
+  }
+}
+
+export function cardOpenOn(state: ChatDetails, pane: number): ChatDetailsCard | null {
+  return state.card?.pane === pane ? state.card : null
+}
+
+export function workspaceKeysSuspended(state: ChatDetails): boolean {
+  return state.view !== null
+}

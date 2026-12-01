@@ -9,6 +9,7 @@
   "conversation.subscribeEvents": "Follows one conversation's events by a stream after the acknowledgement. One call would drop the stream.",
   "agents.subscribe": "Follows the agent catalog by a stream of events after the acknowledgement. One call would drop the stream.",
   "workspace.answer": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it.",
+  "preview.open": "The desktop opens a browser preview for the person.",
   "terminal.open": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does.",
   "terminal.list": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does.",
   "terminal.attach": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does.",
@@ -26,5 +27,8 @@
   "apps.uninstall": "Installing or removing an app is the owner's own choice, made in Nessa's Settings behind a native confirmation that shows the reviewed package. No agent, CLI or MCP call installs or removes one.",
   "apps.issueCredential": "An app's credential is a secret handed to that app's own launcher by Nessa's Settings. No agent, CLI or MCP call is answered one.",
   "apps.revokeCredentials": "Revoking an app's credentials is the owner's choice in Nessa's Settings, and uninstalling does it. No agent, CLI or MCP call revokes them.",
-  "apps.stop": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
+  "apps.stop": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them.",
+  "issue.subscribe": "Follows one project's issues by a stream of events after the acknowledgement. One call would drop the stream.",
+  "issue.page": "Reads one page for the issue subscription that opened it. One call would drop the stream.",
+  "issue.unsubscribe": "Stops an issue subscription on this connection. It names a subscription the stream minted."
 }

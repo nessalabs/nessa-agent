@@ -80,6 +80,10 @@ use crate::updater::{self, ReleaseSource};
 /// `&dyn SettingsStore`, which is also what makes it testable.
 #[derive(Clone)]
 pub struct HostDependencies {
+    /// Gateway transport for locally bound cloud previews.
+    pub preview_transport: Arc<dyn crate::preview_forward::PreviewTransport>,
+    /// Sender for native browser commands serviced on the app event loop.
+    pub browser_commands: crate::preview_pane::BrowserCommands,
     /// One app-lifetime anonymous-pipe vault connection, shared by all windows.
     pub vault: Arc<dyn crate::vault::application::VaultConnection>,
     /// Where a passphrase kept for fingerprint unlock lives, behind its prompt.
@@ -191,7 +195,11 @@ impl HostDependencies {
     ///
     /// A [`StartupRefusal`] when something the host cannot run without is
     /// missing or unreadable. `setup` shows it; it is never returned to Tauri.
-    pub fn assemble(app: &AppHandle, stage: String) -> Result<Self, StartupRefusal> {
+    pub fn assemble(
+        app: &AppHandle,
+        stage: String,
+        browser_commands: crate::preview_pane::BrowserCommands,
+    ) -> Result<Self, StartupRefusal> {
         let config_root = local_data::config_root(app, &stage);
         let settings: Arc<dyn SettingsStore> = Arc::new(SettingsFile::at(config_root.clone()));
         // These fields own the service registration and its credential
@@ -375,6 +383,8 @@ impl HostDependencies {
             biometrics,
         ));
         Ok(Self {
+            preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
+            browser_commands,
             vault,
             biometrics,
             provider_login: Arc::new(crate::platform::PlatformProviderLogin),

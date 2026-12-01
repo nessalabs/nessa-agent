@@ -14,6 +14,8 @@
  */
 import { sameWidget, type WidgetRef } from "../../widgets/model/widget-ref"
 
+export const browserTabPlugin = "desktop-browser"
+
 export interface ChatPanel {
   /** The panel's tabs, in the order they were opened. Never empty. */
   readonly tabs: readonly WidgetRef[]

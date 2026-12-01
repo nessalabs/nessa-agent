@@ -7,21 +7,23 @@ use crate::application::{
     WindowControlError, WindowControlVia, WindowReading, WindowTarget, MAX_EVENT_READERS,
 };
 use crate::application::{
-    AccessRequestOutcome, ChainEnd, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    MAX_EARLIER_TURNS, MAX_TURN_HOPS, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    AccessRequestOutcome, ChainEnd, PublishKept, TurnChain, TurnOrigin, TurnReading,
+    ASK_OWNER_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
     WindowView,
 };
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
+use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    AskEffort, AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, RaisedAccess, MAX_ASK_CHOICES,
-    MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES,
-    MAX_ASK_QUESTION_BYTES, MAX_ASK_QUESTION_WORDS, MIN_ASK_CHOICES,
+    RaisedAccess, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_WORDS,
+    MIN_ASK_CHOICES,
 };
 use nessa_sdk::application::agent_execution::{
     commands::{
@@ -108,6 +110,10 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Owner interaction\n\
 - Use `ask_owner` for structured decisions that require human input.\n\
 - Use `request_access` when a turn needs elevated workspace or tool access.\n\n\
+## Explaining a change\n\
+- Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `guide_stale`, read the changes again.\n\n\
+## Showing the person your work\n\
+- Call `publish_file` with a file's path when you made a deliverable the person should see (a report, a plan, a page, an image). It appears in the chat's Outputs. Publish deliverables only, not every file you touch; publishing the same name again replaces it.\n\n\
 ## Concurrency limits\n\
 - If `create_thread` returns `thread_limit_reached`, finish your turn; a child thread's completion wakes you to spawn the next one.\n",
                     ),
@@ -282,36 +288,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             json!({
                 "name": ASK_OWNER_TOOL,
                 "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, and for each choice how hard it is to undo, how much work it is, and up to {MAX_ASK_DETAILS} pros and cons. Every part is one line, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress."),
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "question": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_QUESTION_BYTES},
-                        "choices": {
-                            "type": "array",
-                            "minItems": MIN_ASK_CHOICES,
-                            "maxItems": MAX_ASK_CHOICES,
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "label": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LABEL_BYTES},
-                                    "consequence": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "What happens if the person picks it, in one line."},
-                                    "undo": {"type": "string", "enum": ["easy", "costly", "no"], "description": "How hard it is to take back."},
-                                    "effort": {"type": "string", "enum": ["small", "medium", "large"], "description": "How much work it is."},
-                                    "pros": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each for it."},
-                                    "cons": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each against it."},
-                                },
-                                "required": ["label", "consequence"],
-                                "additionalProperties": false,
-                            },
-                        },
-                        "recommended": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "Index into choices of the one you recommend."},
-                        "reason": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "Why you recommend it, in one line."},
-                        "summary": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One line under the question: what it is about, readable without the chat above."},
-                        "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
-                    },
-                    "required": ["question", "choices", "recommended", "reason"],
-                    "additionalProperties": false,
-                },
+                "inputSchema": owner_ask_input_schema(),
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
             json!({
@@ -329,6 +306,21 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
             json!({
+                "name": PUBLISH_FILE_TOOL,
+                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Publishing the same name again replaces what Outputs shows for it. Answers the name, digest, size and media type, and whether the bytes were new (held) or already kept (alreadyHeld).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "The file, relative to this conversation's folder or absolute inside it."},
+                        "name": {"type": "string", "minLength": 1, "maxLength": 255, "description": "What Outputs calls it. Defaults to the file name."},
+                        "mediaType": {"type": "string", "minLength": 3, "maxLength": 127, "description": "Its media type, such as text/markdown. Defaults to one read from the name."},
+                    },
+                    "required": ["path"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            }),
+            json!({
                 "name": "close_thread",
                 "description": "Close a thread once its work is done and nothing it started needs to keep running. Without threadId it closes this thread: when this turn ends, its agent stops. With threadId it closes a thread this thread created with create_thread (any other is refused with not_your_thread): idle, it stops now; at work, it stops once its turn ends. A thread in the cloud also stops its VM, keeping its files. The thread stays: the person's next message to it opens it again where it left off. Do not call it while a background command should keep running.",
                 "inputSchema": {
@@ -341,6 +333,9 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             }),
         ]
+        .into_iter()
+        .chain(super::change_tools::definitions())
+        .collect()
     }
     fn call(
         &self,
@@ -368,11 +363,14 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 None
             };
             let mut delivered = None;
-            let result =
+            let result = if super::change_tools::is_change_tool(&tool) {
+                super::change_tools::run(service, source, call, tool, arguments, stop, failed).await
+            } else {
                 match run(service, source, call, tool, arguments, stop, &mut delivered).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
-                };
+                }
+            };
             // Only an answer that carries what was asked does anything once
             // delivered.
             if result["isError"] == true {
@@ -383,6 +381,15 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Publish {
+    path: String,
+    #[serde(default, deserialize_with = "supplied")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    media_type: Option<String>,
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Create {
@@ -551,63 +558,6 @@ struct ReadTurn {
     #[serde(default, deserialize_with = "supplied")]
     earlier: Option<usize>,
 }
-/// `ask_owner`: one decision for the owner.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Ask {
-    question: String,
-    choices: Vec<AskChoice>,
-    recommended: u8,
-    reason: String,
-    #[serde(default, deserialize_with = "supplied")]
-    summary: Option<String>,
-    #[serde(default, deserialize_with = "supplied_word")]
-    auto_pick: Option<AutoPick>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct AskChoice {
-    label: String,
-    consequence: String,
-    #[serde(default, deserialize_with = "supplied_word")]
-    undo: Option<AskUndo>,
-    #[serde(default, deserialize_with = "supplied_word")]
-    effort: Option<AskEffort>,
-    #[serde(default, deserialize_with = "supplied")]
-    pros: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "supplied")]
-    cons: Option<Vec<String>>,
-}
-impl Ask {
-    /// The ask as it is kept, under a key new to it. Its time is the
-    /// service's to stamp.
-    fn kept(self) -> Result<OwnerAsk, String> {
-        let ask = OwnerAsk {
-            ask_id: uuid::Uuid::new_v4().simple().to_string(),
-            question: self.question.trim().to_owned(),
-            choices: self
-                .choices
-                .into_iter()
-                .map(|choice| OwnerAskChoice {
-                    label: choice.label.trim().to_owned(),
-                    consequence: choice.consequence.trim().to_owned(),
-                    undo: choice.undo,
-                    effort: choice.effort,
-                    pros: trimmed(choice.pros),
-                    cons: trimmed(choice.cons),
-                })
-                .collect(),
-            recommended: self.recommended,
-            reason: self.reason.trim().to_owned(),
-            asked_at_ms: 0,
-            access: None,
-            summary: self.summary.map(|summary| summary.trim().to_owned()),
-            auto_pick: self.auto_pick,
-        };
-        ask.check().map_err(|refusal| refusal.code().to_owned())?;
-        Ok(ask)
-    }
-}
 /// `request_access`: raise the chat's access, by the owner's hand.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -635,15 +585,6 @@ impl RequestAccess {
     }
 }
 
-/// Each line trimmed; none given is none.
-fn trimmed(lines: Option<Vec<String>>) -> Vec<String> {
-    lines
-        .unwrap_or_default()
-        .into_iter()
-        .map(|line| line.trim().to_owned())
-        .collect()
-}
-
 /// `close_thread`: the calling agent's own thread, or one it created.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -666,39 +607,12 @@ struct Follow {
     #[serde(default, deserialize_with = "supplied")]
     limit: Option<usize>,
 }
-/// Absence alone selects a default; a supplied value must have its declared type.
-fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
 /// The published agent enum is a decode constraint, refused before admission.
 fn supplied_agent<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<AgentId>, D::Error> {
     let name = String::deserialize(deserializer)?;
     AgentId::parse(&name)
         .map(Some)
         .ok_or_else(|| serde::de::Error::custom("unknown agent"))
-}
-/// A published word enum takes only the word: serde would also decode a unit
-/// variant from its map form, `{"allowed": null}`.
-fn supplied_word<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: serde::de::DeserializeOwned,
-{
-    let word = String::deserialize(deserializer)?;
-    serde_json::from_value(Value::String(word))
-        .map(Some)
-        .map_err(serde::de::Error::custom)
-}
-/// Published input schemas are objects; serde would also decode a struct from an array.
-fn parse<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T, String> {
-    if !arguments.is_object() {
-        return Err("invalid_request".into());
-    }
-    serde_json::from_value(arguments).map_err(|_| "invalid_request".into())
 }
 /// A window tool's arguments as the changes they ask, in order, and the
 /// thread they name, for the admission's audit.
@@ -755,7 +669,7 @@ fn request(value: Option<String>, call: &str) -> Result<String, String> {
     Ok(value)
 }
 /// Stable UUID defaults keep one logical retry bound to the original target.
-fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
+pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
     let bytes =
         serde_json::to_vec(&(source.to_string(), request, purpose)).expect("strings serialize");
     let digest = Sha256::digest(bytes);
@@ -768,7 +682,7 @@ fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
 const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; end your turn and a thread's report wakes you, then create the next one";
 
-fn code(error: ConversationError) -> String {
+pub(super) fn code(error: ConversationError) -> String {
     error_code(&error).as_str().into()
 }
 fn mutation(error: MutationFailure<ConversationError>) -> String {
@@ -1231,6 +1145,38 @@ async fn run(
                     "next": "The person's answer arrives as their next message in this conversation. \"Approve\" is their answer, not proof of the access: your next commands show what you may do. End your turn now.",
                 })),
             }
+        }
+        PUBLISH_FILE_TOOL => {
+            let args: Publish = parse(arguments)?;
+            let action = identity(&source, &call, "publish");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            let published = service
+                .publish_file(source, &args.path, args.name, args.media_type)
+                .await
+                .map_err(|error| error.code().to_owned())?;
+            Ok(json!({
+                "name": published.name,
+                "digest": published.digest.to_string(),
+                "size": published.size,
+                "mediaType": published.media_type.as_str(),
+                "kept": match published.kept {
+                    PublishKept::Held => "held",
+                    PublishKept::AlreadyHeld => "alreadyHeld",
+                },
+            }))
         }
         "close_thread" => {
             let args: Close = parse(arguments)?;
@@ -1941,6 +1887,9 @@ fn turn_value(execution: &str, (outcome, reply): (&'static str, Option<String>))
 mod tests {
     use super::*;
     use crate::application::Device;
+    use nessa_protocol::conversation::view::{
+        AskEffort, AskUndo, OwnerAsk, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
+    };
     use serde_json::Map;
 
     #[test]
@@ -2093,6 +2042,13 @@ mod tests {
                 "read_turn" => parse::<ReadTurn>(arguments).map(|_| ()),
                 "ask_owner" => parse::<Ask>(arguments).map(|_| ()),
                 "request_access" => parse::<RequestAccess>(arguments)?.kept().map(|_| ()),
+                "read_changes" => {
+                    parse::<super::super::change_tools::ReadChanges>(arguments).map(|_| ())
+                }
+                "set_change_guide" => {
+                    parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
+                }
+                "publish_file" => parse::<Publish>(arguments).map(|_| ()),
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -2374,7 +2330,10 @@ mod tests {
                 "read_turn",
                 "ask_owner",
                 "request_access",
-                "close_thread"
+                "publish_file",
+                "close_thread",
+                "read_changes",
+                "set_change_guide"
             ]
         );
         for tool in tools {

@@ -1,6 +1,7 @@
 import type {
   ConversationPeekResult,
   ConversationListResult,
+  ConversationPlanProgress,
   ConversationMessageReceipt,
   ConversationMessageStatusResult,
   ConversationObserveResult,
@@ -830,6 +831,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     "setup",
     "lease",
     "artifacts",
+    "artifactsTotal",
     "notes",
     "unreadable",
     "unreadableTruncated",
@@ -1007,7 +1009,15 @@ export function conversationView(value: unknown, expected: string): Conversation
     for (const setup of setups) machineSetup(setup)
   }
   if (item.lease !== undefined) lease(item.lease)
-  for (const artifact of items(item, "artifacts", 64)) conversationArtifact(artifact)
+  const artifacts = items(item, "artifacts", 64)
+  for (const artifact of artifacts) conversationArtifact(artifact)
+  if (
+    typeof item.artifactsTotal !== "number" ||
+    !Number.isSafeInteger(item.artifactsTotal) ||
+    item.artifactsTotal < artifacts.length ||
+    item.artifactsTotal > 0xffff_ffff
+  )
+    throw new Error("Invalid conversation artifacts total")
   for (const note of items(item, "notes", 64)) conversationNote(note)
   const unreadIds = new Set<string>()
   for (const part of items(item, "unreadable", 32)) {
@@ -1306,7 +1316,7 @@ function noteState(item: Record<string, unknown>) {
   if ((state === "retired") !== (item.retiredReason !== undefined))
     throw new Error("Invalid conversation note retiredReason")
   if (item.retiredReason !== undefined)
-    oneOf(text(item, "retiredReason"), ["expired", "permission_lost"])
+    oneOf(text(item, "retiredReason"), ["expired", "permission_lost", "withdrawn"])
 }
 /** A note's text and its acceptance time, as its receipt and the view state them. */
 function noteAccepted(item: Record<string, unknown>) {
@@ -1502,6 +1512,8 @@ function summaryRow(
     "createdAtMs",
     "updatedAtMs",
     "running",
+    "runningSinceMs",
+    "plan",
     "archived",
     "channelId",
     "ask",
@@ -1520,6 +1532,11 @@ function summaryRow(
     (typeof row.channelId !== "string" || !madeChannelIdPattern.test(row.channelId))
   )
     throw new Error("Invalid conversation channelId")
+  const since = Object.hasOwn(row, "runningSinceMs")
+    ? time(row, "runningSinceMs")
+    : undefined
+  if (since !== undefined && row.running !== true)
+    throw new Error("Invalid conversation runningSinceMs")
   return {
     conversationId,
     title: optionalText(row, "title", bounds.maxConversationTitleBytes),
@@ -1530,6 +1547,30 @@ function summaryRow(
     archived: row.archived as boolean,
     ...(Object.hasOwn(row, "channelId") ? { channelId: row.channelId as string } : {}),
     ...(Object.hasOwn(row, "ask") ? { ask: ownerAsk(row.ask) } : {}),
+    ...(since === undefined ? {} : { runningSinceMs: since }),
+    ...(Object.hasOwn(row, "plan") ? { plan: planProgress(row.plan) } : {}),
+  }
+}
+
+function planProgress(value: unknown): ConversationPlanProgress {
+  const plan = record(value)
+  exact(plan, ["completed", "inProgress", "total"])
+  const [completed, inProgress, total] = [plan.completed, plan.inProgress, plan.total]
+  if (
+    !Number.isSafeInteger(completed) ||
+    !Number.isSafeInteger(inProgress) ||
+    !Number.isSafeInteger(total) ||
+    (completed as number) < 0 ||
+    (inProgress as number) < 0 ||
+    (total as number) < 1 ||
+    (total as number) > bounds.maxPlanSteps ||
+    (completed as number) + (inProgress as number) > (total as number)
+  )
+    throw new Error("Invalid conversation plan")
+  return {
+    completed: completed as number,
+    inProgress: inProgress as number,
+    total: total as number,
   }
 }
 
@@ -1752,8 +1793,9 @@ export function conversationList(
   archived: boolean,
 ): ConversationListResult {
   const item = record(value)
-  exact(item, ["conversations", "complete", "sharedConversationIds"])
+  exact(item, ["conversations", "complete", "sharedConversationIds", "serverNowMs"])
   flag(item, "complete")
+  const serverNowMs = time(item, "serverNowMs")
   const seen = new Set<string>()
   const conversations = items(item, "conversations", bounds.maxListedConversations).map(
     (row) =>
@@ -1765,7 +1807,7 @@ export function conversationList(
       ),
   )
   if (!Object.hasOwn(item, "sharedConversationIds"))
-    return { conversations, complete: item.complete as boolean }
+    return { conversations, complete: item.complete as boolean, serverNowMs }
   const shared = item.sharedConversationIds
   if (!Array.isArray(shared) || shared.length > bounds.maxCataloguePageEntries)
     throw new Error("Invalid conversation sharedConversationIds")
@@ -1776,7 +1818,12 @@ export function conversationList(
     sharedSeen.add(id)
     return id
   })
-  return { conversations, complete: item.complete as boolean, sharedConversationIds }
+  return {
+    conversations,
+    complete: item.complete as boolean,
+    sharedConversationIds,
+    serverNowMs,
+  }
 }
 
 /**

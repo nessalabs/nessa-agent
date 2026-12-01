@@ -19,8 +19,11 @@ const made: WireChannel = {
   agent: "codex",
   model: "gpt-5.6-terra",
   approvalMode: "auto",
+  notes: "",
   coordinatorConversationId: null,
   coordinatorOn: false,
+  place: { version: 0, homeBox: null, twins: [] },
+  twinOf: null,
   createdAtMs: 1,
 }
 
@@ -71,6 +74,33 @@ describe("making a channel on the gateway", () => {
     })
   })
 
+  it("names a GitHub repository the issues come from, and says its refusals at that step", async () => {
+    const create = vi.fn().mockResolvedValue({ ...made, folderMade: true })
+    const source = channelGateway({ connected: async () => ({ channels: { create } }) })
+    expect(source.issueSources).toBe(true)
+    await source.create(
+      { ...emptyDraft(model), name: "x", issues: { kind: "github", repository: "o/r" } },
+      "r",
+    )
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      issues: { kind: "github", repository: "o/r" },
+    })
+    const refused = channelGateway({
+      connected: async () => ({
+        channels: {
+          create: vi
+            .fn()
+            .mockRejectedValue(
+              new NessaRpcError("channel_issues_source_not_found", "no"),
+            ),
+        },
+      }),
+    })
+    await expect(
+      refused.create({ ...emptyDraft(model), name: "x" }, "r"),
+    ).rejects.toEqual(new ChannelCreationError("issues-source-not-found"))
+  })
+
   it("says each refusal by kind, and anything else as unavailable", async () => {
     const refusing = (error: unknown) =>
       channelGateway({
@@ -92,7 +122,14 @@ describe("making a channel on the gateway", () => {
 
 describe("the flow's bounds", () => {
   it("are the ones the client publishes from the protocol", () => {
-    const { maxChannels: _, ...asked } = publishedRules
+    const {
+      maxChannels: _,
+      maxTwins: _t,
+      maxTwinGatewayBytes: _g,
+      maxCopyBytes: _c,
+      copyChunkBytes: _p,
+      ...asked
+    } = publishedRules
     expect(channelRules).toEqual(asked)
   })
 
@@ -103,11 +140,15 @@ describe("the flow's bounds", () => {
         ...made,
         coordinatorConversationId: "main",
         coordinatorOn: false,
+        place: { version: 0, homeBox: null, twins: [] },
+        twinOf: null,
       })
       .mockResolvedValueOnce({
         ...made,
         coordinatorConversationId: "main",
         coordinatorOn: true,
+        place: { version: 0, homeBox: null, twins: [] },
+        twinOf: null,
       })
     const source = channelGateway({
       connected: async () => ({ channels: { create: vi.fn(), setCoordinator } }),
@@ -136,6 +177,8 @@ describe("the flow's bounds", () => {
       approvalMode: "ask",
       coordinatorConversationId: "main",
       coordinatorOn: false,
+      place: { version: 0, homeBox: null, twins: [] },
+      twinOf: null,
       createdAtMs: 0,
     })
     const source = channelGateway({
@@ -154,6 +197,7 @@ describe("the flow's bounds", () => {
       folder: "/work",
       coordinatorConversationId: "main",
       coordinatorOn: false,
+      place: { version: 0, homeBox: null, twins: [] },
     })
   })
 })

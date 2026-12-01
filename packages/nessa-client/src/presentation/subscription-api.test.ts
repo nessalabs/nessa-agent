@@ -18,6 +18,7 @@ const cursor = { incarnation: "store", position: "7" }
 const view: ConversationView = {
   conversationId,
   artifacts: [],
+  artifactsTotal: 0,
   notes: [],
   unreadable: [],
   unreadableTruncated: false,
@@ -221,7 +222,11 @@ describe("subscription API", () => {
     await bothAdmitted
     for (
       let count = 0;
-      count < subscriptionLimits.conversationTargets + subscriptionLimits.listTargets + 2;
+      count <
+      subscriptionLimits.conversationTargets +
+        subscriptionLimits.listTargets +
+        subscriptionLimits.issueTargets +
+        2;
       count++
     ) {
       // Empty filtered batches still introduce identities and must be bounded.
@@ -416,7 +421,7 @@ describe("subscription API", () => {
     wire.emit(ProductEvent.ConversationView, { subscriptionId: "2", cursor, view })
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [], complete: true },
+      list: { conversations: [], complete: true, serverNowMs: 0 },
     })
     expect(handlers.view).toHaveBeenCalledOnce()
   })
@@ -526,15 +531,20 @@ describe("subscription API", () => {
     }
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [row], complete: false },
+      list: { conversations: [row], complete: false, serverNowMs: 0 },
     })
     expect(handlers.list).toHaveBeenCalledExactlyOnceWith({
       conversations: [row],
       complete: false,
+      serverNowMs: 0,
     })
     wire.emit(ProductEvent.ConversationListed, {
       subscriptionId: "1",
-      list: { conversations: [{ ...row, archived: false }], complete: true },
+      list: {
+        conversations: [{ ...row, archived: false }],
+        complete: true,
+        serverNowMs: 0,
+      },
     })
     expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })

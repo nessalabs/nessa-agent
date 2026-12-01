@@ -2127,6 +2127,7 @@ mod tests {
             accepted_at_ms: 1_700_000_000_000,
             after_execution: None,
             retired: None,
+            mark: None,
         };
         fold.apply(&records(
             &scope,
@@ -3039,6 +3040,7 @@ mod tests {
                 before: None,
                 target: None,
                 actor: Some(record.actor.clone()),
+                at_ms: None,
             });
             inputs.push(change);
         }
@@ -3247,6 +3249,7 @@ mod tests {
                     before: None,
                     target: None,
                     actor: Some(record.actor.clone()),
+                    at_ms: None,
                 });
             }
             inputs.push(input);
@@ -3274,6 +3277,7 @@ mod tests {
                     before: Some(InvocationStage::Queued),
                     target: None,
                     actor: Some(actor.clone()),
+                    at_ms: None,
                 },
             },
             SessionChange::StopDecision {
@@ -3750,6 +3754,7 @@ mod tests {
                 accepted_at_ms: 1_700_000_000_000,
                 after_execution: None,
                 retired: None,
+                mark: None,
             })
         };
         let scope = scope();
@@ -3835,6 +3840,7 @@ mod tests {
             accepted_at_ms: 1_700_000_000_000,
             after_execution: None,
             retired: None,
+            mark: None,
         };
         fold.apply(&one_unit(
             &fold,

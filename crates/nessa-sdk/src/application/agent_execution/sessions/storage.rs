@@ -4,7 +4,7 @@
 use super::{
     ArtifactRecord, CommittedEventReader, CommittedStatus, CommittedViewState, CurrentLease,
     EventFuture, EventReadError, EventStart, HandoffId, HandoffRecord, LeaseRecord, NoteDelivery,
-    NoteId, NoteRecord, NoteRetiredRecord, NoteState,
+    NoteId, NoteRecord, NoteRetiredRecord, NoteState, PublishedFile,
 };
 use crate::application::agent_execution::agents::{AgentError, DiagnosticTreeLimits};
 use crate::application::agent_execution::executions::{
@@ -445,8 +445,9 @@ pub struct SessionSnapshot {
     /// lease was recorded. Earlier leases stay in the stream; only the latest
     /// is folded here.
     pub lease: Option<CurrentLease>,
-    /// Artifacts the conversation holds, oldest first: append-only, at most
-    /// [`ArtifactRecord::MAX_PER_CONVERSATION`].
+    /// Artifacts the conversation holds, oldest first, at most
+    /// [`ArtifactRecord::MAX_PER_CONVERSATION`]. Records only grow, except
+    /// that [`SessionChange::ArtifactRemoved`] takes every record of one file.
     pub artifacts: Vec<ArtifactRecord>,
     /// Notes left in the conversation, oldest first: append-only, at most
     /// [`NoteRecord::MAX_PER_CONVERSATION`].
@@ -454,6 +455,12 @@ pub struct SessionSnapshot {
     /// Forks and agent switches, oldest first: append-only, at most
     /// [`HandoffRecord::MAX_PER_CONVERSATION`].
     pub handoffs: Vec<HandoffRecord>,
+    /// Files whose records were removed and whose hold is still to be let go
+    /// of, oldest first, at most [`ArtifactRecord::MAX_PER_CONVERSATION`].
+    /// [`SessionChange::ArtifactRemoved`] adds each file it leaves with no
+    /// record and no prompt naming it; [`SessionChange::ArtifactReleased`]
+    /// takes one away.
+    pub unreleased: Vec<PublishedFile>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -574,6 +581,21 @@ pub enum SessionChange {
     /// conversation. Checked against the latest lease before it is committed
     /// and again when it is read back.
     Artifact(ArtifactRecord),
+    /// Every record of one published file, and of the names it was published
+    /// under, removed at the owner's request (`artifact.unpublish`), with who
+    /// asked. Checked against the records before it is committed and again
+    /// when it is read back: at least one names the file.
+    ArtifactRemoved {
+        /// The file asked for.
+        file: PublishedFile,
+        /// Who asked: the owner, from the surface and action they asked in.
+        actor: ActionContext,
+    },
+    /// The hold on one removed file was let go of, or is owned again by a
+    /// record or a prompt: it leaves [`SessionSnapshot::unreleased`]. Checked
+    /// against that list before it is committed and again when it is read
+    /// back.
+    ArtifactReleased(PublishedFile),
     /// A note left in the conversation, which starts and steers no turn.
     /// Checked against the notes before it is committed and again when it is
     /// read back.
@@ -592,6 +614,23 @@ pub enum SessionChange {
 impl SessionSnapshot {
     pub(crate) fn retained_bytes(&self) -> usize {
         super::retained::snapshot(self)
+    }
+
+    /// Whether a message the person sent names `file`'s very bytes: an image
+    /// or an upload of the same digest, type and size.
+    pub fn prompt_names(&self, file: &PublishedFile) -> bool {
+        self.invocations.iter().any(|invocation| {
+            let message = &invocation.request.user_message;
+            message.images().iter().any(|image| {
+                &image.digest() == file.digest()
+                    && image.media_type().as_str() == file.media_type().as_str()
+                    && image.size() == file.size()
+            }) || message.uploads().iter().any(|upload| {
+                &upload.digest() == file.digest()
+                    && upload.media_type() == file.media_type()
+                    && upload.size() == file.size()
+            })
+        })
     }
 
     /// Pending input identities in committed dispatch order, reconstructed by
@@ -614,6 +653,14 @@ impl SessionSnapshot {
         self.notes
             .iter()
             .find(|note| note.answers(principal, request))
+    }
+
+    /// The note the host left under `mark`, if it left one
+    /// ([`HostMark`](super::HostMark)): one note per mark.
+    pub fn note_marked(&self, mark: &super::HostMark) -> Option<&NoteRecord> {
+        self.notes
+            .iter()
+            .find(|note| note.mark.as_ref() == Some(mark))
     }
 
     /// Where `note` stands, read from this snapshot: the turn whose saved
@@ -778,7 +825,7 @@ impl InvocationCancellationEvent {
 /// These records describe
 /// local lifecycle decisions; only an injected stage confirms provider acceptance
 /// of steering input, and neither cancellation nor failure implies rollback.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct InvocationSchedulingEvent {
     /// Priority with which the input was admitted.
     pub kind: InvocationKind,
@@ -793,7 +840,26 @@ pub struct InvocationSchedulingEvent {
     pub cause: SchedulingCause,
     /// Verified initiator of an explicit action; automatic causes use `None`.
     pub actor: Option<ActionContext>,
+    /// Gateway wall-clock time, in Unix milliseconds, at which the session
+    /// recorded this edge. The session manager stamps it; callers pass `None`.
+    pub at_ms: Option<u64>,
 }
+
+/// Two edges are the same edge when they make the same transition for the
+/// same caller. `at_ms` says when the session recorded it, so a prepared edge
+/// and the one recorded from it are equal.
+impl PartialEq for InvocationSchedulingEvent {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.target == other.target
+            && self.before == other.before
+            && self.stage == other.stage
+            && self.cause == other.cause
+            && self.actor == other.actor
+    }
+}
+
+impl Eq for InvocationSchedulingEvent {}
 
 impl InvocationSchedulingEvent {
     /// Map an ordered invocation history and validate its continuity in the domain.
@@ -1303,6 +1369,7 @@ mod committed_tests {
             lease: None,
             artifacts: Vec::new(),
             handoffs: Vec::new(),
+            unreleased: Vec::new(),
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);
