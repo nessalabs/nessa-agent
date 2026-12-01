@@ -1159,6 +1159,20 @@ fn reclamation_encoder_refuses_the_first_byte_past_its_fixed_capacity() {
     );
 }
 
+/// Root, or any process with `CAP_DAC_OVERRIDE`, writes into a `0o500`
+/// directory anyway, so asking the filesystem is the only honest test.
+#[cfg(unix)]
+fn mode_bits_refuse_writes(directory: &std::path::Path) -> bool {
+    let probe = directory.join(".mode-probe");
+    match std::fs::File::create(&probe) {
+        Ok(_) => {
+            std::fs::remove_file(&probe).unwrap();
+            false
+        }
+        Err(_) => true,
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn use_admission_and_release_acknowledgement_failures_remain_conservative_and_retryable() {
@@ -1177,6 +1191,11 @@ fn use_admission_and_release_acknowledgement_failures_remain_conservative_and_re
     let mut refused = writable.clone();
     refused.set_mode(0o500);
     std::fs::set_permissions(&uses, refused).unwrap();
+    if !mode_bits_refuse_writes(&uses) {
+        std::fs::set_permissions(&uses, writable).unwrap();
+        eprintln!("skipped: this user writes through mode bits (root), so no journal write can be refused");
+        return;
+    }
 
     let admission = match launch.admit() {
         Ok(_) => panic!("an unwritable use journal admitted a generation"),
