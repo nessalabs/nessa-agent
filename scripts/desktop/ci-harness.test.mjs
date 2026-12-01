@@ -458,6 +458,12 @@ ${sibling}`
     ["substitution with a separator", 'run: echo "$(pnpm app:build; echo done)"'],
     ["substitution with an and-list", 'run: echo "$(pnpm app:build&&true)"'],
     ["escaped word", "run: pn\\pm app\\:build"],
+    ["path-qualified pnpm", "run: /usr/local/bin/pnpm app:build"],
+    ["local pnpm", "run: ./node_modules/.bin/pnpm app:build"],
+    [
+      "absolute check script",
+      "run: node /workspace/nessa-agent/scripts/check-desktop.mjs",
+    ],
     ["quoted pieces of a word", "run: pn''pm app:bu\"\"ild"],
     [
       "expanding heredoc",

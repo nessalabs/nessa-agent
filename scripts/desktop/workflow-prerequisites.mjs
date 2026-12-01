@@ -12,8 +12,7 @@ const hostedNonLinux = new Set([
   "windows-11-vs2026-arm",
   "xcode-27",
 ])
-const hostCommand =
-  /(?:^|[^\w/.-])pnpm(?=[ \t])[^\n]*?[ \t(](?:app:build|desktop:smoke)(?=[\s><()`;&|]|$)|(?:^|[^\w/.-])(?:\.\/)?scripts\/check-desktop\.mjs(?=[\s><()`;&|]|$)/
+const hostCommand = /app:build|desktop:smoke|check-desktop\.mjs/
 const sharedInstaller =
   /^bash[ \t]+scripts\/desktop\/install-linux-build-deps\.sh(?:[ \t]+[\w-]+)*$/
 
