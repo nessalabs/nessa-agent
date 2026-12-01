@@ -1,4 +1,5 @@
 const place = "desktop-workspace-project-place"
+const starts = "desktop-workspace-project-place-starts"
 
 export const probes = [
   {
@@ -56,7 +57,7 @@ export const probes = [
   {
     document: place,
     name: "Delete the box while a project's home is on it",
-    expectedRules: ["HomeExists"],
+    expectedRules: ["HomeExists", "HomeHasFiles"],
     mutate: (spec) =>
       spec.replace('  /\\ boxes > 0 /\\ home # "box" /\\', "  /\\ boxes > 0 /\\"),
   },
@@ -68,6 +69,32 @@ export const probes = [
       spec.replace(
         'IF j.v = p.v /\\ j.ans = "ok" THEN "settled"',
         'IF j.v = p.v THEN "settled"',
+      ),
+  },
+  {
+    document: place,
+    name: "Answer the twin step before the folder is copied into it",
+    expectedRules: ["HomeHasFiles"],
+    mutate: (spec) => spec.replace("  /\\ seeded' = TRUE\n", "  /\\ UNCHANGED seeded\n"),
+  },
+  {
+    document: starts,
+    name: "Keep a draft on the gateway it was opened on",
+    expectedRules: ["DraftAtHome", "StartsAtHome"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ draft\' = IF draft = "none" THEN "none" ELSE home\n  /\\ UNCHANGED <<home, moves, started, coords>>',
+        "  /\\ UNCHANGED <<home, moves, started, coords, draft>>",
+      ),
+  },
+  {
+    document: starts,
+    name: "Show the coordinator chat at the home even where it began elsewhere",
+    expectedRules: ["ShownBegun"],
+    mutate: (spec) =>
+      spec.replace(
+        'Shown ==\n  IF "mac" \\in view.coords THEN "mac"\n  ELSE IF "box" \\in view.coords THEN "box"\n  ELSE view.home',
+        "Shown == view.home",
       ),
   },
 ]

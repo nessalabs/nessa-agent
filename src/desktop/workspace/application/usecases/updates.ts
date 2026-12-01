@@ -16,7 +16,8 @@ import {
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
-import { rooted, rootsOf } from "../../model/project-join"
+import { homeGateway, rooted, rootsOf } from "../../model/project-join"
+import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
 import { fromSource, knownToSource, supersedes } from "../../model/revision"
 import type { Transcript } from "../../model/transcript"
 import type { WorkspaceUpdate } from "../ports"
@@ -28,6 +29,7 @@ import {
   modelForNextTurn,
   paneIds,
   paneShowingSession,
+  rehomeDraft,
   sessionOf,
   shownIds,
   withPanes,
@@ -161,11 +163,13 @@ export function indexLoaded(
   const kept = new Set(asked?.heard ?? [])
   const heard = inChannel.reduce(
     summaryHeard,
-    refiled({
-      ...state,
-      sections: index.sections,
-      channels: index.channels,
-    }),
+    draftsFollowHome(
+      refiled({
+        ...state,
+        sections: index.sections,
+        channels: index.channels,
+      }),
+    ),
   )
   const reconciled = listedSessions(heard)
     .filter(
@@ -243,6 +247,25 @@ function refiled(state: WorkspaceState): WorkspaceState {
     if (filed !== session) sessions = { ...sessions, [session.id]: filed }
   }
   return sessions === state.sessions ? state : { ...state, sessions }
+}
+
+/**
+ * Every draft in a project kept on the gateway the project's new sessions
+ * start on, as the channels just read say: a draft is not a session yet, so
+ * nothing of it is on any gateway, and it moves with the home, keeping its
+ * own part of its id (project-place-starts.md).
+ */
+function draftsFollowHome(state: WorkspaceState): WorkspaceState {
+  let next = state
+  for (const draft of Object.values(state.drafts)) {
+    const project = channelOf(next, draft.channelId)
+    if (!project?.places) continue
+    const home = homeGateway(project)
+    const { gatewayId, rawId } = parseQualifiedId(draft.id)
+    if (gatewayId !== home)
+      next = rehomeDraft(next, draft.id, qualifyEntityId(home, rawId))
+  }
+  return next
 }
 
 /** Every read still on its way that was asked before `read`: outrun by its answer. */

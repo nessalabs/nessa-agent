@@ -125,6 +125,7 @@ mod receiver_authority;
 pub mod background_tasks;
 mod channels;
 mod directory_policy;
+mod folder_copies;
 pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;
 mod store;

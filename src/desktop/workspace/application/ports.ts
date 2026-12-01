@@ -472,6 +472,35 @@ export interface ChannelSource {
     home: { readonly box: string; readonly channel: string } | null,
     requestId: string,
   ): Promise<Channel>
+  /**
+   * Pack a project's folder to copy it into its twin (`channel.folderPack`).
+   * Refused `folder-too-large` past the most a copy may take.
+   */
+  packFolder?(channelId: string, requestId: string): Promise<FolderPack>
+  /** One piece of the project's last pack; refused `copy-lost` once it was packed again. */
+  readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
+  /**
+   * Take one piece into a twin's folder, in order; answers where its staged
+   * bytes end and whether the copy landed. Refused `copy-lost` when the bytes
+   * were not the ones named.
+   */
+  seedFolder?(
+    channelId: string,
+    piece: FolderPiece,
+    requestId: string,
+  ): Promise<{ readonly received: number; readonly seeded: boolean }>
+}
+
+/** A project's folder packed to be copied (`channel.folderPack`). */
+export interface FolderPack {
+  readonly size: number
+  readonly digest: string
+}
+
+/** One piece of a pack on its way into a twin's folder. */
+export interface FolderPiece extends FolderPack {
+  readonly offset: number
+  readonly data: Uint8Array
 }
 
 /**

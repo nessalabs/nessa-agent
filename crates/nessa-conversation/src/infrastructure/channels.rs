@@ -192,8 +192,12 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
 }
 
 fn twin_of_text(twin_of: &TwinOf) -> String {
-    serde_json::json!({ "gateway": twin_of.gateway(), "channel": twin_of.channel().as_str() })
-        .to_string()
+    let mut kept =
+        serde_json::json!({ "gateway": twin_of.gateway(), "channel": twin_of.channel().as_str() });
+    if let Some(coordinator) = twin_of.coordinator() {
+        kept["coordinator"] = serde_json::Value::String(coordinator.to_string());
+    }
+    kept.to_string()
 }
 
 fn twin_of_read(text: &str) -> Result<TwinOf, ()> {
@@ -202,13 +206,20 @@ fn twin_of_read(text: &str) -> Result<TwinOf, ()> {
     struct Kept {
         gateway: String,
         channel: String,
+        #[serde(default)]
+        coordinator: Option<String>,
     }
     let kept: Kept = serde_json::from_str(text).map_err(|_| ())?;
-    TwinOf::new(
+    let coordinator = kept
+        .coordinator
+        .map(|id| ConversationId::new(&id).map_err(|_| ()))
+        .transpose()?;
+    Ok(TwinOf::new(
         &kept.gateway,
         ChannelId::new(&kept.channel).map_err(|_| ())?,
     )
-    .map_err(|_| ())
+    .map_err(|_| ())?
+    .sharing(coordinator))
 }
 
 fn twins_text(place: &ChannelPlace) -> String {
@@ -918,6 +929,8 @@ impl ReplyStyleStore for LocalChannelStore {
 pub struct LocalChannelFolders {
     /// Nessa's data folder (`~/.nessa`), resolved.
     data: PathBuf,
+    /// Packs of folders to copy, and copies on their way into twins.
+    copies: super::folder_copies::Copies,
     /// Where folders are made for channels no folder was chosen for.
     channels: PathBuf,
     home: Option<PathBuf>,
@@ -979,6 +992,7 @@ impl LocalChannelFolders {
         let data = dunce::canonicalize(data)?;
         Ok(Self {
             channels: data.join("channels"),
+            copies: super::folder_copies::Copies::new(&data),
             data,
             home: home.and_then(|home| dunce::canonicalize(home).ok()),
             system,
@@ -1059,6 +1073,32 @@ impl ChannelFolders for LocalChannelFolders {
         )
         .map_err(unavailable)?;
         kept(self.channels.join(id.as_str()))
+    }
+
+    fn pack(
+        &self,
+        key: &str,
+        folder: &ChannelPath,
+    ) -> Result<crate::application::FolderPack, crate::application::CopyRefusal> {
+        self.copies.pack(key, folder.as_path())
+    }
+
+    fn read_pack(
+        &self,
+        key: &str,
+        digest: &str,
+        offset: u64,
+    ) -> Result<Vec<u8>, crate::application::CopyRefusal> {
+        self.copies.read(key, digest, offset)
+    }
+
+    fn receive(
+        &self,
+        key: &str,
+        folder: &ChannelPath,
+        chunk: &crate::application::SeedChunk,
+    ) -> Result<crate::application::SeedState, crate::application::CopyRefusal> {
+        self.copies.receive(key, folder.as_path(), chunk)
     }
 }
 

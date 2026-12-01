@@ -173,6 +173,69 @@ pub trait ChannelFolders: Send + Sync {
     /// Make the folder of a channel no folder was chosen for, under the
     /// gateway's channels folder, and answer it. Making it again is no error.
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal>;
+    /// Pack `folder` as the copy of the channel `key` names, replacing its
+    /// last pack (project-place.md).
+    fn pack(&self, _key: &str, _folder: &ChannelPath) -> Result<FolderPack, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+    /// One piece of `key`'s pack from `offset`, while its last pack is the
+    /// one `digest` names (`Gone` otherwise).
+    fn read_pack(&self, _key: &str, _digest: &str, _offset: u64) -> Result<Vec<u8>, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+    /// Take one piece of a copy into the folder of the twin `key` names: the
+    /// copy lands once, when every byte is there and their digest is the one
+    /// named.
+    fn receive(
+        &self,
+        _key: &str,
+        _folder: &ChannelPath,
+        _chunk: &SeedChunk,
+    ) -> Result<SeedState, CopyRefusal> {
+        Err(CopyRefusal::Unavailable)
+    }
+}
+
+/// A project's folder, packed to be copied into its twin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPack {
+    pub size: u64,
+    /// `sha256:` and the hexadecimal digest of the packed bytes.
+    pub digest: String,
+    /// Whether the pack holds the folder's `.git`.
+    pub history: bool,
+}
+
+/// One piece of a copy on its way into a twin's folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeedChunk {
+    pub digest: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: Vec<u8>,
+}
+
+/// Where a twin's folder copy stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeedState {
+    /// This many bytes are staged; the next piece starts there.
+    Receiving { received: u64 },
+    /// The folder holds a copy: nothing more is taken.
+    Seeded,
+}
+
+/// Why a folder copy step was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyRefusal {
+    /// Packed, the folder is past the most a copy may take.
+    TooLarge,
+    /// The pack named is not the channel's last one.
+    Gone,
+    /// The bytes staged are not the ones the digest names; they were let go.
+    Mismatch,
+    /// A size, offset, piece or digest no copy has.
+    Invalid,
+    Unavailable,
 }
 
 /// Why a channel command was refused.
@@ -189,6 +252,8 @@ pub enum ChannelError {
     Unavailable,
     PlaceChanged,
     BoxNotFound,
+    /// A folder copy step was refused.
+    Copy(CopyRefusal),
 }
 
 impl From<ConversationError> for ChannelError {
@@ -356,12 +421,16 @@ impl ConversationService {
         audit.record(record).await
     }
 
-    fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
+    pub(super) fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
         self.inner.channels.store.get()
     }
 
+    pub(super) fn channel_folders(&self) -> Option<Arc<dyn ChannelFolders>> {
+        self.inner.channels.folders.get().cloned()
+    }
+
     /// Whether the policy lets `caller` take `action` on `resource`.
-    fn admit_channel(
+    pub(super) fn admit_channel(
         &self,
         caller: &ConversationCaller,
         action: AccessAction,

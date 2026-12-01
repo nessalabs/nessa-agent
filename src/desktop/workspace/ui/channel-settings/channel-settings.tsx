@@ -285,6 +285,7 @@ const failedText: Record<PlaceFailure, string> = {
   box: "Boat couldn’t set up your cloud box.",
   unreachable: "Your cloud box didn’t answer.",
   twin: "Your cloud box couldn’t take the project.",
+  tooLarge: "This project’s folder is too big to copy to your cloud box.",
   changed: "Where it runs changed elsewhere.",
   refused: "That cloud box isn’t yours any more.",
   lost: "Nessa didn’t answer.",

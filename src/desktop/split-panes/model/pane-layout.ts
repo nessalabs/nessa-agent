@@ -159,6 +159,16 @@ export function showInPane(layout: PaneLayout, key: PaneKey, item: string): Pane
 }
 
 /**
+ * The same item under a new key, in the pane that shows it, which keeps its
+ * place, size and focus. Nothing changes when no pane shows `from`, or one
+ * shows `to` already: an item is never shown twice.
+ */
+export function replaceItem(layout: PaneLayout, from: string, to: string): PaneLayout {
+  if (from === to || !paneShowing(layout, from) || paneShowing(layout, to)) return layout
+  return mapPanes(layout, (pane) => (pane.item === from ? { ...pane, item: to } : pane))
+}
+
+/**
  * Takes a pane out; the neighbour beside it takes its room, and focus moves
  * to the next pane in reading order, or the previous one. The last pane is
  * never removed: a layout always shows something.

@@ -6,12 +6,14 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import { chatSessions, frontTab, leadTab } from "../../model/project-tabs"
+import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { IssuesState } from "./issues-store"
 import {
   followed,
   placesActions,
   projectsGone,
   sessionsGone,
+  sessionsRenamed,
   tabsOf,
   type PlacesState,
 } from "./places-slice"
@@ -112,11 +114,32 @@ function openDrawn(
   )
 }
 
+/** Drafts gone from `before` that `after` keeps under another gateway's id. */
+function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string, string> {
+  const moved = new Map<string, string>()
+  const byRaw = new Map<string, string>()
+  for (const id of Object.keys(after.drafts))
+    if (!Object.hasOwn(before.drafts, id)) byRaw.set(parseQualifiedId(id).rawId, id)
+  if (byRaw.size === 0) return moved
+  for (const id of Object.keys(before.drafts)) {
+    if (Object.hasOwn(after.drafts, id) || Object.hasOwn(after.sessions, id)) continue
+    const to = byRaw.get(parseQualifiedId(id).rawId)
+    if (to !== undefined) moved.set(id, to)
+  }
+  return moved
+}
+
 function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
     places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
+  // A draft that followed its project's home keeps its own part of its id
+  // (project-place-starts.md): its tab follows it.
+  if (workspace.drafts !== before.workspace.drafts) {
+    const renamed = movedDrafts(before.workspace, workspace)
+    if (renamed.size > 0) places = sessionsRenamed(places, renamed)
+  }
   if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
       Object.values(places.projects)

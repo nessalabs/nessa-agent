@@ -24,7 +24,15 @@ export interface WorkingElsewhere {
 }
 
 export type PlaceFailure =
-  "signIn" | "locked" | "box" | "unreachable" | "twin" | "changed" | "refused" | "lost"
+  | "signIn"
+  | "locked"
+  | "box"
+  | "unreachable"
+  | "twin"
+  | "tooLarge"
+  | "changed"
+  | "refused"
+  | "lost"
 
 export type PlaceSwitch =
   | { readonly phase: "settled"; readonly v: number }

@@ -582,6 +582,21 @@
       "grant": "conversation.write",
       "lane": "requests"
     },
+    "channel.folderPack": {
+      "params": "ChannelFolderPackParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "channel.folderRead": {
+      "params": "ChannelFolderReadParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
+    "channel.folderSeed": {
+      "params": "ChannelFolderSeedParams",
+      "grant": "conversation.write",
+      "lane": "requests"
+    },
     "replyStyle.read": {
       "params": "ReplyStyleReadParams",
       "grant": "conversation.write",

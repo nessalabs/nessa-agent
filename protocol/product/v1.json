@@ -42,7 +42,9 @@
     "maxResourceBytes": 16384,
     "maxPathBytes": 4096,
     "maxTwins": 32,
-    "maxTwinGatewayBytes": 200
+    "maxTwinGatewayBytes": 200,
+    "maxCopyBytes": 67108864,
+    "copyChunkBytes": 32768
   },
   "x-frameBytes": { "maxPayloadBytes": 65536 },
   "$defs": {
@@ -222,7 +224,7 @@
         "methods": {
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 186,
+          "maxItems": 189,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -10320,9 +10322,12 @@
         "channel_issues_source_unauthorized",
         "channel_issues_source_unreachable",
         "place_changed",
-        "box_not_found"
+        "box_not_found",
+        "channel_folder_too_large",
+        "channel_copy_gone",
+        "channel_copy_mismatch"
       ],
-      "description": "Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed."
+      "description": "Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git; nothing was kept. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0."
     },
     "Channel": {
       "type": "object",
@@ -10485,6 +10490,13 @@
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
           "description": "The root channel on that gateway."
+        },
+        "coordinator": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The root's coordinatorConversationId, which the twin takes as its own: a project's coordinator chat is one conversation id on every place. Omitted, the twin has a coordinator id of its own."
         }
       },
       "required": ["gateway", "channel"]
@@ -10649,6 +10661,165 @@
       "description": "The channel as channel.setHome left it.",
       "properties": { "channel": { "$ref": "#/$defs/Channel" } },
       "required": ["channel"]
+    },
+    "ChannelFolderPackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Pack a channel's folder to copy it into the channel's twin on a Cloud Box (channel.folderPack). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored) and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the channel's last one. Taken only from the channel's owner, as channel.setHome is.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel whose folder to pack: default, or a made one."
+        }
+      },
+      "required": ["requestId", "channelId"]
+    },
+    "ChannelFolderPack": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A packed folder: a gzipped tar of its files.",
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "Its bytes, at most x-channelRules.maxCopyBytes."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "sha256: and the lowercase hexadecimal SHA-256 of its bytes. channel.folderRead and channel.folderSeed name the pack by it."
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Whether it holds the folder's .git."
+        }
+      },
+      "required": ["size", "digest", "history"]
+    },
+    "ChannelFolderPackResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The pack channel.folderPack made.",
+      "properties": { "pack": { "$ref": "#/$defs/ChannelFolderPack" } },
+      "required": ["pack"]
+    },
+    "ChannelFolderReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one piece of a channel's last pack (channel.folderRead): at most x-channelRules.copyChunkBytes from offset. Refused channel_copy_gone when the digest is not the last pack's.",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel that was packed."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The pack's digest, as channel.folderPack answered it."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864,
+          "description": "Where the piece starts, at most the pack's size."
+        }
+      },
+      "required": ["channelId", "digest", "offset"]
+    },
+    "ChannelFolderReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One piece of a pack; empty at its end.",
+      "properties": {
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "description": "The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them."
+        }
+      },
+      "required": ["data"]
+    },
+    "ChannelFolderSeedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The twin."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The whole pack's digest."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "The whole pack's bytes."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864,
+          "description": "Where this piece starts in the pack."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "description": "The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. Empty asks only where the copy stands."
+        }
+      },
+      "required": ["requestId", "channelId", "digest", "size", "offset", "data"]
+    },
+    "ChannelFolderSeedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the twin's copy stands after channel.folderSeed.",
+      "properties": {
+        "received": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864,
+          "description": "The bytes of this pack staged so far: the next piece starts here. The pack's size once seeded."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether the twin's folder holds its copy. Once it does, nothing more is taken."
+        }
+      },
+      "required": ["received", "seeded"]
     },
     "ChannelListParams": {
       "type": "object",

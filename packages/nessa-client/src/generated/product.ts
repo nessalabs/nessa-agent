@@ -4028,7 +4028,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git; nothing was kept. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -4047,6 +4047,9 @@ export const ChannelErrorCode = {
   ChannelIssuesSourceUnreachable: "channel_issues_source_unreachable",
   PlaceChanged: "place_changed",
   BoxNotFound: "box_not_found",
+  ChannelFolderTooLarge: "channel_folder_too_large",
+  ChannelCopyGone: "channel_copy_gone",
+  ChannelCopyMismatch: "channel_copy_mismatch",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
 /** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
@@ -4100,6 +4103,8 @@ export interface ChannelTwinOf {
   gateway: string
   /** The root channel on that gateway. */
   channel: string
+  /** The root's coordinatorConversationId, which the twin takes as its own: a project's coordinator chat is one conversation id on every place. Omitted, the twin has a coordinator id of its own. */
+  coordinator?: string
 }
 /** Make a channel (channel.create). Repeating the same requestId with the same channel answers the channel it made; with another, channel_request_conflict. The folder is the one path a request may name, and only here: a conversation names its channel, never a folder. */
 export interface ChannelCreateParams {
@@ -4159,6 +4164,62 @@ export interface ChannelSetHomeParams {
 /** The channel as channel.setHome left it. */
 export interface ChannelSetHomeResult {
   channel: Channel
+}
+/** Pack a channel's folder to copy it into the channel's twin on a Cloud Box (channel.folderPack). In a Git work tree it holds the files Git would carry (tracked, and untracked ones not ignored) and the .git folder, unless that passes x-channelRules.maxCopyBytes, when .git is left out; elsewhere every file. Only regular files: links are left behind. The pack replaces the channel's last one. Taken only from the channel's owner, as channel.setHome is. */
+export interface ChannelFolderPackParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The channel whose folder to pack: default, or a made one. */
+  channelId: string
+}
+/** A packed folder: a gzipped tar of its files. */
+export interface ChannelFolderPack {
+  /** Its bytes, at most x-channelRules.maxCopyBytes. */
+  size: number
+  /** sha256: and the lowercase hexadecimal SHA-256 of its bytes. channel.folderRead and channel.folderSeed name the pack by it. */
+  digest: string
+  /** Whether it holds the folder's .git. */
+  history: boolean
+}
+/** The pack channel.folderPack made. */
+export interface ChannelFolderPackResult {
+  pack: ChannelFolderPack
+}
+/** Read one piece of a channel's last pack (channel.folderRead): at most x-channelRules.copyChunkBytes from offset. Refused channel_copy_gone when the digest is not the last pack's. */
+export interface ChannelFolderReadParams {
+  /** The channel that was packed. */
+  channelId: string
+  /** The pack's digest, as channel.folderPack answered it. */
+  digest: string
+  /** Where the piece starts, at most the pack's size. */
+  offset: number
+}
+/** One piece of a pack; empty at its end. */
+export interface ChannelFolderReadResult {
+  /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. */
+  data: string
+}
+/** Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner. */
+export interface ChannelFolderSeedParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The twin. */
+  channelId: string
+  /** The whole pack's digest. */
+  digest: string
+  /** The whole pack's bytes. */
+  size: number
+  /** Where this piece starts in the pack. */
+  offset: number
+  /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. Empty asks only where the copy stands. */
+  data: string
+}
+/** Where the twin's copy stands after channel.folderSeed. */
+export interface ChannelFolderSeedResult {
+  /** The bytes of this pack staged so far: the next piece starts here. The pack's size once seeded. */
+  received: number
+  /** Whether the twin's folder holds its copy. Once it does, nothing more is taken. */
+  seeded: boolean
 }
 /** Which page of the caller's channels to list (channel.list). Empty for the first. */
 export interface ChannelListParams {
@@ -5715,13 +5776,15 @@ export const channelRules = {
   maxPathBytes: 4096,
   maxTwins: 32,
   maxTwinGatewayBytes: 200,
+  maxCopyBytes: 67108864,
+  copyChunkBytes: 32768,
 } as const
 /** Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift. */
 export const bounds = {
   maxOrdinaryResponseBytes: 65536,
   maxPlanSteps: 256,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 186,
+  maxReadyMethods: 189,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -6058,6 +6121,9 @@ export const ProductMethod = {
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
   ChannelSetHome: "channel.setHome",
+  ChannelFolderPack: "channel.folderPack",
+  ChannelFolderRead: "channel.folderRead",
+  ChannelFolderSeed: "channel.folderSeed",
   ReplyStyleRead: "replyStyle.read",
   ReplyStyleSet: "replyStyle.set",
   ConversationSubscribeEvents: "conversation.subscribeEvents",
@@ -6267,6 +6333,9 @@ export const productReadyMethods = [
   "channel.list",
   "channel.setCoordinator",
   "channel.setHome",
+  "channel.folderPack",
+  "channel.folderRead",
+  "channel.folderSeed",
   "replyStyle.read",
   "replyStyle.set",
   "conversation.subscribeEvents",
@@ -6457,6 +6526,9 @@ export const productMethodGrants = {
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
   "channel.setHome": "conversation.write",
+  "channel.folderPack": "conversation.write",
+  "channel.folderRead": "conversation.write",
+  "channel.folderSeed": "conversation.write",
   "replyStyle.read": "conversation.write",
   "replyStyle.set": "conversation.write",
   "conversation.subscribeEvents": "conversation.write",

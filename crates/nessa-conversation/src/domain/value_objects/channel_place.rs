@@ -117,10 +117,14 @@ impl ChannelPlace {
     }
 }
 
+/// The root a twin was made for, and the coordinator chat it shares with
+/// it: a project's coordinator chat is one conversation id on every place,
+/// so it starts where the project runs until it has begun somewhere.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TwinOf {
     gateway: String,
     channel: ChannelId,
+    coordinator: Option<nessa_protocol::conversation::domain::ConversationId>,
 }
 
 impl TwinOf {
@@ -134,7 +138,24 @@ impl TwinOf {
         Ok(Self {
             gateway: gateway.to_owned(),
             channel,
+            coordinator: None,
         })
+    }
+
+    /// This root, with the coordinator chat the twin shares with it.
+    #[must_use]
+    pub fn sharing(
+        self,
+        coordinator: Option<nessa_protocol::conversation::domain::ConversationId>,
+    ) -> Self {
+        Self {
+            coordinator,
+            ..self
+        }
+    }
+
+    pub fn coordinator(&self) -> Option<&nessa_protocol::conversation::domain::ConversationId> {
+        self.coordinator.as_ref()
     }
 
     pub fn gateway(&self) -> &str {

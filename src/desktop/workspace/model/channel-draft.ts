@@ -80,9 +80,14 @@ export interface ChannelDraft {
   /** Owning gateway ID when creating a channel in a multi-gateway workspace. */
   /**
    * The project this channel is the twin of on a box: the Mac gateway's
-   * identity and the root's index id there (project-place.md).
+   * identity, the root's index id there (project-place.md), and the root's
+   * coordinator chat, which the twin shares (project-place-starts.md).
    */
-  readonly twinOf?: { readonly gateway: string; readonly channel: string }
+  readonly twinOf?: {
+    readonly gateway: string
+    readonly channel: string
+    readonly coordinator?: string
+  }
   readonly gatewayId?: string
   /** Absent: the channel keeps its own issues. */
   readonly issues?: ChannelIssues
@@ -199,6 +204,10 @@ export type ChannelFailure =
   | "place-changed"
   /** The box it would start on is not the person's any more. */
   | "box-not-found"
+  /** The project's folder is too big to copy to its cloud box, even without its history. */
+  | "folder-too-large"
+  /** The copy of the project's folder changed or broke on its way; copy it again. */
+  | "copy-lost"
 
 /** The step a failure sends the person back to; null when it is no one step's. */
 export function failureStep(failure: ChannelFailure): ChannelStep | null {
@@ -221,6 +230,8 @@ export function failureStep(failure: ChannelFailure): ChannelStep | null {
     case "unavailable":
     case "place-changed":
     case "box-not-found":
+    case "folder-too-large":
+    case "copy-lost":
       return null
   }
 }
@@ -258,5 +269,9 @@ export function failureText(failure: ChannelFailure): string {
       return "Where it runs changed elsewhere. Look again and pick."
     case "box-not-found":
       return "That cloud box isn’t yours any more."
+    case "folder-too-large":
+      return "This project’s folder is too big to copy to the cloud box."
+    case "copy-lost":
+      return "The project’s files didn’t arrive whole. Try again."
   }
 }

@@ -1,0 +1,243 @@
+use super::*;
+
+/// Bytes gzip cannot shrink, so a pack of them takes several pieces.
+fn noise(len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(len + 32);
+    let mut block = Sha256::digest(b"noise").to_vec();
+    while out.len() < len {
+        block = Sha256::digest(&block).to_vec();
+        out.extend_from_slice(&block);
+    }
+    out.truncate(len);
+    out
+}
+
+fn copy_all(copies: &Copies, key: &str, pack: &FolderPack, twin: &Path) -> SeedState {
+    let mut offset = 0;
+    loop {
+        let data = copies.read(key, &pack.digest, offset).unwrap();
+        let state = copies
+            .receive(
+                "twin",
+                twin,
+                &SeedChunk {
+                    digest: pack.digest.clone(),
+                    size: pack.size,
+                    offset,
+                    data: data.clone(),
+                },
+            )
+            .unwrap();
+        match state {
+            SeedState::Seeded => return state,
+            SeedState::Receiving { received } => {
+                assert!(!data.is_empty(), "the pack ended before the copy landed");
+                offset = received;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_folder_lands_in_its_twin_once_and_never_over_what_the_twin_holds() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    fs::create_dir_all(folder.path().join("src/deep")).unwrap();
+    fs::write(folder.path().join("README.md"), "hello").unwrap();
+    // Bigger than one piece, so the copy takes several.
+    let big = noise(200_000);
+    fs::write(folder.path().join("src/deep/big.bin"), &big).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("/etc/hosts", folder.path().join("outside")).unwrap();
+    fs::write(twin.path().join("README.md"), "the twin's own").unwrap();
+
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", folder.path()).unwrap();
+    assert!(!pack.history);
+    assert!(pack.size > COPY_CHUNK_BYTES as u64);
+    assert_eq!(
+        copy_all(&copies, "root", &pack, twin.path()),
+        SeedState::Seeded
+    );
+
+    assert_eq!(fs::read(twin.path().join("src/deep/big.bin")).unwrap(), big);
+    // Never over a file the twin holds, and no link is carried.
+    assert_eq!(
+        fs::read_to_string(twin.path().join("README.md")).unwrap(),
+        "the twin's own"
+    );
+    assert!(fs::symlink_metadata(twin.path().join("outside")).is_err());
+
+    // Once landed, every piece is answered seeded and nothing more is taken.
+    fs::write(folder.path().join("later.txt"), "later").unwrap();
+    let again = copies.pack("root", folder.path()).unwrap();
+    assert_eq!(
+        copy_all(&copies, "root", &again, twin.path()),
+        SeedState::Seeded
+    );
+    assert!(!twin.path().join("later.txt").exists());
+}
+
+#[test]
+fn a_piece_out_of_order_is_not_taken_and_the_answer_says_where_to_go_on() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    let big = noise(100_000);
+    fs::write(folder.path().join("big.bin"), big).unwrap();
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", folder.path()).unwrap();
+    let first = copies.read("root", &pack.digest, 0).unwrap();
+    let chunk = |offset: u64, data: Vec<u8>| SeedChunk {
+        digest: pack.digest.clone(),
+        size: pack.size,
+        offset,
+        data,
+    };
+    assert_eq!(
+        copies
+            .receive("twin", twin.path(), &chunk(0, first.clone()))
+            .unwrap(),
+        SeedState::Receiving {
+            received: first.len() as u64
+        }
+    );
+    // The same piece again, as a retry would send it: not taken twice.
+    assert_eq!(
+        copies
+            .receive("twin", twin.path(), &chunk(0, first.clone()))
+            .unwrap(),
+        SeedState::Receiving {
+            received: first.len() as u64
+        }
+    );
+    // An empty piece only asks where the copy stands.
+    assert_eq!(
+        copies
+            .receive("twin", twin.path(), &chunk(0, Vec::new()))
+            .unwrap(),
+        SeedState::Receiving {
+            received: first.len() as u64
+        }
+    );
+    // Asking about a pack never sent stages nothing for it.
+    let unknown = SeedChunk {
+        digest: format!("sha256:{}", "0".repeat(64)),
+        size: 1,
+        offset: 0,
+        data: Vec::new(),
+    };
+    assert_eq!(
+        copies.receive("twin", twin.path(), &unknown).unwrap(),
+        SeedState::Receiving { received: 0 }
+    );
+    assert!(!copies
+        .seeds("twin")
+        .join(format!("{}.part", "0".repeat(64)))
+        .exists());
+    // A new pack lets go of the one staged before it.
+    fs::write(folder.path().join("more.bin"), noise(10)).unwrap();
+    let newer = copies.pack("root", folder.path()).unwrap();
+    let piece = copies.read("root", &newer.digest, 0).unwrap();
+    copies
+        .receive(
+            "twin",
+            twin.path(),
+            &SeedChunk {
+                digest: newer.digest.clone(),
+                size: newer.size,
+                offset: 0,
+                data: piece,
+            },
+        )
+        .unwrap();
+    assert!(!copies
+        .seeds("twin")
+        .join(format!("{}.part", &pack.digest["sha256:".len()..]))
+        .exists());
+}
+
+#[test]
+fn bytes_that_are_not_the_ones_named_are_let_go() {
+    let data = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    let copies = Copies::new(data.path());
+    let named = format!("sha256:{}", "0".repeat(64));
+    let chunk = SeedChunk {
+        digest: named.clone(),
+        size: 3,
+        offset: 0,
+        data: b"abc".to_vec(),
+    };
+    assert_eq!(
+        copies.receive("twin", twin.path(), &chunk),
+        Err(CopyRefusal::Mismatch)
+    );
+    // Let go: the copy starts again from nothing.
+    assert_eq!(
+        copies
+            .receive(
+                "twin",
+                twin.path(),
+                &SeedChunk {
+                    data: Vec::new(),
+                    ..chunk
+                }
+            )
+            .unwrap(),
+        SeedState::Receiving { received: 0 }
+    );
+}
+
+#[test]
+fn a_pack_read_by_an_older_digest_is_gone() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    fs::write(folder.path().join("a.txt"), "one").unwrap();
+    let copies = Copies::new(data.path());
+    let first = copies.pack("root", folder.path()).unwrap();
+    fs::write(folder.path().join("a.txt"), "two").unwrap();
+    let second = copies.pack("root", folder.path()).unwrap();
+    assert_ne!(first.digest, second.digest);
+    assert_eq!(
+        copies.read("root", &first.digest, 0),
+        Err(CopyRefusal::Gone)
+    );
+    assert!(copies.read("root", &second.digest, 0).is_ok());
+}
+
+#[test]
+fn a_git_work_tree_is_copied_as_git_carries_it_with_its_history() {
+    let git = |dir: &Path, args: &[&str]| {
+        #[allow(clippy::disallowed_types)]
+        let status = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", dir)
+            .status();
+        status.map(|status| status.success()).unwrap_or(false)
+    };
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    if !git(folder.path(), &["init", "-q"]) {
+        return;
+    }
+    fs::write(folder.path().join(".gitignore"), "target/\n").unwrap();
+    fs::create_dir_all(folder.path().join("target")).unwrap();
+    fs::write(folder.path().join("target/built.o"), "ignored").unwrap();
+    fs::write(folder.path().join("kept.rs"), "fn main() {}").unwrap();
+    let copies = Copies::new(data.path());
+    let pack = copies.pack("root", folder.path()).unwrap();
+    assert!(pack.history);
+    assert_eq!(
+        copy_all(&copies, "root", &pack, twin.path()),
+        SeedState::Seeded
+    );
+    assert!(twin.path().join("kept.rs").is_file());
+    assert!(twin.path().join(".gitignore").is_file());
+    assert!(twin.path().join(".git/HEAD").is_file());
+    assert!(!twin.path().join("target").exists());
+}

@@ -23,6 +23,7 @@ import {
   focusedPane,
   panesOf,
   paneShowing,
+  replaceItem,
   type Pane,
   type PaneLayout,
 } from "../../split-panes/model/pane-layout"
@@ -884,6 +885,45 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     // come back if the session does.
     renaming: state.renaming?.sessionId === sessionId ? null : state.renaming,
     deleteAsked: state.deleteAsked === sessionId ? null : state.deleteAsked,
+  }
+}
+
+/**
+ * A draft kept under a new id: the same draft, with what was typed in it,
+ * its model and access, its panel, and the pane that shows it. How a draft
+ * follows its project's home (project-place-starts.md). Nothing changes when
+ * `from` is no draft, or `to` is a session or a draft already.
+ */
+export function rehomeDraft(
+  state: WorkspaceState,
+  from: string,
+  to: string,
+): WorkspaceState {
+  const draft = draftOf(state, from)
+  if (!draft || from === to || sessionOf(state, to) || draftOf(state, to)) return state
+  const moved = <T>(record: Readonly<Record<string, T>>): Readonly<Record<string, T>> => {
+    if (!Object.hasOwn(record, from)) return record
+    const { [from]: value, ...rest } = record
+    return { ...rest, [to]: value as T }
+  }
+  const item = (id: string) => paneItemKey(sessionItem(id))
+  return {
+    ...state,
+    drafts: { ...without(state.drafts, from), [to]: { ...draft, id: to } },
+    panes: state.panes && replaceItem(state.panes, item(from), item(to)),
+    panels: moved(state.panels),
+    transcripts: moved(state.transcripts),
+    chosenModels: moved(state.chosenModels),
+    stagedModels: moved(state.stagedModels),
+    steppedAccess: moved(state.steppedAccess),
+    accessChoices: moved(state.accessChoices),
+    modelChoices: moved(state.modelChoices),
+    composerText: moved(state.composerText),
+    composerImages: moved(state.composerImages),
+    overview:
+      state.overview.selected === from
+        ? { ...state.overview, selected: to }
+        : state.overview,
   }
 }
 

@@ -51,6 +51,7 @@ export function joinProjects(
     }
     kept.push(channel)
   }
+  const begun = new Set(sessions.map((session) => session.id))
   const joined = kept.map((channel) => {
     if (channel.gatewayId !== LOCAL_GATEWAY_ID || !channel.place) return channel
     const on: Record<string, string> = { [LOCAL_GATEWAY_ID]: channel.id }
@@ -68,13 +69,46 @@ export function joinProjects(
         ? undefined
         : context.boxGateways.get(channel.place.homeBox)
     const home = (homeGateway !== undefined && on[homeGateway]) || channel.id
-    return { ...channel, places: { home, on } }
+    return {
+      ...channel,
+      places: { home, on },
+      ...projectCoordinator(channel, twinsOf.get(channel.id) ?? [], home, begun),
+    }
   })
   return {
     channels: joined,
     sessions: sessions.map((session) => rooted(session, roots)),
     roots,
   }
+}
+
+/**
+ * The project's coordinator chat: one conversation id on every place, since
+ * each twin is made with its root's (project-place-starts.md). It is the one
+ * that has begun, the Mac's first, then each box's; until one has, the one on
+ * the home, which a box lists as its twin's own and which otherwise has the
+ * root's id on the home's gateway.
+ */
+function projectCoordinator(
+  root: Channel,
+  twins: readonly Channel[],
+  home: string,
+  begun: ReadonlySet<string>,
+): Pick<Channel, "coordinatorConversationId"> {
+  const own = root.coordinatorConversationId
+  if (own === undefined) return {}
+  const placed = twins.flatMap((twin) =>
+    twin.coordinatorConversationId === undefined ? [] : [twin.coordinatorConversationId],
+  )
+  const started = [own, ...placed].find((id) => begun.has(id))
+  if (started !== undefined) return { coordinatorConversationId: started }
+  const homeGatewayId = parseQualifiedId(home).gatewayId
+  const onHome =
+    home === root.id
+      ? own
+      : (twins.find((twin) => twin.id === home)?.coordinatorConversationId ??
+        qualifyEntityId(homeGatewayId, parseQualifiedId(own).rawId))
+  return { coordinatorConversationId: onHome }
 }
 
 const rootsByChannels = new WeakMap<readonly Channel[], ReadonlyMap<string, string>>()
