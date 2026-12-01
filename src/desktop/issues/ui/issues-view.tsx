@@ -3,7 +3,6 @@ import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { SearchField } from "@nessa-ui/react/search-field"
 import {
   SegmentedControl,
@@ -49,13 +48,7 @@ import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
-import {
-  IssueKeys,
-  IssuePeek,
-  NoRows,
-  phaseWords,
-  typedOutsideAField,
-} from "./issues-parts"
+import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
 import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
@@ -436,11 +429,7 @@ export function IssuesView({
           ).length === 0 ? (
           <EmptyState
             title="No issues yet"
-            description={
-              tracked
-                ? "Open issues on GitHub show up here."
-                : "Say what should be true when it is done, and hand it to a thread."
-            }
+            description={tracked ? "Open issues on GitHub show up here." : undefined}
           />
         ) : showing === "board" ? (
           <IssuesBoard
@@ -465,7 +454,6 @@ export function IssuesView({
           />
         )}
       </div>
-      <IssueKeys canCreate={canCreate} />
       {peek ? (
         <IssuePeek
           project={project}
@@ -619,7 +607,6 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
           <span className="issues-spacer" />
-          <Kbd className="issue-kbd">⌘↵</Kbd>
           <Button type="button" variant="plain" size="30" onClick={onClose}>
             Cancel
           </Button>

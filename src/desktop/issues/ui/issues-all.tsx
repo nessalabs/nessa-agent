@@ -15,13 +15,7 @@ import { leadWaits } from "./issue-card"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
 import { useFollowProject } from "./issues-context"
-import {
-  IssueKeys,
-  IssuePeek,
-  NoRows,
-  phaseWords,
-  typedOutsideAField,
-} from "./issues-parts"
+import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
 import { NewIssue, useCanCreate } from "./issues-view"
 
 export function AllIssuesView({
@@ -155,10 +149,7 @@ export function AllIssuesView({
             description="No gateway this window is connected to keeps issues."
           />
         ) : cards.length === 0 && phase !== "live" ? null : cards.length === 0 ? (
-          <EmptyState
-            title="No issues yet"
-            description="Say what should be true when it is done, and hand it to a thread."
-          />
+          <EmptyState title="No issues yet" />
         ) : rows.length === 0 ? (
           <NoRows query={query} />
         ) : (
@@ -174,7 +165,6 @@ export function AllIssuesView({
           />
         )}
       </div>
-      <IssueKeys canCreate={target !== null} />
       {peek && peeked ? (
         <IssuePeek
           project={peeked.project}

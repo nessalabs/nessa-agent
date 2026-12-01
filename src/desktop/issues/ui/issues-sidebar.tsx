@@ -107,7 +107,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             glyph="agents"
             label="Agents"
             current={isPlace(current, "agents")}
-            count={`${running} running`}
+            count={String(running)}
             countLabel={`${running} running`}
             onClick={overview}
           />

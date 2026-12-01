@@ -15,8 +15,8 @@ Checks, per engine:
   list         the Issues layout opens on the list, grouped, with tab counts,
                and no right-panel toggle in the titlebar;
                j/k move the active row
-  create       New issue is one prompt; Create issue starts the default agent
-               and adds a row under Working, led by it
+  create       New issue is one prompt; ⌘↵ creates it, which starts the
+               default agent and adds a row under Working, led by it
   peek         Space peeks the active row, with its description read
   peek-escape  Escape closes the peek and focus is back on the list
   page         Enter opens the issue's page; Hand off offers agents that
@@ -98,7 +98,7 @@ await main(meta, async ({ options, rep, url }) => {
         return surface && getComputedStyle(surface).opacity === "1"
       })
       if (shots) await page.screenshot({ path: `${shots}/issues-new-${engine}.png` })
-      await dialog.getByRole("button", { name: "Create issue", exact: true }).click()
+      await dialog.locator("textarea").press("Meta+Enter")
       await page.locator(".issues-new").waitFor({ state: "detached" })
       const row = page.locator(".issues-list-row", { hasText: title })
       await row.waitFor()
