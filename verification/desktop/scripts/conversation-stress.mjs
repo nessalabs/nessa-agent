@@ -17926,6 +17926,10 @@ async function shellReasonShown(run, conversationId, failures) {
         .waitFor({ timeout: 10_000 })
         .then(() => true)
         .catch(() => false)
+      if (run.evidence)
+        await message.screenshot({
+          path: join(run.evidence, `shell-reason-${run.engine ?? "window"}.png`),
+        })
       if (!shown) {
         failures.push(
           `the shell call's row does not read ${JSON.stringify(SHELL_REASON)}: ${JSON.stringify(
@@ -17934,10 +17938,6 @@ async function shellReasonShown(run, conversationId, failures) {
         )
         return
       }
-      if (run.evidence)
-        await message.screenshot({
-          path: join(run.evidence, `shell-reason-${run.engine ?? "window"}.png`),
-        })
       const label = await row.first().evaluate((element) => {
         const column = element.children[1]
         const part = [...(column?.children ?? [])].find(
