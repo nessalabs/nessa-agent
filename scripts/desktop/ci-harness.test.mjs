@@ -371,6 +371,9 @@ ${sibling}`
       "plain scalar broken by a blank line",
       workflow(linux, ["run: echo setup\n\n          pnpm app:build"]),
     ],
+    ["quoted command substitution", workflow(linux, ['run: echo "$(pnpm app:build)"'])],
+    ["command substitution", workflow(linux, ["run: echo $(pnpm app:build)"])],
+    ["backtick substitution", workflow(linux, ["run: echo `pnpm app:build`"])],
     ["mixed", workflow(mixed, [build])],
     ["unresolved runner", workflow("    runs-on: \${{ inputs.runner }}", [build])],
     ["ambiguous labels", workflow("    runs-on: [self-hosted, macos-latest]", [build])],
@@ -457,6 +460,14 @@ ${sibling}`
     ]),
     "fixture.yml",
   )
+  assert.throws(
+    () =>
+      assertLinuxBuildPrerequisites(
+        `jobs:\n  linux: &linux\n    runs-on: ubuntu-latest\n    steps:\n      - ${build}\n  mac:\n    runs-on: macos-latest\n    steps:\n      - ${build}\n`,
+        "fixture.yml",
+      ),
+    /unsupported job boundary/,
+  )
   assertLinuxBuildPrerequisites(
     workflow(linux, [
       "run: |\n          cat <<EOF>/dev/null\n          pnpm app:build\n          EOF",
@@ -531,6 +542,8 @@ function workflowJobs(workflow) {
       /^ {2}(["']?)([A-Za-z_][A-Za-z0-9_-]*)\1:[ \t]*(?:#[^\r\n]*)?\r?$/gm,
     ),
   ]
+  if (/^[ \t]*[^\s#]/m.test(jobs.slice(0, headers[0]?.index ?? jobs.length)))
+    throw new Error("unsupported job boundary before the first job")
   return headers.map((header, index) => {
     const start = header.index
     const end = headers[index + 1]?.index ?? jobs.length

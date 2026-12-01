@@ -13,7 +13,7 @@ const hostedNonLinux = new Set([
   "xcode-27",
 ])
 const hostCommand =
-  /(?:^|[^\w/.-])pnpm(?=[ \t])[^\n]*?[ \t(](?:app:build|desktop:smoke)(?=[\s><()]|$)|(?:^|[^\w/.-])(?:\.\/)?scripts\/check-desktop\.mjs(?=[\s><()]|$)/
+  /(?:^|[^\w/.-])pnpm(?=[ \t])[^\n]*?[ \t(](?:app:build|desktop:smoke)(?=[\s><()`]|$)|(?:^|[^\w/.-])(?:\.\/)?scripts\/check-desktop\.mjs(?=[\s><()`]|$)/
 const sharedInstaller =
   /^bash[ \t]+scripts\/desktop\/install-linux-build-deps\.sh(?:[ \t]+[\w-]+)*$/
 
@@ -95,31 +95,35 @@ function scalar(field, indent) {
 function classifyRun(command) {
   const script = command.replace(/\\\n/g, "")
   const heredocs = []
-  const builds = script
-    .split("\n")
-    .filter((line) => {
-      if (heredocs.length > 0) {
-        const { delimiter, stripTabs } = heredocs[0]
-        if ((stripTabs ? line.replace(/^\t+/, "") : line) === delimiter) heredocs.shift()
-        return false
-      }
-      const tokens = line.matchAll(
-        /"(?:\\.|[^"\\])*"|'[^']*'|(?:^|[ \t])(#)|(?:^|[^<])<<(-?)[ \t]*(["']?)([A-Za-z_][\w-]*)\3(?=[ \t;|&<>()]|$)/g,
-      )
-      for (const [, comment, tabs, , delimiter] of tokens) {
-        if (comment) break
-        if (delimiter) heredocs.push({ delimiter, stripTabs: tabs === "-" })
-      }
-      return true
-    })
-    .join("\n")
-    .replace(/\$\{\{[\s\S]*?\}\}/g, "__expression__")
-    .replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, (quoted) =>
-      /^["'][\w./:-]+["']$/.test(quoted) ? quoted.slice(1, -1) : "__quoted__",
+  const commands = script.split("\n").filter((line) => {
+    if (heredocs.length > 0) {
+      const { delimiter, stripTabs } = heredocs[0]
+      if ((stripTabs ? line.replace(/^\t+/, "") : line) === delimiter) heredocs.shift()
+      return false
+    }
+    const tokens = line.matchAll(
+      /"(?:\\.|[^"\\])*"|'[^']*'|(?:^|[ \t])(#)|(?:^|[^<])<<(-?)[ \t]*(["']?)([A-Za-z_][\w-]*)\3(?=[ \t;|&<>()]|$)/g,
     )
-    .replace(/(^|[ \t])#[^\n]*/gm, "$1")
-    .split(/[\n;&|]/)
-    .some((line) => !/^\s*(?:echo|printf)\b/.test(line) && hostCommand.test(line))
+    for (const [, comment, tabs, , delimiter] of tokens) {
+      if (comment) break
+      if (delimiter) heredocs.push({ delimiter, stripTabs: tabs === "-" })
+    }
+    return true
+  })
+  const substituted = commands.some(
+    (line) => /\$\(|`|[<>]\(/.test(line) && hostCommand.test(line),
+  )
+  const builds =
+    substituted ||
+    commands
+      .join("\n")
+      .replace(/\$\{\{[\s\S]*?\}\}/g, "__expression__")
+      .replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, (quoted) =>
+        /^["'][\w./:-]+["']$/.test(quoted) ? quoted.slice(1, -1) : "__quoted__",
+      )
+      .replace(/(^|[ \t])#[^\n]*/gm, "$1")
+      .split(/[\n;&|]/)
+      .some((line) => !/^\s*(?:echo|printf)\b/.test(line) && hostCommand.test(line))
   return { builds, installs: sharedInstaller.test(script.trim()) }
 }
 
