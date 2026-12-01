@@ -77,9 +77,12 @@ function withPlaces(root: Root, places: PlacesState): Root {
 
 function showsIt(root: Root, drawn: Drawn): boolean {
   const inFront = selectFocusedSessionId(root) ?? ""
-  return drawn.kind === "lead"
-    ? inFront !== "" && inFront === leadOf(root.workspace, drawn.project)
-    : inFront === drawn.sessionId
+  if (inFront === "") return false
+  if (drawn.kind === "chat") return inFront === drawn.sessionId
+  const lead = leadOf(root.workspace, drawn.project)
+  return lead === undefined
+    ? channelOfItem(root.workspace, inFront) === drawn.project
+    : inFront === lead
 }
 
 function openDrawn(
@@ -114,9 +117,15 @@ function forgetGone(before: Root, after: Root): Root {
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
     places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
-  if (workspace.sessions !== before.workspace.sessions) {
+  if (
+    workspace.sessions !== before.workspace.sessions ||
+    workspace.drafts !== before.workspace.drafts
+  ) {
     const gone = new Set(
-      Object.keys(before.workspace.sessions).filter(
+      [
+        ...Object.keys(before.workspace.sessions),
+        ...Object.keys(before.workspace.drafts),
+      ].filter(
         (id) =>
           !Object.hasOwn(workspace.sessions, id) && !Object.hasOwn(workspace.drafts, id),
       ),
@@ -138,13 +147,13 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const next = forgetGone(state, reduced)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
-    if (movesTabs(action) || next !== reduced) {
-      return drawn ? openDrawn(reducer, next, drawn, draftOf(action)) : next
-    }
-    const inFront = selectInFront(next)
-    if (inFront === selectInFront(state)) return next
-    if (!opens(action) && drawnBefore === null) return next
     const session = selectFocusedSessionId(next)
+    if (opens(action) && !movesTabs(action)) {
+      if (drawn !== null && showsIt(next, drawn)) return next
+    } else if (movesTabs(action) || next !== reduced) {
+      return drawn ? openDrawn(reducer, next, drawn, draftOf(action)) : next
+    } else if (selectInFront(next) === selectInFront(state) || drawnBefore === null)
+      return next
     return withPlaces(
       next,
       followed(next.issues.places, session ? whereIs(next.workspace, session) : null),

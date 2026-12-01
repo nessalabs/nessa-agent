@@ -190,6 +190,10 @@ impl IssueBriefs {
         let Some(storage) = service.commands() else {
             return;
         };
+        let untitled = service
+            .title(&id)
+            .await
+            .is_none_or(|title| title.trim().is_empty());
         let key = send_key(row);
         let caller = ConversationCaller {
             organization_id: row.owner.organization().clone(),
@@ -226,7 +230,9 @@ impl IssueBriefs {
         };
         match settled {
             Settled::Taken => {
-                self.name_thread(&service, &id, row).await;
+                if untitled {
+                    self.name_thread(&service, &id, row).await;
+                }
                 let _ = self
                     .briefs
                     .settle_brief(row.assignment, BriefState::Sent, now)

@@ -169,8 +169,21 @@ Deleted(s) ==
   /\ ev' = "gone"
   /\ UNCHANGED <<shown, page>>
 
+\* Something that is not a conversation comes forward (a terminal, a widget):
+\* the plain panes show it, and every project keeps its tabs. For the tabs the
+\* plain panes are a place outside every project, like every-project Tasks,
+\* so "all" stands for both.
+Elsewhere ==
+  /\ shown' = "all" /\ ev' = "other"
+  /\ UNCHANGED <<tabs, front, page, inFront>>
+
+\* Another project goes away while it shows: every project's tasks show.
+OtherGone ==
+  /\ shown = "p2" /\ shown' = "all" /\ ev' = "other"
+  /\ UNCHANGED <<tabs, front, page, inFront>>
+
 Move ==
-  \/ ShowAll
+  \/ ShowAll \/ Elsewhere \/ OtherGone
   \/ \E p \in {"p1", "p2"} : Click(p) \/ DoubleClick(p)
   \/ \E k \in {"lead"} \cup Kinds : Select(k)
   \/ AddTasks \/ OpenTask \/ TaskTab \/ BackInTasks \/ BackInTask

@@ -42,7 +42,7 @@ function isPlace(current: Place | null, place: Place): boolean {
 
 function focusComposer(frames = 12) {
   const field = document.querySelector<HTMLTextAreaElement>(
-    ".project-chat .desktop-composer textarea",
+    ".project-chat [data-pane-focused] .desktop-composer textarea",
   )
   if (field) {
     field.focus()

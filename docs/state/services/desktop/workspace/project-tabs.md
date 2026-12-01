@@ -21,9 +21,9 @@ model:
   config: tla/services/desktop/workspace/ProjectTabs.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-01T05:34:24.244Z
+  date: 2026-12-01T05:53:48.427Z
   config: tla/services/desktop/workspace/ProjectTabs.cfg
-  modelDigest: 88154e073422c807f398cc2a51c1cdb977928d84cac91b3d250417c06086cb7b
+  modelDigest: eca5bcce4d13e62fd62f4dc55e16eacd9022312f1ae523b0dd52e9a309ae78b6
   states: 1218
   held:
     - TypeOK
@@ -126,8 +126,10 @@ tabs the person opened, not the project's tasks or threads.
 ## Bounded rule model
 
 The model follows one project in full (Tasks with a page held inside it, one
-task tab, one chat tab for a thread), a second project open on its lead, and
-every-project Tasks. It checks that the front tab is always open
+task tab, one chat tab for a thread), a second project open on its lead that
+can go away, every-project Tasks, and a terminal or widget coming forward. For the tabs the
+plain panes are a place outside every project like every-project Tasks, so one
+place stands for both. It checks that the front tab is always open
 (`FrontIsOpen`), that no tab is open twice (`NoTwice`), that a project page
 whose front tab is a conversation shows that conversation in the workspace
 (`DrawnIsInFront`), that a deleted thread is never drawn (`NoDeletedDrawn`),
@@ -140,7 +142,10 @@ single click keeps the front tab (`ClickKeeps`), Command-click opens behind
 (`CloseToNeighbour`), and moving between other places keeps a project's tabs
 (`OtherProjectKept`).
 
-A browser tab moves like a task tab, so the model leaves it out; Command-N in
+A browser tab moves like a task tab, so the model leaves it out. Every
+modelled project has a lead; a project whose coordinator is off draws, behind
+its lead tab, whichever of its chats the workspace opens, and the reducer's
+random runs check that this never piles up drafts. Command-N in
 a project is the + Tasks move. Tab labels, drawing and keyboard focus are left
 out. The negative controls are in
 [project-tabs.mjs](../../../../../scripts/state-docs/probes/project-tabs.mjs).

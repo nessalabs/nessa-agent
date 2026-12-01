@@ -139,4 +139,53 @@ describe("project tabs against random runs", () => {
     expect(places.shown).toEqual({ kind: "project", project: "desktop" })
     expect(tabsOf(places, "desktop").front).toBe("chat:b")
   })
+
+  it("follows Open thread into the chat tab when the pane already holds it", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    store.dispatch(issuesActions.tasksAdded({ project: "desktop" }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("tasks")
+    store.dispatch(openSession({ sessionId: "b" }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe("chat:b")
+    store.dispatch(issuesActions.allShown())
+    store.dispatch(openSession({ sessionId: "b" }))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "desktop",
+    })
+  })
+
+  it("keeps one conversation behind the lead tab of a project with no lead", async () => {
+    const store = await start()
+    const project = store
+      .getState()
+      .workspace.channels.find((channel) => !projects.includes(channel.id as never))?.id
+    expect(project).toBeDefined()
+    const id = project as string
+    store.dispatch(showProject(id))
+    const drawn = selectFocusedSessionId(store.getState())
+    const drafts = Object.keys(store.getState().workspace.drafts).length
+    for (let round = 0; round < 3; round += 1) {
+      store.dispatch(issuesActions.tasksAdded({ project: id }))
+      store.dispatch(selectTab(id, leadTab))
+      store.dispatch(issuesActions.allShown())
+      store.dispatch(showProject(id))
+    }
+    expect(selectFocusedSessionId(store.getState())).toBe(drawn)
+    expect(Object.keys(store.getState().workspace.drafts).length).toBe(drafts)
+  })
+
+  it("asks for a new task on the list, never behind a held task page", async () => {
+    const store = await start()
+    store.dispatch(issuesActions.allPageShown({ project: "desktop", issueId: "i1" }))
+    store.dispatch(issuesActions.newTaskAsked())
+    expect(store.getState().issues.places.shown).toEqual({ kind: "all" })
+    store.dispatch(showProject("desktop"))
+    store.dispatch(issuesActions.taskOpened({ project: "desktop", issueId: "i1" }))
+    store.dispatch(issuesActions.newTaskAsked())
+    const tasks = tabsOf(store.getState().issues.places, "desktop")
+    expect(tasks.front).toBe("tasks")
+    expect(tasks.tabs.find((tab) => tab.kind === "tasks")).toMatchObject({ page: null })
+  })
 })

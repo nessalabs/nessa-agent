@@ -64,11 +64,14 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       data-front={front?.kind ?? "lead"}
     >
       <TabStrip project={project} tabs={state.tabs} front={state.front} />
-      <div className="project-tab-body">
+      <div
+        className="project-tab-body"
+        role="tabpanel"
+        id={panelId(project)}
+        aria-labelledby={tabId(project, state.front)}
+      >
         {front === null || front.kind === "chat" ? (
-          <div className="project-chat" role="tabpanel">
-            {panes}
-          </div>
+          <div className="project-chat">{panes}</div>
         ) : front.kind === "tasks" ? (
           <IssuesView
             key={`tasks-${project}`}
@@ -136,10 +139,17 @@ function BrowserTab({
       forwardSource={source}
       initialUrl={tab.url}
       onLocationChange={moved}
-      role="tabpanel"
       aria-label={tab.title ?? "Browser"}
     />
   )
+}
+
+function tabId(project: string, tab: string): string {
+  return `project-tab-${project}-${tab}`
+}
+
+function panelId(project: string): string {
+  return `project-panel-${project}`
 }
 
 function hostOf(url: string): string | null {
@@ -174,50 +184,64 @@ function TabStrip({
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const shut = (tab: string) => dispatch(closeTab(project, tab))
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
     const ids = [leadTab, ...tabs.map((tab) => tab.id)]
     const at = ids.indexOf(front)
     const next =
-      ids[(at + (event.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length]
+      event.key === "ArrowRight"
+        ? ids[(at + 1) % ids.length]
+        : event.key === "ArrowLeft"
+          ? ids[(at + ids.length - 1) % ids.length]
+          : event.key === "Home"
+            ? ids[0]
+            : event.key === "End"
+              ? ids[ids.length - 1]
+              : undefined
     if (next === undefined) return
     event.preventDefault()
+    const list = event.currentTarget
     choose(next)
     requestAnimationFrame(() =>
-      event.currentTarget
-        ?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next)}"]`)
-        ?.focus(),
+      list.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next)}"]`)?.focus(),
     )
   }
   return (
-    <div className="project-tabs" role="tablist" aria-label={name} onKeyDown={onKeyDown}>
+    <div className="project-tabs">
       <span className="project-tabs-name" data-tauri-drag-region>
         <PlaceGlyph name="project" />
         <b>{name}</b>
       </span>
-      <TabButton
-        id={leadTab}
-        selected={front === leadTab}
-        label={`${name} lead`}
-        icon={
-          <ThreadAvatar
-            className="project-tab-avatar"
-            sessionId={lead ?? project}
-            name={`${name} lead`}
-            working={leadWorking}
-          />
-        }
-        onSelect={choose}
-      />
-      {tabs.map((tab) => (
-        <ProjectTabButton
-          key={tab.id}
+      <div
+        className="project-tabs-list"
+        role="tablist"
+        aria-label={name}
+        onKeyDown={onKeyDown}
+      >
+        <TabButton
           project={project}
-          tab={tab}
-          selected={tab.id === front}
+          id={leadTab}
+          selected={front === leadTab}
+          label={`${name} lead`}
+          icon={
+            <ThreadAvatar
+              className="project-tab-avatar"
+              sessionId={lead ?? project}
+              name={`${name} lead`}
+              working={leadWorking}
+            />
+          }
           onSelect={choose}
-          onClose={shut}
         />
-      ))}
+        {tabs.map((tab) => (
+          <ProjectTabButton
+            key={tab.id}
+            project={project}
+            tab={tab}
+            selected={tab.id === front}
+            onSelect={choose}
+            onClose={shut}
+          />
+        ))}
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -268,6 +292,7 @@ function ProjectTabButton({
   const label = useTabLabel(project, tab)
   return (
     <TabButton
+      project={project}
       id={tab.id}
       selected={selected}
       label={label.text}
@@ -319,6 +344,7 @@ function useTabLabel(
 }
 
 function TabButton({
+  project,
   id,
   selected,
   label,
@@ -326,6 +352,7 @@ function TabButton({
   onSelect,
   onClose,
 }: {
+  project: string
   id: string
   selected: boolean
   label: string
@@ -336,8 +363,10 @@ function TabButton({
   return (
     <div
       role="tab"
+      id={tabId(project, id)}
       tabIndex={selected ? 0 : -1}
       aria-selected={selected}
+      aria-controls={selected ? panelId(project) : undefined}
       className="project-tab"
       data-tab={id}
       title={label}
@@ -350,6 +379,9 @@ function TabButton({
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
           onSelect(id)
+        } else if ((event.key === "Delete" || event.key === "Backspace") && onClose) {
+          event.preventDefault()
+          onClose(id)
         }
       }}
     >
@@ -360,6 +392,7 @@ function TabButton({
           type="button"
           className="project-tab-close"
           aria-label={`Close ${label}`}
+          aria-hidden="true"
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation()

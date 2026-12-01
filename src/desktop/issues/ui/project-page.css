@@ -40,6 +40,13 @@
   display: none;
 }
 
+.project-tabs-list {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
 .project-tabs-name {
   display: flex;
   flex: none;

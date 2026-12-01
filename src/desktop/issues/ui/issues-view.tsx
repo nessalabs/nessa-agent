@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
@@ -51,12 +51,15 @@ import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
 import { ProjectPage } from "./project-page"
+import type { OpenIssue } from "./open-issue"
 
 type WithIssues = { issues: IssuesState }
 
 function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
   return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
 }
+
+export type { OpenIssue }
 
 export function useCanCreate(project: string | null): boolean {
   return useIssuesSelector(
@@ -67,9 +70,6 @@ export function useCanCreate(project: string | null): boolean {
 function useCopy(project: string): IssuesCopy {
   return useIssuesSelector((state) => selectProjectCopy(state, project))
 }
-
-import type { OpenIssue } from "./open-issue"
-export type { OpenIssue }
 
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const shown = useIssuesSelector(selectIssuesShown)
@@ -171,6 +171,10 @@ export function IssuesView({
     ? "Tasks are unavailable on this gateway. Trying again…"
     : phaseWords[copy.phase]
   const canCreate = useCanCreate(project)
+  const refused = creating && (!issues.available || (source !== undefined && !canCreate))
+  useEffect(() => {
+    if (refused) dispatch(issuesActions.newTaskClosed())
+  }, [refused, dispatch])
   const said = (next: () => void) => () => {
     if (ownNotice) dispatch(issuesActions.noticeSeen({ project, id: ownNotice.id }))
     next()
@@ -233,7 +237,7 @@ export function IssuesView({
           </Button>
           <nav className="issues-crumb" aria-label="Where you are">
             <button type="button" onClick={onClosePage}>
-              {"Tasks"}
+              Tasks
             </button>
             <span aria-hidden="true">/</span>
             <span className="issues-crumb-current">#{card?.number ?? ""}</span>
@@ -317,7 +321,7 @@ export function IssuesView({
       }}
     >
       <header className="issues-bar issues-header">
-        <h1 className="issues-title">{"Tasks"}</h1>
+        <h1 className="issues-title">Tasks</h1>
         <span className="issues-spacer" />
         {canCreate ? (
           <Button
@@ -457,7 +461,7 @@ export function IssuesView({
           }}
         />
       ) : null}
-      {creating ? (
+      {creating && canCreate ? (
         <NewIssue project={project} onClose={() => setCreating(false)} />
       ) : null}
     </div>

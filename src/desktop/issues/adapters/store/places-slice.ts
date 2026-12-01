@@ -58,10 +58,15 @@ const placesSlice = createSlice({
   reducers: {
     allShown: (state) =>
       state.shown.kind === "all" ? state : { ...state, shown: { kind: "all" } },
-    allPageShown: (state, { payload }: PayloadAction<Project & { issueId: string }>) => ({
-      ...state,
-      shown: { kind: "page", project: payload.project, issueId: payload.issueId },
-    }),
+    allPageShown: (state, { payload }: PayloadAction<Project & { issueId: string }>) =>
+      state.shown.kind === "page" &&
+      state.shown.project === payload.project &&
+      state.shown.issueId === payload.issueId
+        ? state
+        : {
+            ...state,
+            shown: { kind: "page", project: payload.project, issueId: payload.issueId },
+          },
     projectShown: (state, { payload }: PayloadAction<Opening>) =>
       change(state, payload.project, (tabs) => tabs),
     leadShown: (state, { payload }: PayloadAction<Opening>) =>
@@ -95,10 +100,10 @@ const placesSlice = createSlice({
     newTaskAsked: (state) => {
       if (state.shown.kind === "project")
         return {
-          ...change(state, state.shown.project, tabsModel.addTasks),
+          ...change(state, state.shown.project, tabsModel.backToList),
           creating: true,
         }
-      if (state.shown.kind === "panes")
+      if (state.shown.kind !== "all")
         return { ...state, shown: { kind: "all" }, creating: true }
       return state.creating ? state : { ...state, creating: true }
     },

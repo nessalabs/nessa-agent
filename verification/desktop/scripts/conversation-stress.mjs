@@ -9435,7 +9435,8 @@ const steps = {
         failures.push(`Back on a task tab fronted ${await front()}, not Tasks`)
       await titled(names[0]).click()
       await frontIs(taskTab)
-      await page.getByRole("button", { name: `Close ${names[0]}`, exact: true }).click()
+      await titled(names[0]).focus()
+      await page.keyboard.press("Delete")
       const closed = await waitFor(
         async () => !(await tabIds()).includes(taskTab) && (await front()) === "tasks",
         10_000,
@@ -9444,6 +9445,24 @@ const steps = {
         failures.push(
           `closing the front task tab left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
         )
+      await tab("tasks").focus()
+      await page.keyboard.press("Home")
+      const homed = await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("data-tab") === "lead" &&
+              document.activeElement.getAttribute("aria-selected") === "true",
+          ),
+        5_000,
+      )
+      if (!homed)
+        failures.push(
+          "Home in the tab strip did not move focus and the front to the lead",
+        )
+      await page.keyboard.press("ArrowRight")
+      if (!(await frontIs("tasks")))
+        failures.push(`ArrowRight from the lead fronted ${await front()}, not Tasks`)
       await openProjectTab(page, "New chat")
       if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
         failures.push(`New chat fronted ${await front()}, not a chat tab`)
@@ -11664,6 +11683,7 @@ const steps = {
       seen[conversationId] = new Set(view.messages.map((each) => each.executionId))
     }
     const tag = `r${step.index}-s${run.knobs.seed}`
+    const ownTitles = { [old]: await titleOf(run, old), [next]: await titleOf(run, next) }
     let created
     try {
       created = await issueCall(run, "issue.create", {
@@ -11877,6 +11897,11 @@ const steps = {
         failures.push("the question is not a Decision in the lead's conversation")
     }
     if (failures.length) return
+    for (const [thread, title] of Object.entries(ownTitles))
+      if ((await titleOf(run, thread)) !== title)
+        failures.push(
+          `a thread the person handed the task to was renamed from ${JSON.stringify(title)} to ${JSON.stringify(await titleOf(run, thread))}`,
+        )
 
     run.deleted.add(next)
     run.checked.splice(run.checked.indexOf(next), 1)
