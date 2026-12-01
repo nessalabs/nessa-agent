@@ -69,6 +69,7 @@ mod servers;
 mod skills;
 mod sse;
 mod stand_in;
+mod versions;
 mod wire;
 
 pub use authorization::{Bearer, NoAuthorization, RemoteAuthorization};
@@ -87,6 +88,7 @@ pub use servers::{
     MCP_SESSION_VARIABLE, REQUEST_TIMEOUT,
 };
 pub use skills::{handle_skill_method, insert_server_skills_capabilities, VerifiedSkillFile};
+pub use versions::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};
 pub(crate) use wire::structured_result;
 #[cfg(test)]
 pub(crate) use wire::STRUCTURED_RESULT_OMITTED;

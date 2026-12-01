@@ -377,15 +377,32 @@ function mcpClient({ command, args, env }) {
   }
 }
 
-/** Starts and initializes the MCP server `server` (a `session/new` entry); stops it again if it does not initialize. */
+/**
+ * How the pinned build of the agent this one stands in for opens an MCP
+ * connection: the revision it asks for and the answers it accepts, recorded
+ * from the real binary (scripts/agents/record-mcp-clients.mjs).
+ */
+const mcpHandshake = JSON.parse(
+  readFileSync(new URL("../agents/mcp-clients.json", import.meta.url), "utf8"),
+).agents[agent]
+
+/**
+ * Starts and initializes the MCP server `server` (a `session/new` entry) the
+ * way `agent`'s pinned client does, refusing an answer it would refuse; stops
+ * it again if it does not initialize.
+ */
 async function connect(server) {
   const client = mcpClient(server)
   try {
-    await client.request("initialize", {
-      protocolVersion: "2025-06-18",
+    const { protocolVersion } = await client.request("initialize", {
+      protocolVersion: mcpHandshake.asks,
       capabilities: {},
       clientInfo: { name: "scripted-agent", version: "0.1.0" },
     })
+    if (mcpHandshake.accepts !== "any" && !mcpHandshake.accepts.includes(protocolVersion))
+      throw new Error(
+        `MCP server ${server.name}: Server's protocol version is not supported: ${protocolVersion}`,
+      )
   } catch (error) {
     client.close()
     throw error
