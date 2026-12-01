@@ -18,6 +18,7 @@ const region: SidebarRegion = {
   rightPanel: false,
   showAgents: () => issuesActions.allShown(),
   titlebarNewSession: false,
+  newItem: () => issuesActions.newTaskAsked(),
 }
 
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {

@@ -1,4 +1,7 @@
-import { newSession, type WorkspaceCommand } from "../../../workspace/adapters/store/commands"
+import {
+  newSession,
+  type WorkspaceCommand,
+} from "../../../workspace/adapters/store/commands"
 import { placesActions } from "./places-slice"
 
 export function showProject(project: string): WorkspaceCommand {

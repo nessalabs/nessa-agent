@@ -18,11 +18,7 @@ import {
 import { boardCards, shownStatus } from "../model/issue-copy"
 import { leadTab, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
-import {
-  closeTab,
-  newChatTab,
-  selectTab,
-} from "../adapters/store/project-tabs-commands"
+import { closeTab, newChatTab, selectTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
   selectProjectCopy,
@@ -62,7 +58,11 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   )
   const openThread = useOpenThread(() => undefined)
   return (
-    <div className="project-page" data-project={project} data-front={front?.kind ?? "lead"}>
+    <div
+      className="project-page"
+      data-project={project}
+      data-front={front?.kind ?? "lead"}
+    >
       <TabStrip project={project} tabs={state.tabs} front={state.front} />
       <div className="project-tab-body">
         {front === null || front.kind === "chat" ? (
@@ -177,7 +177,8 @@ function TabStrip({
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
     const ids = [leadTab, ...tabs.map((tab) => tab.id)]
     const at = ids.indexOf(front)
-    const next = ids[(at + (event.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length]
+    const next =
+      ids[(at + (event.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length]
     if (next === undefined) return
     event.preventDefault()
     choose(next)
@@ -277,7 +278,10 @@ function ProjectTabButton({
   )
 }
 
-function useTabLabel(project: string, tab: ProjectTab): { text: string; icon: ReactNode } {
+function useTabLabel(
+  project: string,
+  tab: ProjectTab,
+): { text: string; icon: ReactNode } {
   const copy = useIssuesSelector((root) => selectProjectCopy(root, project))
   const session = useWorkspaceSelector((root) =>
     tab.kind === "chat" && Object.hasOwn(root.workspace.sessions, tab.sessionId)

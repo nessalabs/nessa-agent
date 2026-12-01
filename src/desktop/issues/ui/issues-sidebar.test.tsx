@@ -302,3 +302,35 @@ describe("a project's tabs", () => {
     await act(async () => root.unmount())
   })
 })
+
+describe("making things from the Tasks layout", () => {
+  it("offers a new project from the Projects row", async () => {
+    const { root } = await render()
+    const head = host.querySelector<HTMLElement>(".issues-side-head")
+    expect(head?.textContent).toContain("Projects")
+    expect(head?.querySelector("button[aria-label='New project']")).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it("asks for a new task in a project on its Tasks tab, and closes it again", async () => {
+    const { store, root } = await render()
+    await act(async () => row("desktop")?.click())
+    await act(async () => {
+      store.dispatch(issuesActions.newTaskAsked())
+      await settle(20)
+    })
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("Tasks")
+    expect(store.getState().issues.places.creating).toBe(true)
+    expect(
+      host.ownerDocument.querySelector(
+        "[aria-label='What should be true when this is done?']",
+      ),
+    ).not.toBeNull()
+    await act(async () => {
+      store.dispatch(issuesActions.newTaskClosed())
+      await settle(20)
+    })
+    expect(store.getState().issues.places.creating).toBe(false)
+    await act(async () => root.unmount())
+  })
+})

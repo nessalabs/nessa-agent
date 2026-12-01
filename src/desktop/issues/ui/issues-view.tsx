@@ -31,6 +31,7 @@ import { issueText, issueTitle, tooLongText } from "../model/issue-text"
 import { leadChoices } from "./lead-choice"
 import {
   issuesActions,
+  selectCreating,
   selectIssuesShown,
   selectProjectCopy,
   selectProjectNotice,
@@ -141,7 +142,9 @@ export function IssuesView({
   const [query, setQuery] = useState("")
   const [peek, setPeek] = useState<string | null>(null)
   const [picking, setPicking] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const creating = useIssuesSelector(selectCreating)
+  const setCreating = (open: boolean) =>
+    dispatch(open ? issuesActions.newTaskAsked() : issuesActions.newTaskClosed())
   const search = useRef<HTMLInputElement>(null)
   const { ref, width } = useWidth()
   const fits = width === null || boardFits(width)

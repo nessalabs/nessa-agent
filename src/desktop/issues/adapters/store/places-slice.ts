@@ -12,12 +12,14 @@ export interface PlacesState {
   readonly shown: IssuesShown
   readonly projects: Readonly<Record<string, ProjectTabs>>
   readonly browsers: number
+  readonly creating: boolean
 }
 
 const initialState: PlacesState = {
   shown: { kind: "all" },
   projects: {},
   browsers: 0,
+  creating: false,
 }
 
 export function tabsOf(state: PlacesState, project: string): ProjectTabs {
@@ -90,6 +92,17 @@ const placesSlice = createSlice({
         browsers,
       }
     },
+    newTaskAsked: (state) => {
+      if (state.shown.kind === "project")
+        return {
+          ...change(state, state.shown.project, tabsModel.addTasks),
+          creating: true,
+        }
+      if (state.shown.kind === "panes")
+        return { ...state, shown: { kind: "all" }, creating: true }
+      return state.creating ? state : { ...state, creating: true }
+    },
+    newTaskClosed: (state) => (state.creating ? { ...state, creating: false } : state),
     browserMoved: (
       state,
       {
@@ -100,7 +113,8 @@ const placesSlice = createSlice({
         ? change(
             state,
             payload.project,
-            (tabs) => tabsModel.browserMoved(tabs, payload.tab, payload.url, payload.title),
+            (tabs) =>
+              tabsModel.browserMoved(tabs, payload.tab, payload.url, payload.title),
             state.shown,
           )
         : state,
@@ -150,6 +164,9 @@ export function projectsGone(state: PlacesState, live: ReadonlySet<string>): Pla
 
 export const selectIssuesShown = (state: { issues: { places: PlacesState } }) =>
   state.issues.places.shown
+
+export const selectCreating = (state: { issues: { places: PlacesState } }) =>
+  state.issues.places.creating
 
 export const selectProjectTabs = (
   state: { issues: { places: PlacesState } },

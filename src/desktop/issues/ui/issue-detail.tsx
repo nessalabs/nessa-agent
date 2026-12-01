@@ -388,7 +388,9 @@ function Owner({
           </Button>
         </div>
       )}
-      {helpers.length > 0 ? <Helpers helpers={helpers} onOpenThread={onOpenThread} /> : null}
+      {helpers.length > 0 ? (
+        <Helpers helpers={helpers} onOpenThread={onOpenThread} />
+      ) : null}
       {problem ? <p className="issue-detail-quiet">{problem}</p> : null}
       {picking ? (
         <ThreadPicker
@@ -408,7 +410,9 @@ type HelperState = "needs-you" | "working" | "finished"
 
 type ShownHelper = {
   readonly id: string
-  readonly session: { readonly title: string; readonly model: ModelRef; readonly now?: string } | undefined
+  readonly session:
+    | { readonly title: string; readonly model: ModelRef; readonly now?: string }
+    | undefined
   readonly state: HelperState
 }
 
@@ -432,7 +436,8 @@ function Helpers({
   onOpenThread: (threadId: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const count = (state: HelperState) => helpers.filter((each) => each.state === state).length
+  const count = (state: HelperState) =>
+    helpers.filter((each) => each.state === state).length
   const parts = helperGroups
     .map(({ state }) => ({ state, count: count(state) }))
     .filter((part) => part.count > 0)
@@ -574,7 +579,11 @@ function Description({
 }
 
 function sameWords(description: string, title: string): boolean {
-  const words = (text: string) => text.trim().replace(/\s+/g, " ").replace(/[.!?]$/, "")
+  const words = (text: string) =>
+    text
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/[.!?]$/, "")
   return words(description) === words(title)
 }
 

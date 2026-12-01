@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react"
+import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { SearchField } from "@nessa-ui/react/search-field"
@@ -11,6 +12,7 @@ import { everyCards, everyPhase } from "../model/every-project"
 import { shownStatus } from "../model/issue-copy"
 import { issueTabs, listRows, tabCounts, type IssueTab } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { issuesActions, selectCreating } from "../adapters/store/issues-store"
 import { leadWaits } from "./issue-card"
 import { IssuesList } from "./issues-list"
 import { useEveryCopies, useProjectOf } from "./every-project"
@@ -33,7 +35,12 @@ export function AllIssuesView({
   const [tab, setTab] = useState<IssueTab>("active")
   const [query, setQuery] = useState("")
   const [peek, setPeek] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const dispatch = useDispatch()
+  const creating = useWorkspaceSelector((state) =>
+    selectCreating(state as unknown as Parameters<typeof selectCreating>[0]),
+  )
+  const setCreating = (open: boolean) =>
+    dispatch(open ? issuesActions.newTaskAsked() : issuesActions.newTaskClosed())
   const search = useRef<HTMLInputElement>(null)
   const listed = useMemo(() => everyCards(copies, projectOf), [copies, projectOf])
   const byId = useMemo(

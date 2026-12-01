@@ -1,7 +1,9 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { SidebarFrame, openDecisions } from "../../workspace"
-import { showContent } from "../../workspace/adapters/store/commands"
+import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
+import { IconButton } from "../../ui/icon-button"
+import { tooltip } from "../../ui/tooltip"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -110,8 +112,16 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             />
           ) : null}
         </ul>
-        <div className="issues-side-head" id="issues-side-projects">
-          Projects
+        <div className="issues-side-head">
+          <span id="issues-side-projects">Projects</span>
+          <IconButton
+            className="issues-side-add"
+            icon="add"
+            label="New project"
+            tone="faint"
+            {...tooltip("New project")}
+            onClick={() => dispatch(openChannelCreation())}
+          />
         </div>
         <ul className="issues-side-nav" aria-labelledby="issues-side-projects">
           {channels.map((channel) => {
