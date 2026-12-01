@@ -16,14 +16,20 @@ export const probes = [
     name: "Make a box on every ensure instead of finding the person's",
     expectedRules: ["OneBox"],
     mutate: (spec) =>
-      spec.replace("  /\\ boxes' = IF boxes = 0 THEN 1 ELSE boxes", "  /\\ boxes' = boxes + 1"),
+      spec.replace(
+        "  /\\ boxes' = IF boxes = 0 THEN 1 ELSE boxes",
+        "  /\\ boxes' = boxes + 1",
+      ),
   },
   {
     document: place,
     name: "Make the twin without its request id",
     expectedRules: ["OneTwin"],
     mutate: (spec) =>
-      spec.replace("  /\\ twins' = IF twins = 0 THEN 1 ELSE twins", "  /\\ twins' = twins + 1"),
+      spec.replace(
+        "  /\\ twins' = IF twins = 0 THEN 1 ELSE twins",
+        "  /\\ twins' = twins + 1",
+      ),
   },
   {
     document: place,
@@ -51,7 +57,8 @@ export const probes = [
     document: place,
     name: "Delete the box while a project's home is on it",
     expectedRules: ["HomeExists"],
-    mutate: (spec) => spec.replace('  /\\ boxes > 0 /\\ home # "box" /\\', "  /\\ boxes > 0 /\\"),
+    mutate: (spec) =>
+      spec.replace('  /\\ boxes > 0 /\\ home # "box" /\\', "  /\\ boxes > 0 /\\"),
   },
   {
     document: place,

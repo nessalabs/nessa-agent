@@ -121,7 +121,12 @@ describe("making a channel on the gateway", () => {
 
 describe("the flow's bounds", () => {
   it("are the ones the client publishes from the protocol", () => {
-    const { maxChannels: _, maxTwins: _t, maxTwinGatewayBytes: _g, ...asked } = publishedRules
+    const {
+      maxChannels: _,
+      maxTwins: _t,
+      maxTwinGatewayBytes: _g,
+      ...asked
+    } = publishedRules
     expect(channelRules).toEqual(asked)
   })
 

@@ -58,7 +58,9 @@ export function joinProjects(
       on[gatewayId] = qualifyEntityId(gatewayId, twin.channel)
     }
     const homeGateway =
-      channel.place.homeBox === null ? undefined : context.boxGateways.get(channel.place.homeBox)
+      channel.place.homeBox === null
+        ? undefined
+        : context.boxGateways.get(channel.place.homeBox)
     const home = (homeGateway !== undefined && on[homeGateway]) || channel.id
     return { ...channel, places: { home, on } }
   })
@@ -82,7 +84,10 @@ export function rooted(
  * The channel a new session in `project` starts in on `gatewayId`: the
  * project's own channel there. None when the project has none there.
  */
-export function channelOnGateway(project: Channel, gatewayId: string): string | undefined {
+export function channelOnGateway(
+  project: Channel,
+  gatewayId: string,
+): string | undefined {
   if (project.places) return project.places.on[gatewayId]
   return parseQualifiedId(project.id).gatewayId === gatewayId ? project.id : undefined
 }

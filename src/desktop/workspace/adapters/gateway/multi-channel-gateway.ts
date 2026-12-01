@@ -74,7 +74,12 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       const { gatewayId, rawId } = parseQualifiedId(channelId)
       const gateway = resolveGateway(gatewayId)
       if (!gateway.channels.setHome) throw new ChannelCreationError("unavailable")
-      const updated = await gateway.channels.setHome(rawId, expectedVersion, home, requestId)
+      const updated = await gateway.channels.setHome(
+        rawId,
+        expectedVersion,
+        home,
+        requestId,
+      )
       return qualifyChannel(gateway.gatewayId, updated)
     },
 

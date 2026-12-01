@@ -423,15 +423,13 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       return calls === 1 ? remote1.client : remote2.client
     })
     const cloudBoxes = {
-      ensure: vi.fn(
-        async (cloud: "boat" | "agent37") => ({
-          boxId: "11111111-2222-3333-4444-555555555555",
-          name: "Cloud Box",
-          cloud,
-          url: "wss://box-1.example.com",
-          credential: "enroll-secret",
-        }),
-      ),
+      ensure: vi.fn(async (cloud: "boat" | "agent37") => ({
+        boxId: "11111111-2222-3333-4444-555555555555",
+        name: "Cloud Box",
+        cloud,
+        url: "wss://box-1.example.com",
+        credential: "enroll-secret",
+      })),
       wake: vi.fn(async () => ({
         url: "wss://box-1-rotated.example.com",
       })),
@@ -508,15 +506,13 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         releaseSleep: () => {},
       }
       const cloudBoxes = {
-        ensure: vi.fn(
-          async (cloud: "boat" | "agent37") => ({
-            boxId: "22222222-3333-4444-5555-666666666666",
-            name: "Moving box",
-            cloud,
-            url: "wss://box-quick-1.example.com",
-            credential: "enroll-secret",
-          }),
-        ),
+        ensure: vi.fn(async (cloud: "boat" | "agent37") => ({
+          boxId: "22222222-3333-4444-5555-666666666666",
+          name: "Moving box",
+          cloud,
+          url: "wss://box-quick-1.example.com",
+          credential: "enroll-secret",
+        })),
         wake: vi.fn(async () => ({ url: "wss://box-quick-2.example.com" })),
         state: vi.fn(async () => box.state),
         sleep: vi.fn(
@@ -963,9 +959,9 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       cloudBoxes,
     })
 
-    await expect(
-      registry.ensureCloudBox!("agent37"),
-    ).rejects.toMatchObject({ refusal: "cloud_box_admission_refused" })
+    await expect(registry.ensureCloudBox!("agent37")).rejects.toMatchObject({
+      refusal: "cloud_box_admission_refused",
+    })
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(current()).toEqual([])
@@ -1049,9 +1045,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       newId: () => "33333333-4444-5555-6666-777777777777",
     })
 
-    await expect(
-      registry.ensureCloudBox!("agent37"),
-    ).rejects.toThrow("socket refused")
+    await expect(registry.ensureCloudBox!("agent37")).rejects.toThrow("socket refused")
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(CLOUD_BOX_ENSURE_ATTEMPTS)
     // The box is the person's, and other projects may run on it: never deleted here.
     expect(cloudBoxes.delete).not.toHaveBeenCalled()

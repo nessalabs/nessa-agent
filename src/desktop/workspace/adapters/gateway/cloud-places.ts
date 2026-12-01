@@ -84,9 +84,11 @@ export function cloudPlaces(options: {
         if (settled) stop()
         else if (status() === "connected") finish()
         else if (options.registry.wake)
-          options.registry.wake(gatewayId).catch((error: unknown) =>
-            finish(error instanceof Error ? error : new Error(String(error))),
-          )
+          options.registry
+            .wake(gatewayId)
+            .catch((error: unknown) =>
+              finish(error instanceof Error ? error : new Error(String(error))),
+            )
       })
     },
     async identity() {

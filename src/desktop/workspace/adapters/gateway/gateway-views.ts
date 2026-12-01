@@ -131,10 +131,18 @@ export function channelFrom(wire: WireChannel): Channel {
   const place = {
     place: {
       ...wire.place,
-      twins: wire.place.twins.map((twin) => ({ ...twin, channel: channelIdFrom(twin.channel) })),
+      twins: wire.place.twins.map((twin) => ({
+        ...twin,
+        channel: channelIdFrom(twin.channel),
+      })),
     },
     ...(wire.twinOf
-      ? { twinOf: { gateway: wire.twinOf.gateway, channel: channelIdFrom(wire.twinOf.channel) } }
+      ? {
+          twinOf: {
+            gateway: wire.twinOf.gateway,
+            channel: channelIdFrom(wire.twinOf.channel),
+          },
+        }
       : {}),
   }
   if (wire.channelId === defaultChannelId)
@@ -160,7 +168,6 @@ export function channelFrom(wire: WireChannel): Channel {
     ...place,
   }
 }
-
 
 /** What the adapter knows of a session besides its list row. */
 export interface SummaryContext {

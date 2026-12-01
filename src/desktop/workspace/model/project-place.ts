@@ -24,14 +24,7 @@ export interface WorkingElsewhere {
 }
 
 export type PlaceFailure =
-  | "signIn"
-  | "locked"
-  | "box"
-  | "unreachable"
-  | "twin"
-  | "changed"
-  | "refused"
-  | "lost"
+  "signIn" | "locked" | "box" | "unreachable" | "twin" | "changed" | "refused" | "lost"
 
 export type PlaceSwitch =
   | { readonly phase: "settled"; readonly v: number }
@@ -84,7 +77,11 @@ export type PlaceEvent =
   | { readonly kind: "cancel" }
   | { readonly kind: "retry"; readonly signedIn: boolean }
   /** A step before the commit answered. */
-  | { readonly kind: "done"; readonly v: number; readonly step: Exclude<PlaceStep, "commit"> }
+  | {
+      readonly kind: "done"
+      readonly v: number
+      readonly step: Exclude<PlaceStep, "commit">
+    }
   | {
       readonly kind: "failed"
       readonly v: number
@@ -206,7 +203,11 @@ export function shownPlace(state: PlaceSwitch, home: Place): Place {
  * working too; an idle one is not.
  */
 export function workingElsewhere(
-  sessions: Iterable<{ readonly channelId: string; readonly status: string; readonly gatewayId?: string }>,
+  sessions: Iterable<{
+    readonly channelId: string
+    readonly status: string
+    readonly gatewayId?: string
+  }>,
   project: string,
   target: Place,
   nameOf: (gatewayId: string) => string,

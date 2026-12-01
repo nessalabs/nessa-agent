@@ -28,7 +28,9 @@ const { placeChanged } = workspaceActions
 
 /** Where a project's new sessions start now, as the window last read it. */
 export function placeOf(
-  state: { readonly channels: readonly { id: string; place?: { homeBox: string | null } }[] },
+  state: {
+    readonly channels: readonly { id: string; place?: { homeBox: string | null } }[]
+  },
   channelId: string,
 ): Place {
   const channel = state.channels.find((each) => each.id === channelId)
@@ -91,7 +93,9 @@ export function pickPlace({
       placeName(state),
     )
     const ready = to === "here" || (await signedIn(cloudPlaces?.boat))
-    dispatch(placeEvent(channelId, { kind: "pick", target: to, working, signedIn: ready }))
+    dispatch(
+      placeEvent(channelId, { kind: "pick", target: to, working, signedIn: ready }),
+    )
   }
 }
 
@@ -130,7 +134,10 @@ const refused = (error: unknown): PlaceFailure | undefined =>
     : undefined
 
 /** Runs one step of a switch and hands its answer back to the reducer. */
-function runStep(channelId: string, effect: PlaceEffect): WorkspaceCommand<Promise<void>> {
+function runStep(
+  channelId: string,
+  effect: PlaceEffect,
+): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { cloudPlaces, channels, newId }) => {
     const { v, step, target } = effect
     if (step === "commit") {
@@ -149,7 +156,8 @@ function runStep(channelId: string, effect: PlaceEffect): WorkspaceCommand<Promi
         outcome = "ok"
       } catch (error) {
         const failure = refused(error)
-        outcome = failure === "changed" ? "changed" : failure === "refused" ? "refused" : "lost"
+        outcome =
+          failure === "changed" ? "changed" : failure === "refused" ? "refused" : "lost"
       }
       // The root as the gateway has it now, whatever the answer said.
       await dispatch(loadWorkspace())
@@ -179,13 +187,20 @@ function runStep(channelId: string, effect: PlaceEffect): WorkspaceCommand<Promi
           return
         }
       } else if (step === "box") await cloudPlaces.box()
-      else if (step === "reach") await cloudPlaces.reach((await cloudPlaces.box()).gatewayId)
+      else if (step === "reach")
+        await cloudPlaces.reach((await cloudPlaces.box()).gatewayId)
       else await twinOn((await cloudPlaces.box()).gatewayId)
       dispatch(placeEvent(channelId, { kind: "done", v, step }))
     } catch (error) {
       console.error(`Switching where a project runs failed at ${step}`, error)
       const cause: PlaceFailure =
-        step === "box" ? "box" : step === "reach" ? "unreachable" : step === "twin" ? "twin" : "signIn"
+        step === "box"
+          ? "box"
+          : step === "reach"
+            ? "unreachable"
+            : step === "twin"
+              ? "twin"
+              : "signIn"
       dispatch(placeEvent(channelId, { kind: "failed", v, step, cause }))
     }
 
@@ -196,7 +211,8 @@ function runStep(channelId: string, effect: PlaceEffect): WorkspaceCommand<Promi
      */
     async function twinOn(gatewayId: string): Promise<string> {
       const root = channelOf(getState().workspace, channelId)
-      if (!root || !channels || !cloudPlaces) throw new ChannelCreationError("unavailable")
+      if (!root || !channels || !cloudPlaces)
+        throw new ChannelCreationError("unavailable")
       const identity = await cloudPlaces.identity()
       const model = root.defaults?.model ?? defaultModel()
       if (!model) throw new ChannelCreationError("invalid")

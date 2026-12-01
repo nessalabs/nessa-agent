@@ -101,7 +101,10 @@ export function channelGateway(options: {
         if (error instanceof ChannelCreationError) throw error
         const code = channelRefusal(error)
         if (code !== undefined) throw new ChannelCreationError(failures[code])
-        console.error("Changing where a project runs got no answer the window knows", error)
+        console.error(
+          "Changing where a project runs got no answer the window knows",
+          error,
+        )
         throw new ChannelCreationError("unavailable")
       }
     },

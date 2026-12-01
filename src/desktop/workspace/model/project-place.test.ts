@@ -32,12 +32,19 @@ describe("project place", () => {
       { kind: "done", v: 1, step: "twin" },
       { kind: "committed", v: 1, outcome: "ok", signedIn: true },
     ])
-    expect(effects.map((effect) => effect.step)).toEqual(["box", "reach", "twin", "commit"])
+    expect(effects.map((effect) => effect.step)).toEqual([
+      "box",
+      "reach",
+      "twin",
+      "commit",
+    ])
     expect(state).toEqual({ phase: "settled", v: 1 })
   })
 
   it("signs in to Boat first when it is signed out", () => {
-    const { effects } = run([{ kind: "pick", target: "cloud", working: none, signedIn: false }])
+    const { effects } = run([
+      { kind: "pick", target: "cloud", working: none, signedIn: false },
+    ])
     expect(effects).toEqual([{ step: "signIn", v: 1, target: "cloud" }])
   })
 
@@ -59,7 +66,9 @@ describe("project place", () => {
   })
 
   it("goes back to the Mac with the commit alone", () => {
-    const { effects } = run([{ kind: "pick", target: "here", working: none, signedIn: true }])
+    const { effects } = run([
+      { kind: "pick", target: "here", working: none, signedIn: true },
+    ])
     expect(effects).toEqual([{ step: "commit", v: 1, target: "here" }])
   })
 
@@ -89,16 +98,21 @@ describe("project place", () => {
       { kind: "pick", target: "here", working: none, signedIn: true },
       { kind: "committed", v: 1, outcome: "changed", signedIn: true },
     ])
-    expect(failed.state).toEqual({ phase: "failed", v: 1, target: "here", cause: "changed" })
+    expect(failed.state).toEqual({
+      phase: "failed",
+      v: 1,
+      target: "here",
+      cause: "changed",
+    })
     const again = run([{ kind: "retry", signedIn: true }], failed.state)
     expect(again.effects).toEqual([{ step: "commit", v: 2, target: "here" }])
   })
 
   it("ticks where it is going while it goes, else the home", () => {
     expect(shownPlace(settledPlace, "here")).toBe("here")
-    expect(shownPlace({ phase: "moving", v: 1, target: "cloud", step: "box" }, "here")).toBe(
-      "cloud",
-    )
+    expect(
+      shownPlace({ phase: "moving", v: 1, target: "cloud", step: "box" }, "here"),
+    ).toBe("cloud")
     expect(
       shownPlace({ phase: "failed", v: 1, target: "cloud", cause: "box" }, "here"),
     ).toBe("here")
