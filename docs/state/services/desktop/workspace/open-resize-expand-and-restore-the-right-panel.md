@@ -6,13 +6,14 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "5844ffbda683d702fdfccb24d6a65ff800df6448"
+sourceRevision: "3c84aa8feaeb0425c5db1abc5036d22a3a5c346d"
 sources:
   - "src/desktop/browser/browser-forwards.ts"
   - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
   - "src-tauri/src/preview_forward.rs"
   - "crates/nessa-gateway/src/product/preview/mod.rs"
   - "src/desktop/browser/browser-view.tsx"
+  - "src/desktop/browser/browser-failure.tsx"
   - "src/desktop/browser/browser-surface.tsx"
   - "src/desktop/browser/browser-viewport.ts"
   - "src/desktop/browser/browser-residency.ts"
@@ -21,6 +22,7 @@ sources:
   - "src-tauri/src/preview_pane.rs"
   - "src-tauri/src/preview_pane/linux.rs"
   - "src-tauri/src/preview_pane/lifecycle.rs"
+  - "src-tauri/src/preview_pane/content_process.rs"
   - "src-tauri/src/composition.rs"
   - "src-tauri/src/platform/other/mod.rs"
   - "verification/desktop/scripts/native-browser-pane.mjs"
@@ -85,6 +87,10 @@ Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab**
 stateDiagram-v2
     [*] --> AddressBar: New browser tab
     AddressBar --> Visible: Visit a website
+    AddressBar --> Failed: Cannot create the browser
+    Visible --> Failed: Native view or page process fails
+    Failed --> Visible: Try again and load succeeds
+    Failed --> [*]: Close tab
     Visible --> Hidden: Hide panel or select another tab or chat
     Hidden --> Visible: Show panel with tab selected
     Hidden --> Parked: Five minutes hidden or live-view budget exceeded
@@ -95,7 +101,7 @@ stateDiagram-v2
     Hidden --> [*]: Close tab or remove its chat
 ```
 
-A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. Failed creation leaves the tab free to retry. Reloading or destroying the desktop window disposes of the previous document’s native children.
+A hidden tab retains its page and history until parked. Ten live webviews share a soft budget per window. When another view needs room, the least recently hidden view parks first. Visible views keep their native webviews. Parking releases Nessa’s native webview. Returning to it reloads the last observed URL with fresh page state and history. Closing the tab sends a command to the desktop event loop, which owns and disposes of its native webview. When the browser fails, its tab shows **Browser failed**. You can keep typing in chat, close the tab, or select **Try again** to create a fresh view. Reloading or destroying the desktop window disposes of the previous document’s native children.
 
 ### Preview a cloud dev server
 
