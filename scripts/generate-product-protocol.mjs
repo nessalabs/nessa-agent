@@ -650,8 +650,27 @@ for (const [published, constant] of [
       `The product schema's review bound drifted from the SDK's ${constant}`,
     )
 }
+// A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
+// schema publishes it on each count, and the client reads it from `bounds`.
+const planSteps = (() => {
+  const owned = Number(
+    readFileSync(
+      resolve(root, "crates/nessa-sdk/src/application/agent_execution/executions/events.rs"),
+      "utf8",
+    ).match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1].replaceAll("_", ""),
+  )
+  if (!Number.isSafeInteger(owned)) throw new Error("SDK PlanProgress::MAX_STEPS is not readable")
+  const plan = schema.$defs.ConversationPlanProgress.properties
+  for (const count of ["completed", "inProgress", "total"])
+    if (plan[count].maximum !== owned)
+      throw new Error(
+        `The product schema's plan ${count} bound drifted from the SDK's PlanProgress::MAX_STEPS`,
+      )
+  return owned
+})()
 const bounds = {
   maxOrdinaryResponseBytes,
+  maxPlanSteps: planSteps,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.

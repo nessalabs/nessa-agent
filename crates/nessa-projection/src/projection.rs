@@ -1515,9 +1515,6 @@ impl Projection {
     }
 
     fn observe(&mut self, event: &ExecutionEvent) {
-        if matches!(event.update(), ExecutionUpdate::Plan(_)) {
-            return;
-        }
         let id = event.execution_id().as_str();
         let index = self.ensure_message(id);
         // Decided once, before this event changes anything: a notice is shown

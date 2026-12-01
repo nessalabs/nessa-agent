@@ -1550,8 +1550,6 @@ function summaryRow(
   }
 }
 
-const maxPlanSteps = 256
-
 function planProgress(value: unknown): ConversationPlanProgress {
   const plan = record(value)
   exact(plan, ["completed", "inProgress", "total"])
@@ -1563,7 +1561,7 @@ function planProgress(value: unknown): ConversationPlanProgress {
     (completed as number) < 0 ||
     (inProgress as number) < 0 ||
     (total as number) < 1 ||
-    (total as number) > maxPlanSteps ||
+    (total as number) > bounds.maxPlanSteps ||
     (completed as number) + (inProgress as number) > (total as number)
   )
     throw new Error("Invalid conversation plan")
