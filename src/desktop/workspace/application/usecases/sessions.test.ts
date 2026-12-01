@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { TurnMessage } from "../../model/transcript"
 import { emptyTranscript } from "../../model/transcript"
+import { qualifyEntityId } from "../../model/gateway-id"
 import { astra, shownIn, summary, testIndex } from "../../testing"
 import {
   initialWorkspace,
@@ -12,6 +13,7 @@ import {
   approvalAnswering,
   approvalFailed,
   chooseModel,
+  composerImagesAdded,
   composerTextChanged,
   messageDelivered,
   messageResent,
@@ -523,6 +525,107 @@ describe("what the person changes", () => {
     expect(discarded.drafts).toEqual({})
   })
 
+  it("keeps separate composer input when a refused first Talk send is discarded off-pane", () => {
+    const attached = {
+      id: "image",
+      kind: "image" as const,
+      name: "test.png",
+      mimeType: "image/png",
+      size: 1,
+      url: "blob:test",
+    }
+    const draft = createDraft(loaded(), { draftId: "new" })
+    const typed = composerTextChanged(draft, { sessionId: "new", text: "Still typing" })
+    const withImages = composerImagesAdded(typed, {
+      sessionId: "new",
+      images: [attached],
+    })
+    const sent = messageSent(withImages, {
+      initiator: "person",
+      sessionId: "new",
+      message: { ...message("spoken", "Talk text"), spoken: true },
+    })
+    const refused = sendFailed(sent, {
+      sessionId: "new",
+      messageId: "spoken",
+      reason: "unavailable",
+    })
+    const elsewhere = openSession(refused, { sessionId: "a" })
+    const discarded = unsentDiscarded(elsewhere, {
+      sessionId: "new",
+      messageId: "spoken",
+    })
+    expect(discarded.sessions.new).toBeUndefined()
+    expect(discarded.outbox.new).toBeUndefined()
+    expect(shown(discarded)).toEqual(["a"])
+    const recovered = createDraft(discarded, {
+      draftId: "another",
+      channelId: "desktop",
+      restore: true,
+    })
+    expect(shown(recovered)).toEqual(["new"])
+    expect(recovered.composerText.new?.text).toBe("Still typing")
+    expect(recovered.composerImages.new).toEqual([attached])
+  })
+
+  it("only reopens a stranded Talk draft in its originating gateway", () => {
+    const local = testIndex()
+    const sectionId = qualifyEntityId("remote", "starred")
+    const channelId = qualifyEntityId("remote", "desktop")
+    const id = qualifyEntityId("remote", "new")
+    const full = {
+      ...local,
+      sections: [...local.sections, { id: sectionId, name: "Remote" }],
+      channels: [...local.channels, { ...local.channels[0], id: channelId, sectionId }],
+    }
+    const seeded = indexLoaded(initialWorkspace, {
+      index: full,
+      draftId: "init",
+      read: "one",
+    })
+    const draft = createDraft(seeded, { draftId: id, channelId })
+    const typed = composerTextChanged(draft, { sessionId: id, text: "Keep in remote" })
+    const sent = messageSent(typed, {
+      initiator: "person",
+      sessionId: id,
+      message: { ...message("spoken", "First Talk turn"), spoken: true },
+    })
+    const refused = sendFailed(sent, {
+      sessionId: id,
+      messageId: "spoken",
+      reason: "unavailable",
+    })
+    const elsewhere = openSession(refused, { sessionId: "a" })
+    const withoutRemote = indexLoaded(elsewhere, {
+      index: local,
+      draftId: "init",
+      read: "two",
+    })
+    const discarded = unsentDiscarded(withoutRemote, {
+      sessionId: id,
+      messageId: "spoken",
+    })
+    expect(discarded.drafts[id]?.channelId).toBe(channelId)
+    const localNew = createDraft(discarded, {
+      draftId: "local-new",
+      channelId: "desktop",
+      restore: true,
+    })
+    expect(shown(localNew)).toEqual(["local-new"])
+    const restored = indexLoaded(localNew, {
+      index: full,
+      draftId: "init",
+      read: "three",
+    })
+    const remoteNew = createDraft(restored, {
+      draftId: "remote-new",
+      channelId,
+      restore: true,
+    })
+    expect(shown(remoteNew)).toEqual([id])
+    expect(remoteNew.composerText[id]?.text).toBe("Keep in remote")
+  })
+
   it("releases a refused first send when its channel has disappeared", () => {
     const drafted = createDraft(loaded(), { draftId: "new" })
     const sent = messageSent(drafted, {
@@ -574,9 +677,9 @@ describe("what is typed and not sent", () => {
       text: "half a thought",
     })
     const elsewhere = openSession(typed, { sessionId: "c" })
-    expect(elsewhere.composerText.a).toBe("half a thought")
+    expect(elsewhere.composerText.a?.text).toBe("half a thought")
     const back = openSession(elsewhere, { sessionId: "a" })
-    expect(back.composerText.a).toBe("half a thought")
+    expect(back.composerText.a).toBe(typed.composerText.a)
   })
 
   it("keeps nothing for an empty field, or for a session the window does not hold", () => {
@@ -591,7 +694,7 @@ describe("what is typed and not sent", () => {
     )
   })
 
-  it("goes when the person sends it, and stays when an agent sends a message of its own", () => {
+  it("consumes only the selected composer text", () => {
     const typed = composerTextChanged(loadedState(), {
       sessionId: "a",
       text: "half a thought",
@@ -601,13 +704,79 @@ describe("what is typed and not sent", () => {
       sessionId: "a",
       message: message("m1", "the agent's words"),
     })
-    expect(byAgent.composerText.a).toBe("half a thought")
+    expect(byAgent.composerText.a).toBe(typed.composerText.a)
     const byPerson = messageSent(typed, {
       initiator: "person",
       sessionId: "a",
       message: message("m2", "half a thought"),
+      selection: { draft: typed.composerText.a },
     })
     expect(byPerson.composerText.a).toBeUndefined()
+  })
+
+  it("refuses the old selection of a replaced draft with the same text", () => {
+    const draft = createDraft(loadedState(), { draftId: "new" })
+    const typed = composerTextChanged(draft, { sessionId: "new", text: "the same words" })
+    const selection = typed.composerText.new
+    const started = messageSent(typed, {
+      initiator: "person",
+      sessionId: "new",
+      message: message("first", selection.text),
+      selection: { draft: selection },
+    })
+    const replaced = composerTextChanged(started, {
+      sessionId: "new",
+      text: selection.text,
+    })
+    expect(
+      messageSent(replaced, {
+        initiator: "person",
+        sessionId: "new",
+        message: message("stale", selection.text),
+        selection: { draft: selection },
+      }),
+    ).toBe(replaced)
+  })
+
+  it("refuses to consume the draft into a non-user row", () => {
+    const typed = composerTextChanged(loadedState(), {
+      sessionId: "a",
+      text: "same words",
+    })
+    expect(
+      messageSent(typed, {
+        initiator: "person",
+        sessionId: "a",
+        message: { ...message("agent", "same words"), role: "agent" },
+        selection: { draft: typed.composerText.a },
+      }),
+    ).toBe(typed)
+  })
+
+  it("takes attachment bytes only from the workspace's matching attachment", () => {
+    const attachment = {
+      id: "attachment",
+      kind: "image" as const,
+      name: "draft.png",
+      mimeType: "image/png",
+      size: 1,
+      url: "blob:workspace",
+    }
+    const state = composerImagesAdded(loadedState(), {
+      sessionId: "a",
+      images: [attachment],
+    })
+    const sent = messageSent(state, {
+      sessionId: "a",
+      initiator: "person",
+      selection: { draft: undefined, imageIds: [attachment.id] },
+      message: {
+        ...message("image-send", ""),
+        localImages: [{ ...attachment, url: "blob:caller" }],
+      },
+    })
+    expect(sent.outbox.a[0].localImages).toEqual([attachment])
+    expect(sent.composerImages.a).toBeUndefined()
   })
 
   it("goes with its session removed, and stays with a new session another chat took the pane of", () => {
@@ -622,8 +791,8 @@ describe("what is typed and not sent", () => {
       sessionId: "new",
       text: "y",
     })
-    expect(drafted.composerText.new).toBe("y")
+    expect(drafted.composerText.new?.text).toBe("y")
     const replaced = openSession(drafted, { sessionId: "c" })
-    expect(replaced.composerText.new).toBe("y")
+    expect(replaced.composerText.new).toBe(drafted.composerText.new)
   })
 })

@@ -473,9 +473,108 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    fn verify_with_runtime_directory(
+        mut verifier: std::process::Command,
+        supplied: Option<&Path>,
+        temporary_parent: &Path,
+    ) -> std::io::Result<std::process::Output> {
+        use std::{
+            fs,
+            os::unix::fs::{MetadataExt, PermissionsExt},
+        };
+
+        if let Some(path) = supplied.filter(|path| {
+            path.is_absolute()
+                && fs::metadata(path).is_ok_and(|metadata| {
+                    metadata.is_dir()
+                        && metadata.uid() == unsafe { libc::geteuid() }
+                        && metadata.mode() & 0o7777 == 0o700
+                })
+        }) {
+            return verifier.env("XDG_RUNTIME_DIR", path).output();
+        }
+
+        let runtime = tempfile::Builder::new()
+            .prefix("systemd-runtime-")
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir_in(temporary_parent)?;
+        fs::set_permissions(runtime.path(), fs::Permissions::from_mode(0o700))?;
+        verifier.env("XDG_RUNTIME_DIR", runtime.path()).output()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn verifier_preserves_a_usable_runtime_directory() {
+        use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+        let supplied = tempfile::tempdir().unwrap();
+        fs::set_permissions(supplied.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let mut verifier = Command::new("/bin/sh");
+        verifier
+            .args(["-c", r#"test "$XDG_RUNTIME_DIR" = "$1""#, "sh"])
+            .arg(supplied.path());
+        let output =
+            verify_with_runtime_directory(verifier, Some(supplied.path()), supplied.path())
+                .unwrap();
+
+        assert!(output.status.success());
+        assert!(fs::read_dir(supplied.path()).unwrap().next().is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn verifier_uses_and_cleans_a_private_runtime_directory() {
+        use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+        let temporary = tempfile::tempdir().unwrap();
+        let parent = temporary.path().canonicalize().unwrap();
+        let unusable = tempfile::tempdir().unwrap();
+        fs::set_permissions(unusable.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        let missing = parent.join("missing-runtime");
+        let file = tempfile::NamedTempFile::new().unwrap();
+        for supplied in [
+            None,
+            Some(unusable.path()),
+            Some(&missing),
+            Some(file.path()),
+        ] {
+            for exit in [0, 42] {
+                let mut verifier = Command::new("/bin/sh");
+                verifier
+                    .args([
+                        "-ec",
+                        r#"test "$(stat -c '%a:%u' "$XDG_RUNTIME_DIR")" = "700:$(id -u)"
+                           test "${XDG_RUNTIME_DIR%/*}" = "$1"
+                           touch "$XDG_RUNTIME_DIR/probe"
+                           exit "$2""#,
+                        "sh",
+                    ])
+                    .arg(&parent)
+                    .arg(exit.to_string());
+                let output = verify_with_runtime_directory(verifier, supplied, &parent).unwrap();
+                assert_eq!(output.status.code(), Some(exit));
+                assert!(fs::read_dir(&parent).unwrap().next().is_none());
+            }
+        }
+
+        let error = verify_with_runtime_directory(
+            Command::new(parent.join("missing-verifier")),
+            None,
+            &parent,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        assert!(fs::read_dir(&parent).unwrap().next().is_none());
+        assert_eq!(
+            fs::metadata(unusable.path()).unwrap().permissions().mode() & 0o7777,
+            0o755
+        );
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn systemd_analyze_accepts_the_rendered_user_unit() {
-        use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+        use std::{env, fs, os::unix::fs::PermissionsExt, process::Command};
 
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().canonicalize().unwrap();
@@ -507,11 +606,12 @@ mod tests {
         .unwrap();
         let path = root.join(unit.as_str());
         fs::write(&path, rendered.bytes).unwrap();
-        let output = Command::new("systemd-analyze")
-            .args(["--user", "verify"])
-            .arg(&path)
-            .output()
-            .expect("Ubuntu desktop CI must provide systemd-analyze");
+        let supplied = env::var_os("XDG_RUNTIME_DIR");
+        let mut verifier = Command::new("systemd-analyze");
+        verifier.args(["--user", "verify"]).arg(&path);
+        let output =
+            verify_with_runtime_directory(verifier, supplied.as_deref().map(Path::new), &root)
+                .expect("could not prepare and run systemd-analyze for the rendered user unit");
         assert!(
             output.status.success(),
             "systemd-analyze rejected the rendered unit: {}",

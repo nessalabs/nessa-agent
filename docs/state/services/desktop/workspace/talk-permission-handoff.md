@@ -6,7 +6,7 @@ status: implemented
 summary: Keep a granted track releasable even when Talk aborts between
   permission and capture.
 parent: desktop-workspace
-sourceRevision: "b0f6a39968f58a9a28fa2c62ad397fd1e7a7c0c8"
+sourceRevision: "6a1224fb1ed6aae75f7871af09348c5d7a74c23c"
 sources:
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
@@ -39,12 +39,13 @@ modelCheck:
 ---
 # Keep ownership of a granted Talk microphone
 
-Pausing or ending Talk releases the microphone tracks owned by that connection,
-even if permission has just returned and peer setup has not started. This page
+Pausing or ending Talk attempts to stop its own microphone tracks, even if
+permission has just returned and peer setup has not started. It cannot
+confirm release unless all those tracks report that they ended. This page
 owns the Talk transport's track lifetime; the [call lifecycle](voice-call.md)
 still owns conversation events, provider connection policy and speech sends.
-Sharing the microphone with [local dictation](../chat/dictate-into-the-composer.md)
-is separate.
+The [desktop capture lease](../capture-lease.md) separately owns real Talk's
+local admission and the proposed arbitration with Dictate.
 
 ## When permission arrives during Pause or End
 
@@ -65,10 +66,11 @@ stateDiagram-v2
     Asking --> Handoff: Grant [live attempt] / adopt exact stream before resolving
     Asking --> Retired: Abort or matching denial / retire without a track
     Handoff --> Capture: Continuation [same live attempt and track] / start peer setup
-    Handoff --> Retired: Abort / stop adopted track
+    Handoff --> Retired: Abort / attempt stop of adopted tracks
+    Handoff --> Retired: Track enumeration fails / report setup refusal, leave release unconfirmed
     Capture --> Capture: Connection returned [current attempt] / publish
-    Capture --> Retired: Abort, setup failure or close / stop own track
-    Retired --> Retired: Late grant / stop its own tracks
+    Capture --> Retired: Abort, setup failure or close / attempt stop of own tracks
+    Retired --> Retired: Late grant / attempt stop of only that grant's tracks
     Retired --> Retired: Late continuation / do not start peer setup
     Retired --> Retired: Late connection / close its return without publication
     class Asking waiting
@@ -77,11 +79,14 @@ stateDiagram-v2
     class Retired ended
 ```
 
-The first terminal path stops the adopted tracks, clears playback and closes
-that attempt's peer and audio context if they were created. Later terminal
-paths find the attempt retired. A pending browser permission request can
-outlive cancellation; if it grants a stream later, only that request's tracks
-are stopped. The browser promise settles once. It may never settle at all.
+The first terminal path attempts to stop the adopted tracks, clears playback,
+and closes that attempt's peer and audio context if they were created. If it
+cannot enumerate the tracks or confirm that every stop ended its track, it
+warns and leaves the adopted lease Releasing. Later terminal paths find the
+attempt retired. A pending browser permission request can outlive cancellation.
+A late, unadopted grant gets one cleanup attempt on its own tracks; failure
+warns without changing the successor's lease. The browser promise settles
+once. It may never settle at all.
 
 ## Implementation evidence
 
@@ -113,16 +118,17 @@ scripted realtime provider for Talk, Pause, Resume and End. It passed in
 Chromium and WebKit, each with its own disposable gateway and vault; it
 does not exercise the WebRTC adapter. Neither check qualifies physical microphone
 indicators, native permission or live provider audio. This review covers
-the Talk transport handoff, not the proposed shared microphone lease or the
+the Talk transport handoff, not shared-lease arbitration or the
 rest of the call model.
 
 ## Bounded rule model
 
-Two Talk attempts explore permission success or denial, abort before and after the grant, the boundary before peer setup, and a late provider connection return. One stream stands for the tracks owned by that request. This abstracts native scheduling, physical hardware, peer configuration, provider failures and UI. A callback is never assumed to arrive, so deadlock checking is off and there is no liveness guarantee. The dictation model consumes this ownership contract; it does not restage this handoff or certify the existing transport.
+Two Talk attempts explore permission success or denial, abort before and after the grant, the boundary before peer setup, and a late provider connection return. One stream stands for the tracks owned by that request. The model assumes the attempted track stop succeeds; it abstracts native scheduling, physical hardware, peer configuration, provider failures and UI. A callback is never assumed to arrive, so deadlock checking is off and there is no liveness guarantee. The dictation model consumes this ownership contract; it does not restage this handoff or certify the existing transport.
 
 On 2026-11-30, the Nessa Docs checker at
 `35faf58ca47d19841cdc27f9c253fc4a0a297358` ran TLC 1.7.4 and explored 71 distinct
-states in this unmodified model at the source checkpoint above (2,000-state
+states in this unmodified model at the historical model receipt's source
+`17661192a5b65f7c8c84da06ee0d6ef141ffb873` (2,000-state
 and 20-second bounds). All five rules
 held; none broke or were unchecked. The spec SHA-256 is
 `9880bbc81f420b80cfc795b2cd07b81a24fd9cfb96ce19979151da7e83f066e0` and the

@@ -8820,6 +8820,8 @@ const steps = {
           .getAttribute("data-phase", { timeout: 1_000 })
           .catch(() => null)
       const callsBeforeNew = realtime.calls()
+      const unsent = prompt(run, "Unsent composer text", step, " voice draft")
+      await newHome.locator(css.field).fill(unsent)
       await homeTalk.click()
       if (
         !(await waitFor(
@@ -8849,6 +8851,14 @@ const steps = {
         )
           failures.push(
             "what was said on a new chat's home did not start the chat with the call in it",
+          )
+        const promotedDraft = run.page.locator(`${css.focusedPane} ${css.field}`)
+        if (
+          (await promotedDraft.inputValue({ timeout: 5_000 }).catch(() => null)) !==
+          unsent
+        )
+          failures.push(
+            "the first spoken send consumed the new chat's unsent composer text",
           )
         if (
           !(await waitFor(
@@ -15735,11 +15745,15 @@ const steps = {
     // Picked with the composer's Attach button, from the system's picker: a
     // file no model takes as an image, and an image.
     const notes = Buffer.from(`notes for step ${step.index}\n`)
-    const attach = dock(run.page).getByRole("button", { name: "Attach files" })
-    const [chooser] = await Promise.all([
-      run.page.waitForEvent("filechooser", { timeout: 5000 }),
-      attach.click(),
-    ]).catch(() => [undefined])
+    const pick = async () => {
+      const attach = dock(run.page).getByRole(...composerControls.attachFiles)
+      const [chooser] = await Promise.all([
+        run.page.waitForEvent("filechooser", { timeout: 5000 }),
+        attach.click(),
+      ]).catch(() => [undefined])
+      return chooser
+    }
+    const chooser = await pick()
     if (!chooser) {
       failures.push("the composer's Attach button opened no file picker")
       return
@@ -15749,7 +15763,7 @@ const steps = {
       { name: "notes.txt", mimeType: "text/plain", buffer: notes },
       { name: "picked.png", mimeType: "image/png", buffer: tinyPng },
     ])
-    const tiles = dock(run.page).locator(".desktop-composer-image")
+    const tiles = dock(run.page).locator(composerControls.attachment)
     const fileTile = tiles.filter({ hasText: "notes.txt" })
     if (
       !(await waitFor(
@@ -15826,6 +15840,46 @@ const steps = {
     else if (run.evidence)
       await bubble.screenshot({
         path: join(run.evidence, `attach-${run.engine}-${step.index}-sent.png`),
+      })
+
+    const fileOnly = await pick()
+    if (!fileOnly) {
+      failures.push("the attachment-only Send could not open the file picker")
+      return
+    }
+    const name = `${STRESS.attachmentOnly}-${step.index}.txt`
+    await fileOnly.setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(name) })
+    await tiles.getByText(name, { exact: true }).waitFor({ timeout: 5000 })
+    const prior = await send(run, run.main.id, "   ", failures)
+    const completed = await waitFor(async () => {
+      const view = await run.client.conversation.read(run.main.id)
+      const next = view.messages.filter(({ executionId }) => !prior.has(executionId))
+      return next.length === 1 && ended(next[0]) ? next[0] : undefined
+    }, 30_000)
+    if (
+      completed?.status !== "completed" ||
+      completed.userText !== "" ||
+      completed.uploads?.length !== 1 ||
+      completed.uploads[0].name !== name
+    )
+      failures.push(
+        `attachment-only turn: expected completed with ${name} and no text; got ${completed?.status ?? "no turn"} with ${JSON.stringify(completed?.uploads?.map(({ name }) => name))} and text ${JSON.stringify(completed?.userText)}`,
+      )
+    if ((await tiles.count()) !== 0)
+      failures.push("the attachment-only Send left a file in the composer")
+    const sourceFile = run.page
+      .locator('ul[aria-label="1 attachment"]:not([data-local-images])')
+      .getByText(name, { exact: true })
+    const fileInTranscript = run.page
+      .locator('.workspace-message[data-role="user"]')
+      .filter({ has: sourceFile })
+    if (!(await waitFor(async () => (await fileInTranscript.count()) === 1, 10_000)))
+      failures.push(
+        `the source-backed user message does not show the attachment-only file ${name}`,
+      )
+    else if (run.evidence)
+      await fileInTranscript.screenshot({
+        path: join(run.evidence, `attach-${run.engine}-${step.index}-file-only.png`),
       })
   },
   async terminal(run, step, failures) {

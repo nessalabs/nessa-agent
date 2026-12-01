@@ -11,7 +11,7 @@ import { DesktopIcon } from "../../../ui/icons"
 import { tooltip } from "../../../ui/tooltip"
 import { sendMessage, setComposerText } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectComposerText, selectSending } from "../../adapters/store/selectors"
+import { selectComposerDraft, selectSending } from "../../adapters/store/selectors"
 
 /**
  * Which session's reply pill holds the caret, or is to take it (⌘R), for as
@@ -67,7 +67,8 @@ export function ReplyPill({
   onLeave: () => void
 }) {
   const dispatch = useWorkspaceDispatch()
-  const draft = useWorkspaceSelector((state) => selectComposerText(state, sessionId))
+  const selection = useWorkspaceSelector((state) => selectComposerDraft(state, sessionId))
+  const draft = selection?.text ?? ""
   const sending = useWorkspaceSelector((state) => selectSending(state, sessionId))
   const own = useRef<HTMLTextAreaElement>(null)
   const field = fieldRef ?? own
@@ -91,7 +92,9 @@ export function ReplyPill({
   // Sent, the text goes by the workspace's own rule (`sendMessage`), as from the pane.
   const send = () => {
     if (draft.trim() === "") return
-    void dispatch(sendMessage({ sessionId, text: draft, initiator: "person" }))
+    void dispatch(
+      sendMessage({ sessionId, initiator: "person", selection: { draft: selection } }),
+    )
   }
 
   return (

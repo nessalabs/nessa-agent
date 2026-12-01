@@ -1,7 +1,53 @@
 // Finite negative controls for desktop owners and the two local attachment UI owners.
 // Each mutation removes one load-bearing identity, admission, publication or evidence rule.
 // Expected invariant names come from pinned TLC counterexamples; the harness checks them again.
+import { uncertainStop } from "./desktop-capture.mjs"
+
 export const probes = [
+  {
+    document: uncertainStop.document,
+    name: uncertainStop.name,
+    expectedRules: uncertainStop.expectedRules,
+    mutate: (spec) => spec.replace(uncertainStop.before, uncertainStop.after),
+  },
+  {
+    document: "desktop-workspace-start-a-workspace-session-send-and-retry",
+    name: "Admit a second row with the first row's ID",
+    expectedRules: ["UniqueLiveRows", "ExactReceiptSettlement"],
+    mutate: (spec) =>
+      spec.replace("~Held(id) /\\ matched /\\ hasPayload", "matched /\\ hasPayload"),
+  },
+  {
+    document: "desktop-workspace-start-a-workspace-session-send-and-retry",
+    name: "Leave selected whitespace behind when attachments are sent",
+    expectedRules: ["ConsumeSelectedInput"],
+    mutate: (spec) =>
+      spec.replace("!.draft = 0, !.attached", "!.draft = s.draft, !.attached"),
+  },
+  {
+    document: "desktop-workspace-start-a-workspace-session-send-and-retry",
+    name: "Admit a stale whitespace selection",
+    expectedRules: ["EligibleSelectionOnly"],
+    mutate: (spec) =>
+      spec.replace("~Held(id) /\\ matched /\\ hasPayload", "~Held(id) /\\ hasPayload"),
+  },
+  {
+    document: "desktop-workspace-start-a-workspace-session-send-and-retry",
+    name: "Admit whitespace without attachments",
+    expectedRules: ["EligibleSelectionOnly"],
+    mutate: (spec) =>
+      spec.replace("~Held(id) /\\ matched /\\ hasPayload", "~Held(id) /\\ matched"),
+  },
+  {
+    document: "desktop-workspace-start-a-workspace-session-send-and-retry",
+    name: "Consume the selected input even though its message ID is refused",
+    expectedRules: ["RefusalKeepsInput"],
+    mutate: (spec) =>
+      spec.replace(
+        '!.decision = "NotAsked", !.offered = Input',
+        '!.decision = "NotAsked", !.offered = Input, !.draft = IF Held(id) THEN 0 ELSE @, !.attached = IF Held(id) THEN FALSE ELSE @',
+      ),
+  },
   {
     document: "desktop-gateway-entry",
     name: "Show an older mount's connection that opened again on its own",

@@ -17,6 +17,7 @@ import { loadWorkspace, newSession } from "../../adapters/store/commands"
 import { paneFrame } from "../../../split-panes/testing"
 import { placements as placementsOf } from "../../../split-panes/model/pane-sizing"
 import { selectPanes } from "../../adapters/store/selectors"
+import { workspaceActions } from "../../adapters/store/slice"
 import { ClockProvider } from "../../../../clock"
 import { fakeSource, settle, testStore } from "../../testing"
 import { Pane } from "./pane"
@@ -50,7 +51,7 @@ afterEach(async () => {
   host.remove()
 })
 
-it("lets go of the home's field before the first message is written, not after", async () => {
+it("refuses unseen attachments, then lets go of focus before admitting the Home send", async () => {
   const store = testStore(fakeSource())
   await store.dispatch(loadWorkspace())
   store.dispatch(newSession())
@@ -85,6 +86,23 @@ it("lets go of the home's field before the first message is written, not after",
   })
   field.focus()
   expect(document.activeElement).toBe(field)
+  const sessionId = Object.keys(store.getState().workspace.composerText)[0]
+  const image = {
+    id: "new",
+    kind: "image" as const,
+    name: "new.png",
+    mimeType: "image/png",
+    size: 1,
+    url: "blob:new",
+  }
+  await act(async () => {
+    store.dispatch(workspaceActions.composerImagesAdded({ sessionId, images: [image] }))
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  expect(store.getState().workspace.outbox[sessionId]).toBeUndefined()
+  expect(store.getState().workspace.composerText[sessionId]?.text).toBe("Hello")
+  expect(store.getState().workspace.composerImages[sessionId]).toEqual([image])
+  field.focus()
 
   // What held focus each time the store changed during the send.
   const focusAtWrite: (Element | null)[] = []
@@ -99,6 +117,7 @@ it("lets go of the home's field before the first message is written, not after",
   }
   // The send happened: the message waits in the outbox.
   expect(JSON.stringify(store.getState().workspace.outbox)).toContain('"text":"Hello"')
+  expect(store.getState().workspace.composerText).toEqual({})
   expect(focusAtWrite.length).toBeGreaterThan(0)
   expect(
     focusAtWrite[0],

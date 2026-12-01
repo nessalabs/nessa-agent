@@ -46,9 +46,11 @@ import {
   channelOf,
   draftOf,
   entry,
+  holdsOutboxEntry,
   modelForNextTurn,
   onScreen,
   sessionOf,
+  type ComposerSelection,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
@@ -101,7 +103,8 @@ function deliver(
   return async (dispatch, getState, { workspace }) => {
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
-    if (!session) return "not-asked"
+    const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
+    if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
     // The index may have removed a local session's channel while the model
     // step yielded. Check at the effect boundary, not only at command entry.
     if (!hasCurrentHome(state, sessionId)) {
@@ -120,6 +123,7 @@ function deliver(
     // Captured by this message: a pick after it is the newer word, not this one.
     if (starting?.by === "person")
       dispatch(accessCaptured({ sessionId, mode: starting.mode }))
+    if (!stillHeld()) return "not-asked"
     const ask = (access: AccessMode | undefined) =>
       workspace.send({
         sessionId,
@@ -149,29 +153,31 @@ function deliver(
           error.diagnostic?.code !== "approval_mode_unavailable"
         )
           throw error
+        if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
-      dispatch(messageDelivered({ sessionId, messageId: message.id }))
+      if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {
       const reason = failureReason(error)
-      dispatch(
-        sendFailed({
-          sessionId,
-          messageId: message.id,
-          reason,
-          model,
-          diagnostic:
-            error instanceof WorkspaceSourceError
-              ? error.diagnostic
-              : {
-                  message:
-                    error instanceof Error
-                      ? error.message
-                      : "The gateway request failed.",
-                },
-        }),
-      )
+      if (stillHeld())
+        dispatch(
+          sendFailed({
+            sessionId,
+            messageId: message.id,
+            reason,
+            model,
+            diagnostic:
+              error instanceof WorkspaceSourceError
+                ? error.diagnostic
+                : {
+                    message:
+                      error instanceof Error
+                        ? error.message
+                        : "The gateway request failed.",
+                  },
+          }),
+        )
       return outcomeOf(reason)
     }
   }
@@ -194,40 +200,26 @@ export function sendMessage({
   sessionId,
   text,
   initiator,
-  withImages = false,
   messageId,
   spoken = false,
+  selection,
 }: {
   sessionId: string
-  text: string
-  /** The person said it aloud (Talk) rather than typed it. */
-  spoken?: boolean
   /**
    * The message's id, when the caller follows the turn it starts (the turn's
    * execution id is the message's); otherwise a new one.
    */
   messageId?: string
-  /** Who sent it, for the source's record: the person at the composer, or an agent. */
-  initiator: Initiator
-  /**
-   * Whether the message takes the images on the session's composer: only a
-   * send from the composer that shows them does, so a reply sent from
-   * elsewhere never carries images the person cannot see.
-   */
-  withImages?: boolean
-}): WorkspaceCommand<Promise<SendOutcome>> {
+} & (
+  | { initiator: Initiator; text: string; spoken?: boolean; selection?: never }
+  | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
+)): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { now, newId }) => {
-    const content = text.trim()
+    const content = (selection?.draft?.text ?? text ?? "").trim()
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
-    // The person's send from the composer takes what they pasted with it;
-    // any other message leaves the composer's images where they are.
-    const images =
-      withImages && initiator === "person"
-        ? (entry(state.composerImages, sessionId) ?? [])
-        : []
     if (
-      (!content && images.length === 0) ||
+      (!content && !selection?.imageIds?.length) ||
       !model ||
       !hasCurrentHome(state, sessionId) ||
       modelChanging(state, sessionId)
@@ -238,12 +230,16 @@ export function sendMessage({
       role: "user",
       at: now(),
       parts: [{ kind: "text", text: content }],
-      ...(images.length ? { localImages: images } : {}),
       ...(spoken ? { spoken: true as const } : {}),
       delivery: { state: "sending" },
     }
-    dispatch(messageSent({ sessionId, message, initiator }))
-    return dispatch(deliverOnStagedModel(sessionId, message, model, initiator))
+    const previous = entry(getState().workspace.outbox, sessionId)
+    dispatch(messageSent({ sessionId, message, initiator, selection }))
+    const admitted = entry(getState().workspace.outbox, sessionId)?.find(
+      (row) => row.id === message.id && !previous?.includes(row),
+    )
+    if (!admitted) return "not-asked"
+    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
 }
 
@@ -319,10 +315,11 @@ function deliverOnStagedModel(
   model: ModelRef,
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
-  return async (dispatch) => {
-    const staged = await dispatch(applyStagedModel(sessionId))
+  return async (dispatch, getState) => {
+    const staged = await dispatch(applyStagedModel(sessionId, message))
     if (staged.applied)
       return dispatch(deliver(sessionId, message, staged.model, initiator))
+    if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"
     dispatch(
       sendFailed({
         sessionId,
@@ -363,7 +360,11 @@ export function resendMessage({
     )
       return "not-asked"
     dispatch(messageResent({ sessionId, messageId }))
-    return dispatch(deliverOnStagedModel(sessionId, refused, model, initiator))
+    const admitted = entry(getState().workspace.outbox, sessionId)?.find(
+      (row) => row.id === messageId && row.delivery?.state === "sending",
+    )
+    if (!admitted) return "not-asked"
+    return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
 }
 

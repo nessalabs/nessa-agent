@@ -171,7 +171,7 @@ export const KNOBS = {
   },
   attaches: {
     default: 1,
-    what: "a file and an image picked with the composer's Attach button, sent with the message: the image handed to the agent as one, the file placed where it works",
+    what: "a file and an image picked and sent with text, then a file sent from a whitespace draft that clears on admission",
   },
   tables: {
     default: 1,
