@@ -145,6 +145,7 @@ const CHANNEL_KEYS = [
   "agent",
   "model",
   "approvalMode",
+  "notes",
   "createdAtMs",
   "coordinatorConversationId",
   "coordinatorOn",
@@ -174,6 +175,7 @@ function channel(value: unknown, invalid: string): Channel {
     !nullableText(value.model) ||
     typeof value.approvalMode !== "string" ||
     !MODES.has(value.approvalMode) ||
+    typeof value.notes !== "string" ||
     !Number.isSafeInteger(value.createdAtMs) ||
     (value.createdAtMs as number) < 0
   )
@@ -188,6 +190,7 @@ function channel(value: unknown, invalid: string): Channel {
     agent: value.agent as string | null,
     model: value.model as string | null,
     approvalMode: value.approvalMode as ApprovalMode,
+    notes: value.notes,
     createdAtMs: value.createdAtMs as number,
     coordinatorConversationId: value.coordinatorConversationId as string | null,
     coordinatorOn: value.coordinatorOn,

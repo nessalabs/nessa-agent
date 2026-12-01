@@ -165,6 +165,7 @@ export function channelFrom(wire: WireChannel): Channel {
     ...coordinator,
     access: wire.approvalMode,
     ...(model ? { defaults: { model, access: wire.approvalMode } } : {}),
+    ...(wire.notes === "" ? {} : { notes: wire.notes }),
     ...place,
   }
 }

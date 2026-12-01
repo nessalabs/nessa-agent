@@ -19,6 +19,7 @@ const made: WireChannel = {
   agent: "codex",
   model: "gpt-5.6-terra",
   approvalMode: "auto",
+  notes: "",
   coordinatorConversationId: null,
   coordinatorOn: false,
   place: { version: 0, homeBox: null, twins: [] },

@@ -53,7 +53,9 @@ another place is not built yet.
 | Which box is the person's | The Mac gateway's Cloud Box store (`cloud.boxes.ensure`) |
 | That a channel is a twin, and of which root | The twin's own record on the box (`twinOf`) |
 | What a new session starts with (agent, model, access) | The root channel; the twin keeps none of its own |
+| What every agent in the project is told (its notes) | The root channel, fixed when it is made; the twin is made with the same words, so the copy can never differ |
 | Whether the box gateway is reachable | The desktop gateway registry entry |
+| The window's connection to the box | The desktop gateway registry: one enrollment per cloud, which every project switching at once waits for |
 | A switch in progress | The desktop `project-place` reducer, one per project |
 
 A project can switch only when its root is on the Mac's own gateway, the one
@@ -74,6 +76,10 @@ A twin is an ordinary channel on the box, made by `channel.create` with
 `home-<Mac gateway id>-<root channel id>`, so asking again returns the same
 channel. The box itself says it is a twin, so the window hides it even when the
 Mac's gateway has not loaded yet, and shows its sessions under the root.
+The twin is made with the root's notes, which `channel.list` lists and which
+never change once a channel is made, so an agent on the box is told what one
+on the Mac is. The root's attached files are paths on the Mac; the box cannot
+read them, so the twin has none.
 
 `cloud.boxes.ensure` holds one lock per cloud. It resumes the newest box of
 that cloud that is still being made or is made; one that was refused or

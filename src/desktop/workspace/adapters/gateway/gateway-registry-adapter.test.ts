@@ -450,7 +450,13 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       newId: () => "11111111-2222-3333-4444-555555555555",
     })
 
-    const created = await registry.ensureCloudBox!("agent37")
+    // Two projects switching at once share one enrollment, so the second
+    // never replaces the connection the first was given.
+    const [created, together] = await Promise.all([
+      registry.ensureCloudBox!("agent37"),
+      registry.ensureCloudBox!("agent37"),
+    ])
+    expect(together).toBe(created)
     // The gateway's id is the one its own handshake reported.
     expect(created.gatewayId).toBe("gw-cloud-1")
     expect(cloudBoxes.ensure).toHaveBeenCalledWith("agent37")

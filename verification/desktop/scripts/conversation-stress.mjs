@@ -7110,7 +7110,8 @@ const steps = {
    * page (no box to make, no address to type), finds or makes the person's
    * box on the stand-in cloud, and makes the project's twin there. The held
    * session is still working on this Mac afterwards, and a new chat started
-   * in the project from the window runs on the box, in the twin. Delete VM
+   * in the project from the window runs on the box, in the twin, which carries
+   * the project's notes. Delete VM
    * is refused while the project starts there. Back to this Mac asks
    * nothing, since nothing works on the box, and the gateway's place says
    * the Mac again; the box can then be deleted.
@@ -7138,6 +7139,7 @@ const steps = {
         agent: run.stack.agent,
         model: run.stack.profile.model,
         coordinator: false,
+        notes: `Notes for place r${step.index}.`,
       })
     } catch (error) {
       failures.push(`channel.create was refused: ${explain(error)}`)
@@ -7266,6 +7268,14 @@ const steps = {
       if (!listed || listed.channelId !== twin)
         failures.push(
           `the box lists the chat in ${listed?.channelId ?? "no channel"}, not the twin ${twin}`,
+        )
+      // The twin is told the project's notes, as a session on this Mac is.
+      const twinChannel = (await client.channels.list()).channels.find(
+        (each) => each.channelId === twin,
+      )
+      if (twinChannel?.notes !== `Notes for place r${step.index}.`)
+        failures.push(
+          `the twin on the box has notes ${JSON.stringify(twinChannel?.notes)}, not the project's`,
         )
       if (failures.length) return
       // Back to this Mac: nothing works on the box, so nothing is asked.

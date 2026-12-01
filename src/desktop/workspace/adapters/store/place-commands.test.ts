@@ -56,6 +56,7 @@ async function storeWith(cloudPlaces: CloudPlaces, setHome?: ChannelSource["setH
   listed[at] = {
     ...listed[at]!,
     gatewayId: "local",
+    notes: "Answer in short sentences.",
     place: { version: 0, homeBox: null, twins: [] },
   }
   // The root as the gateway has it now; immer freezes what the store read.
@@ -126,6 +127,9 @@ describe("switching where a project runs", () => {
     expect(created[0]?.[0]).toMatchObject({
       gatewayId: BOX_GW,
       coordinator: false,
+      // The root's notes never change, so its twin is told the same.
+      notes: "Answer in short sentences.",
+      resources: [],
       twinOf: { gateway: "mac-identity", channel: "desktop" },
     })
     expect(channels.setHome).toHaveBeenCalledWith(

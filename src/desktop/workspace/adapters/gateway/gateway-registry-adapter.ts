@@ -928,47 +928,59 @@ export function createGatewayRegistry(
     ...(options.cloudBoxes
       ? (() => {
           const cloudBoxes = options.cloudBoxes
+          // One enrollment per cloud: a second project switching while the
+          // first is still finding the box waits for that one, as a second
+          // Wake press does. Two would each add the box, and the second add
+          // replaces the first's connection under whatever runs on it.
+          const enrolling = new Map<CloudKind, Promise<GatewaySnapshot>>()
+          const ensureCloudBox = (cloud: CloudKind): Promise<GatewaySnapshot> => {
+            const flying = enrolling.get(cloud)
+            if (flying) return flying
+            const flight = enroll(cloud).finally(() => {
+              if (enrolling.get(cloud) === flight) enrolling.delete(cloud)
+            })
+            enrolling.set(cloud, flight)
+            return flight
+          }
+          async function enroll(cloud: CloudKind): Promise<GatewaySnapshot> {
+            if (registryDisposed) {
+              throw new GatewayRegistryError("offline", "Gateway registry was disposed.")
+            }
+            // An entry the window already has is the box: enrolling it
+            // again would replace its connection and cut what works there.
+            const held = [...remotes.values()].find(
+              (entry) => !entry.disposed && entry.record.cloudBox?.cloud === cloud,
+            )
+            if (held && gatewayEntryView(held.machine).status !== "auth-refused")
+              return snapshotOf(held)
+            // Nothing here deletes a box: it is the person's, and other
+            // projects may run on it. A failure is finished by asking again.
+            let lastError: unknown
+            for (let attempt = 0; attempt < CLOUD_BOX_ENSURE_ATTEMPTS; attempt++) {
+              if (registryDisposed) break
+              let found: Awaited<ReturnType<CloudBoxesLifecyclePort["ensure"]>>
+              try {
+                found = await cloudBoxes.ensure(cloud)
+              } catch (error) {
+                if (isFinalCloudBoxRefusal(error)) throw error
+                lastError = error
+                continue
+              }
+              try {
+                return await registry.add({
+                  label: found.name,
+                  url: found.url,
+                  credential: found.credential,
+                  cloudBox: { boxId: found.boxId, cloud: found.cloud },
+                })
+              } catch (enrollError) {
+                lastError = enrollError
+              }
+            }
+            throw lastError
+          }
           return {
-            async ensureCloudBox(cloud: CloudKind): Promise<GatewaySnapshot> {
-              if (registryDisposed) {
-                throw new GatewayRegistryError(
-                  "offline",
-                  "Gateway registry was disposed.",
-                )
-              }
-              // An entry the window already has is the box: enrolling it
-              // again would replace its connection and cut what works there.
-              const held = [...remotes.values()].find(
-                (entry) => !entry.disposed && entry.record.cloudBox?.cloud === cloud,
-              )
-              if (held && gatewayEntryView(held.machine).status !== "auth-refused")
-                return snapshotOf(held)
-              // Nothing here deletes a box: it is the person's, and other
-              // projects may run on it. A failure is finished by asking again.
-              let lastError: unknown
-              for (let attempt = 0; attempt < CLOUD_BOX_ENSURE_ATTEMPTS; attempt++) {
-                if (registryDisposed) break
-                let found: Awaited<ReturnType<CloudBoxesLifecyclePort["ensure"]>>
-                try {
-                  found = await cloudBoxes.ensure(cloud)
-                } catch (error) {
-                  if (isFinalCloudBoxRefusal(error)) throw error
-                  lastError = error
-                  continue
-                }
-                try {
-                  return await registry.add({
-                    label: found.name,
-                    url: found.url,
-                    credential: found.credential,
-                    cloudBox: { boxId: found.boxId, cloud: found.cloud },
-                  })
-                } catch (enrollError) {
-                  lastError = enrollError
-                }
-              }
-              throw lastError
-            },
+            ensureCloudBox,
 
             async sleepCloudBox(gatewayId: string): Promise<void> {
               const entry = remotes.get(gatewayId)

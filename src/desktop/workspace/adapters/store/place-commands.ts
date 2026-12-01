@@ -20,8 +20,7 @@ import {
   type PlaceFailure,
   type PlaceSwitch,
 } from "../../model/project-place"
-import type { WorkspaceCommand } from "./commands"
-import { loadWorkspace } from "./index-commands"
+import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
 const { placeChanged } = workspaceActions
@@ -190,8 +189,10 @@ function runStep(
 
     /**
      * The project's twin on the box: made once, under a request id named by
-     * the root, so asking again answers the same channel. It keeps no
-     * settings of its own that matter: a new session starts with the root's.
+     * the root, so asking again answers the same channel. It carries the
+     * root's notes, which never change, so a session on the box hears what
+     * one on the Mac does. The root's files stay behind: they are paths on
+     * the Mac, which the box cannot read.
      */
     async function twinOn(gatewayId: string): Promise<string> {
       const root = channelOf(getState().workspace, channelId)
@@ -207,7 +208,7 @@ function runStep(
           model,
           access: root.defaults?.access ?? root.access ?? "ask",
           coordinator: false,
-          notes: "",
+          notes: root.notes ?? "",
           resources: [],
           gatewayId,
           twinOf: { gateway: identity, channel: channelId },

@@ -89,7 +89,7 @@ fn stored(n: u8, notes: &str) -> Channel {
 }
 
 #[test]
-fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
+fn a_list_starts_with_the_default_channel_and_lists_notes_but_not_files() {
     let coordinator = ConversationId::new("6f1c3a52-0b7e-4d3a-9c55-2b8e1f0a9d41").unwrap();
     let list = listed(
         ChannelListing {
@@ -110,7 +110,7 @@ fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
         json!({
             "channelId": "default", "name": "Conversations", "folder": absolute("/work/default"),
             "folderMade": false, "agent": null, "model": null, "approvalMode": "ask",
-            "createdAtMs": 0,
+            "notes": "", "createdAtMs": 0,
             "coordinatorConversationId": coordinator.to_string(),
             "coordinatorOn": true,
             "place": { "version": 0, "homeBox": null, "twins": [] },
@@ -140,7 +140,10 @@ fn a_list_starts_with_the_default_channel_and_lists_no_notes() {
     assert_eq!(wire["channels"][1]["coordinatorOn"], true);
     assert_eq!(wire["channels"][1]["agent"], "claude");
     assert_eq!(wire["channels"][1]["approvalMode"], "auto");
-    assert!(!wire.to_string().contains("private notes"));
+    // Its notes are listed, so a twin on a box can be told the same; its
+    // files are paths on this gateway and are not.
+    assert_eq!(wire["channels"][1]["notes"], "private notes");
+    assert!(wire["channels"][1].get("resources").is_none());
     assert!(list.complete);
     let without = listed(
         ChannelListing {

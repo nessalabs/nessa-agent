@@ -4364,6 +4364,7 @@ pub struct Channel {
     #[serde(deserialize_with = "Option::deserialize")]
     pub model: Option<String>,
     pub approval_mode: ApprovalMode,
+    pub notes: String,
     pub created_at_ms: u64,
     #[serde(deserialize_with = "Option::deserialize")]
     pub coordinator_conversation_id: Option<String>,

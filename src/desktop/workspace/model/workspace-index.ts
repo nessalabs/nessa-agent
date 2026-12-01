@@ -51,6 +51,11 @@ export interface Channel {
    */
   readonly access?: AccessMode
   /**
+   * The person's notes, told to every agent in it. Fixed once the channel is
+   * made, so its twin on a box is made with the same words.
+   */
+  readonly notes?: string
+  /**
    * Where its new sessions start, as its own gateway keeps it: the box it
    * starts on (none: its own gateway) and the channel it has on each box.
    * Only a channel on the Mac's gateway is switched

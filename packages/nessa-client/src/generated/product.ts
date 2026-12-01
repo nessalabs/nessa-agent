@@ -4034,7 +4034,7 @@ export const ChannelErrorCode = {
   BoxNotFound: "box_not_found",
 } as const
 export type ChannelErrorCode = (typeof ChannelErrorCode)[keyof typeof ChannelErrorCode]
-/** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed. */
+/** One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed. */
 export interface Channel {
   /** The channel's id: default for the default channel, else ch_ and ten base32 characters the gateway chose. */
   channelId: string
@@ -4050,6 +4050,8 @@ export interface Channel {
   model: string | null
   /** The preset a new conversation in the channel starts with; ask for the default channel. */
   approvalMode: ApprovalMode
+  /** The person's notes, told to every agent in the channel; empty for none and for the default channel. They never change after the channel is made, so a twin made with them says the same. */
+  notes: string
   /** When the channel was made, in Unix milliseconds; 0 for the default channel. */
   createdAtMs: number
   /** Stable main-agent conversation identity. The default channel's is the caller's own, chosen the first time their channels are read; null only when the gateway keeps no channels. Opening a channel uses this conversation while coordinatorOn; New thread uses another identity. */

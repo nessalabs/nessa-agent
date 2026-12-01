@@ -10285,7 +10285,7 @@
     "Channel": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes and resources are told to its agents and are not listed.",
+      "description": "One channel as a list names it: where its conversations' agents work and what a new conversation in it starts with (agent, model, approval preset). Its notes are listed so a twin can carry them; its resources are paths on this gateway, told to its agents and not listed.",
       "properties": {
         "channelId": {
           "type": "string",
@@ -10330,6 +10330,12 @@
           "$ref": "#/$defs/ApprovalMode",
           "description": "The preset a new conversation in the channel starts with; ask for the default channel."
         },
+        "notes": {
+          "type": "string",
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "description": "The person's notes, told to every agent in the channel; empty for none and for the default channel. They never change after the channel is made, so a twin made with them says the same."
+        },
         "createdAtMs": {
           "type": "integer",
           "minimum": 0,
@@ -10361,6 +10367,7 @@
         "agent",
         "model",
         "approvalMode",
+        "notes",
         "createdAtMs",
         "coordinatorConversationId",
         "coordinatorOn",

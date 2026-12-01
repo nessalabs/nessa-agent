@@ -267,6 +267,7 @@ fn wire_channel(channel: &Channel, place: &ChannelPlace) -> WireChannel {
         agent: Some(defaults.agent.name().to_owned()),
         model: Some(defaults.model.as_str().to_owned()),
         approval_mode: wire_mode(defaults.mode),
+        notes: channel.notes().as_str().to_owned(),
         coordinator_conversation_id: Some(channel.coordinator_id().to_string()),
         coordinator_on: channel.coordinator_on(),
         created_at_ms: channel.created_at_ms(),
@@ -289,6 +290,7 @@ fn wire_default(default: &DefaultChannel) -> WireChannel {
         agent: None,
         model: None,
         approval_mode: ApprovalMode::Ask,
+        notes: String::new(),
         coordinator_conversation_id: default
             .coordinator
             .as_ref()
