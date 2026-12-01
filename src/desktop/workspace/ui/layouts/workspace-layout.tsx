@@ -276,7 +276,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       onDragMove={onPanelDragMove}
                     />
                     <Covered by={panelMaximized}>
-                      <OverviewLayer root={root} />
+                      {region.showAgents ? null : <OverviewLayer root={root} />}
                       <NewChannelHost />
                     </Covered>
                     <ShareDialogHost />

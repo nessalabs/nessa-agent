@@ -5,7 +5,6 @@ import { SidebarFrame, openDecisions } from "../../workspace"
 import {
   selectChannel as chooseChannel,
   showContent,
-  showOverviewGroup,
 } from "../../workspace/adapters/store/commands"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import {
@@ -64,9 +63,8 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   useRowFocusKept(tree, "[data-row]")
   const go = (next: IssuesShown) => dispatch(issuesActions.shown(next))
   const overview = () => {
+    dispatch(showContent({ content: "panes" }))
     go({ kind: "agents", filter: "all" })
-    dispatch(showOverviewGroup({ group: null }))
-    dispatch(showContent({ content: "agents" }))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const rows = [...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]

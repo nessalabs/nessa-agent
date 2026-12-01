@@ -13,7 +13,8 @@ const meta = {
 Usage: node verification/desktop/scripts/issues-agents.mjs [options] [--shots <dir>]
 
 Checks, per engine:
-  agents       ⇧⌘A goes to the Agents place, not the overview; one row per
+  agents       ⇧⌘A and the sidebar's Agents row go to the Agents place, not
+               the overview, and it stays; one row per
                project coordinator, waiting on you first, the one not yet
                begun last and saying it starts with the first message
   choose       a row opens its coordinator's chat beside the list, the row
@@ -63,6 +64,16 @@ await main(meta, async ({ options, rep, url }) => {
       await need(page, css.issuesAgents, "the Agents place")
       if (await page.locator(css.overview).count())
         throw new Error("⇧⌘A opened the workspace overview")
+      await page.locator(".issues-side [data-row]", { hasText: "Issues" }).first().click()
+      await need(page, ".issues-view[data-scope='all']", "every issue")
+      await page.locator(".issues-side [data-row]", { hasText: "Agents" }).first().click()
+      await need(page, css.issuesAgents, "the Agents place from the sidebar")
+      if (await page.locator(".workspace-overview-layer, .agents-overview").count())
+        throw new Error("the Issues layout drew the workspace overview")
+      if (!(await page.locator(css.issuesAgents).count()))
+        throw new Error("the Agents place fell back after the sidebar's Agents row")
+      if (shots)
+        await page.screenshot({ path: `${shots}/agents-from-sidebar-${engine}.png` })
       await page.waitForFunction(
         (row) => document.querySelectorAll(row).length > 0,
         css.issuesAgentRow,
