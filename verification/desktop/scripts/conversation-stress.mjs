@@ -523,6 +523,7 @@ import {
   MATH_LINES,
   TRACE_CALLS,
   TRACE_PAUSE_MS,
+  SHELL_REASON,
   WATCH_CALLS,
   ASK,
   ACCESS,
@@ -17883,6 +17884,79 @@ async function githubAgent(run, step, extra, said, failures, shell = false) {
     failures.push(
       `an agent started${extra} says ${JSON.stringify(answer)}${shell ? " from its shell tool" : ""}, not ${said}`,
     )
+  if (shell && extra === " connected")
+    await shellReasonShown(run, conversationId, failures)
+}
+
+/**
+ * The shell call's row reads as the reason the agent gave it, not as the
+ * tool's name, and its command stays under Input. The gateway carried the
+ * reason with the call's arguments, so the row is drawn from what the shell
+ * was actually asked.
+ */
+async function shellReasonShown(run, conversationId, failures) {
+  const view = await run.client.conversation.read(conversationId)
+  const call = view.tools.find(
+    (tool) => tool.mcp?.server === "nessa" && tool.mcp?.tool === "shell",
+  )
+  if (!call) {
+    failures.push("the shell call is not in its conversation's view")
+    return
+  }
+  let carried
+  try {
+    carried = JSON.parse(call.mcp.argumentsJson ?? call.input)
+  } catch {
+    carried = null
+  }
+  const args = carried?.arguments && carried?.tool ? carried.arguments : carried
+  if (args?.reason !== SHELL_REASON)
+    failures.push(`the shell call kept the reason ${JSON.stringify(args?.reason)}`)
+  await run.exclusive(async () => {
+    const page = run.page
+    try {
+      await openStressConversation(
+        page,
+        conversationId,
+        await titleOf(run, conversationId),
+      )
+      const message = page.locator('.workspace-message[data-role="agent"]').last()
+      const line = message.locator('[data-slot="tool-trace-line"]')
+      await line.waitFor({ timeout: 15_000 })
+      if ((await line.getAttribute("aria-expanded")) === "false")
+        await line.evaluate((element) => element.click())
+      const row = message.locator('[data-slot="tool-trace-step"]').filter({
+        hasText: SHELL_REASON,
+      })
+      const shown = await row
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (run.evidence)
+        await message.screenshot({
+          path: join(run.evidence, `shell-reason-${run.engine ?? "window"}.png`),
+        })
+      if (!shown) {
+        failures.push(
+          `the shell call's row does not read ${JSON.stringify(SHELL_REASON)}: ${JSON.stringify(
+            await message.locator('[data-slot="tool-trace-step"]').allTextContents(),
+          )}`,
+        )
+        return
+      }
+      const label = await row.first().evaluate((element) => {
+        const column = element.children[1]
+        const part = [...(column?.children ?? [])].find(
+          (each) => !each.classList.contains("sr-only"),
+        )
+        return part?.textContent ?? ""
+      })
+      if (label !== SHELL_REASON)
+        failures.push(`the shell call's row is labelled ${JSON.stringify(label)}`)
+    } finally {
+      await openStressConversation(page, run.main.id, run.main.title).catch(() => {})
+    }
+  })
 }
 
 /**
