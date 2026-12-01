@@ -302,3 +302,26 @@ fn nessa_mcp_serves_drive_nessa_skill_with_verified_manifest() {
     assert_eq!(replies[5]["error"]["code"], -32602);
     assert!(gateway.calls.is_empty());
 }
+
+#[test]
+fn nessa_mcp_answers_every_pinned_agent_with_a_revision_it_accepts() {
+    let clients: Value =
+        serde_json::from_str(include_str!("../../../../scripts/agents/mcp-clients.json")).unwrap();
+    for (agent, recorded) in clients["agents"].as_object().unwrap() {
+        let asks = recorded["asks"].as_str().unwrap();
+        let input = format!(
+            "{}\n",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": asks}})
+        );
+        let mut gateway = recording(Ok(json!({})));
+        let mut output = Vec::new();
+        serve_mcp(&mut gateway, Cursor::new(input), &mut output).unwrap();
+        let reply: Value =
+            serde_json::from_str(String::from_utf8(output).unwrap().lines().next().unwrap())
+                .unwrap();
+        let answered = &reply["result"]["protocolVersion"];
+        let accepted = recorded["accepts"] == "any"
+            || recorded["accepts"].as_array().unwrap().contains(answered);
+        assert!(accepted, "{agent} asks {asks} and is answered {answered}");
+    }
+}
