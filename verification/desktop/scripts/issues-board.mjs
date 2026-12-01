@@ -65,7 +65,7 @@ await main(meta, async ({ options, rep, url }) => {
         () => document.querySelectorAll(".issues-list-row").length > 0,
       )
       const groups = await page.locator(".issues-list-group").count()
-      if (groups === 0) throw new Error("the list has no groups")
+      if (groups === 1) throw new Error("a list of one group kept its heading")
       const panelToggles = await page.locator(".workspace-titlebar-trailing").count()
       if (panelToggles !== 0) throw new Error("the titlebar offers the right panel")
       const tabs = await page.locator(".issues-tab").allInnerTexts()

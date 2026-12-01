@@ -88,13 +88,14 @@ export function listRows<C extends ListedIssue>(
     groups.set(group, held)
   }
   const rows: ListRow<C>[] = []
+  const headed = groups.size > 1
   for (const group of groupOrder) {
     const held = groups.get(group)
     if (!held?.length) continue
     held.sort(
       (a, b) => b.card.updatedAt - a.card.updatedAt || b.card.number - a.card.number,
     )
-    rows.push({ kind: "group", group, count: held.length })
+    if (headed) rows.push({ kind: "group", group, count: held.length })
     held.forEach(({ card, status }, index) =>
       rows.push({
         kind: "issue",
