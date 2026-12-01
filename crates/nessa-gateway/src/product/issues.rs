@@ -2,7 +2,9 @@ use super::{
     socket::{admit_now, failure, success},
     state::ProductRouteState,
 };
-use crate::conversation::application::{ConversationError, RequestedConversation};
+use crate::conversation::application::{
+    ConversationCaller, ConversationError, RequestedConversation,
+};
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::{
@@ -157,7 +159,9 @@ impl Call<'_> {
             .then(|| ChannelId::new(project.as_str()))
             .transpose()
             .map_err(|_| Refused::Invalid)?;
-        let caller = super::conversation::caller(self.session, self.frame.id.clone());
+        let id = ConversationId::new(&uuid::Uuid::new_v4().to_string())
+            .map_err(|_| Refused::Unavailable)?;
+        let caller = self.lead_caller("start", &id);
         let default_mode = conversations
             .creation_default_mode(&caller, channel.as_ref())
             .await
@@ -166,8 +170,6 @@ impl Call<'_> {
             .await
             .map_err(|_| Refused::Project)?;
         let store = conversations.commands().ok_or(Refused::Unavailable)?;
-        let id = ConversationId::new(&uuid::Uuid::new_v4().to_string())
-            .map_err(|_| Refused::Unavailable)?;
         let requested = RequestedConversation {
             agent: super::conversation::requested_agent(start.agent.as_deref()),
             model: start.model.clone(),
@@ -177,7 +179,7 @@ impl Call<'_> {
             fork: false,
         };
         conversations
-            .create_command(store, id.clone(), caller.clone(), requested)
+            .create_command(store, id.clone(), caller, requested)
             .await
             .map_err(|failure| match failure {
                 CreationFailure::Target(
@@ -188,9 +190,15 @@ impl Call<'_> {
                 _ => Refused::ThreadNotStarted,
             })?;
         if let Ok(name) = ConversationTitle::new(&lead_title(title)) {
-            let _ = conversations.rename(id.clone(), caller, name).await;
+            let _ = conversations
+                .rename(id.clone(), self.lead_caller("name", &id), name)
+                .await;
         }
         ThreadId::new(&id.to_string()).map_err(|_| Refused::Invalid)
+    }
+
+    fn lead_caller(&self, step: &str, thread: &ConversationId) -> ConversationCaller {
+        super::conversation::caller(self.session, format!("issue-lead-{step}-{thread}"))
     }
 
     async fn abandon(&self, started: Option<ThreadId>) {
@@ -203,7 +211,7 @@ impl Call<'_> {
         ) else {
             return;
         };
-        let caller = super::conversation::caller(self.session, self.frame.id.clone());
+        let caller = self.lead_caller("delete", &id);
         if conversations.delete(id, caller).await.is_err() {
             tracing::warn!(
                 thread = thread.as_str(),
