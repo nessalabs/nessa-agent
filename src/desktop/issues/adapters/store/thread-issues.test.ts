@@ -4,6 +4,7 @@ import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { emptyCopy } from "../../model/issue-copy"
 import type { IssueDetailData } from "../../application/ports"
 import type { IssuesCopy } from "./issues-slice"
+import { everyProject } from "../../model/feed-key"
 import { selectIssuesOfThread } from "./thread-issues"
 
 const card = (number: number, more: Partial<IssueCard>): IssueCard =>
@@ -55,5 +56,30 @@ describe("the issues a thread is on", () => {
     const held = state(projects)
     expect(selectIssuesOfThread(held, "c1")).toBe(selectIssuesOfThread(held, "c1"))
     expect(selectIssuesOfThread(held, "nobody")).toBe(selectIssuesOfThread(held, "c3"))
+  })
+
+  it("finds a thread's issue in every project's feed when no project's own list is open", () => {
+    const every = everyProject("local")
+    const listed = selectIssuesOfThread(
+      state({
+        [every]: copy(
+          card(4, { projectId: "p1", lead: { threadId: "c7", startedAt: 1 } }),
+        ),
+      }),
+      "c7",
+      (_gateway, projectId) => `project-${projectId}`,
+    )
+    expect(listed.map((each) => [each.project, each.number, each.role])).toEqual([
+      ["project-p1", 4, "lead"],
+    ])
+  })
+
+  it("lists an issue once when both its project's list and every project's feed hold it", () => {
+    const one = card(5, { projectId: "default", lead: { threadId: "c8", startedAt: 1 } })
+    const listed = selectIssuesOfThread(
+      state({ default: copy(one), [everyProject("local")]: copy(one) }),
+      "c8",
+    )
+    expect(listed.map((each) => [each.project, each.number])).toEqual([["default", 5]])
   })
 })

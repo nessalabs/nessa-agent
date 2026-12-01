@@ -6,6 +6,8 @@ import {
   selectIssuesOfThread,
   type ThreadIssue,
 } from "../adapters/store/issues-store"
+import type { ThreadProjectOf } from "../adapters/store/thread-issues"
+import { useProjectOf } from "./every-project"
 
 type WithIssues = Parameters<typeof selectIssuesOfThread>[0]
 
@@ -15,8 +17,9 @@ const open = (issue: ThreadIssue) =>
 export function issueOfThread(
   state: WithIssues,
   sessionId: string,
+  projectOf?: ThreadProjectOf,
 ): ThreadIssue | undefined {
-  const issues = selectIssuesOfThread(state, sessionId)
+  const issues = selectIssuesOfThread(state, sessionId, projectOf)
   return (
     issues.find((each) => each.role === "lead" && open(each)) ??
     issues.find(open) ??
@@ -27,9 +30,10 @@ export function issueOfThread(
 export function useNeedsYouLink(): IssueLink {
   const store = useStore<WithIssues>()
   const dispatch = useDispatch()
+  const projectOf = useProjectOf()
   return useCallback(
     (sessionId: string) => {
-      const issue = issueOfThread(store.getState(), sessionId)
+      const issue = issueOfThread(store.getState(), sessionId, projectOf)
       return issue
         ? {
             label: `Open task #${issue.number}`,
@@ -43,6 +47,6 @@ export function useNeedsYouLink(): IssueLink {
           }
         : null
     },
-    [store, dispatch],
+    [store, dispatch, projectOf],
   )
 }

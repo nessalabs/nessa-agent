@@ -1208,30 +1208,34 @@ in its sandbox". Every row of the bridge's design table is a jsdom test
   `activity`, `decided`. Rule:
   [issue-decision-answer](../../docs/state/services/desktop/workspace/issue-decision-answer.md).
 
-## Issues: the Agents place
+## Issues: project tabs
 
-- [ ] **Shift-Command-A in the Issues layout goes to its Agents place.** The
-  workspace overview stays closed. _Check:_ `issues-agents.mjs` `agents`,
-  `conversation-stress.mjs` step `issueAgents`.
-- [ ] **One row per project coordinator, in reading order.** Waiting on you,
-  working, finished and not opened, then the rest; a coordinator not yet begun
-  says "Starts with your first message." The list is 300px wide. _Check:_
-  `issues-agents.mjs` `agents`, `agents-place.test.ts`.
-- [ ] **Choosing a row opens its coordinator's chat beside the list and stays
-  in the place.** Exactly one row is current, the one whose chat has focus;
-  j/k and Enter do the same from the keyboard. _Check:_ `issues-agents.mjs`
-  `choose`, `keys`.
-- [ ] **A coordinator is never started twice.** Choosing a row not yet begun
-  twice opens one first message, and after writing there the project has one
-  chat. _Check:_ `issues-agents.mjs` `start`, stress step `issueAgents`.
-- [ ] **Under 760px the list gives way to the chat.** Any chat opening,
-  a new one with ⌘N or a terminal with ⌘J included, shows the panes; Back returns to the list, and
-  so does closing the chat (⌘W on the last pane, which leaves a fresh draft);
-  a chosen chat that is still open is shown when the window narrows. _Check:_
-  `issues-agents.mjs` `agents-narrow`; the terminal, stress step
-  `issueAgents`.
-- [ ] **10,000 sessions draw one row per project.** _Check:_
-  `issues-agents.mjs` `agents-virtual`, `agents-rows.test.ts`.
+- [ ] **A project opens on its lead.** A single click on a project row shows
+  the project page with its lead tab in front; a double click brings the lead
+  tab front with the caret in its composer. The sidebar has Tasks, Needs you
+  when something waits, and Projects with a New project + on hover; no Agents
+  row. _Check:_ `issues-board.mjs` `project`, `conversation-stress.mjs` step
+  `projectTabs`.
+- [ ] **The + menu opens Tasks, a new chat or a browser as tabs.** Each is
+  its own tab; closing the front tab shows its neighbour. _Check:_ stress
+  step `projectTabs`.
+- [ ] **⌘-click opens a task behind.** On a list row, a sub-task row, a board
+  card or "part of #N", the task gets a tab and the front tab stays; clicking
+  that tab shows the task's page, and Back goes to the Tasks tab. _Check:_
+  stress step `projectTabs`.
+- [ ] **Each project keeps its front tab.** Switching to another project and
+  back shows the tab that was in front. _Check:_ stress step `projectTabs`.
+- [ ] **A board column holds its cards; a click opens one.** A column whose
+  cards fit ends at or below its last card; a plain click on a card opens the
+  task's page. _Check:_ `issues-board.mjs` `board`, `board-open`, stress step
+  `projectTabs`.
+- [ ] **⌘N makes a task in the Issues layout.** It opens New task (in a
+  project, on its Tasks tab), never a new chat. _Check:_ stress step
+  `projectTabs`.
+- [ ] **A lead reads as its thread's name.** The card and the owner row name
+  the lead's thread, never the "You lead issue #N" brief; an unled task says
+  "No one is on this yet." with Hand to an agent. _Check:_ `issues-board.mjs`
+  `page`, stress step `projectTabs`.
 
 ## Settings
 

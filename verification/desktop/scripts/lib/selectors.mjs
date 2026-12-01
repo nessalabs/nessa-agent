@@ -245,8 +245,9 @@ export const css = {
   // Agents overview (always offered: the sidebar's entry and ⇧⌘A)
   overviewEntry: ".workspace-sidebar .agents-overview-entry", // class: the sidebar's "Agents"
   overview: ".agents-overview", // class
-  issuesAgents: ".issues-agents", // class: the Issues layout's Agents place
-  issuesAgentRow: "[data-agent-row]", // a project coordinator's row in the Agents place, by project id
+  issuesProjectRow: ".issues-side [aria-labelledby='issues-side-projects'] [data-row]", // a project's row in the Issues sidebar
+  projectPage: ".project-page", // class: a project's page in the Issues layout
+  projectTab: ".project-tabs [role='tab']", // a tab on a project's page, by data-tab
   overviewItem: "[data-overview-item]",
   // On the column once this open has drawn every row (`overview.tsx`).
   overviewListed: "[data-overview-listed]",

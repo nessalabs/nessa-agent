@@ -5018,13 +5018,13 @@ async function subIssueRows(run, title, failures) {
     .filter({ has: page.getByText(title, { exact: true }) })
   await card.focus()
   await page.keyboard.press("Enter")
-  const section = page.locator(".issues-peek .issue-subs")
+  const section = page.locator(".issues-page .issue-subs")
   await section.waitFor({ timeout: 10_000 })
   const reads = (done) =>
     page
       .waitForFunction(
         ({ done, parts }) => {
-          const subs = document.querySelector(".issues-peek .issue-subs")
+          const subs = document.querySelector(".issues-page .issue-subs")
           const count = subs?.querySelector(".issue-subs-count")?.textContent
           const rows = [...(subs?.querySelectorAll(".issue-sub") ?? [])].map((row) => [
             row.getAttribute("data-status"),
@@ -5049,7 +5049,7 @@ async function subIssueRows(run, title, failures) {
       )
   if (!(await reads(1))) {
     failures.push(
-      `the peek's sub-issues read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
+      `the page's sub-tasks read ${(await section.textContent())?.replace(/\s+/g, " ")}`,
     )
     return
   }
@@ -5069,12 +5069,12 @@ async function subIssueRows(run, title, failures) {
     )
   await section.locator(".issue-sub", { hasText: "part one" }).click()
   await page
-    .locator(".issues-peek h1, .issues-peek h2", { hasText: `${title} part one` })
+    .locator(".issues-page .issue-detail-title", { hasText: `${title} part one` })
     .first()
     .waitFor({ timeout: 10_000 })
-    .catch(() => failures.push("a sub-issue row did not peek its sub-issue"))
-  await page.keyboard.press("Escape")
-  await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+    .catch(() => failures.push("a sub-task row did not open its sub-task"))
+  await page.getByRole("button", { name: "Back to the tasks" }).click()
+  await page.locator(".issues-board").waitFor({ timeout: 10_000 })
 }
 
 const steps = {
@@ -9283,7 +9283,11 @@ const steps = {
     const page = run.page
     const choose = (label) => chooseLayout(page, label)
     await choose("Issues")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    await page
+      .locator(".issues-side [data-row]", { hasText: "Tasks" })
+      .first()
+      .click({ timeout: 15_000 })
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 15_000 })
     const board = () =>
       page.evaluate(() => {
         const view = document.querySelector(".issues-view")
@@ -9301,17 +9305,23 @@ const steps = {
       failures.push(`the Issues board never went live: ${JSON.stringify(await board())}`)
       return
     }
-    const title = `Stress issue ${step.index ?? 0} ${Date.now()}`
-    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    await page.locator(css.issuesProjectRow).first().click()
+    await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+    await openProjectTasksList(page)
+    await page
+      .locator(`${css.projectPage} .issues-view[data-project]`)
+      .waitFor({ timeout: 10_000 })
+    const title = `Stress task ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New task", exact: true }).click()
     await page
       .getByRole("dialog")
       .locator("textarea")
       .fill(`${title}. Opened by the stress run.`)
+    await page.getByRole("dialog").getByLabel("Hand to").selectOption("")
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Create issue", exact: true })
+      .getByRole("button", { name: "Create task", exact: true })
       .click()
-    // The list is the layout's first view: the new issue is a row under Todo.
     const row = page.locator(".issues-list-row", { hasText: title })
     await row.waitFor({ timeout: 15_000 })
     const ring = await row.locator(".issues-column-ring").getAttribute("data-status")
@@ -9347,121 +9357,221 @@ const steps = {
       .catch(() => failures.push("the moved issue did not settle in Backlog"))
     await card.focus()
     await page.keyboard.press("Enter")
-    await page.locator(".issues-peek .issue-detail").waitFor({ timeout: 10_000 })
-    await page.keyboard.press("Escape")
-    await page.locator(".issues-peek").waitFor({ state: "detached", timeout: 10_000 })
+    await page.locator(".issues-page .issue-detail").waitFor({ timeout: 10_000 })
+    await page.getByRole("button", { name: "Back to the tasks" }).click()
+    await page.locator(".issues-board").waitFor({ timeout: 10_000 })
     await subIssueRows(run, title, failures)
     await choose("Three columns")
     await openStressConversation(page, run.main.id, run.main.title)
   },
-  async issueAgents(run, step, failures) {
+  async projectTabs(run, step, failures) {
     const page = run.page
     const made = await makeChannel(run, failures, {
-      name: `stress-agents-r${step.index ?? 0}-s${run.knobs.seed}`,
+      name: `stress-tabs-r${step.index ?? 0}-s${run.knobs.seed}`,
     })
     if (!made) return
     await chooseLayout(page, "Issues")
     try {
-      await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-      await page.keyboard.press(keys.overview)
-      const place = page.locator(css.issuesAgents)
-      await place.waitFor({ timeout: 10_000 })
-      if (await page.locator(css.overview).count())
-        failures.push("⇧⌘A in the Issues layout opened the workspace overview")
-      await page.locator(".issues-side [data-row]", { hasText: "Issues" }).first().click()
-      await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
-      await page.locator(".issues-side [data-row]", { hasText: "Agents" }).first().click()
-      await place.waitFor({ timeout: 10_000 })
-      if (await page.locator(".workspace-overview-layer, .agents-overview").count())
-        failures.push("the Issues layout drew the workspace overview")
-      if (!(await place.count()))
-        failures.push("the Agents place fell back after the sidebar's Agents row")
-      const row = place.locator(css.issuesAgentRow, { hasText: made.name })
-      await row.waitFor({ timeout: 10_000 })
-      if (!(await row.innerText()).includes("Starts with your first message."))
-        failures.push(`a coordinator not yet begun reads ${fold(await row.innerText())}`)
-      const conversationsIn = async () =>
-        (await run.client.conversation.list({})).conversations.filter(
-          (each) => each.channelId === made.channelId,
-        )
-      for (let time = 0; time < 2; time += 1) {
-        await row.click({ timeout: 10_000 })
-        const current = await waitFor(
-          async () => (await row.getAttribute("aria-current")) === "true",
-          5_000,
-        )
-        if (!current) failures.push("the chosen coordinator's row is not current")
-        if (!(await place.count()))
-          failures.push("choosing a coordinator left the Agents place")
-      }
-      const text = prompt(run, STRESS.channel, step, ` ${made.name}`)
-      const home = page.locator(`${css.issuesAgents} ${css.focusedPane} ${css.paneHome}`)
-      await home.locator(css.field).waitFor({ timeout: 15_000 })
-      await home.locator(css.field).fill(text)
-      await home.getByRole(...composerControls.send).click({ timeout: 10_000 })
-      run.checked.push(made.coordinatorConversationId)
-      await settled(
-        run,
-        made.coordinatorConversationId,
-        new Set(),
-        text,
-        "completed",
-        failures,
+      await page.locator(".issues-side").waitFor({ timeout: 15_000 })
+      const projectRow = page
+        .locator(css.issuesProjectRow, { hasText: made.name })
+        .first()
+      const tab = (id) => page.locator(`${css.projectTab}[data-tab="${id}"]`)
+      const titled = (title) => page.locator(`${css.projectTab}[title="${title}"]`)
+      const front = () =>
+        page
+          .locator(`${css.projectTab}[aria-selected="true"]`)
+          .getAttribute("data-tab", { timeout: 2_000 })
+          .catch(() => null)
+      const frontIs = (want) =>
+        waitFor(async () => {
+          const at = await front()
+          return typeof want === "function" ? want(at) : at === want
+        }, 10_000)
+      const tabIds = () =>
+        page
+          .locator(css.projectTab)
+          .evaluateAll((tabs) => tabs.map((each) => each.getAttribute("data-tab")))
+      await projectRow.click({ timeout: 10_000 })
+      await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+      if (!(await frontIs("lead")))
+        failures.push(`a project opened on its ${await front()} tab, not its lead`)
+      if ((await tab("lead").getAttribute("title")) !== `${made.name} lead`)
+        failures.push(`the lead tab reads ${await tab("lead").getAttribute("title")}`)
+      const names = [
+        `Tabs first ${step.index ?? 0} ${run.knobs.seed}`,
+        `Tabs second ${step.index ?? 0} ${run.knobs.seed}`,
+      ]
+      for (const title of names)
+        await run.client.issues.create({ projectId: made.channelId, title })
+      await openProjectTab(page, "Tasks")
+      if (!(await frontIs("tasks")))
+        failures.push(`the + menu's Tasks left ${await front()} in front`)
+      const listRow = page.locator(".issues-list-row", { hasText: names[0] }).first()
+      await listRow.waitFor({ timeout: 15_000 })
+      await listRow.click({ modifiers: ["ControlOrMeta"] })
+      const behind = await waitFor(
+        async () => (await titled(names[0]).count()) === 1,
+        10_000,
       )
-      const begun = await waitFor(
-        async () =>
-          (await row.getAttribute("aria-current")) === "true" &&
-          !(await row.innerText()).includes("Starts with your first message."),
-        15_000,
+      if (!behind) failures.push("a ⌘-clicked row opened no task tab")
+      if ((await front()) !== "tasks")
+        failures.push(`a ⌘-clicked row brought ${await front()} to the front`)
+      if (await page.locator(".issues-page").count())
+        failures.push("a ⌘-clicked row opened its page in the Tasks tab")
+      const taskTab = await titled(names[0]).getAttribute("data-tab")
+      await titled(names[0]).click()
+      if (!(await frontIs(taskTab)))
+        failures.push("clicking the task tab did not front it")
+      await page
+        .locator(".issues-page .issue-detail-title", { hasText: names[0] })
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the task tab does not show the task's page"))
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
+      if (!(await frontIs("tasks")))
+        failures.push(`Back on a task tab fronted ${await front()}, not Tasks`)
+      await titled(names[0]).click()
+      await frontIs(taskTab)
+      await page.getByRole("button", { name: `Close ${names[0]}`, exact: true }).click()
+      const closed = await waitFor(
+        async () => !(await tabIds()).includes(taskTab) && (await front()) === "tasks",
+        10_000,
       )
-      if (!begun)
+      if (!closed)
         failures.push(
-          `the coordinator's row did not follow its chat: ${fold(await row.innerText())}`,
+          `closing the front task tab left ${JSON.stringify(await tabIds())} with ${await front()} in front`,
         )
-      if (!(await place.count()))
-        failures.push("writing to a coordinator left the Agents place")
-      const listed = await conversationsIn()
-      if (
-        listed.length !== 1 ||
-        listed[0]?.conversationId !== made.coordinatorConversationId
+      await openProjectTab(page, "New chat")
+      if (!(await frontIs((at) => at?.startsWith("chat:") ?? false)))
+        failures.push(`New chat fronted ${await front()}, not a chat tab`)
+      await page
+        .locator(`${css.projectPage} .project-chat ${css.field}`)
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("the new chat tab shows no composer"))
+      await openProjectTab(page, "Browser")
+      if (!(await frontIs((at) => at?.startsWith("web:") ?? false)))
+        failures.push(`Browser fronted ${await front()}, not a browser tab`)
+      const kept = await front()
+      const other = page
+        .locator(css.issuesProjectRow)
+        .filter({ hasNotText: made.name })
+        .first()
+      await other.click()
+      await waitFor(
+        async () => (await other.getAttribute("aria-current")) === "page",
+        10_000,
       )
-        failures.push(
-          `the project has ${listed.length} chats after its row was chosen twice: ${listed.map((each) => each.conversationId).join(", ")}`,
-        )
+      await projectRow.click()
+      if (!(await frontIs(kept)))
+        failures.push(`back on the project ${await front()} is in front, not ${kept}`)
+      await projectRow.dblclick()
+      if (!(await frontIs("lead"))) failures.push("a double click did not front the lead")
+      const typing = await waitFor(
+        () =>
+          page.evaluate(() =>
+            Boolean(
+              document.activeElement?.matches(".project-chat .desktop-composer textarea"),
+            ),
+          ),
+        5_000,
+      )
+      if (!typing)
+        failures.push("a double click left the caret out of the lead's composer")
+      await tab("tasks").click()
+      await frontIs("tasks")
+      await page.getByRole("button", { name: "Board", exact: true }).click()
+      await page.locator(".issues-board .issue-card").first().waitFor({ timeout: 10_000 })
+      const fits = await page.locator(".issues-column").evaluateAll((columns) =>
+        columns.flatMap((column) => {
+          const list = column.querySelector(".issues-column-list")
+          const cards = [...column.querySelectorAll(".issue-card")]
+          if (!list || cards.length === 0 || list.scrollHeight > list.clientHeight + 1)
+            return []
+          return [
+            {
+              status: column.getAttribute("data-status"),
+              bottom: column.getBoundingClientRect().bottom,
+              last: Math.max(...cards.map((card) => card.getBoundingClientRect().bottom)),
+            },
+          ]
+        }),
+      )
+      if (fits.length === 0) failures.push("no board column's cards fit to measure")
+      for (const each of fits)
+        if (each.bottom + 0.5 < each.last)
+          failures.push(
+            `the ${each.status} column ends at ${each.bottom}, above its last card at ${each.last}`,
+          )
       if (run.evidence)
         await page.screenshot({
-          path: join(run.evidence, `issues-agents-${run.engine}.png`),
+          path: join(run.evidence, `project-tabs-${run.engine}.png`),
         })
-      const wide = page.viewportSize()
-      const shows = (want) =>
-        waitFor(async () => (await place.getAttribute("data-shows")) === want, 5_000)
-      try {
-        await page.setViewportSize({ width: 900, height: wide?.height ?? 800 })
-        if (!(await shows("chat")))
-          failures.push(
-            `a narrow Agents place with a chosen chat shows ${await place.getAttribute("data-shows")}`,
-          )
-        await page.keyboard.press(keys.newTerminal)
-        const terminal = await place
-          .locator(`.workspace-terminal-pane${css.focusedPane}`)
-          .waitFor({ timeout: 15_000 })
-          .then(
-            () => true,
-            () => false,
-          )
-        if (!terminal || !(await shows("chat")))
-          failures.push(
-            `a terminal opened in a narrow Agents place is not shown: ${await place.getAttribute("data-shows")}`,
-          )
-        await page.keyboard.press(keys.closePane)
-        if (!(await shows("list")))
-          failures.push(
-            `closing the terminal left the narrow Agents place showing ${await place.getAttribute("data-shows")}`,
-          )
-      } finally {
-        if (wide) await page.setViewportSize(wide)
+      await page.locator(".issue-card", { hasText: names[1] }).first().click()
+      await page
+        .locator(".issues-page .issue-detail-title", { hasText: names[1] })
+        .waitFor({ timeout: 10_000 })
+        .catch(() => failures.push("a click on a board card did not open its page"))
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
+      await tab("lead").click()
+      await frontIs("lead")
+      await page.keyboard.press(keys.newSession)
+      const dialog = page.getByRole("dialog", { name: "New task" })
+      const asked = await dialog
+        .waitFor({ timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false)
+      if (!asked) {
+        failures.push("⌘N in the Issues layout did not open New task")
+        return
       }
+      if ((await front()) !== "tasks")
+        failures.push(`⌘N on a project left ${await front()} in front, not Tasks`)
+      const led = `Tabs led ${step.index ?? 0} ${run.knobs.seed}`
+      await dialog.locator("textarea").fill(led)
+      await dialog.getByRole("button", { name: "Create task", exact: true }).click()
+      await dialog.waitFor({ state: "detached", timeout: 15_000 }).catch(() => {
+        failures.push("New task did not close after Create task")
+      })
+      const leadThread = await waitFor(async () => {
+        const { issues } = await run.client.issues.list({ includeClosed: true })
+        return issues.find((each) => each.title === led)?.lead?.threadId ?? null
+      }, 15_000)
+      if (!leadThread) {
+        failures.push("the task made with ⌘N has no lead thread")
+        return
+      }
+      run.checked.push(leadThread)
+      const named = await waitFor(async () => {
+        const { conversations } = await run.client.conversation.list({})
+        const title = conversations.find(
+          (each) => each.conversationId === leadThread,
+        )?.title
+        return title && !/^You lead issue/.test(title) ? title : null
+      }, 30_000)
+      if (!named) failures.push("the lead thread kept the title of its brief")
+      await page.getByRole("button", { name: "Board", exact: true }).click()
+      const card = page.locator(".issue-card", { hasText: led }).first()
+      await card.waitFor({ timeout: 15_000 })
+      const cardReads = await waitFor(async () => {
+        const text = await card.innerText()
+        return !/You lead issue/.test(text) && (!named || text.includes(named))
+          ? text
+          : null
+      }, 15_000)
+      if (!cardReads)
+        failures.push(
+          `the card reads ${fold(await card.innerText())}, not its lead ${JSON.stringify(named)}`,
+        )
+      await card.click()
+      const owner = page.locator(".issues-page .issue-owner")
+      await owner.waitFor({ timeout: 10_000 })
+      if (/You lead issue/.test(await owner.innerText()))
+        failures.push(`the owner row reads ${fold(await owner.innerText())}`)
+      await page.getByRole("button", { name: "Back to the tasks" }).click()
     } finally {
+      if (await page.getByRole("dialog", { name: "New task" }).count())
+        await page.keyboard.press(keys.escape)
       await chooseLayout(page, "Three columns")
       await page
         .locator(`${css.sidebar} nav`)
@@ -9475,7 +9585,7 @@ const steps = {
   /**
    * Needs you in the Issues layout: a lead thread asks on its issue, the
    * viewer opens on that ask titled Needs you with "k / n", J and K step,
-   * Open issue #n closes it on the issue's page, the number key picks and
+   * Open task #n closes it on the task's page, the number key picks and
    * ⌘↵ sends the label as the person's message to the lead, once, and the
    * viewer never offers that ask again (docs/state/services/desktop/
    * workspace/needs-you-viewer.md).
@@ -9510,7 +9620,7 @@ const steps = {
     }
     const { issueId, number } = created.issue
     await chooseLayout(page, "Issues")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    await page.locator(".issues-side").waitFor({ timeout: 15_000 })
     const asking = prompt(
       run,
       STRESS.issueAsk,
@@ -9578,23 +9688,22 @@ const steps = {
     }
     const link = onAsk.locator("[data-decisions-issue]")
     const linked = await waitFor(
-      async () =>
-        (await link.textContent().catch(() => null)) === `Open issue #${number}`,
+      async () => (await link.textContent().catch(() => null)) === `Open task #${number}`,
       10_000,
     )
     if (!linked)
       failures.push(
-        `the issue link reads ${JSON.stringify(await link.textContent().catch(() => null))}, not Open issue #${number}`,
+        `the issue link reads ${JSON.stringify(await link.textContent().catch(() => null))}, not Open task #${number}`,
       )
     else {
       await link.click()
       await view.waitFor({ state: "detached", timeout: 10_000 }).catch(() => {
-        failures.push("Open issue did not close Needs you")
+        failures.push("Open task did not close Needs you")
       })
       await page
         .locator(`.issue-detail[aria-label^="#${number} "]`)
         .waitFor({ timeout: 10_000 })
-        .catch(() => failures.push(`Open issue did not show issue #${number}'s page`))
+        .catch(() => failures.push(`Open task did not show task #${number}'s page`))
       await openOn(asked.askId)
       await onAsk.waitFor({ timeout: 10_000 }).catch(() => {
         failures.push("Needs you did not open again on the issue's question")
@@ -9680,7 +9789,7 @@ const steps = {
     }
     const { issueId, number } = created.issue
     await chooseLayout(page, "Issues")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
+    await page.locator(".issues-side").waitFor({ timeout: 15_000 })
     const asking = prompt(
       run,
       STRESS.issueAsk,
@@ -9813,64 +9922,82 @@ const steps = {
           element.querySelector('[aria-current="page"]')?.getAttribute("aria-label") ??
           null,
       )
+    const back = async () => {
+      await chooseLayout(page, "Three columns")
+      await openStressConversation(page, run.main.id, run.main.title)
+    }
+    await side.locator("[data-row]", { hasText: "Tasks" }).first().click()
+    await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 15_000 })
+    if (!(await current())?.startsWith("Tasks"))
+      failures.push(`the Tasks row is not current after choosing it: ${await current()}`)
     const counted = await waitFor(async () => {
       const read = await counts()
-      return Number.isFinite(read.Issues) && "Issues" in read ? read : null
+      return Number.isFinite(read.Tasks) && "Tasks" in read ? read : null
     }, 30_000)
     if (!counted) {
       failures.push(`the Issues sidebar never counted: ${JSON.stringify(await counts())}`)
-      await chooseLayout(page, "Three columns")
-      await openStressConversation(page, run.main.id, run.main.title)
+      await back()
       return
     }
-    const project = (await current())?.split(", ")[0]
-    if (!project) failures.push("no project row is current in the Issues layout")
-    await page.locator(".issues-view").waitFor({ timeout: 15_000 })
-    const title = `Sidebar issue ${step.index ?? 0} ${Date.now()}`
-    await page.getByRole("button", { name: "New issue", exact: true }).click()
+    if ("Agents" in counted) failures.push("the Issues sidebar still has an Agents row")
+    const projectRow = page.locator(css.issuesProjectRow).first()
+    const project = ((await projectRow.getAttribute("aria-label")) ?? "").split(", ")[0]
+    await projectRow.click()
+    await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith(project))
+      failures.push(
+        `the project row is not current after choosing it: ${await current()}`,
+      )
+    await openProjectTasksList(page)
+    await page
+      .locator(`${css.projectPage} .issues-view[data-project]`)
+      .waitFor({ timeout: 10_000 })
+    const title = `Sidebar task ${step.index ?? 0} ${Date.now()}`
+    await page.getByRole("button", { name: "New task", exact: true }).click()
     await page
       .getByRole("dialog")
       .locator("textarea")
       .fill(`${title}. Counted by the stress run.`)
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Create issue", exact: true })
+      .getByRole("button", { name: "Create task", exact: true })
       .click()
     const moved = await waitFor(async () => {
       const read = await counts()
-      return read.Issues === counted.Issues + 1 &&
-        (!project || read[project] === (counted[project] ?? 0) + 1)
+      return read.Tasks === counted.Tasks + 1 &&
+        read[project] === (counted[project] ?? 0) + 1
         ? read
         : null
     }, 15_000)
     if (!moved)
       failures.push(
-        `the sidebar did not count the new issue: ${JSON.stringify(counted)} then ${JSON.stringify(await counts())}`,
+        `the sidebar did not count the new task: ${JSON.stringify(counted)} then ${JSON.stringify(await counts())}`,
       )
-    await side.locator("[data-row]", { hasText: "Issues" }).first().click()
+    await side.locator("[data-row]", { hasText: "Tasks" }).first().click()
     await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
-    if (!(await current())?.startsWith("Issues"))
-      failures.push(`Issues is not the current row: ${await current()}`)
+    if (!(await current())?.startsWith("Tasks"))
+      failures.push(`Tasks is not the current row: ${await current()}`)
     const row = page.locator(".issues-list-row", { hasText: title })
     await row.waitFor({ timeout: 15_000 })
     await row.click()
     await page.locator(".issues-page .issue-detail").waitFor({ timeout: 10_000 })
-    if (!(await current())?.startsWith("Issues"))
-      failures.push(`an issue opened from Issues left the Issues row: ${await current()}`)
-    await page.getByRole("button", { name: "Back to the issues" }).click()
+    if (!(await current())?.startsWith("Tasks"))
+      failures.push(`a task opened from Tasks left the Tasks row: ${await current()}`)
+    await page.getByRole("button", { name: "Back to the tasks" }).click()
     await page.locator(".issues-view[data-scope='all']").waitFor({ timeout: 10_000 })
-    if (project) {
-      await side.locator("[data-row]", { hasText: project }).first().click()
-      await page
-        .locator(".issues-view:not([data-scope='all'])")
-        .waitFor({ timeout: 10_000 })
-      if (!(await current())?.startsWith(project))
-        failures.push(
-          `the project row is not current after choosing it: ${await current()}`,
-        )
-    }
-    await chooseLayout(page, "Three columns")
-    await openStressConversation(page, run.main.id, run.main.title)
+    await projectRow.click()
+    await page.locator(css.projectPage).waitFor({ timeout: 10_000 })
+    if (!(await current())?.startsWith(project))
+      failures.push(
+        `the project row is not current after choosing it: ${await current()}`,
+      )
+    const front = await page
+      .locator(`${css.projectTab}[aria-selected="true"]`)
+      .getAttribute("data-tab")
+      .catch(() => null)
+    if (front !== "tasks")
+      failures.push(`back on the project ${front} is in front, not its Tasks tab`)
+    await back()
   },
   async gatewayPairing(run, step, failures) {
     // A gateway invitation needs the native listener, off in this run until
@@ -19545,6 +19672,17 @@ async function measureDecisions(page, askId, when, failures) {
     failures.push(
       `Needs you ${when}: Send is at ${JSON.stringify(send)}, outside the dialog or window (${viewport.width}×${viewport.height})`,
     )
+}
+
+async function openProjectTab(page, item) {
+  await page.getByRole("button", { name: "Open a tab", exact: true }).click()
+  await page.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click()
+}
+
+async function openProjectTasksList(page) {
+  await openProjectTab(page, "Tasks")
+  const back = page.locator(".project-page [aria-label='Back to the tasks']")
+  if (await back.isVisible()) await back.click()
 }
 
 async function chooseLayout(page, label) {
