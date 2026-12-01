@@ -175,6 +175,8 @@ export interface SummaryContext {
   readonly model: ModelRef
   /** The last conversation read of it asks the person something. */
   readonly waitingOnPerson: boolean
+  /** A gateway time moved onto this window's clock, by the newest list frame's offset. */
+  readonly onWindowClock: (gatewayMs: number) => number
 }
 
 /** A list row as the session's summary, without the revision the adapter mints for it. */
@@ -201,6 +203,10 @@ export function summaryFrom(
           ask: askFrom(row.ask),
         }
       : {}),
+    ...(row.running && row.runningSinceMs !== undefined
+      ? { runningSince: context.onWindowClock(row.runningSinceMs) }
+      : {}),
+    ...(row.plan ? { plan: { ...row.plan } } : {}),
   }
 }
 
@@ -254,6 +260,9 @@ const sameField: {
   unread: Object.is,
   // An ask is never changed in place: a new one has a new id.
   ask: (a, b) => a?.askId === b?.askId,
+  runningSince: Object.is,
+  plan: (a, b) =>
+    a?.completed === b?.completed && a?.inProgress === b?.inProgress && a?.total === b?.total,
 }
 
 /** Whether two summaries say the same, revisions aside. */

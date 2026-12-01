@@ -599,6 +599,7 @@ export function fakeGateway(
   }
   const listed = (): ConversationListResult => ({
     conversations: listedRows(),
+    serverNowMs: options.now ? options.now() : GATEWAY_NOW_MS,
     complete:
       fake.listLimit !== null && rows.size > fake.listLimit ? false : fake.complete,
     ...(fake.sharedConversationIds === null

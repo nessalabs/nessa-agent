@@ -173,8 +173,22 @@ export interface SessionSummary {
    * have not written in it since: the session waits on them.
    */
   readonly ask?: OwnerAsk
+  /**
+   * When its running turn started, on this window's clock: present exactly
+   * while `status` says it runs and the source knows the start.
+   */
+  readonly runningSince?: number
+  /** How far its agent is through the plan it published for its newest turn. */
+  readonly plan?: PlanProgress
   /** The source's count of changes to this summary; see `revision.ts`. */
   readonly revision: number
+}
+
+/** Step counts of an agent's own plan; never the steps' text. */
+export interface PlanProgress {
+  readonly completed: number
+  readonly inProgress: number
+  readonly total: number
 }
 
 export interface WorkspaceIndex {
